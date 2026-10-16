@@ -2256,7 +2256,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     setQuickMediaPreview(null);
                     setQuickError(null);
                   }}
-                  className="py-3 px-4 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] font-bold text-xs flex items-center justify-center min-h-[44px] cursor-pointer"
+                  disabled={isSubmittingQuick}
+                  className="py-3 px-4 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] font-bold text-xs flex items-center justify-center min-h-[44px] cursor-pointer disabled:opacity-40"
                 >
                   Annuler
                 </button>
@@ -2268,18 +2269,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   title={!quickReportSub.active ? 'Publication rapide désactivée par le Fondateur' : undefined}
                 >
                   {isSubmittingQuick ? (
-                    <span className="flex items-center gap-2">
-                      <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
-                      <span>Envoi en cours...</span>
+                    <span className="flex items-center justify-center gap-2 whitespace-nowrap">
+                      <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin shrink-0"></span>
+                      <span>Envoi en cours…</span>
                     </span>
                   ) : (
-                    <>
-                      <Send className="w-4 h-4" />
+                    <span className="flex items-center justify-center gap-2 whitespace-nowrap">
+                      <Send className="w-4 h-4 shrink-0" />
                       <span>{!quickReportSub.active ? 'Désactivé' : 'Publier'}</span>
-                    </>
+                    </span>
                   )}
                 </button>
               </div>
+              {isSubmittingQuick && (
+                <p className="text-center text-xs text-neutral-400 light:text-neutral-500 font-medium pt-1">
+                  Ne ferme pas l'application
+                </p>
+              )}
             </form>
           </div>
         </div>

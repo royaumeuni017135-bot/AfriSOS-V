@@ -241,6 +241,9 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       setSelectedCoordinates(coords);
       setLocationSource('GPS');
       setGpsStatus('AUTHORIZED');
+      if (typeof voiceGps.accuracy === 'number') {
+        setGpsAccuracy(Math.round(voiceGps.accuracy));
+      }
     }
   };
 
@@ -260,6 +263,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   // GPS Status tracking
   const [gpsStatus, setGpsStatus] = useState<'AUTHORIZED' | 'DENIED' | 'UNAVAILABLE' | 'TIMEOUT' | 'NOT_REQUESTED'>('NOT_REQUESTED');
   const [gpsErrorMessage, setGpsErrorMessage] = useState<string | null>(null);
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
 
   // Modal controls
   const [showMapPicker, setShowMapPicker] = useState(false);
@@ -318,14 +322,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [showVideoInfo, setShowVideoInfo] = useState(false);
   const [showInfoPopup, setShowInfoPopup] = useState(false);
 
-  // Sections pliables / dépliables pour minimiser le scroll vertical
+  // 4 Lignes principales + 1 Bloc « Plus de détails »
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     type: true,
-    details: false, // Replié par défaut pour économiser l'énorme hauteur des précisions facultatives
-    location: true,
-    severity: true,
-    description: true,
-    media: true
+    location: false,
+    severity: false,
+    content: false,
+    details: false
   });
 
   const toggleSection = (sectionKey: string) => {
@@ -338,22 +341,20 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const handleExpandAll = () => {
     setOpenSections({
       type: true,
-      details: true,
       location: true,
       severity: true,
-      description: true,
-      media: true
+      content: true,
+      details: true
     });
   };
 
   const handleCollapseAll = () => {
     setOpenSections({
       type: false,
-      details: false,
       location: false,
       severity: false,
-      description: false,
-      media: false
+      content: false,
+      details: false
     });
   };
 
@@ -362,27 +363,63 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
   const countPrecisions = () => {
     let count = 0;
+    if (witnessType) count++;
+    if (incidentTime && incidentTime !== 'maintenant') count++;
     if (subtype) count++;
     if (hasCasualties) count++;
     if (servicesNeeded.length > 0) count++;
     if (ongoingDanger) count++;
     if (peopleCount) count++;
     if (accessibility) count++;
-    if (witnessType) count++;
-    if (incidentTime && incidentTime !== 'maintenant') count++;
-    if (proximityHelp) count++;
     return count;
   };
 
   const currentTypeObj = INCIDENT_TYPES.find(t => t.type === type);
-  const typeSummary = currentTypeObj ? `${currentTypeObj.icon} ${currentTypeObj.label}` : 'Non sélectionné';
-  const locationSummary = selectedCoordinates
-    ? (addressName ? `${addressName} (${district || selectedCity.name})` : `${district || selectedCity.name}`)
-    : (district ? `${district}, ${selectedCity.name}` : selectedCity.name);
+  const typeSummary = currentTypeObj ? `${currentTypeObj.icon} ${currentTypeObj.label}` : 'À renseigner';
+  const locationSummary = (() => {
+    if (selectedCoordinates) {
+      const accText = gpsAccuracy ? ` (±${gpsAccuracy}m)` : '';
+      if (locationSource === 'GPS') {
+        if (addressName) return `${addressName}${accText}`;
+        return `Position GPS détectée - ${district || selectedCity.name}${accText}`;
+      }
+      if (addressName) return `${addressName} (${district || selectedCity.name})`;
+      return `${district || selectedCity.name}`;
+    }
+    if (district) {
+      return `${district}, ${selectedCity.name}`;
+    }
+    return 'À renseigner';
+  })();
   const severitySummary = severity === 'faible' ? '🟢 Faible' : severity === 'modere' ? '🟡 Modéré' : severity === 'eleve' ? '🟠 Élevé' : '🔴 Critique';
-  const descriptionSummary = description.trim()
-    ? `"${description.trim().slice(0, 26)}${description.trim().length > 26 ? '…' : ''}"`
-    : 'Non renseignée';
+
+  const contentSummary = (() => {
+    const hasDesc = Boolean(description && description.trim());
+    const mediaCount = selectedMedia.length;
+    const cleanDesc = hasDesc ? description.trim() : '';
+
+    if (mediaCount > 0 && hasDesc) {
+      return `${mediaCount} média${mediaCount > 1 ? 's' : ''} • ${cleanDesc}`;
+    }
+    if (mediaCount > 0) {
+      return `${mediaCount} média${mediaCount > 1 ? 's' : ''} joint${mediaCount > 1 ? 's' : ''}`;
+    }
+    if (hasDesc) {
+      return cleanDesc;
+    }
+    if (audioUrl) {
+      return 'Note vocale enregistrée 🎙️';
+    }
+    return 'À renseigner';
+  })();
+
+  const detailsSummary = (() => {
+    const count = countPrecisions();
+    if (count > 0) {
+      return `${count} précision${count > 1 ? 's' : ''} renseignée${count > 1 ? 's' : ''}`;
+    }
+    return 'Facultatif';
+  })();
 
 
 
@@ -508,6 +545,9 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       setSelectedCoordinates(coords);
       setLocationSource('GPS');
       setGpsStatus('AUTHORIZED');
+      setGpsAccuracy(pos.accuracy ?? null);
+
+      const accSuffix = pos.accuracy ? ` (±${pos.accuracy}m)` : '';
 
       // Resolve commune from TerritoryRegistryRepository if possible
       const match = TerritoryRegistryRepository.findMatch({
@@ -517,7 +557,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       if (match.status === 'MATCHED' && match.candidateNodeIds?.[0]) {
         const node = TerritoryRegistryRepository.getNodeById(match.candidateNodeIds[0]);
         if (node?.displayName && !addressName) {
-          setAddressName(`Position GPS certifiée - ${node.displayName}`);
+          setAddressName(`Position GPS détectée - ${node.displayName}${accSuffix}`);
         }
       } else if (pos.addressName && !addressName) {
         setAddressName(pos.addressName);
@@ -532,6 +572,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       setGpsErrorMessage(msg);
       // Clean previous GPS if failed
       setGpsLocation(null);
+      setGpsAccuracy(null);
       if (locationSource === 'GPS') {
         setSelectedCoordinates(null);
         setLocationSource('DEFAULT');
@@ -1065,199 +1106,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       <form onSubmit={handlePreSubmitCheck} className="space-y-4">
         
-        {/* Step 1: Voice, Photo or Video Quick Action Bar */}
-        {(audioSub.visible || photoSub.visible || videoSub.visible) && (
-          <div className="flex gap-2">
-            {audioSub.visible && (
-              <button
-                type="button"
-                onClick={startSpeechRecognition}
-                disabled={isListening || !audioSub.active}
-                className={`flex-1 p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all shadow-md min-h-[48px] ${
-                  !audioSub.active
-                    ? 'bg-gray-800/40 text-gray-500 border-gray-700 opacity-50 cursor-not-allowed'
-                    : isListening 
-                    ? 'bg-red-600 text-white border-red-400 animate-pulse active:scale-95' 
-                    : 'bg-red-500/15 light:bg-red-100 text-red-300 light:text-red-950 border-red-500/40 light:border-red-300 hover:bg-red-500/25 active:scale-95'
-                }`}
-                title={!audioSub.active ? 'Saisie vocale désactivée par le Fondateur' : undefined}
-              >
-                <Mic className="w-4 h-4 text-red-400 light:text-red-800" />
-                <span className="text-red-300 light:text-red-950 truncate">
-                  {!audioSub.active ? '🎙️ Désactivé' : isListening ? 'Écoute...' : '🎙️ Voix'}
-                </span>
-              </button>
-            )}
-
-            {photoSub.visible && (
-              photoSub.active ? (
-                <label className="flex-1 p-2.5 rounded-2xl border bg-[#D4AF37]/15 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#52400A] border-[#D4AF37]/40 light:border-[#D4AF37]/60 hover:bg-[#D4AF37]/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
-                  <Camera className="w-4 h-4 text-[#D4AF37] light:text-[#8C6D14]" />
-                  <span className="text-[#D4AF37] light:text-[#52400A] truncate">📷 Photo ({selectedMedia.filter(m => m.type === 'PHOTO').length}/6)</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={handlePhotoUpload}
-                    className="hidden"
-                  />
-                </label>
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  className="flex-1 p-2.5 rounded-2xl border bg-gray-800/40 text-gray-500 border-gray-700 opacity-50 cursor-not-allowed flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black min-h-[48px]"
-                  title="Photo désactivée par le Fondateur"
-                >
-                  <Camera className="w-4 h-4 text-gray-500" />
-                  <span className="truncate">📷 Désactivé</span>
-                </button>
-              )
-            )}
-
-            {videoSub.visible && (
-              videoSub.active ? (
-                <label className="flex-1 p-2.5 rounded-2xl border bg-purple-500/15 light:bg-purple-100 text-purple-300 light:text-purple-950 border-purple-500/40 light:border-purple-300 hover:bg-purple-500/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
-                  <Video className="w-4 h-4 text-purple-400 light:text-purple-800" />
-                  <span className="text-purple-300 light:text-purple-950 truncate">🎥 Vidéo ({selectedMedia.filter(m => m.type === 'VIDEO').length}/2)</span>
-                  <input
-                    type="file"
-                    accept="video/*"
-                    multiple
-                    onChange={handleVideoUpload}
-                    className="hidden"
-                  />
-                </label>
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  className="flex-1 p-2.5 rounded-2xl border bg-gray-800/40 text-gray-500 border-gray-700 opacity-50 cursor-not-allowed flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black min-h-[48px]"
-                  title="Vidéo désactivée par le Fondateur"
-                >
-                  <Video className="w-4 h-4 text-gray-500" />
-                  <span className="truncate">🎥 Désactivé</span>
-                </button>
-              )
-            )}
-          </div>
-        )}
-
-        <div className="flex items-center gap-2">
-           <button
-                type="button"
-                onClick={() => setShowInfoPopup(true)}
-                className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-                aria-label="Informations"
-            >
-              <AlertCircle className="w-5 h-5 text-[#D4AF37]" />
-            </button>
-            <span className="text-[11px] font-black uppercase text-gray-500">Informations sur les médias</span>
-        </div>
-
-        {/* Multi-Media Thumbnails Grid (Photos uniquement) */}
-        {selectedMedia.filter(m => m.type === 'PHOTO').length > 0 && (
-          <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 pt-1">
-            {selectedMedia.filter(m => m.type === 'PHOTO').map((m) => (
-              <div key={m.id} className={`relative aspect-square rounded-xl overflow-hidden border ${m.status === 'ERROR' ? 'border-red-500' : 'border-gray-800 light:border-gray-200'} bg-black group shadow-sm`} style={{ backgroundColor: '#09090b' }}>
-                <img 
-                  src={m.preview} 
-                  className="w-full h-full object-cover select-none" 
-                  alt="Preview" 
-                  draggable={false}
-                  onContextMenu={(e) => e.preventDefault()}
-                  style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                />
-                
-                {/* Remove button */}
-                <button
-                  type="button"
-                  onClick={() => handleRemoveMedia(m.id)}
-                  className="absolute top-0.5 right-0.5 p-1 rounded-full bg-black/60 hover:bg-red-600 text-white transition-colors z-20"
-                >
-                  <X className="w-2.5 h-2.5" />
-                </button>
-
-                {/* Status Overlay */}
-                {m.status === 'UPLOADING' && (
-                  <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center z-10 p-1">
-                     <RefreshCw className="w-4 h-4 text-white animate-spin mb-1" />
-                     <span className="text-[8px] font-black text-white text-center leading-tight">
-                       {m.statusText || `${m.progress}%`}
-                     </span>
-                  </div>
-                )}
-                
-                {m.status === 'SUCCESS' && (
-                  <div className="absolute inset-0 bg-emerald-500/20 flex items-center justify-center pointer-events-none">
-                    <Check className="w-5 h-5 text-emerald-400 drop-shadow-md" />
-                  </div>
-                )}
-
-                {m.status === 'ERROR' && (
-                  <div className="absolute inset-0 bg-red-950/70 flex flex-col items-center justify-center p-1 z-10">
-                    <AlertCircle className="w-4 h-4 text-white mb-0.5" />
-                    <button 
-                      type="button"
-                      onClick={() => handleRetryMedia(m.id)} 
-                      className="text-[8px] font-black text-white underline uppercase tracking-tighter"
-                    >
-                      Réessayer
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
-
-
-      {/* TRANSCRIPTION REVIEW MODAL */}
-      {showTranscriptReview && (
-          <div className="p-4 rounded-2xl bg-[#1A1A1E] light:bg-[#FAF7F0] border border-sky-500/60 light:border-sky-300 space-y-3 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-sky-400 light:text-sky-800 uppercase font-mono flex items-center gap-1.5">
-                <Mic className="w-4 h-4" /> Description Vocale Détectée
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowTranscriptReview(false)}
-                className="text-xs text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]"
-              >
-                ✕
-              </button>
-            </div>
-
-            <p className="text-xs text-[#171513] dark:text-white bg-black/50 light:bg-[#FFFFFF] p-3 rounded-xl italic border border-gray-800 light:border-[#E5E0D5]">
-              "{transcriptDraft}"
-            </p>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setDescription(transcriptDraft);
-                  analyzeVoiceText(transcriptDraft);
-                  setShowTranscriptReview(false);
-                  setTranscriptDraft('');
-                }}
-                className="flex-1 py-2 rounded-xl bg-sky-500 light:bg-sky-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow"
-              >
-                <Check className="w-3.5 h-3.5" /> Confirmer la transcription
-              </button>
-              <button
-                type="button"
-                onClick={() => startSpeechRecognition()}
-                className="py-2 px-3 rounded-xl bg-gray-800 light:bg-[#EAE5D9] text-gray-300 light:text-[#171513] font-bold text-xs hover:bg-gray-700 light:hover:bg-[#DDD8CA] border border-transparent light:border-[#D5CEBF]"
-              >
-                Réessayer
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Sections Collapsible Quick Controller */}
+        {/* Quick Controller (Tout replier / Tout déplier) */}
         <div className="flex items-center justify-between px-1 text-xs">
           <span className="text-[11px] font-mono font-bold text-gray-400 light:text-[#6B6661] uppercase tracking-wider flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C6D1F]" />
@@ -1289,34 +1138,27 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           </div>
         </div>
 
-        {/* Step 2: Type Selection Grid (Pliable) */}
+        {/* Ligne 1 : Quoi ? (Type d'incident) */}
         <div className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors">
           <button
             type="button"
             onClick={() => toggleSection('type')}
-            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[48px] select-none"
+            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[52px] select-none"
             aria-expanded={openSections.type}
           >
-            <div className="flex items-center gap-2 min-w-0 pr-2">
-              <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider flex items-center gap-1.5 truncate">
-                <span>1. Type d'incident</span>
-                <span className="text-red-400 light:text-red-600">*</span>
-              </span>
-              {!openSections.type && (
-                <span className="text-[11px] font-bold text-[#D4AF37] light:text-[#8C6D1F] bg-[#D4AF37]/10 light:bg-[#F3E6BA] px-2 py-0.5 rounded-lg border border-[#D4AF37]/30 truncate animate-in fade-in">
-                  {typeSummary}
+            <div className="min-w-0 flex-1 pr-3">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider">
+                  Quoi ?
                 </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {openSections.type && (
-                <span className="text-[11px] font-bold text-[#D4AF37] light:text-[#8C6D1F] hidden xs:inline">
-                  {typeSummary}
-                </span>
-              )}
-              <div className={`p-1 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 ${openSections.type ? 'rotate-180 text-[#D4AF37]' : ''}`}>
-                <ChevronDown className="w-4 h-4" />
+                <span className="text-red-400 light:text-red-600 font-bold text-xs">*</span>
               </div>
+              <span className="text-[11px] text-gray-400 light:text-[#6B6661] truncate block mt-0.5">
+                {typeSummary}
+              </span>
+            </div>
+            <div className={`p-1.5 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 shrink-0 ${openSections.type ? 'rotate-180 text-[#D4AF37]' : ''}`}>
+              <ChevronDown className="w-4 h-4" />
             </div>
           </button>
 
@@ -1331,7 +1173,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                     className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 transition-all min-h-[48px] cursor-pointer ${
                       type === t.type
                         ? 'bg-[#D4AF37]/20 light:bg-[#F3E6BA] border-[#D4AF37] ring-2 ring-[#D4AF37]/30 text-[#171513] dark:text-white font-black scale-[1.02] shadow-sm'
-                        : `bg-gray-900 light:bg-[#FFFFFF] border-gray-800 light:border-[#D5CEBF] text-gray-200 light:text-[#171513] font-bold hover:bg-gray-800 light:hover:bg-[#EDE8DC]`
+                        : 'bg-gray-900 light:bg-[#FFFFFF] border-gray-800 light:border-[#D5CEBF] text-gray-200 light:text-[#171513] font-bold hover:bg-gray-800 light:hover:bg-[#EDE8DC]'
                     }`}
                   >
                     <span className="text-xl">{t.icon}</span>
@@ -1339,7 +1181,6 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                   </button>
                 ))}
               </div>
-              {/* Notification de durée de visibilité */}
               <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#D4AF37]/10 light:bg-[#F9F4E8] border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#8C6D1F] text-xs font-bold animate-in fade-in">
                 <Clock className="w-4 h-4 shrink-0 text-[#D4AF37] light:text-[#8C6D1F]" />
                 <span>Cette alerte restera visible {getExpirationDurationHours(type)}h</span>
@@ -1348,323 +1189,39 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           )}
         </div>
 
-        {/* SECTION PRÉCISIONS ENRICHIES (Pliable) */}
-        <div className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors">
-          <button
-            type="button"
-            onClick={() => toggleSection('details')}
-            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[48px] select-none"
-            aria-expanded={openSections.details}
-          >
-            <div className="flex items-center gap-2 min-w-0 pr-2">
-              <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider flex items-center gap-1.5 truncate">
-                <span>Précisions sur l'événement</span>
-                <span className="text-gray-500 text-[10px] font-normal lowercase">(facultatif)</span>
-              </span>
-              {!openSections.details && (
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border truncate animate-in fade-in ${
-                  countPrecisions() > 0 
-                    ? 'bg-emerald-500/15 text-emerald-400 light:text-emerald-800 border-emerald-500/30'
-                    : 'bg-gray-800/40 light:bg-black/5 text-gray-400 light:text-gray-600 border-gray-700/40 light:border-gray-300'
-                }`}>
-                  {countPrecisions() > 0 ? `✓ ${countPrecisions()} renseignée${countPrecisions() > 1 ? 's' : ''}` : 'À compléter'}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {openSections.details && countPrecisions() > 0 && (
-                <span className="text-[11px] font-bold text-emerald-400 light:text-emerald-800 hidden xs:inline">
-                  {countPrecisions()} sélectionnée{countPrecisions() > 1 ? 's' : ''}
-                </span>
-              )}
-              <div className={`p-1 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 ${openSections.details ? 'rotate-180 text-[#D4AF37]' : ''}`}>
-                <ChevronDown className="w-4 h-4" />
-              </div>
-            </div>
-          </button>
-
-          {openSections.details && (
-            <div className="p-3.5 pt-0 space-y-3 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
-              {/* 1. Sous-type dynamique */}
-              <div className="space-y-1.5 pt-2">
-                <span className="text-[11px] font-bold text-[#D4AF37] block">Sous-type selon la catégorie</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {(SUBTYPES_BY_INCIDENT_TYPE[type] || ['Autre']).map((sub) => (
-                    <button
-                      type="button"
-                      key={sub}
-                      onClick={() => setSubtype(prev => prev === sub ? '' : sub)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                        subtype === sub
-                          ? 'bg-[#D4AF37] text-black shadow-xs font-black'
-                          : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300 hover:border-[#D4AF37]'
-                      }`}
-                    >
-                      {subtype === sub ? `✓ ${sub}` : sub}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 2. Blessés ou personnes touchées */}
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-bold text-gray-400 block">Blessés ou personnes touchées ?</span>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[
-                    { id: 'oui', label: '⚠️ Oui' },
-                    { id: 'non', label: '✅ Non' },
-                    { id: 'inconnu', label: '❓ Je ne sais pas' }
-                  ].map((cas) => (
-                    <button
-                      type="button"
-                      key={cas.id}
-                      onClick={() => setHasCasualties(prev => prev === cas.id ? '' : (cas.id as any))}
-                      className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
-                        hasCasualties === cas.id
-                          ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                          : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                      }`}
-                    >
-                      {cas.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 4. Secours nécessaire (choix multiple) */}
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-bold text-gray-400 block">Secours requis (choix multiple)</span>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  {[
-                    { id: 'Pompiers', label: '🚒 Pompiers' },
-                    { id: 'Ambulance', label: '🚑 Ambulance' },
-                    { id: 'Police', label: '🚔 Police' },
-                    { id: 'Aucun', label: '⚪ Aucun' }
-                  ].map((srv) => {
-                    const isSelected = servicesNeeded.includes(srv.id);
-                    return (
-                      <button
-                        type="button"
-                        key={srv.id}
-                        onClick={() => {
-                          if (srv.id === 'Aucun') {
-                            setServicesNeeded(isSelected ? [] : ['Aucun']);
-                          } else {
-                            setServicesNeeded(prev => {
-                              const filtered = prev.filter(s => s !== 'Aucun');
-                              if (filtered.includes(srv.id)) {
-                                return filtered.filter(s => s !== srv.id);
-                              }
-                              return [...filtered, srv.id];
-                            });
-                          }
-                        }}
-                        className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
-                          isSelected
-                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                        }`}
-                      >
-                        {isSelected ? `✓ ${srv.label}` : srv.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 5. Danger toujours présent */}
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-bold text-gray-400 block">Danger toujours présent sur place ?</span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {[
-                    { id: 'oui', label: '🚨 Oui, danger en cours' },
-                    { id: 'non', label: '🛡️ Non, zone sécurisée' }
-                  ].map((dng) => (
-                    <button
-                      type="button"
-                      key={dng.id}
-                      onClick={() => setOngoingDanger(prev => prev === dng.id ? '' : (dng.id as any))}
-                      className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
-                        ongoingDanger === dng.id
-                          ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                          : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                      }`}
-                    >
-                      {dng.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 6. Nombre de personnes concernées (Request #5) */}
-              {peopleCountSub.active && (
-                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
-                  <span className="text-[11px] font-bold text-gray-400 block">Nombre de personnes concernées</span>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {[
-                      { id: '1', label: '1' },
-                      { id: '2_5', label: '2 à 5' },
-                      { id: '6_10', label: '6 à 10' },
-                      { id: '10_plus', label: 'Plus de 10' }
-                    ].map((item) => (
-                      <button
-                        type="button"
-                        key={item.id}
-                        onClick={() => setPeopleCount(prev => prev === item.id ? '' : item.id)}
-                        className={`py-2 px-1 rounded-xl text-xs font-bold transition-all text-center truncate ${
-                          peopleCount === item.id
-                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 7. Accessibilité du lieu (Request #5) */}
-              {accessibilitySub.active && (
-                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
-                  <span className="text-[11px] font-bold text-gray-400 block">Accessibilité du lieu</span>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-                    {[
-                      { id: 'voiture', label: '🚗 Accessible en voiture' },
-                      { id: 'pied', label: '🚶 À pied uniquement' },
-                      { id: 'bloque', label: '🚧 Route coupée / inaccessible' }
-                    ].map((item) => (
-                      <button
-                        type="button"
-                        key={item.id}
-                        onClick={() => setAccessibility(prev => prev === item.id ? '' : item.id)}
-                        className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-left truncate ${
-                          accessibility === item.id
-                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 8. Nature du témoignage (Request #5) */}
-              {witnessTypeSub.active && (
-                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
-                  <span className="text-[11px] font-bold text-gray-400 block">Nature du témoignage</span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {[
-                      { id: 'direct', label: '👁️ Vu directement' },
-                      { id: 'rapporte', label: '📢 Rapporté par quelqu\'un d\'autre' }
-                    ].map((item) => (
-                      <button
-                        type="button"
-                        key={item.id}
-                        onClick={() => setWitnessType(prev => prev === item.id ? '' : item.id)}
-                        className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center truncate ${
-                          witnessType === item.id
-                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 9. Heure approximative des faits (Request #5) */}
-              {incidentTimeSub.active && (
-                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
-                  <span className="text-[11px] font-bold text-gray-400 block">Heure approximative des faits</span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                    {[
-                      { id: 'maintenant', label: '⏱️ Maintenant' },
-                      { id: '15min', label: '⏳ ~15 min' },
-                      { id: '1h', label: '⏳ ~1h' },
-                      { id: 'heures', label: '⏳ Plusieurs heures' }
-                    ].map((item) => (
-                      <button
-                        type="button"
-                        key={item.id}
-                        onClick={() => setIncidentTime(item.id)}
-                        className={`py-2 px-1 rounded-xl text-xs font-bold transition-all text-center truncate ${
-                          incidentTime === item.id
-                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 10. Besoin d'aide de proximité (Request #5) */}
-              {proximityHelpSub.active && (
-                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
-                  <span className="text-[11px] font-bold text-gray-400 block">Besoin d'aide de proximité</span>
-                  <label className="flex items-center gap-2.5 p-3 rounded-xl bg-gray-900/60 light:bg-white border border-gray-800 light:border-gray-300 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={proximityHelp}
-                      onChange={(e) => setProximityHelp(e.target.checked)}
-                      className="w-4 h-4 rounded bg-gray-900 border-gray-700 text-[#D4AF37] focus:ring-0 cursor-pointer shrink-0"
-                    />
-                    <span className="text-xs text-gray-300 light:text-gray-800 font-bold">🚨 Demander l'assistance immédiate du voisinage</span>
-                  </label>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Step 3: Location with GPS, Search Place, or Interactive Map (Pliable) */}
+        {/* Ligne 2 : Où ? (Position) */}
         <div className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors">
           <button
             type="button"
             onClick={() => toggleSection('location')}
-            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[48px] select-none"
+            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[52px] select-none"
             aria-expanded={openSections.location}
           >
-            <div className="flex items-center gap-2 min-w-0 pr-2">
-              <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider flex items-center gap-1.5 truncate">
+            <div className="min-w-0 flex-1 pr-3">
+              <div className="flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
-                <span>2. Localisation ({selectedCity.name})</span>
-                <span className="text-red-400 light:text-red-600">*</span>
-              </span>
-              {!openSections.location && (
-                <span className="text-[11px] font-bold text-gray-300 light:text-[#171513] bg-black/40 light:bg-[#FFFFFF] px-2 py-0.5 rounded-lg border border-gray-700/60 light:border-[#D5CEBF] truncate animate-in fade-in">
-                  {locationSummary}
+                <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider">
+                  Où ? ({selectedCity.name})
                 </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {openSections.location && (
-                <span className="text-[11px] font-mono font-bold text-[#D4AF37] light:text-[#8C6D14] hidden xs:inline truncate max-w-[140px]">
-                  {locationSummary}
-                </span>
-              )}
-              <div className={`p-1 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 ${openSections.location ? 'rotate-180 text-[#D4AF37]' : ''}`}>
-                <ChevronDown className="w-4 h-4" />
+                <span className="text-red-400 light:text-red-600 font-bold text-xs">*</span>
               </div>
+              <span className="text-[11px] text-gray-400 light:text-[#6B6661] truncate block mt-0.5">
+                {locationSummary}
+              </span>
+            </div>
+            <div className={`p-1.5 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 shrink-0 ${openSections.location ? 'rotate-180 text-[#D4AF37]' : ''}`}>
+              <ChevronDown className="w-4 h-4" />
             </div>
           </button>
 
           {openSections.location && (
             <div className="p-3.5 pt-0 space-y-3 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
-              {/* Quick Choice: 3 Options */}
               <div className="grid grid-cols-3 gap-2 pt-2">
                 <button
                   type="button"
                   onClick={handleRequestGPS}
                   disabled={isLocating}
-                  className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] ${
+                  className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] cursor-pointer ${
                     locationSource === 'GPS' && selectedCoordinates
                       ? 'bg-emerald-500/20 light:bg-emerald-100 text-emerald-300 light:text-emerald-900 border-emerald-500/50 light:border-emerald-400'
                       : 'bg-[#D4AF37]/15 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#52400A] border-[#D4AF37]/40 light:border-[#D4AF37]/40 hover:bg-[#D4AF37]/25'
@@ -1677,7 +1234,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 <button
                   type="button"
                   onClick={() => setShowSearchModal(true)}
-                  className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] ${
+                  className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] cursor-pointer ${
                     locationSource === 'SEARCH' && selectedCoordinates
                       ? 'bg-blue-500/20 light:bg-blue-100 text-blue-300 light:text-blue-900 border-blue-500/50 light:border-blue-400'
                       : 'bg-gray-900 light:bg-[#FFFFFF] text-gray-200 light:text-[#171513] border-gray-700 light:border-[#D5CEBF] hover:border-[#D4AF37]'
@@ -1690,7 +1247,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 <button
                   type="button"
                   onClick={() => setShowMapPicker(true)}
-                  className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] ${
+                  className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] cursor-pointer ${
                     locationSource === 'MAP' && selectedCoordinates
                       ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
                       : 'bg-gray-900 light:bg-[#FFFFFF] text-gray-200 light:text-[#171513] border-gray-700 light:border-[#D5CEBF] hover:border-[#D4AF37]'
@@ -1701,7 +1258,6 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 </button>
               </div>
 
-              {/* Fallback interactif si la géolocalisation est absente et aucun repère identifié */}
               {!selectedCoordinates && !addressName && (
                 <div className="p-3 rounded-2xl bg-[#D4AF37]/10 light:bg-[#FFF9E6] border border-[#D4AF37]/40 light:border-[#D4AF37]/60 space-y-2 animate-in fade-in">
                   <div className="flex items-center gap-2">
@@ -1731,7 +1287,6 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 </div>
               )}
 
-              {/* GPS Error Banners */}
               {gpsErrorMessage && (
                 <div className="p-2.5 rounded-xl bg-amber-500/15 light:bg-amber-100 border border-amber-500/30 light:border-amber-300 text-[11px] text-amber-300 light:text-amber-900 font-bold flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400 light:text-amber-800" />
@@ -1739,7 +1294,6 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 </div>
               )}
 
-              {/* Location Summary if set */}
               {selectedCoordinates && (
                 <div className="p-3 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#D5CEBF] space-y-1.5 text-xs">
                   <div className="flex items-center justify-between">
@@ -1753,7 +1307,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                         ? 'bg-blue-500/20 text-blue-400 light:text-blue-900 border border-blue-500/30'
                         : 'bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/40'
                     }`}>
-                      {locationSource === 'GPS' ? '📍 GPS CERTIFIÉ' : locationSource === 'SEARCH' ? '🔎 LIEU RECHERCHÉ' : '🗺️ POINTÉ SUR CARTE'}
+                      {locationSource === 'GPS' ? `📍 GPS DÉTECTÉ${gpsAccuracy ? ` (±${gpsAccuracy}m)` : ''}` : locationSource === 'SEARCH' ? '🔎 LIEU RECHERCHÉ' : '🗺️ POINTÉ SUR CARTE'}
                     </span>
                   </div>
                   <div className="text-[#171513] dark:text-white font-semibold text-xs flex items-center justify-between gap-2">
@@ -1761,13 +1315,14 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                     <button
                       type="button"
                       onClick={() => setShowMapPicker(true)}
-                      className="text-[10px] text-[#D4AF37] light:text-[#8C6D14] hover:underline flex items-center gap-1 font-bold shrink-0 min-h-[32px] px-1.5"
+                      className="text-[10px] text-[#D4AF37] light:text-[#8C6D14] hover:underline flex items-center gap-1 font-bold shrink-0 min-h-[32px] px-1.5 cursor-pointer"
                     >
                       <Edit3 className="w-3 h-3" /> Ajuster sur carte
                     </button>
                   </div>
                   <div className="text-[10px] text-gray-400 light:text-[#57524D] font-mono">
                     Coordonnées : {selectedCoordinates.lat.toFixed(5)}, {selectedCoordinates.lng.toFixed(5)}
+                    {gpsAccuracy && locationSource === 'GPS' ? ` • Précision : ±${gpsAccuracy}m` : ''}
                   </div>
                 </div>
               )}
@@ -1801,39 +1356,33 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           )}
         </div>
 
-        {/* Step 4: Severity Level (Pliable) */}
-        <div className="rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800 overflow-hidden shadow-xs transition-colors">
+        {/* Ligne 3 : Gravité */}
+        <div className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors">
           <button
             type="button"
             onClick={() => toggleSection('severity')}
-            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors cursor-pointer min-h-[48px] select-none"
+            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[52px] select-none"
             aria-expanded={openSections.severity}
           >
-            <div className="flex items-center gap-2 min-w-0 pr-2">
-              <span className="text-xs font-black text-gray-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5 truncate">
-                <span>3. Niveau de gravité</span>
-                <span className="text-red-500">*</span>
-              </span>
-              {!openSections.severity && (
-                <span className="text-[11px] font-bold text-[#D4AF37] bg-[#D4AF37]/10 px-2 py-0.5 rounded-lg border border-[#D4AF37]/30 truncate animate-in fade-in">
-                  {severitySummary}
+            <div className="min-w-0 flex-1 pr-3">
+              <div className="flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 light:text-amber-600 shrink-0" />
+                <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider">
+                  Gravité
                 </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {openSections.severity && (
-                <span className="text-[11px] font-bold text-[#D4AF37]">
-                  {severitySummary}
-                </span>
-              )}
-              <div className={`p-1 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 ${openSections.severity ? 'rotate-180 text-[#D4AF37]' : ''}`}>
-                <ChevronDown className="w-4 h-4" />
+                <span className="text-red-400 light:text-red-600 font-bold text-xs">*</span>
               </div>
+              <span className="text-[11px] text-gray-400 light:text-[#6B6661] truncate block mt-0.5">
+                {severitySummary}
+              </span>
+            </div>
+            <div className={`p-1.5 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 shrink-0 ${openSections.severity ? 'rotate-180 text-[#D4AF37]' : ''}`}>
+              <ChevronDown className="w-4 h-4" />
             </div>
           </button>
 
           {openSections.severity && (
-            <div className="p-3.5 pt-0 space-y-2.5 border-t border-gray-200 dark:border-gray-800/80 mt-1 animate-in fade-in duration-150">
+            <div className="p-3.5 pt-0 space-y-2.5 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
               <div className="grid grid-cols-4 gap-2 pt-2">
                 {[
                   { 
@@ -1882,43 +1431,232 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           )}
         </div>
 
-        {/* Step 5: Description & AfriSOS Intelligence Assistant (Pliable) */}
-        {descSub.visible && (
-          <div className={`rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors ${!descSub.active ? 'opacity-60' : ''}`}>
-            <button
-              type="button"
-              onClick={() => toggleSection('description')}
-              className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[48px] select-none"
-              aria-expanded={openSections.description}
-            >
-              <div className="flex items-center gap-2 min-w-0 pr-2">
-                <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider flex items-center gap-1.5 truncate">
-                  <FileText className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
-                  <span>4. Description & Analyse IA</span>
-                  {!descSub.active && <span className="text-gray-500 text-[10px] lowercase">(Désactivée)</span>}
+        {/* Ligne 4 : Description et médias */}
+        <div className={`rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors ${!descSub.active && !photoSub.active && !videoSub.active ? 'opacity-60' : ''}`}>
+          <button
+            type="button"
+            onClick={() => toggleSection('content')}
+            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[52px] select-none"
+            aria-expanded={openSections.content}
+          >
+            <div className="min-w-0 flex-1 pr-3">
+              <div className="flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider">
+                  Description et médias
                 </span>
-                {!openSections.description && (
-                  <span className="text-[11px] font-mono text-gray-400 light:text-[#57524D] truncate max-w-[120px] sm:max-w-[200px] animate-in fade-in">
-                    {descriptionSummary}
-                  </span>
-                )}
+                <span className="text-red-400 light:text-red-600 font-bold text-xs">*</span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <div className={`p-1 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 ${openSections.description ? 'rotate-180 text-[#D4AF37]' : ''}`}>
-                  <ChevronDown className="w-4 h-4" />
-                </div>
-              </div>
-            </button>
+              <span className="text-[11px] text-gray-400 light:text-[#6B6661] truncate block mt-0.5">
+                {contentSummary}
+              </span>
+            </div>
+            <div className={`p-1.5 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 shrink-0 ${openSections.content ? 'rotate-180 text-[#D4AF37]' : ''}`}>
+              <ChevronDown className="w-4 h-4" />
+            </div>
+          </button>
 
-            {openSections.description && (
-              <div className="p-3.5 pt-0 space-y-2 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
-                <div className="flex items-center justify-between pt-2">
+          {openSections.content && (
+            <div className="p-3.5 pt-0 space-y-3 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
+              {/* Actions Médias : Photo, Vidéo, Voix */}
+              {(audioSub.visible || photoSub.visible || videoSub.visible) && (
+                <div className="pt-2 space-y-2">
+                  <div className="flex gap-2">
+                    {audioSub.visible && (
+                      <button
+                        type="button"
+                        onClick={startSpeechRecognition}
+                        disabled={isListening || !audioSub.active}
+                        className={`flex-1 p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all shadow-md min-h-[48px] cursor-pointer ${
+                          !audioSub.active
+                            ? 'bg-gray-800/40 text-gray-500 border-gray-700 opacity-50 cursor-not-allowed'
+                            : isListening 
+                            ? 'bg-red-600 text-white border-red-400 animate-pulse active:scale-95' 
+                            : 'bg-red-500/15 light:bg-red-100 text-red-300 light:text-red-950 border-red-500/40 light:border-red-300 hover:bg-red-500/25 active:scale-95'
+                        }`}
+                        title={!audioSub.active ? 'Saisie vocale désactivée par le Fondateur' : undefined}
+                      >
+                        <Mic className="w-4 h-4 text-red-400 light:text-red-800" />
+                        <span className="text-red-300 light:text-red-950 truncate">
+                          {!audioSub.active ? '🎙️ Désactivé' : isListening ? 'Écoute...' : '🎙️ Voix'}
+                        </span>
+                      </button>
+                    )}
+
+                    {photoSub.visible && (
+                      photoSub.active ? (
+                        <label className="flex-1 p-2.5 rounded-2xl border bg-[#D4AF37]/15 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#52400A] border-[#D4AF37]/40 light:border-[#D4AF37]/60 hover:bg-[#D4AF37]/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
+                          <Camera className="w-4 h-4 text-[#D4AF37] light:text-[#8C6D14]" />
+                          <span className="text-[#D4AF37] light:text-[#52400A] truncate">📷 Photo ({selectedMedia.filter(m => m.type === 'PHOTO').length}/6)</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            onChange={handlePhotoUpload}
+                            className="hidden"
+                          />
+                        </label>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="flex-1 p-2.5 rounded-2xl border bg-gray-800/40 text-gray-500 border-gray-700 opacity-50 cursor-not-allowed flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black min-h-[48px]"
+                          title="Photo désactivée par le Fondateur"
+                        >
+                          <Camera className="w-4 h-4 text-gray-500" />
+                          <span className="truncate">📷 Désactivé</span>
+                        </button>
+                      )
+                    )}
+
+                    {videoSub.visible && (
+                      videoSub.active ? (
+                        <label className="flex-1 p-2.5 rounded-2xl border bg-purple-500/15 light:bg-purple-100 text-purple-300 light:text-purple-950 border-purple-500/40 light:border-purple-300 hover:bg-purple-500/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
+                          <Video className="w-4 h-4 text-purple-400 light:text-purple-800" />
+                          <span className="text-purple-300 light:text-purple-950 truncate">🎥 Vidéo ({selectedMedia.filter(m => m.type === 'VIDEO').length}/2)</span>
+                          <input
+                            type="file"
+                            accept="video/*"
+                            multiple
+                            onChange={handleVideoUpload}
+                            className="hidden"
+                          />
+                        </label>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="flex-1 p-2.5 rounded-2xl border bg-gray-800/40 text-gray-500 border-gray-700 opacity-50 cursor-not-allowed flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black min-h-[48px]"
+                          title="Vidéo désactivée par le Fondateur"
+                        >
+                          <Video className="w-4 h-4 text-gray-500" />
+                          <span className="truncate">🎥 Désactivé</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowInfoPopup(true)}
+                      className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                      aria-label="Informations"
+                    >
+                      <AlertCircle className="w-4 h-4 text-[#D4AF37]" />
+                    </button>
+                    <span className="text-[10px] font-black uppercase text-gray-500">Guide et limites des médias</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Multi-Media Thumbnails Grid (Photos) */}
+              {selectedMedia.filter(m => m.type === 'PHOTO').length > 0 && (
+                <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 pt-1">
+                  {selectedMedia.filter(m => m.type === 'PHOTO').map((m) => (
+                    <div key={m.id} className={`relative aspect-square rounded-xl overflow-hidden border ${m.status === 'ERROR' ? 'border-red-500' : 'border-gray-800 light:border-gray-200'} bg-black group shadow-sm`} style={{ backgroundColor: '#09090b' }}>
+                      <img 
+                        src={m.preview} 
+                        className="w-full h-full object-cover select-none" 
+                        alt="Preview" 
+                        draggable={false}
+                        onContextMenu={(e) => e.preventDefault()}
+                        style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                      />
+                      
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMedia(m.id)}
+                        className="absolute top-0.5 right-0.5 p-1 rounded-full bg-black/60 hover:bg-red-600 text-white transition-colors z-20 cursor-pointer"
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+
+                      {m.status === 'UPLOADING' && (
+                        <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center z-10 p-1">
+                          <RefreshCw className="w-4 h-4 text-white animate-spin mb-1" />
+                          <span className="text-[8px] font-black text-white text-center leading-tight">
+                            {m.statusText || `${m.progress}%`}
+                          </span>
+                        </div>
+                      )}
+                      
+                      {m.status === 'SUCCESS' && (
+                        <div className="absolute inset-0 bg-emerald-500/20 flex items-center justify-center pointer-events-none">
+                          <Check className="w-5 h-5 text-emerald-400 drop-shadow-md" />
+                        </div>
+                      )}
+
+                      {m.status === 'ERROR' && (
+                        <div className="absolute inset-0 bg-red-950/70 flex flex-col items-center justify-center p-1 z-10">
+                          <AlertCircle className="w-4 h-4 text-white mb-0.5" />
+                          <button 
+                            type="button"
+                            onClick={() => handleRetryMedia(m.id)} 
+                            className="text-[8px] font-black text-white underline uppercase tracking-tighter cursor-pointer"
+                          >
+                            Réessayer
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* TRANSCRIPTION REVIEW MODAL */}
+              {showTranscriptReview && (
+                <div className="p-4 rounded-2xl bg-[#1A1A1E] light:bg-[#FAF7F0] border border-sky-500/60 light:border-sky-300 space-y-3 shadow-2xl">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-sky-400 light:text-sky-800 uppercase font-mono flex items-center gap-1.5">
+                      <Mic className="w-4 h-4" /> Description Vocale Détectée
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowTranscriptReview(false)}
+                      className="text-xs text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-[#171513] dark:text-white bg-black/50 light:bg-[#FFFFFF] p-3 rounded-xl italic border border-gray-800 light:border-[#E5E0D5]">
+                    {transcriptDraft}
+                  </p>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDescription(transcriptDraft);
+                        analyzeVoiceText(transcriptDraft);
+                        setShowTranscriptReview(false);
+                        setTranscriptDraft('');
+                      }}
+                      className="flex-1 py-2 rounded-xl bg-sky-500 light:bg-sky-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" /> Confirmer la transcription
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startSpeechRecognition()}
+                      className="py-2 px-3 rounded-xl bg-gray-800 light:bg-[#EAE5D9] text-gray-300 light:text-[#171513] font-bold text-xs hover:bg-gray-700 light:hover:bg-[#DDD8CA] border border-transparent light:border-[#D5CEBF] cursor-pointer"
+                    >
+                      Réessayer
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Zone Texte & Intelligence IA */}
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-gray-400">Détails de l'observation</span>
                   <button
                     type="button"
                     onClick={handleRunAiAnalysis}
                     disabled={!descSub.active || isAnalyzingAi || !description.trim()}
-                    className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-500/20 light:bg-sky-100 text-sky-300 light:text-sky-900 border border-sky-500/40 light:border-sky-300 flex items-center gap-1 hover:bg-sky-500/30 disabled:opacity-50 min-h-[36px]"
+                    className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-500/20 light:bg-sky-100 text-sky-300 light:text-sky-900 border border-sky-500/40 light:border-sky-300 flex items-center gap-1 hover:bg-sky-500/30 disabled:opacity-50 min-h-[36px] cursor-pointer"
                   >
                     <Sparkles className="w-3 h-3" />
                     <span>{isAnalyzingAi ? 'Analyse IA...' : 'Analyser avec AfriSOS Intelligence'}</span>
@@ -1932,7 +1670,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                       key={tag}
                       disabled={!descSub.active}
                       onClick={() => handleAddTag(tag)}
-                      className="text-[10px] px-2.5 py-1.5 rounded-lg bg-gray-900 light:bg-[#FFFFFF] hover:bg-[#D4AF37]/20 hover:text-[#D4AF37] text-gray-200 light:text-[#171513] border border-gray-700 light:border-[#D5CEBF] font-bold transition-colors min-h-[36px] disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="text-[10px] px-2.5 py-1.5 rounded-lg bg-gray-900 light:bg-[#FFFFFF] hover:bg-[#D4AF37]/20 hover:text-[#D4AF37] text-gray-200 light:text-[#171513] border border-gray-700 light:border-[#D5CEBF] font-bold transition-colors min-h-[36px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                       + {tag}
                     </button>
@@ -1942,7 +1680,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 <textarea
                   rows={3}
                   disabled={!descSub.active}
-                  placeholder={descSub.active ? "Décrivez ce que vous observez (ex: 'Collision entre deux véhicules au carrefour...')" : "Saisie de texte désactivée par le Fondateur."}
+                  placeholder={descSub.active ? "Décrivez ce que vous observez (ex: Collision entre deux véhicules au carrefour...)" : "Saisie de texte désactivée par le Fondateur."}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#6B6661] focus:border-[#D4AF37] disabled:bg-gray-800/50 disabled:cursor-not-allowed"
@@ -1965,7 +1703,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                           setSeverity(aiAnalysis.suggestedSeverity);
                           setAiAnalysis(null);
                         }}
-                        className="px-2.5 py-1.5 rounded-lg bg-sky-500 light:bg-sky-600 text-white font-bold text-[10px]"
+                        className="px-2.5 py-1.5 rounded-lg bg-sky-500 light:bg-sky-600 text-white font-bold text-[10px] cursor-pointer"
                       >
                         Appliquer la suggestion IA
                       </button>
@@ -1973,125 +1711,396 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                   </div>
                 )}
               </div>
-            )}
-          </div>
-        )}
 
-        {/* Aperçu Grand Format des Vidéos en Bas de Page (Scroll horizontal si 2 vidéos) */}
-        {selectedMedia.filter(m => m.type === 'VIDEO').length > 0 && (
-          <div className="space-y-2 pt-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
-                <Video className="w-4 h-4 text-[#D4AF37]" />
-                <span>
-                  Vidéo{selectedMedia.filter(m => m.type === 'VIDEO').length > 1 ? 's' : ''} jointe{selectedMedia.filter(m => m.type === 'VIDEO').length > 1 ? 's' : ''} ({selectedMedia.filter(m => m.type === 'VIDEO').length}/2)
-                </span>
-              </span>
-              {selectedMedia.filter(m => m.type === 'VIDEO').length > 1 && (
-                <span className="text-[10px] font-mono text-[#D4AF37] font-bold bg-[#D4AF37]/10 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/30">
-                  ↔ Balayer pour voir la 2ᵉ vidéo
-                </span>
-              )}
-            </div>
-
-            <div className={`flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-1 pt-0.5 ${selectedMedia.filter(m => m.type === 'VIDEO').length > 1 ? '-mx-1 px-1' : ''}`}>
-              {selectedMedia.filter(m => m.type === 'VIDEO').map((v, idx) => {
-                const totalVideos = selectedMedia.filter(m => m.type === 'VIDEO').length;
-                return (
-                  <div 
-                    key={v.id} 
-                    className={`${totalVideos > 1 ? 'w-[90%] sm:w-[85%]' : 'w-full'} shrink-0 snap-center relative aspect-video rounded-2xl overflow-hidden bg-black border ${v.status === 'ERROR' ? 'border-red-500' : 'border-gray-800 light:border-gray-200'} shadow-xl group`}
-                    style={{ backgroundColor: '#09090b' }}
-                  >
-                    <video 
-                      src={v.preview} 
-                      className="w-full h-full object-cover" 
-                      controls 
-                      playsInline 
-                      preload="metadata" 
-                      controlsList="nodownload noremoteplayback"
-                      disablePictureInPicture
-                      onContextMenu={(e) => e.preventDefault()}
-                    />
-
-                    {/* Bouton Retirer en haut à droite */}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveMedia(v.id)}
-                      className="absolute top-2.5 right-2.5 p-2 rounded-full bg-black/70 hover:bg-red-600 text-white transition-colors z-20 shadow-md cursor-pointer"
-                      title="Supprimer cette vidéo"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-
-                    {/* Indicateur pagination si 2 vidéos */}
-                    {totalVideos > 1 && (
-                      <div className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-sm text-white text-[10px] font-bold z-20 border border-white/20">
-                        Vidéo {idx + 1} sur {totalVideos}
-                      </div>
-                    )}
-
-                    {/* Status Overlay */}
-                    {(v.status === 'UPLOADING' || v.status === 'COMPRESSING') && (
-                      <div className="absolute inset-0 bg-black/85 flex flex-col items-center justify-center z-10 p-4">
-                        <RefreshCw className="w-6 h-6 text-white animate-spin mb-2" />
-                        <span className="text-xs font-black text-white text-center leading-tight">
-                          {v.statusText || `${v.progress}%`}
-                        </span>
-                        <div className="w-48 max-w-[80%] h-1.5 bg-gray-700 rounded-full mt-2.5 overflow-hidden">
-                          <div 
-                            className="h-full bg-[#D4AF37] transition-all duration-300" 
-                            style={{ width: `${v.progress}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {v.status === 'SUCCESS' && (
-                      <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full bg-emerald-500/80 text-white text-[10px] font-bold z-10 flex items-center gap-1 backdrop-blur-xs">
-                        <Check className="w-3.5 h-3.5" /> Prête pour l'envoi
-                      </div>
-                    )}
-
-                    {v.status === 'ERROR' && (
-                      <div className="absolute inset-0 bg-red-950/85 flex flex-col items-center justify-center p-4 z-10 text-center">
-                        <AlertCircle className="w-6 h-6 text-red-400 mb-2" />
-                        <span className="text-xs font-bold text-red-200 mb-2">
-                          {v.error || 'Erreur lors du traitement'}
-                        </span>
-                        <button 
-                          type="button"
-                          onClick={() => handleRetryMedia(v.id)} 
-                          className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold text-xs uppercase tracking-wider cursor-pointer"
-                        >
-                          Réessayer
-                        </button>
-                      </div>
+              {/* Aperçu Grand Format des Vidéos si présentes */}
+              {selectedMedia.filter(m => m.type === 'VIDEO').length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]/80">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
+                      <Video className="w-4 h-4 text-[#D4AF37]" />
+                      <span>
+                        Vidéo{selectedMedia.filter(m => m.type === 'VIDEO').length > 1 ? 's' : ''} jointe{selectedMedia.filter(m => m.type === 'VIDEO').length > 1 ? 's' : ''} ({selectedMedia.filter(m => m.type === 'VIDEO').length}/2)
+                      </span>
+                    </span>
+                    {selectedMedia.filter(m => m.type === 'VIDEO').length > 1 && (
+                      <span className="text-[10px] font-mono text-[#D4AF37] font-bold bg-[#D4AF37]/10 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/30">
+                        ↔ Balayer pour voir la 2ᵉ vidéo
+                      </span>
                     )}
                   </div>
-                );
-              })}
+
+                  <div className={`flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-1 pt-0.5 ${selectedMedia.filter(m => m.type === 'VIDEO').length > 1 ? '-mx-1 px-1' : ''}`}>
+                    {selectedMedia.filter(m => m.type === 'VIDEO').map((v, idx) => {
+                      const totalVideos = selectedMedia.filter(m => m.type === 'VIDEO').length;
+                      return (
+                        <div 
+                          key={v.id} 
+                          className={`${totalVideos > 1 ? 'w-[90%] sm:w-[85%]' : 'w-full'} shrink-0 snap-center relative aspect-video rounded-2xl overflow-hidden bg-black border ${v.status === 'ERROR' ? 'border-red-500' : 'border-gray-800 light:border-gray-200'} shadow-xl group`}
+                          style={{ backgroundColor: '#09090b' }}
+                        >
+                          <video 
+                            src={v.preview} 
+                            className="w-full h-full object-cover" 
+                            controls 
+                            playsInline 
+                            preload="metadata" 
+                            controlsList="nodownload noremoteplayback"
+                            disablePictureInPicture
+                            onContextMenu={(e) => e.preventDefault()}
+                          />
+
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMedia(v.id)}
+                            className="absolute top-2.5 right-2.5 p-2 rounded-full bg-black/70 hover:bg-red-600 text-white transition-colors z-20 shadow-md cursor-pointer"
+                            title="Supprimer cette vidéo"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+
+                          {totalVideos > 1 && (
+                            <div className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-sm text-white text-[10px] font-bold z-20 border border-white/20">
+                              Vidéo {idx + 1} sur {totalVideos}
+                            </div>
+                          )}
+
+                          {(v.status === 'UPLOADING' || v.status === 'COMPRESSING') && (
+                            <div className="absolute inset-0 bg-black/85 flex flex-col items-center justify-center z-10 p-4">
+                              <RefreshCw className="w-6 h-6 text-white animate-spin mb-2" />
+                              <span className="text-xs font-black text-white text-center leading-tight">
+                                {v.statusText || `${v.progress}%`}
+                              </span>
+                              <div className="w-48 max-w-[80%] h-1.5 bg-gray-700 rounded-full mt-2.5 overflow-hidden">
+                                <div 
+                                  className="h-full bg-[#D4AF37] transition-all duration-300" 
+                                  style={{ width: `${v.progress}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {v.status === 'SUCCESS' && (
+                            <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full bg-emerald-500/80 text-white text-[10px] font-bold z-10 flex items-center gap-1 backdrop-blur-xs">
+                              <Check className="w-3.5 h-3.5" /> Prête pour l'envoi
+                            </div>
+                          )}
+
+                          {v.status === 'ERROR' && (
+                            <div className="absolute inset-0 bg-red-950/85 flex flex-col items-center justify-center p-4 z-10 text-center">
+                              <AlertCircle className="w-6 h-6 text-red-400 mb-2" />
+                              <span className="text-xs font-bold text-red-200 mb-2">
+                                {v.error || 'Erreur lors du traitement'}
+                              </span>
+                              <button 
+                                type="button"
+                                onClick={() => handleRetryMedia(v.id)} 
+                                className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold text-xs uppercase tracking-wider cursor-pointer"
+                              >
+                                Réessayer
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          )}
+        </div>
+
+        {/* Bloc 5 : Plus de détails (replié par défaut) */}
+        <div className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors">
+          <button
+            type="button"
+            onClick={() => toggleSection('details')}
+            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[52px] select-none"
+            aria-expanded={openSections.details}
+          >
+            <div className="min-w-0 flex-1 pr-3">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider">
+                  Plus de détails
+                </span>
+                <span className="text-gray-500 text-[10px] lowercase font-normal">(facultatif)</span>
+              </div>
+              <span className="text-[11px] text-gray-400 light:text-[#6B6661] truncate block mt-0.5">
+                {detailsSummary}
+              </span>
+            </div>
+            <div className={`p-1.5 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 shrink-0 ${openSections.details ? 'rotate-180 text-[#D4AF37]' : ''}`}>
+              <ChevronDown className="w-4 h-4" />
+            </div>
+          </button>
+
+          {openSections.details && (
+            <div className="p-3.5 pt-0 space-y-3 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
+              {/* 1. Nature du témoignage */}
+              {witnessTypeSub.active && (
+                <div className="space-y-1.5 pt-2">
+                  <span className="text-[11px] font-bold text-gray-400 block">Nature du témoignage</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { id: 'direct', label: '👁️ Vu directement' },
+                      { id: 'rapporte', label: "📢 Rapporté par quelqu'un d'autre" }
+                    ].map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        onClick={() => setWitnessType(prev => prev === item.id ? '' : item.id)}
+                        className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center truncate cursor-pointer ${
+                          witnessType === item.id
+                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 2. Heure approximative des faits */}
+              {incidentTimeSub.active && (
+                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+                  <span className="text-[11px] font-bold text-gray-400 block">Heure approximative des faits</span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {[
+                      { id: 'maintenant', label: '⏱️ Maintenant' },
+                      { id: '15min', label: '⏳ ~15 min' },
+                      { id: '1h', label: '⏳ ~1h' },
+                      { id: 'heures', label: '⏳ Plusieurs heures' }
+                    ].map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        onClick={() => setIncidentTime(item.id)}
+                        className={`py-2 px-1 rounded-xl text-xs font-bold transition-all text-center truncate cursor-pointer ${
+                          incidentTime === item.id
+                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Sous-type dynamique */}
+              <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+                <span className="text-[11px] font-bold text-[#D4AF37] block">Sous-type selon la catégorie</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(SUBTYPES_BY_INCIDENT_TYPE[type] || ['Autre']).map((sub) => (
+                    <button
+                      type="button"
+                      key={sub}
+                      onClick={() => setSubtype(prev => prev === sub ? '' : sub)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        subtype === sub
+                          ? 'bg-[#D4AF37] text-black shadow-xs font-black'
+                          : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300 hover:border-[#D4AF37]'
+                      }`}
+                    >
+                      {subtype === sub ? `✓ ${sub}` : sub}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 4. Blessés ou personnes touchées */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold text-gray-400 block">Blessés ou personnes touchées ?</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'oui', label: '⚠️ Oui' },
+                    { id: 'non', label: '✅ Non' },
+                    { id: 'inconnu', label: '❓ Je ne sais pas' }
+                  ].map((cas) => (
+                    <button
+                      type="button"
+                      key={cas.id}
+                      onClick={() => setHasCasualties(prev => prev === cas.id ? '' : (cas.id as any))}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center cursor-pointer ${
+                        hasCasualties === cas.id
+                          ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                          : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                      }`}
+                    >
+                      {cas.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 5. Secours requis */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold text-gray-400 block">Secours requis (choix multiple)</span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {[
+                    { id: 'Pompiers', label: '🚒 Pompiers' },
+                    { id: 'Ambulance', label: '🚑 Ambulance' },
+                    { id: 'Police', label: '🚔 Police' },
+                    { id: 'Aucun', label: '⚪ Aucun' }
+                  ].map((srv) => {
+                    const isSelected = servicesNeeded.includes(srv.id);
+                    return (
+                      <button
+                        type="button"
+                        key={srv.id}
+                        onClick={() => {
+                          if (srv.id === 'Aucun') {
+                            setServicesNeeded(isSelected ? [] : ['Aucun']);
+                          } else {
+                            setServicesNeeded(prev => {
+                              const filtered = prev.filter(s => s !== 'Aucun');
+                              if (filtered.includes(srv.id)) {
+                                return filtered.filter(s => s !== srv.id);
+                              }
+                              return [...filtered, srv.id];
+                            });
+                          }
+                        }}
+                        className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                        }`}
+                      >
+                        {isSelected ? `✓ ${srv.label}` : srv.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 6. Danger toujours présent */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold text-gray-400 block">Danger toujours présent sur place ?</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { id: 'oui', label: '🚨 Oui, danger en cours' },
+                    { id: 'non', label: '🛡️ Non, zone sécurisée' }
+                  ].map((dng) => (
+                    <button
+                      type="button"
+                      key={dng.id}
+                      onClick={() => setOngoingDanger(prev => prev === dng.id ? '' : (dng.id as any))}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center cursor-pointer ${
+                        ongoingDanger === dng.id
+                          ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                          : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                      }`}
+                    >
+                      {dng.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 7. Nombre de personnes concernées */}
+              {peopleCountSub.active && (
+                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+                  <span className="text-[11px] font-bold text-gray-400 block">Nombre de personnes concernées</span>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[
+                      { id: '1', label: '1' },
+                      { id: '2_5', label: '2 à 5' },
+                      { id: '6_10', label: '6 à 10' },
+                      { id: '10_plus', label: 'Plus de 10' }
+                    ].map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        onClick={() => setPeopleCount(prev => prev === item.id ? '' : item.id)}
+                        className={`py-2 px-1 rounded-xl text-xs font-bold transition-all text-center truncate cursor-pointer ${
+                          peopleCount === item.id
+                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 8. Accessibilité du lieu */}
+              {accessibilitySub.active && (
+                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+                  <span className="text-[11px] font-bold text-gray-400 block">Accessibilité du lieu</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                    {[
+                      { id: 'voiture', label: '🚗 Accessible en voiture' },
+                      { id: 'pied', label: '🚶 À pied uniquement' },
+                      { id: 'bloque', label: '🚧 Route coupée / inaccessible' }
+                    ].map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        onClick={() => setAccessibility(prev => prev === item.id ? '' : item.id)}
+                        className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-left truncate cursor-pointer ${
+                          accessibility === item.id
+                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {/* Remarque : « Demander l'assistance immédiate du voisinage » est masqué de l'affichage, valeur false envoyée en arrière-plan */}
+            </div>
+          )}
+        </div>
 
         {/* Submit Button */}
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="w-full py-4 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37] text-black font-extrabold text-sm shadow-xl shadow-[#D4AF37]/20 hover:scale-[1.01] active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[48px]"
-        >
-          {isSubmitting ? (
-            <span className="animate-spin text-black font-bold flex items-center gap-2">
-              <RefreshCw className="w-4 h-4" /> {uploadStatusText}
-            </span>
-          ) : (
-            <>
-              <Send className="w-4 h-4" />
-              <span>Vérifier et Publier le Signalement (+{(selectedMedia.length > 0 ? 10 : 0) + 20} XP)</span>
-            </>
-          )}
-        </button>
+        {(() => {
+          const compressingVideo = selectedMedia.find(
+            m => m.type === 'VIDEO' &&
+            (m.status === 'COMPRESSING' || (m.statusText && m.statusText.toLowerCase().includes('compress'))) &&
+            typeof m.progress === 'number' &&
+            m.progress > 0 &&
+            m.progress < 100
+          );
+          const submitText = compressingVideo && typeof compressingVideo.progress === 'number'
+            ? `Compression… ${Math.round(compressingVideo.progress)} %`
+            : "Envoi en cours…";
+
+          return (
+            <div className="w-full space-y-2">
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full h-14 py-4 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37] text-black font-extrabold text-sm shadow-xl shadow-[#D4AF37]/20 hover:scale-[1.01] active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-80 disabled:hover:scale-100"
+              >
+                {isSubmitting ? (
+                  <span className="flex items-center justify-center gap-2 text-black font-extrabold text-sm whitespace-nowrap">
+                    <RefreshCw className="w-4 h-4 animate-spin shrink-0 text-black" />
+                    <span className="truncate">{submitText}</span>
+                  </span>
+                ) : (
+                  <span className="flex items-center justify-center gap-2 text-black font-extrabold text-sm whitespace-nowrap">
+                    <Send className="w-4 h-4 shrink-0" />
+                    <span>Vérifier et Publier le Signalement (+{(selectedMedia.length > 0 ? 10 : 0) + 20} XP)</span>
+                  </span>
+                )}
+              </button>
+              {isSubmitting && (
+                <p className="text-center text-xs text-neutral-400 light:text-neutral-500 font-medium">
+                  Ne ferme pas l'application
+                </p>
+              )}
+            </div>
+          );
+        })()}
 
       </form>
 
@@ -2137,13 +2146,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 <div className="flex justify-between text-[11px]">
                   <span className="text-gray-400 light:text-[#57524D]">Position :</span>
                   <span className="font-mono text-[#D4AF37] light:text-[#8C6D14] font-bold">
-                    {locationSource === 'GPS' ? '📍 GPS certifié' : '🗺️ Pointé sur carte'} ({selectedCoordinates.lat.toFixed(4)}, {selectedCoordinates.lng.toFixed(4)})
+                    {locationSource === 'GPS' ? '📍 GPS détecté' : '🗺️ Pointé sur carte'} ({selectedCoordinates.lat.toFixed(4)}, {selectedCoordinates.lng.toFixed(4)}){gpsAccuracy ? ` • ±${gpsAccuracy}m` : ''}
                   </span>
                 </div>
               )}
               <div>
                 <span className="text-gray-400 light:text-[#57524D] block mb-1">Description :</span>
-                <p className="italic text-gray-200 light:text-[#171513] bg-gray-900/80 light:bg-[#F4F0E6] p-2 rounded-xl border border-transparent light:border-[#E5E0D5]">"{description || 'Signalement rapide'}"</p>
+                <p className="text-gray-200 light:text-[#171513] bg-gray-900/80 light:bg-[#F4F0E6] p-2 rounded-xl border border-transparent light:border-[#E5E0D5] text-xs">{description.trim() || 'Signalement sans texte'}</p>
               </div>
               {selectedMedia.length > 0 && (
                 <div className="flex items-center gap-2 text-emerald-400 light:text-emerald-800 font-bold bg-emerald-500/10 p-2 rounded-xl border border-emerald-500/20">

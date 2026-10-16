@@ -88,7 +88,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       )}
 
       {/* Barre de navigation */}
-      <nav className={`w-[calc(100%-3rem)] max-w-md bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-xl border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-6 shadow-[0_12px_45px_rgba(0,0,0,0.6)] dark:shadow-[0_12px_50px_rgba(0,0,0,0.9)] transition-all duration-300 ${isCollapsed ? 'hidden' : 'flex'}`}>
+      <nav className={`w-[calc(100%-3rem)] max-w-md bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-6 shadow-sm transition-all duration-300 ${isCollapsed ? 'hidden' : 'flex'}`}>
         <div className="flex items-center justify-around w-full max-w-md mx-auto relative h-12">
           {/* 1. Accueil */}
           {showHome && (

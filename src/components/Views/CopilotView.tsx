@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../../config/firebase';
 import { 
   Bot, 
@@ -866,67 +866,180 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     fetchProgress();
   }, [selectedCity.id, messages.length]);
 
-  // Synchronisation en temps réel avec Firestore (utilisateurs connectés) OU localStorage (invités)
+  // Synchronisation en temps réel avec Firestore users/{uid}/raphaelChat/main (comptes connectés) OU localStorage (invités)
   useEffect(() => {
     const userUid = (user?.id && user.id !== 'guest') ? user.id : (firebaseUser?.uid || null);
 
     if (userUid && db) {
+      const localCacheKey = `afrisos_copilot_chat_${userUid}`;
+      const importFlagKey = `afrisos_copilot_imported_${userUid}`;
+
+      // 1. Afficher le cache local tout de suite à l'ouverture connectée
+      let localUpdatedAt = '';
+      try {
+        const cachedRaw = localStorage.getItem(localCacheKey);
+        if (cachedRaw) {
+          const parsedCache = JSON.parse(cachedRaw);
+          if (parsedCache && Array.isArray(parsedCache.messages) && parsedCache.messages.length > 0) {
+            setMessages(parsedCache.messages);
+            localUpdatedAt = parsedCache.updatedAt || '';
+          }
+        }
+      } catch (err) {
+        console.warn('[CopilotView] Local cache read warning:', err);
+      }
+
+      // 2. À la première ouverture connectée : importer l'historique local sans supprimer le localStorage
+      const runLocalImportOnce = async () => {
+        try {
+          if (localStorage.getItem(importFlagKey)) return;
+
+          const prefix = `afrisos_copilot_messages_v2_${userUid}_`;
+          const exactKey = `afrisos_copilot_messages_v2_${userUid}`;
+          const rawCollected: any[] = [];
+
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && (k.startsWith(prefix) || k === exactKey)) {
+              try {
+                const val = localStorage.getItem(k);
+                if (val) {
+                  const parsed = JSON.parse(val);
+                  if (Array.isArray(parsed)) {
+                    rawCollected.push(...parsed);
+                  }
+                }
+              } catch {}
+            }
+          }
+
+          if (rawCollected.length > 0 && auth?.currentUser) {
+            const seen = new Set<string>();
+            const uniqueMsgs: Array<{ id: string; sender: 'user' | 'assistant'; text: string; timestamp: string }> = [];
+
+            for (const m of rawCollected) {
+              if (!m || typeof m !== 'object') continue;
+              const text = typeof m.text === 'string' ? m.text : '';
+              if (!text || text.includes('data:image/')) continue;
+              const dedupKey = m.id || `${m.sender}_${text}_${m.timestamp}`;
+              if (seen.has(dedupKey)) continue;
+              seen.add(dedupKey);
+
+              const sender = m.sender === 'user' ? 'user' : 'assistant';
+              const timestamp = typeof m.timestamp === 'string' && !isNaN(new Date(m.timestamp).getTime())
+                ? new Date(m.timestamp).toISOString()
+                : new Date().toISOString();
+
+              uniqueMsgs.push({
+                id: m.id || `imp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                sender,
+                text,
+                timestamp
+              });
+            }
+
+            uniqueMsgs.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+            const finalToImport = uniqueMsgs.slice(-100);
+
+            if (finalToImport.length > 0) {
+              const idToken = await auth.currentUser.getIdToken();
+              const importRes = await fetch('/api/copilot/history/import', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': `Bearer ${idToken}`
+                },
+                body: JSON.stringify({ messages: finalToImport })
+              });
+
+              if (importRes.ok || importRes.status === 409) {
+                localStorage.setItem(importFlagKey, 'true');
+              }
+            } else {
+              localStorage.setItem(importFlagKey, 'true');
+            }
+          } else {
+            localStorage.setItem(importFlagKey, 'true');
+          }
+        } catch (importErr) {
+          console.warn('[CopilotView] First-time local import error:', importErr);
+        }
+      };
+
+      runLocalImportOnce();
+
+      // 3. UN SEUL onSnapshot sur le document serveur users/{uid}/raphaelChat/main
       setIsSyncing(true);
-      const chatRef = collection(db, 'users', userUid, 'raphaelChat');
-      const q = query(chatRef, orderBy('createdAt', 'desc'), limit(messagesLimit));
+      const chatDocRef = doc(db, 'users', userUid, 'raphaelChat', 'main');
 
       const unsubscribe = onSnapshot(
-        q,
-        (snapshot) => {
+        chatDocRef,
+        (docSnap) => {
           setIsSyncing(false);
-          if (!snapshot.empty) {
-            const docs = snapshot.docs.map(doc => doc.data()).reverse();
-            const firestoreMessages: CopilotMessage[] = docs.map((d: any) => {
-              const formattedTime = d.createdAt
-                ? new Date(d.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-                : new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+            const serverUpdatedAt = data?.updatedAt || '';
+            const serverMessages = Array.isArray(data?.messages) ? data.messages : [];
 
-              return {
-                id: d.id || `doc_${Math.random()}`,
-                sender: d.sender === 'assistant' ? 'copilot' : 'user',
-                text: d.text || '',
-                timestamp: formattedTime,
-                sendStatus: 'sent',
-                isOfflineResponse: false
-              };
-            });
+            // Remplace par le document serveur s'il est plus récent
+            const isServerNewer = !localUpdatedAt || !serverUpdatedAt || new Date(serverUpdatedAt).getTime() >= new Date(localUpdatedAt).getTime();
 
-            setMessages(prevMessages => {
-              // Conserver les messages temporaires "sending" qui n'ont pas encore été reçus du serveur
-              const sendingTempMsgs = prevMessages.filter(m => m.sendStatus === 'sending');
-              const unsavedTempMsgs = sendingTempMsgs.filter(temp => 
-                !firestoreMessages.some(fs => fs.id === temp.id || fs.text === temp.text)
-              );
+            if (isServerNewer && serverMessages.length > 0) {
+              const formattedMessages: CopilotMessage[] = serverMessages.map((d: any) => {
+                const rawTime = d.timestamp || d.createdAt;
+                const formattedTime = rawTime
+                  ? (rawTime.length <= 8 && rawTime.includes(':')
+                      ? rawTime
+                      : new Date(rawTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))
+                  : new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
-              // Conserver les réponses locales générées hors-ligne
-              const offlineLocalMsgs = prevMessages.filter(m => m.isOfflineResponse === true);
-              const unsavedOfflineMsgs = offlineLocalMsgs.filter(off =>
-                !firestoreMessages.some(fs => fs.id === off.id)
-              );
+                return {
+                  id: d.id || `doc_${Math.random()}`,
+                  sender: (d.sender === 'assistant' || d.sender === 'copilot') ? 'copilot' : 'user',
+                  text: d.text || '',
+                  timestamp: formattedTime,
+                  sendStatus: 'sent',
+                  isOfflineResponse: false
+                };
+              });
 
-              return [...firestoreMessages, ...unsavedOfflineMsgs, ...unsavedTempMsgs];
-            });
+              // Mettre à jour le cache local
+              try {
+                localStorage.setItem(localCacheKey, JSON.stringify({
+                  messages: formattedMessages,
+                  updatedAt: serverUpdatedAt
+                }));
+                localUpdatedAt = serverUpdatedAt;
+              } catch {}
+
+              setMessages((prevMessages) => {
+                const sendingTempMsgs = prevMessages.filter((m) => m.sendStatus === 'sending');
+                const unsavedTempMsgs = sendingTempMsgs.filter(
+                  (temp) => !formattedMessages.some((fs) => fs.id === temp.id || fs.text === temp.text)
+                );
+
+                const offlineLocalMsgs = prevMessages.filter((m) => m.isOfflineResponse === true);
+                const unsavedOfflineMsgs = offlineLocalMsgs.filter(
+                  (off) => !formattedMessages.some((fs) => fs.id === off.id)
+                );
+
+                return [...formattedMessages, ...unsavedOfflineMsgs, ...unsavedTempMsgs];
+              });
+            }
           } else {
-            setMessages(prev => {
-              const sendingTemp = prev.filter(m => m.sendStatus === 'sending');
-              const offlineTemp = prev.filter(m => m.isOfflineResponse === true);
-              if (sendingTemp.length > 0 || offlineTemp.length > 0) return prev;
-
+            // Aucun document serveur : si le cache local est vide, afficher le message initial
+            setMessages((prev) => {
+              if (prev.length > 0) return prev;
               return [
                 {
                   id: 'welcome_1',
                   sender: 'copilot',
-                  text: `Bonjour ! Je suis **Raphaël**. Comment vas-tu aujourd'hui ? En quoi puis-je t'accompagner ou échanger avec toi à **${selectedCity.name}** ?`,
+                  text: `Bonjour ! Je suis **Raphaël**. Comment vas-tu aujourd'hui ? En quoi puis-je t'accompagner ou échanger avec toi ?`,
                   timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
                   sourceType: 'GENERAL_ADVICE',
                   confidenceLevel: 'HIGH',
                   suggestions: [
-                    'Que se passe-t-il à Cocody ?',
+                    'Que se passe-t-il dans ma zone ?',
                     'Raconte-moi une blague !',
                     'Que penses-tu de l\'avenir de l\'IA ?'
                   ]
@@ -936,7 +1049,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           }
         },
         (err) => {
-          console.warn('[CopilotView] onSnapshot warning:', err?.message || err);
+          // Sans réseau, continue avec le cache sans écraser les messages
+          console.warn('[CopilotView] onSnapshot sync warning (mode cache actif):', err?.message || err);
           setIsSyncing(false);
         }
       );
@@ -945,11 +1059,11 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         unsubscribe();
       };
     } else {
-      // Invité (Guest) : Clé localStorage unique 'afrisos_copilot_history_v1'
-      const key = 'afrisos_copilot_history_v1';
+      // Invités : Clé localStorage unique 'afrisos_copilot_history_v1' (les invités restent en local)
+      const guestKey = 'afrisos_copilot_history_v1';
       let saved: string | null = null;
       try {
-        saved = localStorage.getItem(key);
+        saved = localStorage.getItem(guestKey);
       } catch {}
 
       if (saved) {
@@ -966,27 +1080,47 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         {
           id: 'welcome_1',
           sender: 'copilot',
-          text: `Bonjour ! Je suis **Raphaël**. Comment vas-tu aujourd'hui ? En quoi puis-je t'accompagner ou échanger avec toi à **${selectedCity.name}** ?`,
+          text: `Bonjour ! Je suis **Raphaël**. Comment vas-tu aujourd'hui ? En quoi puis-je t'accompagner ou échanger avec toi ?`,
           timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
           sourceType: 'GENERAL_ADVICE',
           confidenceLevel: 'HIGH',
           suggestions: [
-            'Que se passe-t-il à Cocody ?',
+            'Que se passe-t-il dans ma zone ?',
             'Raconte-moi une blague !',
             'Que penses-tu de l\'avenir de l\'IA ?'
           ]
         }
       ]);
     }
-  }, [user?.id, firebaseUser?.uid, messagesLimit, selectedCity.id]);
+  }, [user?.id, firebaseUser?.uid]);
 
-  // Sauvegarde dans localStorage uniquement pour les invités
+  // Sauvegarde dans localStorage pour les invités OU mise à jour cache local pour les utilisateurs connectés
   useEffect(() => {
-    const isGuest = (!user || !user.id || user.id === 'guest') && !firebaseUser?.uid;
-    if (isGuest && messages.length > 0) {
-      try {
-        localStorage.setItem('afrisos_copilot_history_v1', JSON.stringify(messages));
-      } catch {}
+    const userUid = (user?.id && user.id !== 'guest') ? user.id : (firebaseUser?.uid || null);
+    if (!userUid) {
+      if (messages.length > 0) {
+        try {
+          localStorage.setItem('afrisos_copilot_history_v1', JSON.stringify(messages));
+        } catch {}
+      }
+    } else {
+      if (messages.length > 0) {
+        try {
+          const cacheKey = `afrisos_copilot_chat_${userUid}`;
+          const currentRaw = localStorage.getItem(cacheKey);
+          let currentUpdatedAt = new Date().toISOString();
+          if (currentRaw) {
+            try {
+              const p = JSON.parse(currentRaw);
+              if (p?.updatedAt) currentUpdatedAt = p.updatedAt;
+            } catch {}
+          }
+          localStorage.setItem(cacheKey, JSON.stringify({
+            messages,
+            updatedAt: currentUpdatedAt
+          }));
+        } catch {}
+      }
     }
   }, [messages, user?.id, firebaseUser?.uid]);
 
@@ -1327,13 +1461,16 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       const userUid = (user?.id && user.id !== 'guest') ? user.id : (firebaseUser?.uid || null);
       if (userUid && auth && auth.currentUser) {
         const idToken = await auth.currentUser.getIdToken();
-        await fetch('/api/raphael/chat/clear', {
-          method: 'POST',
+        await fetch('/api/copilot/history', {
+          method: 'DELETE',
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${idToken}`
           }
         });
+        try {
+          localStorage.removeItem(`afrisos_copilot_chat_${userUid}`);
+        } catch {}
       } else {
         localStorage.removeItem('afrisos_copilot_history_v1');
       }
@@ -1342,12 +1479,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         {
           id: `welcome_${Date.now()}`,
           sender: 'copilot',
-          text: `Conversation réinitialisée. Bonjour ! Comment puis-je t'aider ou de quoi souhaites-tu discuter à **${selectedCity.name}** ?`,
+          text: `Conversation réinitialisée. Bonjour ! Comment puis-je t'aider ou de quoi souhaites-tu discuter ?`,
           timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
           sourceType: 'GENERAL_ADVICE',
           confidenceLevel: 'HIGH',
           suggestions: [
-            'Que se passe-t-il à Cocody ?',
+            'Que se passe-t-il dans ma zone ?',
             'Raconte-moi une blague !'
           ]
         }
@@ -1603,11 +1740,11 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             {messages.length > 0 && (
               <button
                 onClick={handleResetConversation}
-                title="Effacer mes conversations"
+                title="Effacer ma conversation"
                 className="p-2 rounded-xl text-gray-400 hover:text-red-400 bg-white/5 light:bg-black/5 border border-[var(--card-border)] transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
               >
                 <Trash2 className="w-4 h-4 text-red-400/90" />
-                <span className="text-[10px] font-medium hidden md:inline">Effacer mes conversations</span>
+                <span className="text-[10px] font-medium hidden md:inline">Effacer ma conversation</span>
               </button>
             )}
           </div>
@@ -1798,11 +1935,11 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 <div className="flex items-center gap-3 text-amber-500">
                   <Trash2 className="w-5 h-5 shrink-0 text-red-500" />
                   <h3 className="text-sm font-bold text-neutral-100 light:text-neutral-900">
-                    Effacer la conversation
+                    Effacer ma conversation
                   </h3>
                 </div>
                 <p className="text-xs text-neutral-300 light:text-neutral-700 leading-relaxed">
-                  Voulez-vous vraiment effacer l'ensemble de votre historique de conversation Raphaël ?
+                  Voulez-vous vraiment effacer l'ensemble de votre conversation Raphaël ?
                 </p>
                 <div className="flex items-center justify-end gap-2 pt-2">
                   <button

@@ -498,6 +498,12 @@ service cloud.firestore {
       allow write: if isFounder(); // Only server Admin SDK or Founder can write
     }
 
+    // Raphaël Synchronized Chat (Comptes connectés - Confidentialité stricte, sans accès fondateur)
+    match /users/{userId}/raphaelChat/{docId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+    }
+
     // Raphaël Personal Progress & Evolution System (Fondation)
     // Sécurisation stricte : users/{uid}/raphaelProgress/state ne peut PAS être modifié par le client
     // sur les champs skills, xp, level, unlockedFeatures (écriture serveur Admin SDK uniquement)

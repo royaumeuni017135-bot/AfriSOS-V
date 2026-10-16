@@ -664,20 +664,25 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
         <button 
           onClick={executeFinalSubmit}
           disabled={isSubmitting}
-          className="w-full py-4 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-[#B8860B] text-black font-black text-sm uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50"
+          className="w-full h-14 py-4 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-[#B8860B] text-black font-black text-sm uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isSubmitting ? (
-            <>
-              <RefreshCw className="w-5 h-5 animate-spin" />
-              <span>{uploadStatusText}</span>
-            </>
+            <span className="flex items-center justify-center gap-2 text-black font-black text-sm uppercase tracking-widest whitespace-nowrap">
+              <RefreshCw className="w-5 h-5 animate-spin shrink-0 text-black" />
+              <span>Envoi en cours…</span>
+            </span>
           ) : (
-            <>
-              <Send className="w-5 h-5" />
+            <span className="flex items-center justify-center gap-2 text-black font-black text-sm uppercase tracking-widest whitespace-nowrap">
+              <Send className="w-5 h-5 shrink-0" />
               <span>Publier le Signal Souverain</span>
-            </>
+            </span>
           )}
         </button>
+        {isSubmitting && (
+          <p className="text-center text-xs text-neutral-400 dark:text-neutral-500 font-medium mt-1.5">
+            Ne ferme pas l'application
+          </p>
+        )}
       </div>
 
       {/* MODALS */}

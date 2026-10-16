@@ -1168,7 +1168,7 @@ function MainAppContent() {
       >
         {/* Secondary View: Radar d'Incidents */}
         {secondaryView === 'radar' && (
-          <ViewScrollContainer viewKey="sec_radar" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_radar" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="alerts" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <AlertsView 
                 selectedCity={selectedCity} 
@@ -1187,7 +1187,7 @@ function MainAppContent() {
 
         {/* Secondary View: Communications & Alertes Officielles */}
         {secondaryView === 'communications' && (
-          <ViewScrollContainer viewKey="sec_communications" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_communications" isActive={true} scrollable={false} padding={false} className="">
             <ModuleStatusGuard moduleId="inbox" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <CommunicationsView 
                 onBack={navigateBack} 
@@ -1204,28 +1204,28 @@ function MainAppContent() {
 
         {/* Secondary View: Signaler un bug */}
         {secondaryView === 'bug-report' && (
-          <ViewScrollContainer viewKey="sec_bug_report" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_bug_report" isActive={true} scrollable={false} padding={false} className="">
             <BugReportView onBack={navigateBack} />
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Faire une suggestion */}
         {secondaryView === 'suggestion' && (
-          <ViewScrollContainer viewKey="sec_suggestion" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_suggestion" isActive={true} scrollable={false} padding={false} className="">
             <SuggestionView onBack={navigateBack} />
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Chasseur d'arnaques (ScamReportView) */}
         {secondaryView === 'scam-report' && (
-          <ViewScrollContainer viewKey="sec_scam_report" isActive={true} scrollable={true} padding={false} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_scam_report" isActive={true} scrollable={true} padding={false} className="">
             <ScamReportView onBack={navigateBack} />
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Explore */}
         {secondaryView === 'explore' && (
-          <ViewScrollContainer viewKey="sec_explore" isActive={true} scrollable={true} padding={false} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_explore" isActive={true} scrollable={true} padding={false} className="">
             <ModuleStatusGuard moduleId="explore" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <ExploreView
                 selectedCity={selectedCity}
@@ -1241,7 +1241,7 @@ function MainAppContent() {
 
         {/* Secondary View: Copilot */}
         {secondaryView === 'copilot' && (
-          <ViewScrollContainer viewKey="sec_copilot" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_copilot" isActive={true} scrollable={false} padding={false} className="">
             <ModuleStatusGuard moduleId="copilot" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <CopilotView
                 incidents={incidents}
@@ -1258,7 +1258,7 @@ function MainAppContent() {
 
         {/* Secondary View: Sentinel Hub */}
         {secondaryView === 'sentinel' && (
-          <ViewScrollContainer viewKey="sec_sentinel" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_sentinel" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="sentinel" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <SentinelView 
                 onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
@@ -1270,7 +1270,7 @@ function MainAppContent() {
 
         {/* Secondary View: AfriSOS Intelligence */}
         {secondaryView === 'intelligence' && (
-          <ViewScrollContainer viewKey="sec_intelligence" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_intelligence" isActive={true} scrollable={true} padding={true} className="">
             <ErrorBoundary fallbackTitle="AfriSOS Intelligence">
               <ModuleStatusGuard moduleId="intelligence" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
                 <IntelligenceView
@@ -1286,7 +1286,7 @@ function MainAppContent() {
 
         {/* Secondary View: Pro Dashboard */}
         {secondaryView === 'pro' && (
-          <ViewScrollContainer viewKey="sec_pro" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_pro" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="pro_dashboard" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <ProDashboardView
                 onOpenPlans={() => {
@@ -1301,7 +1301,7 @@ function MainAppContent() {
 
         {/* Secondary View: Wallet AfriSOS */}
         {secondaryView === 'wallet' && (
-          <ViewScrollContainer viewKey="sec_wallet" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_wallet" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="wallet" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <WalletView
                 userId={user.id}
@@ -1318,7 +1318,7 @@ function MainAppContent() {
 
         {/* Secondary View: Services & Partners */}
         {secondaryView === 'services' && (
-          <ViewScrollContainer viewKey="sec_services" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_services" isActive={true} scrollable={false} padding={false} className="">
             <ModuleStatusGuard moduleId="services" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <ServicesView
                 onBack={navigateBack}
@@ -1331,7 +1331,7 @@ function MainAppContent() {
 
         {/* Secondary View: Trip Protection */}
         {secondaryView === 'trip-protection' && (
-          <ViewScrollContainer viewKey="sec_trip_protection" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_trip_protection" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="trip_protection" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <TripProtectionView
                 selectedCity={selectedCity}
@@ -1349,7 +1349,7 @@ function MainAppContent() {
 
         {/* Secondary View: AfriSOS Family */}
         {secondaryView === 'family' && (
-          <ViewScrollContainer viewKey="sec_family" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_family" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="family" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <FamilyDashboardView
                 currentUser={user as any}
@@ -1361,7 +1361,7 @@ function MainAppContent() {
 
         {/* Secondary View: Paramètres (Full Page) */}
         {secondaryView === 'settings' && (
-          <ViewScrollContainer viewKey="sec_settings" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_settings" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="settings" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <SettingsView
                 user={user}
@@ -1396,14 +1396,14 @@ function MainAppContent() {
 
         {/* Secondary View: Textes Légaux */}
         {secondaryView === 'legal' && (
-          <ViewScrollContainer viewKey="sec_legal" isActive={true} scrollable={true} padding={false} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_legal" isActive={true} scrollable={true} padding={false} className="">
             <LegalTextView onBack={navigateBack} />
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Aide & Assistance */}
         {secondaryView === 'help' && (
-          <ViewScrollContainer viewKey="sec_help" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_help" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="support" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <HelpSupportView
                 user={user}
@@ -1417,7 +1417,7 @@ function MainAppContent() {
 
         {/* Secondary View: Messagerie Assistance (Utilisateur <-> Assistance AfriSOS) */}
         {secondaryView === 'support-chat' && (
-          <ViewScrollContainer viewKey="sec_support_chat" isActive={true} scrollable={false} padding={false} className="animate-in fade-in items-center justify-center">
+          <ViewScrollContainer viewKey="sec_support_chat" isActive={true} scrollable={false} padding={false} className="items-center justify-center">
             <ModuleStatusGuard moduleId="support_chat" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <SupportChatView
                 user={user}
@@ -1430,7 +1430,7 @@ function MainAppContent() {
 
         {/* Secondary View: Publications Citoyennes (Fil, Médias & Actualités Communautaires) */}
         {secondaryView === 'publications' && (
-          <ViewScrollContainer viewKey="sec_publications" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_publications" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="publications" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <PublicationsView
                 user={user}
@@ -1452,7 +1452,7 @@ function MainAppContent() {
 
         {/* Secondary View: Mes Publications (Page dédiée) */}
         {secondaryView === 'my-publications' && (
-          <ViewScrollContainer viewKey="sec_my_publications" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_my_publications" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="profile" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <MyPublicationsView
                 user={user}
@@ -1473,7 +1473,7 @@ function MainAppContent() {
 
         {/* Secondary View: Alertes & Publications Expirées (Archive en lecture seule) */}
         {secondaryView === 'expired' && (
-          <ViewScrollContainer viewKey="sec_expired" isActive={true} scrollable={true} padding={false} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_expired" isActive={true} scrollable={true} padding={false} className="">
             <ExpiredView
               incidents={IncidentRepository.getAll()}
               onBack={navigateBack}
@@ -1484,7 +1484,7 @@ function MainAppContent() {
 
         {/* Secondary View: Détail de l'Annonce du Fondateur */}
         {secondaryView === 'announcement' && selectedAnnouncementId && (
-          <ViewScrollContainer viewKey="sec_announcement" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_announcement" isActive={true} scrollable={true} padding={true} className="">
             <AnnouncementDetailView
               announcementId={selectedAnnouncementId}
               onBack={navigateBack}
@@ -1505,7 +1505,7 @@ function MainAppContent() {
 
         {/* Secondary View: Nouveautés & Feuille de Route */}
         {secondaryView === 'updates' && (
-          <ViewScrollContainer viewKey="sec_updates" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_updates" isActive={true} scrollable={true} padding={true} className="">
             <UpdatesView
               onBack={navigateBack}
               onOpenAnnouncement={(id) => {

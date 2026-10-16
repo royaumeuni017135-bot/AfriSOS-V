@@ -44,7 +44,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
             'aura-animate-breath'
           }`}
         >
-          <img src={aura.previewUrl} className="w-full h-full object-contain" alt="" />
+          <img src={aura.previewUrl} className="w-full h-full object-contain" alt="" loading="lazy" decoding="async" />
         </div>
       )}
 
@@ -58,11 +58,13 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           left: offset,
         }}
       >
-        <img 
-          src={src || 'https://api.dicebear.com/7.x/adventurer/svg?seed=Guest'} 
-          className="w-full h-full object-cover" 
-          alt="Avatar"
-        />
+          <img 
+            src={src || 'https://api.dicebear.com/7.x/adventurer/svg?seed=Guest'} 
+            className="w-full h-full object-cover" 
+            alt="Avatar"
+            loading="lazy"
+            decoding="async"
+          />
       </div>
 
       {/* Accessory Layer (Above Avatar) */}
@@ -76,7 +78,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
             left: offset,
           }}
         >
-          <img src={accessory.previewUrl} className="w-full h-full object-contain" alt="" />
+          <img src={accessory.previewUrl} className="w-full h-full object-contain" alt="" loading="lazy" decoding="async" />
         </div>
       )}
 
@@ -85,7 +87,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
         <div 
           className="absolute inset-0 z-20 pointer-events-none"
         >
-          <img src={frame.previewUrl} className="w-full h-full object-contain" alt="" />
+          <img src={frame.previewUrl} className="w-full h-full object-contain" alt="" loading="lazy" decoding="async" />
         </div>
       )}
 

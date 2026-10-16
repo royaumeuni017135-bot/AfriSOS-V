@@ -8,7 +8,8 @@ import {
   onSnapshot, 
   query, 
   orderBy, 
-  limit 
+  limit,
+  deleteField 
 } from 'firebase/firestore';
 import { PublicationService } from '../PublicationService';
 import { FOUNDER_EMAIL, SUPREME_FOUNDER_EMAILS, isSupremeFounder } from '../../config/founder';
@@ -469,6 +470,8 @@ export class AdminManagementService {
           isCoFounder: isCofounder,
           badgeTitle: isCofounder ? '👑 Cofondateur' : '🛡️ Administrateur',
           email: targetUser.email,
+          revokedAt: deleteField(),
+          revokedBy: deleteField(),
           updatedAt: nowIso
         }, { merge: true });
 
@@ -572,14 +575,6 @@ export class AdminManagementService {
       throw new Error('Action strictement interdite : Le Fondateur Suprême possède l\'immunité souveraine inviolable et ne peut jamais être révoqué.');
     }
 
-    // Retirer immédiatement l'e-mail des cofondateurs autorisés
-    if (emailToClean) {
-      PublicationService.removeCofounderEmail(emailToClean);
-    }
-
-    const updatedAdmins = admins.filter(a => a.id !== targetUserId);
-    this.saveAdminsLocal(updatedAdmins);
-
     const auditLog: AdminAuditLog = {
       id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       actorId: actor.id,
@@ -591,9 +586,6 @@ export class AdminManagementService {
       timestamp: new Date().toISOString(),
       isFirestoreDoc: true
     };
-
-    const audits = [auditLog, ...this.getAuditLogsLocal()];
-    this.saveAuditLogsLocal(audits);
 
     if (db) {
       try {
@@ -617,8 +609,20 @@ export class AdminManagementService {
         await this.syncAuditLogFirestore(auditLog);
       } catch (err: any) {
         console.error('[AdminManagementService] Firestore delete failed:', err);
+        throw err;
       }
     }
+
+    // Retirer l'e-mail des cofondateurs et mettre à jour l'état local UNIQUEMENT après succès de Firestore
+    if (emailToClean) {
+      PublicationService.removeCofounderEmail(emailToClean);
+    }
+
+    const updatedAdmins = admins.filter(a => a.id !== targetUserId);
+    this.saveAdminsLocal(updatedAdmins);
+
+    const audits = [auditLog, ...this.getAuditLogsLocal()];
+    this.saveAuditLogsLocal(audits);
   }
 
   /**

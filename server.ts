@@ -242,7 +242,7 @@ async function cleanupTestDispatches(): Promise<number> {
 cleanupTestDispatches().catch(() => {});
 
 /**
- * Masquage des données sensibles (cartes bancaires, PIN, CVV, OTP, etc.)
+ * Masquage des données sensibles (cartes bancaires, PIN, CVV, OTP, téléphone, email, ID, etc.)
  */
 export function sanitizeSensitiveData(text: string): string {
   if (!text || typeof text !== 'string') return '';
@@ -256,16 +256,31 @@ export function sanitizeSensitiveData(text: string): string {
   const sensitiveKeywordRegex = /\b(?:cvv|cvc|pin|code\s*secret|mot\s*de\s*passe|passcode|otp|code\s*de\s*v[eé]rification)\s*[:=]?\s*\d{3,8}\b/gi;
   sanitized = sanitized.replace(sensitiveKeywordRegex, '[information sensible masquée]');
 
+  // 3. Numéros de téléphone (Côte d'Ivoire : +225 ou 01/05/07 + 8 chiffres)
+  const phoneRegex = /(?:\+225\s*)?0[157](?:[\s.-]*\d){8}\b/g;
+  sanitized = sanitized.replace(phoneRegex, '[téléphone masqué]');
+
+  // 4. Adresses email
+  const emailRegex = /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/g;
+  sanitized = sanitized.replace(emailRegex, '[email masqué]');
+
+  // 5. Numéro de pièce d'identité ou de carte (ex: CI0123456789)
+  const idNumberRegex = /\b(?:num[eé]ro|n°|carte)\s*[:=]?\s*([A-Z0-9]{6,20})\b/gi;
+  sanitized = sanitized.replace(idNumberRegex, (match, p1) => match.replace(p1, '[ID masqué]'));
+
   return sanitized;
 }
 
-// Tâche CRON quotidienne (4 h du matin) : Nettoyage des messages de chat Raphaël expirés (expiresAt < date actuelle) par lots de 400
+// Tâche CRON quotidienne (4 h du matin) : Nettoyage des messages de chat Raphaël et des journaux d'observabilité expirés
 cron.schedule("0 4 * * *", async () => {
   if (!adminDb) return;
-  console.log("[Raphael Chat Cleanup Cron] Démarrage du nettoyage des messages expirés...");
-  let totalDeleted = 0;
+  console.log("[Raphael Cleanup Cron] Démarrage du nettoyage des messages et logs expirés...");
+  let totalDeletedMessages = 0;
+  let totalDeletedLogs = 0;
   try {
     const nowTs = Timestamp.fromDate(new Date());
+    
+    // 1. Nettoyage raphaelChat
     while (true) {
       const expiredSnap = await adminDb
         .collectionGroup("raphaelChat")
@@ -279,12 +294,31 @@ cron.schedule("0 4 * * *", async () => {
       expiredSnap.docs.forEach((doc) => batch.delete(doc.ref));
       await batch.commit();
 
-      totalDeleted += expiredSnap.size;
+      totalDeletedMessages += expiredSnap.size;
       if (expiredSnap.size < 400) break;
     }
-    console.log(`[Raphael Chat Cleanup Cron] Nettoyage terminé. ${totalDeleted} message(s) expiré(s) supprimé(s).`);
+
+    // 2. Nettoyage raphael_logs
+    while (true) {
+      const expiredLogsSnap = await adminDb
+        .collection("raphael_logs")
+        .where("expiresAt", "<", nowTs)
+        .limit(400)
+        .get();
+
+      if (expiredLogsSnap.empty) break;
+
+      const batch = adminDb.batch();
+      expiredLogsSnap.docs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+
+      totalDeletedLogs += expiredLogsSnap.size;
+      if (expiredLogsSnap.size < 400) break;
+    }
+
+    console.log(`[Raphael Cleanup Cron] Nettoyage terminé. ${totalDeletedMessages} message(s) et ${totalDeletedLogs} log(s) expiré(s) supprimé(s).`);
   } catch (err: any) {
-    console.error("[Raphael Chat Cleanup Cron Error]:", err?.message || err);
+    console.error("[Raphael Cleanup Cron Error]:", err?.message || err);
   }
 });
 
@@ -6228,6 +6262,52 @@ app.get("/api/storage/media", async (req, res) => {
 // Circuit-breaker / Mémoire des échecs des modèles LLM (30 min pour 404/400/403, 2 min pour 429)
 const modelFailureCooldowns: Record<string, { disabledUntil: number; reason: string; statusCode?: number }> = {};
 
+// Cache mémoire pour la météo (30 minutes par ville)
+const weatherCache: Record<string, { data: any, timestamp: number }> = {};
+
+/**
+ * Récupère la météo actuelle via Open-Meteo avec cache et timeout.
+ */
+async function fetchCurrentWeather(city: string, lat?: number, lon?: number) {
+  const cacheKey = (city || 'default').toLowerCase().trim();
+  const now = Date.now();
+  if (weatherCache[cacheKey] && (now - weatherCache[cacheKey].timestamp < 30 * 60 * 1000)) {
+    console.log(`[Weather Tool] Cache hit for ${city}`);
+    return weatherCache[cacheKey].data;
+  }
+
+  // Coordonnées par défaut (Abidjan) si non fournies
+  const latitude = lat || 5.3484;
+  const longitude = lon || -4.0305;
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    
+    const response = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true`, { signal: controller.signal });
+    clearTimeout(timeoutId);
+    
+    if (!response.ok) throw new Error(`Open-Meteo HTTP error: ${response.status}`);
+    
+    const data = await response.json();
+    if (!data.current_weather) throw new Error('Données météo manquantes dans la réponse');
+
+    const weather = {
+      temperature: data.current_weather.temperature,
+      windspeed: data.current_weather.windspeed,
+      weathercode: data.current_weather.weathercode,
+      city: city,
+      unit: "°C"
+    };
+    
+    weatherCache[cacheKey] = { data: weather, timestamp: now };
+    return weather;
+  } catch (error: any) {
+    console.error(`[Weather Tool] Error for ${city}:`, error?.message || error);
+    return { error: "Information météo indisponible pour le moment." };
+  }
+}
+
 // AfriSOS Copilot Territorial Intelligence API Endpoint
 app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
   const reqStartTime = Date.now();
@@ -6345,8 +6425,8 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
           sessionId,
           userName,
           expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
-          userMessage: prompt,
-          raphaelResponse: "Bascule automatique sur le moteur souverain local AfriSOS.",
+          userMessage: sanitizeSensitiveData(prompt),
+          raphaelResponse: sanitizeSensitiveData("Bascule automatique sur le moteur souverain local AfriSOS."),
           timestamp: new Date().toISOString(),
           selectedCity: userCity,
           contextPayload: {
@@ -6371,6 +6451,17 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
 
     // 1. Déclarations des outils Function Calling que Gemini peut appeler seul
     const toolsDeclarations: FunctionDeclaration[] = [
+      {
+        name: "getCurrentWeather",
+        description: "Récupère la météo actuelle (température, vent, conditions) pour une ville donnée. Utilise cet outil quand l'utilisateur demande la météo ou le temps qu'il fait.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            ville: { type: Type.STRING, description: "Nom de la ville (ex: Abidjan, Cocody, Bouaké)" }
+          },
+          required: ["ville"]
+        }
+      },
       {
         name: "triggerNearestSentinelAlert",
         description: "Déclenche une alerte de sécurité d'urgence pour solliciter le dispatch ou la vérification des Sentinelles à proximité en cas d'urgence vitale réelle et claire (agression physique, blessure grave, incendie, etc.).",
@@ -6930,9 +7021,24 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       }
     }
 
+    const nowAbidjanParts = new Intl.DateTimeFormat('fr-FR', {
+      timeZone: 'Africa/Abidjan',
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).formatToParts(new Date());
+    const getPart = (type: string) => nowAbidjanParts.find(p => p.type === type)?.value || '';
+    const serverDateTime = `${getPart('weekday')} ${getPart('day')} ${getPart('month')} ${getPart('year')}, ${getPart('hour')} h ${getPart('minute')}`;
+    const formattedServerDateTime = serverDateTime.charAt(0).toUpperCase() + serverDateTime.slice(1);
+
     const promptWithContext = `PROFIL UTILISATEUR :
 - Prénom / Identifiant : ${userName}
 - Ville : ${userCity}
+- Date et heure actuelles : ${formattedServerDateTime} (Fuseau Africa/Abidjan). Pour la date et l'heure, utilise uniquement cette valeur, n'en invente jamais.
 - Mode : Tutoiement amical d'Abidjan${userMemoryContext}
 
 MODULES ACTUELLEMENT DÉSACTIVÉS DANS L'APPLICATION :
@@ -7227,8 +7333,8 @@ MESSAGE ACTUEL :
           sessionId,
           userName,
           expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
-          userMessage: prompt,
-          raphaelResponse: "Bascule automatique sur le moteur souverain local AfriSOS suite à indisponibilité Gemini (503/429/timeout).",
+          userMessage: sanitizeSensitiveData(prompt),
+          raphaelResponse: sanitizeSensitiveData("Bascule automatique sur le moteur souverain local AfriSOS suite à indisponibilité Gemini (503/429/timeout)."),
           timestamp: new Date().toISOString(),
           selectedCity: userCity,
           contextPayload: {
@@ -7266,7 +7372,12 @@ MESSAGE ACTUEL :
 
       for (const fc of functionCalls) {
         let toolOutput: any = null;
-        if (fc.name === "triggerNearestSentinelAlert" && fc.args) {
+        if (fc.name === "getCurrentWeather") {
+          const ville = fc.args?.ville || userCity || "Abidjan";
+          const lat = userLocation?.latitude || userLocation?.lat;
+          const lon = userLocation?.longitude || userLocation?.lng || userLocation?.lon;
+          toolOutput = await fetchCurrentWeather(ville, lat, lon);
+        } else if (fc.name === "triggerNearestSentinelAlert" && fc.args) {
           const userId = verifiedUserId === 'guest' ? (guestId || 'guest') : verifiedUserId;
           
           // Déterminer s'il s'agit d'une simulation ou d'un test :
@@ -8322,8 +8433,8 @@ MESSAGE ACTUEL :
         sessionId,
         userName,
         expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
-        userMessage: prompt,
-        raphaelResponse: responseText,
+        userMessage: sanitizeSensitiveData(prompt),
+        raphaelResponse: sanitizeSensitiveData(responseText),
         timestamp: new Date().toISOString(),
         selectedCity: userCity,
         contextPayload: {
@@ -8345,49 +8456,53 @@ MESSAGE ACTUEL :
       });
     }
 
-    // Sauvegarde en batch des messages utilisateur et Raphaël dans users/{uid}/raphaelChat pour les citoyens authentifiés
-    let userMessageId: string | null = null;
-    let assistantMessageId: string | null = null;
+    // Écriture souveraine de l'échange dans users/{uid}/raphaelChat/main (transaction avec lectures avant écritures, tronquée à 100 messages)
+    let userMessageId: string = `msg_u_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    let assistantMessageId: string = `msg_a_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
     if (isAuth && verifiedUserId !== 'guest' && adminDb) {
       try {
-        const userMsgRef = adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").doc();
-        const assistantMsgRef = adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").doc();
-
-        userMessageId = userMsgRef.id;
-        assistantMessageId = assistantMsgRef.id;
-
-        const now = new Date();
-        const expiresAtDate = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
-        const expiresAtTs = Timestamp.fromDate(expiresAtDate);
-        const nowIso = now.toISOString();
-
+        const chatDocRef = adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").doc("main");
         const sanitizedUserText = sanitizeSensitiveData(prompt).slice(0, 4000);
         const sanitizedAssistantText = sanitizeSensitiveData(responseText).slice(0, 4000);
+        const nowIso = new Date().toISOString();
 
-        const batch = adminDb.batch();
-
-        batch.set(userMsgRef, {
+        const newUserMsg = {
           id: userMessageId,
           sender: 'user',
           text: sanitizedUserText,
-          createdAt: nowIso,
-          expiresAt: expiresAtTs,
-          ...(userCity ? { cityId: userCity } : {})
-        });
+          timestamp: nowIso
+        };
 
-        batch.set(assistantMsgRef, {
+        const newAssistantMsg = {
           id: assistantMessageId,
           sender: 'assistant',
           text: sanitizedAssistantText,
-          createdAt: nowIso,
-          expiresAt: expiresAtTs,
-          ...(userCity ? { cityId: userCity } : {})
-        });
+          timestamp: nowIso
+        };
 
-        await batch.commit();
+        await adminDb.runTransaction(async (transaction) => {
+          // 1. TOUTES les lectures AVANT les écritures
+          const docSnap = await transaction.get(chatDocRef);
+          let currentMessages: Array<{ id: string; sender: string; text: string; timestamp: string }> = [];
+
+          if (docSnap.exists) {
+            const data = docSnap.data();
+            if (Array.isArray(data?.messages)) {
+              currentMessages = data.messages;
+            }
+          }
+
+          // 2. Écritures : tronquée aux 100 derniers messages maximum
+          const updatedMessages = [...currentMessages, newUserMsg, newAssistantMsg].slice(-100);
+
+          transaction.set(chatDocRef, {
+            messages: updatedMessages,
+            updatedAt: nowIso
+          }, { merge: true });
+        });
       } catch (saveErr: any) {
-        console.error("[Raphaël Chat Write Error]:", saveErr?.message || saveErr);
+        console.error("[Raphaël Chat Transaction Error]:", saveErr?.message || saveErr);
       }
     }
 
@@ -8448,8 +8563,8 @@ MESSAGE ACTUEL :
         sessionId: sessionIdErr,
         userName: userNameErr,
         expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
-        userMessage: req.body?.prompt || '',
-        raphaelResponse: "Bascule gracieuse sur le moteur local AfriSOS suite à erreur non récupérée.",
+        userMessage: sanitizeSensitiveData(req.body?.prompt || ''),
+        raphaelResponse: sanitizeSensitiveData("Bascule gracieuse sur le moteur local AfriSOS suite à erreur non récupérée."),
         timestamp: new Date().toISOString(),
         selectedCity: req.body?.selectedCity?.name || (typeof req.body?.selectedCity === 'string' ? req.body?.selectedCity : 'Abidjan'),
         contextPayload: {
@@ -8473,6 +8588,122 @@ MESSAGE ACTUEL :
       modelUsed: "local_deterministic",
       fallbackUsed: true
     });
+  }
+});
+
+// DELETE /api/copilot/history : Effacement de la conversation synchronisée Raphaël pour l'utilisateur authentifié
+app.delete("/api/copilot/history", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser || !authUser.uid) {
+      return res.status(401).json({ success: false, error: "Authentification requise." });
+    }
+    if (!adminDb) {
+      return res.status(503).json({ success: false, error: "Base de données non disponible." });
+    }
+
+    const uid = authUser.uid;
+    const chatCollRef = adminDb.collection("users").doc(uid).collection("raphaelChat");
+    const mainDocRef = chatCollRef.doc("main");
+    await mainDocRef.delete();
+
+    // Nettoyer également tous les anciens messages/documents orphelins éventuels
+    const oldDocsSnap = await chatCollRef.limit(100).get();
+    if (!oldDocsSnap.empty) {
+      const batch = adminDb.batch();
+      oldDocsSnap.docs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+    }
+
+    return res.json({
+      success: true,
+      message: "Conversation Raphaël effacée avec succès."
+    });
+  } catch (err: any) {
+    console.error("[Copilot History Delete Error]:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erreur lors de la suppression de la conversation." });
+  }
+});
+
+// POST /api/copilot/history/import : Import unique de l'ancien historique local (validé, 100 maximum, refusé si le document existe déjà)
+app.post("/api/copilot/history/import", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser || !authUser.uid) {
+      return res.status(401).json({ success: false, error: "Authentification requise." });
+    }
+    if (!adminDb) {
+      return res.status(503).json({ success: false, error: "Base de données non disponible." });
+    }
+
+    const uid = authUser.uid;
+    const chatDocRef = adminDb.collection("users").doc(uid).collection("raphaelChat").doc("main");
+
+    // Import unique : refusé si le document existe déjà
+    const existingSnap = await chatDocRef.get();
+    if (existingSnap.exists) {
+      return res.status(409).json({
+        success: false,
+        error: "Un historique distant existe déjà pour ce compte. Import refusé."
+      });
+    }
+
+    const rawMessages = req.body?.messages;
+    if (!Array.isArray(rawMessages)) {
+      return res.status(400).json({ success: false, error: "Format invalide : 'messages' doit être un tableau." });
+    }
+
+    // Validation stricte : [{ id, sender, text, timestamp }], aucun champ lourd (pas de base64, pas d'image)
+    const validMessages: Array<{ id: string; sender: 'user' | 'assistant'; text: string; timestamp: string }> = [];
+
+    for (const item of rawMessages) {
+      if (!item || typeof item !== 'object') continue;
+      const rawText = typeof item.text === 'string' ? item.text : '';
+      if (!rawText.trim()) continue;
+
+      // Rejet des images encodées en base64 et champs lourds
+      if (rawText.includes('data:image/') || rawText.length > 50000) continue;
+
+      const sanitizedText = sanitizeSensitiveData(rawText).slice(0, 4000).trim();
+      if (!sanitizedText) continue;
+
+      const rawSender = item.sender === 'user' ? 'user' : (item.sender === 'copilot' || item.sender === 'assistant' ? 'assistant' : null);
+      if (!rawSender) continue;
+
+      const id = typeof item.id === 'string' && item.id.trim()
+        ? item.id.trim().slice(0, 64)
+        : `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+      let timestamp = typeof item.timestamp === 'string' && !isNaN(new Date(item.timestamp).getTime())
+        ? new Date(item.timestamp).toISOString()
+        : new Date().toISOString();
+
+      validMessages.push({
+        id,
+        sender: rawSender,
+        text: sanitizedText,
+        timestamp
+      });
+    }
+
+    // Tri chronologique et troncature aux 100 derniers maximum
+    validMessages.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+    const finalMessages = validMessages.slice(-100);
+
+    const nowIso = new Date().toISOString();
+    await chatDocRef.set({
+      messages: finalMessages,
+      updatedAt: nowIso
+    });
+
+    return res.json({
+      success: true,
+      importedCount: finalMessages.length,
+      message: `${finalMessages.length} message(s) importé(s) avec succès.`
+    });
+  } catch (err: any) {
+    console.error("[Copilot History Import Error]:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erreur lors de l'import de l'historique." });
   }
 });
 

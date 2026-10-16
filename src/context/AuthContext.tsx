@@ -474,8 +474,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   displayRole: undefined,
                   badgeTitle: uData?.badgeTitle || uData?.status || 'Membre AfriSOS',
                   isOfficialNeighborhoodSentinelle: uData?.isOfficialNeighborhoodSentinelle === true,
-                  sentinelStatus: uData?.sentinelStatus ?? 'NONE',
-                  sentinelRankTitle: uData?.sentinelRankTitle ?? ''
+                  sentinelStatus: (uData?.sentinelStatus || 'NONE') as any,
+                  sentinelRankTitle: uData?.sentinelRankTitle || ''
                 };
                 (updatedProfile as any).isFounder = false;
                 (updatedProfile as any).isCoFounder = false;

@@ -8,7 +8,7 @@ import { formatTimeAgo } from '../../utils/storage';
 import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc } from 'firebase/firestore';
-import { X, Send, MessageSquare, Heart, Trash2 } from 'lucide-react';
+import { X, Send, MessageSquare, Heart, Trash2, RefreshCw } from 'lucide-react';
 import { UserAvatar } from '../shared/UserAvatar';
 
 interface CommentsBottomSheetProps {
@@ -408,8 +408,12 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
             className="py-2.5 px-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md disabled:opacity-40 disabled:pointer-events-none active:scale-95 transition-all min-h-[42px] min-w-[42px] cursor-pointer"
             title={publication.commentsDisabled ? "Commentaires désactivés" : "Publier le commentaire"}
           >
-            <Send className="w-4 h-4" />
-            <span className="hidden sm:inline">Publier</span>
+            {isSubmitting ? (
+              <RefreshCw className="w-4 h-4 animate-spin shrink-0 text-black" />
+            ) : (
+              <Send className="w-4 h-4 shrink-0" />
+            )}
+            <span className="hidden sm:inline">{isSubmitting ? 'Envoi…' : 'Publier'}</span>
           </button>
         </form>
       </div>
