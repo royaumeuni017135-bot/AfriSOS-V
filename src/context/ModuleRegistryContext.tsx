@@ -103,8 +103,52 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   };
 
   const getModuleStatus = (id: string): ModuleStatus => {
-    const mod = getModule(id);
+    // Single source of truth for support & support_chat
+    const lookupId = (id === 'support_chat') ? 'support' : id;
+    const mod = getModule(lookupId);
     return mod ? mod.status : 'ACTIVE';
+  };
+
+  const updateModule = async (
+    moduleId: string, 
+    partialConfig: Partial<SystemModuleConfig>
+  ): Promise<boolean> => {
+    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    const res = await ModuleRegistryRepository.saveModuleConfig(moduleId, partialConfig, founderEmail);
+    // Synchro miroir Assistance & Messagerie Support
+    if (res && (moduleId === 'support' || moduleId === 'support_chat')) {
+      const mirrorId = moduleId === 'support' ? 'support_chat' : 'support';
+      await ModuleRegistryRepository.saveModuleConfig(mirrorId, partialConfig, founderEmail);
+    }
+    return res;
+  };
+
+  const setModuleStatus = async (
+    moduleId: string, 
+    status: ModuleStatus
+  ): Promise<boolean> => {
+    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    const res = await ModuleRegistryRepository.setModuleStatus(moduleId, status, founderEmail);
+    // Synchro miroir Assistance & Messagerie Support
+    if (res && (moduleId === 'support' || moduleId === 'support_chat')) {
+      const mirrorId = moduleId === 'support' ? 'support_chat' : 'support';
+      await ModuleRegistryRepository.setModuleStatus(mirrorId, status, founderEmail);
+    }
+    return res;
+  };
+
+  const setModuleCitizenVisibility = async (
+    moduleId: string, 
+    isVisible: boolean
+  ): Promise<boolean> => {
+    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    const res = await ModuleRegistryRepository.saveModuleConfig(moduleId, { isCitizenVisible: isVisible }, founderEmail);
+    // Synchro miroir Assistance & Messagerie Support
+    if (res && (moduleId === 'support' || moduleId === 'support_chat')) {
+      const mirrorId = moduleId === 'support' ? 'support_chat' : 'support';
+      await ModuleRegistryRepository.saveModuleConfig(mirrorId, { isCitizenVisible: isVisible }, founderEmail);
+    }
+    return res;
   };
 
   const isModuleActive = (id: string): boolean => {
@@ -344,30 +388,6 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     }
 
     return { allowed: true, status };
-  };
-
-  const updateModule = async (
-    moduleId: string, 
-    partialConfig: Partial<SystemModuleConfig>
-  ): Promise<boolean> => {
-    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
-    return ModuleRegistryRepository.saveModuleConfig(moduleId, partialConfig, founderEmail);
-  };
-
-  const setModuleStatus = async (
-    moduleId: string, 
-    status: ModuleStatus
-  ): Promise<boolean> => {
-    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
-    return ModuleRegistryRepository.setModuleStatus(moduleId, status, founderEmail);
-  };
-
-  const setModuleCitizenVisibility = async (
-    moduleId: string, 
-    isVisible: boolean
-  ): Promise<boolean> => {
-    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
-    return ModuleRegistryRepository.saveModuleConfig(moduleId, { isCitizenVisible: isVisible }, founderEmail);
   };
 
   const resetModule = async (moduleId: string): Promise<boolean> => {

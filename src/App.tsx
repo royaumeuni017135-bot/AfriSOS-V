@@ -1331,7 +1331,7 @@ function MainAppContent() {
 
         {/* Secondary View: Trip Protection */}
         {secondaryView === 'trip-protection' && (
-          <ViewScrollContainer viewKey="sec_trip_protection" isActive={true} scrollable={true} padding={true} className="">
+          <ViewScrollContainer viewKey="sec_trip_protection" isActive={true} scrollable={false} padding={false} className="">
             <ModuleStatusGuard moduleId="trip_protection" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <TripProtectionView
                 selectedCity={selectedCity}
