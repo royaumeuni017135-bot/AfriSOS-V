@@ -1350,7 +1350,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         if ((response as any)?.assistantMessageId) {
           aiMsg.id = (response as any).assistantMessageId;
         }
-        if (response.useLocalEngine) {
+        if (response.useLocalEngine && !isOnline) {
           aiMsg.isOfflineResponse = true;
         }
 
@@ -1848,58 +1848,67 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 </div>
               )}
               
-              {/* FULL-WIDTH COGNITIVE PROGRESSION BAND */}
-              <div className="shrink-0 bg-[#0A0A0A] light:bg-[#FFFFFF] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-5 py-3.5 space-y-3 shadow-sm select-text">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="space-y-0.5">
-                    <span className="text-[9px] font-mono font-bold uppercase tracking-widest text-[#D4AF37] light:text-[#8C7322]">
-                      Stade cognitif de Raphaël
-                    </span>
-                    <h2 className="text-sm font-black tracking-tight text-[#171513] dark:text-white flex items-center gap-1.5">
-                      {getEvolutionStageLabel(progress.evolution)}
-                    </h2>
+              {/* SLIM COGNITIVE PROGRESSION BAND (GRADER MINCE D'ÉVOLUTION RAPHAËL) */}
+              <div className="shrink-0 bg-[#0A0A0A] light:bg-[#FFFFFF] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-3 py-2 space-y-1.5 shadow-xs select-text">
+                <div className="flex items-center justify-between gap-2">
+                  
+                  {/* Gauche : Rang Raphaël + Badge Niveau */}
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                      <h2 className="text-xs sm:text-sm font-black tracking-tight text-[#171513] dark:text-white truncate">
+                        {getEvolutionStageLabel(progress.evolution)}
+                      </h2>
+                      <span className="px-2 py-0.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/30 text-[10px] font-mono font-black shrink-0">
+                        Niveau {progress.level}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 sm:gap-3">
-                    {/* BOUTIQUE DE COMPÉTENCES SOUVERAINE (Point 1) */}
+
+                  {/* Droite : Boutons Actions (Débloquer tout pour Fondateur + Boutique) */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {/* BOUTON FONDATEUR : DÉBLOQUER TOUT IMMÉDIATEMENT */}
+                    {isFounderUser && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await RaphaelProgressService.unlockAllSkillsForFounder();
+                          await fetchProgress();
+                        }}
+                        className="min-h-[36px] px-2.5 sm:px-3 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:from-amber-400 hover:to-[#E5BF47] text-black font-extrabold text-[10.5px] shadow-sm active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+                        title="Débloquer immédiatement toutes les compétences de Raphaël (Privilège Fondateur)"
+                      >
+                        <Zap className="w-3.5 h-3.5 fill-current text-black" />
+                        <span className="font-black">⚡ Débloquer tout</span>
+                      </button>
+                    )}
+
+                    {/* BOUTIQUE DE COMPÉTENCES SOUVERAINE */}
                     <button
                       type="button"
                       onClick={() => setIsShopModalOpen(true)}
-                      className="min-h-[44px] sm:min-h-[48px] px-3.5 sm:px-4 rounded-2xl bg-gradient-to-r from-[#D4AF37]/20 to-amber-500/20 hover:from-[#D4AF37]/30 hover:to-amber-500/30 border border-[#D4AF37]/50 text-[#8A6A12] dark:text-[#D4AF37] flex items-center gap-2 font-mono font-bold text-xs shadow-2xs transition-all active:scale-95 cursor-pointer"
+                      className="min-h-[36px] px-2.5 sm:px-3 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] flex items-center gap-1.5 font-mono font-bold text-[10.5px] transition-all active:scale-95 cursor-pointer shrink-0"
                       title="Ouvrir la Boutique de Compétences"
                     >
-                      <ShoppingBag className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37] shrink-0" />
-                      <span className="hidden sm:inline">Boutique</span>
+                      <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                      <span className="hidden xs:inline">Boutique</span>
                     </button>
-
-                    <div className="px-2.5 py-1 rounded-xl bg-[#D4AF37]/10 light:bg-[#8C7322]/10 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/20 light:border-[#8C7322]/30 flex flex-col items-center justify-center min-w-[56px] min-h-[44px]">
-                      <span className="text-[8px] font-mono uppercase opacity-75">Niveau</span>
-                      <span className="text-sm font-black">{progress.level}</span>
-                    </div>
-                    <div className="hidden md:block text-[11px] text-gray-400 light:text-[#57524D] leading-relaxed max-w-sm">
-                      {getEvolutionStageDescription(progress.evolution)}
-                    </div>
                   </div>
+
                 </div>
 
-                {/* PROGRESS BAR */}
-                <div className="flex flex-col md:flex-row md:items-center gap-3 pt-0.5">
-                  <div className="flex-1 flex items-center gap-3">
-                    <span className="text-[11px] font-semibold text-gray-400 light:text-[#171513] shrink-0 font-mono">Harmonie Cognitive</span>
-                    <div className="flex-1 h-2.5 rounded-full bg-gray-950 light:bg-[#E5DFD5] overflow-hidden border border-white/5 light:border-[#D5CFC5] relative">
-                      <div 
-                        className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F3C649] rounded-full shadow-[0_0_12px_rgba(212,175,55,0.4)] transition-all duration-500"
-                        style={{
-                          width: `${Math.min(100, Math.max(0, ((progress.xp - RaphaelProgressService.getXpRequiredForLevel(progress.level)) / (Math.max(1, RaphaelProgressService.getXpRequiredForLevel(progress.level + 1) - RaphaelProgressService.getXpRequiredForLevel(progress.level)))) * 100))}%`
-                        }}
-                      />
-                    </div>
+                {/* Progress Bar Mince */}
+                <div className="flex items-center gap-2 pt-0.5">
+                  <div className="flex-1 h-1.5 rounded-full bg-gray-950 light:bg-[#E5DFD5] overflow-hidden border border-white/5 light:border-[#D5CFC5] relative">
+                    <div 
+                      className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F3C649] rounded-full shadow-xs transition-all duration-500"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, ((progress.xp - RaphaelProgressService.getXpRequiredForLevel(progress.level)) / (Math.max(1, RaphaelProgressService.getXpRequiredForLevel(progress.level + 1) - RaphaelProgressService.getXpRequiredForLevel(progress.level)))) * 100))}%`
+                      }}
+                    />
                   </div>
-                  <div className="flex items-center justify-between md:justify-end gap-2 text-[10px] font-mono text-gray-400 light:text-[#6B6661] shrink-0">
-                    <span className="font-bold text-[#D4AF37] light:text-[#8C7322]">{progress.xp} XP</span>
-                    <span>/</span>
-                    <span>{RaphaelProgressService.getXpRequiredForLevel(progress.level + 1)} XP</span>
-                    <span className="opacity-60 italic">({Math.max(0, RaphaelProgressService.getXpRequiredForLevel(progress.level + 1) - progress.xp)} restants)</span>
-                  </div>
+                  <span className="text-[9px] font-mono font-bold text-[#D4AF37] light:text-[#8C7322] shrink-0">
+                    {progress.xp} / {RaphaelProgressService.getXpRequiredForLevel(progress.level + 1)} XP
+                  </span>
                 </div>
               </div>
 

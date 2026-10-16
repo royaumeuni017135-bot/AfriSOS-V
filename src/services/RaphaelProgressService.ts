@@ -505,6 +505,44 @@ export class RaphaelProgressService {
   }
 
   /**
+   * Débloque TOUTES les compétences immédiatement (Option Fondateur / Administrateur)
+   */
+  static async unlockAllSkillsForFounder(): Promise<boolean> {
+    const progress = await this.getProgress();
+    const skillTree = await this.getSkillTree();
+
+    skillTree.forEach((node) => {
+      progress.skills[node.id] = true;
+    });
+
+    progress.level = Math.max(progress.level || 1, 99);
+    progress.xp = Math.max(progress.xp || 0, 99999);
+    progress.evolution = 'RAPHAEL_SOUVERAIN';
+
+    const cacheKey = `${PROGRESS_STORAGE_KEY_PREFIX}_${progress.userId}`;
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(progress));
+    } catch {}
+
+    if (db && progress.userId) {
+      try {
+        const { doc, setDoc } = await import('firebase/firestore');
+        const docRef = doc(db, 'users', progress.userId, 'raphaelData', 'progress');
+        await setDoc(docRef, {
+          skills: progress.skills,
+          level: progress.level,
+          xp: progress.xp,
+          evolution: progress.evolution,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      } catch (err) {
+        console.warn('[RaphaelProgressService] Error syncing unlock all skills:', err);
+      }
+    }
+    return true;
+  }
+
+  /**
    * Enregistre ou met à jour un nœud de compétence dans Firestore (/raphaelSkillTree)
    */
   static async saveSkillNode(node: RaphaelSkillNode): Promise<{ success: boolean; error?: string }> {
