@@ -87,7 +87,24 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   }, [modules]);
 
   const getModule = (id: string): SystemModuleConfig | undefined => {
-    return modules[id] || CANONICAL_DEFAULT_MODULES.find(m => m.id === id);
+    const mod = modules[id] || CANONICAL_DEFAULT_MODULES.find(m => m.id === id);
+    if (!mod) return undefined;
+    // Single source of truth pour l'assistance humaine & la messagerie support
+    if (id === 'support_chat' || id === 'support_chat_link') {
+      const parentSupport = modules['support'] || CANONICAL_DEFAULT_MODULES.find(m => m.id === 'support');
+      if (parentSupport) {
+        return {
+          ...mod,
+          status: parentSupport.status,
+          isCitizenVisible: parentSupport.isCitizenVisible,
+          comingSoonMessage: parentSupport.comingSoonMessage,
+          maintenanceMessage: parentSupport.maintenanceMessage,
+          allowGuest: parentSupport.allowGuest,
+          allowUser: parentSupport.allowUser
+        };
+      }
+    }
+    return mod;
   };
 
   const getParentModule = (childId: string): SystemModuleConfig | undefined => {
@@ -104,7 +121,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
 
   const getModuleStatus = (id: string): ModuleStatus => {
     // Single source of truth for support & support_chat
-    const lookupId = (id === 'support_chat') ? 'support' : id;
+    const lookupId = (id === 'support_chat' || id === 'support_chat_link') ? 'support' : id;
     const mod = getModule(lookupId);
     return mod ? mod.status : 'ACTIVE';
   };
@@ -116,9 +133,11 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
     const res = await ModuleRegistryRepository.saveModuleConfig(moduleId, partialConfig, founderEmail);
     // Synchro miroir Assistance & Messagerie Support
-    if (res && (moduleId === 'support' || moduleId === 'support_chat')) {
-      const mirrorId = moduleId === 'support' ? 'support_chat' : 'support';
-      await ModuleRegistryRepository.saveModuleConfig(mirrorId, partialConfig, founderEmail);
+    if (res && (moduleId === 'support' || moduleId === 'support_chat' || moduleId === 'support_chat_link')) {
+      const mirrors = ['support', 'support_chat', 'support_chat_link'].filter(mId => mId !== moduleId);
+      for (const mId of mirrors) {
+        await ModuleRegistryRepository.saveModuleConfig(mId, partialConfig, founderEmail);
+      }
     }
     return res;
   };
@@ -130,9 +149,11 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
     const res = await ModuleRegistryRepository.setModuleStatus(moduleId, status, founderEmail);
     // Synchro miroir Assistance & Messagerie Support
-    if (res && (moduleId === 'support' || moduleId === 'support_chat')) {
-      const mirrorId = moduleId === 'support' ? 'support_chat' : 'support';
-      await ModuleRegistryRepository.setModuleStatus(mirrorId, status, founderEmail);
+    if (res && (moduleId === 'support' || moduleId === 'support_chat' || moduleId === 'support_chat_link')) {
+      const mirrors = ['support', 'support_chat', 'support_chat_link'].filter(mId => mId !== moduleId);
+      for (const mId of mirrors) {
+        await ModuleRegistryRepository.setModuleStatus(mId, status, founderEmail);
+      }
     }
     return res;
   };
@@ -144,9 +165,11 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
     const res = await ModuleRegistryRepository.saveModuleConfig(moduleId, { isCitizenVisible: isVisible }, founderEmail);
     // Synchro miroir Assistance & Messagerie Support
-    if (res && (moduleId === 'support' || moduleId === 'support_chat')) {
-      const mirrorId = moduleId === 'support' ? 'support_chat' : 'support';
-      await ModuleRegistryRepository.saveModuleConfig(mirrorId, { isCitizenVisible: isVisible }, founderEmail);
+    if (res && (moduleId === 'support' || moduleId === 'support_chat' || moduleId === 'support_chat_link')) {
+      const mirrors = ['support', 'support_chat', 'support_chat_link'].filter(mId => mId !== moduleId);
+      for (const mId of mirrors) {
+        await ModuleRegistryRepository.saveModuleConfig(mId, { isCitizenVisible: isVisible }, founderEmail);
+      }
     }
     return res;
   };

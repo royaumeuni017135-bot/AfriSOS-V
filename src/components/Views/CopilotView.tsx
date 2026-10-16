@@ -32,7 +32,8 @@ import {
   Wrench,
   X,
   Copy,
-  Check
+  Check,
+  Zap
 } from 'lucide-react';
 import { 
   Incident, 

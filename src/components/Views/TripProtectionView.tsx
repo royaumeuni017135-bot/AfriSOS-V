@@ -509,7 +509,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       />
 
       {/* 2. NAVIGATION TABS (Android Touch Segment Control) */}
-      <div className="px-4 pt-3 pb-1">
+      <div className="px-2.5 sm:px-4 pt-2.5 pb-1 w-full">
         <div className={`grid gap-1 p-1 bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-gray-800/80 light:border-[#E5E0D5] ${routingSub.visible ? 'grid-cols-3' : 'grid-cols-2'}`}>
           {routingSub.visible && (
             <button
@@ -551,7 +551,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
       {/* TAB 1: PLANIFIER UN TRAJET */}
       {activeTab === 'plan' && (
-        <div className="px-4 py-3 space-y-4">
+        <div className="px-2.5 sm:px-4 py-3 space-y-3.5 w-full">
           {!routingSub.active && (
             <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5 font-sans">
               <X className="w-5 h-5 shrink-0" />
@@ -1135,7 +1135,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
       {/* TAB 2: FAVORIS (Maison, Travail, École, etc.) */}
       {activeTab === 'favorites' && (
-        <div className="px-4 py-3 space-y-4">
+        <div className="px-2.5 sm:px-4 py-3 space-y-3.5 w-full">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-black text-[#171513] dark:text-white">Lieux Favoris</h3>
@@ -1286,7 +1286,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
       {/* TAB 3: HISTORIQUE DES TRAJETS */}
       {activeTab === 'history' && (
-        <div className="px-4 py-3 space-y-3">
+        <div className="px-2.5 sm:px-4 py-3 space-y-3.5 w-full">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-black text-[#171513] dark:text-white">Historique des Trajets</h3>
