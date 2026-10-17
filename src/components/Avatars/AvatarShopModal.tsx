@@ -61,8 +61,10 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   const [showConfirmBuy, setShowConfirmBuy] = useState<boolean>(false);
   const [purchasing, setPurchasing] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-
   const gridContainerRef = useRef<HTMLDivElement>(null);
+
+  const { getModuleStatus } = useModuleRegistry();
+  const avatarModuleStatus = getModuleStatus('avatar_shop');
 
   // Firestore listeners
   useEffect(() => {
@@ -218,9 +220,6 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   };
 
   if (!isOpen) return null;
-
-  const { getModuleStatus } = useModuleRegistry();
-  const avatarModuleStatus = getModuleStatus('avatar_shop');
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md transition-opacity duration-200" role="dialog">
