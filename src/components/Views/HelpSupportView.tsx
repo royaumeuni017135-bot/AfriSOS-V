@@ -363,13 +363,15 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
         icon={HelpCircle}
         onBack={onBack}
         rightAction={
-          <button
-            onClick={onOpenSupportChat}
-            className="px-3 py-1.5 rounded-xl bg-[var(--gold)] text-black font-extrabold text-xs flex items-center gap-1.5 hover:brightness-110 transition-all shadow-xs shrink-0 cursor-pointer"
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Support</span>
-          </button>
+          chatLinkSub.visible ? (
+            <button
+              onClick={onOpenSupportChat}
+              className="px-3 py-1.5 rounded-xl bg-[var(--gold)] text-black font-extrabold text-xs flex items-center gap-1.5 hover:brightness-110 transition-all shadow-xs shrink-0 cursor-pointer"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Support</span>
+            </button>
+          ) : undefined
         }
       />
 
