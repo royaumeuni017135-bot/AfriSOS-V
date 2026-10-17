@@ -560,6 +560,7 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     showInExplore: true,
     showInProfile: true,
     showInHome: false,
+    dependencies: ['AvatarShopModal', 'CosmeticTokenSatchelModal'],
     updatedAt: new Date().toISOString(),
     updatedBy: 'SYSTEM_BOOTSTRAP'
   },

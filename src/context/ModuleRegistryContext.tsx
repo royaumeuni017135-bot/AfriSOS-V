@@ -6,6 +6,8 @@ import {
   ModuleRegistryStats,
   ModuleAccessRole
 } from '../types/moduleRegistry';
+
+export type { ModuleStatus };
 import { ModuleRegistryRepository } from '../repositories/ModuleRegistryRepository';
 import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
 import { useAuth } from './AuthContext';

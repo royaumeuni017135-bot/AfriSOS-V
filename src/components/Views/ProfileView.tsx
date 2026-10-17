@@ -1,4 +1,5 @@
-import { doc, getFirestore, onSnapshot } from 'firebase/firestore';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
 import { 
   ShieldCheck, 
   Award, 
@@ -57,7 +58,7 @@ import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryCo
 import { CITY_PRESETS } from '../../data/locations';
 import { useSentinelPass } from '../../hooks/useSentinelPass';
 import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
-import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
+
 import { AvatarShopModal } from '../profile/AvatarShopModal';
 import { AvatarShopItem, INITIAL_AVATAR_CATALOG } from '../../config/avatarShop';
 import { UserAvatar } from '../shared/UserAvatar';
@@ -1384,9 +1385,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={handleOpenEditProfile}
-            className="w-full py-2.5 px-3 rounded-xl border border-[#D4AF37]/35 hover:border-[#D4AF37] hover:bg-[#D4AF37]/10 text-xs text-[#D4AF37] font-bold transition-all flex items-center justify-center gap-1.5 min-h-[44px]"
+            className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-extrabold text-xs transition-all flex items-center justify-center gap-2 min-h-[44px] shadow-md cursor-pointer"
           >
-            <Camera className="w-3.5 h-3.5" />
+            <Camera className="w-4 h-4 stroke-[2.5]" />
             <span>Modifier mes informations de profil</span>
           </button>
         )}

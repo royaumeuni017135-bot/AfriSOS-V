@@ -1321,6 +1321,13 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </div>
         )}
       </div>
+
+      <CosmeticTokenSatchelModal
+        isOpen={isSatchelOpen}
+        onClose={() => setIsSatchelOpen(false)}
+        currentUserId={userId}
+        availableXofBalance={creditAccount.availableCredits}
+      />
     </PageContainer>
   );
 };
