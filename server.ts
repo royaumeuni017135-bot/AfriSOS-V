@@ -11565,17 +11565,19 @@ async function startServer() {
 
         newBalance = currentBalance + creditAmount;
 
+        const actorTag = auth.email || `inconnu_${auth.uid || "anon"}`;
+
         // Écritures ensuite
         transaction.set(walletRefMain, {
           balance: newBalance,
           updatedAt: nowIso,
-          updatedBy: auth.email || "jhs.kmj7@gmail.com"
+          updatedBy: actorTag
         }, { merge: true });
 
         transaction.set(walletRefCurrent, {
           balance: newBalance,
           updatedAt: nowIso,
-          updatedBy: auth.email || "jhs.kmj7@gmail.com"
+          updatedBy: actorTag
         }, { merge: true });
 
         transaction.set(ledgerRef, {
@@ -11585,7 +11587,7 @@ async function startServer() {
           amount: creditAmount,
           reason: grantReason,
           balanceAfter: newBalance,
-          performedBy: auth.email || "jhs.kmj7@gmail.com",
+          performedBy: actorTag,
           createdAt: nowIso
         });
 
@@ -11595,7 +11597,7 @@ async function startServer() {
           targetUid: rawUid,
           amount: creditAmount,
           reason: grantReason,
-          performedBy: auth.email || "jhs.kmj7@gmail.com",
+          performedBy: actorTag,
           performedByUid: auth.uid,
           timestamp: nowIso
         });
@@ -11835,6 +11837,113 @@ async function startServer() {
       }
       console.error("[Avatar Purchase Error]:", err);
       return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'achat de l'avatar." });
+    }
+  });
+
+  // 3b. User: Équiper ou déséquiper un cosmétique (cadre, aura, accessoire, photo d'avatar)
+  app.post("/api/avatars/equip", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { slot, cosmeticId } = req.body || {};
+      const rawSlot = String(slot || "").toLowerCase().trim();
+      const rawCosmeticId = (cosmeticId === null || cosmeticId === undefined || cosmeticId === "" || cosmeticId === "none")
+        ? null
+        : String(cosmeticId).trim();
+
+      const validSlots: Record<string, string> = {
+        frame: "avatarFrameId",
+        aura: "avatarAuraId",
+        accessory: "avatarAccessoryId",
+        avatar: "avatar"
+      };
+
+      const fieldName = validSlots[rawSlot];
+      if (!fieldName) {
+        return res.status(400).json({
+          success: false,
+          error: "Slot cosmétique invalide. Valeurs acceptées : 'frame', 'aura', 'accessory', 'avatar'."
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      const userDocRef = adminDb.collection("users").doc(authUser.uid);
+
+      // Déséquipement (cosmeticId est null)
+      if (!rawCosmeticId) {
+        await userDocRef.set({
+          [fieldName]: null,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        return res.json({
+          success: true,
+          slot: rawSlot,
+          cosmeticId: null,
+          message: `Cosmétique déséquipé (${rawSlot}).`
+        });
+      }
+
+      // Équipement -> Vérification de légitimité (gratuit ou dans avatarInventory)
+      let isLegitimate = false;
+      let previewUrl = "";
+
+      // 1. Présent dans l'inventaire de l'utilisateur ?
+      const inventorySnap = await userDocRef.collection("avatarInventory").doc(rawCosmeticId).get();
+      if (inventorySnap.exists) {
+        isLegitimate = true;
+        previewUrl = inventorySnap.data()?.previewUrl || "";
+      }
+
+      // 2. Si non dans l'inventaire, vérification si c'est un item gratuit du catalogue
+      if (!isLegitimate) {
+        const catalogSnap = await adminDb.collection("avatarCatalog").doc(rawCosmeticId).get();
+        if (catalogSnap.exists) {
+          const catData = catalogSnap.data() || {};
+          if (Number(catData.priceTokens || 0) === 0 || catData.rarity === 'FREE' || catData.isDefault === true) {
+            isLegitimate = true;
+            previewUrl = catData.previewUrl || "";
+          }
+        }
+      }
+
+      // 3. Cas particulier de la photo d'avatar (presets standards, URLs de photos)
+      if (!isLegitimate && rawSlot === 'avatar') {
+        if (rawCosmeticId.startsWith('http') || rawCosmeticId.startsWith('data:') || rawCosmeticId.startsWith('/') || rawCosmeticId.length > 0) {
+          isLegitimate = true;
+          previewUrl = rawCosmeticId;
+        }
+      }
+
+      if (!isLegitimate) {
+        return res.status(403).json({
+          success: false,
+          error: "Vous ne possédez pas ce cosmétique et il n'est pas gratuit."
+        });
+      }
+
+      const valueToSave = (rawSlot === 'avatar' && previewUrl) ? previewUrl : rawCosmeticId;
+
+      await userDocRef.set({
+        [fieldName]: valueToSave,
+        updatedAt: nowIso
+      }, { merge: true });
+
+      return res.json({
+        success: true,
+        slot: rawSlot,
+        cosmeticId: rawCosmeticId,
+        message: "Cosmétique équipé avec succès !"
+      });
+    } catch (err: any) {
+      console.error("[Avatar Equip Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'équipement du cosmétique." });
     }
   });
 

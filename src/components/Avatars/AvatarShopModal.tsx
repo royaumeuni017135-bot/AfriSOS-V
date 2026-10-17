@@ -180,40 +180,55 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
 
   const handleEquip = async (item: AvatarShopItem) => {
     try {
-      const db = getFirestore();
-      const userRef = doc(db, 'users', currentUserId);
-      
+      const auth = getAuth();
+      const user = auth.currentUser;
+      if (!user) throw new Error("Veuillez vous connecter pour équiper cet objet.");
+      const idToken = await user.getIdToken();
+
+      const slot = item.type === 'FRAME' ? 'frame' : item.type === 'AURA' ? 'aura' : item.type === 'ACCESSORY' ? 'accessory' : 'avatar';
+
+      const res = await fetch('/api/avatars/equip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ slot, cosmeticId: item.id })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Échec de l'équipement.");
+
       if (item.type === 'AVATAR') {
         onSelectAvatar(item.previewUrl);
-      } else if (item.type === 'FRAME') {
-        await updateDoc(userRef, { avatarFrameId: item.id });
-      } else if (item.type === 'AURA') {
-        await updateDoc(userRef, { avatarAuraId: item.id });
-      } else if (item.type === 'ACCESSORY') {
-        await updateDoc(userRef, { avatarAccessoryId: item.id });
       }
-      
+
       setSelectedItem(null);
       setFeedback({ type: 'success', message: `${item.name} équipé avec succès !` });
     } catch (err: any) {
-      setFeedback({ type: 'error', message: "Erreur lors de l'équipement" });
+      setFeedback({ type: 'error', message: err.message || "Erreur lors de l'équipement" });
     }
   };
 
   const handleRemoveCosmetic = async (type: 'FRAME' | 'AURA' | 'ACCESSORY') => {
     try {
-      const db = getFirestore();
-      const userRef = doc(db, 'users', currentUserId);
-      if (type === 'FRAME') {
-        await updateDoc(userRef, { avatarFrameId: null });
-      } else if (type === 'AURA') {
-        await updateDoc(userRef, { avatarAuraId: null });
-      } else {
-        await updateDoc(userRef, { avatarAccessoryId: null });
-      }
-      setFeedback({ type: 'success', message: "Cosmétique retiré." });
-    } catch (err) {
+      const auth = getAuth();
+      const user = auth.currentUser;
+      if (!user) throw new Error("Veuillez vous connecter.");
+      const idToken = await user.getIdToken();
+
+      const slot = type === 'FRAME' ? 'frame' : type === 'AURA' ? 'aura' : 'accessory';
+
+      const res = await fetch('/api/avatars/equip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ slot, cosmeticId: null })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Échec du retrait.");
+
+      setFeedback({ type: 'success', message: "Cosmétique retiré avec succès." });
+    } catch (err: any) {
       console.error(err);
+      setFeedback({ type: 'error', message: err.message || "Erreur lors du retrait" });
     }
   };
 

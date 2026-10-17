@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
+import { getAuth } from 'firebase/auth';
 import { 
   ShieldCheck, 
   Award, 
@@ -761,8 +762,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         <button 
                           type="button"
                           onClick={async () => {
-                            const db = getFirestore();
-                            await updateDoc(doc(db, 'users', user.id), { avatarFrameId: null });
+                            try {
+                              const idToken = await getAuth().currentUser?.getIdToken();
+                              if (idToken) {
+                                await fetch('/api/avatars/equip', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+                                  body: JSON.stringify({ slot: 'frame', cosmeticId: null })
+                                });
+                              }
+                            } catch (e) {
+                              console.warn('[ProfileView] Erreur retrait cadre:', e);
+                            }
                           }}
                           className="p-1 rounded-lg hover:bg-rose-100 text-rose-500 transition-colors"
                         >
@@ -781,8 +792,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         <button 
                           type="button"
                           onClick={async () => {
-                            const db = getFirestore();
-                            await updateDoc(doc(db, 'users', user.id), { avatarAuraId: null });
+                            try {
+                              const idToken = await getAuth().currentUser?.getIdToken();
+                              if (idToken) {
+                                await fetch('/api/avatars/equip', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+                                  body: JSON.stringify({ slot: 'aura', cosmeticId: null })
+                                });
+                              }
+                            } catch (e) {
+                              console.warn('[ProfileView] Erreur retrait aura:', e);
+                            }
                           }}
                           className="p-1 rounded-lg hover:bg-rose-100 text-rose-500 transition-colors"
                         >
