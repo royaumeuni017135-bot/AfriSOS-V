@@ -98,8 +98,12 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
     const catalogRef = collection(db, 'avatarCatalog');
     const unsubCatalog = onSnapshot(catalogRef, (snap) => {
       if (!snap.empty) {
-        const items = snap.docs.map(d => d.data() as AvatarShopItem);
-        setCatalog(items);
+        const remoteItems = snap.docs.map(d => d.data() as AvatarShopItem);
+        // Fusionner DEFAULT_AVATAR_CATALOG et remoteItems pour inclure tous les avatars gratuits du code
+        const itemMap = new Map<string, AvatarShopItem>();
+        DEFAULT_AVATAR_CATALOG.forEach(it => itemMap.set(it.id, it));
+        remoteItems.forEach(it => itemMap.set(it.id, it)); // Les données Firestore priment si modifiées
+        setCatalog(Array.from(itemMap.values()));
         setLoading(false);
       } else {
         setCatalog(DEFAULT_AVATAR_CATALOG);

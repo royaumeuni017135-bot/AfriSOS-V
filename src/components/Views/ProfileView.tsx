@@ -306,8 +306,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return () => unsub();
   }, []);
 
-  const display3dAvatars = firestoreFreeAvatars.length > 0 ? firestoreFreeAvatars : AVATARS_3D;
-  const displayRealAvatars = firestoreRealAvatars.length > 0 ? firestoreRealAvatars : AVATARS_REAL;
+  // Fusionner les avatars par défaut (AVATARS_3D / AVATARS_REAL) avec les avatars distants
+  const display3dAvatars = useMemo(() => {
+    const map = new Map<string, PresetAvatarItem>();
+    AVATARS_3D.forEach(a => map.set(a.id, a));
+    firestoreFreeAvatars.forEach(a => map.set(a.id, a));
+    return Array.from(map.values());
+  }, [firestoreFreeAvatars]);
+
+  const displayRealAvatars = useMemo(() => {
+    const map = new Map<string, PresetAvatarItem>();
+    AVATARS_REAL.forEach(a => map.set(a.id, a));
+    firestoreRealAvatars.forEach(a => map.set(a.id, a));
+    return Array.from(map.values());
+  }, [firestoreRealAvatars]);
   const [editLanguage, setEditLanguage] = useState('Français');
   const [editPushNotif, setEditPushNotif] = useState(true);
   const [editSmsNotif, setEditSmsNotif] = useState(true);
