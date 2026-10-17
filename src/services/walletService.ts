@@ -523,6 +523,9 @@ export function subscribeToAllTopupRequests(callback: (requests: CreditTopupRequ
     const reqs: CreditTopupRequest[] = [];
     snap.forEach(d => reqs.push(d.data() as CreditTopupRequest));
     callback(reqs);
+  }, (err) => {
+    console.warn('[walletService] Topups listener notice:', err?.message || err);
+    callback([]);
   });
 }
 
@@ -539,6 +542,9 @@ export function subscribeToGlobalLedger(callback: (entries: CreditLedgerEntry[])
     const entries: CreditLedgerEntry[] = [];
     snap.forEach(d => entries.push(d.data() as CreditLedgerEntry));
     callback(entries);
+  }, (err) => {
+    console.warn('[walletService] Global ledger listener notice:', err?.message || err);
+    callback([]);
   });
 }
 

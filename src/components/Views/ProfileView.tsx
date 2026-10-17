@@ -499,16 +499,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Firestore live sync for Profile Token Balance
   useEffect(() => {
-    if (!currentUid || currentUid === 'guest_user_id') return;
-    const db = getFirestore();
-    const walletRef = doc(db, 'users', currentUid, 'tokenWallet', 'main');
-    const unsub = onSnapshot(walletRef, (snap) => {
-      if (snap.exists()) {
-        setUserTokenBalance(snap.data()?.balance ?? 0);
-      }
-    });
-    return () => unsub();
-  }, [currentUid]);
+    if (!firebaseUser?.uid || !currentUid || currentUid === 'guest_user_id') return;
+    try {
+      const db = getFirestore();
+      const walletRef = doc(db, 'users', currentUid, 'tokenWallet', 'main');
+      const unsub = onSnapshot(walletRef, (snap) => {
+        if (snap.exists()) {
+          setUserTokenBalance(snap.data()?.balance ?? 0);
+        }
+      }, (err) => {
+        console.warn('[ProfileView] Token wallet listener notice:', err?.message || err);
+      });
+      return () => unsub();
+    } catch (e) {
+      console.warn('[ProfileView] Error setting up token wallet listener:', e);
+    }
+  }, [firebaseUser?.uid, currentUid]);
 
   const myIncidents = getStoredIncidents().filter(i => 
     (i.authorId && (i.authorId === currentUid || i.authorId === user.id)) ||
@@ -700,7 +706,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <Camera className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>Photo / Avatar Citoyen</span>
               </h3>
-              <span className="text-[10px] text-gray-400">Public</span>
+              <span className="text-[10px] text-gray-400 dark:text-gray-300">Public</span>
             </div>
             
             <div className="flex flex-col items-center gap-3">
@@ -916,7 +922,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <UserCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>Identité Publique</span>
               </h3>
-              <span className="text-[10px] text-gray-400">Visible par la communauté</span>
+              <span className="text-[10px] text-gray-400 dark:text-gray-300">Visible par la communauté</span>
             </div>
 
             <div className="space-y-3">
@@ -1421,11 +1427,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="space-y-3 relative z-10">
               <div className="flex justify-between items-end border-b border-white/10 pb-2">
                 <div>
-                  <span className="text-[8px] text-gray-500 uppercase font-black block">Titulaire du Pass</span>
+                  <span className="text-[8px] text-gray-500 dark:text-gray-400 uppercase font-black block">Titulaire du Pass</span>
                   <span className="text-sm font-serif font-black text-white">{user.name}</span>
                 </div>
                 <div className="text-right">
-                  <span className="text-[8px] text-gray-500 uppercase font-black block">Statut</span>
+                  <span className="text-[8px] text-gray-500 dark:text-gray-400 uppercase font-black block">Statut</span>
                   <span className="text-[10px] font-black text-emerald-400 uppercase">Vérifié & Actif</span>
                 </div>
               </div>
@@ -1449,7 +1455,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 ))}
               </div>
-              <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Avantages de zone activés</span>
+              <span className="text-[9px] text-gray-500 dark:text-gray-400 font-bold uppercase tracking-wider">Avantages de zone activés</span>
             </div>
           </div>
         )}

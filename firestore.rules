@@ -7,8 +7,10 @@ service cloud.firestore {
 
     function isFounder() {
       return isAuthenticated() && (
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "SUPER_FOUNDER" ||
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "FOUNDER" ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "SUPER_FOUNDER" ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "FOUNDER"
+        )) ||
         request.auth.token.role == "SUPER_FOUNDER" ||
         request.auth.token.role == "FOUNDER" ||
         (request.auth.token.email == "jhs.kmj7@gmail.com" && request.auth.token.email_verified == true)
@@ -166,6 +168,7 @@ service cloud.firestore {
       allow create: if isFounder() || (
         isAuthenticated() && 
         isValidAlert(request.resource.data) &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         (
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "ADMIN" ||
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "SENTINEL" ||
@@ -379,13 +382,13 @@ service cloud.firestore {
       allow delete: if isFounder() || (isAuthenticated() && resource.data.ownerUserId == request.auth.uid);
 
       match /fleets/{fleetId} {
-        allow read, write: if isFounder() || (isAuthenticated() && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read, write: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
       }
       match /vehicles/{vehicleId} {
-        allow read, write: if isFounder() || (isAuthenticated() && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read, write: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
       }
       match /members/{memberId} {
-        allow read, write: if isFounder() || (isAuthenticated() && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read, write: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
       }
     }
 
@@ -469,7 +472,7 @@ service cloud.firestore {
       allow write: if false;
 
       match /messages/{msgId} {
-        allow read: if isFounder() || (isAuthenticated() && get(/databases/$(database)/documents/supportConversations/$(convId)).data.userId == request.auth.uid);
+        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/supportConversations/$(convId)) && get(/databases/$(database)/documents/supportConversations/$(convId)).data.userId == request.auth.uid);
         allow write: if false;
       }
     }

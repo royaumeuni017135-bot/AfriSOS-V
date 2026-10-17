@@ -73,11 +73,15 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
     const walletRef = doc(db, 'users', currentUserId, 'tokenWallet', 'main');
     const unsubWallet = onSnapshot(walletRef, (snap) => {
       setTokenBalance(snap.exists() ? snap.data().balance ?? 0 : 0);
+    }, (err) => {
+      console.warn('[AvatarShopModal] Wallet balance notice:', err?.message || err);
     });
 
     const inventoryRef = collection(db, 'users', currentUserId, 'avatarInventory');
     const unsubInventory = onSnapshot(inventoryRef, (snap) => {
       setOwnedAvatarIds(snap.docs.map(d => d.id));
+    }, (err) => {
+      console.warn('[AvatarShopModal] Inventory notice:', err?.message || err);
     });
 
     const catsRef = query(collection(db, 'avatarCategories'), orderBy('sortOrder', 'asc'));
@@ -85,6 +89,8 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
       if (!snap.empty) {
         setCategories(snap.docs.map(d => d.data() as AvatarCategory).filter(c => c.active));
       }
+    }, (err) => {
+      console.warn('[AvatarShopModal] Categories notice:', err?.message || err);
     });
 
     const catalogRef = collection(db, 'avatarCatalog');

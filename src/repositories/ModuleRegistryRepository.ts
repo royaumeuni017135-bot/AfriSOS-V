@@ -75,6 +75,9 @@ export class ModuleRegistryRepository {
                 ...remoteConfigs[defMod.id],
                 id: defMod.id // ensure ID consistency
               };
+              if (defMod.id === 'support_chat') {
+                delete merged[defMod.id].parentId;
+              }
             } else {
               merged[defMod.id] = { ...defMod };
             }

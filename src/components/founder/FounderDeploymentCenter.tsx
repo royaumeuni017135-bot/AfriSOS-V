@@ -80,7 +80,7 @@ const CATEGORIES: { id: ModuleCategory | 'all'; label: string; icon: any }[] = [
   { id: 'business', label: 'Espace Pro & Flottes', icon: Briefcase },
   { id: 'finance', label: 'Finances & Wallet', icon: Wallet },
   { id: 'account', label: 'Profil & Citoyen', icon: UserCheck },
-  { id: 'support', label: 'Assistance & FAQ', icon: HelpCircle },
+  { id: 'support', label: 'Assistance & Support', icon: HelpCircle },
   { id: 'system', label: 'Système & Diagnostic', icon: Server },
   { id: 'founder', label: 'Commandement Suprême', icon: Crown }
 ];
@@ -298,6 +298,8 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
           setDisabledFontsState(list);
           setDisabledFonts(list); // Sync local storage fallback
         }
+      }, (err) => {
+        console.warn('[FounderDeploymentCenter] System fonts listener notice:', err?.message || err);
       });
       return () => unsubscribe();
     } catch (error) {

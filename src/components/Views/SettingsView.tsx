@@ -253,6 +253,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           setDisabledFontsState(list);
           setDisabledFonts(list); // Sync fallback in localStorage
         }
+      }, (err) => {
+        console.warn('[SettingsView] System fonts listener notice:', err?.message || err);
       });
       return () => unsubscribe();
     } catch (error) {

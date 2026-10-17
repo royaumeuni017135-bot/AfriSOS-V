@@ -108,6 +108,8 @@ export const GrantAvatarTokensModal: React.FC<GrantAvatarTokensModalProps> = ({
       } else {
         setUserTokenBalances(prev => ({ ...prev, [selectedUser.id]: 0 }));
       }
+    }, (err) => {
+      console.warn('[GrantAvatarTokensModal] Token wallet listener notice:', err?.message || err);
     });
 
     return () => unsub();

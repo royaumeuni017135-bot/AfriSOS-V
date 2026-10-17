@@ -57,8 +57,12 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
         const fallbackRef = doc(db, 'users', currentUserId, 'tokenWallet', 'current');
         onSnapshot(fallbackRef, (fallbackSnap) => {
           setTokenBalance(fallbackSnap.exists() ? (fallbackSnap.data()?.balance ?? 0) : 0);
+        }, (fallbackErr) => {
+          console.warn('[CosmeticTokenSatchelModal] Fallback token balance notice:', fallbackErr?.message || fallbackErr);
         });
       }
+    }, (err) => {
+      console.warn('[CosmeticTokenSatchelModal] Token balance notice:', err?.message || err);
     });
 
     return () => unsub();

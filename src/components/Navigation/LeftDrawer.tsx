@@ -164,6 +164,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showCopilot = isModuleVisible('copilot', 'drawer');
   const showSettings = isModuleVisible('settings', 'drawer');
   const showHelp = isModuleVisible('support', 'drawer');
+  const showSupportChat = isModuleVisible('support_chat', 'drawer');
   const showMonetization = isModuleVisible('monetization', 'drawer');
   const showPwa = isSuperFounder && isModuleVisible('pwa_diagnostic', 'drawer');
   const showFounder = isSuperFounder && isModuleVisible('founder_throne', 'drawer');
@@ -733,7 +734,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           </div>
 
           {/* E. SECTION 4: APPLICATION & SUPPORT */}
-          {(showSettings || showHelp || showPwa || showFounder) && (
+          {(showSettings || showHelp || showSupportChat || showPwa || showFounder) && (
             <div className="space-y-1.5">
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
                 APPLICATION & SUPPORT
@@ -803,7 +804,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                 )}
 
                 {/* Contacter l'assistance */}
-                {showHelp && onOpenSupportChat && (
+                {showSupportChat && onOpenSupportChat && (
                   <button
                     onClick={() => {
                       onClose();

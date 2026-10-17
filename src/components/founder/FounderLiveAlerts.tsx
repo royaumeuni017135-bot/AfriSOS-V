@@ -145,6 +145,8 @@ export const FounderLiveAlerts: React.FC<FounderLiveAlertsProps> = ({ onNavigate
               });
             }
           });
+        }, (err) => {
+          console.warn('[FounderLiveAlerts] Finance listener notice:', err?.message || err);
         })
       );
     } catch (e) {
@@ -180,6 +182,8 @@ export const FounderLiveAlerts: React.FC<FounderLiveAlertsProps> = ({ onNavigate
               });
             }
           });
+        }, (err) => {
+          console.warn('[FounderLiveAlerts] Feedback listener notice:', err?.message || err);
         })
       );
     } catch (e) {
@@ -211,6 +215,8 @@ export const FounderLiveAlerts: React.FC<FounderLiveAlertsProps> = ({ onNavigate
               });
             }
           });
+        }, (err) => {
+          console.warn('[FounderLiveAlerts] Services listener notice:', err?.message || err);
         })
       );
     } catch (e) {

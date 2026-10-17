@@ -91,7 +91,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
 }) => {
   const faqSub = useSubFeature('support_faq');
   const ticketSub = useSubFeature('support_ticket');
-  const chatLinkSub = useSubFeature('support_chat_link');
+  const chatLinkSub = useSubFeature('support_chat');
   const { modules, getModule } = useModuleRegistry();
 
   const [searchQuery, setSearchQuery] = useState('');

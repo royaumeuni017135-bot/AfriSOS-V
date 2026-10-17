@@ -56,7 +56,7 @@ const UserProofImage: React.FC<{ topupId: string; proofMediaUrl?: string }> = ({
 
   if (loading) {
     return (
-      <div className="p-2.5 rounded-xl bg-white/5 border border-gray-800 flex items-center gap-2 text-xs text-gray-400 font-mono">
+      <div className="p-2.5 rounded-xl bg-white/5 border border-gray-800 flex items-center gap-2 text-xs text-gray-400 dark:text-gray-300 font-mono">
         <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--gold)]" />
         <span>Chargement sécurisé du reçu...</span>
       </div>
@@ -65,7 +65,7 @@ const UserProofImage: React.FC<{ topupId: string; proofMediaUrl?: string }> = ({
 
   if (error || !signedUrl) {
     return (
-      <div className="p-2.5 rounded-xl bg-white/5 border border-gray-800 flex items-center justify-between text-xs text-gray-400">
+      <div className="p-2.5 rounded-xl bg-white/5 border border-gray-800 flex items-center justify-between text-xs text-gray-400 dark:text-gray-300">
         <div className="flex items-center gap-2">
           <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
           <span className="text-[11px] font-mono">{error || "Reçu indisponible"}</span>
@@ -93,7 +93,7 @@ const UserProofImage: React.FC<{ topupId: string; proofMediaUrl?: string }> = ({
           />
           <div className="min-w-0">
             <span className="text-[11px] font-bold text-white block">Reçu de transfert</span>
-            <span className="text-[9px] text-gray-400 block font-mono">Cliquez pour agrandir</span>
+            <span className="text-[9px] text-gray-400 dark:text-gray-300 block font-mono">Cliquez pour agrandir</span>
           </div>
         </div>
         <button
@@ -220,16 +220,22 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
   // Firestore live sync for avatar token balance
   useEffect(() => {
-    if (!userId || userId === 'guest_user_id') return;
-    const db = getFirestore();
-    const walletRef = doc(db, 'users', userId, 'tokenWallet', 'main');
-    const unsub = onSnapshot(walletRef, (snap) => {
-      if (snap.exists()) {
-        setTokenBalance(snap.data()?.balance ?? 0);
-      }
-    });
-    return () => unsub();
-  }, [userId]);
+    if (!userId || userId === 'guest_user_id' || isGuest) return;
+    try {
+      const db = getFirestore();
+      const walletRef = doc(db, 'users', userId, 'tokenWallet', 'main');
+      const unsub = onSnapshot(walletRef, (snap) => {
+        if (snap.exists()) {
+          setTokenBalance(snap.data()?.balance ?? 0);
+        }
+      }, (err) => {
+        console.warn('[WalletView] Avatar token wallet listener notice:', err?.message || err);
+      });
+      return () => unsub();
+    } catch (e) {
+      console.warn('[WalletView] Error setting up token wallet listener:', e);
+    }
+  }, [userId, isGuest]);
 
   // Check if any payment method is active
   const activePaymentMethods = Object.values(paymentConfigs).filter(m => m.status === 'ACTIVE');
@@ -676,7 +682,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                             ? 'bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/25'
                             : status === 'MAINTENANCE'
                             ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25'
-                            : 'bg-gray-500/10 text-gray-500 dark:text-gray-400 border-gray-500/25'
+                            : 'bg-gray-500/10 text-gray-500 dark:text-gray-400 dark:text-gray-400 border-gray-500/25'
                         }`}>
                           {status === 'COMING_SOON' ? 'Bientôt' : status === 'MAINTENANCE' ? 'Maintenance' : 'Indisponible'}
                         </span>
@@ -863,21 +869,21 @@ export const WalletView: React.FC<WalletViewProps> = ({
             </div>
 
             <div className="space-y-3">
-              <h3 className="text-[10px] font-black uppercase text-gray-500 flex items-center gap-1.5">
+              <h3 className="text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5" /> Derniers Mouvements
               </h3>
               {ledgerEntries.slice(0, 3).map(entry => (
                 <div key={entry.id} className="p-3 rounded-xl bg-white/5 border border-gray-800 flex justify-between items-center text-xs">
                   <div>
                     <div className="font-bold">{entry.type}</div>
-                    <div className="text-[10px] text-gray-500">{new Date(entry.createdAt).toLocaleDateString()}</div>
+                    <div className="text-[10px] text-gray-500 dark:text-gray-400">{new Date(entry.createdAt).toLocaleDateString()}</div>
                   </div>
                   <div className={`font-mono font-black ${entry.type === 'TOPUP' ? 'text-emerald-400' : 'text-[var(--afrisos-gold)]'}`}>
                     {entry.type === 'TOPUP' ? '+' : '-'}{entry.amount.toLocaleString()} XOF
                   </div>
                 </div>
               ))}
-              {ledgerEntries.length === 0 && <p className="text-center text-gray-600 text-[11px] italic">Aucun mouvement.</p>}
+              {ledgerEntries.length === 0 && <p className="text-center text-gray-600 dark:text-gray-400 text-[11px] italic">Aucun mouvement.</p>}
             </div>
           </div>
         )}
@@ -919,7 +925,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <label className="text-[10px] text-gray-400 uppercase font-mono font-bold">1. Montants rapides proposés (XOF)</label>
-                      <span className="text-[9px] font-mono text-gray-500">
+                      <span className="text-[9px] font-mono text-gray-500 dark:text-gray-400">
                         Max : {walletConfig.maxTopupAmount.toLocaleString('fr-FR')} XOF
                       </span>
                     </div>
@@ -956,9 +962,9 @@ export const WalletView: React.FC<WalletViewProps> = ({
                           }}
                           className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs font-mono focus:border-[var(--afrisos-gold)] outline-none"
                         />
-                        <span className="absolute right-3.5 top-3 text-[10px] font-mono text-gray-500 font-bold">XOF</span>
+                        <span className="absolute right-3.5 top-3 text-[10px] font-mono text-gray-500 dark:text-gray-400 font-bold">XOF</span>
                       </div>
-                      <span className="text-[9px] text-gray-500 font-mono mt-1 block">
+                      <span className="text-[9px] text-gray-500 dark:text-gray-400 font-mono mt-1 block">
                         Montant minimum requis : {walletConfig.minTopupAmount.toLocaleString('fr-FR')} XOF • Maximum : {walletConfig.maxTopupAmount.toLocaleString('fr-FR')} XOF
                       </span>
                     </div>
@@ -1074,7 +1080,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                       onChange={e => setTransferTimestamp(e.target.value)}
                       className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs focus:border-[var(--afrisos-gold)] outline-none font-mono"
                     />
-                    <span className="text-[9px] text-gray-500 font-mono mt-1 block">La transaction doit dater de moins de 72 heures.</span>
+                    <span className="text-[9px] text-gray-500 dark:text-gray-400 font-mono mt-1 block">La transaction doit dater de moins de 72 heures.</span>
                   </div>
 
                   {/* 6. REFERENCE SMS DE TRANSACTION */}
@@ -1134,7 +1140,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                           <span className="text-xs font-bold text-gray-300">
                             {isUploadingProof ? `Téléversement en cours... ${proofUploadProgress}%` : "Sélectionner la capture d'écran (Photo/Reçu)"}
                           </span>
-                          <span className="text-[10px] text-gray-500 font-mono">Format JPG, PNG, WEBP max 5 Mo</span>
+                          <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono">Format JPG, PNG, WEBP max 5 Mo</span>
                         </label>
                       </div>
                     )}
@@ -1168,7 +1174,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               <div className="p-5 rounded-3xl bg-black border border-[var(--afrisos-gold)] space-y-4">
                 <div className="flex justify-between items-center">
                   <h3 className="text-xs font-black uppercase text-[var(--afrisos-gold)]">Confirmation d'achat</h3>
-                  <button onClick={() => setSelectedItemForCheckout(null)} className="text-gray-500"><X className="w-5 h-5"/></button>
+                  <button onClick={() => setSelectedItemForCheckout(null)} className="text-gray-500 dark:text-gray-400"><X className="w-5 h-5"/></button>
                 </div>
                 
                 {checkoutResult.status === 'idle' ? (
@@ -1197,7 +1203,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                       <>
                         <AlertCircle className="w-12 h-12 text-red-500 mx-auto" />
                         <div className="text-sm font-bold text-red-400">{checkoutResult.error || "Échec de l'achat."}</div>
-                        <button onClick={() => setCheckoutResult({ status: 'idle' })} className="text-xs text-gray-500">Réessayer</button>
+                        <button onClick={() => setCheckoutResult({ status: 'idle' })} className="text-xs text-gray-500 dark:text-gray-400">Réessayer</button>
                       </>
                     )}
                   </div>
@@ -1211,7 +1217,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                     <div key={item.id} className="p-4 rounded-2xl bg-white/5 border border-gray-800 flex justify-between items-center group hover:border-[var(--afrisos-gold)]/50 transition-colors">
                       <div className="space-y-1">
                         <div className="text-xs font-black">{item.name}</div>
-                        <div className="text-[10px] text-gray-500 line-clamp-1">{item.description}</div>
+                        <div className="text-[10px] text-gray-500 dark:text-gray-400 line-clamp-1">{item.description}</div>
                         <div className="text-[10px] font-mono text-[var(--afrisos-gold)]">{item.price.toLocaleString()} XOF</div>
                       </div>
                       {active ? (
@@ -1241,7 +1247,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
             <div className="space-y-2.5">
               <h3 className="text-xs font-black uppercase text-[var(--afrisos-gold)] flex items-center justify-between">
                 <span>Mes Demandes de Recharge</span>
-                <span className="text-[10px] font-mono text-gray-500 font-normal">Total: {topupRequests.length}</span>
+                <span className="text-[10px] font-mono text-gray-500 dark:text-gray-400 font-normal">Total: {topupRequests.length}</span>
               </h3>
 
               {topupRequests.map(r => (
@@ -1286,15 +1292,15 @@ export const WalletView: React.FC<WalletViewProps> = ({
               ))}
 
               {topupRequests.length === 0 && (
-                <p className="text-center text-gray-600 text-[11px] py-4">Aucune demande de recharge effectuée.</p>
+                <p className="text-center text-gray-600 dark:text-gray-400 text-[11px] py-4">Aucune demande de recharge effectuée.</p>
               )}
             </div>
 
             {/* GRAND LIVRE COMPTABLE */}
             <div className="space-y-2.5 pt-3 border-t border-gray-800">
-              <h3 className="text-xs font-black uppercase text-gray-500 flex items-center justify-between">
+              <h3 className="text-xs font-black uppercase text-gray-500 dark:text-gray-400 flex items-center justify-between">
                 <span>Grand Livre Comptable</span>
-                <span className="text-[10px] font-mono text-gray-600 font-normal">Immuable</span>
+                <span className="text-[10px] font-mono text-gray-600 dark:text-gray-400 font-normal">Immuable</span>
               </h3>
 
               {ledgerEntries.map(entry => (
@@ -1305,18 +1311,18 @@ export const WalletView: React.FC<WalletViewProps> = ({
                     </div>
                     <div>
                       <div className="font-bold">{entry.type}</div>
-                      <div className="text-[9px] text-gray-500 font-mono">{entry.id.slice(0, 14)}...</div>
+                      <div className="text-[9px] text-gray-500 dark:text-gray-400 font-mono">{entry.id.slice(0, 14)}...</div>
                     </div>
                   </div>
                   <div className="text-right">
                     <div className={`font-mono font-black ${entry.type === 'TOPUP' ? 'text-emerald-400' : 'text-[var(--afrisos-gold)]'}`}>
                       {entry.type === 'TOPUP' ? '+' : '-'}{entry.amount.toLocaleString()} XOF
                     </div>
-                    <div className="text-[9px] text-gray-500">{new Date(entry.createdAt).toLocaleDateString()}</div>
+                    <div className="text-[9px] text-gray-500 dark:text-gray-400">{new Date(entry.createdAt).toLocaleDateString()}</div>
                   </div>
                 </div>
               ))}
-              {ledgerEntries.length === 0 && <p className="text-center text-gray-600 text-xs py-4">Aucun mouvement comptable.</p>}
+              {ledgerEntries.length === 0 && <p className="text-center text-gray-600 dark:text-gray-400 text-xs py-4">Aucun mouvement comptable.</p>}
             </div>
           </div>
         )}

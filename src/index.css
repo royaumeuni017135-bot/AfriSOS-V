@@ -487,8 +487,10 @@
 /* Ensure Gold Buttons in Light and Dark Mode have crisp dark text */
 button[class*="bg-\[\#D4AF37\]"],
 button[class*="bg-gradient-to-r from-\[\#D4AF37\]"],
+button[class*="bg-gradient-to-r from-amber-500"],
 button[class*="bg-\[\#D4AF37\]"] *,
 button[class*="bg-gradient-to-r from-\[\#D4AF37\]"] *,
+button[class*="bg-gradient-to-r from-amber-500"] *,
 .btn-gold,
 .btn-gold * {
   color: #050505 !important;
