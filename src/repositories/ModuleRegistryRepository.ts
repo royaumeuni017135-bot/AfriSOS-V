@@ -66,6 +66,29 @@ export class ModuleRegistryRepository {
             remoteConfigs[docSnap.id] = docSnap.data() as Partial<SystemModuleConfig>;
           });
 
+          // Copie ponctuelle : si support_chat_link existe mais pas support_chat, migrer une seule fois sans écraser
+          if (remoteConfigs['support_chat_link'] && !remoteConfigs['support_chat']) {
+            const legacy = remoteConfigs['support_chat_link'];
+            remoteConfigs['support_chat'] = {
+              ...legacy,
+              id: 'support_chat'
+            };
+            delete remoteConfigs['support_chat'].parentId;
+
+            // Persistance vers Firestore sans écraser (ignorée silencieusement si droits insuffisants)
+            try {
+              setDoc(doc(db, COLLECTION_NAME, 'support_chat'), {
+                ...remoteConfigs['support_chat'],
+                migratedFrom: 'support_chat_link',
+                updatedAt: new Date().toISOString()
+              }, { merge: true }).catch(() => {
+                // Non bloquant si appelant non fondateur
+              });
+            } catch (err) {
+              // Ignore
+            }
+          }
+
           // Merge canonical modules with Firestore overrides to ensure new code modules are always present
           const merged: Record<string, SystemModuleConfig> = {};
           CANONICAL_DEFAULT_MODULES.forEach(defMod => {

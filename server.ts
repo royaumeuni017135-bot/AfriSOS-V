@@ -5496,6 +5496,44 @@ app.post("/api/support/message", async (req, res) => {
       return res.status(503).json({ error: "Service base de données indisponible." });
     }
 
+    // Contrôle serveur du statut du module support_chat
+    try {
+      let modSnap = await adminDb.collection("systemModules").doc("support_chat").get();
+      let modData = modSnap.exists ? modSnap.data() : null;
+
+      // Migration ponctuelle : si support_chat n'existe pas encore mais support_chat_link existe
+      if (!modData) {
+        const legacySnap = await adminDb.collection("systemModules").doc("support_chat_link").get();
+        if (legacySnap.exists) {
+          const legacyData = legacySnap.data() || {};
+          modData = {
+            ...legacyData,
+            id: "support_chat",
+            updatedAt: new Date().toISOString(),
+            migratedFrom: "support_chat_link"
+          };
+          delete modData.parentId;
+          await adminDb.collection("systemModules").doc("support_chat").set(modData, { merge: true }).catch((err) => {
+            console.warn("[Support Server Migration Warning]:", err);
+          });
+        }
+      }
+
+      const modStatus = modData ? modData.status : "ACTIVE";
+      if (modStatus !== "ACTIVE") {
+        const founderAuth = await verifyFounderAuth(req);
+        if (!founderAuth.authorized) {
+          return res.status(503).json({ error: "La messagerie assistance est bientôt disponible. Écrivez-nous sur WhatsApp." });
+        }
+      }
+    } catch (readErr: any) {
+      console.error("[Support Module Check Error]:", readErr?.message || readErr);
+      const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
+      if (!founderAuth.authorized) {
+        return res.status(503).json({ error: "La messagerie assistance est bientôt disponible. Écrivez-nous sur WhatsApp." });
+      }
+    }
+
     // Recherche d'une conversation ouverte (non CLOSED)
     const userConvsSnap = await adminDb.collection("supportConversations")
       .where("userId", "==", authUser.uid)
