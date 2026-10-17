@@ -11508,67 +11508,115 @@ async function startServer() {
     }
   });
 
-  // 2. Admin / Founder: Créditer des jetons à un utilisateur (uid)
-  app.post("/api/admin/tokens/credit", async (req, res) => {
+  // 2. Admin / Founder: Octroyer des jetons d'avatars à un utilisateur (uid)
+  const handleGrantAvatarTokens = async (req: express.Request, res: express.Response) => {
     try {
       const auth = await verifyFounderAuth(req);
       if (!auth.authorized) {
-        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
+        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé : réservé au Fondateur." });
       }
       if (!adminDb) {
-        return res.status(503).json({ success: false, error: "Base de données non disponible" });
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
       const { uid, targetUid, amount, amountTokens, reason } = req.body || {};
-      const rawUid = (uid || targetUid || "").toString().trim();
+      const rawUid = (targetUid || uid || "").toString().trim();
       const rawAmount = Number(amount ?? amountTokens ?? 0);
+      const grantReason = (reason ? String(reason).trim() : "Attribution souveraine de jetons d'avatars");
 
-      if (!rawUid || isNaN(rawAmount) || rawAmount <= 0) {
-        return res.status(400).json({ success: false, error: "uid (string) et amount (nombre > 0) requis." });
+      if (!rawUid) {
+        return res.status(400).json({ success: false, error: "targetUid requis." });
+      }
+      if (isNaN(rawAmount) || rawAmount <= 0) {
+        return res.status(400).json({ success: false, error: "Le montant de jetons doit être un entier supérieur à 0." });
       }
 
-      const targetUidClean = rawUid;
+      // Plafond de sécurité côté serveur (max 100 000 jetons par don)
+      const MAX_GRANT_AMOUNT = 100_000;
+      if (rawAmount > MAX_GRANT_AMOUNT) {
+        return res.status(400).json({
+          success: false,
+          error: `Le montant demandé dépasse le plafond autorisé de ${MAX_GRANT_AMOUNT.toLocaleString('fr-FR')} jetons.`
+        });
+      }
+
       const creditAmount = Math.floor(rawAmount);
       const nowIso = new Date().toISOString();
 
-      const walletRef = adminDb.collection("users").doc(targetUidClean).collection("tokenWallet").doc("current");
+      const walletRefMain = adminDb.collection("users").doc(rawUid).collection("tokenWallet").doc("main");
+      const walletRefCurrent = adminDb.collection("users").doc(rawUid).collection("tokenWallet").doc("current");
       const ledgerRef = adminDb.collection("tokenLedger").doc();
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
 
       let newBalance = creditAmount;
 
       await adminDb.runTransaction(async (transaction) => {
-        const walletSnap = await transaction.get(walletRef);
-        const currentBalance = walletSnap.exists ? Number(walletSnap.data()?.balance || 0) : 0;
+        // Lectures d'abord
+        const walletSnap = await transaction.get(walletRefMain);
+        let currentBalance = 0;
+        if (walletSnap.exists) {
+          currentBalance = Number(walletSnap.data()?.balance || 0);
+        } else {
+          const fallbackSnap = await transaction.get(walletRefCurrent);
+          if (fallbackSnap.exists) {
+            currentBalance = Number(fallbackSnap.data()?.balance || 0);
+          }
+        }
+
         newBalance = currentBalance + creditAmount;
 
-        transaction.set(walletRef, {
+        // Écritures ensuite
+        transaction.set(walletRefMain, {
           balance: newBalance,
-          updatedAt: nowIso
+          updatedAt: nowIso,
+          updatedBy: auth.email || "jhs.kmj7@gmail.com"
+        }, { merge: true });
+
+        transaction.set(walletRefCurrent, {
+          balance: newBalance,
+          updatedAt: nowIso,
+          updatedBy: auth.email || "jhs.kmj7@gmail.com"
         }, { merge: true });
 
         transaction.set(ledgerRef, {
           id: ledgerRef.id,
-          uid: targetUidClean,
+          uid: rawUid,
           type: 'admin_credit',
           amount: creditAmount,
-          reason: reason ? String(reason).trim() : 'Crédit Admin Fondateur',
+          reason: grantReason,
           balanceAfter: newBalance,
+          performedBy: auth.email || "jhs.kmj7@gmail.com",
           createdAt: nowIso
+        });
+
+        transaction.set(auditRef, {
+          id: auditRef.id,
+          action: 'GRANT_AVATAR_TOKENS',
+          targetUid: rawUid,
+          amount: creditAmount,
+          reason: grantReason,
+          performedBy: auth.email || "jhs.kmj7@gmail.com",
+          performedByUid: auth.uid,
+          timestamp: nowIso
         });
       });
 
       return res.json({
         success: true,
-        uid: targetUidClean,
+        uid: rawUid,
+        targetUid: rawUid,
         amount: creditAmount,
         newBalance,
-        message: `${creditAmount} jetons crédités avec succès à l'utilisateur ${targetUidClean}. Nouveau solde : ${newBalance}.`
+        message: `${creditAmount} jetons crédités avec succès à l'utilisateur ${rawUid}. Nouveau solde : ${newBalance}.`
       });
     } catch (err: any) {
-      console.error("[Admin Tokens Credit Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors du crédit de jetons." });
+      console.error("[Admin Tokens Grant Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'octroi de jetons." });
     }
-  });
+  };
+
+  app.post("/api/admin/avatars/grant-tokens", handleGrantAvatarTokens);
+  app.post("/api/admin/tokens/credit", handleGrantAvatarTokens);
 
   // 3. User: Achat d'un avatar premium dans la boutique
   app.post("/api/avatars/purchase", async (req, res) => {
@@ -11578,21 +11626,41 @@ async function startServer() {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
       if (!adminDb) {
-        return res.status(503).json({ success: false, error: "Base de données non disponible" });
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
-      const { avatarId, requestId } = req.body || {};
-      if (!avatarId || typeof avatarId !== "string") {
+      // 1. Refus si le module Boutique est désactivé dans systemModules
+      try {
+        const shopModuleDoc = await adminDb.collection("systemModules").doc("avatar_shop").get();
+        const shopStatus = shopModuleDoc.exists ? shopModuleDoc.data()?.status : "ACTIVE";
+        if (shopStatus !== "ACTIVE") {
+          const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
+          if (!founderAuth.authorized) {
+            return res.status(503).json({
+              success: false,
+              error: "La boutique d'avatars est actuellement fermée ou en maintenance."
+            });
+          }
+        }
+      } catch (modErr) {
+        console.warn("[AvatarShop Module Status Check Warning]:", modErr);
+      }
+
+      const { avatarId, idempotencyKey, requestId } = req.body || {};
+      const rawAvatarId = (avatarId || "").toString().trim();
+      const effectiveKey = (idempotencyKey || requestId || "").toString().trim();
+
+      if (!rawAvatarId) {
         return res.status(400).json({ success: false, error: "avatarId requis." });
       }
 
-      const cleanAvatarId = avatarId.trim();
+      const cleanAvatarId = rawAvatarId;
       const uid = authUser.uid;
       const nowIso = new Date().toISOString();
 
-      // Idempotence par requestId
-      if (requestId && typeof requestId === "string" && requestId.trim()) {
-        const existingKeySnap = await adminDb.collection("idempotencyKeys").doc(requestId.trim()).get();
+      // Vérification idempotence avant transaction
+      if (effectiveKey) {
+        const existingKeySnap = await adminDb.collection("idempotencyKeys").doc(effectiveKey).get();
         if (existingKeySnap.exists) {
           const prevData = existingKeySnap.data();
           return res.json(prevData?.response || { success: true, message: "Achat déjà traité." });
@@ -11602,13 +11670,17 @@ async function startServer() {
       const catalogRef = adminDb.collection("avatarCatalog").doc(cleanAvatarId);
       const inventoryRef = adminDb.collection("users").doc(uid).collection("avatarInventory").doc(cleanAvatarId);
       const walletRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
+      const walletRefFallback = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
       const ledgerRef = adminDb.collection("tokenLedger").doc();
+      const idempotencyRef = effectiveKey ? adminDb.collection("idempotencyKeys").doc(effectiveKey) : null;
 
       let finalNewBalance = 0;
       let avatarName = cleanAvatarId;
 
       await adminDb.runTransaction(async (transaction) => {
-        // 1. Lire avatarCatalog dans la transaction
+        // ==========================================
+        // PHASE 1 : TOUTES LES LECTURES (Strictement avant toute écriture)
+        // ==========================================
         const catalogSnap = await transaction.get(catalogRef);
         if (!catalogSnap.exists) {
           throw new Error("AVATAR_NOT_FOUND");
@@ -11618,7 +11690,9 @@ async function startServer() {
           throw new Error("AVATAR_NOT_ACTIVE");
         }
 
-        // 1.5 Limited Edition check
+        // Vérification édition limitée
+        let shouldUpdateEdition = false;
+        let newSoldCount = 0;
         if (catalogData.edition) {
           const { maxQuantity, soldCount, endsAt } = catalogData.edition;
           if (maxQuantity && (soldCount || 0) >= maxQuantity) {
@@ -11627,34 +11701,58 @@ async function startServer() {
           if (endsAt && new Date(endsAt) < new Date()) {
             throw new Error("EXPIRED_EDITION");
           }
-          // Increment soldCount
-          transaction.update(catalogRef, {
-            "edition.soldCount": (soldCount || 0) + 1,
-            updatedAt: nowIso
-          });
+          shouldUpdateEdition = true;
+          newSoldCount = (soldCount || 0) + 1;
         }
 
-        const priceTokens = Number(catalogData.priceTokens || 0);
-        avatarName = String(catalogData.name || cleanAvatarId);
-
-        // 2. Vérifier si l'item est déjà dans l'inventaire
+        // Vérification si déjà dans l'inventaire
         const inventorySnap = await transaction.get(inventoryRef);
         if (inventorySnap.exists) {
           throw new Error("ALREADY_OWNED");
         }
 
-        // 3. Vérifier le solde du portefeuille de jetons
+        // Vérification du solde du portefeuille de jetons
         const walletSnap = await transaction.get(walletRef);
-        const currentBalance = walletSnap.exists ? Number(walletSnap.data()?.balance || 0) : 0;
-
-        if (currentBalance < priceTokens) {
-          throw new Error("INSUFFICIENT_BALANCE");
+        let currentBalance = 0;
+        if (walletSnap.exists) {
+          currentBalance = Number(walletSnap.data()?.balance || 0);
+        } else {
+          const fallbackSnap = await transaction.get(walletRefFallback);
+          if (fallbackSnap.exists) {
+            currentBalance = Number(fallbackSnap.data()?.balance || 0);
+          }
         }
 
-        // 4. Débit et mise à jour
+        // Vérification idempotence dans la transaction
+        if (idempotencyRef) {
+          const idempSnap = await transaction.get(idempotencyRef);
+          if (idempSnap.exists) {
+            return;
+          }
+        }
+
+        const priceTokens = Number(catalogData.priceTokens || 0);
+        avatarName = String(catalogData.name || cleanAvatarId);
+
+        if (currentBalance < priceTokens) {
+          const err: any = new Error("INSUFFICIENT_BALANCE");
+          err.missingTokens = priceTokens - currentBalance;
+          err.priceTokens = priceTokens;
+          err.currentBalance = currentBalance;
+          throw err;
+        }
+
+        // ==========================================
+        // PHASE 2 : TOUTES LES ÉCRITURES
+        // ==========================================
         finalNewBalance = currentBalance - priceTokens;
 
         transaction.set(walletRef, {
+          balance: finalNewBalance,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        transaction.set(walletRefFallback, {
           balance: finalNewBalance,
           updatedAt: nowIso
         }, { merge: true });
@@ -11664,8 +11762,17 @@ async function startServer() {
           pricePaid: priceTokens,
           purchasedAt: nowIso,
           name: avatarName,
-          previewUrl: catalogData.previewUrl || ''
+          previewUrl: catalogData.previewUrl || '',
+          rarity: catalogData.rarity || 'COMMON',
+          type: catalogData.type || 'AVATAR'
         });
+
+        if (shouldUpdateEdition) {
+          transaction.update(catalogRef, {
+            "edition.soldCount": newSoldCount,
+            updatedAt: nowIso
+          });
+        }
 
         transaction.set(ledgerRef, {
           id: ledgerRef.id,
@@ -11673,12 +11780,12 @@ async function startServer() {
           type: 'purchase',
           amount: -priceTokens,
           avatarId: cleanAvatarId,
+          avatarName,
           balanceAfter: finalNewBalance,
           createdAt: nowIso
         });
 
-        if (requestId && typeof requestId === "string" && requestId.trim()) {
-          const idempotencyRef = adminDb.collection("idempotencyKeys").doc(requestId.trim());
+        if (idempotencyRef) {
           transaction.set(idempotencyRef, {
             uid,
             avatarId: cleanAvatarId,
@@ -11708,13 +11815,19 @@ async function startServer() {
       if (err.message === "AVATAR_NOT_ACTIVE") {
         return res.status(400).json({ success: false, error: "Cet avatar n'est pas disponible à l'achat actuellement." });
       }
+      if (err.message === "SOLD_OUT") {
+        return res.status(400).json({ success: false, error: "Cette édition limitée est épuisée." });
+      }
+      if (err.message === "EXPIRED_EDITION") {
+        return res.status(400).json({ success: false, error: "La période de vente pour cette édition limitée a expiré." });
+      }
       if (err.message === "ALREADY_OWNED") {
-        return res.status(409).json({ success: false, error: "Vous possédez déjà cet avatar." });
+        return res.status(409).json({ success: false, error: "Vous possédez déjà cet avatar dans votre collection." });
       }
       if (err.message === "INSUFFICIENT_BALANCE") {
         return res.status(400).json({
           success: false,
-          error: "Solde de jetons insuffisant.",
+          error: `Solde de jetons insuffisant. Il vous manque ${err.missingTokens || 0} jeton(s) pour cet achat.`,
           missingTokens: err.missingTokens || 0,
           priceTokens: err.priceTokens || 0,
           currentBalance: err.currentBalance || 0

@@ -158,20 +158,18 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
       const user = auth.currentUser;
       if (!user) throw new Error("Veuillez vous connecter");
       const idToken = await user.getIdToken();
-      const requestId = `req_${Date.now()}`;
+      const requestId = `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
       const res = await fetch('/api/avatars/purchase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({ avatarId: item.id, requestId }),
+        body: JSON.stringify({ avatarId: item.id, idempotencyKey: requestId, requestId }),
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Échec de l'achat");
 
       setFeedback({ type: 'success', message: `Félicitations ! ${item.name} a été ajouté à votre collection.` });
-      setOwnedAvatarIds(prev => [...prev, item.id]);
-      if (data.newBalance !== undefined) setTokenBalance(data.newBalance);
       setShowConfirmBuy(false);
     } catch (err: any) {
       setFeedback({ type: 'error', message: err.message });

@@ -13,8 +13,9 @@ import {
   User
 } from 'lucide-react';
 import { db } from '../../config/firebase';
-import { collection, query, limit, onSnapshot, doc, setDoc, getDoc, increment } from 'firebase/firestore';
+import { collection, query, limit, onSnapshot, doc, getDoc } from 'firebase/firestore';
 import { isSupremeFounder } from '../../config/founder';
+import { grantAvatarTokensOnServer } from '../../services/walletService';
 
 export interface UserForTokenGrant {
   id: string;
@@ -139,13 +140,14 @@ export const GrantAvatarTokensModal: React.FC<GrantAvatarTokensModalProps> = ({
     setFeedback(null);
 
     try {
-      if (db) {
-        const walletRef = doc(db, 'users', selectedUser.id, 'tokenWallet', 'main');
-        await setDoc(walletRef, {
-          balance: increment(tokenAmount),
-          updatedAt: new Date().toISOString(),
-          updatedBy: founderEmail
-        }, { merge: true });
+      const res = await grantAvatarTokensOnServer(
+        selectedUser.id,
+        tokenAmount,
+        `Attribution manuelle Fondateur à ${selectedUser.name} (${selectedUser.email})`
+      );
+
+      if (!res.success) {
+        throw new Error(res.error || "Échec d'attribution des jetons.");
       }
 
       const msg = `🪙 ${tokenAmount} Jetons d'avatars crédités avec succès à ${selectedUser.name} (${selectedUser.email}) !`;

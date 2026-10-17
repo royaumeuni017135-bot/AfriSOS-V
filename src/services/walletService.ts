@@ -621,6 +621,141 @@ export async function requestManualCredit(
 }
 
 // ----------------------------------------------------
+// JETONS D'AVATARS & INVENTAIRE (SERVEUR = SOURCE UNIQUE)
+// ----------------------------------------------------
+
+/**
+ * Écoute en temps réel le solde de jetons d'avatars dans Firestore (lecture seule).
+ */
+export function subscribeToTokenWallet(
+  userId: string, 
+  callback: (balance: number) => void,
+  onError?: (err: any) => void
+): () => void {
+  if (!userId || userId === 'guest_user_id') {
+    callback(0);
+    return () => {};
+  }
+  const walletRef = doc(db, 'users', userId, 'tokenWallet', 'main');
+  return onSnapshot(walletRef, (snap) => {
+    if (snap.exists()) {
+      callback(snap.data()?.balance ?? 0);
+    } else {
+      callback(0);
+    }
+  }, (err) => {
+    console.warn('[WalletService] Erreur lecture tokenWallet:', err);
+    if (onError) onError(err);
+  });
+}
+
+/**
+ * Écoute en temps réel l'inventaire d'avatars débloqués dans Firestore (lecture seule).
+ */
+export function subscribeToAvatarInventory(
+  userId: string,
+  callback: (avatarIds: string[]) => void,
+  onError?: (err: any) => void
+): () => void {
+  if (!userId || userId === 'guest_user_id') {
+    callback([]);
+    return () => {};
+  }
+  const inventoryRef = collection(db, 'users', userId, 'avatarInventory');
+  return onSnapshot(inventoryRef, (snap) => {
+    callback(snap.docs.map(d => d.id));
+  }, (err) => {
+    console.warn('[WalletService] Erreur lecture avatarInventory:', err);
+    if (onError) onError(err);
+  });
+}
+
+/**
+ * Achat sécurisé d'un avatar côté serveur.
+ */
+export async function purchaseAvatarOnServer(
+  avatarId: string,
+  idempotencyKey?: string
+): Promise<{ success: boolean; newBalance?: number; error?: string; missingTokens?: number; avatarId?: string; avatarName?: string }> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { success: false, error: 'Veuillez vous connecter pour acheter cet avatar.' };
+
+    const effectiveKey = idempotencyKey || `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+    const res = await fetch('/api/avatars/purchase', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        avatarId,
+        idempotencyKey: effectiveKey
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      return {
+        success: false,
+        error: data.error || "Échec de l'achat de l'avatar.",
+        missingTokens: data.missingTokens
+      };
+    }
+
+    return {
+      success: true,
+      newBalance: data.newBalance,
+      avatarId: data.avatarId,
+      avatarName: data.avatarName
+    };
+  } catch (error: any) {
+    return { success: false, error: error.message || "Erreur de communication avec le serveur." };
+  }
+}
+
+/**
+ * Don souverain de jetons par le Fondateur via l'endpoint admin sécurisé.
+ */
+export async function grantAvatarTokensOnServer(
+  targetUid: string,
+  amount: number,
+  reason?: string
+): Promise<{ success: boolean; newBalance?: number; error?: string; message?: string }> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { success: false, error: 'Session Fondateur requise.' };
+
+    const res = await fetch('/api/admin/avatars/grant-tokens', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        targetUid: targetUid.trim(),
+        amount,
+        reason: reason?.trim() || 'Octroi de jetons Fondateur'
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      return { success: false, error: data.error || "Échec de l'octroi de jetons." };
+    }
+
+    return {
+      success: true,
+      newBalance: data.newBalance,
+      message: data.message
+    };
+  } catch (error: any) {
+    return { success: false, error: error.message || "Erreur lors de l'octroi de jetons." };
+  }
+}
+
+// ----------------------------------------------------
 // COMPATIBILITÉ (STUBS)
 // ----------------------------------------------------
 
@@ -634,7 +769,7 @@ export function getDepositRequests(userId?: string): DepositRequest[] { return [
 export function getWithdrawalRequests(userId?: string): WithdrawalRequest[] { return []; }
 export function getCreditLedger(userId: string): CreditLedgerEntry[] { return []; }
 
-// Désactivation des écritures locales
+// Désactivation absolue des écritures locales
 export function syncCreditAccountAndWallet() {}
 export function updateWalletBalance() {}
 export function appendCreditLedgerEntry() {}
@@ -649,3 +784,4 @@ export function releaseHeldCredits() { return { success: false, error: 'Indispon
 export function settleHeldCredits() { return { success: false, error: 'Indisponible' }; }
 export function payServiceWithCredit() { return { success: false, error: 'Indisponible' }; }
 export function refundCredits() { return { success: false, error: 'Indisponible' }; }
+

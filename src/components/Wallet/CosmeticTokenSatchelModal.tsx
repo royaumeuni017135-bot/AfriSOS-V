@@ -108,9 +108,6 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
         type: 'success',
         message: `Félicitations ! +${selectedPack.tokens} jetons crédités dans votre sacoche !`
       });
-      if (typeof data.newTokenBalance === 'number') {
-        setTokenBalance(data.newTokenBalance);
-      }
     } catch (err: any) {
       setFeedback({
         type: 'error',
