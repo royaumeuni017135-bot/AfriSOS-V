@@ -112,19 +112,19 @@ const INITIAL_ADMINS: AdminUser[] = [
   {
     id: 'usr_04',
     name: 'Fatou Bamba',
-    email: 'fatou.bamba@afrisos.org',
+    email: 'fatou.bamba_at_afrisos.org',
     city: 'Abidjan - Abobo',
     role: 'ADMIN',
     status: 'ACTIVE',
     permissions: { ...DEFAULT_ADMIN_PERMISSIONS, 'broadcast.manage': true },
     promotedAt: new Date(Date.now() - 30 * 86400000).toISOString(),
-    promotedBy: 'Fondateur Suprême (jhs.kmj7@gmail.com)',
+    promotedBy: 'Fondateur Suprême (SUPREME_FOUNDER)',
     isFirestoreDoc: false
   },
   {
     id: 'usr_02',
     name: 'Awa Koné',
-    email: 'awa.kone@afrisos.org',
+    email: 'awa.kone_at_afrisos.org',
     city: 'Abidjan - Cocody',
     role: 'ADMIN',
     status: 'ACTIVE',

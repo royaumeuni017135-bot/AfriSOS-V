@@ -6,7 +6,7 @@ import {
 import { getAuth } from 'firebase/auth';
 import { collection, doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { TokenPackConfig, DEFAULT_TOKEN_PACKS } from '../../config/avatarShop';
+import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive } from '../../config/avatarShop';
 
 interface CosmeticTokenSatchelModalProps {
   isOpen: boolean;
@@ -30,9 +30,10 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   const [selectedPack, setSelectedPack] = useState<TokenPackConfig>(DEFAULT_TOKEN_PACKS[1] || DEFAULT_TOKEN_PACKS[0]);
   const [loading, setLoading] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const pendingIdempotencyKeyRef = React.useRef<string | null>(null);
 
   const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
-  const rawSatchelStatus = getModuleStatus('cosmetic_token_satchel') || 'ACTIVE';
+  const rawSatchelStatus = getModuleStatus('cosmetic_token_satchel') || 'COMING_SOON';
   const rawShopStatus = getModuleStatus('avatar_shop') || 'ACTIVE';
   const satchelStatus = rawSatchelStatus !== 'ACTIVE' ? rawSatchelStatus : rawShopStatus;
   const isCitizenVisible = isModuleCitizenVisible('cosmetic_token_satchel') && isModuleCitizenVisible('avatar_shop');
@@ -137,18 +138,26 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   }
 
   const isModuleDisabled = !userIsFounder && (satchelStatus === 'MAINTENANCE' || satchelStatus === 'COMING_SOON');
+  const selectedEffectivePrice = getEffectivePrice(selectedPack);
+  const selectedBasePrice = selectedPack.basePrice ?? selectedPack.originalPriceXof ?? selectedEffectivePrice;
+  const selectedOfferActive = isOfferActive(selectedPack);
 
   const handleBuyPack = async () => {
-    if (!selectedPack || isModuleDisabled) return;
+    if (!selectedPack || isModuleDisabled || loading) return;
     setFeedback(null);
 
-    if (availableXofBalance < selectedPack.priceXof) {
+    if (availableXofBalance < selectedEffectivePrice) {
       setFeedback({
         type: 'error',
         message: `Solde de crédit AfriSOS insuffisant (${availableXofBalance.toLocaleString('fr-FR')} XOF disponible). Veuillez recharger votre portefeuille.`
       });
       return;
     }
+
+    if (!pendingIdempotencyKeyRef.current) {
+      pendingIdempotencyKeyRef.current = `satchel_${selectedPack.id}_${selectedEffectivePrice}_${selectedPack.tokens}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    }
+    const idempotencyKey = pendingIdempotencyKeyRef.current;
 
     try {
       setLoading(true);
@@ -165,17 +174,22 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
         },
         body: JSON.stringify({
           packId: selectedPack.id,
-          tokenAmount: selectedPack.tokens,
-          priceXof: selectedPack.priceXof
+          expectedPriceXof: selectedEffectivePrice,
+          expectedTokens: selectedPack.tokens,
+          idempotencyKey
         })
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Échec de la transaction");
+      if (!res.ok) {
+        pendingIdempotencyKeyRef.current = null;
+        throw new Error(data.error || "Échec de la transaction");
+      }
 
+      pendingIdempotencyKeyRef.current = null;
       setFeedback({
         type: 'success',
-        message: `Félicitations ! +${selectedPack.tokens} jetons crédités dans votre sacoche !`
+        message: data.message || `Félicitations ! +${selectedPack.tokens} jetons crédités dans votre sacoche !`
       });
     } catch (err: any) {
       setFeedback({
@@ -295,18 +309,24 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {tokenPacks.map((pack) => {
               const isSelected = selectedPack?.id === pack.id;
-              const canAfford = availableXofBalance >= pack.priceXof;
-              const hasCrossedPrice = Boolean(pack.originalPriceXof && pack.originalPriceXof > pack.priceXof);
-              const hasCrossedTokens = Boolean(pack.originalTokens && pack.originalTokens < pack.tokens);
-              const discountPct = hasCrossedPrice && pack.originalPriceXof
-                ? Math.round((1 - pack.priceXof / pack.originalPriceXof) * 100)
+              const effectivePrice = getEffectivePrice(pack);
+              const offerActive = isOfferActive(pack);
+              const basePrice = pack.basePrice ?? pack.originalPriceXof ?? effectivePrice;
+              const canAfford = availableXofBalance >= effectivePrice;
+              const hasCrossedPrice = offerActive && basePrice > effectivePrice;
+              const hasCrossedTokens = offerActive && Boolean(pack.originalTokens && pack.originalTokens < pack.tokens);
+              const discountPct = hasCrossedPrice && basePrice > 0
+                ? Math.round((1 - effectivePrice / basePrice) * 100)
                 : null;
-              const isPromo = Boolean(pack.isSpecialOffer || hasCrossedPrice || hasCrossedTokens);
+              const isPromo = hasCrossedPrice;
 
               return (
                 <div
                   key={pack.id}
-                  onClick={() => setSelectedPack(pack)}
+                  onClick={() => {
+                    pendingIdempotencyKeyRef.current = null;
+                    setSelectedPack(pack);
+                  }}
                   className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer relative flex flex-col justify-between ${
                     isSelected
                       ? 'bg-amber-50 dark:bg-gradient-to-br dark:from-[#1E1B13] dark:to-[#0F0E0B] border-amber-500 dark:border-[#D4AF37] shadow-md ring-2 ring-amber-400/30 dark:ring-[#D4AF37]/30 scale-[1.01]'
@@ -354,10 +374,10 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
 
                   <div className="mt-3 pt-2 border-t border-gray-200/80 dark:border-gray-800/80 flex items-end justify-between gap-2">
                     <div>
-                      {hasCrossedPrice && pack.originalPriceXof && (
+                      {hasCrossedPrice && (
                         <div className="flex items-center gap-1.5">
                           <span className="text-[10px] font-mono font-bold line-through text-rose-500 dark:text-rose-400">
-                            {pack.originalPriceXof.toLocaleString('fr-FR')} XOF
+                            {basePrice.toLocaleString('fr-FR')} XOF
                           </span>
                           {discountPct && discountPct > 0 && (
                             <span className="text-[8.5px] font-mono font-black px-1 py-0.2 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
@@ -367,7 +387,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                         </div>
                       )}
                       <span className="text-sm font-black font-mono text-amber-600 dark:text-[#D4AF37] block">
-                        {pack.priceXof.toLocaleString('fr-FR')} XOF
+                        {effectivePrice.toLocaleString('fr-FR')} XOF
                       </span>
                     </div>
                     <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
@@ -409,10 +429,10 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                 {satchelStatus === 'COMING_SOON' ? 'Bientôt disponible' : 'Achat suspendu'}
               </button>
             </div>
-          ) : availableXofBalance < selectedPack.priceXof ? (
+          ) : availableXofBalance < selectedEffectivePrice ? (
             <div className="space-y-2">
               <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[10px] font-bold text-center">
-                Solde insuffisant ({(selectedPack.priceXof - availableXofBalance).toLocaleString('fr-FR')} XOF manquant)
+                Solde insuffisant ({(selectedEffectivePrice - availableXofBalance).toLocaleString('fr-FR')} XOF manquant)
               </div>
               <button
                 type="button"
@@ -437,15 +457,15 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                 <RefreshCw className="w-4 h-4 animate-spin" />
               ) : (
                 <>
-                  <Coins className="w-4 h-4" />
+                   <Coins className="w-4 h-4" />
                   <span>
                     Acheter {selectedPack.tokens.toLocaleString('fr-FR')} Jetons (
-                    {selectedPack.originalPriceXof && selectedPack.originalPriceXof > selectedPack.priceXof && (
+                    {selectedOfferActive && selectedBasePrice > selectedEffectivePrice && (
                       <span className="line-through opacity-70 mr-1">
-                        {selectedPack.originalPriceXof.toLocaleString('fr-FR')} XOF
+                        {selectedBasePrice.toLocaleString('fr-FR')} XOF
                       </span>
                     )}
-                    {selectedPack.priceXof.toLocaleString('fr-FR')} XOF)
+                    {selectedEffectivePrice.toLocaleString('fr-FR')} XOF)
                   </span>
                 </>
               )}

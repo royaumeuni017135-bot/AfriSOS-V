@@ -58,6 +58,7 @@ import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { CITY_PRESETS } from '../../data/locations';
 import { useSentinelPass } from '../../hooks/useSentinelPass';
+import { BootstrapSupremeFounderButton } from '../Admin/BootstrapSupremeFounderButton';
 import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
 
 import { AvatarShopModal } from '../profile/AvatarShopModal';
@@ -1273,6 +1274,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           onBack={onBack}
         />
       )}
+
+      {/* Bootstrapper Fondateur Suprême (visible seulement si éligible via BOOTSTRAP_UID) */}
+      <BootstrapSupremeFounderButton />
 
       {/* 0. Progressive Profile Completion Banner (if bio or pseudo is empty) */}
       {isProfileIncomplete && (

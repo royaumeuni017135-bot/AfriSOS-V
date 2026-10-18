@@ -3,6 +3,7 @@ import { CountryConfig, CountryStatus } from '../types/countryRegistry';
 import { CountryRegistryRepository } from '../repositories/CountryRegistryRepository';
 import { useAuth } from './AuthContext';
 import { PublicationService } from '../services/PublicationService';
+import { isSupremeFounder } from '../config/founder';
 
 interface CountryRegistryContextType {
   countries: Record<string, CountryConfig>;
@@ -27,7 +28,7 @@ export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ chi
   // Super founder verification
   const isSuperFounder = useMemo(() => {
     const email = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-    if (email === 'jhs.kmj7@gmail.com') return true;
+    if (isSupremeFounder(user)) return true;
     if (user?.role === 'FOUNDER' || (user as any)?.displayRole === 'COFOUNDER' || (user as any)?.isFounder || (user as any)?.isCoFounder) return true;
     return PublicationService.isFounder(email, user);
   }, [firebaseUser?.email, user]);
@@ -79,7 +80,7 @@ export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ chi
     return c.isCitizenVisible !== false && c.status !== 'HIDDEN';
   };
 
-  const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+  const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
 
   const updateCountry = async (code: string, partial: Partial<CountryConfig>): Promise<boolean> => {
     return CountryRegistryRepository.saveCountryConfig(code, partial, founderEmail);

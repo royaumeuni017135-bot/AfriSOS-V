@@ -205,7 +205,7 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
                   type="email"
                   value={settings.email || ''}
                   onChange={(e) => setSettings({ ...settings, email: e.target.value })}
-                  placeholder="contact@domaine.com"
+                  placeholder="contact_at_domaine.com"
                   className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
                 />
               </div>

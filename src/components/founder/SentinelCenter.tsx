@@ -188,7 +188,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
   };
 
   const handleReviewApp = async (appId: string, status: 'APPROVED' | 'REJECTED') => {
-    await SentinelService.reviewApplication(appId, status, 'jhs.kmj7@gmail.com', `Decision Founder: ${status}`);
+    await SentinelService.reviewApplication(appId, status, 'SUPREME_FOUNDER', `Decision Founder: ${status}`);
     triggerQuickAction(status === 'APPROVED' ? '✓ Candidature approuvée. Sentinelle promue !' : '✕ Candidature refusée.');
     loadData();
   };
@@ -207,7 +207,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
       }
     }
 
-    const success = await SentinelService.setSentinelStatus(userId, newStatus, 'jhs.kmj7@gmail.com');
+    const success = await SentinelService.setSentinelStatus(userId, newStatus, 'SUPREME_FOUNDER');
     if (success) {
       triggerQuickAction(`Statut de la Sentinelle mis à jour : ${newStatus}`);
     } else {
@@ -222,7 +222,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
 
     const success = await SentinelService.restoreRevokedSentinel(
       sentinelToRestore.userId, 
-      'jhs.kmj7@gmail.com', 
+      'SUPREME_FOUNDER', 
       restoreReason
     );
 
@@ -238,7 +238,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
 
   const handleAddZone = async (userId: string) => {
     if (!newZoneInput.trim()) return;
-    const updated = await SentinelService.assignZoneToSentinel(userId, newZoneInput.trim(), 'ASSIGN', 'jhs.kmj7@gmail.com');
+    const updated = await SentinelService.assignZoneToSentinel(userId, newZoneInput.trim(), 'ASSIGN', 'SUPREME_FOUNDER');
     if (updated) {
       triggerQuickAction(`✓ Zone "${newZoneInput}" assignée.`);
       setNewZoneInput('');
@@ -247,7 +247,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
   };
 
   const handleRemoveZone = async (userId: string, zone: string) => {
-    const updated = await SentinelService.assignZoneToSentinel(userId, zone, 'UNASSIGN', 'jhs.kmj7@gmail.com');
+    const updated = await SentinelService.assignZoneToSentinel(userId, zone, 'UNASSIGN', 'SUPREME_FOUNDER');
     if (updated) {
       triggerQuickAction(`✓ Zone "${zone}" désassignée.`);
       loadData();
@@ -255,7 +255,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
   };
 
   const handlePriorityChange = async (userId: string, priority: 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL') => {
-    const updated = await SentinelService.updateSentinelPriority(userId, priority, 'jhs.kmj7@gmail.com');
+    const updated = await SentinelService.updateSentinelPriority(userId, priority, 'SUPREME_FOUNDER');
     if (updated) {
       triggerQuickAction(`✓ Niveau de priorité réglé sur ${priority}.`);
       loadData();
@@ -274,13 +274,13 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
       email || `${name.toLowerCase().replace(/\s+/g, '')}@afrisos.org`,
       undefined,
       primaryZone,
-      'jhs.kmj7@gmail.com'
+      'SUPREME_FOUNDER'
     );
 
     // Set priority and XP if custom
     if (p) {
       if (priority !== 'NORMAL') {
-        await SentinelService.updateSentinelPriority(userId, priority, 'jhs.kmj7@gmail.com');
+        await SentinelService.updateSentinelPriority(userId, priority, 'SUPREME_FOUNDER');
       }
       if (xp !== 500) {
         p.xp = xp;
@@ -1123,7 +1123,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
                 <label className="text-gray-400 light:text-[#6B645C] font-mono text-[10px] block uppercase">Adresse Email (Unique)</label>
                 <input
                   type="email"
-                  placeholder="Ex: babacar@gmail.com"
+                  placeholder="Ex: identifiant-citoyen"
                   value={createForm.email}
                   onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
                   className="w-full px-3 py-2.5 rounded-xl bg-gray-900 light:bg-[#FAF7F0] border border-gray-700 light:border-[#E2DCD2] text-white light:text-[#1C1A17] focus:border-[#D4AF37] focus:outline-none font-mono min-h-[44px]"

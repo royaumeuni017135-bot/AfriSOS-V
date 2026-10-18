@@ -248,25 +248,25 @@ export function sanitizeSensitiveData(text: string): string {
   if (!text || typeof text !== 'string') return '';
   let sanitized = text;
 
-  // 1. Numéro de carte bancaire (13 à 19 chiffres isolés ou séparés par tirets/espaces)
-  const creditCardRegex = /\b(?:\d[ -]*?){13,19}\b/g;
-  sanitized = sanitized.replace(creditCardRegex, '[information sensible masquée]');
-
-  // 2. Code secret, PIN, CVV/CVC, OTP, Code de vérification
-  const sensitiveKeywordRegex = /\b(?:cvv|cvc|pin|code\s*secret|mot\s*de\s*passe|passcode|otp|code\s*de\s*v[eé]rification)\s*(?:est|[:=])?\s*\d{3,8}\b/gi;
-  sanitized = sanitized.replace(sensitiveKeywordRegex, '[information sensible masquée]');
-
-  // 3. Numéros de téléphone (Côte d'Ivoire : +225 ou 01/05/07/25/27 + 8 chiffres)
-  const phoneRegex = /(?:\+225[\s.-]*)?(?:0[157]|2[57])(?:[\s.-]*\d){8}\b/g;
+  // 1. Numéros de téléphone (Côte d'Ivoire & Afrique de l'Ouest : +225 ou 01/05/07/25/27 suivis de 8 chiffres)
+  const phoneRegex = /(?:\+225[\s.-]*)?(?:\b0[1572][57]|\b01|\b05|\b07|\b25|\b27)(?:[\s.-]*\d){8}\b|(?:\+225)(?:0[1572][57]|01|05|07|25|27)(?:[\s.-]*\d){8}\b/g;
   sanitized = sanitized.replace(phoneRegex, '[téléphone masqué]');
 
-  // 4. Adresses email
+  // 2. Adresses email
   const emailRegex = /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/g;
   sanitized = sanitized.replace(emailRegex, '[email masqué]');
 
-  // 5. Numéro de pièce d'identité ou de carte (ex: CI0123456789)
+  // 3. Numéro de pièce d'identité ou de carte (précédé de "numéro", "n°" ou "carte")
   const idNumberRegex = /\b(num[eé]ro|n°|carte)\s*[:=]?\s*([A-Za-z0-9_-]{5,25})\b/gi;
   sanitized = sanitized.replace(idNumberRegex, (match, prefix) => `${prefix} [ID masqué]`);
+
+  // 4. Code secret, PIN, CVV/CVC, OTP, Code de vérification
+  const sensitiveKeywordRegex = /\b(?:cvv|cvc|pin|code\s*secret|mot\s*de\s*passe|passcode|otp|code\s*de\s*v[eé]rification)\s*(?:est|[:=])?\s*\d{3,8}\b/gi;
+  sanitized = sanitized.replace(sensitiveKeywordRegex, '[information sensible masquée]');
+
+  // 5. Numéro de carte bancaire (13 à 19 chiffres isolés)
+  const creditCardRegex = /\b(?:\d[ -]*?){13,19}\b/g;
+  sanitized = sanitized.replace(creditCardRegex, '[information sensible masquée]');
 
   return sanitized;
 }
@@ -1324,6 +1324,108 @@ export async function getGlobalSkillsTree(): Promise<ServerSkillNode[]> {
   return tree;
 }
 
+/**
+ * Fonction unique de calcul du prix effectif pour les avatars et les packs de jetons.
+ * Renvoie offerPrice si l'offre est active (offerPrice < basePrice et now < offerEndsAt), sinon basePrice.
+ * Rétro-compatible avec les anciens documents Firestore sans basePrice.
+ */
+function getEffectivePrice(
+  item: {
+    basePrice?: number;
+    offerPrice?: number | null;
+    offerEndsAt?: string | null;
+    priceTokens?: number;
+    originalPriceTokens?: number | null;
+    priceXof?: number;
+    originalPriceXof?: number | null;
+  },
+  now: number | string | Date = Date.now()
+): number {
+  const base = item.basePrice ?? (item.originalPriceTokens ?? item.originalPriceXof ?? item.priceTokens ?? item.priceXof ?? 0);
+  const offer = item.offerPrice !== undefined ? item.offerPrice : ((item.originalPriceTokens || item.originalPriceXof) ? (item.priceTokens ?? item.priceXof ?? null) : null);
+
+  if (offer !== null && offer !== undefined && offer < base && item.offerEndsAt) {
+    const nowMs = typeof now === 'number' ? now : (now instanceof Date ? now.getTime() : new Date(now).getTime());
+    const endMs = new Date(item.offerEndsAt).getTime();
+    if (Number.isFinite(endMs) && nowMs < endMs) {
+      return offer;
+    }
+  }
+  return base;
+}
+
+/**
+ * Vérification fail-closed de la disponibilité opérationnelle et de la visibilité citoyenne d'un module (et de son parent éventuel).
+ * Si le statut !== 'ACTIVE' ou isCitizenVisible === false, l'accès est refusé sauf pour le Fondateur Suprême.
+ * En cas d'erreur de lecture Firestore, la porte reste fermée (fail-closed, 503) sauf pour le Fondateur.
+ */
+async function assertModuleOperationalForCitizen(
+  req: any,
+  moduleId: string,
+  moduleDisplayName: string,
+  options?: {
+    parentId?: string;
+    parentDisplayName?: string;
+    defaultStatus?: string;
+  }
+): Promise<{ allowed: boolean; status?: number; error?: string }> {
+  if (!adminDb) {
+    const founderAuth = await verifySupremeFounder(req).catch(() => ({ authorized: false }));
+    if (founderAuth.authorized) return { allowed: true };
+    return {
+      allowed: false,
+      status: 503,
+      error: `Service ${moduleDisplayName} momentanément indisponible.`
+    };
+  }
+
+  try {
+    const docSnaps = await Promise.all([
+      adminDb.collection("systemModules").doc(moduleId).get(),
+      options?.parentId ? adminDb.collection("systemModules").doc(options.parentId).get() : Promise.resolve(null)
+    ]);
+
+    const modDoc = docSnaps[0];
+    const parentDoc = docSnaps[1];
+
+    const modData = modDoc.exists ? modDoc.data() : null;
+    const defaultStat = options?.defaultStatus || "ACTIVE";
+    const modStatus = modData?.status ? String(modData.status).toUpperCase() : defaultStat;
+    const modVisible = modData ? modData.isCitizenVisible !== false : true;
+
+    let parentStatus = "ACTIVE";
+    let parentVisible = true;
+    if (parentDoc) {
+      const parentData = parentDoc.exists ? parentDoc.data() : null;
+      parentStatus = parentData?.status ? String(parentData.status).toUpperCase() : "ACTIVE";
+      parentVisible = parentData ? parentData.isCitizenVisible !== false : true;
+    }
+
+    if (modStatus !== "ACTIVE" || !modVisible || parentStatus !== "ACTIVE" || !parentVisible) {
+      const founderAuth = await verifySupremeFounder(req).catch(() => ({ authorized: false }));
+      if (!founderAuth.authorized) {
+        const reason = (modStatus !== "ACTIVE" || !modVisible) ? modStatus : parentStatus;
+        return {
+          allowed: false,
+          status: 403,
+          error: `Le module ${moduleDisplayName} est actuellement fermé, masqué ou en maintenance (${reason}).`
+        };
+      }
+    }
+
+    return { allowed: true };
+  } catch (err) {
+    console.warn(`[assertModuleOperationalForCitizen] Erreur fail-closed pour ${moduleId}:`, err);
+    const founderAuth = await verifySupremeFounder(req).catch(() => ({ authorized: false }));
+    if (founderAuth.authorized) return { allowed: true };
+    return {
+      allowed: false,
+      status: 503,
+      error: `Service ${moduleDisplayName} momentanément indisponible.`
+    };
+  }
+}
+
 app.post("/api/wallet/spend", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
@@ -1332,6 +1434,11 @@ app.post("/api/wallet/spend", async (req, res) => {
       error: "UNAUTHORIZED", 
       message: "Authentification requise." 
     });
+  }
+
+  const modCheck = await assertModuleOperationalForCitizen(req, "wallet", "Wallet Souverain");
+  if (!modCheck.allowed) {
+    return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
   }
 
   const { type, targetId, itemId, period, idempotencyKey, promoCode } = req.body || {};
@@ -1858,13 +1965,13 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     });
   }
 
-  // Vérification de la disponibilité du rechargement (publicConfig/system.topupEnabled + systemModules/wallet_recharge)
-  const topupCheck = await isTopupAllowed(authUser);
-  if (!topupCheck.allowed) {
-    return res.status(400).json({
-      success: false,
-      error: topupCheck.reason || "Le rechargement du Wallet est temporairement suspendu par le Fondateur."
-    });
+  // Contrôle du statut et de la visibilité du module wallet_recharge et du parent wallet (fail-closed, fondateur exempté)
+  const modCheck = await assertModuleOperationalForCitizen(req, "wallet_recharge", "Recharge Wallet", {
+    parentId: "wallet",
+    parentDisplayName: "Wallet Souverain"
+  });
+  if (!modCheck.allowed) {
+    return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
   }
 
   const {
@@ -2537,7 +2644,7 @@ app.post("/api/admin/wallet/update-config", async (req, res) => {
 });
 
 // ==================== ENGINE MANAGEMENT & PROVIDER LAYER ====================
-const FOUNDER_EMAIL = (process.env.FOUNDER_EMAIL || '').toLowerCase().trim();
+const FOUNDER_EMAIL = 'SUPREME_FOUNDER';
 
 // Clé maîtresse de chiffrement AES-256-GCM pour les secrets du moteur
 const engineSecretEnv = process.env.ENGINE_ENCRYPTION_SECRET || 'afrisos_fallback_engine_encryption_key_v1';
@@ -2580,80 +2687,36 @@ const engineAdminRateLimiter = rateLimit({
 app.use("/api/admin/engine/*", engineAdminRateLimiter);
 
 /**
- * Robust helper to identify all Founder UIDs based on roles and environment variables.
+ * Robust helper to identify all Founder UIDs based on custom claim supremeFounder and roles.
  */
 async function getFounderUids(currentAuthUser?: any): Promise<Set<string>> {
   const uids = new Set<string>();
+  if (currentAuthUser?.uid && currentAuthUser.supremeFounder === true) {
+    uids.add(currentAuthUser.uid);
+  }
   if (!adminDb) return uids;
 
-  const FOUNDER_EMAIL_ENV = (process.env.FOUNDER_EMAIL || "").toLowerCase().trim();
-  const SUPER_FOUNDER_EMAIL_ENV = (process.env.SUPER_FOUNDER_EMAIL || "").toLowerCase().trim();
-
-  // 1. Session recognition (highest priority/certainty)
-  if (currentAuthUser && currentAuthUser.email && currentAuthUser.email_verified === true) {
-    const email = currentAuthUser.email.toLowerCase().trim();
-    if ((FOUNDER_EMAIL_ENV && email === FOUNDER_EMAIL_ENV) || (SUPER_FOUNDER_EMAIL_ENV && email === SUPER_FOUNDER_EMAIL_ENV)) {
-      uids.add(currentAuthUser.uid);
-      console.log(`[Founder Search] UID ${currentAuthUser.uid.slice(0, 5)}... reconnu par session email (${email}).`);
-    }
-  }
-
   try {
-    // 2. Identification by Role in Firestore (Case-sensitive in DB)
+    // Identification by Role in Firestore
     const roleSnap = await adminDb.collection("users").where("role", "in", ["FOUNDER", "SUPER_FOUNDER", "COFOUNDER"]).get();
     roleSnap.forEach(doc => {
       uids.add(doc.id);
-      const data = doc.data();
-      console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par rôle: ${data.role} (${data.email || 'no-email'})`);
     });
 
-    // 2.1 Identification by displayRole or isCoFounder
     const cofounderSnap = await adminDb.collection("users").where("displayRole", "==", "COFOUNDER").get();
     cofounderSnap.forEach(doc => {
       uids.add(doc.id);
-      console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par displayRole: COFOUNDER`);
     });
 
     const cofounderBoolSnap = await adminDb.collection("users").where("isCoFounder", "==", true).get();
     cofounderBoolSnap.forEach(doc => {
       uids.add(doc.id);
-      console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par isCoFounder == true`);
     });
 
-    // 2.2 Identification by adminPermissions collection
     const adminPermsCofounder = await adminDb.collection("adminPermissions").where("displayRole", "==", "COFOUNDER").get();
     adminPermsCofounder.forEach(doc => {
       uids.add(doc.id);
-      console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par adminPermissions COFOUNDER`);
     });
-
-    // 3. Identification by Email in Firestore (Case-sensitive query)
-    const targetEmails = new Set<string>();
-    if (FOUNDER_EMAIL_ENV) targetEmails.add(FOUNDER_EMAIL_ENV);
-    if (SUPER_FOUNDER_EMAIL_ENV) targetEmails.add(SUPER_FOUNDER_EMAIL_ENV);
-
-    for (const email of targetEmails) {
-      // Query exactly as provided (case-sensitive)
-      const emailSnap = await adminDb.collection("users").where("email", "==", email).get();
-      emailSnap.forEach(doc => {
-        if (!uids.has(doc.id)) {
-          uids.add(doc.id);
-          console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par requête email exacte: ${email}`);
-        }
-      });
-      
-      // Also try lowercased version if different
-      const lowerEmail = email.toLowerCase();
-      if (lowerEmail !== email) {
-        const lowerSnap = await adminDb.collection("users").where("email", "==", lowerEmail).get();
-        lowerSnap.forEach(doc => {
-          if (!uids.has(doc.id)) {
-            uids.add(doc.id);
-            console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par requête email minuscule: ${lowerEmail}`);
-          }
-        });
-      }
-    }
   } catch (err) {
     console.warn("[Founder Search] Erreur lors de la recherche des fondateurs:", err);
   }
@@ -2663,7 +2726,7 @@ async function getFounderUids(currentAuthUser?: any): Promise<Set<string>> {
 
 /**
  * Strict verification of Founder status.
- * Based on verified email from Firebase Auth token and roles.
+ * Based on custom claim supremeFounder or Founder roles.
  */
 async function verifyFounderAuth(req: express.Request): Promise<{ authorized: boolean; email?: string; uid?: string; error?: string }> {
   const authUser = await authenticateFirebaseRequest(req);
@@ -2671,38 +2734,36 @@ async function verifyFounderAuth(req: express.Request): Promise<{ authorized: bo
     return { authorized: false, error: "401 Unauthorized : Authentification requise." };
   }
 
-  const founderUids = await getFounderUids(authUser);
-  
-  if (!founderUids.has(authUser.uid)) {
-    return { authorized: false, error: `403 Forbidden : Le compte ${authUser.email} n'a pas les droits Fondateur.` };
+  if (authUser.supremeFounder === true) {
+    return { authorized: true, email: authUser.uid, uid: authUser.uid };
   }
 
-  return { authorized: true, email: authUser.email, uid: authUser.uid };
+  const founderUids = await getFounderUids(authUser);
+  if (!founderUids.has(authUser.uid)) {
+    return { authorized: false, error: "403 Forbidden : Ce compte n'a pas les droits Fondateur." };
+  }
+
+  return { authorized: true, email: authUser.uid, uid: authUser.uid };
 }
 
 /**
- * Strict verification of the Supreme Founder Email ONLY via environment variables.
- * No co-founder, delegated admin, or role override is allowed.
+ * Strict verification of the Supreme Founder custom claim ONLY (decodedToken.supremeFounder === true).
+ * Never checks email.
  */
-async function verifySupremeFounderEmailOnly(req: express.Request): Promise<{ authorized: boolean; email?: string; uid?: string; error?: string }> {
+async function verifySupremeFounder(req: express.Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser || !authUser.uid) {
     return { authorized: false, error: "401 Unauthorized : Authentification Firebase requise." };
   }
 
-  const email = (authUser.email || "").toLowerCase().trim();
-  const allowedEmails = new Set<string>();
-  if (process.env.FOUNDER_EMAIL?.trim()) allowedEmails.add(process.env.FOUNDER_EMAIL.toLowerCase().trim());
-  if (process.env.SUPER_FOUNDER_EMAIL?.trim()) allowedEmails.add(process.env.SUPER_FOUNDER_EMAIL.toLowerCase().trim());
-
-  if (!email || authUser.email_verified !== true || !allowedEmails.has(email)) {
+  if (authUser.supremeFounder !== true) {
     return {
       authorized: false,
-      error: "403 Forbidden : Accès strictement réservé au Fondateur Suprême."
+      error: "403 Forbidden : Accès strictement réservé au Fondateur Suprême (claim supremeFounder requis)."
     };
   }
 
-  return { authorized: true, email, uid: authUser.uid };
+  return { authorized: true, uid: authUser.uid };
 }
 
 let activeEngineConfig: {
@@ -6132,6 +6193,13 @@ app.get("/api/wallet/proof-signed-url", async (req, res) => {
       return res.status(401).json({ error: "Authentification requise" });
     }
 
+    const modCheck = await assertModuleOperationalForCitizen(req, "wallet_recharge", "Recharge Wallet", {
+      parentId: "wallet"
+    });
+    if (!modCheck.allowed) {
+      return res.status(modCheck.status || 403).json({ error: modCheck.error });
+    }
+
     const topupId = (req.query.topupId as string) || "";
     if (!topupId || typeof topupId !== "string") {
       return res.status(400).json({ error: "Identifiant de recharge requis" });
@@ -7658,7 +7726,7 @@ MESSAGE ACTUEL :
             const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
             const recordData = {
               userId: verifiedUserId,
-              userEmail: authUser?.email || 'citoyen@afrisos.app',
+              userEmail: authUser?.email || '',
               plate,
               vehicleType,
               position,
@@ -9141,10 +9209,10 @@ interface PushSubscriptionPayload {
   updatedAt: string;
 }
 
-let vapidSubject = (process.env.VAPID_SUBJECT || 'mailto:security@afrisos.org').trim();
+let vapidSubject = (process.env.VAPID_SUBJECT || 'https://afrisos.org').trim();
 if (!vapidSubject.startsWith('mailto:') && !vapidSubject.startsWith('https://')) {
-  console.warn("[VAPID Warning] VAPID_SUBJECT ne commence pas par 'mailto:' ou 'https://'. Préfixage automatique avec 'mailto:'.");
-  vapidSubject = `mailto:${vapidSubject}`;
+  console.warn("[VAPID Warning] VAPID_SUBJECT ne commence pas par 'mailto:' ou 'https://'. Préfixage automatique avec 'https://'.");
+  vapidSubject = `https://${vapidSubject}`;
 }
 
 const vapidKeys = {
@@ -9171,7 +9239,7 @@ if (vapidKeys.publicKey && vapidKeys.privateKey) {
 }
 
 // Secure token verification helper using Firebase Admin SDK
-async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; token?: string; email_verified?: boolean } | null> {
+async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; token?: string; email_verified?: boolean; supremeFounder?: boolean } | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return null;
@@ -9187,6 +9255,7 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
         uid: decodedToken.uid,
         email: decodedToken.email,
         email_verified: decodedToken.email_verified,
+        supremeFounder: decodedToken.supremeFounder === true,
         token,
       };
     }
@@ -11469,7 +11538,7 @@ async function startServer() {
   // 1. Admin / Founder: Seed du catalogue d'avatars dans avatarCatalog et avatarPremiumAssets
   app.post("/api/admin/avatars/seed", async (req, res) => {
     try {
-      const auth = await verifySupremeFounderEmailOnly(req);
+      const auth = await verifySupremeFounder(req);
       if (!auth.authorized) {
         return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
       }
@@ -11501,7 +11570,7 @@ async function startServer() {
           await packRef.set({
             ...pack,
             updatedAt: nowIso,
-            updatedBy: auth.email || FOUNDER_EMAIL || "FOUNDER"
+            updatedBy: auth.uid || "SUPREME_FOUNDER"
           });
         }
       }
@@ -11554,18 +11623,18 @@ async function startServer() {
     }
   });
 
-  // 1b. Admin / Supreme Founder Only: Mettre à jour un avatar dans avatarCatalog (prix, montant barré, offre spéciale, statut, badge)
+  // 1b. Admin / Supreme Founder Only: Mettre à jour un avatar dans avatarCatalog (prix, montant barré, offre spéciale, offerEndsAt, statut, badge)
   app.post("/api/admin/avatars/update", async (req, res) => {
     try {
-      const auth = await verifySupremeFounderEmailOnly(req);
+      const auth = await verifySupremeFounder(req);
       if (!auth.authorized) {
-        return res.status(403).json({ success: false, error: auth.error || "Accès strictement réservé à l'email du Fondateur Suprême." });
+        return res.status(403).json({ success: false, error: auth.error || "Accès strictement réservé au Fondateur Suprême." });
       }
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible" });
       }
 
-      const { id, priceTokens, originalPriceTokens, isSpecialOffer, specialOfferLabel, status, badge, name, category } = req.body || {};
+      const { id, priceTokens, originalPriceTokens, isSpecialOffer, specialOfferLabel, offerEndsAt, status, badge, name, category } = req.body || {};
       if (!id || typeof id !== "string") {
         return res.status(400).json({ success: false, error: "id d'avatar requis." });
       }
@@ -11573,7 +11642,7 @@ async function startServer() {
       const avatarRef = adminDb.collection("avatarCatalog").doc(id.trim());
       const updateData: any = {
         updatedAt: new Date().toISOString(),
-        updatedBy: auth.email || FOUNDER_EMAIL || "FOUNDER"
+        updatedBy: auth.uid || "SUPREME_FOUNDER"
       };
       if (typeof priceTokens === "number" && !isNaN(priceTokens)) updateData.priceTokens = Math.max(0, priceTokens);
       if (originalPriceTokens !== undefined) {
@@ -11585,6 +11654,9 @@ async function startServer() {
       if (typeof isSpecialOffer === "boolean") updateData.isSpecialOffer = isSpecialOffer;
       if (specialOfferLabel !== undefined) {
         updateData.specialOfferLabel = specialOfferLabel ? String(specialOfferLabel).trim() : null;
+      }
+      if (offerEndsAt !== undefined) {
+        updateData.offerEndsAt = offerEndsAt ? String(offerEndsAt).trim() : null;
       }
       if (status && ['ACTIVE', 'FROZEN', 'HIDDEN', 'DRAFT'].includes(status)) updateData.status = status;
       if (badge !== undefined) updateData.badge = badge;
@@ -11603,12 +11675,21 @@ async function startServer() {
   // 1c. Lecture publique/authentifiée des packs de jetons cosmétiques (avec initialisation automatique si vide)
   app.get("/api/tokens/packs", async (req, res) => {
     try {
+      const modCheck = await assertModuleOperationalForCitizen(req, "cosmetic_token_satchel", "Sacoche de Jetons", {
+        parentId: "avatar_shop",
+        parentDisplayName: "Boutique d'Avatars",
+        defaultStatus: "COMING_SOON"
+      });
+      if (!modCheck.allowed) {
+        return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
+      }
+
       const { DEFAULT_TOKEN_PACKS } = await import("./src/config/avatarShop");
       if (!adminDb) {
         return res.json({ success: true, packs: DEFAULT_TOKEN_PACKS });
       }
 
-      const founderCheck = await verifySupremeFounderEmailOnly(req).catch(() => ({ authorized: false }));
+      const founderCheck = await verifySupremeFounder(req).catch(() => ({ authorized: false }));
       const snap = await adminDb.collection("tokenPacks").get();
 
       if (snap.empty) {
@@ -11640,10 +11721,10 @@ async function startServer() {
     }
   });
 
-  // 1d. Supreme Founder Email Only: Créer ou modifier un pack de jetons / offre spéciale avec montant barré
+  // 1d. Supreme Founder Claim Only: Créer ou modifier un pack de jetons / offre spéciale avec montant barré et offerEndsAt
   app.post("/api/admin/tokens/packs/update", async (req, res) => {
     try {
-      const auth = await verifySupremeFounderEmailOnly(req);
+      const auth = await verifySupremeFounder(req);
       if (!auth.authorized) {
         return res.status(403).json({
           success: false,
@@ -11665,6 +11746,7 @@ async function startServer() {
         popular,
         isSpecialOffer,
         specialOfferLabel,
+        offerEndsAt,
         active,
         sortOrder
       } = req.body || {};
@@ -11709,10 +11791,11 @@ async function startServer() {
         popular: Boolean(popular),
         isSpecialOffer: Boolean(isSpecialOffer || (validOrigPrice && validOrigPrice > numPriceXof)),
         specialOfferLabel: specialOfferLabel ? String(specialOfferLabel).trim() : null,
+        offerEndsAt: offerEndsAt ? String(offerEndsAt).trim() : null,
         active: active !== false,
         sortOrder: Number.isFinite(Number(sortOrder)) ? Number(sortOrder) : 99,
         updatedAt: nowIso,
-        updatedBy: auth.email || FOUNDER_EMAIL || "FOUNDER"
+        updatedBy: auth.uid || "SUPREME_FOUNDER"
       };
 
       await adminDb.collection("tokenPacks").doc(cleanId).set(packData, { merge: true });
@@ -11723,7 +11806,7 @@ async function startServer() {
         action: "UPDATE_TOKEN_PACK_PRICING",
         targetId: cleanId,
         details: `${packData.label}: ${packData.tokens} jetons = ${packData.priceXof} XOF${packData.originalPriceXof ? ` (barré: ${packData.originalPriceXof} XOF)` : ""}`,
-        performedBy: auth.email,
+        performedBy: auth.uid,
         performedByUid: auth.uid,
         timestamp: nowIso
       });
@@ -11739,14 +11822,14 @@ async function startServer() {
     }
   });
 
-  // 1e. Supreme Founder Email Only: Supprimer un pack de jetons ou réinitialiser les packs par défaut
+  // 1e. Supreme Founder Claim Only: Supprimer un pack de jetons ou réinitialiser les packs par défaut
   app.post("/api/admin/tokens/packs/delete", async (req, res) => {
     try {
-      const auth = await verifySupremeFounderEmailOnly(req);
+      const auth = await verifySupremeFounder(req);
       if (!auth.authorized) {
         return res.status(403).json({
           success: false,
-          error: auth.error || "Accès refusé : seul l'email du Fondateur Suprême est autorisé."
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé."
         });
       }
       if (!adminDb) {
@@ -11769,11 +11852,11 @@ async function startServer() {
 
   app.post("/api/admin/tokens/packs/seed", async (req, res) => {
     try {
-      const auth = await verifySupremeFounderEmailOnly(req);
+      const auth = await verifySupremeFounder(req);
       if (!auth.authorized) {
         return res.status(403).json({
           success: false,
-          error: auth.error || "Accès refusé : seul l'email du Fondateur Suprême est autorisé."
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé."
         });
       }
       if (!adminDb) {
@@ -11787,7 +11870,7 @@ async function startServer() {
         batch.set(adminDb.collection("tokenPacks").doc(pack.id), {
           ...pack,
           updatedAt: nowIso,
-          updatedBy: auth.email || FOUNDER_EMAIL || "FOUNDER"
+          updatedBy: auth.uid || "SUPREME_FOUNDER"
         });
       }
       await batch.commit();
@@ -11926,47 +12009,33 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
-      // 1. Contrôle du statut et de la visibilité du module Boutique (fermer par défaut en cas d'erreur de lecture)
-      try {
-        const shopModuleDoc = await adminDb.collection("systemModules").doc("avatar_shop").get();
-        const shopData = shopModuleDoc.exists ? shopModuleDoc.data() : null;
-        const shopStatus = shopData?.status ? String(shopData.status).toUpperCase() : "ACTIVE";
-        const shopCitizenVisible = shopData ? shopData.isCitizenVisible !== false : true;
-        if (shopStatus !== "ACTIVE" || !shopCitizenVisible) {
-          const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
-          if (!founderAuth.authorized) {
-            return res.status(403).json({
-              success: false,
-              error: "La boutique d'avatars est actuellement fermée, masquée ou en maintenance."
-            });
-          }
-        }
-      } catch (modErr) {
-        console.warn("[AvatarShop Module Status Check Error]:", modErr);
-        const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
-        if (!founderAuth.authorized) {
-          return res.status(503).json({
-            success: false,
-            error: "Boutique momentanément indisponible"
-          });
-        }
+      // Contrôle du statut et de la visibilité du module Boutique d'Avatars (fail-closed, fondateur exempté)
+      const modCheck = await assertModuleOperationalForCitizen(req, "avatar_shop", "Boutique d'Avatars");
+      if (!modCheck.allowed) {
+        return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
       }
 
-      const { avatarId, idempotencyKey, requestId } = req.body || {};
+      const { avatarId, expectedPriceTokens, idempotencyKey, requestId } = req.body || {};
       const rawAvatarId = (avatarId || "").toString().trim();
-      const effectiveKey = (idempotencyKey || requestId || "").toString().trim();
+      const rawKey = (idempotencyKey || requestId || "").toString().trim();
 
       if (!rawAvatarId) {
         return res.status(400).json({ success: false, error: "avatarId requis." });
+      }
+
+      if (expectedPriceTokens === undefined || expectedPriceTokens === null || isNaN(Number(expectedPriceTokens))) {
+        return res.status(400).json({ success: false, error: "expectedPriceTokens est obligatoire pour valider le prix de l'avatar." });
       }
 
       const cleanAvatarId = rawAvatarId;
       const uid = authUser.uid;
       const nowIso = new Date().toISOString();
 
+      const keyDocId = rawKey ? `avatar_buy_${uid}_${rawKey}` : null;
+
       // Vérification idempotence avant transaction
-      if (effectiveKey) {
-        const existingKeySnap = await adminDb.collection("idempotencyKeys").doc(effectiveKey).get();
+      if (keyDocId) {
+        const existingKeySnap = await adminDb.collection("idempotencyKeys").doc(keyDocId).get();
         if (existingKeySnap.exists) {
           const prevData = existingKeySnap.data();
           return res.json(prevData?.response || { success: true, message: "Achat déjà traité." });
@@ -11978,7 +12047,7 @@ async function startServer() {
       const walletRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
       const walletRefFallback = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
       const ledgerRef = adminDb.collection("tokenLedger").doc();
-      const idempotencyRef = effectiveKey ? adminDb.collection("idempotencyKeys").doc(effectiveKey) : null;
+      const idempotencyRef = keyDocId ? adminDb.collection("idempotencyKeys").doc(keyDocId) : null;
 
       let finalNewBalance = 0;
       let avatarName = cleanAvatarId;
@@ -12037,8 +12106,19 @@ async function startServer() {
           }
         }
 
-        const priceTokens = Number(catalogData.priceTokens || 0);
+        // Calcul du prix effectif dynamique (avec gestion des offres expirées)
+        const priceTokens = getEffectivePrice(catalogData, Date.now());
         avatarName = String(catalogData.name || cleanAvatarId);
+
+        // Validation du prix vu par le client (si transmis)
+        if (expectedPriceTokens !== undefined) {
+          const clientExpectedPrice = Number(expectedPriceTokens);
+          if (clientExpectedPrice !== priceTokens) {
+            const mismatchErr: any = new Error("PRICE_OR_TOKENS_CHANGED");
+            mismatchErr.priceTokens = priceTokens;
+            throw mismatchErr;
+          }
+        }
 
         if (currentBalance < priceTokens) {
           const err: any = new Error("INSUFFICIENT_BALANCE");
@@ -12126,6 +12206,9 @@ async function startServer() {
       }
       if (err.message === "EXPIRED_EDITION") {
         return res.status(400).json({ success: false, error: "La période de vente pour cette édition limitée a expiré." });
+      }
+      if (err.message === "PRICE_OR_TOKENS_CHANGED") {
+        return res.status(409).json({ success: false, error: "Le prix a changé, vérifiez le nouveau prix", priceTokens: err.priceTokens });
       }
       if (err.message === "ALREADY_OWNED") {
         return res.status(409).json({ success: false, error: "Vous possédez déjà cet avatar dans votre collection." });
@@ -12439,100 +12522,59 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible" });
       }
 
-      // 1. Contrôle strict (fail-closed) du statut et de la visibilité des modules cosmetic_token_satchel & avatar_shop
-      try {
-        const [satchelModDoc, shopModDoc] = await Promise.all([
-          adminDb.collection("systemModules").doc("cosmetic_token_satchel").get(),
-          adminDb.collection("systemModules").doc("avatar_shop").get()
-        ]);
-
-        const satchelData = satchelModDoc.exists ? satchelModDoc.data() : null;
-        const shopData = shopModDoc.exists ? shopModDoc.data() : null;
-
-        const satchelStatus = satchelData?.status ? String(satchelData.status).toUpperCase() : "ACTIVE";
-        const satchelVisible = satchelData ? satchelData.isCitizenVisible !== false : true;
-
-        const shopStatus = shopData?.status ? String(shopData.status).toUpperCase() : "ACTIVE";
-        const shopVisible = shopData ? shopData.isCitizenVisible !== false : true;
-
-        if (satchelStatus !== "ACTIVE" || !satchelVisible || shopStatus !== "ACTIVE" || !shopVisible) {
-          const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
-          if (!founderAuth.authorized) {
-            const effectiveReason = (satchelStatus !== "ACTIVE" || !satchelVisible) ? satchelStatus : shopStatus;
-            return res.status(403).json({
-              success: false,
-              error: `La sacoche de jetons cosmétiques est actuellement fermée, masquée ou bientôt disponible (${effectiveReason}).`
-            });
-          }
-        }
-      } catch (modErr) {
-        console.warn("[/api/wallet/tokens/buy] Erreur lecture statut module (fail-closed):", modErr);
-        const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
-        if (!founderAuth.authorized) {
-          return res.status(503).json({
-            success: false,
-            error: "Service de sacoche momentanément indisponible."
-          });
-        }
+      // 1. Contrôle strict (fail-closed) du statut et de la visibilité des modules (cosmetic_token_satchel, avatar_shop, wallet)
+      const satchelCheck = await assertModuleOperationalForCitizen(req, "cosmetic_token_satchel", "Sacoche de Jetons", {
+        parentId: "avatar_shop",
+        parentDisplayName: "Boutique d'Avatars",
+        defaultStatus: "COMING_SOON"
+      });
+      if (!satchelCheck.allowed) {
+        return res.status(satchelCheck.status || 403).json({ success: false, error: satchelCheck.error });
       }
 
-      // 2. Catalogue serveur dynamique des packs depuis Firestore (tokenPacks) - aucune valeur codée en dur imposée
-      const { DEFAULT_TOKEN_PACKS } = await import("./src/config/avatarShop");
-      const tokenPacksSnap = await adminDb.collection("tokenPacks").get();
-      const dynamicPacksMap: Record<string, { id: string; tokens: number; priceXof: number; label: string; active: boolean }> = {};
-
-      if (tokenPacksSnap.empty) {
-        const seedIso = new Date().toISOString();
-        const seedBatch = adminDb.batch();
-        for (const p of DEFAULT_TOKEN_PACKS) {
-          seedBatch.set(adminDb.collection("tokenPacks").doc(p.id), { ...p, updatedAt: seedIso });
-          dynamicPacksMap[p.id] = { id: p.id, tokens: Number(p.tokens), priceXof: Number(p.priceXof), label: p.label, active: p.active !== false };
-        }
-        await seedBatch.commit();
-      } else {
-        tokenPacksSnap.forEach((docSnap) => {
-          const d = docSnap.data();
-          dynamicPacksMap[docSnap.id] = {
-            id: docSnap.id,
-            tokens: Number(d.tokens || 0),
-            priceXof: Number(d.priceXof || 0),
-            label: String(d.label || docSnap.id),
-            active: d.active !== false
-          };
-        });
+      const walletCheck = await assertModuleOperationalForCitizen(req, "wallet", "Wallet Souverain");
+      if (!walletCheck.allowed) {
+        return res.status(walletCheck.status || 403).json({ success: false, error: walletCheck.error });
       }
 
-      const { packId, tokenAmount, priceXof } = req.body || {};
-      let selectedServerPack = packId && dynamicPacksMap[String(packId)] ? dynamicPacksMap[String(packId)] : null;
+      // 2. Validation stricte des paramètres envoyés par le client : packId, expectedPriceXof, expectedTokens, idempotencyKey
+      const { packId, expectedPriceXof, expectedTokens, idempotencyKey } = req.body || {};
+      const cleanPackId = typeof packId === "string" ? packId.trim() : "";
+      const cleanIdempotencyKey = typeof idempotencyKey === "string" ? idempotencyKey.trim() : "";
 
-      if (!selectedServerPack && tokenAmount !== undefined) {
-        const reqTokens = Number(tokenAmount);
-        selectedServerPack = Object.values(dynamicPacksMap).find(p => p.active && p.tokens === reqTokens) || null;
-      }
-
-      if (!selectedServerPack || !selectedServerPack.active || selectedServerPack.tokens <= 0 || selectedServerPack.priceXof <= 0) {
+      if (!cleanPackId) {
         return res.status(400).json({
           success: false,
-          error: "Pack de jetons invalide, désactivé ou non reconnu par le serveur."
+          error: "Paramètre packId obligatoire."
         });
       }
 
-      // Si le client a fourni priceXof ou tokenAmount et qu'il ne correspond pas au tarif officiel serveur -> 400
+      if (!cleanIdempotencyKey || cleanIdempotencyKey.length < 6 || cleanIdempotencyKey.length > 180) {
+        return res.status(400).json({
+          success: false,
+          error: "Clé d'idempotence (idempotencyKey) obligatoire."
+        });
+      }
+
+      const clientExpectedPrice = Number(expectedPriceXof);
+      const clientExpectedTokens = Number(expectedTokens);
       if (
-        (priceXof !== undefined && Number(priceXof) !== selectedServerPack.priceXof) ||
-        (tokenAmount !== undefined && Number(tokenAmount) !== selectedServerPack.tokens)
+        !Number.isInteger(clientExpectedPrice) ||
+        clientExpectedPrice <= 0 ||
+        !Number.isInteger(clientExpectedTokens) ||
+        clientExpectedTokens <= 0
       ) {
         return res.status(400).json({
           success: false,
-          error: "Tarif ou montant de jetons non conforme au barème officiel du serveur (le prix a peut-être été mis à jour)."
+          error: "Montants invalides : expectedPriceXof et expectedTokens doivent être des entiers strictly positifs."
         });
       }
 
-      const numTokens = selectedServerPack.tokens;
-      const numPrice = selectedServerPack.priceXof;
       const uid = authUser.uid;
       const nowIso = new Date().toISOString();
 
+      const packRef = adminDb.collection("tokenPacks").doc(cleanPackId);
+      const idempotencyRef = adminDb.collection("idempotencyKeys").doc(`token_buy_${uid}_${cleanIdempotencyKey}`);
       const canonicalCreditRef = adminDb.collection("creditAccounts").doc(uid);
       const legacyCreditRef = adminDb.collection("users").doc(uid).collection("creditAccount").doc("main");
       const tokenWalletRefMain = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
@@ -12540,85 +12582,343 @@ async function startServer() {
       const creditLedgerRef = adminDb.collection("creditLedger").doc();
       const tokenLedgerRef = adminDb.collection("tokenLedger").doc();
 
-      let finalNewTokenBalance = numTokens;
-      let finalNewXofBalance = 0;
-
-      await adminDb.runTransaction(async (transaction) => {
-        const [canonicalCreditSnap, legacyCreditSnap, tokenSnap] = await Promise.all([
+      // 3. UNE SEULE transaction Firestore atomique (lecture pack, idempotence, débit creditAccounts/{uid}, crédit tokenWallet/main et current, écriture tokenLedger)
+      const txResult = await adminDb.runTransaction(async (transaction) => {
+        // PHASE 1 : TOUTES LES LECTURES
+        const [
+          idempSnap,
+          packSnap,
+          canonicalCreditSnap,
+          legacyCreditSnap,
+          tokenMainSnap,
+          tokenCurrentSnap
+        ] = await Promise.all([
+          transaction.get(idempotencyRef),
+          transaction.get(packRef),
           transaction.get(canonicalCreditRef),
           transaction.get(legacyCreditRef),
-          transaction.get(tokenWalletRefMain)
+          transaction.get(tokenWalletRefMain),
+          transaction.get(tokenWalletRefCurrent)
         ]);
 
-        const currentXof = canonicalCreditSnap.exists
-          ? Number(canonicalCreditSnap.data()?.availableCredits || 0)
-          : (legacyCreditSnap.exists ? Number(legacyCreditSnap.data()?.availableCredits || 0) : 0);
+        // (c) Clé d'idempotence : même clé = pas de second débit
+        if (idempSnap.exists) {
+          const prevResponse = idempSnap.data()?.response;
+          return {
+            alreadyProcessed: true,
+            response: prevResponse || {
+              success: true,
+              message: "Transaction déjà traitée (idempotence)."
+            }
+          };
+        }
 
-        if (currentXof < numPrice) {
+        // (a) Le serveur relit le pack dans Firestore
+        if (!packSnap.exists) {
+          throw new Error("PACK_NOT_FOUND");
+        }
+        const packData = packSnap.data() || {};
+        if (packData.active === false) {
+          throw new Error("PACK_INACTIVE");
+        }
+
+        const serverPriceXof = getEffectivePrice(packData, Date.now());
+        const serverTokens = Number(packData.tokens);
+        const packLabel = String(packData.label || cleanPackId);
+
+        // (e) Montants entiers positifs uniquement
+        if (
+          !Number.isInteger(serverPriceXof) ||
+          serverPriceXof <= 0 ||
+          !Number.isInteger(serverTokens) ||
+          serverTokens <= 0
+        ) {
+          throw new Error("INVALID_SERVER_PACK_AMOUNTS");
+        }
+
+        // (a) Si le prix ou le nombre de jetons diffère de ce que le client a vu -> 409 sans aucune écriture
+        if (serverPriceXof !== clientExpectedPrice || serverTokens !== clientExpectedTokens) {
+          const mismatchErr: any = new Error("PRICE_OR_TOKENS_CHANGED");
+          mismatchErr.serverPriceXof = serverPriceXof;
+          mismatchErr.serverTokens = serverTokens;
+          throw mismatchErr;
+        }
+
+        // (d) Refus si le solde XOF est insuffisant
+        const currentXof = canonicalCreditSnap.exists
+          ? Number(canonicalCreditSnap.data()?.availableCredits ?? 0)
+          : (legacyCreditSnap.exists ? Number(legacyCreditSnap.data()?.availableCredits ?? 0) : 0);
+
+        if (!Number.isFinite(currentXof) || currentXof < serverPriceXof) {
           throw new Error("INSUFFICIENT_XOF_BALANCE");
         }
 
-        const currentTokens = tokenSnap.exists ? Number(tokenSnap.data()?.balance || 0) : 0;
+        const currentTokens = tokenMainSnap.exists
+          ? Number(tokenMainSnap.data()?.balance ?? 0)
+          : (tokenCurrentSnap.exists ? Number(tokenCurrentSnap.data()?.balance ?? 0) : 0);
 
-        finalNewXofBalance = currentXof - numPrice;
-        finalNewTokenBalance = currentTokens + numTokens;
+        const newXofBalance = Math.floor(currentXof) - serverPriceXof;
+        const newTokenBalance = Math.floor(currentTokens) + serverTokens;
 
+        // PHASE 2 : TOUTES LES ÉCRITURES DANS LA MÊME TRANSACTION
         transaction.set(canonicalCreditRef, {
           userId: uid,
-          availableCredits: finalNewXofBalance,
+          availableCredits: newXofBalance,
           updatedAt: nowIso
         }, { merge: true });
 
         transaction.set(legacyCreditRef, {
-          availableCredits: finalNewXofBalance,
+          availableCredits: newXofBalance,
           updatedAt: nowIso
         }, { merge: true });
 
         transaction.set(tokenWalletRefMain, {
-          balance: finalNewTokenBalance,
+          balance: newTokenBalance,
           updatedAt: nowIso
         }, { merge: true });
 
         transaction.set(tokenWalletRefCurrent, {
-          balance: finalNewTokenBalance,
+          balance: newTokenBalance,
           updatedAt: nowIso
         }, { merge: true });
 
         transaction.set(creditLedgerRef, {
           id: creditLedgerRef.id,
           userId: uid,
-          type: 'SERVICE_PURCHASE',
-          amount: -numPrice,
-          description: `Achat de ${numTokens} Jetons Cosmétiques (${selectedServerPack.label})`,
-          balanceAfter: finalNewXofBalance,
+          type: "SERVICE_PURCHASE",
+          amount: -serverPriceXof,
+          description: `Achat de ${serverTokens} Jetons Cosmétiques (${packLabel})`,
+          balanceAfter: newXofBalance,
           createdAt: nowIso
         });
 
         transaction.set(tokenLedgerRef, {
           id: tokenLedgerRef.id,
           uid,
-          type: 'wallet_buy',
-          amount: numTokens,
-          priceXofPaid: numPrice,
-          balanceAfter: finalNewTokenBalance,
+          packId: cleanPackId,
+          type: "wallet_buy",
+          amount: serverTokens,
+          priceXofPaid: serverPriceXof,
+          balanceAfter: newTokenBalance,
+          idempotencyKey: cleanIdempotencyKey,
           createdAt: nowIso
         });
+
+        const responsePayload = {
+          success: true,
+          packId: cleanPackId,
+          tokenAmount: serverTokens,
+          priceXofPaid: serverPriceXof,
+          newTokenBalance,
+          newXofBalance,
+          message: `Félicitations ! ${serverTokens} jetons ajoutés à votre sacoche (Nouveau solde : ${newTokenBalance} jetons).`
+        };
+
+        transaction.set(idempotencyRef, {
+          uid,
+          packId: cleanPackId,
+          idempotencyKey: cleanIdempotencyKey,
+          createdAt: nowIso,
+          response: responsePayload
+        });
+
+        return {
+          alreadyProcessed: false,
+          response: responsePayload
+        };
       });
 
-      return res.json({
-        success: true,
-        tokenAmount: numTokens,
-        priceXofPaid: numPrice,
-        newTokenBalance: finalNewTokenBalance,
-        newXofBalance: finalNewXofBalance,
-        message: `Félicitations ! ${numTokens} jetons ajoutés à votre sacoche (Nouveau solde : ${finalNewTokenBalance} jetons).`
-      });
+      return res.status(200).json(txResult.response);
     } catch (err: any) {
+      if (err.message === "PRICE_OR_TOKENS_CHANGED") {
+        return res.status(409).json({
+          success: false,
+          error: "Le prix a changé, vérifiez le nouveau prix",
+          currentPriceXof: err.serverPriceXof,
+          currentTokens: err.serverTokens
+        });
+      }
+      if (err.message === "PACK_NOT_FOUND" || err.message === "PACK_INACTIVE") {
+        return res.status(404).json({
+          success: false,
+          error: "Pack de jetons introuvable ou inactif."
+        });
+      }
+      if (err.message === "INVALID_SERVER_PACK_AMOUNTS") {
+        return res.status(400).json({
+          success: false,
+          error: "Configuration du pack invalide sur le serveur (montants entiers positifs requis)."
+        });
+      }
       if (err.message === "INSUFFICIENT_XOF_BALANCE") {
-        return res.status(400).json({ success: false, error: "Solde de crédit AfriSOS insuffisant pour cet achat." });
+        return res.status(400).json({
+          success: false,
+          error: "Solde de crédit AfriSOS (XOF) insuffisant pour cet achat."
+        });
       }
       console.error("[Token Buy Error]:", err);
       return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'achat de jetons." });
+    }
+  });
+
+  // ROUTE TEMPORAIRE DE STATUS BOOTSTRAP : Répond { eligible: true } uniquement si l'utilisateur connecté correspond à BOOTSTRAP_UID et que le bootstrap n'a pas encore été effectué
+  app.get("/api/admin/bootstrap-status", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.json({ eligible: false });
+      }
+
+      const expectedUid = (process.env.BOOTSTRAP_UID || "").trim();
+      if (!expectedUid || authUser.uid !== expectedUid) {
+        return res.json({ eligible: false });
+      }
+
+      if (!adminDb) {
+        return res.json({ eligible: false });
+      }
+
+      const snap = await adminDb.collection("systemBootstrap").doc("supremeFounder").get();
+      if (snap.exists) {
+        return res.json({ eligible: false });
+      }
+
+      return res.json({ eligible: true });
+    } catch (_e) {
+      return res.json({ eligible: false });
+    }
+  });
+
+  // ROUTE TEMPORAIRE DE BOOTSTRAP : Attribution unique et sécurisée du claim supremeFounder sans terminal
+  app.post("/api/admin/bootstrap-supreme-founder", async (req, res) => {
+    try {
+      // 1. Validation du jeton Firebase de l'appelant
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Authentification Firebase requise (Bearer token manquant ou invalide)."
+        });
+      }
+
+      // 2. Validation des variables d'environnement BOOTSTRAP_SECRET et BOOTSTRAP_UID
+      const serverSecret = (process.env.BOOTSTRAP_SECRET || "").trim();
+      const expectedUid = (process.env.BOOTSTRAP_UID || "").trim();
+
+      if (!serverSecret || serverSecret.length < 8 || !expectedUid) {
+        console.error("[Bootstrap Supreme Founder] REJET : BOOTSTRAP_SECRET ou BOOTSTRAP_UID non configuré sur le serveur.");
+        return res.status(500).json({
+          success: false,
+          error: "BOOTSTRAP_NOT_CONFIGURED",
+          message: "La configuration BOOTSTRAP_SECRET / BOOTSTRAP_UID est manquante sur le serveur."
+        });
+      }
+
+      // a) Refuse (403) si l'UID de l'appelant est différent
+      if (authUser.uid !== expectedUid) {
+        console.warn(`[Bootstrap Supreme Founder] Refus 403 : UID de l'appelant ${authUser.uid} ne correspond pas à BOOTSTRAP_UID.`);
+        return res.status(403).json({
+          success: false,
+          error: "FORBIDDEN",
+          message: "UID non autorisé pour cette opération de bootstrap."
+        });
+      }
+
+      // d) Comparaison constante du secret avec crypto.timingSafeEqual
+      const clientSecret = (
+        (req.headers["x-bootstrap-secret"] as string) ||
+        (req.headers["x-admin-bootstrap-secret"] as string) ||
+        ""
+      ).trim();
+
+      const serverSecretBuf = Buffer.from(serverSecret, "utf-8");
+      const clientSecretBuf = Buffer.from(clientSecret, "utf-8");
+
+      if (serverSecretBuf.length !== clientSecretBuf.length || !crypto.timingSafeEqual(serverSecretBuf, clientSecretBuf)) {
+        console.warn(`[Bootstrap Supreme Founder] Refus 403 : Secret de bootstrap erroné pour l'UID ${authUser.uid}.`);
+        return res.status(403).json({
+          success: false,
+          error: "FORBIDDEN",
+          message: "Secret de bootstrap invalide."
+        });
+      }
+
+      if (!adminDb || !adminAuth) {
+        return res.status(503).json({
+          success: false,
+          error: "SERVICE_UNAVAILABLE",
+          message: "Firebase Admin SDK non initialisé sur le serveur."
+        });
+      }
+
+      const uid = authUser.uid;
+      const callerEmail = authUser.email || "Non renseigné";
+      const nowIso = new Date().toISOString();
+      const bootstrapDocRef = adminDb.collection("systemBootstrap").doc("supremeFounder");
+
+      // b) Vérifier que systemBootstrap/supremeFounder n'existe pas
+      const snap = await bootstrapDocRef.get();
+      if (snap.exists) {
+        console.warn(`[Bootstrap Supreme Founder] REFUS : Le bootstrap a déjà été exécuté.`);
+        return res.status(409).json({
+          success: false,
+          error: "ALREADY_BOOTSTRAPPED",
+          message: "Le Fondateur Suprême a déjà été initialisé sur ce système. Aucune réattribution possible."
+        });
+      }
+
+      // b & c) Poser uniquement { supremeFounder: true } en claim. Pas de "role". N'écris rien d'autre dans users/{uid}.
+      // Si setCustomUserClaims échoue, aucun verrou ne doit rester.
+      await adminAuth.setCustomUserClaims(uid, {
+        supremeFounder: true
+      });
+
+      // ENSUITE seulement écrire systemBootstrap/supremeFounder avec create() (échoue si le document existe)
+      await bootstrapDocRef.create({
+        initialized: true,
+        founderUid: uid,
+        callerEmail,
+        executedAt: nowIso,
+        ip: req.ip || req.headers["x-forwarded-for"] || "unknown",
+        userAgent: req.headers["user-agent"] || "unknown"
+      });
+
+      // Journaliser l'opération dans auditLogs
+      const auditId = `audit_bootstrap_${Date.now()}`;
+      try {
+        await adminDb.collection("auditLogs").doc(auditId).set({
+          id: auditId,
+          type: "SUPREME_FOUNDER_BOOTSTRAP",
+          action: "INITIALIZE_SUPREME_FOUNDER",
+          targetUid: uid,
+          performedByUid: uid,
+          performedByEmail: callerEmail,
+          timestamp: nowIso,
+          claimsSet: { supremeFounder: true },
+          ip: req.ip || req.headers["x-forwarded-for"] || "unknown"
+        });
+      } catch (logErr) {
+        console.warn("[Bootstrap Supreme Founder] Avertissement journalisation:", logErr);
+      }
+
+      console.log(`[Bootstrap Supreme Founder] SUCCÈS : Le custom claim supremeFounder a été attribué avec succès à l'UID ${uid} (${callerEmail}) à ${nowIso}.`);
+
+      return res.status(200).json({
+        success: true,
+        message: "Droits de Fondateur Suprême attribués avec succès.",
+        uid,
+        claim: "supremeFounder",
+        executedAt: nowIso,
+        instructions: "Appelez await auth.currentUser.getIdToken(true) pour rafraîchir le jeton."
+      });
+    } catch (err: any) {
+      console.error("[Bootstrap Supreme Founder] Erreur fatale :", err);
+      return res.status(500).json({
+        success: false,
+        error: "INTERNAL_ERROR",
+        message: err.message || "Erreur interne lors du bootstrap."
+      });
     }
   });
 

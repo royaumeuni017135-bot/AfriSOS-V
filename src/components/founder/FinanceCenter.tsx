@@ -9,10 +9,10 @@ import {
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
-import { AvatarShopItem, DEFAULT_AVATAR_CATALOG } from '../../config/avatarShop';
+import { AvatarShopItem, DEFAULT_AVATAR_CATALOG, isAvatarOfferActive } from '../../config/avatarShop';
 import { GrantAvatarTokensModal, UserForTokenGrant } from './GrantAvatarTokensModal';
 import { useModuleRegistry, ModuleStatus } from '../../context/ModuleRegistryContext';
-import { FOUNDER_EMAIL, isSupremeFounder } from '../../config/founder';
+import { FOUNDER_EMAIL, useSupremeFounderClaim } from '../../config/founder';
 import { TokenPricingManagerPanel } from './TokenPricingManagerPanel';
 
 const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: string }> = ({ objectKeyOrUrl, alt, className }) => {
@@ -100,7 +100,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const { user } = useAuth();
   const { getModuleStatus, setModuleStatus } = useModuleRegistry();
   const avatarModuleStatus = getModuleStatus('avatar_shop');
-  const isStrictFounderEmail = isSupremeFounder(auth?.currentUser?.email || user?.email);
+  const isStrictFounderEmail = useSupremeFounderClaim();
   const [showGrantModal, setShowGrantModal] = useState(false);
 
   const [deposits, setDeposits] = useState<CreditTopupRequest[]>([]);
@@ -219,7 +219,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
     setPushFeedback(null);
     try {
       const uId = user?.id || 'founder';
-      const uEmail = user?.email || 'founder@afrisos.org';
+      const uEmail = user?.email || FOUNDER_EMAIL;
       const res = await PushNotificationService.sendTestNotification(uId, undefined, uEmail);
       if (res.success) {
         const count = (res as any).sentCount ?? 1;
@@ -389,6 +389,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
         originalPriceTokens: overrides?.originalPriceTokens !== undefined ? overrides.originalPriceTokens : item.originalPriceTokens,
         isSpecialOffer: overrides?.isSpecialOffer !== undefined ? overrides.isSpecialOffer : item.isSpecialOffer,
         specialOfferLabel: overrides?.specialOfferLabel !== undefined ? overrides.specialOfferLabel : item.specialOfferLabel,
+        offerEndsAt: overrides?.offerEndsAt !== undefined ? overrides.offerEndsAt : item.offerEndsAt,
         status: overrides?.status !== undefined ? overrides.status : item.status,
         badge: overrides?.badge !== undefined ? overrides.badge : item.badge,
         name: overrides?.name !== undefined ? overrides.name : item.name,
@@ -1290,7 +1291,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
           <GrantAvatarTokensModal
             isOpen={showGrantModal}
             onClose={() => setShowGrantModal(false)}
-            founderEmail={user?.email || 'jhs.kmj7@gmail.com'}
+            founderEmail={user?.email || FOUNDER_EMAIL}
             onSuccess={(msg) => {
               setAvatarFeedback({ type: 'success', message: msg });
               setShowGrantModal(false);
@@ -1332,7 +1333,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               {avatarCatalog
                 .filter(item => avatarStatusFilter === 'ALL' || item.status === avatarStatusFilter)
                 .map((item) => {
-                  const hasCrossedAvatarTokens = Boolean(item.originalPriceTokens && item.originalPriceTokens > item.priceTokens);
+                  const hasCrossedAvatarTokens = isAvatarOfferActive(item);
                   const avatarDiscountPct = hasCrossedAvatarTokens && item.originalPriceTokens
                     ? Math.round((1 - item.priceTokens / item.originalPriceTokens) * 100)
                     : null;
@@ -1444,19 +1445,19 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                         </div>
 
                         <div>
-                          <label className="block text-[9px] font-mono text-gray-500 dark:text-gray-400 mb-0.5">Badge Optionnel</label>
-                          <select
-                            value={item.badge || ''}
-                            onChange={(e) => {
-                              const val = e.target.value || null;
-                              handleSaveAvatarChanges(item, { badge: val as any });
+                          <label className="block text-[9px] font-mono text-gray-500 dark:text-gray-400 mb-0.5">Fin Offre (offerEndsAt)</label>
+                          <input
+                            type="datetime-local"
+                            defaultValue={item.offerEndsAt ? item.offerEndsAt.slice(0, 16) : ''}
+                            onBlur={(e) => {
+                              const raw = e.target.value.trim();
+                              const newIso = raw ? new Date(raw).toISOString() : null;
+                              if (newIso !== (item.offerEndsAt ?? null)) {
+                                handleSaveAvatarChanges(item, { offerEndsAt: newIso });
+                              }
                             }}
-                            className="w-full p-1.5 rounded-lg bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs font-bold text-[var(--afrisos-text)] outline-none"
-                          >
-                            <option value="" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">Aucun badge</option>
-                            <option value="NOUVEAU" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">NOUVEAU</option>
-                            <option value="POPULAIRE" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">POPULAIRE</option>
-                          </select>
+                            className="w-full p-1.5 rounded-lg bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs font-mono text-[var(--afrisos-text)] outline-none"
+                          />
                         </div>
                       </div>
                     </div>

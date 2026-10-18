@@ -617,7 +617,7 @@ export const CHEETAH_EMBLEM_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" 
   <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#Cheetah_sheen)"/>
 </svg>`;
 
-// 10. GORILLE À DOS ARGENTÉ (Patriarche d'Argent) - Tête de face, crête sagittale haute, sourcils lourds, narines larges, fourrure anthracite et reflets argent #C0C0C8
+// 10. GORILLE À DOS ARGENTÉ (Patriarche d'Argent) - Visage cœur large #1E2026, fourrure anthracite #4A4F5C, crête sagittale en dôme mat #8A8E99, arcade sombre #14161B, narines en virgule
 export const GORILLA_EMBLEM_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
   <desc>afrisos-premium:avatar-emblem-gorilla</desc>
   <defs>
@@ -632,60 +632,48 @@ export const GORILLA_EMBLEM_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" 
       <stop offset="75%" stop-color="#996515"/>
       <stop offset="100%" stop-color="#4F3608"/>
     </linearGradient>
-    <linearGradient id="Gorilla_silver" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F2F4F8"/>
-      <stop offset="50%" stop-color="#C0C0C8"/>
-      <stop offset="100%" stop-color="#8A8E99"/>
-    </linearGradient>
-    <linearGradient id="Gorilla_anthracite" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#3A3F4B"/>
-      <stop offset="60%" stop-color="#282C35"/>
-      <stop offset="100%" stop-color="#1A1D24"/>
-    </linearGradient>
-    <linearGradient id="Gorilla_eye" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFD166"/>
-      <stop offset="60%" stop-color="#FFB703"/>
-      <stop offset="100%" stop-color="#C87D00"/>
-    </linearGradient>
     <linearGradient id="Gorilla_sheen" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
-      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.03"/>
       <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
     </linearGradient>
   </defs>
   <!-- Bague dorée r=48 et médaillon ébène -->
   <circle cx="50" cy="50" r="48" fill="url(#Gorilla_gold)"/>
-  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.5" stroke-dasharray="2 2"/>
-  <circle cx="50" cy="50" r="44.2" fill="none" stroke="#C0C0C8" stroke-width="1.5"/>
+  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.6" stroke-dasharray="2 2"/>
+  <circle cx="50" cy="50" r="44.2" fill="none" stroke="#8A8E99" stroke-width="1.6"/>
   <circle cx="50" cy="50" r="43.5" fill="url(#Gorilla_ebony)"/>
-  <!-- Crête sagittale haute en dôme (reflets argent #C0C0C8, sans oreilles rondes) -->
-  <polygon points="50,13 35,21 38,31 50,28" fill="url(#Gorilla_silver)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="50,13 65,21 62,31 50,28" fill="#C0C0C8" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <!-- Tempes anguleuses en fourrure anthracite -->
-  <polygon points="35,21 23,31 28,43 38,31" fill="url(#Gorilla_anthracite)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="65,21 77,31 72,43 62,31" fill="#282C35" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <!-- Arcade sourcilière très lourde et saillante en argent #C0C0C8 -->
-  <polygon points="24,33 50,28 50,36 28,40" fill="url(#Gorilla_silver)" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
-  <polygon points="76,33 50,28 50,36 72,40" fill="#C0C0C8" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
-  <!-- Yeux ambrés profonds sous les sourcils lourds -->
-  <polygon points="31,39 45,38 42,44 33,44" fill="url(#Gorilla_eye)" stroke="#D4AF37" stroke-width="1.8" stroke-linejoin="round"/>
-  <polygon points="69,39 55,38 58,44 67,44" fill="url(#Gorilla_eye)" stroke="#D4AF37" stroke-width="1.8" stroke-linejoin="round"/>
-  <circle cx="38.5" cy="41" r="1.8" fill="#0B0C10"/>
-  <circle cx="61.5" cy="41" r="1.8" fill="#0B0C10"/>
-  <!-- Pommettes et joues massives anthracite & argent -->
-  <polygon points="28,40 18,52 25,66 36,58 35,45" fill="url(#Gorilla_anthracite)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="72,40 82,52 75,66 64,58 65,45" fill="#282C35" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="18,52 22,68 32,72 25,66" fill="url(#Gorilla_silver)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="82,52 78,68 68,72 75,66" fill="#C0C0C8" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <!-- Nez puissant et narines très larges sculptées -->
-  <polygon points="50,36 36,48 35,59 50,62" fill="#464C5A" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="50,36 64,48 65,59 50,62" fill="#343946" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <ellipse cx="43.5" cy="54" rx="3.8" ry="4.5" fill="#12141A" stroke="#C0C0C8" stroke-width="2"/>
-  <ellipse cx="56.5" cy="54" rx="3.8" ry="4.5" fill="#12141A" stroke="#C0C0C8" stroke-width="2"/>
-  <!-- Gueule fermée large et mâchoire carrée -->
-  <polygon points="35,59 50,62 65,59 68,68 50,70 32,68" fill="#3A3F4B" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="32,68 50,70 68,68 62,79 50,83 38,79" fill="url(#Gorilla_anthracite)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="38,79 50,83 62,79 50,86" fill="url(#Gorilla_silver)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Crête sagittale en dôme au sommet, gris-brun argenté MAT #8A8E99 (ne couvre pas le front) -->
+  <path d="M33,24 Q36,12 50,11 L50,21 L33,24 Z" fill="#8A8E99" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M67,24 Q64,12 50,11 L50,21 L67,24 Z" fill="#7D818C" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Front en fourrure anthracite #4A4F5C entre la crête et l'arcade -->
+  <polygon points="33,24 50,21 50,30 27,32" fill="#4A4F5C" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="67,24 50,21 50,30 73,32" fill="#414652" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Petites oreilles sombres sur les côtés -->
+  <polygon points="21,40 14,42 15,52 21,54" fill="#1E2026" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="79,40 86,42 85,52 79,54" fill="#1E2026" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Fourrure anthracite #4A4F5C aux facettes bien visibles encadrant le visage -->
+  <polygon points="27,32 19,40 20,56 28,50 29,37" fill="#4A4F5C" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="73,32 81,40 80,56 72,50 71,37" fill="#414652" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="20,56 22,71 33,81 33,67 28,50" fill="#4A4F5C" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="80,56 78,71 67,81 67,67 72,50" fill="#3E434F" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Visage en peau très sombre #1E2026 en forme de cœur large -->
+  <path d="M50,39 C44,33 34,33 29,37 L28,50 L33,67 L50,74 L67,67 L72,50 L71,37 C66,33 56,33 50,39 Z" fill="#1E2026" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Arcade sourcilière lourde en ombre sombre #14161B, non brillante -->
+  <path d="M25,32 L50,29 L75,32 L72,39 C65,35 56,36 50,40 C44,36 35,35 28,39 Z" fill="#14161B" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Yeux petits et enfoncés sous l'arcade, ambrés -->
+  <polygon points="34,39 43,38 42,43 35,43" fill="#F59E0B" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="66,39 57,38 58,43 65,43" fill="#F59E0B" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="38.5" cy="40.5" r="1.6" fill="#0B0C10"/>
+  <circle cx="61.5" cy="40.5" r="1.6" fill="#0B0C10"/>
+  <!-- Nez large et plat avec deux narines en virgule -->
+  <polygon points="45,42 55,42 64,53 60,62 50,64 40,62 36,53" fill="#1E2026" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M40,53 C43,50 47,53 47,59 C44,61 40,58 39,55 Z" fill="#0D0E12" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M60,53 C57,50 53,53 53,59 C56,61 60,58 61,55 Z" fill="#0D0E12" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Mâchoire large -->
+  <polygon points="33,62 40,62 50,64 60,62 67,62 69,71 50,73 31,71" fill="#1E2026" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="31,71 50,73 69,71 65,83 50,86 35,83" fill="#4A4F5C" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="36,71 50,73 64,71 60,79 50,81 40,79" fill="#1E2026" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
   <!-- Reflet dégradé -->
   <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#Gorilla_sheen)"/>
 </svg>`;

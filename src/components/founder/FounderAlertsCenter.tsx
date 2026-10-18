@@ -133,7 +133,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
     e.preventDefault();
     if (!selectedAlert) return;
 
-    const actorId = user?.email || user?.id || 'jhs.kmj7@gmail.com';
+    const actorId = user?.email || user?.id || 'SUPREME_FOUNDER';
     const actorRole: SentinelRole = 'FOUNDER';
 
     let result: { success: boolean; message: string; alert?: Alert } = { success: false, message: '' };
@@ -179,7 +179,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
   };
 
   const triggerAcknowledge = (alertId: string) => {
-    const actorId = user?.email || user?.id || 'jhs.kmj7@gmail.com';
+    const actorId = user?.email || user?.id || 'SUPREME_FOUNDER';
     const { success, count } = AlertLifecycle.acknowledgeAlert(alertId, actorId);
     if (success) {
       refreshAllData();

@@ -72,7 +72,7 @@ export const ProSimulationService = {
         sector: 'Logistique',
         rccm: undefined,
         fleetSize: 1,
-        contactEmail: 'demo@equipe.test',
+        contactEmail: 'demo_at_equipe.test',
         ownerUserId: ownerUid,
         status: 'active',
         verificationStatus: 'none',
@@ -95,7 +95,7 @@ export const ProSimulationService = {
         businessId: bizId,
         userId: ownerUid,
         name: 'Fondateur Démo',
-        email: 'fondateur@demo.test',
+        email: 'fondateur_at_demo.test',
         role: 'OWNER',
         status: 'active',
         createdAt: now,
@@ -105,8 +105,8 @@ export const ProSimulationService = {
     if (state >= 4) {
       members = [
         ...members,
-        { id: 'mem_1', businessId: bizId, userId: 'u1', name: 'Membre 1', email: 'm1@demo.test', role: 'MEMBER', status: 'active', createdAt: now },
-        { id: 'mem_2', businessId: bizId, userId: 'u2', name: 'Membre 2', email: 'm2@demo.test', role: 'MEMBER', status: 'active', createdAt: now },
+        { id: 'mem_1', businessId: bizId, userId: 'u1', name: 'Membre 1', email: 'm1_at_demo.test', role: 'MEMBER', status: 'active', createdAt: now },
+        { id: 'mem_2', businessId: bizId, userId: 'u2', name: 'Membre 2', email: 'm2_at_demo.test', role: 'MEMBER', status: 'active', createdAt: now },
       ];
     }
 

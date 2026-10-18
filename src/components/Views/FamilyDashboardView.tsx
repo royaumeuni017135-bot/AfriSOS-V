@@ -126,7 +126,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       id: 'inv_demo_sekou',
       circleId: 'circle_demo_sekou',
       circleName: 'Famille Keita',
-      invitedEmail: currentUser.email?.toLowerCase().trim() || 'demo@afrisos.com',
+      invitedEmail: currentUser.email?.toLowerCase().trim() || 'demo_at_afrisos.com',
       invitedBy: 'Sékou Keita',
       status: 'PENDING',
       createdAt: new Date().toISOString(),
@@ -186,7 +186,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         msg = '⚡ [MODE TEST] Famille "Famille Kouassi" créée ! Passage à l\'État 2.';
         break;
       case 3:
-        msg = '⚡ [MODE TEST] Invitation envoyée à aya.kouassi@afrisos.org ! Passage à l\'État 3.';
+        msg = '⚡ [MODE TEST] Invitation envoyée à aya.kouassi_at_afrisos.org ! Passage à l\'État 3.';
         break;
       case 4:
         msg = '⚡ [MODE TEST] Invitation acceptée par le proche ! 2 membres actifs (État 4).';
@@ -228,7 +228,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       userId: 'usr_aya_kouassi',
       circleId: 'circle_test_kouassi',
       name: 'Aya Kouassi',
-      email: 'aya.kouassi@afrisos.org',
+      email: 'aya.kouassi_at_afrisos.org',
       phone: '+225 07 12 34 56 78',
       role: 'MEMBER',
       status: 'ACTIVE',
@@ -247,7 +247,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         id: 'inv_aya_test',
         circleId: 'circle_test_kouassi',
         circleName: 'Famille Kouassi',
-        invitedEmail: 'aya.kouassi@afrisos.org',
+        invitedEmail: 'aya.kouassi_at_afrisos.org',
         invitedBy: currentUser.name || 'Fondateur Suprême',
         status: 'PENDING',
         createdAt: new Date().toISOString(),
@@ -322,7 +322,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
           ]
         : familyTestMode.step === 3
         ? [
-            { id: 'invite_sent', text: 'Invitation envoyée avec succès à aya.kouassi@afrisos.org', time: "À l'instant", type: 'system' as const }
+            { id: 'invite_sent', text: 'Invitation envoyée avec succès à aya.kouassi_at_afrisos.org', time: "À l'instant", type: 'system' as const }
           ]
         : familyTestMode.step === 2
         ? [
@@ -415,7 +415,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             userId: 'owner_demo_sekou',
             circleId: inv.circleId,
             name: inv.invitedBy,
-            email: 'sekou.keita@afrisos.com',
+            email: 'sekou.keita_at_afrisos.com',
             phone: '+225 07 08 09 10 11',
             role: 'OWNER' as const,
             status: 'ACTIVE' as const,
@@ -724,7 +724,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
               <span>
                 {familyTestMode.step === 1 && "🧪 ÉTAT 1/5 (MODE TEST FAMILY) : Aucun cercle créé — Écran d'accueil"}
                 {familyTestMode.step === 2 && "🧪 ÉTAT 2/5 (MODE TEST FAMILY) : Famille créée — 1 membre (Fondateur)"}
-                {familyTestMode.step === 3 && "🧪 ÉTAT 3/5 (MODE TEST FAMILY) : Invitation envoyée à aya.kouassi@afrisos.org"}
+                {familyTestMode.step === 3 && "🧪 ÉTAT 3/5 (MODE TEST FAMILY) : Invitation envoyée à aya.kouassi_at_afrisos.org"}
                 {familyTestMode.step === 4 && "🧪 ÉTAT 4/5 (MODE TEST FAMILY) : 2 membres actifs — Suivi & Sécurité opérationnels"}
                 {familyTestMode.step === 5 && "🧪 ÉTAT 5/5 (MODE TEST FAMILY) : 🚨 SOS FAMILIAL DÉCLENCHÉ — Alerte d'urgence active"}
               </span>
@@ -1030,7 +1030,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                     className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer"
                   >
                     <Zap className="w-4 h-4 fill-current animate-bounce" />
-                    <span>⚡ Simuler l'envoi d'invitation à aya.kouassi@afrisos.org (Passer à l'État 3)</span>
+                    <span>⚡ Simuler l'envoi d'invitation à aya.kouassi_at_afrisos.org (Passer à l'État 3)</span>
                   </button>
                 )}
 

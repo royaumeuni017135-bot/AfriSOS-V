@@ -121,7 +121,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
               type="email"
               value={contactEmail}
               onChange={(e) => setContactEmail(e.target.value)}
-              placeholder="contact@entreprise.ci"
+              placeholder="contact_at_entreprise.ci"
               className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none text-sm"
             />
           </div>
@@ -504,7 +504,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                 type="text"
                 value={emailOrPhone}
                 onChange={(e) => setEmailOrPhone(e.target.value)}
-                placeholder="kouame@entreprise.ci"
+                placeholder="kouame_at_entreprise.ci"
                 className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] text-sm outline-none"
               />
             </div>

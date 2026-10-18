@@ -137,7 +137,7 @@ export class ModuleRegistryRepository {
   static async saveModuleConfig(
     moduleId: string, 
     config: Partial<SystemModuleConfig>, 
-    founderEmail: string = 'jhs.kmj7@gmail.com'
+    founderEmail: string = 'SUPREME_FOUNDER'
   ): Promise<boolean> {
     const existing = inMemoryModules[moduleId] || 
       CANONICAL_DEFAULT_MODULES.find(m => m.id === moduleId) || 
@@ -192,7 +192,7 @@ export class ModuleRegistryRepository {
   static async setModuleStatus(
     moduleId: string, 
     status: ModuleStatus, 
-    founderEmail: string = 'jhs.kmj7@gmail.com'
+    founderEmail: string = 'SUPREME_FOUNDER'
   ): Promise<boolean> {
     return this.saveModuleConfig(moduleId, { status }, founderEmail);
   }
@@ -202,7 +202,7 @@ export class ModuleRegistryRepository {
    */
   static async resetModuleToDefault(
     moduleId: string, 
-    founderEmail: string = 'jhs.kmj7@gmail.com'
+    founderEmail: string = 'SUPREME_FOUNDER'
   ): Promise<boolean> {
     const defaultMod = CANONICAL_DEFAULT_MODULES.find(m => m.id === moduleId);
     if (!defaultMod) return false;
@@ -212,7 +212,7 @@ export class ModuleRegistryRepository {
   /**
    * Reset all modules to canonical defaults
    */
-  static async resetAllToDefaults(founderEmail: string = 'jhs.kmj7@gmail.com'): Promise<boolean> {
+  static async resetAllToDefaults(founderEmail: string = 'SUPREME_FOUNDER'): Promise<boolean> {
     const promises = CANONICAL_DEFAULT_MODULES.map(defMod => 
       this.saveModuleConfig(defMod.id, defMod, founderEmail)
     );

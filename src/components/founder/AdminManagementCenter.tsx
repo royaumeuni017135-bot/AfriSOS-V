@@ -474,7 +474,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                     filteredRegisteredUsers.map((user) => {
                       const emailNorm = (user.email || '').toLowerCase().trim();
                       const existingAdmin = adminMap.get(user.id) || adminMap.get(emailNorm);
-                      const isMainFounder = emailNorm === 'jhs.kmj7@gmail.com';
+                      const isMainFounder = isSupremeFounder(user);
                       const isCofounder = existingAdmin?.displayRole === 'COFOUNDER' || user.displayRole === 'COFOUNDER' || user.isCoFounder === true;
                       const isAdmin = !isCofounder && (existingAdmin?.role === 'ADMIN' || user.role === 'ADMIN');
                       const isSentinel = user.role === 'SENTINEL' || (user.role as string) === 'LEAD_SENTINEL' || (user.role as string) === 'SENIOR_SENTINEL';

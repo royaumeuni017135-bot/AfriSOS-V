@@ -13,6 +13,7 @@ import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
 import { useAuth } from './AuthContext';
 import { FOUNDER_EMAIL } from '../services/SentinelService';
 import { PublicationService } from '../services/PublicationService';
+import { useSupremeFounderClaim } from '../config/founder';
 
 interface ModuleRegistryContextType {
   modules: Record<string, SystemModuleConfig>;
@@ -40,14 +41,14 @@ const ModuleRegistryContext = createContext<ModuleRegistryContextType | undefine
 
 export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { user, firebaseUser, isGuest } = useAuth();
+  const hasSupremeClaim = useSupremeFounderClaim();
   
-  // Super founder verification
+  // Super founder verification basée exclusivement sur le custom claim Firebase supremeFounder
   const isSuperFounder = useMemo(() => {
-    const email = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-    if (email === FOUNDER_EMAIL.toLowerCase().trim()) return true;
+    if (hasSupremeClaim) return true;
     if (user?.role === 'FOUNDER' || (user as any)?.displayRole === 'COFOUNDER' || (user as any)?.isFounder || (user as any)?.isCoFounder) return true;
-    return PublicationService.isFounder(email, user);
-  }, [firebaseUser?.email, user]);
+    return false;
+  }, [hasSupremeClaim, user]);
 
   // Initial state from cache
   const [modules, setModules] = useState<Record<string, SystemModuleConfig>>(
@@ -113,7 +114,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     moduleId: string, 
     partialConfig: Partial<SystemModuleConfig>
   ): Promise<boolean> => {
-    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
     return await ModuleRegistryRepository.saveModuleConfig(moduleId, partialConfig, founderEmail);
   };
 
@@ -121,7 +122,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     moduleId: string, 
     status: ModuleStatus
   ): Promise<boolean> => {
-    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
     return await ModuleRegistryRepository.setModuleStatus(moduleId, status, founderEmail);
   };
 
@@ -129,7 +130,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     moduleId: string, 
     isVisible: boolean
   ): Promise<boolean> => {
-    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
     return await ModuleRegistryRepository.saveModuleConfig(moduleId, { isCitizenVisible: isVisible }, founderEmail);
   };
 
@@ -246,8 +247,6 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     const status = mod.status;
 
     // Super founder always bypasses operational blocks for inspection
-    const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-    const isSuperFounder = currentUserEmail === 'jhs.kmj7@gmail.com';
     if (isSuperFounder) {
       return { allowed: true, status };
     }
@@ -373,12 +372,12 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   };
 
   const resetModule = async (moduleId: string): Promise<boolean> => {
-    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
     return ModuleRegistryRepository.resetModuleToDefault(moduleId, founderEmail);
   };
 
   const resetAllModules = async (): Promise<boolean> => {
-    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
     return ModuleRegistryRepository.resetAllToDefaults(founderEmail);
   };
 

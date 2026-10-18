@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { PublicationService } from '../../services/PublicationService';
 import { CosmeticTokenSatchelModal } from '../Wallet/CosmeticTokenSatchelModal';
+import { isSupremeFounder } from '../../config/founder';
 
 const UserProofImage: React.FC<{ topupId: string; proofMediaUrl?: string }> = ({ topupId, proofMediaUrl }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -188,7 +189,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
   onBack 
 }) => {
   const { systemConfig, user: authUser, isGuest } = useAuth();
-  const isFounder = authUser?.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com' ||
+  const isFounder = isSupremeFounder(authUser) ||
     authUser?.role === 'FOUNDER' ||
     (authUser as any)?.displayRole === 'COFOUNDER' ||
     (authUser as any)?.isFounder === true ||
@@ -201,7 +202,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const historySub = useSubFeature('wallet_history');
 
   const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
-  const rawSatchelStatus = getModuleStatus('cosmetic_token_satchel') || 'ACTIVE';
+  const rawSatchelStatus = getModuleStatus('cosmetic_token_satchel') || 'COMING_SOON';
   const rawShopStatus = getModuleStatus('avatar_shop') || 'ACTIVE';
   const satchelStatus = rawSatchelStatus !== 'ACTIVE' ? rawSatchelStatus : rawShopStatus;
   const isSatchelCitizenVisible = isModuleCitizenVisible('cosmetic_token_satchel') && isModuleCitizenVisible('avatar_shop');

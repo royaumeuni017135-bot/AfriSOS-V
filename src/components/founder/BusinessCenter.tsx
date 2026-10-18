@@ -248,7 +248,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
     try {
       const res = await SubscriptionService.approveRequest(
         approveConfirmReq.id,
-        'jhs.kmj7@gmail.com'
+        'SUPREME_FOUNDER'
       );
       if (res.success) {
         triggerQuickAction(`Abonnement ${approveConfirmReq.planId} activé pour ${approveConfirmReq.userEmail}`);
@@ -280,7 +280,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
       const res = await SubscriptionService.rejectRequest(
         rejectingReq.id,
         cleanReason,
-        'jhs.kmj7@gmail.com'
+        'SUPREME_FOUNDER'
       );
       if (res.success) {
         triggerQuickAction(`Demande d'abonnement refusée pour ${rejectingReq.userEmail}`);
@@ -306,7 +306,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
     try {
       const res = await SubscriptionService.cancelSubscription(
         deactivatingSub.userId,
-        'jhs.kmj7@gmail.com'
+        'SUPREME_FOUNDER'
       );
       if (res.success) {
         triggerQuickAction(`Abonnement annulé pour ${deactivatingSub.userId}`);

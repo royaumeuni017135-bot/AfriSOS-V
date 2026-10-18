@@ -14,7 +14,10 @@ export interface AvatarShopItem {
   theme: string;
   tier: AvatarTier;
   previewUrl: string;
-  priceTokens: number;
+  basePrice?: number;
+  offerPrice?: number | null;
+  offerEndsAt?: string | null;
+  priceTokens?: number;
   originalPriceTokens?: number | null;
   isSpecialOffer?: boolean;
   specialOfferLabel?: string | null;
@@ -37,7 +40,10 @@ export interface TokenPackConfig {
   id: string;
   tokens: number;
   originalTokens?: number | null;
-  priceXof: number;
+  basePrice?: number;
+  offerPrice?: number | null;
+  offerEndsAt?: string | null;
+  priceXof?: number;
   originalPriceXof?: number | null;
   label: string;
   badge?: string | null;
@@ -50,11 +56,78 @@ export interface TokenPackConfig {
   updatedBy?: string;
 }
 
+/**
+ * Détermine si une offre promotionnelle est active à l'instant `now`.
+ * Une offre est active si offerPrice < basePrice et si now < offerEndsAt.
+ * Rétro-compatible avec les anciens documents Firestore basés sur originalPrice/price.
+ */
+export function isOfferActive(
+  item: {
+    basePrice?: number;
+    offerPrice?: number | null;
+    offerEndsAt?: string | null;
+    priceTokens?: number;
+    originalPriceTokens?: number | null;
+    priceXof?: number;
+    originalPriceXof?: number | null;
+  },
+  now: number | string | Date = Date.now()
+): boolean {
+  const base = item.basePrice ?? (item.originalPriceTokens ?? item.originalPriceXof ?? item.priceTokens ?? item.priceXof ?? 0);
+  const offer = item.offerPrice !== undefined ? item.offerPrice : ((item.originalPriceTokens || item.originalPriceXof) ? (item.priceTokens ?? item.priceXof ?? null) : null);
+
+  if (offer === null || offer === undefined || offer >= base) {
+    return false;
+  }
+  if (!item.offerEndsAt) {
+    return false;
+  }
+  const nowMs = typeof now === 'number' ? now : (now instanceof Date ? now.getTime() : new Date(now).getTime());
+  const endMs = new Date(item.offerEndsAt).getTime();
+  return Number.isFinite(endMs) && nowMs < endMs;
+}
+
+/**
+ * Fonction unique de calcul du prix effectif (pour avatars et packs de jetons).
+ * Renvoie offerPrice si l'offre est active (offerPrice < basePrice et now < offerEndsAt), sinon basePrice.
+ * Rétro-compatible : si l'article ne possède pas encore de basePrice, utilise les anciens champs.
+ */
+export function getEffectivePrice(
+  item: {
+    basePrice?: number;
+    offerPrice?: number | null;
+    offerEndsAt?: string | null;
+    priceTokens?: number;
+    originalPriceTokens?: number | null;
+    priceXof?: number;
+    originalPriceXof?: number | null;
+  },
+  now: number | string | Date = Date.now()
+): number {
+  const base = item.basePrice ?? (item.originalPriceTokens ?? item.originalPriceXof ?? item.priceTokens ?? item.priceXof ?? 0);
+  const offer = item.offerPrice !== undefined ? item.offerPrice : ((item.originalPriceTokens || item.originalPriceXof) ? (item.priceTokens ?? item.priceXof ?? null) : null);
+
+  if (offer !== null && offer !== undefined && offer < base && item.offerEndsAt) {
+    const nowMs = typeof now === 'number' ? now : (now instanceof Date ? now.getTime() : new Date(now).getTime());
+    const endMs = new Date(item.offerEndsAt).getTime();
+    if (Number.isFinite(endMs) && nowMs < endMs) {
+      return offer;
+    }
+  }
+  return base;
+}
+
+export const isAvatarOfferActive = isOfferActive;
+export const isPackOfferActive = isOfferActive;
+
 export const DEFAULT_TOKEN_PACKS: TokenPackConfig[] = [
   {
     id: 'pack_100',
     tokens: 100,
     originalTokens: null,
+    basePrice: 500,
+    offerPrice: null,
+    offerEndsAt: null,
     priceXof: 500,
     originalPriceXof: null,
     label: 'Sacoche Citoyenne',
@@ -69,6 +142,9 @@ export const DEFAULT_TOKEN_PACKS: TokenPackConfig[] = [
     id: 'pack_300',
     tokens: 300,
     originalTokens: null,
+    basePrice: 1500,
+    offerPrice: 1200,
+    offerEndsAt: '2026-12-31T23:59:59.000Z',
     priceXof: 1200,
     originalPriceXof: 1500,
     label: 'Sacoche Avancée',
@@ -83,6 +159,9 @@ export const DEFAULT_TOKEN_PACKS: TokenPackConfig[] = [
     id: 'pack_750',
     tokens: 750,
     originalTokens: null,
+    basePrice: 3750,
+    offerPrice: 2500,
+    offerEndsAt: '2026-12-31T23:59:59.000Z',
     priceXof: 2500,
     originalPriceXof: 3750,
     label: 'Sacoche Épique',
@@ -97,6 +176,9 @@ export const DEFAULT_TOKEN_PACKS: TokenPackConfig[] = [
     id: 'pack_2000',
     tokens: 2000,
     originalTokens: null,
+    basePrice: 10000,
+    offerPrice: 5000,
+    offerEndsAt: '2026-12-31T23:59:59.000Z',
     priceXof: 5000,
     originalPriceXof: 10000,
     label: 'Coffre Souverain',
@@ -158,19 +240,9 @@ export const DEGRADED_PREMIUM_PREVIEWS: Record<string, string> = {
       <stop offset="75%" stop-color="#996515"/>
       <stop offset="100%" stop-color="#4F3608"/>
     </linearGradient>
-    <linearGradient id="prev_gorilla_silver" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F2F4F8"/>
-      <stop offset="50%" stop-color="#C0C0C8"/>
-      <stop offset="100%" stop-color="#8A8E99"/>
-    </linearGradient>
-    <linearGradient id="prev_gorilla_anthracite" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#3A3F4B"/>
-      <stop offset="60%" stop-color="#282C35"/>
-      <stop offset="100%" stop-color="#1A1D24"/>
-    </linearGradient>
     <linearGradient id="prev_gorilla_sheen" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
-      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.03"/>
       <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
     </linearGradient>
     <filter id="prevBlur_Gorilla"><feGaussianBlur stdDeviation="1.2"/></filter>
@@ -179,22 +251,21 @@ export const DEGRADED_PREMIUM_PREVIEWS: Record<string, string> = {
     </pattern>
   </defs>
   <circle cx="50" cy="50" r="48" fill="url(#prev_gorilla_gold)"/>
-  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.5" stroke-dasharray="2 2"/>
-  <circle cx="50" cy="50" r="44.2" fill="none" stroke="#C0C0C8" stroke-width="1.5"/>
+  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.6" stroke-dasharray="2 2"/>
+  <circle cx="50" cy="50" r="44.2" fill="none" stroke="#8A8E99" stroke-width="1.6"/>
   <circle cx="50" cy="50" r="43.5" fill="url(#prev_gorilla_ebony)"/>
   <g filter="url(#prevBlur_Gorilla)">
-    <polygon points="50,13 35,21 38,31 50,28" fill="url(#prev_gorilla_silver)" stroke="#D4AF37" stroke-width="2"/>
-    <polygon points="50,13 65,21 62,31 50,28" fill="#C0C0C8" stroke="#D4AF37" stroke-width="2"/>
-    <polygon points="35,21 23,31 28,43 38,31" fill="url(#prev_gorilla_anthracite)" stroke="#D4AF37" stroke-width="2"/>
-    <polygon points="65,21 77,31 72,43 62,31" fill="#282C35" stroke="#D4AF37" stroke-width="2"/>
-    <polygon points="24,33 50,28 50,36 28,40" fill="url(#prev_gorilla_silver)" stroke="#D4AF37" stroke-width="2.2"/>
-    <polygon points="76,33 50,28 50,36 72,40" fill="#C0C0C8" stroke="#D4AF37" stroke-width="2.2"/>
-    <polygon points="28,40 18,52 25,66 36,58 35,45" fill="url(#prev_gorilla_anthracite)" stroke="#D4AF37" stroke-width="2"/>
-    <polygon points="72,40 82,52 75,66 64,58 65,45" fill="#282C35" stroke="#D4AF37" stroke-width="2"/>
-    <polygon points="50,36 36,48 35,59 50,62" fill="#464C5A" stroke="#D4AF37" stroke-width="2"/>
-    <polygon points="50,36 64,48 65,59 50,62" fill="#343946" stroke="#D4AF37" stroke-width="2"/>
-    <polygon points="35,59 50,62 65,59 68,68 50,70 32,68" fill="#3A3F4B" stroke="#D4AF37" stroke-width="2"/>
-    <polygon points="32,68 50,70 68,68 62,79 50,83 38,79" fill="url(#prev_gorilla_anthracite)" stroke="#D4AF37" stroke-width="2"/>
+    <path d="M33,24 Q36,12 50,11 L50,21 L33,24 Z" fill="#8A8E99" stroke="#D4AF37" stroke-width="2"/>
+    <path d="M67,24 Q64,12 50,11 L50,21 L67,24 Z" fill="#7D818C" stroke="#D4AF37" stroke-width="2"/>
+    <polygon points="33,24 50,21 50,30 27,32" fill="#4A4F5C" stroke="#D4AF37" stroke-width="2"/>
+    <polygon points="67,24 50,21 50,30 73,32" fill="#414652" stroke="#D4AF37" stroke-width="2"/>
+    <polygon points="27,32 19,40 20,56 28,50 29,37" fill="#4A4F5C" stroke="#D4AF37" stroke-width="2"/>
+    <polygon points="73,32 81,40 80,56 72,50 71,37" fill="#414652" stroke="#D4AF37" stroke-width="2"/>
+    <polygon points="20,56 22,71 33,81 33,67 28,50" fill="#4A4F5C" stroke="#D4AF37" stroke-width="2"/>
+    <polygon points="80,56 78,71 67,81 67,67 72,50" fill="#3E434F" stroke="#D4AF37" stroke-width="2"/>
+    <path d="M50,39 C44,33 34,33 29,37 L28,50 L33,67 L50,74 L67,67 L72,50 L71,37 C66,33 56,33 50,39 Z" fill="#1E2026" stroke="#D4AF37" stroke-width="2.2"/>
+    <path d="M25,32 L50,29 L75,32 L72,39 C65,35 56,36 50,40 C44,36 35,35 28,39 Z" fill="#14161B" stroke="#D4AF37" stroke-width="2.2"/>
+    <polygon points="31,71 50,73 69,71 65,83 50,86 35,83" fill="#4A4F5C" stroke="#D4AF37" stroke-width="2.2"/>
   </g>
   <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#prev_gorilla_sheen)"/>
   <rect width="100%" height="100%" fill="url(#prevWm_Gorilla)" pointer-events="none"/>
@@ -643,4 +714,10 @@ export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [
   { id: '3d-persona-mamadou', name: 'Mamadou 3D', category: '3d', type: 'AVATAR', rarity: 'COMMUN', style: '3D', theme: 'Citoyen', tier: 'FREE', previewUrl: 'https://api.dicebear.com/7.x/personas/svg?seed=Mamadou&backgroundColor=ffd5dc', priceTokens: 0, status: 'ACTIVE', license: 'CC_BY_4', credit: 'DiceBear Personas', sortOrder: 1014 },
 ];
 
-export const DEFAULT_AVATAR_CATALOG = INITIAL_AVATAR_CATALOG;
+export const DEFAULT_AVATAR_CATALOG: AvatarShopItem[] = INITIAL_AVATAR_CATALOG.map((item) => ({
+  ...item,
+  basePrice: item.basePrice ?? item.priceTokens ?? 0,
+  offerPrice: item.offerPrice ?? null,
+  offerEndsAt: item.offerEndsAt ?? null,
+  priceTokens: item.priceTokens ?? item.basePrice ?? 0,
+}));

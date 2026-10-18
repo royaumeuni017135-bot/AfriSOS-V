@@ -66,7 +66,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
 };
 
 export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
-  currentUserEmail = 'jhs.kmj7@gmail.com',
+  currentUserEmail = 'SUPREME_FOUNDER',
   triggerQuickAction
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'catalog' | 'requests'>('catalog');

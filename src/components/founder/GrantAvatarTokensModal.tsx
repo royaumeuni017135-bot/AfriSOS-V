@@ -36,7 +36,7 @@ interface GrantAvatarTokensModalProps {
 export const GrantAvatarTokensModal: React.FC<GrantAvatarTokensModalProps> = ({
   isOpen,
   onClose,
-  founderEmail = 'jhs.kmj7@gmail.com',
+  founderEmail = 'SUPREME_FOUNDER',
   onSuccess
 }) => {
   const [usersList, setUsersList] = useState<UserForTokenGrant[]>([]);
@@ -330,7 +330,7 @@ export const GrantAvatarTokensModal: React.FC<GrantAvatarTokensModalProps> = ({
           ) : filteredUsers.length === 0 ? (
             <div className="p-8 text-center text-xs text-gray-400 font-mono space-y-1">
               <p>Aucun citoyen trouvé pour "{searchQuery}".</p>
-              <p className="text-[10px] text-gray-500">Essayez avec une adresse Gmail directe (ex: exemple@gmail.com).</p>
+              <p className="text-[10px] text-gray-500">Essayez avec un identifiant citoyen direct (ex: identifiant-citoyen).</p>
             </div>
           ) : (
             filteredUsers.map((u) => {

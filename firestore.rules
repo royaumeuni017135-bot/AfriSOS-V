@@ -5,22 +5,20 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isSupremeFounder() {
+      return isAuthenticated() && request.auth.token.supremeFounder == true;
+    }
+
     function isFounder() {
       return isAuthenticated() && (
+        isSupremeFounder() ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "SUPER_FOUNDER" ||
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "FOUNDER"
         )) ||
         request.auth.token.role == "SUPER_FOUNDER" ||
-        request.auth.token.role == "FOUNDER" ||
-        (request.auth.token.email == "jhs.kmj7@gmail.com" && request.auth.token.email_verified == true)
+        request.auth.token.role == "FOUNDER"
       );
-    }
-
-    function isSupremeFounderEmail() {
-      return isAuthenticated() &&
-             request.auth.token.email == "jhs.kmj7@gmail.com" &&
-             request.auth.token.email_verified == true;
     }
 
     function isModuleActive(moduleId) {
@@ -716,26 +714,36 @@ service cloud.firestore {
         resource.data.status == 'ACTIVE' ||
         resource.data.status == 'FROZEN'
       );
-      allow write: if isSupremeFounderEmail();
+      allow write: if isSupremeFounder();
     }
 
     // Packs de jetons cosmétiques & Offres spéciales (tokenPacks)
-    // Lecture publique/authentifiée, écriture strictement réservée au mail du Fondateur Suprême uniquement
+    // Lecture publique/authentifiée, écriture strictement réservée au Fondateur Suprême (claim supremeFounder)
     match /tokenPacks/{packId} {
       allow read: if true;
-      allow write: if isSupremeFounderEmail();
+      allow write: if isSupremeFounder();
     }
 
     // Catégories d'avatars
     match /avatarCategories/{catId} {
       allow read: if isAuthenticated();
-      allow write: if isSupremeFounderEmail();
+      allow write: if isSupremeFounder();
     }
 
     // Registre des mouvements de jetons (tokenLedger)
     match /tokenLedger/{ledgerId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.uid == request.auth.uid);
       allow write: if false;
+    }
+
+    // systemBootstrap collection (lecture et écriture client strictement interdites)
+    match /systemBootstrap/{docId} {
+      allow read, write: if false;
+    }
+
+    // auditLogs collection (lecture et écriture client strictement interdites)
+    match /auditLogs/{docId} {
+      allow read, write: if false;
     }
   }
 }

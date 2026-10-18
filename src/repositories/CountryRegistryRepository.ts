@@ -129,7 +129,7 @@ export class CountryRegistryRepository {
   static async saveCountryConfig(
     countryCode: string,
     config: Partial<CountryConfig>,
-    founderEmail: string = 'jhs.kmj7@gmail.com'
+    founderEmail: string = 'SUPREME_FOUNDER'
   ): Promise<boolean> {
     const existing = inMemoryCountries[countryCode] || {
       code: countryCode,
@@ -191,7 +191,7 @@ export class CountryRegistryRepository {
    */
   static async resetCountryToDefault(
     countryCode: string,
-    founderEmail: string = 'jhs.kmj7@gmail.com'
+    founderEmail: string = 'SUPREME_FOUNDER'
   ): Promise<boolean> {
     const defaults = getDefaultCountryConfigs();
     const def = defaults[countryCode];

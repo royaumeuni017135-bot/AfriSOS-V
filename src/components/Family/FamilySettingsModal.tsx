@@ -105,7 +105,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
                 type="email"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="proche@exemple.com"
+                placeholder="proche_at_exemple.com"
                 required
                 className="flex-1 px-4 py-2.5 rounded-xl bg-[#18181C] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 text-sm focus:outline-none focus:border-amber-500"
               />

@@ -233,7 +233,7 @@ export const FounderSecurityService = {
           },
           user: {
             id: userId,
-            name: 'jhs.kmj7@gmail.com',
+            name: 'SUPREME_FOUNDER',
             displayName: 'Sylvester Founder'
           },
           pubKeyCredParams: [

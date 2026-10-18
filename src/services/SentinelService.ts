@@ -425,7 +425,7 @@ export class SentinelService {
     userEmail?: string, 
     avatar?: string, 
     zone?: string,
-    actorEmail: string = 'jhs.kmj7@gmail.com',
+    actorEmail: string = 'SUPREME_FOUNDER',
     actorRole: SentinelRole = 'FOUNDER'
   ): Promise<SentinelProfile> {
     this.checkPermission(actorRole, 'CREATE_SENTINEL');
@@ -505,7 +505,7 @@ export class SentinelService {
             userId: 'usr-1',
             sentinelId: 'S-DIOP-4820',
             userName: 'Moussa Diop',
-            userEmail: 'moussa@afrisos.org',
+            userEmail: 'moussa_at_afrisos.org',
             avatar: 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?w=150',
             role: 'SENTINEL',
             rankTitle: '🛡 SENTINELLE ACTIVE',
@@ -523,18 +523,18 @@ export class SentinelService {
             createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
             updatedAt: new Date().toISOString(),
             verifiedAt: new Date(Date.now() - 29 * 86400000).toISOString(),
-            verifiedBy: 'jhs.kmj7@gmail.com',
+            verifiedBy: 'SUPREME_FOUNDER',
             lastActivityAt: new Date(Date.now() - 3600000).toISOString(),
             assignmentHistory: [
-              { zone: 'Abidjan - Yopougon', assignedAt: new Date(Date.now() - 29 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' },
-              { zone: 'Abidjan - Attécoubé', assignedAt: new Date(Date.now() - 15 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+              { zone: 'Abidjan - Yopougon', assignedAt: new Date(Date.now() - 29 * 86400000).toISOString(), action: 'ASSIGN', by: 'SUPREME_FOUNDER' },
+              { zone: 'Abidjan - Attécoubé', assignedAt: new Date(Date.now() - 15 * 86400000).toISOString(), action: 'ASSIGN', by: 'SUPREME_FOUNDER' }
             ]
           },
           {
             userId: 'usr-2',
             sentinelId: 'S-KONE-9051',
             userName: 'Awa Koné',
-            userEmail: 'awa.kone@afrisos.org',
+            userEmail: 'awa.kone_at_afrisos.org',
             avatar: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=150',
             role: 'LEAD_SENTINEL',
             rankTitle: '👑 SENTINELLE LEAD',
@@ -552,18 +552,18 @@ export class SentinelService {
             createdAt: new Date(Date.now() - 45 * 86400000).toISOString(),
             updatedAt: new Date().toISOString(),
             verifiedAt: new Date(Date.now() - 44 * 86400000).toISOString(),
-            verifiedBy: 'jhs.kmj7@gmail.com',
+            verifiedBy: 'SUPREME_FOUNDER',
             lastActivityAt: new Date(Date.now() - 1200000).toISOString(),
             assignmentHistory: [
-              { zone: 'Abidjan - Cocody', assignedAt: new Date(Date.now() - 44 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' },
-              { zone: 'Abidjan - Plateau', assignedAt: new Date(Date.now() - 10 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+              { zone: 'Abidjan - Cocody', assignedAt: new Date(Date.now() - 44 * 86400000).toISOString(), action: 'ASSIGN', by: 'SUPREME_FOUNDER' },
+              { zone: 'Abidjan - Plateau', assignedAt: new Date(Date.now() - 10 * 86400000).toISOString(), action: 'ASSIGN', by: 'SUPREME_FOUNDER' }
             ]
           },
           {
             userId: 'usr-3',
             sentinelId: 'S-MENS-1229',
             userName: 'Koffi Mensah',
-            userEmail: 'koffi@afrisos.org',
+            userEmail: 'koffi_at_afrisos.org',
             avatar: 'https://images.unsplash.com/photo-1506277886164-e25aa3f4ef7f?w=150',
             role: 'SENTINEL',
             rankTitle: '⭐ SENTINELLE EXPERTE',
@@ -581,17 +581,17 @@ export class SentinelService {
             createdAt: new Date(Date.now() - 12 * 86400000).toISOString(),
             updatedAt: new Date().toISOString(),
             verifiedAt: new Date(Date.now() - 11 * 86400000).toISOString(),
-            verifiedBy: 'jhs.kmj7@gmail.com',
+            verifiedBy: 'SUPREME_FOUNDER',
             lastActivityAt: new Date(Date.now() - 86400000).toISOString(),
             assignmentHistory: [
-              { zone: 'Abidjan - Marcory', assignedAt: new Date(Date.now() - 11 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+              { zone: 'Abidjan - Marcory', assignedAt: new Date(Date.now() - 11 * 86400000).toISOString(), action: 'ASSIGN', by: 'SUPREME_FOUNDER' }
             ]
           },
           {
             userId: 'usr-4',
             sentinelId: 'S-BAMB-3341',
             userName: 'Fatou Bamba',
-            userEmail: 'fatou@afrisos.org',
+            userEmail: 'fatou_at_afrisos.org',
             avatar: 'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=150',
             role: 'SENIOR_SENTINEL',
             rankTitle: '🏅 SENTINELLE SENIOR',
@@ -609,17 +609,17 @@ export class SentinelService {
             createdAt: new Date(Date.now() - 25 * 86400000).toISOString(),
             updatedAt: new Date().toISOString(),
             verifiedAt: new Date(Date.now() - 24 * 86400000).toISOString(),
-            verifiedBy: 'jhs.kmj7@gmail.com',
+            verifiedBy: 'SUPREME_FOUNDER',
             lastActivityAt: new Date(Date.now() - 15 * 60000).toISOString(),
             assignmentHistory: [
-              { zone: 'Abidjan - Abobo', assignedAt: new Date(Date.now() - 24 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+              { zone: 'Abidjan - Abobo', assignedAt: new Date(Date.now() - 24 * 86400000).toISOString(), action: 'ASSIGN', by: 'SUPREME_FOUNDER' }
             ]
           },
           {
             userId: 'usr-5',
             sentinelId: 'S-YEBO-8812',
             userName: 'Samuel Yeboah',
-            userEmail: 'samuel@afrisos.org',
+            userEmail: 'samuel_at_afrisos.org',
             avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150',
             role: 'SENTINEL',
             rankTitle: '🌱 SENTINELLE INITIÉE',
@@ -637,10 +637,10 @@ export class SentinelService {
             createdAt: new Date(Date.now() - 5 * 86400000).toISOString(),
             updatedAt: new Date().toISOString(),
             verifiedAt: new Date(Date.now() - 4 * 86400000).toISOString(),
-            verifiedBy: 'jhs.kmj7@gmail.com',
+            verifiedBy: 'SUPREME_FOUNDER',
             lastActivityAt: new Date(Date.now() - 2 * 86400000).toISOString(),
             assignmentHistory: [
-              { zone: 'Douala - Akwa', assignedAt: new Date(Date.now() - 4 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+              { zone: 'Douala - Akwa', assignedAt: new Date(Date.now() - 4 * 86400000).toISOString(), action: 'ASSIGN', by: 'SUPREME_FOUNDER' }
             ]
           }
         ];

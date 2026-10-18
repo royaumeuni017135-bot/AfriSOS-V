@@ -37,7 +37,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
     return <>{children}</>;
   }
 
-  // SUPER FOUNDER INSPECTION MODE (jhs.kmj7@gmail.com):
+  // SUPER FOUNDER INSPECTION MODE (SUPREME_FOUNDER):
   // Gives total visibility of the module interface with a persistent state banner & instant control
   if (isSuperFounder) {
     let statusLabel = 'DÉSACTIVÉ';

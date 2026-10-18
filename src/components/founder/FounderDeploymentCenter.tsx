@@ -513,7 +513,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
   // 2. Quick Status Change with Confirmation for Module
   const handleQuickModuleStatusChange = (mod: SystemModuleConfig, targetStatus: ModuleStatus) => {
     if (!isSuperFounder) {
-      showToast('Accès restreint au Super Fondateur (jhs.kmj7@gmail.com)', 'error');
+      showToast('Accès restreint au Super Fondateur (SUPREME_FOUNDER)', 'error');
       return;
     }
 

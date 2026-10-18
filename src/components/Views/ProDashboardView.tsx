@@ -750,7 +750,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
         initialData={simState === 2 ? {
           companyName: "Équipe Démo",
           sector: "Logistique",
-          contactEmail: "contact@demo-equipe.ci",
+          contactEmail: "contact_at_demo-equipe.ci",
           rccm: "non renseigné"
         } : undefined}
       />

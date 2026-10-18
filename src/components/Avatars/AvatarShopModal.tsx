@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { getAuth } from 'firebase/auth';
 import { doc, getFirestore, onSnapshot, collection, query, orderBy, updateDoc } from 'firebase/firestore';
-import { AvatarShopItem, DEFAULT_AVATAR_CATALOG, AvatarCategory, AvatarType, AvatarRarity } from '../../config/avatarShop';
+import { AvatarShopItem, DEFAULT_AVATAR_CATALOG, AvatarCategory, AvatarType, AvatarRarity, isAvatarOfferActive, getEffectivePrice, isOfferActive } from '../../config/avatarShop';
 import { UserAvatar } from '../shared/UserAvatar';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
@@ -30,6 +30,8 @@ const RARITY_CONFIG: Record<AvatarRarity, { label: string; color: string; bg: st
   EPIQUE: { label: 'Épique', color: 'text-purple-400', bg: 'bg-purple-950/90', border: 'border-purple-500/50' },
   LEGENDAIRE: { label: 'Légendaire', color: 'text-[#FFE58F]', bg: 'bg-[#2A230F]', border: 'border-[#D4AF37]/60' },
 };
+
+export { isAvatarOfferActive };
 
 export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   isOpen,
@@ -164,11 +166,12 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
       if (!user) throw new Error("Veuillez vous connecter");
       const idToken = await user.getIdToken();
       const requestId = `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+      const effectivePrice = getEffectivePrice(item);
 
       const res = await fetch('/api/avatars/purchase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({ avatarId: item.id, idempotencyKey: requestId, requestId }),
+        body: JSON.stringify({ avatarId: item.id, expectedPriceTokens: effectivePrice, idempotencyKey: requestId, requestId }),
       });
 
       const data = await res.json();
@@ -358,7 +361,10 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
           ) : (
             <div className="grid grid-cols-3 gap-3 sm:gap-4">
               {pagedCatalog.map((item) => {
-                const isOwned = item.tier === 'FREE' || item.priceTokens === 0 || ownedAvatarIds.includes(item.id);
+                const effectivePrice = getEffectivePrice(item);
+                const offerActive = isOfferActive(item);
+                const basePrice = item.basePrice ?? item.originalPriceTokens ?? effectivePrice;
+                const isOwned = item.tier === 'FREE' || effectivePrice === 0 || ownedAvatarIds.includes(item.id);
                 const isEquipped = 
                   item.type === 'FRAME' ? currentFrameId === item.id : 
                   item.type === 'AURA' ? currentAuraId === item.id : 
@@ -381,9 +387,9 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                       {isLimited && (
                         <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[7px] font-black uppercase shadow-sm">Limitée</span>
                       )}
-                      {!isOwned && (item.isSpecialOffer || (item.originalPriceTokens && item.originalPriceTokens > item.priceTokens)) && (
+                      {!isOwned && offerActive && basePrice > effectivePrice && (
                         <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[7px] font-black uppercase shadow-sm">
-                          {item.specialOfferLabel || (item.originalPriceTokens && item.originalPriceTokens > item.priceTokens ? `-${Math.round((1 - item.priceTokens / item.originalPriceTokens) * 100)}%` : 'Promo')}
+                          {item.specialOfferLabel || `-${Math.round((1 - effectivePrice / basePrice) * 100)}%`}
                         </span>
                       )}
                       {item.badge && !isOwned && (
@@ -425,12 +431,12 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                       ) : (
                         <span className="text-[#D4AF37] flex items-center justify-center gap-1 flex-wrap">
                           <Coins className="w-2.5 h-2.5" />
-                          {item.originalPriceTokens && item.originalPriceTokens > item.priceTokens && (
+                          {offerActive && basePrice > effectivePrice && (
                             <span className="line-through text-rose-400/90 text-[8px] font-mono">
-                              {item.originalPriceTokens}
+                              {basePrice}
                             </span>
                           )}
-                          <span>{item.priceTokens}</span>
+                          <span>{effectivePrice}</span>
                         </span>
                       )}
                     </div>
@@ -485,13 +491,16 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                 )}
 
                 {(() => {
-                  const isOwned = selectedItem.tier === 'FREE' || selectedItem.priceTokens === 0 || ownedAvatarIds.includes(selectedItem.id);
+                  const effectivePrice = getEffectivePrice(selectedItem);
+                  const offerActive = isOfferActive(selectedItem);
+                  const basePrice = selectedItem.basePrice ?? selectedItem.originalPriceTokens ?? effectivePrice;
+                  const isOwned = selectedItem.tier === 'FREE' || effectivePrice === 0 || ownedAvatarIds.includes(selectedItem.id);
                   const isEquipped = 
                     selectedItem.type === 'FRAME' ? currentFrameId === selectedItem.id : 
                     selectedItem.type === 'AURA' ? currentAuraId === selectedItem.id : 
                     selectedItem.type === 'ACCESSORY' ? currentAccessoryId === selectedItem.id : 
                     selectedItem.type === 'AVATAR' ? (userAvatarUrl === selectedItem.previewUrl || (Boolean(userAvatarUrl) && userAvatarUrl.includes(`afrisos-premium:${selectedItem.id}`))) : false;
-                  const canAfford = tokenBalance >= selectedItem.priceTokens;
+                  const canAfford = tokenBalance >= effectivePrice;
                   const isSoldOut = selectedItem.edition && (selectedItem.edition.soldCount || 0) >= (selectedItem.edition.maxQuantity || 0);
                   const isShopDisabled = !isFounder && ((avatarModuleStatus && avatarModuleStatus !== 'ACTIVE') || !isShopCitizenVisible);
 
@@ -530,7 +539,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
 
                   if (!canAfford) return (
                     <div className="w-full space-y-3">
-                      <div className="p-3.5 rounded-2xl bg-amber-950/80 text-[#FFE58F] text-[11px] font-bold border border-[#D4AF37]/30">Il vous manque {selectedItem.priceTokens - tokenBalance} jetons pour ce trésor.</div>
+                      <div className="p-3.5 rounded-2xl bg-amber-950/80 text-[#FFE58F] text-[11px] font-bold border border-[#D4AF37]/30">Il vous manque {effectivePrice - tokenBalance} jetons pour ce trésor.</div>
                       <button disabled className="w-full py-3.5 rounded-[1.5rem] bg-gray-800 text-gray-500 font-black text-sm uppercase cursor-not-allowed">Solde insuffisant</button>
                     </div>
                   );
@@ -538,12 +547,12 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                   return !showConfirmBuy ? (
                     <button onClick={() => setShowConfirmBuy(true)} className="w-full py-3.5 rounded-[1.5rem] bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-black text-sm uppercase tracking-widest shadow-2xl hover:scale-105 transition-all cursor-pointer flex items-center justify-center gap-2">
                       <span>Débloquer pour 🪙</span>
-                      {selectedItem.originalPriceTokens && selectedItem.originalPriceTokens > selectedItem.priceTokens && (
+                      {offerActive && basePrice > effectivePrice && (
                         <span className="line-through opacity-65 text-xs font-mono">
-                          {selectedItem.originalPriceTokens}
+                          {basePrice}
                         </span>
                       )}
-                      <span>{selectedItem.priceTokens}</span>
+                      <span>{effectivePrice}</span>
                     </button>
                   ) : (
                     <div className="w-full space-y-3 animate-in fade-in zoom-in-95">

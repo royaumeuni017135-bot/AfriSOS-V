@@ -161,7 +161,7 @@ export function subscribePaymentMethods(callback: PaymentMethodsListener): () =>
 export async function savePaymentMethodConfig(
   id: PaymentMethodId,
   updates: Partial<Pick<PaymentMethodConfig, 'phoneNumber' | 'status'>>,
-  founderEmail: string = 'jhs.kmj7@gmail.com'
+  founderEmail: string = 'SUPREME_FOUNDER'
 ): Promise<boolean> {
   const current = inMemoryPaymentMethods[id] || CANONICAL_PAYMENT_METHODS[id];
   const updated: PaymentMethodConfig = {

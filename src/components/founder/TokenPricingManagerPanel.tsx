@@ -6,7 +6,7 @@ import {
 import { collection, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../../config/firebase';
 import { TokenPackConfig, DEFAULT_TOKEN_PACKS } from '../../config/avatarShop';
-import { FOUNDER_EMAIL, isSupremeFounder } from '../../config/founder';
+import { useSupremeFounderClaim } from '../../config/founder';
 import { useModuleRegistry, ModuleStatus } from '../../context/ModuleRegistryContext';
 
 interface TokenPricingManagerPanelProps {
@@ -15,11 +15,9 @@ interface TokenPricingManagerPanelProps {
 }
 
 export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> = ({
-  currentUserEmail,
   onNotify
 }) => {
-  const effectiveEmail = (auth?.currentUser?.email || currentUserEmail || '').toLowerCase().trim();
-  const isStrictFounder = isSupremeFounder(effectiveEmail);
+  const isStrictFounder = useSupremeFounderClaim();
 
   const {
     getModuleStatus,
@@ -28,7 +26,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
     setModuleCitizenVisibility
   } = useModuleRegistry();
 
-  const satchelStatus = getModuleStatus('cosmetic_token_satchel') || 'ACTIVE';
+  const satchelStatus = getModuleStatus('cosmetic_token_satchel') || 'COMING_SOON';
   const shopStatus = getModuleStatus('avatar_shop') || 'ACTIVE';
   const satchelCitizenVisible = isModuleCitizenVisible('cosmetic_token_satchel');
 
@@ -49,6 +47,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
     popular: true,
     isSpecialOffer: true,
     specialOfferLabel: '🔥 Offre Spéciale',
+    offerEndsAt: null,
     active: true,
     sortOrder: 5
   });
@@ -86,7 +85,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
     return () => unsub();
   }, [isStrictFounder]);
 
-  // Verrouillage strict : personne d'autre que le mail fondateur suprême (jhs.kmj7@gmail.com) ne peut voir ni modifier ce panneau
+  // Verrouillage strict : affichage uniquement si le custom claim supremeFounder === true (protégé par serveur et règles Firestore)
   if (!isStrictFounder) {
     return (
       <div className="p-5 rounded-3xl bg-amber-50/90 dark:bg-[#12100B] border-2 border-amber-400/60 dark:border-[#D4AF37]/40 text-gray-900 dark:text-white flex items-center gap-3.5 shadow-sm">
@@ -95,7 +94,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
         </div>
         <div className="space-y-0.5 text-xs">
           <h4 className="font-serif font-black uppercase text-amber-900 dark:text-[#D4AF37]">
-            Zone Souveraine Verrouillée — Email Fondateur Uniquement
+            Zone Souveraine Verrouillée — Claim SupremeFounder Requis
           </h4>
           <p className="text-[11px] text-gray-700 dark:text-gray-300">
             La gestion des prix des jetons et des offres spéciales avec montants barrés est accessible exclusivement au Fondateur Suprême.
@@ -168,6 +167,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
         popular: true,
         isSpecialOffer: true,
         specialOfferLabel: '🔥 Offre Spéciale',
+        offerEndsAt: null,
         active: true,
         sortOrder: packs.length + 1
       });
@@ -459,7 +459,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
               <label className="block text-[10px] font-mono font-bold text-gray-700 dark:text-gray-300 mb-1">
                 Titre Offre Spéciale (Ruban Rouge)
@@ -470,6 +470,23 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                 value={newPack.specialOfferLabel || ''}
                 onChange={(e) => setNewPack({ ...newPack, specialOfferLabel: e.target.value || null })}
                 className="w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-mono font-bold text-gray-700 dark:text-gray-300 mb-1">
+                Fin de l'offre (offerEndsAt)
+              </label>
+              <input
+                type="datetime-local"
+                value={newPack.offerEndsAt ? newPack.offerEndsAt.slice(0, 16) : ''}
+                onChange={(e) =>
+                  setNewPack({
+                    ...newPack,
+                    offerEndsAt: e.target.value ? new Date(e.target.value).toISOString() : null
+                  })
+                }
+                className="w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-xs font-mono"
               />
             </div>
 
@@ -503,8 +520,9 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
       {/* LISTE DES PACKS DE JETONS & OFFRES SPÉCIALES */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {packs.map((pack) => {
-          const hasCrossedPrice = Boolean(pack.originalPriceXof && pack.originalPriceXof > pack.priceXof);
-          const hasCrossedTokens = Boolean(pack.originalTokens && pack.originalTokens < pack.tokens);
+          const isNotExpired = !pack.offerEndsAt || new Date(pack.offerEndsAt).getTime() > Date.now();
+          const hasCrossedPrice = Boolean(isNotExpired && pack.originalPriceXof && pack.originalPriceXof > pack.priceXof);
+          const hasCrossedTokens = Boolean(isNotExpired && pack.originalTokens && pack.originalTokens < pack.tokens);
           const discountPct =
             hasCrossedPrice && pack.originalPriceXof
               ? Math.round((1 - pack.priceXof / pack.originalPriceXof) * 100)
@@ -672,14 +690,17 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
 
                 <div>
                   <label className="block text-[9px] font-mono font-bold text-gray-600 dark:text-gray-400 mb-0.5">
-                    Badge (ex: -20%)
+                    Fin Offre (offerEndsAt)
                   </label>
                   <input
-                    type="text"
-                    placeholder="Ex: -20%"
-                    value={pack.badge ?? ''}
-                    onChange={(e) => updateLocalPack(pack.id, { badge: e.target.value || null })}
-                    className="w-full p-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-xs"
+                    type="datetime-local"
+                    value={pack.offerEndsAt ? pack.offerEndsAt.slice(0, 16) : ''}
+                    onChange={(e) =>
+                      updateLocalPack(pack.id, {
+                        offerEndsAt: e.target.value ? new Date(e.target.value).toISOString() : null
+                      })
+                    }
+                    className="w-full p-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-xs font-mono"
                   />
                 </div>
               </div>

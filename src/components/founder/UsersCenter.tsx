@@ -3,7 +3,7 @@ import { Users, Search, ShieldCheck, AlertTriangle, UserX, UserCheck, Award, X, 
 import { db, auth } from '../../config/firebase';
 import { collection, onSnapshot, doc, updateDoc, query, orderBy, limit } from 'firebase/firestore';
 import { AdminManagementService } from '../../services/founder/adminManagementService';
-import { FOUNDER_EMAIL, isSupremeFounder } from '../../config/founder';
+import { FOUNDER_EMAIL, isSupremeFounder, useSupremeFounderClaim } from '../../config/founder';
 import { GrantAvatarTokensModal } from './GrantAvatarTokensModal';
 import { TokenPricingManagerPanel } from './TokenPricingManagerPanel';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -30,18 +30,18 @@ interface UsersCenterProps {
 }
 
 const FALLBACK_MOCK_USERS: PlatformUser[] = [
-  { id: 'usr_01', name: 'Moussa Diop', email: 'moussa.diop@afrisos.org', city: 'Yopougon', trustScore: 94, role: 'SENTINEL', status: 'ACTIVE', contributionsCount: 42, isRealDoc: false },
-  { id: 'usr_02', name: 'Awa Koné', email: 'awa.kone@afrisos.org', city: 'Cocody', trustScore: 98, role: 'MODERATOR', status: 'ACTIVE', contributionsCount: 89, isRealDoc: false },
-  { id: 'usr_03', name: 'Koffi Mensah', email: 'koffi.mensah@gmail.com', city: 'Marcory', trustScore: 78, role: 'USER', status: 'ACTIVE', contributionsCount: 12, isRealDoc: false },
-  { id: 'usr_04', name: 'Fatou Bamba', email: 'fatou.bamba@afrisos.org', city: 'Abidjan', trustScore: 99, role: 'ADMIN', status: 'ACTIVE', contributionsCount: 156, isRealDoc: false },
-  { id: 'usr_05', name: 'Jean-Marc Kouassi', email: 'jm.kouassi@yahoo.fr', city: 'Plateau', trustScore: 45, role: 'USER', status: 'SUSPENDED', contributionsCount: 3, isRealDoc: false }
+  { id: 'usr_01', name: 'Moussa Diop', email: 'moussa.diop', city: 'Yopougon', trustScore: 94, role: 'SENTINEL', status: 'ACTIVE', contributionsCount: 42, isRealDoc: false },
+  { id: 'usr_02', name: 'Awa Koné', email: 'awa.kone', city: 'Cocody', trustScore: 98, role: 'MODERATOR', status: 'ACTIVE', contributionsCount: 89, isRealDoc: false },
+  { id: 'usr_03', name: 'Koffi Mensah', email: 'koffi.mensah', city: 'Marcory', trustScore: 78, role: 'USER', status: 'ACTIVE', contributionsCount: 12, isRealDoc: false },
+  { id: 'usr_04', name: 'Fatou Bamba', email: 'fatou.bamba', city: 'Abidjan', trustScore: 99, role: 'ADMIN', status: 'ACTIVE', contributionsCount: 156, isRealDoc: false },
+  { id: 'usr_05', name: 'Jean-Marc Kouassi', email: 'jm.kouassi', city: 'Plateau', trustScore: 45, role: 'USER', status: 'SUSPENDED', contributionsCount: 3, isRealDoc: false }
 ];
 
 export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) => {
   const { getModuleStatus, setModuleStatus } = useModuleRegistry();
   const avatarModuleStatus = getModuleStatus('avatar_shop');
   const satchelModuleStatus = getModuleStatus('cosmetic_token_satchel');
-  const isStrictSupremeFounder = isSupremeFounder(auth.currentUser?.email);
+  const isStrictSupremeFounder = useSupremeFounderClaim();
 
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');

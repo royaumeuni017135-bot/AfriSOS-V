@@ -9,7 +9,8 @@ export interface TokenPackConfig {
   popular?: boolean;
   isNew?: boolean;
   isSpecialOffer?: boolean;
-  specialOfferLabel?: string;
+  specialOfferLabel?: string | null;
+  offerEndsAt?: string | null;
   active?: boolean;
   sortOrder?: number;
 }

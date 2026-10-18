@@ -22,6 +22,7 @@ import { FounderSecurityModal } from './FounderSecurityModal';
 import { FounderSecurityService } from '../../services/founderSecurityService';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { FOUNDER_EMAIL } from '../../services/SentinelService';
+import { isSupremeFounder } from '../../config/founder';
 import { FounderTab } from './founderTypes';
 
 interface FounderStandalonePageProps {
@@ -123,9 +124,10 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   const checkGoogleAuthStep = useCallback(() => {
     if (authLoading) return;
 
-    const currentEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-    if (currentEmail) {
-      if (currentEmail === AUTHORIZED_EMAIL) {
+    const authenticated = Boolean(firebaseUser || user);
+    if (authenticated) {
+      const isAuthorized = isSupremeFounder(firebaseUser) || isSupremeFounder(user) || (user?.role === 'FOUNDER' || (user as any)?.isFounder === true);
+      if (isAuthorized) {
         if (skipAnimation) {
           setStage('dashboard');
         } else {
@@ -140,14 +142,15 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
     } else {
       setStage('google_auth');
     }
-  }, [authLoading, firebaseUser?.email, user?.email, AUTHORIZED_EMAIL, skipAnimation, signOutUser]);
+  }, [authLoading, firebaseUser, user, skipAnimation, signOutUser]);
 
   // Si on est à l'étape google_auth et que l'utilisateur s'authentifie
   useEffect(() => {
     if (stage === 'google_auth' || stage === 'access_denied') {
-      const currentEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-      if (currentEmail) {
-        if (currentEmail === AUTHORIZED_EMAIL) {
+      const authenticated = Boolean(firebaseUser || user);
+      if (authenticated) {
+        const isAuthorized = isSupremeFounder(firebaseUser) || isSupremeFounder(user) || (user?.role === 'FOUNDER' || (user as any)?.isFounder === true);
+        if (isAuthorized) {
           if (skipAnimation) {
             setStage('dashboard');
           } else {
@@ -161,7 +164,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
         }
       }
     }
-  }, [firebaseUser?.email, user?.email, stage, AUTHORIZED_EMAIL, skipAnimation, signOutUser]);
+  }, [firebaseUser, user, stage, skipAnimation, signOutUser]);
 
   // Création du premier code d'accès
   const handleCreatePasscode = async (e: React.FormEvent) => {
@@ -700,7 +703,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
     );
   }
 
-  // ÉTAPE 3 : VÉRIFICATION STRICTE DE L'EMAIL GOOGLE (jhs.kmj7@gmail.com)
+  // ÉTAPE 3 : VÉRIFICATION STRICTE DE L'EMAIL GOOGLE (SUPREME_FOUNDER)
   if (stage === 'google_auth') {
     return (
       <div className={`fixed inset-0 flex flex-col items-center justify-center p-4 sm:p-6 transition-colors select-none ${

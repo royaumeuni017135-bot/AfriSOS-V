@@ -84,7 +84,6 @@ export const Header: React.FC<HeaderProps> = ({
     propIsSuperFounder ||
     isRegistrySuperFounder ||
     ((firebaseUser || (user && user?.email)) && (
-      userEmail === 'jhs.kmj7@gmail.com' ||
       user?.role === 'FOUNDER' ||
       (user as any)?.displayRole === 'COFOUNDER' ||
       (user as any)?.isFounder === true ||

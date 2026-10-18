@@ -161,7 +161,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const user = UserRepository.get() || {
     id: auth?.currentUser?.uid || 'guest_user',
     name: 'Citoyen Invité',
-    email: auth?.currentUser?.email || 'guest@afrisos.org',
+    email: auth?.currentUser?.email || 'guest_at_afrisos.org',
     role: 'CITIZEN',
     level: 1,
     avatar: ''

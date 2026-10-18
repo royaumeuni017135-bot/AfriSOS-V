@@ -37,7 +37,7 @@ import { useAuth } from '../../context/AuthContext';
 
 export const FounderVersionsCenter: React.FC = () => {
   const { firebaseUser, user } = useAuth();
-  const founderEmail = (firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com').toLowerCase().trim();
+  const founderEmail = (firebaseUser?.email || user?.email || 'SUPREME_FOUNDER').toLowerCase().trim();
 
   const [registry, setRegistry] = useState<Record<string, ComponentVersionInfo>>({ ...INITIAL_COMPONENT_VERSIONS });
   const [selectedCompForPublish, setSelectedCompForPublish] = useState<ComponentVersionInfo | null>(null);

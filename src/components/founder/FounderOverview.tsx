@@ -37,6 +37,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { FounderTab } from './founderTypes';
+import { useSupremeFounderClaim } from '../../config/founder';
 
 interface FounderOverviewProps {
   incidents: Incident[];
@@ -89,7 +90,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
   const [activeCluster, setActiveCluster] = useState<StrategicClusterId>('all');
 
   // Sovereign Founder display name is Sylvester
-  const isFounderAccount = (firebaseUser?.email || user?.email || '').toLowerCase().trim() === 'jhs.kmj7@gmail.com';
+  const isFounderAccount = useSupremeFounderClaim();
   const rawDisplayName = firebaseUser?.displayName || user?.name || '';
   const founderDisplayName = (isFounderAccount || rawDisplayName.includes('KMJ') || rawDisplayName === 'JHS KMJ' || !rawDisplayName)
     ? 'Sylvester'
