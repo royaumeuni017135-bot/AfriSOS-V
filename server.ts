@@ -2189,6 +2189,11 @@ app.post("/api/subscriptions/request", async (req, res) => {
     });
   }
 
+  const modCheck = await assertModuleOperationalForCitizen(req, "monetization_plans", "Plans de Monétisation");
+  if (!modCheck.allowed) {
+    return res.status(modCheck.status || 503).json({ success: false, error: "Les abonnements sont bientôt disponibles" });
+  }
+
   const {
     planId,
     billingPeriod,
@@ -12269,7 +12274,7 @@ async function startServer() {
         trustScore: 10,
         contributions: 0,
         status: 'Membre AfriSOS',
-        role: 'CITIZEN',
+        role: 'USER',
         sentinelStatus: 'NONE',
         sentinelRankTitle: '',
         createdAt: nowIso,
@@ -12825,11 +12830,11 @@ async function startServer() {
         });
       }
 
-      // d) Comparaison constante du secret avec crypto.timingSafeEqual
+      // d) Comparaison constante du secret avec crypto.timingSafeEqual (lu dans req.body.bootstrapSecret)
       const clientSecret = (
-        (req.headers["x-bootstrap-secret"] as string) ||
-        (req.headers["x-admin-bootstrap-secret"] as string) ||
-        ""
+        typeof req.body?.bootstrapSecret === "string"
+          ? req.body.bootstrapSecret
+          : ""
       ).trim();
 
       const serverSecretBuf = Buffer.from(serverSecret, "utf-8");

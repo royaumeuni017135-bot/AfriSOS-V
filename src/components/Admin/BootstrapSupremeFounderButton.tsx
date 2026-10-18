@@ -24,9 +24,15 @@ export const BootstrapSupremeFounderButton: React.FC = () => {
             Authorization: `Bearer ${token}`
           }
         });
-        const data = await res.json();
+        const rawText = await res.text();
+        let data: any = null;
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          data = null;
+        }
         if (isMounted) {
-          setEligible(data.eligible === true);
+          setEligible(data?.eligible === true);
         }
       } catch (_e) {
         if (isMounted) setEligible(false);
@@ -63,14 +69,24 @@ export const BootstrapSupremeFounderButton: React.FC = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'x-bootstrap-secret': secret.trim()
-        }
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          bootstrapSecret: secret.trim()
+        })
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || data.error || 'Échec du bootstrap');
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        const preview = rawText.substring(0, 150);
+        throw new Error(`Réponse inattendue du serveur (HTTP ${res.status}): ${preview}`);
+      }
+
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.message || data?.error || `Échec du bootstrap (HTTP ${res.status})`);
       }
 
       setStatusMsg('Droits de Fondateur Suprême attribués ! Rafraîchissement du jeton...');
