@@ -357,11 +357,12 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
           ) : (
             <div className="grid grid-cols-3 gap-3 sm:gap-4">
               {pagedCatalog.map((item) => {
-                const isOwned = ownedAvatarIds.includes(item.id);
+                const isOwned = item.tier === 'FREE' || item.priceTokens === 0 || ownedAvatarIds.includes(item.id);
                 const isEquipped = 
                   item.type === 'FRAME' ? currentFrameId === item.id : 
                   item.type === 'AURA' ? currentAuraId === item.id : 
-                  item.type === 'ACCESSORY' ? currentAccessoryId === item.id : false;
+                  item.type === 'ACCESSORY' ? currentAccessoryId === item.id : 
+                  item.type === 'AVATAR' ? (userAvatarUrl === item.previewUrl || (Boolean(userAvatarUrl) && userAvatarUrl.includes(`afrisos-premium:${item.id}`))) : false;
                 const r = RARITY_CONFIG[item.rarity];
                 const isLimited = !!item.edition?.maxQuantity;
                 const isSoldOut = isLimited && (item.edition?.soldCount || 0) >= (item.edition?.maxQuantity || 0);
@@ -442,10 +443,10 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
               <div className="flex flex-col items-center text-center">
                 <div className="w-40 h-40 rounded-[2.5rem] bg-black/60 border-4 border-[#D4AF37]/30 p-2 mb-6 shadow-2xl relative flex items-center justify-center">
                   <UserAvatar 
-                    src={userAvatarUrl || 'https://api.dicebear.com/7.x/adventurer/svg?seed=Base'} 
-                    frameId={selectedItem.type === 'FRAME' ? selectedItem.id : currentFrameId}
-                    auraId={selectedItem.type === 'AURA' ? selectedItem.id : currentAuraId}
-                    accessoryId={selectedItem.type === 'ACCESSORY' ? selectedItem.id : currentAccessoryId}
+                    src={selectedItem.type === 'AVATAR' ? selectedItem.previewUrl : (userAvatarUrl || 'https://api.dicebear.com/7.x/adventurer/svg?seed=Base')} 
+                    frameId={selectedItem.type === 'FRAME' ? selectedItem.id : (selectedItem.type === 'AVATAR' ? undefined : currentFrameId)}
+                    auraId={selectedItem.type === 'AURA' ? selectedItem.id : (selectedItem.type === 'AVATAR' ? undefined : currentAuraId)}
+                    accessoryId={selectedItem.type === 'ACCESSORY' ? selectedItem.id : (selectedItem.type === 'AVATAR' ? undefined : currentAccessoryId)}
                     size={140}
                   />
                   <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-[#0E0E0E] border border-[#D4AF37]/40 text-[#D4AF37] text-[10px] font-black uppercase tracking-widest shadow-lg">Aperçu</div>
@@ -470,11 +471,12 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                 )}
 
                 {(() => {
-                  const isOwned = ownedAvatarIds.includes(selectedItem.id);
+                  const isOwned = selectedItem.tier === 'FREE' || selectedItem.priceTokens === 0 || ownedAvatarIds.includes(selectedItem.id);
                   const isEquipped = 
                     selectedItem.type === 'FRAME' ? currentFrameId === selectedItem.id : 
                     selectedItem.type === 'AURA' ? currentAuraId === selectedItem.id : 
-                    selectedItem.type === 'ACCESSORY' ? currentAccessoryId === selectedItem.id : false;
+                    selectedItem.type === 'ACCESSORY' ? currentAccessoryId === selectedItem.id : 
+                    selectedItem.type === 'AVATAR' ? (userAvatarUrl === selectedItem.previewUrl || (Boolean(userAvatarUrl) && userAvatarUrl.includes(`afrisos-premium:${selectedItem.id}`))) : false;
                   const canAfford = tokenBalance >= selectedItem.priceTokens;
                   const isSoldOut = selectedItem.edition && (selectedItem.edition.soldCount || 0) >= (selectedItem.edition.maxQuantity || 0);
                   const isShopDisabled = !isFounder && avatarModuleStatus && avatarModuleStatus !== 'ACTIVE';

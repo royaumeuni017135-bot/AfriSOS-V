@@ -1249,7 +1249,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           onClose={() => setShowAvatarShopModal(false)}
           currentUserId={user.id}
           isFounder={isFounder}
-          userAvatarUrl={user.avatar}
+          userAvatarUrl={editAvatar || user.avatar}
           currentFrameId={user.avatarFrameId}
           currentAuraId={user.avatarAuraId}
           currentAccessoryId={user.avatarAccessoryId}
@@ -2202,7 +2202,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         onClose={() => setShowAvatarShopModal(false)}
         currentUserId={user.id}
         isFounder={isFounder}
-        userAvatarUrl={user.avatar}
+        userAvatarUrl={editAvatar || user.avatar}
         currentFrameId={user.avatarFrameId}
         currentAuraId={user.avatarAuraId}
         currentAccessoryId={user.avatarAccessoryId}

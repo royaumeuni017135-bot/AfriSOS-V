@@ -70,6 +70,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           </span>
         ) : (
           <img 
+            key={src}
             src={src || 'https://api.dicebear.com/7.x/adventurer/svg?seed=Guest'} 
             className="w-full h-full object-cover" 
             alt="Avatar"
