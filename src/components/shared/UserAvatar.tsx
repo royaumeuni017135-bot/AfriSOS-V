@@ -19,6 +19,12 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   size = 40,
   className = '',
 }) => {
+  const [imgError, setImgError] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgError(false);
+  }, [src]);
+
   const frame = frameId ? INITIAL_AVATAR_CATALOG.find(it => it.id === frameId) : null;
   const aura = auraId ? INITIAL_AVATAR_CATALOG.find(it => it.id === auraId) : null;
   const accessory = accessoryId ? INITIAL_AVATAR_CATALOG.find(it => it.id === accessoryId) : null;
@@ -50,7 +56,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
 
       {/* Main Avatar */}
       <div 
-        className="relative z-10 overflow-hidden rounded-full border border-white/10 shadow-sm"
+        className="relative z-10 overflow-hidden rounded-full border border-white/10 shadow-sm bg-gradient-to-br from-amber-600 to-[#D4AF37] flex items-center justify-center"
         style={{
           width: imageSize,
           height: imageSize,
@@ -58,13 +64,20 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           left: offset,
         }}
       >
+        {imgError ? (
+          <span className="text-black font-black text-xs uppercase select-none">
+            🛡️
+          </span>
+        ) : (
           <img 
             src={src || 'https://api.dicebear.com/7.x/adventurer/svg?seed=Guest'} 
             className="w-full h-full object-cover" 
             alt="Avatar"
             loading="lazy"
             decoding="async"
+            onError={() => setImgError(true)}
           />
+        )}
       </div>
 
       {/* Accessory Layer (Above Avatar) */}

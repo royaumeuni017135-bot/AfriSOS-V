@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <desc>afrisos-premium:avatar-emblem-panther</desc>
+  <defs>
+    <radialGradient id="Panther_ebony" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#141118"/>
+      <stop offset="70%" stop-color="#0B090E"/>
+      <stop offset="100%" stop-color="#030205"/>
+    </radialGradient>
+    <linearGradient id="Panther_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF3B0"/>
+      <stop offset="35%" stop-color="#D4AF37"/>
+      <stop offset="75%" stop-color="#996515"/>
+      <stop offset="100%" stop-color="#4F3608"/>
+    </linearGradient>
+    <linearGradient id="Panther_yellowEye" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF475"/>
+      <stop offset="50%" stop-color="#FFD60A"/>
+      <stop offset="100%" stop-color="#E5B800"/>
+    </linearGradient>
+    <linearGradient id="Panther_sheen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+  <!-- Bague dorée r=48 et médaillon ébène -->
+  <circle cx="50" cy="50" r="48" fill="url(#Panther_gold)"/>
+  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.4" stroke-dasharray="2 2"/>
+  <circle cx="50" cy="50" r="44.2" fill="none" stroke="#D4AF37" stroke-width="1.2"/>
+  <circle cx="50" cy="50" r="43.5" fill="url(#Panther_ebony)"/>
+
+  <!-- OREILLES RONDES PLEINES DE PANTHÈRE (remplies, bordées d'or trait >= 2) -->
+  <path d="M22,33 C18,18 34,16 39,27 Z" fill="#2B2B36" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M26,30 C24,21 34,20 36,26 Z" fill="#1C1C24" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M78,33 C82,18 66,16 61,27 Z" fill="#2B2B36" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M74,30 C76,21 66,20 64,26 Z" fill="#1C1C24" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- CRÂNE ET POMMETTES EN SURFACES PLEINES (#2B2B36, #3A3A48, #1C1C24, arêtes dorées >= 2) -->
+  <polygon points="50,21 37,28 50,37" fill="#3A3A48" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="50,21 63,28 50,37" fill="#2B2B36" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="37,28 26,34 36,41 50,37" fill="#2B2B36" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="63,28 74,34 64,41 50,37" fill="#1C1C24" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- JOUES LARGES ARRONDIES EN SURFACES PLEINES -->
+  <polygon points="26,34 18,46 32,54 36,41" fill="#3A3A48" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="18,46 25,62 38,62 32,54" fill="#2B2B36" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="74,34 82,46 68,54 64,41" fill="#2B2B36" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="82,46 75,62 62,62 68,54" fill="#1C1C24" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- GRANDS YEUX JAUNE VIF #FFD60A AVEC PUPILLE VERTICALE NOIRE -->
+  <polygon points="34,39 46,42 36,47" fill="url(#Panther_yellowEye)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="66,39 54,42 64,47" fill="url(#Panther_yellowEye)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <ellipse cx="40.5" cy="42.8" rx="1.5" ry="3.6" fill="#050505"/>
+  <ellipse cx="59.5" cy="42.8" rx="1.5" ry="3.6" fill="#050505"/>
+  <circle cx="42" cy="41.2" r="1.1" fill="#FFFFFF"/>
+  <circle cx="58" cy="41.2" r="1.1" fill="#FFFFFF"/>
+
+  <!-- CHANFREIN ET MUSEAU LARGE EN SURFACES PLEINES -->
+  <polygon points="50,37 43,53 50,56" fill="#3A3A48" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="50,37 57,53 50,56" fill="#2B2B36" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- TRUFFE LARGE ÉBÈNE & OR -->
+  <polygon points="43,53 57,53 50,59" fill="#1C1C24" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- BABINES LARGES PUISSANTES -->
+  <polygon points="43,59 33,56 40,68 50,65" fill="#3A3A48" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="57,59 67,56 60,68 50,65" fill="#2B2B36" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- MENTON GÉOMÉTRIQUE PLEIN -->
+  <polygon points="41,68 59,68 50,78" fill="#3A3A48" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="46,78 54,78 50,83" fill="#D4AF37" stroke="#2B1E09" stroke-width="1.5"/>
+
+  <!-- REFLET DÉGRADÉ -->
+  <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#Panther_sheen)"/>
+</svg>

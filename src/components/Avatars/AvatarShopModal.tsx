@@ -477,6 +477,18 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                     selectedItem.type === 'ACCESSORY' ? currentAccessoryId === selectedItem.id : false;
                   const canAfford = tokenBalance >= selectedItem.priceTokens;
                   const isSoldOut = selectedItem.edition && (selectedItem.edition.soldCount || 0) >= (selectedItem.edition.maxQuantity || 0);
+                  const isShopDisabled = !isFounder && avatarModuleStatus && avatarModuleStatus !== 'ACTIVE';
+
+                  if (isShopDisabled) return (
+                    <div className="w-full space-y-3">
+                      <div className="p-3 rounded-2xl bg-amber-950/80 text-amber-200 text-[11px] font-bold border border-amber-500/30 text-center">
+                        La boutique d'avatars est actuellement suspendue ({avatarModuleStatus}).
+                      </div>
+                      <button disabled className="w-full py-3.5 rounded-[1.5rem] bg-gray-800 text-gray-500 font-black text-sm uppercase cursor-not-allowed opacity-60">
+                        {isOwned ? 'Équiper (Boutique suspendue)' : 'Achat suspendu'}
+                      </button>
+                    </div>
+                  );
 
                   if (isOwned) return (
                     <div className="w-full space-y-3">

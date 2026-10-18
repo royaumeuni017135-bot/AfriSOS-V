@@ -253,11 +253,11 @@ export function sanitizeSensitiveData(text: string): string {
   sanitized = sanitized.replace(creditCardRegex, '[information sensible masquée]');
 
   // 2. Code secret, PIN, CVV/CVC, OTP, Code de vérification
-  const sensitiveKeywordRegex = /\b(?:cvv|cvc|pin|code\s*secret|mot\s*de\s*passe|passcode|otp|code\s*de\s*v[eé]rification)\s*[:=]?\s*\d{3,8}\b/gi;
+  const sensitiveKeywordRegex = /\b(?:cvv|cvc|pin|code\s*secret|mot\s*de\s*passe|passcode|otp|code\s*de\s*v[eé]rification)\s*(?:est|[:=])?\s*\d{3,8}\b/gi;
   sanitized = sanitized.replace(sensitiveKeywordRegex, '[information sensible masquée]');
 
-  // 3. Numéros de téléphone (Côte d'Ivoire : +225 ou 01/05/07 + 8 chiffres)
-  const phoneRegex = /(?:\+225\s*)?0[157](?:[\s.-]*\d){8}\b/g;
+  // 3. Numéros de téléphone (Côte d'Ivoire : +225 ou 01/05/07/25/27 + 8 chiffres)
+  const phoneRegex = /(?:\+225[\s.-]*)?(?:0[157]|2[57])(?:[\s.-]*\d){8}\b/g;
   sanitized = sanitized.replace(phoneRegex, '[téléphone masqué]');
 
   // 4. Adresses email
@@ -265,8 +265,8 @@ export function sanitizeSensitiveData(text: string): string {
   sanitized = sanitized.replace(emailRegex, '[email masqué]');
 
   // 5. Numéro de pièce d'identité ou de carte (ex: CI0123456789)
-  const idNumberRegex = /\b(?:num[eé]ro|n°|carte)\s*[:=]?\s*([A-Z0-9]{6,20})\b/gi;
-  sanitized = sanitized.replace(idNumberRegex, (match, p1) => match.replace(p1, '[ID masqué]'));
+  const idNumberRegex = /\b(num[eé]ro|n°|carte)\s*[:=]?\s*([A-Za-z0-9_-]{5,25})\b/gi;
+  sanitized = sanitized.replace(idNumberRegex, (match, prefix) => `${prefix} [ID masqué]`);
 
   return sanitized;
 }
@@ -11408,11 +11408,40 @@ async function startServer() {
     }
   });
 
-  // =========================================================================
-  // BOUTIQUE D'AVATARS & JETONS (TOKEN WALLET / CATALOG / PURCHASE)
-  // =========================================================================
+  function ensurePremiumMarker(rawUrlOrSvg: string, avatarId: string): string {
+    if (!rawUrlOrSvg) return rawUrlOrSvg;
+    let svgContent = rawUrlOrSvg;
+    if (rawUrlOrSvg.startsWith('data:image/svg+xml;utf8,')) {
+      try {
+        svgContent = decodeURIComponent(rawUrlOrSvg.replace('data:image/svg+xml;utf8,', ''));
+      } catch (e) {
+        svgContent = rawUrlOrSvg.replace('data:image/svg+xml;utf8,', '');
+      }
+    }
+    if (!svgContent.includes('<svg')) return rawUrlOrSvg;
+    if (svgContent.includes('afrisos-premium:')) return svgContent;
+    const marker = `<desc>afrisos-premium:${avatarId}</desc>`;
+    return svgContent.replace(/<svg[^>]*>/, `$&${marker}`);
+  }
 
-  // 1. Admin / Founder: Seed du catalogue d'avatars dans avatarCatalog
+  function createWatermarkedPreviewUrl(rawUrlOrSvg: string): string {
+    if (!rawUrlOrSvg) return rawUrlOrSvg;
+    let svgContent = rawUrlOrSvg;
+    if (rawUrlOrSvg.startsWith('data:image/svg+xml;utf8,')) {
+      try {
+        svgContent = decodeURIComponent(rawUrlOrSvg.replace('data:image/svg+xml;utf8,', ''));
+      } catch (e) {
+        svgContent = rawUrlOrSvg.replace('data:image/svg+xml;utf8,', '');
+      }
+    }
+    if (!svgContent.includes('<svg')) return rawUrlOrSvg;
+
+    const watermarkPattern = `<defs><pattern id="afrisosWatermark" width="90" height="90" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)"><text x="0" y="45" fill="#D4AF37" fill-opacity="0.28" font-size="8.5" font-family="sans-serif" font-weight="bold">AFRISOS APERCU</text></pattern></defs><rect width="100%" height="100%" fill="url(#afrisosWatermark)" pointer-events="none"/>`;
+    const watermarkedSvg = svgContent.replace('</svg>', `${watermarkPattern}</svg>`);
+    return `data:image/svg+xml;utf8,${encodeURIComponent(watermarkedSvg)}`;
+  }
+
+  // 1. Admin / Founder: Seed du catalogue d'avatars dans avatarCatalog et avatarPremiumAssets
   app.post("/api/admin/avatars/seed", async (req, res) => {
     try {
       const auth = await verifyFounderAuth(req);
@@ -11424,9 +11453,11 @@ async function startServer() {
       }
 
       const { INITIAL_AVATAR_CATALOG, INITIAL_AVATAR_CATEGORIES } = await import("./src/config/avatarShop");
+      const { ALL_PREMIUM_AVATAR_ASSETS } = await import("./server/premiumAvatarAssets");
       const nowIso = new Date().toISOString();
       let avatarsCount = 0;
       let catsCount = 0;
+      let premiumAssetsCount = 0;
 
       // 1. Seed Categories
       const catBatch = adminDb.batch();
@@ -11437,9 +11468,17 @@ async function startServer() {
       }
       await catBatch.commit();
 
-      // 2. Seed Avatars with selective update (avoid overwriting price/status if modified)
-      // Since we can't read in a batch easily without high latency, we'll do individual checks
-      // for the seed to be truly idempotent and respectful of founder changes.
+      // 2. Seed Full Premium SVGs into avatarPremiumAssets (seul le serveur y accède)
+      for (const asset of ALL_PREMIUM_AVATAR_ASSETS) {
+        await adminDb.collection("avatarPremiumAssets").doc(asset.id).set({
+          id: asset.id,
+          svg: asset.svg,
+          updatedAt: nowIso
+        }, { merge: true });
+        premiumAssetsCount++;
+      }
+
+      // 3. Seed Avatars into avatarCatalog (ÉCRASE/merge previewUrl avec l'aperçu dégradé pour les premium, préserve les prix et statuts existants)
       for (const item of INITIAL_AVATAR_CATALOG) {
         const docRef = adminDb.collection("avatarCatalog").doc(item.id);
         const snapshot = await docRef.get();
@@ -11451,14 +11490,15 @@ async function startServer() {
             updatedAt: nowIso
           });
         } else {
-          // Update only non-founder-editable fields or new schema fields
-          // Actually, we update everything EXCEPT priceTokens and status
-          const existingData = snapshot.data();
+          const existingData = snapshot.data() || {};
           const { priceTokens, status, ...rest } = item;
-          await docRef.update({
+          await docRef.set({
             ...rest,
+            previewUrl: item.previewUrl,
+            priceTokens: existingData.priceTokens !== undefined ? existingData.priceTokens : item.priceTokens,
+            status: existingData.status || item.status,
             updatedAt: nowIso
-          });
+          }, { merge: true });
         }
         avatarsCount++;
       }
@@ -11467,7 +11507,8 @@ async function startServer() {
         success: true,
         avatarsCount,
         categoriesCount: catsCount,
-        message: `${avatarsCount} avatars et ${catsCount} catégories traités avec succès.`
+        premiumAssetsCount,
+        message: `${avatarsCount} avatars, ${catsCount} catégories et ${premiumAssetsCount} assets premium traités avec succès.`
       });
     } catch (err: any) {
       console.error("[Admin Avatars Seed Error]:", err);
@@ -11631,21 +11672,28 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
-      // 1. Refus si le module Boutique est désactivé dans systemModules
+      // 1. Contrôle du statut du module Boutique (fermer par défaut en cas d'erreur de lecture)
       try {
         const shopModuleDoc = await adminDb.collection("systemModules").doc("avatar_shop").get();
         const shopStatus = shopModuleDoc.exists ? shopModuleDoc.data()?.status : "ACTIVE";
         if (shopStatus !== "ACTIVE") {
           const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
           if (!founderAuth.authorized) {
-            return res.status(503).json({
+            return res.status(403).json({
               success: false,
               error: "La boutique d'avatars est actuellement fermée ou en maintenance."
             });
           }
         }
       } catch (modErr) {
-        console.warn("[AvatarShop Module Status Check Warning]:", modErr);
+        console.warn("[AvatarShop Module Status Check Error]:", modErr);
+        const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
+        if (!founderAuth.authorized) {
+          return res.status(503).json({
+            success: false,
+            error: "Boutique momentanément indisponible"
+          });
+        }
       }
 
       const { avatarId, idempotencyKey, requestId } = req.body || {};
@@ -11840,7 +11888,65 @@ async function startServer() {
     }
   });
 
-  // 3b. User: Équiper ou déséquiper un cosmétique (cadre, aura, accessoire, photo d'avatar)
+  // 3b. User: S'assurer que le document users/{uid} existe dans Firestore sans écraser le profil existant
+  app.post("/api/profile/ensure", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const userRef = adminDb.collection("users").doc(authUser.uid);
+      const userSnap = await userRef.get();
+
+      if (userSnap.exists) {
+        return res.json({ success: true, created: false });
+      }
+
+      // Création initiale sécurisée du document profil via Admin SDK
+      const authUserAny = authUser as any;
+      const displayName = authUserAny.displayName || authUserAny.name || authUser.email?.split('@')[0] || 'Membre AfriSOS';
+      const photoURL = authUserAny.photoURL || authUserAny.picture || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
+      const generatedPseudo = (displayName || 'citoyen')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '_')
+        .slice(0, 20);
+
+      const nowIso = new Date().toISOString();
+      const initialProfile = {
+        displayName,
+        email: authUser.email || '',
+        pseudo: generatedPseudo,
+        publicPseudo: generatedPseudo,
+        bio: 'Membre de la communauté de vigilance AfriSOS.',
+        photoURL,
+        city: 'Abidjan',
+        district: 'Cocody',
+        level: 'Nouveau',
+        points: 0,
+        trustScore: 10,
+        contributions: 0,
+        status: 'Membre AfriSOS',
+        role: 'CITIZEN',
+        sentinelStatus: 'NONE',
+        sentinelRankTitle: '',
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+
+      await userRef.set(initialProfile);
+
+      return res.json({ success: true, created: true });
+    } catch (err: any) {
+      console.error("[Profile Ensure Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la vérification du profil." });
+    }
+  });
+
+  // 3c. User: Équiper ou déséquiper un cosmétique (cadre, aura, accessoire, avatar)
   app.post("/api/avatars/equip", async (req, res) => {
     try {
       const authUser = await authenticateFirebaseRequest(req);
@@ -11849,6 +11955,30 @@ async function startServer() {
       }
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      // 1. Contrôle du statut du module Boutique (fermer par défaut en cas d'erreur de lecture)
+      try {
+        const shopModuleDoc = await adminDb.collection("systemModules").doc("avatar_shop").get();
+        const shopStatus = shopModuleDoc.exists ? shopModuleDoc.data()?.status : "ACTIVE";
+        if (shopStatus !== "ACTIVE") {
+          const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
+          if (!founderAuth.authorized) {
+            return res.status(403).json({
+              success: false,
+              error: "La boutique d'avatars est actuellement fermée ou en maintenance."
+            });
+          }
+        }
+      } catch (modErr) {
+        console.warn("[AvatarShop Module Status Check Error in Equip]:", modErr);
+        const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
+        if (!founderAuth.authorized) {
+          return res.status(503).json({
+            success: false,
+            error: "Boutique momentanément indisponible"
+          });
+        }
       }
 
       const { slot, cosmeticId } = req.body || {};
@@ -11877,10 +12007,14 @@ async function startServer() {
 
       // Déséquipement (cosmeticId est null)
       if (!rawCosmeticId) {
-        await userDocRef.set({
+        const resetPayload: Record<string, any> = {
           [fieldName]: null,
           updatedAt: nowIso
-        }, { merge: true });
+        };
+        if (rawSlot === 'avatar') {
+          resetPayload.photoURL = null;
+        }
+        await userDocRef.set(resetPayload, { merge: true });
 
         return res.json({
           success: true,
@@ -11890,50 +12024,139 @@ async function startServer() {
         });
       }
 
-      // Équipement -> Vérification de légitimité (gratuit ou dans avatarInventory)
-      let isLegitimate = false;
-      let previewUrl = "";
-
-      // 1. Présent dans l'inventaire de l'utilisateur ?
-      const inventorySnap = await userDocRef.collection("avatarInventory").doc(rawCosmeticId).get();
-      if (inventorySnap.exists) {
-        isLegitimate = true;
-        previewUrl = inventorySnap.data()?.previewUrl || "";
-      }
-
-      // 2. Si non dans l'inventaire, vérification si c'est un item gratuit du catalogue
-      if (!isLegitimate) {
-        const catalogSnap = await adminDb.collection("avatarCatalog").doc(rawCosmeticId).get();
-        if (catalogSnap.exists) {
-          const catData = catalogSnap.data() || {};
-          if (Number(catData.priceTokens || 0) === 0 || catData.rarity === 'FREE' || catData.isDefault === true) {
-            isLegitimate = true;
-            previewUrl = catData.previewUrl || "";
-          }
-        }
-      }
-
-      // 3. Cas particulier de la photo d'avatar (presets standards, URLs de photos)
-      if (!isLegitimate && rawSlot === 'avatar') {
-        if (rawCosmeticId.startsWith('http') || rawCosmeticId.startsWith('data:') || rawCosmeticId.startsWith('/') || rawCosmeticId.length > 0) {
-          isLegitimate = true;
-          previewUrl = rawCosmeticId;
-        }
-      }
-
-      if (!isLegitimate) {
-        return res.status(403).json({
+      // (d) Le serveur ne lit JAMAIS d'URL envoyée par le client : toute URL ou tentative d'injection d'URL -> 400
+      const clientProvidedUrl = req.body?.url || req.body?.avatarUrl || req.body?.photoURL || req.body?.previewUrl;
+      if (clientProvidedUrl && String(clientProvidedUrl).trim() !== "") {
+        return res.status(400).json({
           success: false,
-          error: "Vous ne possédez pas ce cosmétique et il n'est pas gratuit."
+          error: "Transmission d'URL interdite. Seul l'identifiant du catalogue doit être fourni."
         });
       }
 
-      const valueToSave = (rawSlot === 'avatar' && previewUrl) ? previewUrl : rawCosmeticId;
+      if (rawCosmeticId.startsWith('http://') || rawCosmeticId.startsWith('https://') || rawCosmeticId.startsWith('data:') || rawCosmeticId.includes('/') || rawCosmeticId.includes('\\') || rawCosmeticId.includes(':')) {
+        return res.status(400).json({
+          success: false,
+          error: "Les URLs directes ne sont pas autorisées pour cet équipement. Seuls les identifiants de catalogue sont acceptés."
+        });
+      }
 
-      await userDocRef.set({
+      // (a) Recherche de l'avatar ou du cosmétique dans le catalogue par son id
+      const catalogSnap = await adminDb.collection("avatarCatalog").doc(rawCosmeticId).get();
+      if (!catalogSnap.exists) {
+        return res.status(400).json({
+          success: false,
+          error: "Identifiant cosmétique introuvable dans le catalogue."
+        });
+      }
+
+      const catalogData = catalogSnap.data() || {};
+      const isPremium = catalogData.tier === 'PREMIUM' || (Number(catalogData.priceTokens || 0) > 0);
+      let valueToSave = "";
+
+      // Fonction utilitaire pour garantir le marqueur premium sur le SVG
+      const ensurePremiumMarker = (svg: string, avatarId: string): string => {
+        const markerTag = `<desc>afrisos-premium:${avatarId}</desc>`;
+        if (svg.includes(markerTag)) return svg;
+        if (svg.includes("<desc>afrisos-premium:")) {
+          return svg.replace(/<desc>afrisos-premium:[^<]*<\/desc>/, markerTag);
+        }
+        return svg.replace(/<svg[^>]*>/i, `$&\n  ${markerTag}`);
+      };
+
+      if (rawSlot === 'avatar') {
+        if (catalogData.type && String(catalogData.type).toUpperCase() !== 'AVATAR') {
+          return res.status(400).json({
+            success: false,
+            error: `Ce cosmétique est de type '${catalogData.type}' et ne peut pas être équipé dans le slot 'avatar'.`
+          });
+        }
+
+        if (isPremium) {
+          // (b) tier PREMIUM : exige avatarInventory/{id} puis écrit le SVG lu dans avatarPremiumAssets avec ensurePremiumMarker
+          const inventorySnap = await userDocRef.collection("avatarInventory").doc(rawCosmeticId).get();
+          if (!inventorySnap.exists) {
+            return res.status(403).json({
+              success: false,
+              error: "Vous ne possédez pas cet avatar premium dans votre inventaire."
+            });
+          }
+
+          const assetSnap = await adminDb.collection("avatarPremiumAssets").doc(rawCosmeticId).get();
+          if (!assetSnap.exists || !assetSnap.data()?.svg) {
+            return res.status(500).json({
+              success: false,
+              error: "Ressource avatar premium introuvable sur le serveur."
+            });
+          }
+
+          const rawSvg = assetSnap.data()?.svg || "";
+          const fullSvgWithMarker = ensurePremiumMarker(rawSvg, rawCosmeticId);
+          valueToSave = "data:image/svg+xml;utf8," + encodeURIComponent(fullSvgWithMarker);
+        } else {
+          // (a) pour un avatar FREE : refuse (403) si le statut du catalogue est DRAFT, HIDDEN ou FROZEN, sauf appelant fondateur
+          const itemStatus = String(catalogData.status || "ACTIVE").toUpperCase();
+          if (["DRAFT", "HIDDEN", "FROZEN"].includes(itemStatus)) {
+            const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
+            if (!founderAuth.authorized) {
+              return res.status(403).json({
+                success: false,
+                error: `Cet avatar gratuit n'est pas disponible actuellement (statut : ${itemStatus}).`
+              });
+            }
+          }
+
+          // (c) tier FREE : écrit l'URL du catalogue
+          valueToSave = catalogData.previewUrl || "";
+          if (!valueToSave) {
+            return res.status(400).json({
+              success: false,
+              error: "URL d'avatar gratuite manquante dans le catalogue."
+            });
+          }
+        }
+      } else {
+        // (c) pour les slots frame, aura et accessory : vérifie que le champ type du catalogue correspond au slot (sinon 400)
+        const expectedTypeMap: Record<string, string> = {
+          frame: "FRAME",
+          aura: "AURA",
+          accessory: "ACCESSORY"
+        };
+        const expectedType = expectedTypeMap[rawSlot];
+        const rawType = String(catalogData.type || "").toUpperCase();
+        const rawCategory = String(catalogData.category || "").toUpperCase();
+        const matchesType = rawType === expectedType ||
+          (rawSlot === 'frame' && rawCategory === 'FRAMES') ||
+          (rawSlot === 'aura' && rawCategory === 'AURAS') ||
+          (rawSlot === 'accessory' && (rawCategory === 'ACC' || rawCategory === 'ACCESSORIES'));
+
+        if (!matchesType) {
+          return res.status(400).json({
+            success: false,
+            error: `Ce cosmétique est de type '${catalogData.type || catalogData.category || 'inconnu'}' et ne peut pas être équipé dans le slot '${rawSlot}' (type attendu : '${expectedType}').`
+          });
+        }
+
+        if (isPremium) {
+          const inventorySnap = await userDocRef.collection("avatarInventory").doc(rawCosmeticId).get();
+          if (!inventorySnap.exists) {
+            return res.status(403).json({
+              success: false,
+              error: "Vous ne possédez pas ce cosmétique dans votre inventaire."
+            });
+          }
+        }
+        valueToSave = rawCosmeticId;
+      }
+
+      const updatePayload: Record<string, any> = {
         [fieldName]: valueToSave,
         updatedAt: nowIso
-      }, { merge: true });
+      };
+      if (rawSlot === 'avatar') {
+        updatePayload.photoURL = valueToSave;
+      }
+
+      await userDocRef.set(updatePayload, { merge: true });
 
       return res.json({
         success: true,

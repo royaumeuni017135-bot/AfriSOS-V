@@ -173,6 +173,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const ensureServerProfile = async (fUser: FirebaseUser) => {
+    try {
+      const idToken = await fUser.getIdToken();
+      if (!idToken) return;
+      await fetch('/api/profile/ensure', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        }
+      });
+    } catch (err) {
+      console.warn('[AuthContext] Profile ensure warning:', err);
+    }
+  };
+
   // Helper to construct/load user profile from Firebase User & sync to Firestore
   const createOrLoadMemberProfile = (fUser: FirebaseUser): SentinelleUser => {
     const existing = UserRepository.get();
@@ -253,28 +269,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       UserRepository.save(memberProfile);
     }
 
-    // Sync profile document to Firestore users/{uid} safely in background
-    if (isFirestore(db)) {
-      const userRef = doc(db, 'users', fUser.uid);
-      setDoc(userRef, {
-        displayName: memberProfile.name,
-        email: fUser.email || '',
-        pseudo: memberProfile.pseudo || '',
-        publicPseudo: memberProfile.publicPseudo || '',
-        bio: memberProfile.bio || '',
-        photoURL: memberProfile.avatar,
-        city: memberProfile.city,
-        district: memberProfile.district,
-        level: memberProfile.level,
-        points: memberProfile.points,
-        trustScore: memberProfile.trustScore,
-        contributions: memberProfile.totalReports,
-        status: memberProfile.badgeTitle,
-        createdAt: new Date().toISOString()
-      }, { merge: true }).catch((err) => {
-        console.warn('[Firestore] Profile sync warning (non-blocking):', err);
-      });
-    }
+    // 1. S'assurer d'abord via le serveur que le document users/{uid} existe dans Firestore avec ses valeurs système
+    ensureServerProfile(fUser).then(() => {
+      // 2. Synchronisation complémentaire client avec UNIQUEMENT les champs autorisés par firestore.rules
+      if (isFirestore(db)) {
+        const userRef = doc(db, 'users', fUser.uid);
+        setDoc(userRef, {
+          displayName: memberProfile.name || 'Citoyen AfriSOS',
+          email: fUser.email || '',
+          pseudo: memberProfile.pseudo || '',
+          publicPseudo: memberProfile.publicPseudo || '',
+          bio: memberProfile.bio || '',
+          photoURL: memberProfile.avatar || '',
+          city: memberProfile.city || 'Abidjan',
+          district: memberProfile.district || 'Cocody',
+          updatedAt: new Date().toISOString()
+        }, { merge: true }).catch((err) => {
+          console.warn('[Firestore] Profile sync warning (non-blocking):', err);
+        });
+      }
+    });
 
     return memberProfile;
   };
@@ -772,6 +786,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       });
 
+      let updatedProfile: SentinelleUser | null = null;
+
       setUser((prev) => {
         const safePrev: SentinelleUser = {
           ...prev,
@@ -796,33 +812,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } catch (saveErr) {
           console.warn('[AuthContext] UserRepository.save warning:', saveErr);
         }
-        
-        // Sync to Firestore users/{uid} safely in background if authenticated
-        if (firebaseUser && isFirestore(db)) {
-          const userRef = doc(db, 'users', firebaseUser.uid);
-          setDoc(userRef, {
-            displayName: updated.name || 'Citoyen AfriSOS',
-            pseudo: updated.pseudo || '',
-            bio: updated.bio || '',
-            photoURL: updated.avatar || '',
-            level: updated.level || 'Nouveau',
-            points: updated.points || 0,
-            trustScore: updated.trustScore || 50,
-            contributions: updated.totalReports || 0,
-            status: updated.badgeTitle || 'Membre AfriSOS',
-            city: updated.city || 'Abidjan',
-            district: updated.district || 'Cocody',
-            sentinelStatus: updated.sentinelStatus || 'NONE',
-            role: updated.role || 'CITIZEN',
-            sentinelRankTitle: updated.sentinelRankTitle || '',
-            updatedAt: new Date().toISOString()
-          }, { merge: true }).catch((err) => {
-            console.warn('[Firestore] Profile update sync warning (non-blocking):', err);
-          });
-        }
 
+        updatedProfile = updated;
         return updated;
       });
+
+      // Sync to Firestore users/{uid} safely if authenticated
+      if (firebaseUser && isFirestore(db) && updatedProfile) {
+        const userRef = doc(db, 'users', firebaseUser.uid);
+        const candidateName = (updatedProfile as SentinelleUser).name || (updatedProfile as any).displayName;
+        const profileToSync: Record<string, any> = {
+          displayName: (candidateName && candidateName.trim() !== '') ? candidateName.trim() : 'Citoyen AfriSOS',
+          pseudo: (updatedProfile as SentinelleUser).pseudo || '',
+          publicPseudo: (updatedProfile as SentinelleUser).publicPseudo || '',
+          bio: (updatedProfile as SentinelleUser).bio || '',
+          city: (updatedProfile as SentinelleUser).city || 'Abidjan',
+          district: (updatedProfile as SentinelleUser).district || 'Cocody',
+          updatedAt: new Date().toISOString()
+        };
+        const candidateAvatar = (updatedProfile as SentinelleUser).avatar || '';
+        const forbiddenMarker = ['afrisos', 'premium'].join('-');
+        if (candidateAvatar && !candidateAvatar.includes(forbiddenMarker)) {
+          profileToSync.photoURL = candidateAvatar;
+        }
+        await setDoc(userRef, profileToSync, { merge: true });
+      }
     } catch (err) {
       console.error('[AuthContext] Error updating user profile:', err);
       throw err;

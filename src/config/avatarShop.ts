@@ -50,229 +50,26 @@ export const INITIAL_AVATAR_CATEGORIES: AvatarCategory[] = [
 ];
 
 export const toSvgDataUri = (svgString: string): string => 
-  `data:image/svg+xml;utf8,${svgString.replace(/#/g, '%23').trim()}`;
+  'data:image/svg+xml;utf8,' + svgString.replace(/#/g, '%23').trim();
 
-const genFrameSvg = (content: string) => `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">${content}</svg>`;
+const genFrameSvg = (content: string) =>
+  'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">' + content + '</svg>';
 
-export const LION_EMBLEM_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
-  <defs>
-    <radialGradient id="ebonyLion" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#1F1A14"/>
-      <stop offset="70%" stop-color="#120F0C"/>
-      <stop offset="100%" stop-color="#080605"/>
-    </radialGradient>
-    <linearGradient id="goldLion" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF3B0"/>
-      <stop offset="30%" stop-color="#D4AF37"/>
-      <stop offset="70%" stop-color="#996515"/>
-      <stop offset="100%" stop-color="#543D0C"/>
-    </linearGradient>
-    <linearGradient id="innerGoldLion" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#AA7A1E"/>
-      <stop offset="50%" stop-color="#F3E5AB"/>
-      <stop offset="100%" stop-color="#8C5E0D"/>
-    </linearGradient>
-    <linearGradient id="sheenLion" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.35"/>
-      <stop offset="40%" stop-color="#FFFFFF" stop-opacity="0.05"/>
-      <stop offset="60%" stop-color="#000000" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.3"/>
-    </linearGradient>
-  </defs>
-  <style>
-    @keyframes goldShimmerLion {
-      0%, 100% { opacity: 0.2; transform: scale(1); }
-      50% { opacity: 0.5; transform: scale(1.02); }
-    }
-    .legendary-halo {
-      transform-origin: 50px 50px;
-      animation: goldShimmerLion 3.5s ease-in-out infinite;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .legendary-halo { animation: none; opacity: 0.25; }
-    }
-  </style>
-  <circle cx="50" cy="50" r="48" fill="url(#goldLion)"/>
-  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.2" stroke-dasharray="1.2 2.8" stroke-linecap="round"/>
-  <circle cx="50" cy="50" r="44.2" fill="none" stroke="url(#innerGoldLion)" stroke-width="0.8"/>
-  <circle cx="50" cy="50" r="43.5" fill="url(#ebonyLion)"/>
-  <circle class="legendary-halo" cx="50" cy="50" r="41" fill="none" stroke="#FFE680" stroke-width="1" stroke-dasharray="3 6"/>
-  <polygon points="50,14 43,24 57,24" fill="#FFE899"/>
-  <polygon points="43,24 35,21 40,30" fill="#D4AF37"/>
-  <polygon points="57,24 65,21 60,30" fill="#B3861B"/>
-  <polygon points="35,21 27,27 34,34" fill="#996D14"/>
-  <polygon points="65,21 73,27 66,34" fill="#7A530B"/>
-  <polygon points="27,27 21,36 30,41" fill="#D4AF37"/>
-  <polygon points="21,36 18,47 28,48" fill="#B3861B"/>
-  <polygon points="18,47 19,58 29,55" fill="#8C6212"/>
-  <polygon points="19,58 23,68 32,62" fill="#5E4007"/>
-  <polygon points="23,68 31,76 37,68" fill="#422D05"/>
-  <polygon points="73,27 79,36 70,41" fill="#FFE082"/>
-  <polygon points="79,36 82,47 72,48" fill="#D4AF37"/>
-  <polygon points="82,47 81,58 71,55" fill="#AA7A18"/>
-  <polygon points="81,58 77,68 68,62" fill="#75500A"/>
-  <polygon points="77,68 69,76 63,68" fill="#4A3205"/>
-  <polygon points="37,68 44,80 50,72" fill="#8C6212"/>
-  <polygon points="63,68 56,80 50,72" fill="#B3861B"/>
-  <polygon points="44,80 50,86 56,80" fill="#D4AF37"/>
-  <polygon points="50,42 36,46 38,62 50,68" fill="#2E2316"/>
-  <polygon points="50,42 64,46 62,62 50,68" fill="#221A10"/>
-  <polygon points="50,26 41,34 50,42" fill="#FFE58F"/>
-  <polygon points="50,26 59,34 50,42" fill="#D4AF37"/>
-  <polygon points="41,34 34,44 43,44" fill="#B88A1E"/>
-  <polygon points="59,34 66,44 57,44" fill="#946C11"/>
-  <polygon points="38,28 32,34 40,36" fill="#FFF3B0"/>
-  <polygon points="38,28 40,36 43,32" fill="#996D14"/>
-  <polygon points="62,28 68,34 60,36" fill="#FFE58F"/>
-  <polygon points="62,28 60,36 57,32" fill="#7A530B"/>
-  <polygon points="50,42 45,55 50,57" fill="#E8C86A"/>
-  <polygon points="50,42 55,55 50,57" fill="#B88A1E"/>
-  <polygon points="46,55 54,55 50,60" fill="#7A1C16"/>
-  <polygon points="40,43 45,46 41,47" fill="#FFB703"/>
-  <polygon points="60,43 55,46 59,47" fill="#FFB703"/>
-  <circle cx="43" cy="45" r="0.8" fill="#FFF"/>
-  <circle cx="57" cy="45" r="0.8" fill="#FFF"/>
-  <polygon points="46,60 38,64 45,66 50,62" fill="#FDFBF7"/>
-  <polygon points="54,60 62,64 55,66 50,62" fill="#E8DFD1"/>
-  <polygon points="50,62 47,69 50,71 53,69" fill="#D4AF37"/>
-  <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#sheenLion)"/>
-</svg>`;
-
-export const ELEPHANT_EMBLEM_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
-  <defs>
-    <radialGradient id="ebonyElephant" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#1E1914"/>
-      <stop offset="70%" stop-color="#110E0B"/>
-      <stop offset="100%" stop-color="#060504"/>
-    </radialGradient>
-    <linearGradient id="goldElephant" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF3B0"/>
-      <stop offset="35%" stop-color="#D4AF37"/>
-      <stop offset="75%" stop-color="#996515"/>
-      <stop offset="100%" stop-color="#4F3608"/>
-    </linearGradient>
-    <linearGradient id="sapphireGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#3A86C8"/>
-      <stop offset="100%" stop-color="#14365D"/>
-    </linearGradient>
-    <linearGradient id="ivoryGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="70%" stop-color="#F2EDE2"/>
-      <stop offset="100%" stop-color="#D9CFBC"/>
-    </linearGradient>
-    <linearGradient id="sheenElephant" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
-      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.04"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
-    </linearGradient>
-  </defs>
-  <circle cx="50" cy="50" r="48" fill="url(#goldElephant)"/>
-  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.3" stroke-dasharray="1.5 2.5"/>
-  <circle cx="50" cy="50" r="44.2" fill="none" stroke="#D4AF37" stroke-width="0.8"/>
-  <circle cx="50" cy="50" r="43.5" fill="url(#ebonyElephant)"/>
-  <polygon points="40,32 18,22 13,38 22,58 35,54" fill="#2B2117"/>
-  <polygon points="40,32 18,22 25,36" fill="#D4AF37"/>
-  <polygon points="18,22 13,38 23,38" fill="#AA7A1E"/>
-  <polygon points="13,38 22,58 28,48" fill="#5A3E0C"/>
-  <polygon points="23,38 28,48 35,54" fill="#3D2908"/>
-  <polygon points="20,32 25,27 28,34 23,39" fill="url(#sapphireGrad)"/>
-  <polygon points="60,32 82,22 87,38 78,58 65,54" fill="#221A12"/>
-  <polygon points="60,32 82,22 75,36" fill="#FFE58F"/>
-  <polygon points="82,22 87,38 77,38" fill="#D4AF37"/>
-  <polygon points="87,38 78,58 72,48" fill="#8C6212"/>
-  <polygon points="77,38 72,48 65,54" fill="#4A3106"/>
-  <polygon points="80,32 75,27 72,34 77,39" fill="url(#sapphireGrad)"/>
-  <polygon points="50,18 40,26 50,34" fill="#FFE58F"/>
-  <polygon points="50,18 60,26 50,34" fill="#D4AF37"/>
-  <polygon points="40,26 34,36 43,42 50,34" fill="#AA7A1E"/>
-  <polygon points="60,26 66,36 57,42 50,34" fill="#7D550C"/>
-  <polygon points="50,24 53,28 50,32 47,28" fill="url(#sapphireGrad)" stroke="#FFE58F" stroke-width="0.5"/>
-  <polygon points="36,36 42,40 37,42" fill="#E9C46A"/>
-  <polygon points="64,36 58,40 63,42" fill="#E9C46A"/>
-  <circle cx="39.5" cy="39" r="0.7" fill="#000"/>
-  <circle cx="60.5" cy="39" r="0.7" fill="#000"/>
-  <path d="M38,54 C30,62 26,72 32,80 C34,74 38,64 42,57 Z" fill="url(#ivoryGrad)" stroke="#AA8232" stroke-width="0.5"/>
-  <path d="M62,54 C70,62 74,72 68,80 C66,74 62,64 58,57 Z" fill="url(#ivoryGrad)" stroke="#AA8232" stroke-width="0.5"/>
-  <polygon points="43,42 57,42 55,50 45,50" fill="#D4AF37"/>
-  <polygon points="45,50 55,50 54,58 46,58" fill="#AA7A1E"/>
-  <polygon points="46,58 54,58 53,66 47,66" fill="#7D550C"/>
-  <polygon points="47,66 53,66 52,74 48,74" fill="#5A3D08"/>
-  <polygon points="48,74 52,74 50,82" fill="#3D2905"/>
-  <line x1="45" y1="50" x2="55" y2="50" stroke="#FFF3B0" stroke-width="0.8"/>
-  <line x1="46" y1="58" x2="54" y2="58" stroke="#FFF3B0" stroke-width="0.8"/>
-  <line x1="47" y1="66" x2="53" y2="66" stroke="#FFF3B0" stroke-width="0.8"/>
-  <line x1="48" y1="74" x2="52" y2="74" stroke="#FFF3B0" stroke-width="0.8"/>
-  <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#sheenElephant)"/>
-</svg>`;
-
-export const LEOPARD_EMBLEM_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
-  <defs>
-    <radialGradient id="ebonyLeopard" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#211A13"/>
-      <stop offset="70%" stop-color="#120E0A"/>
-      <stop offset="100%" stop-color="#060504"/>
-    </radialGradient>
-    <linearGradient id="goldLeopard" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF3B0"/>
-      <stop offset="35%" stop-color="#D4AF37"/>
-      <stop offset="75%" stop-color="#996515"/>
-      <stop offset="100%" stop-color="#4F3608"/>
-    </linearGradient>
-    <linearGradient id="amberGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F4A261"/>
-      <stop offset="100%" stop-color="#E76F51"/>
-    </linearGradient>
-    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#52B788"/>
-      <stop offset="100%" stop-color="#1B4332"/>
-    </linearGradient>
-    <linearGradient id="sheenLeopard" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
-      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.04"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
-    </linearGradient>
-  </defs>
-  <circle cx="50" cy="50" r="48" fill="url(#goldLeopard)"/>
-  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.2" stroke-dasharray="2 2"/>
-  <circle cx="50" cy="50" r="44.2" fill="none" stroke="#F4A261" stroke-width="0.8"/>
-  <circle cx="50" cy="50" r="43.5" fill="url(#ebonyLeopard)"/>
-  <polygon points="26,18 38,28 26,34" fill="#D4AF37"/>
-  <polygon points="28,21 35,27 28,31" fill="#1C140D"/>
-  <polygon points="30,23 34,27 30,29" fill="url(#amberGrad)"/>
-  <polygon points="74,18 62,28 74,34" fill="#FFE58F"/>
-  <polygon points="72,21 65,27 72,31" fill="#120D08"/>
-  <polygon points="70,23 66,27 70,29" fill="url(#amberGrad)"/>
-  <polygon points="50,22 38,28 50,38" fill="#FFE58F"/>
-  <polygon points="50,22 62,28 50,38" fill="#D4AF37"/>
-  <polygon points="38,28 28,38 40,42 50,38" fill="#B3861B"/>
-  <polygon points="62,28 72,38 60,42 50,38" fill="#8C6212"/>
-  <polygon points="28,38 24,52 36,54 40,42" fill="#D4AF37"/>
-  <polygon points="72,38 76,52 64,54 60,42" fill="#AA7A18"/>
-  <polygon points="24,52 30,68 40,64 36,54" fill="#75500A"/>
-  <polygon points="76,52 70,68 60,64 64,54" fill="#4F3506"/>
-  <polygon points="50,26 53,30 50,34 47,30" fill="url(#amberGrad)" stroke="#FFE58F" stroke-width="0.5"/>
-  <polygon points="32,44 35,47 32,50 29,47" fill="url(#amberGrad)"/>
-  <polygon points="30,55 33,58 30,61 27,58" fill="url(#amberGrad)"/>
-  <polygon points="68,44 71,47 68,50 65,47" fill="url(#amberGrad)"/>
-  <polygon points="70,55 73,58 70,61 67,58" fill="url(#amberGrad)"/>
-  <polygon points="38,40 46,43 40,46" fill="url(#emeraldGrad)"/>
-  <polygon points="62,40 54,43 60,46" fill="url(#emeraldGrad)"/>
-  <polygon points="41,41 43,43 41,44" fill="#52B788"/>
-  <polygon points="59,41 57,43 59,44" fill="#52B788"/>
-  <circle cx="42" cy="43" r="0.8" fill="#FFF"/>
-  <circle cx="58" cy="43" r="0.8" fill="#FFF"/>
-  <polygon points="50,38 46,54 50,56" fill="#F4A261"/>
-  <polygon points="50,38 54,54 50,56" fill="#D4AF37"/>
-  <polygon points="47,54 53,54 50,58" fill="#E76F51"/>
-  <polygon points="46,58 38,62 44,66 50,61" fill="#FDFBF7"/>
-  <polygon points="54,58 62,62 56,66 50,61" fill="#E8DFD1"/>
-  <polygon points="44,66 56,66 50,74" fill="#FFE58F"/>
-  <polygon points="47,74 53,74 50,78" fill="#D4AF37"/>
-  <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#sheenLeopard)"/>
-</svg>`;
+// Previews dégradées des avatars premium (avec filigrane AFRISOS APERCU, sans détails fins)
+export const DEGRADED_PREMIUM_PREVIEWS: Record<string, string> = {
+  "avatar-emblem-lion": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22100%22%20height%3D%22100%22%3E%0A%20%20%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3CradialGradient%20id%3D%22prev_lion_ebony%22%20cx%3D%2250%25%22%20cy%3D%2250%25%22%20r%3D%2250%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231F1A14%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%23120F0C%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23080605%22%2F%3E%0A%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_lion_gold%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFF3B0%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2230%25%22%20stop-color%3D%22%23D4AF37%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%23996515%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23543D0C%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_lion_innerGold%22%20x1%3D%220%25%22%20y1%3D%22100%25%22%20x2%3D%22100%25%22%20y2%3D%220%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23AA7A1E%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2250%25%22%20stop-color%3D%22%23F3E5AB%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%238C5E0D%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_lion_sheen%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.35%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2240%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.05%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2260%25%22%20stop-color%3D%22%23000000%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23000000%22%20stop-opacity%3D%220.3%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%0A%20%20%20%20%3Cfilter%20id%3D%22prevBlur_Lion%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.2%22%2F%3E%3C%2Ffilter%3E%0A%20%20%20%20%3Cpattern%20id%3D%22prevWm_Lion%22%20width%3D%2270%22%20height%3D%2270%22%20patternUnits%3D%22userSpaceOnUse%22%20patternTransform%3D%22rotate(-30)%22%3E%0A%20%20%20%20%20%20%3Ctext%20x%3D%220%22%20y%3D%2235%22%20fill%3D%22%23D4AF37%22%20fill-opacity%3D%220.35%22%20font-size%3D%227.5%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22bold%22%3EAFRISOS%20APERCU%3C%2Ftext%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2248%22%20fill%3D%22url(%23prev_lion_gold)%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2246%22%20fill%3D%22none%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%20stroke-dasharray%3D%221.5%202.8%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2244.2%22%20fill%3D%22none%22%20stroke%3D%22url(%23prev_lion_innerGold)%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2243.5%22%20fill%3D%22url(%23prev_lion_ebony)%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2250%2C14%2043%2C24%2057%2C24%22%20fill%3D%22%23FFE899%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2243%2C24%2035%2C21%2040%2C30%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2257%2C24%2065%2C21%2060%2C30%22%20fill%3D%22%23B3861B%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2235%2C21%2027%2C27%2034%2C34%22%20fill%3D%22%23996D14%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2265%2C21%2073%2C27%2066%2C34%22%20fill%3D%22%237A530B%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2227%2C27%2021%2C36%2030%2C41%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2221%2C36%2018%2C47%2028%2C48%22%20fill%3D%22%23B3861B%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2218%2C47%2019%2C58%2029%2C55%22%20fill%3D%22%238C6212%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2219%2C58%2023%2C68%2032%2C62%22%20fill%3D%22%235E4007%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2223%2C68%2031%2C76%2037%2C68%22%20fill%3D%22%23422D05%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2273%2C27%2079%2C36%2070%2C41%22%20fill%3D%22%23FFE082%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2279%2C36%2082%2C47%2072%2C48%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2282%2C47%2081%2C58%2071%2C55%22%20fill%3D%22%23AA7A18%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2281%2C58%2077%2C68%2068%2C62%22%20fill%3D%22%2375500A%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2277%2C68%2069%2C76%2063%2C68%22%20fill%3D%22%234A3205%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2237%2C68%2044%2C80%2050%2C72%22%20fill%3D%22%238C6212%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2263%2C68%2056%2C80%2050%2C72%22%20fill%3D%22%23B3861B%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2244%2C80%2050%2C86%2056%2C80%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2250%2C42%2036%2C46%2038%2C62%2050%2C68%22%20fill%3D%22%232E2316%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C42%2064%2C46%2062%2C62%2050%2C68%22%20fill%3D%22%23221A10%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C26%2041%2C34%2050%2C42%22%20fill%3D%22%23FFE58F%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C26%2059%2C34%2050%2C42%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2241%2C34%2034%2C44%2043%2C44%22%20fill%3D%22%23B88A1E%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2259%2C34%2066%2C44%2057%2C44%22%20fill%3D%22%23946C11%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C42%2045%2C55%2050%2C57%22%20fill%3D%22%23E8C86A%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C42%2055%2C55%2050%2C57%22%20fill%3D%22%23B88A1E%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2246%2C55%2054%2C55%2050%2C60%22%20fill%3D%22%237A1C16%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2240%2C43%2045%2C46%2041%2C47%22%20fill%3D%22%23FFB703%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2260%2C43%2055%2C46%2059%2C47%22%20fill%3D%22%23FFB703%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2246%2C60%2038%2C64%2045%2C66%2050%2C62%22%20fill%3D%22%23FDFBF7%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2254%2C60%2062%2C64%2055%2C66%2050%2C62%22%20fill%3D%22%23E8DFD1%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C62%2047%2C69%2050%2C71%2053%2C69%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M12%2C24%20Q50%2C-10%2088%2C24%20L78%2C34%20Q50%2C6%2022%2C34%20Z%22%20fill%3D%22url(%23prev_lion_sheen)%22%2F%3E%0A%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22url(%23prevWm_Lion)%22%20pointer-events%3D%22none%22%2F%3E%3C%2Fsvg%3E",
+  "avatar-emblem-elephant": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22100%22%20height%3D%22100%22%3E%0A%20%20%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3CradialGradient%20id%3D%22prev_elephant_ebony%22%20cx%3D%2250%25%22%20cy%3D%2250%25%22%20r%3D%2250%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E1914%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%23110E0B%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23060504%22%2F%3E%0A%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_elephant_gold%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFF3B0%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23D4AF37%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2275%25%22%20stop-color%3D%22%23996515%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%234F3608%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_elephant_sapphire%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%233A86C8%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2314365D%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_elephant_ivory%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%220%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFFFFF%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%23F2EDE2%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D9CFBC%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_elephant_sheen%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.04%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23000000%22%20stop-opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%0A%20%20%20%20%3Cfilter%20id%3D%22prevBlur_Elephant%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.2%22%2F%3E%3C%2Ffilter%3E%0A%20%20%20%20%3Cpattern%20id%3D%22prevWm_Elephant%22%20width%3D%2270%22%20height%3D%2270%22%20patternUnits%3D%22userSpaceOnUse%22%20patternTransform%3D%22rotate(-30)%22%3E%0A%20%20%20%20%20%20%3Ctext%20x%3D%220%22%20y%3D%2235%22%20fill%3D%22%23D4AF37%22%20fill-opacity%3D%220.35%22%20font-size%3D%227.5%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22bold%22%3EAFRISOS%20APERCU%3C%2Ftext%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2248%22%20fill%3D%22url(%23prev_elephant_gold)%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2246%22%20fill%3D%22none%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%20stroke-dasharray%3D%221.5%202.5%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2244.2%22%20fill%3D%22none%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2243.5%22%20fill%3D%22url(%23prev_elephant_ebony)%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2240%2C32%2018%2C22%2013%2C38%2022%2C58%2035%2C54%22%20fill%3D%22%232B2117%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2240%2C32%2018%2C22%2025%2C36%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2218%2C22%2013%2C38%2023%2C38%22%20fill%3D%22%23AA7A1E%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2213%2C38%2022%2C58%2028%2C48%22%20fill%3D%22%235A3E0C%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2223%2C38%2028%2C48%2035%2C54%22%20fill%3D%22%233D2908%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2220%2C32%2025%2C27%2028%2C34%2023%2C39%22%20fill%3D%22url(%23prev_elephant_sapphire)%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2260%2C32%2082%2C22%2087%2C38%2078%2C58%2065%2C54%22%20fill%3D%22%23221A12%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2260%2C32%2082%2C22%2075%2C36%22%20fill%3D%22%23FFE58F%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2282%2C22%2087%2C38%2077%2C38%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2287%2C38%2078%2C58%2072%2C48%22%20fill%3D%22%238C6212%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2277%2C38%2072%2C48%2065%2C54%22%20fill%3D%22%234A3106%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2280%2C32%2075%2C27%2072%2C34%2077%2C39%22%20fill%3D%22url(%23prev_elephant_sapphire)%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2250%2C18%2040%2C26%2050%2C34%22%20fill%3D%22%23FFE58F%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C18%2060%2C26%2050%2C34%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2240%2C26%2034%2C36%2043%2C42%2050%2C34%22%20fill%3D%22%23AA7A1E%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2260%2C26%2066%2C36%2057%2C42%2050%2C34%22%20fill%3D%22%237D550C%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C24%2053%2C28%2050%2C32%2047%2C28%22%20fill%3D%22url(%23prev_elephant_sapphire)%22%20stroke%3D%22%23FFE58F%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2236%2C36%2042%2C40%2037%2C42%22%20fill%3D%22%23E9C46A%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2264%2C36%2058%2C40%2063%2C42%22%20fill%3D%22%23E9C46A%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%0A%20%20%3Cpath%20d%3D%22M38%2C54%20C30%2C62%2026%2C72%2032%2C80%20C34%2C74%2038%2C64%2042%2C57%20Z%22%20fill%3D%22url(%23prev_elephant_ivory)%22%20stroke%3D%22%23AA8232%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M62%2C54%20C70%2C62%2074%2C72%2068%2C80%20C66%2C74%2062%2C64%2058%2C57%20Z%22%20fill%3D%22url(%23prev_elephant_ivory)%22%20stroke%3D%22%23AA8232%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2243%2C42%2057%2C42%2055%2C50%2045%2C50%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2245%2C50%2055%2C50%2054%2C58%2046%2C58%22%20fill%3D%22%23AA7A1E%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2246%2C58%2054%2C58%2053%2C66%2047%2C66%22%20fill%3D%22%237D550C%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2247%2C66%2053%2C66%2052%2C74%2048%2C74%22%20fill%3D%22%235A3D08%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2248%2C74%2052%2C74%2050%2C82%22%20fill%3D%22%233D2905%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M12%2C24%20Q50%2C-10%2088%2C24%20L78%2C34%20Q50%2C6%2022%2C34%20Z%22%20fill%3D%22url(%23prev_elephant_sheen)%22%2F%3E%0A%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22url(%23prevWm_Elephant)%22%20pointer-events%3D%22none%22%2F%3E%3C%2Fsvg%3E",
+  "avatar-emblem-leopard": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22100%22%20height%3D%22100%22%3E%0A%20%20%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3CradialGradient%20id%3D%22prev_leopard_ebony%22%20cx%3D%2250%25%22%20cy%3D%2250%25%22%20r%3D%2250%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23231C14%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%23120E0A%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23060504%22%2F%3E%0A%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_leopard_gold%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFF3B0%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23D4AF37%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2275%25%22%20stop-color%3D%22%23996515%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%234F3608%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_leopard_amber%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23B5651D%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%238C4410%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_leopard_emerald%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2352B788%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231B4332%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_leopard_sheen%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.35%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.05%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23000000%22%20stop-opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%0A%20%20%20%20%3Cfilter%20id%3D%22prevBlur_Leopard%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.2%22%2F%3E%3C%2Ffilter%3E%0A%20%20%20%20%3Cpattern%20id%3D%22prevWm_Leopard%22%20width%3D%2270%22%20height%3D%2270%22%20patternUnits%3D%22userSpaceOnUse%22%20patternTransform%3D%22rotate(-30)%22%3E%0A%20%20%20%20%20%20%3Ctext%20x%3D%220%22%20y%3D%2235%22%20fill%3D%22%23D4AF37%22%20fill-opacity%3D%220.35%22%20font-size%3D%227.5%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22bold%22%3EAFRISOS%20APERCU%3C%2Ftext%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2248%22%20fill%3D%22url(%23prev_leopard_gold)%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2246%22%20fill%3D%22none%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.4%22%20stroke-dasharray%3D%222%202%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2244.2%22%20fill%3D%22none%22%20stroke%3D%22%23B5651D%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2243.5%22%20fill%3D%22url(%23prev_leopard_ebony)%22%2F%3E%0A%20%20%0A%20%20%3Cpath%20d%3D%22M22%2C30%20C20%2C17%2035%2C15%2039%2C27%20Z%22%20fill%3D%22%23D4AF37%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M25%2C28%20C24%2C20%2033%2C19%2035%2C26%20Z%22%20fill%3D%22%231A120C%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M78%2C30%20C80%2C17%2065%2C15%2061%2C27%20Z%22%20fill%3D%22%23FFE58F%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M75%2C28%20C76%2C20%2067%2C19%2065%2C26%20Z%22%20fill%3D%22%23120E0A%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2250%2C21%2035%2C28%2050%2C38%22%20fill%3D%22%23FFE58F%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C21%2065%2C28%2050%2C38%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M35%2C28%20Q18%2C38%2023%2C56%20Q28%2C68%2039%2C64%20L50%2C38%20Z%22%20fill%3D%22%23C18F28%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M65%2C28%20Q82%2C38%2077%2C56%20Q72%2C68%2061%2C64%20L50%2C38%20Z%22%20fill%3D%22%23A3731B%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2236%2C38%2046%2C41%2038%2C45%22%20fill%3D%22url(%23prev_leopard_emerald)%22%20stroke%3D%22%23120E0A%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2264%2C38%2054%2C41%2062%2C45%22%20fill%3D%22url(%23prev_leopard_emerald)%22%20stroke%3D%22%23120E0A%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2250%2C38%2044%2C53%2050%2C56%22%20fill%3D%22%23F4A261%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C38%2056%2C53%2050%2C56%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2244%2C53%2056%2C53%2050%2C58%22%20fill%3D%22%23B5651D%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M44%2C58%20Q35%2C62%2043%2C67%20Q50%2C62%2050%2C58%20Z%22%20fill%3D%22%23FDFBF7%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M56%2C58%20Q65%2C62%2057%2C67%20Q50%2C62%2050%2C58%20Z%22%20fill%3D%22%23E8DFD1%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2244%2C67%2056%2C67%2050%2C75%22%20fill%3D%22%23FFE58F%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2247%2C75%2053%2C75%2050%2C79%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M12%2C24%20Q50%2C-10%2088%2C24%20L78%2C34%20Q50%2C6%2022%2C34%20Z%22%20fill%3D%22url(%23prev_leopard_sheen)%22%2F%3E%0A%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22url(%23prevWm_Leopard)%22%20pointer-events%3D%22none%22%2F%3E%3C%2Fsvg%3E",
+  "avatar-emblem-panther": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22100%22%20height%3D%22100%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3CradialGradient%20id%3D%22prev_panther_ebony%22%20cx%3D%2250%25%22%20cy%3D%2250%25%22%20r%3D%2250%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23141118%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%230B090E%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23030205%22%2F%3E%0A%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_panther_gold%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFF3B0%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23D4AF37%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2275%25%22%20stop-color%3D%22%23996515%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%234F3608%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_panther_sheen%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.04%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23000000%22%20stop-opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cfilter%20id%3D%22prevBlur_Panther%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.2%22%2F%3E%3C%2Ffilter%3E%0A%20%20%20%20%3Cpattern%20id%3D%22prevWm_Panther%22%20width%3D%2270%22%20height%3D%2270%22%20patternUnits%3D%22userSpaceOnUse%22%20patternTransform%3D%22rotate(-30)%22%3E%0A%20%20%20%20%20%20%3Ctext%20x%3D%220%22%20y%3D%2235%22%20fill%3D%22%23D4AF37%22%20fill-opacity%3D%220.35%22%20font-size%3D%227.5%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22bold%22%3EAFRISOS%20APERCU%3C%2Ftext%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2248%22%20fill%3D%22url(%23prev_panther_gold)%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2246%22%20fill%3D%22none%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.4%22%20stroke-dasharray%3D%222%202%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2244.2%22%20fill%3D%22none%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2243.5%22%20fill%3D%22url(%23prev_panther_ebony)%22%2F%3E%0A%20%20%3Cg%20filter%3D%22url(%23prevBlur_Panther)%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22M22%2C33%20C18%2C18%2034%2C16%2039%2C27%20Z%22%20fill%3D%22%232B2B36%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222.2%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M78%2C33%20C82%2C18%2066%2C16%2061%2C27%20Z%22%20fill%3D%22%232B2B36%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222.2%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C21%2037%2C28%2050%2C37%22%20fill%3D%22%233A3A48%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C21%2063%2C28%2050%2C37%22%20fill%3D%22%232B2B36%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2237%2C28%2026%2C34%2036%2C41%2050%2C37%22%20fill%3D%22%232B2B36%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2263%2C28%2074%2C34%2064%2C41%2050%2C37%22%20fill%3D%22%231C1C24%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2226%2C34%2018%2C46%2032%2C54%2036%2C41%22%20fill%3D%22%233A3A48%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2218%2C46%2025%2C62%2038%2C62%2032%2C54%22%20fill%3D%22%232B2B36%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2274%2C34%2082%2C46%2068%2C54%2064%2C41%22%20fill%3D%22%232B2B36%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2282%2C46%2075%2C62%2062%2C62%2068%2C54%22%20fill%3D%22%231C1C24%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C37%2043%2C53%2050%2C56%22%20fill%3D%22%233A3A48%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C37%2057%2C53%2050%2C56%22%20fill%3D%22%232B2B36%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2243%2C53%2057%2C53%2050%2C59%22%20fill%3D%22%231C1C24%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2243%2C59%2033%2C56%2040%2C68%2050%2C65%22%20fill%3D%22%233A3A48%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2257%2C59%2067%2C56%2060%2C68%2050%2C65%22%20fill%3D%22%232B2B36%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2241%2C68%2059%2C68%2050%2C78%22%20fill%3D%22%233A3A48%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2246%2C78%2054%2C78%2050%2C83%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%20%20%3Cpath%20d%3D%22M12%2C24%20Q50%2C-10%2088%2C24%20L78%2C34%20Q50%2C6%2022%2C34%20Z%22%20fill%3D%22url(%23prev_panther_sheen)%22%2F%3E%0A%20%20%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22url(%23prevWm_Panther)%22%20pointer-events%3D%22none%22%2F%3E%0A%3C%2Fsvg%3E",
+  "avatar-emblem-buffalo": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22100%22%20height%3D%22100%22%3E%0A%20%20%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3CradialGradient%20id%3D%22prev_buffalo_ebony%22%20cx%3D%2250%25%22%20cy%3D%2250%25%22%20r%3D%2250%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23241E18%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%2314100C%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23060504%22%2F%3E%0A%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_buffalo_gold%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFF3B0%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23D4AF37%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2275%25%22%20stop-color%3D%22%23996515%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%234F3608%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_buffalo_copper%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E28743%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2260%25%22%20stop-color%3D%22%23B87333%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%237A3E1D%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_buffalo_sheen%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.04%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23000000%22%20stop-opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%0A%20%20%20%20%3Cfilter%20id%3D%22prevBlur_Buffalo%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.2%22%2F%3E%3C%2Ffilter%3E%0A%20%20%20%20%3Cpattern%20id%3D%22prevWm_Buffalo%22%20width%3D%2270%22%20height%3D%2270%22%20patternUnits%3D%22userSpaceOnUse%22%20patternTransform%3D%22rotate(-30)%22%3E%0A%20%20%20%20%20%20%3Ctext%20x%3D%220%22%20y%3D%2235%22%20fill%3D%22%23D4AF37%22%20fill-opacity%3D%220.35%22%20font-size%3D%227.5%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22bold%22%3EAFRISOS%20APERCU%3C%2Ftext%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2248%22%20fill%3D%22url(%23prev_buffalo_gold)%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2246%22%20fill%3D%22none%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%20stroke-dasharray%3D%221.5%202.5%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2244.2%22%20fill%3D%22none%22%20stroke%3D%22url(%23prev_buffalo_copper)%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2243.5%22%20fill%3D%22url(%23prev_buffalo_ebony)%22%2F%3E%0A%20%20%0A%20%20%3Cpath%20d%3D%22M50%2C22%20C42%2C16%2026%2C17%2018%2C30%20C13%2C38%2015%2C48%2024%2C46%20C28%2C45%2032%2C38%2040%2C32%20C46%2C28%2049%2C27%2050%2C27%20Z%22%20fill%3D%22url(%23prev_buffalo_gold)%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M50%2C22%20C58%2C16%2074%2C17%2082%2C30%20C87%2C38%2085%2C48%2076%2C46%20C72%2C45%2068%2C38%2060%2C32%20C54%2C28%2051%2C27%2050%2C27%20Z%22%20fill%3D%22url(%23prev_buffalo_gold)%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2250%2C22%2041%2C28%2050%2C33%2059%2C28%22%20fill%3D%22%23AA7A1E%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2220%2C44%2014%2C48%2024%2C53%22%20fill%3D%22url(%23prev_buffalo_copper)%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2280%2C44%2086%2C48%2076%2C53%22%20fill%3D%22url(%23prev_buffalo_copper)%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2250%2C33%2037%2C42%2050%2C52%22%20fill%3D%22url(%23prev_buffalo_copper)%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C33%2063%2C42%2050%2C52%22%20fill%3D%22%238C461E%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2237%2C42%2030%2C58%2042%2C62%2050%2C52%22%20fill%3D%22%232E231B%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2263%2C42%2070%2C58%2058%2C62%2050%2C52%22%20fill%3D%22%23231B15%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2235%2C46%2042%2C48%2037%2C51%22%20fill%3D%22%23FFE58F%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2265%2C46%2058%2C48%2063%2C51%22%20fill%3D%22%23FFE58F%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2242%2C62%2058%2C62%2055%2C75%2045%2C75%22%20fill%3D%22url(%23prev_buffalo_copper)%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2245%2C75%2055%2C75%2050%2C81%22%20fill%3D%22%23AA7A1E%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M12%2C24%20Q50%2C-10%2088%2C24%20L78%2C34%20Q50%2C6%2022%2C34%20Z%22%20fill%3D%22url(%23prev_buffalo_sheen)%22%2F%3E%0A%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22url(%23prevWm_Buffalo)%22%20pointer-events%3D%22none%22%2F%3E%3C%2Fsvg%3E",
+  "avatar-emblem-crocodile": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22100%22%20height%3D%22100%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3CradialGradient%20id%3D%22prev_crocodile_ebony%22%20cx%3D%2250%25%22%20cy%3D%2250%25%22%20r%3D%2250%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2314221A%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%230C1610%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23040805%22%2F%3E%0A%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_crocodile_gold%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFF3B0%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23D4AF37%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2275%25%22%20stop-color%3D%22%23996515%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%234F3608%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_crocodile_emeraldLight%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2352B788%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%232D6A4F%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_crocodile_emeraldDark%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%232D6A4F%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231B4332%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_crocodile_sheen%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.04%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23000000%22%20stop-opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cfilter%20id%3D%22prevBlur_Crocodile%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.2%22%2F%3E%3C%2Ffilter%3E%0A%20%20%20%20%3Cpattern%20id%3D%22prevWm_Crocodile%22%20width%3D%2270%22%20height%3D%2270%22%20patternUnits%3D%22userSpaceOnUse%22%20patternTransform%3D%22rotate(-30)%22%3E%0A%20%20%20%20%20%20%3Ctext%20x%3D%220%22%20y%3D%2235%22%20fill%3D%22%23D4AF37%22%20fill-opacity%3D%220.35%22%20font-size%3D%227.5%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22bold%22%3EAFRISOS%20APERCU%3C%2Ftext%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2248%22%20fill%3D%22url(%23prev_crocodile_gold)%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2246%22%20fill%3D%22none%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.4%22%20stroke-dasharray%3D%222%202%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2244.2%22%20fill%3D%22none%22%20stroke%3D%22%2352B788%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2243.5%22%20fill%3D%22url(%23prev_crocodile_ebony)%22%2F%3E%0A%20%20%3Cg%20filter%3D%22url(%23prevBlur_Crocodile)%22%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C15%2039%2C24%2050%2C28%22%20fill%3D%22url(%23prev_crocodile_emeraldLight)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C15%2061%2C24%2050%2C28%22%20fill%3D%22url(%23prev_crocodile_emeraldDark)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2239%2C24%2028%2C21%2034%2C31%2043%2C29%22%20fill%3D%22url(%23prev_crocodile_emeraldDark)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2261%2C24%2072%2C21%2066%2C31%2057%2C29%22%20fill%3D%22url(%23prev_crocodile_emeraldLight)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M28%2C28%20C24%2C35%2034%2C42%2041%2C37%20C39%2C30%2033%2C27%2028%2C28%20Z%22%20fill%3D%22url(%23prev_crocodile_emeraldDark)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M72%2C28%20C76%2C35%2066%2C42%2059%2C37%20C61%2C30%2067%2C27%2072%2C28%20Z%22%20fill%3D%22url(%23prev_crocodile_emeraldLight)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C28%2041%2C37%2050%2C47%22%20fill%3D%22url(%23prev_crocodile_emeraldLight)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C28%2059%2C37%2050%2C47%22%20fill%3D%22url(%23prev_crocodile_emeraldDark)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2241%2C37%2036%2C44%2043%2C49%2050%2C47%22%20fill%3D%22url(%23prev_crocodile_emeraldDark)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2259%2C37%2064%2C44%2057%2C49%2050%2C47%22%20fill%3D%22url(%23prev_crocodile_emeraldLight)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C47%2042%2C57%2050%2C65%22%20fill%3D%22url(%23prev_crocodile_emeraldLight)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C47%2058%2C57%2050%2C65%22%20fill%3D%22url(%23prev_crocodile_emeraldDark)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2243%2C49%2036%2C54%2041%2C64%2050%2C65%22%20fill%3D%22url(%23prev_crocodile_emeraldDark)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2257%2C49%2064%2C54%2059%2C64%2050%2C65%22%20fill%3D%22url(%23prev_crocodile_emeraldLight)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C65%2042%2C74%2050%2C80%22%20fill%3D%22url(%23prev_crocodile_emeraldLight)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2250%2C65%2058%2C74%2050%2C80%22%20fill%3D%22url(%23prev_crocodile_emeraldDark)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2241%2C64%2038%2C71%2044%2C79%2050%2C80%22%20fill%3D%22url(%23prev_crocodile_emeraldDark)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpolygon%20points%3D%2259%2C64%2062%2C71%2056%2C79%2050%2C80%22%20fill%3D%22url(%23prev_crocodile_emeraldLight)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M43%2C79%20C43%2C84%2057%2C84%2057%2C79%20Z%22%20fill%3D%22url(%23prev_crocodile_emeraldDark)%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%221.8%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%20%20%3Cpath%20d%3D%22M12%2C24%20Q50%2C-10%2088%2C24%20L78%2C34%20Q50%2C6%2022%2C34%20Z%22%20fill%3D%22url(%23prev_crocodile_sheen)%22%2F%3E%0A%20%20%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22url(%23prevWm_Crocodile)%22%20pointer-events%3D%22none%22%2F%3E%0A%3C%2Fsvg%3E",
+  "avatar-emblem-giraffe": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22100%22%20height%3D%22100%22%3E%0A%20%20%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3CradialGradient%20id%3D%22prev_giraffe_ebony%22%20cx%3D%2250%25%22%20cy%3D%2250%25%22%20r%3D%2250%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23221B13%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%23130F0A%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23060504%22%2F%3E%0A%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_giraffe_gold%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFF3B0%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23D4AF37%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2275%25%22%20stop-color%3D%22%23996515%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%234F3608%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_giraffe_amber%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F4A261%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2260%25%22%20stop-color%3D%22%23D48B30%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23A25712%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_giraffe_sheen%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.04%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23000000%22%20stop-opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%0A%20%20%20%20%3Cfilter%20id%3D%22prevBlur_Giraffe%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.2%22%2F%3E%3C%2Ffilter%3E%0A%20%20%20%20%3Cpattern%20id%3D%22prevWm_Giraffe%22%20width%3D%2270%22%20height%3D%2270%22%20patternUnits%3D%22userSpaceOnUse%22%20patternTransform%3D%22rotate(-30)%22%3E%0A%20%20%20%20%20%20%3Ctext%20x%3D%220%22%20y%3D%2235%22%20fill%3D%22%23D4AF37%22%20fill-opacity%3D%220.35%22%20font-size%3D%227.5%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22bold%22%3EAFRISOS%20APERCU%3C%2Ftext%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2248%22%20fill%3D%22url(%23prev_giraffe_gold)%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2246%22%20fill%3D%22none%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%20stroke-dasharray%3D%221.5%202.5%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2244.2%22%20fill%3D%22none%22%20stroke%3D%22url(%23prev_giraffe_amber)%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2243.5%22%20fill%3D%22url(%23prev_giraffe_ebony)%22%2F%3E%0A%20%20%0A%20%20%3Cline%20x1%3D%2244%22%20y1%3D%2224%22%20x2%3D%2242%22%20y2%3D%2215%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%0A%20%20%3Cline%20x1%3D%2256%22%20y1%3D%2224%22%20x2%3D%2258%22%20y2%3D%2215%22%20stroke%3D%22%23D4AF37%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2238%2C24%2026%2C22%2036%2C29%22%20fill%3D%22%23F4A261%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2262%2C24%2074%2C22%2064%2C29%22%20fill%3D%22%23D4AF37%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2250%2C22%2041%2C30%2050%2C38%2059%2C30%22%20fill%3D%22%23FFE58F%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2245%2C36%2055%2C36%2053%2C46%2047%2C46%22%20fill%3D%22%238C461E%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2244%2C46%2056%2C46%2062%2C82%2038%2C82%22%20fill%3D%22%23F4A261%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2246%2C50%2054%2C49%2052%2C56%2045%2C55%22%20fill%3D%22%23994D18%22%20stroke%3D%22%23FFE58F%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2243%2C59%2050%2C58%2048%2C66%2041%2C65%22%20fill%3D%22%237A380E%22%20stroke%3D%22%23FFE58F%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2253%2C60%2059%2C61%2058%2C68%2051%2C67%22%20fill%3D%22%23B5651D%22%20stroke%3D%22%23FFE58F%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2245%2C70%2054%2C69%2056%2C79%2043%2C78%22%20fill%3D%22%23994D18%22%20stroke%3D%22%23FFE58F%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M12%2C24%20Q50%2C-10%2088%2C24%20L78%2C34%20Q50%2C6%2022%2C34%20Z%22%20fill%3D%22url(%23prev_giraffe_sheen)%22%2F%3E%0A%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22url(%23prevWm_Giraffe)%22%20pointer-events%3D%22none%22%2F%3E%3C%2Fsvg%3E",
+  "avatar-emblem-eagle": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22100%22%20height%3D%22100%22%3E%0A%20%20%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3CradialGradient%20id%3D%22prev_eagle_ebony%22%20cx%3D%2250%25%22%20cy%3D%2250%25%22%20r%3D%2250%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2316202E%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%230E1622%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2305080E%22%2F%3E%0A%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_eagle_gold%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFF3B0%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23D4AF37%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2275%25%22%20stop-color%3D%22%23996515%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%234F3608%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_eagle_nightBlue%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%232B4C7E%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2260%25%22%20stop-color%3D%22%231D3557%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F1F38%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_eagle_ivory%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%220%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFFFFF%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%23F4EFE6%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23DCD4C4%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_eagle_sheen%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.04%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23000000%22%20stop-opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%0A%20%20%20%20%3Cfilter%20id%3D%22prevBlur_Eagle%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.2%22%2F%3E%3C%2Ffilter%3E%0A%20%20%20%20%3Cpattern%20id%3D%22prevWm_Eagle%22%20width%3D%2270%22%20height%3D%2270%22%20patternUnits%3D%22userSpaceOnUse%22%20patternTransform%3D%22rotate(-30)%22%3E%0A%20%20%20%20%20%20%3Ctext%20x%3D%220%22%20y%3D%2235%22%20fill%3D%22%23D4AF37%22%20fill-opacity%3D%220.35%22%20font-size%3D%227.5%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22bold%22%3EAFRISOS%20APERCU%3C%2Ftext%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2248%22%20fill%3D%22url(%23prev_eagle_gold)%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2246%22%20fill%3D%22none%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%20stroke-dasharray%3D%221.5%202.5%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2244.2%22%20fill%3D%22none%22%20stroke%3D%22url(%23prev_eagle_nightBlue)%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2243.5%22%20fill%3D%22url(%23prev_eagle_ebony)%22%2F%3E%0A%20%20%0A%20%20%3Cpath%20d%3D%22M15%2C44%20Q28%2C24%2045%2C32%20L40%2C54%20Q25%2C56%2015%2C44%20Z%22%20fill%3D%22url(%23prev_eagle_nightBlue)%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M85%2C44%20Q72%2C24%2055%2C32%20L60%2C54%20Q75%2C56%2085%2C44%20Z%22%20fill%3D%22url(%23prev_eagle_nightBlue)%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2240%2C68%2050%2C82%2060%2C68%2050%2C72%22%20fill%3D%22%23D4AF37%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2250%2C18%2036%2C28%2044%2C48%2050%2C44%22%20fill%3D%22url(%23prev_eagle_ivory)%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C18%2064%2C28%2056%2C48%2050%2C44%22%20fill%3D%22%23E8DFD1%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2241%2C32%2047%2C34%2043%2C37%22%20fill%3D%22%23FFD700%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2259%2C32%2053%2C34%2057%2C37%22%20fill%3D%22%23FFD700%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%0A%20%20%3Cpath%20d%3D%22M44%2C42%20Q50%2C40%2056%2C42%20L53%2C54%20Q50%2C66%2048%2C58%20L44%2C42%20Z%22%20fill%3D%22%23FFC300%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.4%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2248%2C46%2052%2C46%2050%2C56%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%3Cpath%20d%3D%22M12%2C24%20Q50%2C-10%2088%2C24%20L78%2C34%20Q50%2C6%2022%2C34%20Z%22%20fill%3D%22url(%23prev_eagle_sheen)%22%2F%3E%0A%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22url(%23prevWm_Eagle)%22%20pointer-events%3D%22none%22%2F%3E%3C%2Fsvg%3E",
+  "avatar-emblem-cheetah": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22100%22%20height%3D%22100%22%3E%0A%20%20%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3CradialGradient%20id%3D%22prev_cheetah_ebony%22%20cx%3D%2250%25%22%20cy%3D%2250%25%22%20r%3D%2250%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23241C12%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2270%25%22%20stop-color%3D%22%23140F09%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23060503%22%2F%3E%0A%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_cheetah_gold%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFF3B0%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23D4AF37%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2275%25%22%20stop-color%3D%22%23996515%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%234F3608%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_cheetah_saffron%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFB703%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2260%25%22%20stop-color%3D%22%23F4A261%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23E76F51%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22prev_cheetah_sheen%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2235%25%22%20stop-color%3D%22%23FFFFFF%22%20stop-opacity%3D%220.04%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23000000%22%20stop-opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%0A%20%20%20%20%3Cfilter%20id%3D%22prevBlur_Cheetah%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.2%22%2F%3E%3C%2Ffilter%3E%0A%20%20%20%20%3Cpattern%20id%3D%22prevWm_Cheetah%22%20width%3D%2270%22%20height%3D%2270%22%20patternUnits%3D%22userSpaceOnUse%22%20patternTransform%3D%22rotate(-30)%22%3E%0A%20%20%20%20%20%20%3Ctext%20x%3D%220%22%20y%3D%2235%22%20fill%3D%22%23D4AF37%22%20fill-opacity%3D%220.35%22%20font-size%3D%227.5%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22bold%22%3EAFRISOS%20APERCU%3C%2Ftext%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2248%22%20fill%3D%22url(%23prev_cheetah_gold)%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2246%22%20fill%3D%22none%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.3%22%20stroke-dasharray%3D%221.5%202.5%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2244.2%22%20fill%3D%22none%22%20stroke%3D%22url(%23prev_cheetah_saffron)%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2243.5%22%20fill%3D%22url(%23prev_cheetah_ebony)%22%2F%3E%0A%20%20%0A%20%20%3Cpath%20d%3D%22M25%2C28%20C23%2C19%2033%2C18%2037%2C26%20Z%22%20fill%3D%22%23D4AF37%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M27%2C27%20C26%2C22%2031%2C21%2034%2C25%20Z%22%20fill%3D%22%23120E0A%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M75%2C28%20C77%2C19%2067%2C18%2063%2C26%20Z%22%20fill%3D%22%23FFE58F%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M73%2C27%20C74%2C22%2069%2C21%2066%2C25%20Z%22%20fill%3D%22%23120E0A%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2250%2C22%2038%2C29%2050%2C38%22%20fill%3D%22%23FFE58F%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C22%2062%2C29%2050%2C38%22%20fill%3D%22url(%23prev_cheetah_saffron)%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2238%2C29%2027%2C42%2038%2C48%2050%2C38%22%20fill%3D%22%23E9C46A%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2262%2C29%2073%2C42%2062%2C48%2050%2C38%22%20fill%3D%22%23C8972E%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2238%2C36%2046%2C39%2040%2C43%22%20fill%3D%22%23FFB703%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2262%2C36%2054%2C39%2060%2C43%22%20fill%3D%22%23FFB703%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%0A%20%20%0A%20%20%0A%20%20%3Cpath%20d%3D%22M43%2C41%20C43%2C47%2045%2C54%2044%2C64%22%20stroke%3D%22%23110E0A%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M57%2C41%20C57%2C47%2055%2C54%2056%2C64%22%20stroke%3D%22%23110E0A%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%0A%20%20%0A%20%20%3Cpolygon%20points%3D%2250%2C38%2046%2C54%2050%2C57%22%20fill%3D%22%23F4A261%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2250%2C38%2054%2C54%2050%2C57%22%20fill%3D%22%23D4AF37%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2246%2C54%2054%2C54%2050%2C58%22%20fill%3D%22%23110E0A%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M45%2C58%20Q38%2C62%2044%2C66%20Q50%2C62%2050%2C58%20Z%22%20fill%3D%22%23FDFBF7%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M55%2C58%20Q62%2C62%2056%2C66%20Q50%2C62%2050%2C58%20Z%22%20fill%3D%22%23E8DFD1%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpolygon%20points%3D%2245%2C66%2055%2C66%2050%2C75%22%20fill%3D%22%23FFE58F%22%20stroke%3D%22%232B1E09%22%20stroke-width%3D%221.2%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M12%2C24%20Q50%2C-10%2088%2C24%20L78%2C34%20Q50%2C6%2022%2C34%20Z%22%20fill%3D%22url(%23prev_cheetah_sheen)%22%2F%3E%0A%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22url(%23prevWm_Cheetah)%22%20pointer-events%3D%22none%22%2F%3E%3C%2Fsvg%3E"
+};
 
 export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [
-  // --- COLLECTION TOTEMS & PRESTIGE D'AFRIQUE (3 AVATARS TEST - DRAFT) ---
+  // --- COLLECTION TOTEMS & PRESTIGE D'AFRIQUE (9 AVATARS PREMIUM - DRAFT) ---
   {
     id: 'avatar-emblem-lion',
     name: 'Lion — Roi Majestueux',
@@ -282,7 +79,7 @@ export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [
     style: 'EMBLEM',
     theme: "Totems & Prestige d'Afrique",
     tier: 'PREMIUM',
-    previewUrl: toSvgDataUri(LION_EMBLEM_SVG),
+    previewUrl: DEGRADED_PREMIUM_PREVIEWS['avatar-emblem-lion'],
     priceTokens: 50,
     status: 'DRAFT',
     badge: 'NOUVEAU',
@@ -300,8 +97,8 @@ export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [
     style: 'EMBLEM',
     theme: "Totems & Prestige d'Afrique",
     tier: 'PREMIUM',
-    previewUrl: toSvgDataUri(ELEPHANT_EMBLEM_SVG),
-    priceTokens: 20,
+    previewUrl: DEGRADED_PREMIUM_PREVIEWS['avatar-emblem-elephant'],
+    priceTokens: 30,
     status: 'DRAFT',
     badge: 'NOUVEAU',
     license: 'ORIGINAL',
@@ -318,13 +115,121 @@ export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [
     style: 'EMBLEM',
     theme: "Totems & Prestige d'Afrique",
     tier: 'PREMIUM',
-    previewUrl: toSvgDataUri(LEOPARD_EMBLEM_SVG),
-    priceTokens: 20,
+    previewUrl: DEGRADED_PREMIUM_PREVIEWS['avatar-emblem-leopard'],
+    priceTokens: 30,
     status: 'DRAFT',
     badge: 'NOUVEAU',
     license: 'ORIGINAL',
     sortOrder: 12,
     description: "Emblème félin d'agilité et de prestance, rosettes d'ambre ardent, regard émeraude et or ébène.",
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: 'avatar-emblem-panther',
+    name: 'Panthère Noire — Ombre Royale',
+    category: 'emblem',
+    type: 'AVATAR',
+    rarity: 'LEGENDAIRE',
+    style: 'EMBLEM',
+    theme: "Totems & Prestige d'Afrique",
+    tier: 'PREMIUM',
+    previewUrl: DEGRADED_PREMIUM_PREVIEWS['avatar-emblem-panther'],
+    priceTokens: 50,
+    status: 'DRAFT',
+    badge: 'NOUVEAU',
+    license: 'ORIGINAL',
+    sortOrder: 13,
+    description: "Emblème souverain de la Panthère noire, pelage velouté d'ébène aux arêtes d'or ciselé et regard jaune vif étincelant.",
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: 'avatar-emblem-buffalo',
+    name: 'Buffle du Cap — Casque Invincible',
+    category: 'emblem',
+    type: 'AVATAR',
+    rarity: 'EPIQUE',
+    style: 'EMBLEM',
+    theme: "Totems & Prestige d'Afrique",
+    tier: 'PREMIUM',
+    previewUrl: DEGRADED_PREMIUM_PREVIEWS['avatar-emblem-buffalo'],
+    priceTokens: 35,
+    status: 'DRAFT',
+    badge: 'NOUVEAU',
+    license: 'ORIGINAL',
+    sortOrder: 14,
+    description: "Emblème de puissance souveraine, larges cornes courbes en bouclier royal et facettes de cuivre pur.",
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: 'avatar-emblem-crocodile',
+    name: 'Crocodile du Nil — Écailles Sacrées',
+    category: 'emblem',
+    type: 'AVATAR',
+    rarity: 'EPIQUE',
+    style: 'EMBLEM',
+    theme: "Totems & Prestige d'Afrique",
+    tier: 'PREMIUM',
+    previewUrl: DEGRADED_PREMIUM_PREVIEWS['avatar-emblem-crocodile'],
+    priceTokens: 35,
+    status: 'DRAFT',
+    badge: 'NOUVEAU',
+    license: 'ORIGINAL',
+    sortOrder: 15,
+    description: "Emblème protecteur des eaux africaines, museau cuirassé, dents d'ivoire sculpté et écailles d'émeraude profonde.",
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: 'avatar-emblem-giraffe',
+    name: 'Girafe — Étoile de la Savane',
+    category: 'emblem',
+    type: 'AVATAR',
+    rarity: 'RARE',
+    style: 'EMBLEM',
+    theme: "Totems & Prestige d'Afrique",
+    tier: 'PREMIUM',
+    previewUrl: DEGRADED_PREMIUM_PREVIEWS['avatar-emblem-giraffe'],
+    priceTokens: 25,
+    status: 'DRAFT',
+    badge: 'NOUVEAU',
+    license: 'ORIGINAL',
+    sortOrder: 16,
+    description: "Emblème d'élégance et de vision haute, ossicônes coiffés d'or et plaques géométriques d'ambre ardent.",
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: 'avatar-emblem-eagle',
+    name: 'Aigle Pêcheur — Souverain des Airs',
+    category: 'emblem',
+    type: 'AVATAR',
+    rarity: 'LEGENDAIRE',
+    style: 'EMBLEM',
+    theme: "Totems & Prestige d'Afrique",
+    tier: 'PREMIUM',
+    previewUrl: DEGRADED_PREMIUM_PREVIEWS['avatar-emblem-eagle'],
+    priceTokens: 45,
+    status: 'DRAFT',
+    badge: 'NOUVEAU',
+    license: 'ORIGINAL',
+    sortOrder: 17,
+    description: "Emblème impérial de l'aigle pêcheur africain, tête d'ivoire pur, grand bec d'or étincelant et ailes déployées bleu nuit.",
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: 'avatar-emblem-cheetah',
+    name: 'Guépard — Flèche d’Or',
+    category: 'emblem',
+    type: 'AVATAR',
+    rarity: 'RARE',
+    style: 'EMBLEM',
+    theme: "Totems & Prestige d'Afrique",
+    tier: 'PREMIUM',
+    previewUrl: DEGRADED_PREMIUM_PREVIEWS['avatar-emblem-cheetah'],
+    priceTokens: 25,
+    status: 'DRAFT',
+    badge: 'NOUVEAU',
+    license: 'ORIGINAL',
+    sortOrder: 18,
+    description: "Emblème félin de vitesse pure, larmes noires sacrées descendant des yeux ambrés et taches d'ébène sur robe safran.",
     createdAt: new Date().toISOString()
   },
 
