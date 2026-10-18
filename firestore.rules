@@ -67,6 +67,12 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // Subcollection creditAccount (lecture propriétaire/fondateur uniquement, écriture client interdite)
+      match /creditAccount/{docId} {
+        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+        allow write: if false;
+      }
+
       // Subcollection avatarInventory (lecture propriétaire/fondateur uniquement, écriture client interdite)
       match /avatarInventory/{avatarId} {
         allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);

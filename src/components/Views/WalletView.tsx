@@ -159,7 +159,7 @@ import { MediaUploadService } from '../../services/MediaUploadService';
 import { PageContainer } from '../Navigation/PageContainer';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
-import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 
 interface WalletViewProps {
@@ -199,6 +199,14 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const balanceSub = useSubFeature('wallet_balance');
   const rechargeSub = useSubFeature('wallet_recharge');
   const historySub = useSubFeature('wallet_history');
+
+  const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
+  const rawSatchelStatus = getModuleStatus('cosmetic_token_satchel') || 'ACTIVE';
+  const rawShopStatus = getModuleStatus('avatar_shop') || 'ACTIVE';
+  const satchelStatus = rawSatchelStatus !== 'ACTIVE' ? rawSatchelStatus : rawShopStatus;
+  const isSatchelCitizenVisible = isModuleCitizenVisible('cosmetic_token_satchel') && isModuleCitizenVisible('avatar_shop');
+  const userIsFounder = isFounder || isSuperFounder;
+  const shouldShowSatchelCard = userIsFounder || (satchelStatus !== 'HIDDEN' && isSatchelCitizenVisible);
 
   const isRechargeVisible = rechargeSub.visible && (systemConfig?.topupEnabled !== false || isFounder);
 
@@ -770,46 +778,63 @@ export const WalletView: React.FC<WalletViewProps> = ({
         </div>
       </div>
 
-      {/* CARD 2 : SACOCHE À JETONS COSMÉTIQUES & AVATARS */}
-      <div className="p-4 rounded-3xl bg-gradient-to-r from-[#171513] via-[#1C180E] to-[#12110D] border border-[#D4AF37]/40 shadow-lg space-y-3 mt-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/35 flex items-center justify-center text-[#D4AF37] shrink-0">
-              <ShoppingBag className="w-5 h-5 text-[#D4AF37]" />
+      {/* CARD 2 : SACOCHE À JETONS COSMÉTIQUES & AVATARS (Gouvernance Fondateur & Thème Clair/Noir) */}
+      {shouldShowSatchelCard && (
+        <div className="p-4 rounded-3xl bg-gradient-to-r from-amber-50/80 via-orange-50/40 to-amber-50/80 dark:bg-gradient-to-r dark:from-[#171513] dark:via-[#1C180E] dark:to-[#12110D] border border-amber-300 dark:border-[#D4AF37]/40 shadow-md space-y-3 mt-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-700 dark:text-[#D4AF37] shrink-0">
+                <ShoppingBag className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h3 className="text-xs font-black text-gray-900 dark:text-white font-serif">Sacoche de Jetons Cosmétiques</h3>
+                  <span className="px-2 py-0.2 rounded-full text-[8px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-[#D4AF37] border border-amber-500/30">
+                    Avatars
+                  </span>
+                  {satchelStatus === 'COMING_SOON' && (
+                    <span className="px-2 py-0.2 rounded-full text-[8px] font-mono font-bold bg-amber-500/15 text-amber-700 dark:text-[#D4AF37] border border-amber-500/30">
+                      🚀 Bientôt disponible
+                    </span>
+                  )}
+                  {satchelStatus === 'MAINTENANCE' && (
+                    <span className="px-2 py-0.2 rounded-full text-[8px] font-mono font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                      🔧 En Maintenance
+                    </span>
+                  )}
+                  {userIsFounder && (satchelStatus === 'HIDDEN' || !isSatchelCitizenVisible) && (
+                    <span className="px-2 py-0.2 rounded-full text-[8px] font-mono font-bold bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30">
+                      👁️ Masqué (Fondateur)
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] text-gray-600 dark:text-gray-400">Achetez des jetons pour débloquer avatars, cadres et auras 3D</p>
+              </div>
             </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-xs font-black text-white font-serif">Sacoche de Jetons Cosmétiques</h3>
-                <span className="px-2 py-0.2 rounded-full text-[8px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30">
-                  Avatars
+          </div>
+
+          <div className="flex items-center justify-between p-3 rounded-2xl bg-white dark:bg-black/60 border border-amber-200/80 dark:border-gray-800/80 shadow-xs">
+            <div className="flex items-center gap-2">
+              <Coins className="w-5 h-5 text-amber-600 dark:text-[#D4AF37]" />
+              <div>
+                <span className="text-[9px] uppercase font-mono font-bold text-gray-600 dark:text-gray-400 block">Solde Sacoche</span>
+                <span className="text-base font-serif font-black text-amber-600 dark:text-[#D4AF37]">
+                  {tokenBalance.toLocaleString('fr-FR')} <span className="text-[10px] font-mono text-gray-500 dark:text-gray-300">Jetons</span>
                 </span>
               </div>
-              <p className="text-[10px] text-gray-400">Achetez des jetons pour débloquer avatars, cadres et auras 3D</p>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setIsSatchelOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-extrabold text-xs flex items-center gap-1.5 active:scale-95 transition-all shadow-md cursor-pointer shrink-0"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>{satchelStatus === 'COMING_SOON' && !userIsFounder ? 'Bientôt disponible' : 'Ouvrir la Sacoche'}</span>
+            </button>
           </div>
         </div>
-
-        <div className="flex items-center justify-between p-3 rounded-2xl bg-black/60 border border-gray-800/80">
-          <div className="flex items-center gap-2">
-            <Coins className="w-5 h-5 text-[#D4AF37]" />
-            <div>
-              <span className="text-[9px] uppercase font-mono font-bold text-gray-400 block">Solde Sacoche</span>
-              <span className="text-base font-serif font-black text-[#D4AF37]">
-                {tokenBalance.toLocaleString('fr-FR')} <span className="text-[10px] font-mono text-gray-300">Jetons</span>
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setIsSatchelOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-extrabold text-xs flex items-center gap-1.5 active:scale-95 transition-all shadow-md cursor-pointer shrink-0"
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>Ouvrir la Sacoche</span>
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* POP-UP SACOCHE À JETONS COSMÉTIQUES */}
       <CosmeticTokenSatchelModal
@@ -818,6 +843,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
         currentUserId={userId}
         availableXofBalance={creditAccount.availableCredits}
         onOpenRecharge={() => setActiveTab('recharge')}
+        isFounder={userIsFounder}
       />
  
       {/* TABS */}
@@ -1327,13 +1353,6 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </div>
         )}
       </div>
-
-      <CosmeticTokenSatchelModal
-        isOpen={isSatchelOpen}
-        onClose={() => setIsSatchelOpen(false)}
-        currentUserId={userId}
-        availableXofBalance={creditAccount.availableCredits}
-      />
     </PageContainer>
   );
 };

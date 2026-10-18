@@ -63,8 +63,9 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
 
-  const { getModuleStatus } = useModuleRegistry();
+  const { getModuleStatus, isModuleCitizenVisible } = useModuleRegistry();
   const avatarModuleStatus = getModuleStatus('avatar_shop');
+  const isShopCitizenVisible = isModuleCitizenVisible('avatar_shop');
 
   // Firestore listeners
   useEffect(() => {
@@ -277,7 +278,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
             <span>🚀 Bientôt disponible : Le catalogue d'avatars sera ouvert prochainement à l'ensemble des citoyens.</span>
           </div>
         )}
-        {avatarModuleStatus === 'HIDDEN' && !isFounder && (
+        {(avatarModuleStatus === 'HIDDEN' || !isShopCitizenVisible) && !isFounder && (
           <div className="p-3 bg-rose-950/80 border-b border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-2 shrink-0">
             <Lock className="w-4 h-4 shrink-0 text-rose-400" />
             <span>👁️ Module masqué : La boutique d'avatars n'est actuellement pas disponible.</span>
@@ -479,7 +480,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                     selectedItem.type === 'AVATAR' ? (userAvatarUrl === selectedItem.previewUrl || (Boolean(userAvatarUrl) && userAvatarUrl.includes(`afrisos-premium:${selectedItem.id}`))) : false;
                   const canAfford = tokenBalance >= selectedItem.priceTokens;
                   const isSoldOut = selectedItem.edition && (selectedItem.edition.soldCount || 0) >= (selectedItem.edition.maxQuantity || 0);
-                  const isShopDisabled = !isFounder && avatarModuleStatus && avatarModuleStatus !== 'ACTIVE';
+                  const isShopDisabled = !isFounder && ((avatarModuleStatus && avatarModuleStatus !== 'ACTIVE') || !isShopCitizenVisible);
 
                   if (isShopDisabled) return (
                     <div className="w-full space-y-3">

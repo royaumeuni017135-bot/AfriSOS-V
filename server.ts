@@ -11672,16 +11672,18 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
-      // 1. Contrôle du statut du module Boutique (fermer par défaut en cas d'erreur de lecture)
+      // 1. Contrôle du statut et de la visibilité du module Boutique (fermer par défaut en cas d'erreur de lecture)
       try {
         const shopModuleDoc = await adminDb.collection("systemModules").doc("avatar_shop").get();
-        const shopStatus = shopModuleDoc.exists ? shopModuleDoc.data()?.status : "ACTIVE";
-        if (shopStatus !== "ACTIVE") {
+        const shopData = shopModuleDoc.exists ? shopModuleDoc.data() : null;
+        const shopStatus = shopData?.status ? String(shopData.status).toUpperCase() : "ACTIVE";
+        const shopCitizenVisible = shopData ? shopData.isCitizenVisible !== false : true;
+        if (shopStatus !== "ACTIVE" || !shopCitizenVisible) {
           const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
           if (!founderAuth.authorized) {
             return res.status(403).json({
               success: false,
-              error: "La boutique d'avatars est actuellement fermée ou en maintenance."
+              error: "La boutique d'avatars est actuellement fermée, masquée ou en maintenance."
             });
           }
         }
@@ -11957,16 +11959,18 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
-      // 1. Contrôle du statut du module Boutique (fermer par défaut en cas d'erreur de lecture)
+      // 1. Contrôle du statut et de la visibilité du module Boutique (fermer par défaut en cas d'erreur de lecture)
       try {
         const shopModuleDoc = await adminDb.collection("systemModules").doc("avatar_shop").get();
-        const shopStatus = shopModuleDoc.exists ? shopModuleDoc.data()?.status : "ACTIVE";
-        if (shopStatus !== "ACTIVE") {
+        const shopData = shopModuleDoc.exists ? shopModuleDoc.data() : null;
+        const shopStatus = shopData?.status ? String(shopData.status).toUpperCase() : "ACTIVE";
+        const shopCitizenVisible = shopData ? shopData.isCitizenVisible !== false : true;
+        if (shopStatus !== "ACTIVE" || !shopCitizenVisible) {
           const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
           if (!founderAuth.authorized) {
             return res.status(403).json({
               success: false,
-              error: "La boutique d'avatars est actuellement fermée ou en maintenance."
+              error: "La boutique d'avatars est actuellement fermée, masquée ou en maintenance."
             });
           }
         }
@@ -12181,18 +12185,84 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible" });
       }
 
-      const { tokenAmount, priceXof } = req.body || {};
-      const numTokens = Number(tokenAmount);
-      const numPrice = Number(priceXof);
+      // 1. Contrôle strict (fail-closed) du statut et de la visibilité des modules cosmetic_token_satchel & avatar_shop
+      try {
+        const [satchelModDoc, shopModDoc] = await Promise.all([
+          adminDb.collection("systemModules").doc("cosmetic_token_satchel").get(),
+          adminDb.collection("systemModules").doc("avatar_shop").get()
+        ]);
 
-      if (isNaN(numTokens) || numTokens <= 0 || isNaN(numPrice) || numPrice <= 0) {
-        return res.status(400).json({ success: false, error: "tokenAmount (>0) et priceXof (>0) requis." });
+        const satchelData = satchelModDoc.exists ? satchelModDoc.data() : null;
+        const shopData = shopModDoc.exists ? shopModDoc.data() : null;
+
+        const satchelStatus = satchelData?.status ? String(satchelData.status).toUpperCase() : "ACTIVE";
+        const satchelVisible = satchelData ? satchelData.isCitizenVisible !== false : true;
+
+        const shopStatus = shopData?.status ? String(shopData.status).toUpperCase() : "ACTIVE";
+        const shopVisible = shopData ? shopData.isCitizenVisible !== false : true;
+
+        if (satchelStatus !== "ACTIVE" || !satchelVisible || shopStatus !== "ACTIVE" || !shopVisible) {
+          const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
+          if (!founderAuth.authorized) {
+            const effectiveReason = (satchelStatus !== "ACTIVE" || !satchelVisible) ? satchelStatus : shopStatus;
+            return res.status(403).json({
+              success: false,
+              error: `La sacoche de jetons cosmétiques est actuellement fermée, masquée ou bientôt disponible (${effectiveReason}).`
+            });
+          }
+        }
+      } catch (modErr) {
+        console.warn("[/api/wallet/tokens/buy] Erreur lecture statut module (fail-closed):", modErr);
+        const founderAuth = await verifyFounderAuth(req).catch(() => ({ authorized: false }));
+        if (!founderAuth.authorized) {
+          return res.status(503).json({
+            success: false,
+            error: "Service de sacoche momentanément indisponible."
+          });
+        }
       }
 
+      // 2. Catalogue serveur officiel des packs (aucune confiance aux montants/prix envoyés par le client)
+      const OFFICIAL_TOKEN_PACKS: Record<string, { tokens: number; priceXof: number; label: string }> = {
+        pack_100: { tokens: 100, priceXof: 500, label: "Sacoche Citoyenne" },
+        pack_300: { tokens: 300, priceXof: 1200, label: "Sacoche Avancée" },
+        pack_750: { tokens: 750, priceXof: 2500, label: "Sacoche Épique" },
+        pack_2000: { tokens: 2000, priceXof: 5000, label: "Coffre Souverain" }
+      };
+
+      const { packId, tokenAmount, priceXof } = req.body || {};
+      let selectedServerPack = packId && OFFICIAL_TOKEN_PACKS[String(packId)] ? OFFICIAL_TOKEN_PACKS[String(packId)] : null;
+
+      if (!selectedServerPack && tokenAmount !== undefined) {
+        const reqTokens = Number(tokenAmount);
+        selectedServerPack = Object.values(OFFICIAL_TOKEN_PACKS).find(p => p.tokens === reqTokens) || null;
+      }
+
+      if (!selectedServerPack) {
+        return res.status(400).json({
+          success: false,
+          error: "Pack de jetons invalide ou non reconnu par le serveur."
+        });
+      }
+
+      // Si le client a fourni priceXof ou tokenAmount et qu'il ne correspond pas au tarif officiel serveur -> 400
+      if (
+        (priceXof !== undefined && Number(priceXof) !== selectedServerPack.priceXof) ||
+        (tokenAmount !== undefined && Number(tokenAmount) !== selectedServerPack.tokens)
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: "Tarif ou montant de jetons non conforme au barème officiel du serveur."
+        });
+      }
+
+      const numTokens = selectedServerPack.tokens;
+      const numPrice = selectedServerPack.priceXof;
       const uid = authUser.uid;
       const nowIso = new Date().toISOString();
 
-      const creditRef = adminDb.collection("users").doc(uid).collection("creditAccount").doc("main");
+      const canonicalCreditRef = adminDb.collection("creditAccounts").doc(uid);
+      const legacyCreditRef = adminDb.collection("users").doc(uid).collection("creditAccount").doc("main");
       const tokenWalletRefMain = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
       const tokenWalletRefCurrent = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
       const creditLedgerRef = adminDb.collection("creditLedger").doc();
@@ -12202,20 +12272,32 @@ async function startServer() {
       let finalNewXofBalance = 0;
 
       await adminDb.runTransaction(async (transaction) => {
-        const creditSnap = await transaction.get(creditRef);
-        const currentXof = creditSnap.exists ? Number(creditSnap.data()?.availableCredits || 0) : 0;
+        const [canonicalCreditSnap, legacyCreditSnap, tokenSnap] = await Promise.all([
+          transaction.get(canonicalCreditRef),
+          transaction.get(legacyCreditRef),
+          transaction.get(tokenWalletRefMain)
+        ]);
+
+        const currentXof = canonicalCreditSnap.exists
+          ? Number(canonicalCreditSnap.data()?.availableCredits || 0)
+          : (legacyCreditSnap.exists ? Number(legacyCreditSnap.data()?.availableCredits || 0) : 0);
 
         if (currentXof < numPrice) {
           throw new Error("INSUFFICIENT_XOF_BALANCE");
         }
 
-        const tokenSnap = await transaction.get(tokenWalletRefMain);
         const currentTokens = tokenSnap.exists ? Number(tokenSnap.data()?.balance || 0) : 0;
 
         finalNewXofBalance = currentXof - numPrice;
         finalNewTokenBalance = currentTokens + numTokens;
 
-        transaction.set(creditRef, {
+        transaction.set(canonicalCreditRef, {
+          userId: uid,
+          availableCredits: finalNewXofBalance,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        transaction.set(legacyCreditRef, {
           availableCredits: finalNewXofBalance,
           updatedAt: nowIso
         }, { merge: true });
@@ -12235,7 +12317,7 @@ async function startServer() {
           userId: uid,
           type: 'SERVICE_PURCHASE',
           amount: -numPrice,
-          description: `Achat de ${numTokens} Jetons Cosmétiques`,
+          description: `Achat de ${numTokens} Jetons Cosmétiques (${selectedServerPack.label})`,
           balanceAfter: finalNewXofBalance,
           createdAt: nowIso
         });

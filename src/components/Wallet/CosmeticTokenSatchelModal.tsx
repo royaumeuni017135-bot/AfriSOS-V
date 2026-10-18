@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { 
   X, Coins, ShoppingBag, Sparkles, RefreshCw, CheckCircle, 
-  AlertTriangle, ArrowRight, ShieldCheck, Wallet, Plus
+  AlertTriangle, ShieldCheck, Wallet, Plus, ShieldAlert, Lock
 } from 'lucide-react';
 import { getAuth } from 'firebase/auth';
 import { doc, getFirestore, onSnapshot } from 'firebase/firestore';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 interface CosmeticTokenSatchelModalProps {
   isOpen: boolean;
@@ -12,6 +13,7 @@ interface CosmeticTokenSatchelModalProps {
   currentUserId: string;
   availableXofBalance: number;
   onOpenRecharge?: () => void;
+  isFounder?: boolean;
 }
 
 interface TokenPack {
@@ -35,12 +37,20 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   onClose,
   currentUserId,
   availableXofBalance,
-  onOpenRecharge
+  onOpenRecharge,
+  isFounder = false
 }) => {
   const [tokenBalance, setTokenBalance] = useState<number>(0);
   const [selectedPack, setSelectedPack] = useState<TokenPack>(TOKEN_PACKS[1]); // Default 300 jetons
   const [loading, setLoading] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
+  const rawSatchelStatus = getModuleStatus('cosmetic_token_satchel') || 'ACTIVE';
+  const rawShopStatus = getModuleStatus('avatar_shop') || 'ACTIVE';
+  const satchelStatus = rawSatchelStatus !== 'ACTIVE' ? rawSatchelStatus : rawShopStatus;
+  const isCitizenVisible = isModuleCitizenVisible('cosmetic_token_satchel') && isModuleCitizenVisible('avatar_shop');
+  const userIsFounder = isFounder || isSuperFounder;
 
   // Firestore live sync for Token Balance
   useEffect(() => {
@@ -55,11 +65,12 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
       } else {
         // Fallback to 'current' if 'main' doesn't exist
         const fallbackRef = doc(db, 'users', currentUserId, 'tokenWallet', 'current');
-        onSnapshot(fallbackRef, (fallbackSnap) => {
+        const unsubFallback = onSnapshot(fallbackRef, (fallbackSnap) => {
           setTokenBalance(fallbackSnap.exists() ? (fallbackSnap.data()?.balance ?? 0) : 0);
         }, (fallbackErr) => {
           console.warn('[CosmeticTokenSatchelModal] Fallback token balance notice:', fallbackErr?.message || fallbackErr);
         });
+        return () => unsubFallback();
       }
     }, (err) => {
       console.warn('[CosmeticTokenSatchelModal] Token balance notice:', err?.message || err);
@@ -70,8 +81,34 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
 
   if (!isOpen) return null;
 
+  // Si le module est masqué pour les citoyens et que l'utilisateur n'est pas fondateur
+  if ((satchelStatus === 'HIDDEN' || !isCitizenVisible) && !userIsFounder) {
+    return (
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in select-none">
+        <div className="w-full max-w-md bg-white dark:bg-[#141414] text-gray-900 dark:text-white rounded-3xl border-2 border-amber-400 dark:border-[#D4AF37]/50 p-6 shadow-2xl text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-[#D4AF37] border border-amber-500/30 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <h3 className="text-base font-black font-serif">Module Temporairement Masqué</h3>
+          <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
+            La sacoche de jetons cosmétiques n'est actuellement pas disponible au public.
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-3 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold text-xs transition-colors cursor-pointer"
+          >
+            Fermer
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const isModuleDisabled = !userIsFounder && (satchelStatus === 'MAINTENANCE' || satchelStatus === 'COMING_SOON');
+
   const handleBuyPack = async () => {
-    if (!selectedPack) return;
+    if (!selectedPack || isModuleDisabled) return;
     setFeedback(null);
 
     if (availableXofBalance < selectedPack.priceXof) {
@@ -96,6 +133,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
           'Authorization': `Bearer ${idToken}`
         },
         body: JSON.stringify({
+          packId: selectedPack.id,
           tokenAmount: selectedPack.tokens,
           priceXof: selectedPack.priceXof
         })
@@ -119,22 +157,27 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-4 animate-in fade-in select-none">
-      <div className="w-full max-w-lg bg-[#0E0E0E] text-white rounded-t-[2.5rem] sm:rounded-3xl border-2 border-[#D4AF37]/50 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] font-sans">
+    <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md p-3 sm:p-4 animate-in fade-in select-none">
+      <div className="w-full max-w-lg bg-white dark:bg-[#0E0E0E] text-gray-900 dark:text-white rounded-t-[2.5rem] sm:rounded-3xl border-2 border-amber-400 dark:border-[#D4AF37]/50 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] font-sans">
         
         {/* HEADER DE LA SACOCHE */}
-        <div className="p-4 sm:p-5 bg-[#141414] border-b border-[#2A2A2A] flex items-center justify-between gap-3 shrink-0">
+        <div className="p-4 sm:p-5 bg-[#FAF7F2] dark:bg-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] shadow-xs shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-700 dark:text-[#D4AF37] shadow-xs shrink-0">
               <ShoppingBag className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-full text-[8.5px] font-mono font-black uppercase bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30">
-                  RESERVE DU CITOYEN
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="px-2 py-0.5 rounded-full text-[8.5px] font-mono font-black uppercase bg-amber-500/15 text-amber-800 dark:text-[#D4AF37] border border-amber-500/30">
+                  RÉSERVE DU CITOYEN
                 </span>
+                {userIsFounder && (satchelStatus === 'HIDDEN' || !isCitizenVisible) && (
+                  <span className="px-2 py-0.5 rounded-full text-[8.5px] font-mono font-bold bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30 flex items-center gap-1">
+                    <Lock className="w-2.5 h-2.5" /> Masqué (Fondateur)
+                  </span>
+                )}
               </div>
-              <h2 className="text-base sm:text-lg font-black font-serif text-white tracking-wide">
+              <h2 className="text-base sm:text-lg font-black font-serif text-gray-900 dark:text-white tracking-wide">
                 Sacoche à Jetons Cosmétiques
               </h2>
             </div>
@@ -143,38 +186,52 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-2 rounded-xl text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
             title="Fermer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        {/* BANNIÈRES DE GOUVERNANCE FONDATEUR */}
+        {satchelStatus === 'MAINTENANCE' && (
+          <div className="p-3 bg-amber-100/90 dark:bg-amber-950/80 border-b border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center gap-2 shrink-0">
+            <ShieldAlert className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>🔧 Maintenance : La recharge de jetons cosmétiques est temporairement suspendue.</span>
+          </div>
+        )}
+        {satchelStatus === 'COMING_SOON' && (
+          <div className="p-3 bg-amber-50 dark:bg-[#2A230F] border-b border-amber-200 dark:border-[#D4AF37]/40 text-amber-800 dark:text-[#D4AF37] text-xs font-bold flex items-center gap-2 shrink-0">
+            <Sparkles className="w-4 h-4 shrink-0 text-amber-600 dark:text-[#D4AF37]" />
+            <span>🚀 Bientôt disponible : L'achat de jetons cosmétiques sera ouvert prochainement à l'ensemble des citoyens.</span>
+          </div>
+        )}
+
         {/* INDICATEURS DE SOLDE DYNAMIQUES */}
-        <div className="p-4 bg-gradient-to-r from-[#141414] via-[#1A1813] to-[#141414] border-b border-[#2A2A2A] grid grid-cols-2 gap-2 shrink-0">
+        <div className="p-4 bg-gradient-to-r from-amber-50/60 via-amber-100/20 to-amber-50/60 dark:from-[#141414] dark:via-[#1A1813] dark:to-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] grid grid-cols-2 gap-2.5 shrink-0">
           {/* Solde Jetons */}
-          <div className="p-3 rounded-2xl bg-black/60 border border-[#D4AF37]/35 flex flex-col justify-between">
-            <span className="text-[9px] font-mono font-extrabold uppercase text-[#D4AF37] flex items-center gap-1">
-              <Coins className="w-3 h-3" /> Solde Sacoche
+          <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-amber-300 dark:border-[#D4AF37]/35 shadow-xs flex flex-col justify-between">
+            <span className="text-[9px] font-mono font-extrabold uppercase text-amber-800 dark:text-[#D4AF37] flex items-center gap-1">
+              <Coins className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Solde Sacoche
             </span>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-2xl font-serif font-black text-[#D4AF37]">
+              <span className="text-2xl font-serif font-black text-amber-600 dark:text-[#D4AF37]">
                 {tokenBalance.toLocaleString('fr-FR')}
               </span>
-              <span className="text-[10px] font-mono font-bold text-gray-400">Jetons</span>
+              <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">Jetons</span>
             </div>
           </div>
 
           {/* Solde Wallet XOF */}
-          <div className="p-3 rounded-2xl bg-black/60 border border-gray-800 flex flex-col justify-between">
-            <span className="text-[9px] font-mono font-extrabold uppercase text-gray-400 flex items-center gap-1">
-              <Wallet className="w-3 h-3 text-[#D4AF37]" /> Crédit AfriSOS
+          <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
+            <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
+              <Wallet className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Crédit AfriSOS
             </span>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-2xl font-serif font-black text-white">
+              <span className="text-2xl font-serif font-black text-gray-900 dark:text-white">
                 {availableXofBalance.toLocaleString('fr-FR')}
               </span>
-              <span className="text-[10px] font-mono font-bold text-gray-400">XOF</span>
+              <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">XOF</span>
             </div>
           </div>
         </div>
@@ -183,25 +240,25 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
         {feedback && (
           <div className={`mx-4 mt-3 p-3.5 rounded-2xl text-xs flex items-start gap-2.5 ${
             feedback.type === 'success' 
-              ? 'bg-emerald-950/80 text-emerald-200 border border-emerald-500/40' 
-              : 'bg-rose-950/80 text-rose-200 border border-rose-500/40'
+              ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-500/40' 
+              : 'bg-rose-50 dark:bg-rose-950/80 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-500/40'
           }`}>
             {feedback.type === 'success' ? (
-              <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             ) : (
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
             )}
-            <div className="flex-1 text-[11px] font-medium leading-relaxed">{feedback.message}</div>
+            <div className="flex-1 text-[11px] font-semibold leading-relaxed">{feedback.message}</div>
           </div>
         )}
 
         {/* CORPS DE LA SACOCHE : SÉLECTION DES PACKS */}
-        <div className="p-4 overflow-y-auto flex-1 space-y-3 no-scrollbar">
+        <div className="p-4 overflow-y-auto flex-1 space-y-3 no-scrollbar bg-[#FAF8F5] dark:bg-[#0A0A0A]">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-black uppercase text-gray-300 font-serif tracking-wider">
+            <span className="text-xs font-black uppercase text-gray-800 dark:text-gray-300 font-serif tracking-wider">
               Choisissez votre pack de jetons :
             </span>
-            <span className="text-[10px] text-gray-500 font-mono">Conversion Instantanée</span>
+            <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono">Conversion Instantanée</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -215,16 +272,16 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                   onClick={() => setSelectedPack(pack)}
                   className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer relative flex flex-col justify-between ${
                     isSelected
-                      ? 'bg-gradient-to-br from-[#1E1B13] to-[#0F0E0B] border-[#D4AF37] shadow-xl ring-2 ring-[#D4AF37]/30 scale-[1.01]'
-                      : 'bg-[#141414] border-gray-800 hover:border-gray-700 hover:bg-[#181818]'
+                      ? 'bg-amber-50 dark:bg-gradient-to-br dark:from-[#1E1B13] dark:to-[#0F0E0B] border-amber-500 dark:border-[#D4AF37] shadow-md ring-2 ring-amber-400/30 dark:ring-[#D4AF37]/30 scale-[1.01]'
+                      : 'bg-white dark:bg-[#141414] border-gray-200 dark:border-gray-800 hover:border-amber-400/60 dark:hover:border-gray-700 hover:bg-amber-50/40 dark:hover:bg-[#181818]'
                   }`}
                 >
                   {/* Badge */}
                   {pack.badge && (
-                    <span className={`absolute -top-2 right-3 px-2 py-0.5 rounded-full text-[8px] font-black uppercase font-mono shadow ${
+                    <span className={`absolute -top-2 right-3 px-2 py-0.5 rounded-full text-[8px] font-black uppercase font-mono shadow-xs ${
                       pack.popular
-                        ? 'bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black'
-                        : 'bg-gray-800 text-[#D4AF37] border border-[#D4AF37]/30'
+                        ? 'bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-extrabold'
+                        : 'bg-gray-100 dark:bg-gray-800 text-amber-800 dark:text-[#D4AF37] border border-amber-300 dark:border-[#D4AF37]/30'
                     }`}>
                       {pack.badge}
                     </span>
@@ -232,23 +289,23 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
 
                   <div>
                     <div className="flex items-center gap-1.5 mb-1">
-                      <Coins className="w-4 h-4 text-[#D4AF37]" />
-                      <span className="text-lg font-serif font-black text-white">{pack.tokens}</span>
-                      <span className="text-xs text-gray-400 font-mono">Jetons</span>
+                      <Coins className="w-4 h-4 text-amber-600 dark:text-[#D4AF37]" />
+                      <span className="text-lg font-serif font-black text-gray-900 dark:text-white">{pack.tokens}</span>
+                      <span className="text-xs text-gray-600 dark:text-gray-400 font-mono">Jetons</span>
                     </div>
-                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wide block">
+                    <span className="text-[10px] font-bold text-gray-700 dark:text-gray-400 uppercase tracking-wide block">
                       {pack.label}
                     </span>
                   </div>
 
-                  <div className="mt-3 pt-2 border-t border-gray-800/80 flex items-center justify-between">
-                    <span className="text-sm font-black font-mono text-[#D4AF37]">
+                  <div className="mt-3 pt-2 border-t border-gray-200/80 dark:border-gray-800/80 flex items-center justify-between">
+                    <span className="text-sm font-black font-mono text-amber-600 dark:text-[#D4AF37]">
                       {pack.priceXof.toLocaleString('fr-FR')} XOF
                     </span>
                     <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border ${
                       canAfford 
-                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' 
-                        : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' 
+                        : 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30'
                     }`}>
                       {canAfford ? 'Disponible' : 'Insuffisant'}
                     </span>
@@ -259,9 +316,9 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
           </div>
 
           {/* RAPPEL UTILITÉ JETONS */}
-          <div className="p-3.5 rounded-2xl bg-black/40 border border-gray-800/80 text-[10px] text-gray-400 space-y-1 leading-relaxed">
-            <div className="font-bold text-[#D4AF37] flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+          <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-black/40 border border-amber-200/80 dark:border-gray-800/80 text-[10px] text-gray-700 dark:text-gray-400 space-y-1 leading-relaxed">
+            <div className="font-bold text-amber-800 dark:text-[#D4AF37] flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
               <span>À quoi servent les Jetons Cosmétiques ?</span>
             </div>
             <p>
@@ -271,10 +328,22 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
         </div>
 
         {/* PIED DE MODALE ET BOUTON D'ACTION */}
-        <div className="p-4 bg-[#141414] border-t border-[#2A2A2A] space-y-2 shrink-0">
-          {availableXofBalance < selectedPack.priceXof ? (
+        <div className="p-4 bg-[#FAF7F2] dark:bg-[#141414] border-t border-amber-200/60 dark:border-[#2A2A2A] space-y-2 shrink-0">
+          {isModuleDisabled ? (
             <div className="space-y-2">
-              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-bold text-center">
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[10px] font-bold text-center">
+                {satchelStatus === 'COMING_SOON' ? '🚀 Ouverture prochaine pour tous les citoyens.' : '🔧 Module temporairement en maintenance.'}
+              </div>
+              <button
+                disabled
+                className="w-full py-3.5 rounded-2xl bg-gray-200 dark:bg-gray-800 text-gray-400 dark:text-gray-500 font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-not-allowed opacity-70"
+              >
+                {satchelStatus === 'COMING_SOON' ? 'Bientôt disponible' : 'Achat suspendu'}
+              </button>
+            </div>
+          ) : availableXofBalance < selectedPack.priceXof ? (
+            <div className="space-y-2">
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[10px] font-bold text-center">
                 Solde insuffisant ({selectedPack.priceXof - availableXofBalance} XOF manquant)
               </div>
               <button

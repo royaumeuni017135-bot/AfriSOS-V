@@ -565,6 +565,28 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     updatedBy: 'SYSTEM_BOOTSTRAP'
   },
   {
+    id: 'cosmetic_token_satchel',
+    name: 'Sacoche de Jetons Cosmétiques',
+    shortDescription: 'Achat et recharge de jetons cosmétiques avec le Wallet AfriSOS.',
+    description: 'Module souverain permettant d\'acquérir des jetons pour débloquer avatars, cadres, auras et accessoires dans la Boutique.',
+    category: 'community',
+    parentId: 'avatar_shop',
+    status: 'ACTIVE',
+    route: 'token_satchel',
+    componentName: 'CosmeticTokenSatchelModal',
+    allowGuest: false,
+    allowUser: true,
+    allowedRoles: ['USER', 'SENTINEL', 'ADMIN', 'FOUNDER'],
+    showInNav: false,
+    showInDrawer: false,
+    showInExplore: true,
+    showInProfile: true,
+    showInHome: false,
+    dependencies: ['CosmeticTokenSatchelModal', 'WalletView', 'AvatarShopModal'],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  {
     id: 'shared_position',
     name: 'Partage Sécurisé de Position',
     shortDescription: 'Lien web autonome de suivi de position en direct pour proches et secours.',
