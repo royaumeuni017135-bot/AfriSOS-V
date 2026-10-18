@@ -101,6 +101,69 @@ if (!adminDb) {
   }
 }
 
+async function runStartupFounderBootstrap() {
+  try {
+    const expectedUid = (process.env.BOOTSTRAP_UID || "").trim();
+    if (!expectedUid || !adminDb || !adminAuth) {
+      return;
+    }
+
+    const bootstrapDocRef = adminDb.collection("systemBootstrap").doc("supremeFounder");
+    const snap = await bootstrapDocRef.get();
+    if (snap.exists) {
+      return;
+    }
+
+    let userRecord;
+    try {
+      userRecord = await adminAuth.getUser(expectedUid);
+    } catch (userErr: any) {
+      console.error(`[Startup Bootstrap] Erreur lors de la récupération du compte utilisateur pour l'UID ${expectedUid}:`, userErr?.message || userErr);
+      return;
+    }
+
+    const callerEmail = userRecord?.email || "Non renseigné";
+    const nowIso = new Date().toISOString();
+
+    await adminAuth.setCustomUserClaims(expectedUid, {
+      supremeFounder: true
+    });
+
+    await bootstrapDocRef.create({
+      initialized: true,
+      founderUid: expectedUid,
+      callerEmail,
+      executedAt: nowIso,
+      method: "STARTUP",
+      ip: "localhost-startup",
+      userAgent: "server-startup"
+    });
+
+    const auditId = `audit_bootstrap_startup_${Date.now()}`;
+    try {
+      await adminDb.collection("auditLogs").doc(auditId).set({
+        id: auditId,
+        type: "SUPREME_FOUNDER_BOOTSTRAP",
+        action: "INITIALIZE_SUPREME_FOUNDER_STARTUP",
+        targetUid: expectedUid,
+        performedByUid: expectedUid,
+        performedByEmail: callerEmail,
+        timestamp: nowIso,
+        claimsSet: { supremeFounder: true },
+        ip: "localhost-startup"
+      });
+    } catch (logErr) {
+      console.warn("[Startup Bootstrap] Avertissement journalisation audit:", logErr);
+    }
+
+    console.log(`[Startup Bootstrap] SUCCÈS : Le custom claim supremeFounder a été attribué au démarrage à l'UID ${expectedUid} (E-mail: ${callerEmail}) à ${nowIso}.`);
+  } catch (err: any) {
+    console.error("[Startup Bootstrap] Erreur attrapée lors du bootstrap au démarrage:", err?.message || err);
+  }
+}
+
+runStartupFounderBootstrap();
+
 // ============================================================================
 // MODE SOUVERAIN DE L'ARBRE RAPHAËL (systemModules/raphael_skills)
 // Lecture en temps réel par écouteur Firestore sans redéploiement
