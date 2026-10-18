@@ -12,6 +12,8 @@ import { collection, onSnapshot, query, orderBy, limit } from 'firebase/firestor
 import { AvatarShopItem, DEFAULT_AVATAR_CATALOG } from '../../config/avatarShop';
 import { GrantAvatarTokensModal, UserForTokenGrant } from './GrantAvatarTokensModal';
 import { useModuleRegistry, ModuleStatus } from '../../context/ModuleRegistryContext';
+import { FOUNDER_EMAIL, isSupremeFounder } from '../../config/founder';
+import { TokenPricingManagerPanel } from './TokenPricingManagerPanel';
 
 const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: string }> = ({ objectKeyOrUrl, alt, className }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -98,6 +100,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const { user } = useAuth();
   const { getModuleStatus, setModuleStatus } = useModuleRegistry();
   const avatarModuleStatus = getModuleStatus('avatar_shop');
+  const isStrictFounderEmail = isSupremeFounder(auth?.currentUser?.email || user?.email);
   const [showGrantModal, setShowGrantModal] = useState(false);
 
   const [deposits, setDeposits] = useState<CreditTopupRequest[]>([]);
@@ -383,6 +386,9 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       const payload = {
         id: item.id,
         priceTokens: overrides?.priceTokens !== undefined ? overrides.priceTokens : item.priceTokens,
+        originalPriceTokens: overrides?.originalPriceTokens !== undefined ? overrides.originalPriceTokens : item.originalPriceTokens,
+        isSpecialOffer: overrides?.isSpecialOffer !== undefined ? overrides.isSpecialOffer : item.isSpecialOffer,
+        specialOfferLabel: overrides?.specialOfferLabel !== undefined ? overrides.specialOfferLabel : item.specialOfferLabel,
         status: overrides?.status !== undefined ? overrides.status : item.status,
         badge: overrides?.badge !== undefined ? overrides.badge : item.badge,
         name: overrides?.name !== undefined ? overrides.name : item.name,
@@ -657,12 +663,14 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
         >
           📜 Grand Livre ({ledger.length})
         </button>
-        <button
-          onClick={() => setActiveSubTab('avatars')}
-          className={`flex-1 min-w-[140px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'avatars' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
-        >
-          🎨 Salle des Avatars ({avatarCatalog.length})
-        </button>
+        {isStrictFounderEmail && (
+          <button
+            onClick={() => setActiveSubTab('avatars')}
+            className={`flex-1 min-w-[160px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'avatars' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+          >
+            🎨 Jetons, Offres & Avatars ({avatarCatalog.length})
+          </button>
+        )}
         <button
           onClick={() => setActiveSubTab('config')}
           className={`flex-1 min-w-[130px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'config' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
@@ -1187,39 +1195,60 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
         </div>
       )}
 
-      {/* SUB-TAB: AVATARS (SALLE DES AVATARS & JETONS) */}
+      {/* SUB-TAB: AVATARS (SALLE DES AVATARS & JETONS - STRICTEMENT RÉSERVÉ AU MAIL FONDATEUR SUPRÊME) */}
       {activeSubTab === 'avatars' && (
+        !isStrictFounderEmail ? (
+          <div className="p-6 rounded-3xl bg-amber-50 dark:bg-[#12100B] border-2 border-amber-400 dark:border-[#D4AF37]/50 text-center space-y-2">
+            <Lock className="w-8 h-8 text-amber-600 dark:text-[#D4AF37] mx-auto" />
+            <h3 className="text-sm font-serif font-black uppercase text-gray-900 dark:text-white">
+              Accès Strictement Réservé au Fondateur Suprême
+            </h3>
+            <p className="text-xs text-gray-600 dark:text-gray-400">
+              Personne d'autre ne peut consulter ou modifier les prix des jetons cosmétiques, les offres spéciales ou le catalogue d'avatars.
+            </p>
+          </div>
+        ) : (
         <div className="space-y-6">
           {/* Header & Quick Action */}
-          <div className="p-5 rounded-3xl bg-gradient-to-r from-[var(--afrisos-gold)]/20 via-black/40 to-black/60 border-2 border-[var(--afrisos-gold)]/60 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="p-5 rounded-3xl bg-amber-50/90 dark:bg-[#0D1017] border-2 border-amber-400/70 dark:border-[var(--afrisos-gold)]/60 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-[var(--afrisos-gold)]">
+              <div className="flex items-center gap-2 text-amber-800 dark:text-[var(--afrisos-gold)]">
                 <Palette className="w-5 h-5" />
-                <h3 className="text-sm font-serif font-black uppercase tracking-wider">Salle des Avatars & Gestion des Jetons</h3>
+                <h3 className="text-sm font-serif font-black uppercase tracking-wider">Salle des Avatars, Tarifs des Jetons & Offres Spéciales</h3>
               </div>
-              <p className="text-xs text-gray-300">
-                Administration souveraine de la boutique d'avatars 3D, crédits de jetons et consultation du grand livre.
+              <p className="text-xs text-gray-700 dark:text-gray-300">
+                Administration souveraine (exclusivement réservée au Fondateur Suprême) : tarifs dynamiques des packs de jetons, montants barrés, offres spéciales et catalogue d'avatars.
               </p>
             </div>
-            <button
-              onClick={handleSeedAvatarCatalog}
-              disabled={isSeedingAvatars}
-              className="px-4 py-2.5 rounded-2xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-dark)] text-black font-extrabold text-xs flex items-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer disabled:opacity-50 shrink-0"
-            >
-              <RefreshCw className={`w-4 h-4 ${isSeedingAvatars ? 'animate-spin' : ''}`} />
-              <span>{isSeedingAvatars ? 'Initialisation...' : '⚡ Re-Initialiser le Catalogue'}</span>
-            </button>
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowGrantModal(true)}
+                className="px-4 py-2.5 rounded-2xl bg-white dark:bg-gray-900 hover:bg-amber-100/60 dark:hover:bg-gray-800 text-gray-900 dark:text-white border border-amber-400 dark:border-[var(--afrisos-gold)]/50 font-extrabold text-xs flex items-center gap-2 shadow-xs active:scale-95 transition-all cursor-pointer"
+              >
+                <Search className="w-4 h-4 text-amber-600 dark:text-[var(--afrisos-gold)]" />
+                <span>Octroyer des Jetons (Nom / Gmail)</span>
+              </button>
+              <button
+                onClick={handleSeedAvatarCatalog}
+                disabled={isSeedingAvatars}
+                className="px-4 py-2.5 rounded-2xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-dark)] text-black font-extrabold text-xs flex items-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                <RefreshCw className={`w-4 h-4 ${isSeedingAvatars ? 'animate-spin' : ''}`} />
+                <span>{isSeedingAvatars ? 'Initialisation...' : '⚡ Re-Initialiser le Catalogue'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Feedback Banner */}
           {avatarFeedback && (
             <div className={`p-4 rounded-2xl text-xs font-bold flex items-center justify-between shadow-sm ${
               avatarFeedback.type === 'success' 
-                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' 
-                : 'bg-rose-500/15 text-rose-300 border border-rose-500/40'
+                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40' 
+                : 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/40'
             }`}>
               <span>{avatarFeedback.message}</span>
-              <button onClick={() => setAvatarFeedback(null)} className="text-gray-400 hover:text-white p-1">
+              <button onClick={() => setAvatarFeedback(null)} className="text-gray-500 hover:text-black dark:text-gray-400 dark:hover:text-white p-1">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1228,98 +1257,34 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
           {/* Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border border-amber-500/30 space-y-1">
-              <span className="text-[10px] text-gray-400 block font-mono font-bold uppercase">Total Catalogue</span>
-              <span className="text-lg font-serif font-black text-[var(--afrisos-gold)]">{avatarCatalog.length} Avatars</span>
+              <span className="text-[10px] text-gray-500 dark:text-gray-400 block font-mono font-bold uppercase">Total Catalogue</span>
+              <span className="text-lg font-serif font-black text-amber-700 dark:text-[var(--afrisos-gold)]">{avatarCatalog.length} Avatars</span>
             </div>
             <div className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border border-emerald-500/30 space-y-1">
-              <span className="text-[10px] text-gray-400 block font-mono font-bold uppercase">Avatars Actifs</span>
-              <span className="text-lg font-serif font-black text-emerald-400">
+              <span className="text-[10px] text-gray-500 dark:text-gray-400 block font-mono font-bold uppercase">Avatars Actifs</span>
+              <span className="text-lg font-serif font-black text-emerald-600 dark:text-emerald-400">
                 {avatarCatalog.filter(a => a.status === 'ACTIVE').length} Actifs
               </span>
             </div>
             <div className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border border-rose-500/30 space-y-1">
-              <span className="text-[10px] text-gray-400 block font-mono font-bold uppercase">Jetons Dépensés</span>
-              <span className="text-lg font-serif font-black text-rose-400">
+              <span className="text-[10px] text-gray-500 dark:text-gray-400 block font-mono font-bold uppercase">Jetons Dépensés</span>
+              <span className="text-lg font-serif font-black text-rose-600 dark:text-rose-400">
                 {avatarTokenLedger.filter(l => l.type === 'purchase').reduce((acc, l) => acc + Math.abs(l.amount || 0), 0)} Jetons
               </span>
             </div>
             <div className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border border-cyan-500/30 space-y-1">
-              <span className="text-[10px] text-gray-400 block font-mono font-bold uppercase">Jetons Crédités</span>
-              <span className="text-lg font-serif font-black text-cyan-400">
+              <span className="text-[10px] text-gray-500 dark:text-gray-400 block font-mono font-bold uppercase">Jetons Crédités</span>
+              <span className="text-lg font-serif font-black text-cyan-600 dark:text-cyan-400">
                 {avatarTokenLedger.filter(l => l.type === 'admin_credit').reduce((acc, l) => acc + Math.abs(l.amount || 0), 0)} Jetons
               </span>
             </div>
           </div>
 
-          {/* GOUVERNANCE DU MODULE AVATARS & BOUTIQUE */}
-          <div className="p-4 rounded-3xl bg-gradient-to-r from-[#1A160B] via-[#0A0D14] to-[#1A160B] border border-[var(--afrisos-gold)]/50 shadow-md space-y-3">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-2xl bg-[var(--afrisos-gold)]/20 border border-[var(--afrisos-gold)]/40 text-[var(--afrisos-gold)] shrink-0">
-                  <Coins className="w-5 h-5 animate-bounce" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-serif font-black uppercase text-[var(--afrisos-gold)]">
-                      Module Avatars & Jetons Cosmétiques
-                    </span>
-                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-black ${
-                      avatarModuleStatus === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' :
-                      avatarModuleStatus === 'MAINTENANCE' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' :
-                      avatarModuleStatus === 'COMING_SOON' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40' :
-                      'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                    }`}>
-                      {avatarModuleStatus === 'ACTIVE' ? '🟢 DISPONIBLE' : avatarModuleStatus === 'MAINTENANCE' ? '🔧 MAINTENANCE' : avatarModuleStatus === 'COMING_SOON' ? '🚀 BIENTÔT' : '👁️ MASQUÉ'}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-gray-300 mt-0.5">
-                    Gérez la visibilité de la boutique d'avatars et octroyez des jetons aux citoyens via recherche instantanée par Nom ou Gmail.
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowGrantModal(true)}
-                className="px-4 py-2.5 rounded-2xl bg-[var(--afrisos-gold)] text-black font-extrabold text-xs hover:bg-[var(--afrisos-gold-dark)] transition-all shadow-md active:scale-95 cursor-pointer flex items-center justify-center gap-2 shrink-0"
-              >
-                <Search className="w-4 h-4" />
-                <span>Recherche Citoyen (Nom / Gmail)</span>
-              </button>
-            </div>
-
-            {/* Contrôles de statut Souverain */}
-            <div className="pt-2 border-t border-gray-800 flex items-center justify-between gap-2 flex-wrap text-xs font-mono">
-              <span className="text-gray-400 font-bold text-[11px] flex items-center gap-1">
-                <Wrench className="w-3.5 h-3.5 text-[var(--afrisos-gold)]" />
-                Statut du Module Boutique :
-              </span>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {[
-                  { status: 'ACTIVE' as ModuleStatus, label: '🟢 Disponible' },
-                  { status: 'MAINTENANCE' as ModuleStatus, label: '🔧 Maintenance' },
-                  { status: 'COMING_SOON' as ModuleStatus, label: '🚀 Bientôt' },
-                  { status: 'HIDDEN' as ModuleStatus, label: '👁️ Masqué' }
-                ].map((st) => (
-                  <button
-                    key={st.status}
-                    type="button"
-                    onClick={async () => {
-                      await setModuleStatus('avatar_shop', st.status);
-                      setAvatarFeedback({ type: 'success', message: `Statut de la boutique d'avatars mis à jour : ${st.label}` });
-                    }}
-                    className={`px-2.5 py-1 rounded-xl text-[10.5px] font-extrabold transition-all cursor-pointer ${
-                      avatarModuleStatus === st.status
-                        ? 'bg-[var(--afrisos-gold)] text-black font-black shadow-xs'
-                        : 'bg-black/50 text-gray-400 hover:text-white border border-gray-800'
-                    }`}
-                  >
-                    {st.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+          {/* PANNEAU SOUVERAIN : PRIX DYNAMIQUES DES PACKS DE JETONS & OFFRES SPÉCIALES (MONTANTS BARRÉS) */}
+          <TokenPricingManagerPanel
+            currentUserEmail={auth?.currentUser?.email || user?.email}
+            onNotify={(msg) => onAddAuditLog(msg, 'system')}
+          />
 
           {/* Modal Sélection & Octroi de Jetons */}
           <GrantAvatarTokensModal
@@ -1334,13 +1299,13 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
           {/* Catalog Section */}
           <div className="p-5 rounded-3xl bg-white dark:bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/40 space-y-4 shadow-sm">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-gray-800 pb-3">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-3">
               <div>
                 <h4 className="text-xs font-serif font-black uppercase text-[var(--afrisos-text)] flex items-center gap-2">
-                  <Palette className="w-4 h-4 text-[var(--afrisos-gold)]" /> Catalogue des Avatars Payants
+                  <Palette className="w-4 h-4 text-[var(--afrisos-gold)]" /> Catalogue des Avatars Payants & Offres Spéciales
                 </h4>
-                <p className="text-[10px] text-gray-400">
-                  Modifier les prix, basculer le statut (`ACTIVE`, `FROZEN`, `HIDDEN`) et ajouter des badges.
+                <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                  Modifiez les prix en jetons, ajoutez un ancien montant barré, activez des offres spéciales et gérez le statut (`ACTIVE`, `FROZEN`, `HIDDEN`).
                 </p>
               </div>
 
@@ -1353,7 +1318,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                     className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold transition-all ${
                       avatarStatusFilter === st
                         ? 'bg-[var(--afrisos-gold)] text-black font-black'
-                        : 'bg-black/5 dark:bg-white/5 text-gray-400 hover:text-white'
+                        : 'bg-black/5 dark:bg-white/5 text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white'
                     }`}
                   >
                     {st}
@@ -1366,31 +1331,53 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {avatarCatalog
                 .filter(item => avatarStatusFilter === 'ALL' || item.status === avatarStatusFilter)
-                .map((item) => (
-                  <div key={item.id} className="p-4 rounded-2xl bg-black/5 dark:bg-black/40 border border-gray-200 dark:border-gray-800 space-y-3 relative group hover:border-[var(--afrisos-gold)]/60 transition-all">
+                .map((item) => {
+                  const hasCrossedAvatarTokens = Boolean(item.originalPriceTokens && item.originalPriceTokens > item.priceTokens);
+                  const avatarDiscountPct = hasCrossedAvatarTokens && item.originalPriceTokens
+                    ? Math.round((1 - item.priceTokens / item.originalPriceTokens) * 100)
+                    : null;
+
+                  return (
+                  <div key={item.id} className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-gray-200 dark:border-gray-800 space-y-3 relative group hover:border-[var(--afrisos-gold)]/60 transition-all">
                     {/* Top Row */}
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono font-bold text-gray-400">{item.id}</span>
-                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
-                        item.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
-                        item.status === 'FROZEN' ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' :
-                        item.status === 'HIDDEN' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
-                        'bg-gray-500/20 text-gray-400 border border-gray-500/30'
-                      }`}>
-                        {item.status}
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400 truncate">{item.id}</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {(item.isSpecialOffer || hasCrossedAvatarTokens) && (
+                          <span className="px-2 py-0.5 rounded-full text-[8.5px] font-black uppercase bg-rose-600 text-white">
+                            {item.specialOfferLabel || (avatarDiscountPct ? `-${avatarDiscountPct}%` : 'PROMO')}
+                          </span>
+                        )}
+                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                          item.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30' :
+                          item.status === 'FROZEN' ? 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-400 border border-cyan-500/30' :
+                          item.status === 'HIDDEN' ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30' :
+                          'bg-gray-500/20 text-gray-600 dark:text-gray-400 border border-gray-500/30'
+                        }`}>
+                          {item.status}
+                        </span>
+                      </div>
                     </div>
 
                     {/* Preview + Info */}
                     <div className="flex items-center gap-3">
-                      <div className="w-16 h-16 rounded-2xl bg-black/60 border-2 border-[var(--afrisos-gold)]/40 p-1 flex items-center justify-center shrink-0">
+                      <div className="w-16 h-16 rounded-2xl bg-gray-900 border-2 border-[var(--afrisos-gold)]/40 p-1 flex items-center justify-center shrink-0">
                         <img src={item.previewUrl} alt={item.name} className="w-full h-full object-contain rounded-xl" />
                       </div>
                       <div className="space-y-1 min-w-0 flex-1">
                         <h5 className="text-xs font-black text-[var(--afrisos-text)] truncate">{item.name}</h5>
-                        <p className="text-[10px] text-gray-400 font-mono">Catégorie: {item.category || '3d'}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {hasCrossedAvatarTokens && (
+                            <span className="text-[10px] font-mono font-bold line-through text-rose-500 dark:text-rose-400">
+                              {item.originalPriceTokens} Jetons
+                            </span>
+                          )}
+                          <span className="text-xs font-mono font-black text-amber-700 dark:text-[var(--afrisos-gold)]">
+                            {item.priceTokens} Jetons
+                          </span>
+                        </div>
                         {item.badge && (
-                          <span className="inline-block px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                          <span className="inline-block px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40">
                             {item.badge}
                           </span>
                         )}
@@ -1401,7 +1388,28 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                     <div className="pt-2 border-t border-gray-200 dark:border-gray-800/80 space-y-2 text-xs">
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[9px] font-mono text-gray-400 mb-0.5">Prix (Jetons)</label>
+                          <label className="block text-[9px] font-mono text-rose-600 dark:text-rose-400 mb-0.5">Prix Barré (Jetons)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            placeholder="Aucun"
+                            defaultValue={item.originalPriceTokens ?? ''}
+                            onBlur={(e) => {
+                              const raw = e.target.value.trim();
+                              const newOrig = raw === '' ? null : Number(raw);
+                              if (newOrig !== (item.originalPriceTokens ?? null)) {
+                                handleSaveAvatarChanges(item, {
+                                  originalPriceTokens: newOrig,
+                                  isSpecialOffer: Boolean(newOrig && newOrig > item.priceTokens)
+                                });
+                              }
+                            }}
+                            className="w-full p-1.5 rounded-lg bg-white dark:bg-black/60 border border-rose-300 dark:border-rose-500/40 text-xs font-bold text-rose-600 dark:text-rose-400 line-through outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[9px] font-mono text-emerald-700 dark:text-emerald-400 mb-0.5">Nouveau Prix (Jetons)</label>
                           <input
                             type="number"
                             min={0}
@@ -1412,46 +1420,49 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                                 handleSaveAvatarChanges(item, { priceTokens: newPrice });
                               }
                             }}
-                            className="w-full p-1.5 rounded-lg bg-black/10 dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs font-bold text-[var(--afrisos-gold)] outline-none"
+                            className="w-full p-1.5 rounded-lg bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs font-bold text-amber-700 dark:text-[var(--afrisos-gold)] outline-none"
                           />
                         </div>
+                      </div>
 
+                      <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[9px] font-mono text-gray-400 mb-0.5">Statut</label>
+                          <label className="block text-[9px] font-mono text-gray-500 dark:text-gray-400 mb-0.5">Statut</label>
                           <select
                             value={item.status}
                             onChange={(e) => {
                               const newStatus = e.target.value as any;
                               handleSaveAvatarChanges(item, { status: newStatus });
                             }}
-                            className="w-full p-1.5 rounded-lg bg-black/10 dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs font-bold text-[var(--afrisos-text)] outline-none"
+                            className="w-full p-1.5 rounded-lg bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs font-bold text-[var(--afrisos-text)] outline-none"
                           >
-                            <option value="ACTIVE" className="bg-gray-900 text-white">ACTIVE</option>
-                            <option value="FROZEN" className="bg-gray-900 text-white">FROZEN</option>
-                            <option value="HIDDEN" className="bg-gray-900 text-white">HIDDEN</option>
-                            <option value="DRAFT" className="bg-gray-900 text-white">DRAFT</option>
+                            <option value="ACTIVE" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">ACTIVE</option>
+                            <option value="FROZEN" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">FROZEN</option>
+                            <option value="HIDDEN" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">HIDDEN</option>
+                            <option value="DRAFT" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">DRAFT</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[9px] font-mono text-gray-500 dark:text-gray-400 mb-0.5">Badge Optionnel</label>
+                          <select
+                            value={item.badge || ''}
+                            onChange={(e) => {
+                              const val = e.target.value || null;
+                              handleSaveAvatarChanges(item, { badge: val as any });
+                            }}
+                            className="w-full p-1.5 rounded-lg bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs font-bold text-[var(--afrisos-text)] outline-none"
+                          >
+                            <option value="" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">Aucun badge</option>
+                            <option value="NOUVEAU" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">NOUVEAU</option>
+                            <option value="POPULAIRE" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">POPULAIRE</option>
                           </select>
                         </div>
                       </div>
-
-                      <div>
-                        <label className="block text-[9px] font-mono text-gray-400 mb-0.5">Badge Optionnel</label>
-                        <select
-                          value={item.badge || ''}
-                          onChange={(e) => {
-                            const val = e.target.value || null;
-                            handleSaveAvatarChanges(item, { badge: val as any });
-                          }}
-                          className="w-full p-1.5 rounded-lg bg-black/10 dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs font-bold text-[var(--afrisos-text)] outline-none"
-                        >
-                          <option value="" className="bg-gray-900 text-white">Aucun badge</option>
-                          <option value="NOUVEAU" className="bg-gray-900 text-white">NOUVEAU</option>
-                          <option value="POPULAIRE" className="bg-gray-900 text-white">POPULAIRE</option>
-                        </select>
-                      </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
             </div>
           </div>
 
@@ -1525,6 +1536,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             </div>
           </div>
         </div>
+        )
       )}
 
       {/* MODAL: IMAGE PREVIEW */}

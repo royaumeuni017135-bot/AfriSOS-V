@@ -17,6 +17,12 @@ service cloud.firestore {
       );
     }
 
+    function isSupremeFounderEmail() {
+      return isAuthenticated() &&
+             request.auth.token.email == "jhs.kmj7@gmail.com" &&
+             request.auth.token.email_verified == true;
+    }
+
     function isModuleActive(moduleId) {
       return !exists(/databases/$(database)/documents/systemModules/$(moduleId)) ||
              get(/databases/$(database)/documents/systemModules/$(moduleId)).data.active != false;
@@ -710,13 +716,20 @@ service cloud.firestore {
         resource.data.status == 'ACTIVE' ||
         resource.data.status == 'FROZEN'
       );
-      allow write: if isFounder();
+      allow write: if isSupremeFounderEmail();
+    }
+
+    // Packs de jetons cosmétiques & Offres spéciales (tokenPacks)
+    // Lecture publique/authentifiée, écriture strictement réservée au mail du Fondateur Suprême uniquement
+    match /tokenPacks/{packId} {
+      allow read: if true;
+      allow write: if isSupremeFounderEmail();
     }
 
     // Catégories d'avatars
     match /avatarCategories/{catId} {
       allow read: if isAuthenticated();
-      allow write: if isFounder();
+      allow write: if isSupremeFounderEmail();
     }
 
     // Registre des mouvements de jetons (tokenLedger)

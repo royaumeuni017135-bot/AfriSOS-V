@@ -376,10 +376,15 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                       isEquipped ? 'border-emerald-500 ring-2 ring-emerald-500/30' : isOwned ? 'border-blue-500/50' : 'border-[#2A2A2A] hover:border-[#D4AF37]/60'
                     } ${isSoldOut && !isOwned ? 'grayscale opacity-60' : ''}`}
                   >
-                    {/* Badge Rarity / Limited */}
-                    <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 z-10 flex gap-1">
+                    {/* Badge Rarity / Limited / Special Offer */}
+                    <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 z-10 flex gap-1 flex-wrap justify-center w-full px-1">
                       {isLimited && (
                         <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[7px] font-black uppercase shadow-sm">Limitée</span>
+                      )}
+                      {!isOwned && (item.isSpecialOffer || (item.originalPriceTokens && item.originalPriceTokens > item.priceTokens)) && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[7px] font-black uppercase shadow-sm">
+                          {item.specialOfferLabel || (item.originalPriceTokens && item.originalPriceTokens > item.priceTokens ? `-${Math.round((1 - item.priceTokens / item.originalPriceTokens) * 100)}%` : 'Promo')}
+                        </span>
                       )}
                       {item.badge && !isOwned && (
                         <span className="px-1.5 py-0.5 rounded-full bg-amber-600 text-white text-[7px] font-black uppercase shadow-sm">{item.badge}</span>
@@ -418,7 +423,15 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                       ) : isSoldOut ? (
                         <span className="text-rose-400">Épuisé</span>
                       ) : (
-                        <span className="text-[#D4AF37] flex items-center gap-0.5"><Coins className="w-2.5 h-2.5" /> {item.priceTokens}</span>
+                        <span className="text-[#D4AF37] flex items-center justify-center gap-1 flex-wrap">
+                          <Coins className="w-2.5 h-2.5" />
+                          {item.originalPriceTokens && item.originalPriceTokens > item.priceTokens && (
+                            <span className="line-through text-rose-400/90 text-[8px] font-mono">
+                              {item.originalPriceTokens}
+                            </span>
+                          )}
+                          <span>{item.priceTokens}</span>
+                        </span>
                       )}
                     </div>
                   </button>
@@ -523,7 +536,15 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                   );
 
                   return !showConfirmBuy ? (
-                    <button onClick={() => setShowConfirmBuy(true)} className="w-full py-3.5 rounded-[1.5rem] bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-black text-sm uppercase tracking-widest shadow-2xl hover:scale-105 transition-all cursor-pointer">Débloquer pour 🪙 {selectedItem.priceTokens}</button>
+                    <button onClick={() => setShowConfirmBuy(true)} className="w-full py-3.5 rounded-[1.5rem] bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-black text-sm uppercase tracking-widest shadow-2xl hover:scale-105 transition-all cursor-pointer flex items-center justify-center gap-2">
+                      <span>Débloquer pour 🪙</span>
+                      {selectedItem.originalPriceTokens && selectedItem.originalPriceTokens > selectedItem.priceTokens && (
+                        <span className="line-through opacity-65 text-xs font-mono">
+                          {selectedItem.originalPriceTokens}
+                        </span>
+                      )}
+                      <span>{selectedItem.priceTokens}</span>
+                    </button>
                   ) : (
                     <div className="w-full space-y-3 animate-in fade-in zoom-in-95">
                       <p className="text-xs font-black uppercase text-[#D4AF37]">Confirmer cet achat ?</p>

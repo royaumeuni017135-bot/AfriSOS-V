@@ -2680,6 +2680,31 @@ async function verifyFounderAuth(req: express.Request): Promise<{ authorized: bo
   return { authorized: true, email: authUser.email, uid: authUser.uid };
 }
 
+/**
+ * Strict verification of the Supreme Founder Email ONLY via environment variables.
+ * No co-founder, delegated admin, or role override is allowed.
+ */
+async function verifySupremeFounderEmailOnly(req: express.Request): Promise<{ authorized: boolean; email?: string; uid?: string; error?: string }> {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser || !authUser.uid) {
+    return { authorized: false, error: "401 Unauthorized : Authentification Firebase requise." };
+  }
+
+  const email = (authUser.email || "").toLowerCase().trim();
+  const allowedEmails = new Set<string>();
+  if (process.env.FOUNDER_EMAIL?.trim()) allowedEmails.add(process.env.FOUNDER_EMAIL.toLowerCase().trim());
+  if (process.env.SUPER_FOUNDER_EMAIL?.trim()) allowedEmails.add(process.env.SUPER_FOUNDER_EMAIL.toLowerCase().trim());
+
+  if (!email || authUser.email_verified !== true || !allowedEmails.has(email)) {
+    return {
+      authorized: false,
+      error: "403 Forbidden : Accès strictement réservé au Fondateur Suprême."
+    };
+  }
+
+  return { authorized: true, email, uid: authUser.uid };
+}
+
 let activeEngineConfig: {
   primaryProvider: 'gemini' | 'openai' | 'anthropic';
   primaryModel: string;
@@ -11444,7 +11469,7 @@ async function startServer() {
   // 1. Admin / Founder: Seed du catalogue d'avatars dans avatarCatalog et avatarPremiumAssets
   app.post("/api/admin/avatars/seed", async (req, res) => {
     try {
-      const auth = await verifyFounderAuth(req);
+      const auth = await verifySupremeFounderEmailOnly(req);
       if (!auth.authorized) {
         return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
       }
@@ -11452,7 +11477,7 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible" });
       }
 
-      const { INITIAL_AVATAR_CATALOG, INITIAL_AVATAR_CATEGORIES } = await import("./src/config/avatarShop");
+      const { INITIAL_AVATAR_CATALOG, INITIAL_AVATAR_CATEGORIES, DEFAULT_TOKEN_PACKS } = await import("./src/config/avatarShop");
       const { ALL_PREMIUM_AVATAR_ASSETS } = await import("./server/premiumAvatarAssets");
       const nowIso = new Date().toISOString();
       let avatarsCount = 0;
@@ -11467,6 +11492,19 @@ async function startServer() {
         catsCount++;
       }
       await catBatch.commit();
+
+      // 1b. Seed Token Packs if not existing
+      for (const pack of DEFAULT_TOKEN_PACKS) {
+        const packRef = adminDb.collection("tokenPacks").doc(pack.id);
+        const packSnap = await packRef.get();
+        if (!packSnap.exists) {
+          await packRef.set({
+            ...pack,
+            updatedAt: nowIso,
+            updatedBy: auth.email || FOUNDER_EMAIL || "FOUNDER"
+          });
+        }
+      }
 
       // 2. Seed Full Premium SVGs into avatarPremiumAssets (seul le serveur y accède)
       for (const asset of ALL_PREMIUM_AVATAR_ASSETS) {
@@ -11516,25 +11554,38 @@ async function startServer() {
     }
   });
 
-  // 1b. Admin / Founder: Mettre à jour un avatar dans avatarCatalog
+  // 1b. Admin / Supreme Founder Only: Mettre à jour un avatar dans avatarCatalog (prix, montant barré, offre spéciale, statut, badge)
   app.post("/api/admin/avatars/update", async (req, res) => {
     try {
-      const auth = await verifyFounderAuth(req);
+      const auth = await verifySupremeFounderEmailOnly(req);
       if (!auth.authorized) {
-        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
+        return res.status(403).json({ success: false, error: auth.error || "Accès strictement réservé à l'email du Fondateur Suprême." });
       }
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible" });
       }
 
-      const { id, priceTokens, status, badge, name, category } = req.body || {};
+      const { id, priceTokens, originalPriceTokens, isSpecialOffer, specialOfferLabel, status, badge, name, category } = req.body || {};
       if (!id || typeof id !== "string") {
         return res.status(400).json({ success: false, error: "id d'avatar requis." });
       }
 
       const avatarRef = adminDb.collection("avatarCatalog").doc(id.trim());
-      const updateData: any = { updatedAt: new Date().toISOString() };
+      const updateData: any = {
+        updatedAt: new Date().toISOString(),
+        updatedBy: auth.email || FOUNDER_EMAIL || "FOUNDER"
+      };
       if (typeof priceTokens === "number" && !isNaN(priceTokens)) updateData.priceTokens = Math.max(0, priceTokens);
+      if (originalPriceTokens !== undefined) {
+        const parsedOrig = Number(originalPriceTokens);
+        updateData.originalPriceTokens = (originalPriceTokens === null || originalPriceTokens === "" || isNaN(parsedOrig) || parsedOrig <= 0)
+          ? null
+          : Math.max(0, Math.floor(parsedOrig));
+      }
+      if (typeof isSpecialOffer === "boolean") updateData.isSpecialOffer = isSpecialOffer;
+      if (specialOfferLabel !== undefined) {
+        updateData.specialOfferLabel = specialOfferLabel ? String(specialOfferLabel).trim() : null;
+      }
       if (status && ['ACTIVE', 'FROZEN', 'HIDDEN', 'DRAFT'].includes(status)) updateData.status = status;
       if (badge !== undefined) updateData.badge = badge;
       if (name && typeof name === 'string') updateData.name = name.trim();
@@ -11546,6 +11597,209 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Admin Avatar Update Error]:", err);
       return res.status(500).json({ success: false, error: err.message || "Erreur de mise à jour de l'avatar." });
+    }
+  });
+
+  // 1c. Lecture publique/authentifiée des packs de jetons cosmétiques (avec initialisation automatique si vide)
+  app.get("/api/tokens/packs", async (req, res) => {
+    try {
+      const { DEFAULT_TOKEN_PACKS } = await import("./src/config/avatarShop");
+      if (!adminDb) {
+        return res.json({ success: true, packs: DEFAULT_TOKEN_PACKS });
+      }
+
+      const founderCheck = await verifySupremeFounderEmailOnly(req).catch(() => ({ authorized: false }));
+      const snap = await adminDb.collection("tokenPacks").get();
+
+      if (snap.empty) {
+        const nowIso = new Date().toISOString();
+        const batch = adminDb.batch();
+        for (const pack of DEFAULT_TOKEN_PACKS) {
+          batch.set(adminDb.collection("tokenPacks").doc(pack.id), {
+            ...pack,
+            updatedAt: nowIso
+          });
+        }
+        await batch.commit();
+        return res.json({ success: true, packs: DEFAULT_TOKEN_PACKS });
+      }
+
+      const packs: any[] = [];
+      snap.forEach((docSnap) => {
+        const data = docSnap.data();
+        if (founderCheck.authorized || data.active !== false) {
+          packs.push({ id: docSnap.id, ...data });
+        }
+      });
+      packs.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+
+      return res.json({ success: true, packs });
+    } catch (err: any) {
+      console.error("[Get Token Packs Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la lecture des packs de jetons." });
+    }
+  });
+
+  // 1d. Supreme Founder Email Only: Créer ou modifier un pack de jetons / offre spéciale avec montant barré
+  app.post("/api/admin/tokens/packs/update", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounderEmailOnly(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé à modifier les prix des jetons et les offres spéciales."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const {
+        id,
+        tokens,
+        originalTokens,
+        priceXof,
+        originalPriceXof,
+        label,
+        badge,
+        popular,
+        isSpecialOffer,
+        specialOfferLabel,
+        active,
+        sortOrder
+      } = req.body || {};
+
+      const cleanId = String(id || "").trim();
+      if (!cleanId) {
+        return res.status(400).json({ success: false, error: "Identifiant du pack (id) requis." });
+      }
+
+      const numTokens = Number(tokens);
+      const numPriceXof = Number(priceXof);
+      if (!Number.isFinite(numTokens) || numTokens <= 0) {
+        return res.status(400).json({ success: false, error: "Le nombre de jetons doit être supérieur à 0." });
+      }
+      if (!Number.isFinite(numPriceXof) || numPriceXof <= 0) {
+        return res.status(400).json({ success: false, error: "Le prix en XOF doit être supérieur à 0." });
+      }
+
+      const parsedOrigPrice = (originalPriceXof === null || originalPriceXof === undefined || originalPriceXof === "")
+        ? null
+        : Number(originalPriceXof);
+      const validOrigPrice = (parsedOrigPrice !== null && Number.isFinite(parsedOrigPrice) && parsedOrigPrice > 0)
+        ? Math.floor(parsedOrigPrice)
+        : null;
+
+      const parsedOrigTokens = (originalTokens === null || originalTokens === undefined || originalTokens === "")
+        ? null
+        : Number(originalTokens);
+      const validOrigTokens = (parsedOrigTokens !== null && Number.isFinite(parsedOrigTokens) && parsedOrigTokens > 0)
+        ? Math.floor(parsedOrigTokens)
+        : null;
+
+      const nowIso = new Date().toISOString();
+      const packData = {
+        id: cleanId,
+        tokens: Math.floor(numTokens),
+        originalTokens: validOrigTokens,
+        priceXof: Math.floor(numPriceXof),
+        originalPriceXof: validOrigPrice,
+        label: String(label || `Pack ${Math.floor(numTokens)} Jetons`).trim(),
+        badge: badge ? String(badge).trim() : null,
+        popular: Boolean(popular),
+        isSpecialOffer: Boolean(isSpecialOffer || (validOrigPrice && validOrigPrice > numPriceXof)),
+        specialOfferLabel: specialOfferLabel ? String(specialOfferLabel).trim() : null,
+        active: active !== false,
+        sortOrder: Number.isFinite(Number(sortOrder)) ? Number(sortOrder) : 99,
+        updatedAt: nowIso,
+        updatedBy: auth.email || FOUNDER_EMAIL || "FOUNDER"
+      };
+
+      await adminDb.collection("tokenPacks").doc(cleanId).set(packData, { merge: true });
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "UPDATE_TOKEN_PACK_PRICING",
+        targetId: cleanId,
+        details: `${packData.label}: ${packData.tokens} jetons = ${packData.priceXof} XOF${packData.originalPriceXof ? ` (barré: ${packData.originalPriceXof} XOF)` : ""}`,
+        performedBy: auth.email,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({
+        success: true,
+        pack: packData,
+        message: `Pack '${packData.label}' enregistré avec succès (${packData.tokens} jetons = ${packData.priceXof.toLocaleString('fr-FR')} XOF${packData.originalPriceXof ? `, barré ${packData.originalPriceXof.toLocaleString('fr-FR')} XOF` : ''}).`
+      });
+    } catch (err: any) {
+      console.error("[Admin Token Pack Update Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la sauvegarde du pack." });
+    }
+  });
+
+  // 1e. Supreme Founder Email Only: Supprimer un pack de jetons ou réinitialiser les packs par défaut
+  app.post("/api/admin/tokens/packs/delete", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounderEmailOnly(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul l'email du Fondateur Suprême est autorisé."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { id } = req.body || {};
+      const cleanId = String(id || "").trim();
+      if (!cleanId) {
+        return res.status(400).json({ success: false, error: "id du pack requis." });
+      }
+
+      await adminDb.collection("tokenPacks").doc(cleanId).delete();
+      return res.json({ success: true, message: `Pack '${cleanId}' supprimé avec succès.` });
+    } catch (err: any) {
+      console.error("[Admin Token Pack Delete Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la suppression du pack." });
+    }
+  });
+
+  app.post("/api/admin/tokens/packs/seed", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounderEmailOnly(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul l'email du Fondateur Suprême est autorisé."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { DEFAULT_TOKEN_PACKS } = await import("./src/config/avatarShop");
+      const nowIso = new Date().toISOString();
+      const batch = adminDb.batch();
+      for (const pack of DEFAULT_TOKEN_PACKS) {
+        batch.set(adminDb.collection("tokenPacks").doc(pack.id), {
+          ...pack,
+          updatedAt: nowIso,
+          updatedBy: auth.email || FOUNDER_EMAIL || "FOUNDER"
+        });
+      }
+      await batch.commit();
+
+      return res.json({
+        success: true,
+        packs: DEFAULT_TOKEN_PACKS,
+        message: "Les packs de jetons ont été réinitialisés aux valeurs par défaut."
+      });
+    } catch (err: any) {
+      console.error("[Admin Token Pack Seed Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la réinitialisation des packs." });
     }
   });
 
@@ -12222,26 +12476,44 @@ async function startServer() {
         }
       }
 
-      // 2. Catalogue serveur officiel des packs (aucune confiance aux montants/prix envoyés par le client)
-      const OFFICIAL_TOKEN_PACKS: Record<string, { tokens: number; priceXof: number; label: string }> = {
-        pack_100: { tokens: 100, priceXof: 500, label: "Sacoche Citoyenne" },
-        pack_300: { tokens: 300, priceXof: 1200, label: "Sacoche Avancée" },
-        pack_750: { tokens: 750, priceXof: 2500, label: "Sacoche Épique" },
-        pack_2000: { tokens: 2000, priceXof: 5000, label: "Coffre Souverain" }
-      };
+      // 2. Catalogue serveur dynamique des packs depuis Firestore (tokenPacks) - aucune valeur codée en dur imposée
+      const { DEFAULT_TOKEN_PACKS } = await import("./src/config/avatarShop");
+      const tokenPacksSnap = await adminDb.collection("tokenPacks").get();
+      const dynamicPacksMap: Record<string, { id: string; tokens: number; priceXof: number; label: string; active: boolean }> = {};
+
+      if (tokenPacksSnap.empty) {
+        const seedIso = new Date().toISOString();
+        const seedBatch = adminDb.batch();
+        for (const p of DEFAULT_TOKEN_PACKS) {
+          seedBatch.set(adminDb.collection("tokenPacks").doc(p.id), { ...p, updatedAt: seedIso });
+          dynamicPacksMap[p.id] = { id: p.id, tokens: Number(p.tokens), priceXof: Number(p.priceXof), label: p.label, active: p.active !== false };
+        }
+        await seedBatch.commit();
+      } else {
+        tokenPacksSnap.forEach((docSnap) => {
+          const d = docSnap.data();
+          dynamicPacksMap[docSnap.id] = {
+            id: docSnap.id,
+            tokens: Number(d.tokens || 0),
+            priceXof: Number(d.priceXof || 0),
+            label: String(d.label || docSnap.id),
+            active: d.active !== false
+          };
+        });
+      }
 
       const { packId, tokenAmount, priceXof } = req.body || {};
-      let selectedServerPack = packId && OFFICIAL_TOKEN_PACKS[String(packId)] ? OFFICIAL_TOKEN_PACKS[String(packId)] : null;
+      let selectedServerPack = packId && dynamicPacksMap[String(packId)] ? dynamicPacksMap[String(packId)] : null;
 
       if (!selectedServerPack && tokenAmount !== undefined) {
         const reqTokens = Number(tokenAmount);
-        selectedServerPack = Object.values(OFFICIAL_TOKEN_PACKS).find(p => p.tokens === reqTokens) || null;
+        selectedServerPack = Object.values(dynamicPacksMap).find(p => p.active && p.tokens === reqTokens) || null;
       }
 
-      if (!selectedServerPack) {
+      if (!selectedServerPack || !selectedServerPack.active || selectedServerPack.tokens <= 0 || selectedServerPack.priceXof <= 0) {
         return res.status(400).json({
           success: false,
-          error: "Pack de jetons invalide ou non reconnu par le serveur."
+          error: "Pack de jetons invalide, désactivé ou non reconnu par le serveur."
         });
       }
 
@@ -12252,7 +12524,7 @@ async function startServer() {
       ) {
         return res.status(400).json({
           success: false,
-          error: "Tarif ou montant de jetons non conforme au barème officiel du serveur."
+          error: "Tarif ou montant de jetons non conforme au barème officiel du serveur (le prix a peut-être été mis à jour)."
         });
       }
 

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { 
   X, Coins, ShoppingBag, Sparkles, RefreshCw, CheckCircle, 
-  AlertTriangle, ShieldCheck, Wallet, Plus, ShieldAlert, Lock
+  AlertTriangle, Wallet, Plus, ShieldAlert, Lock, Tag
 } from 'lucide-react';
 import { getAuth } from 'firebase/auth';
-import { doc, getFirestore, onSnapshot } from 'firebase/firestore';
+import { collection, doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { TokenPackConfig, DEFAULT_TOKEN_PACKS } from '../../config/avatarShop';
 
 interface CosmeticTokenSatchelModalProps {
   isOpen: boolean;
@@ -16,22 +17,6 @@ interface CosmeticTokenSatchelModalProps {
   isFounder?: boolean;
 }
 
-interface TokenPack {
-  id: string;
-  tokens: number;
-  priceXof: number;
-  label: string;
-  badge?: string;
-  popular?: boolean;
-}
-
-const TOKEN_PACKS: TokenPack[] = [
-  { id: 'pack_100', tokens: 100, priceXof: 500, label: 'Sacoche Citoyenne', badge: 'Découverte' },
-  { id: 'pack_300', tokens: 300, priceXof: 1200, label: 'Sacoche Avancée', badge: '-20%', popular: true },
-  { id: 'pack_750', tokens: 750, priceXof: 2500, label: 'Sacoche Épique', badge: '-33%' },
-  { id: 'pack_2000', tokens: 2000, priceXof: 5000, label: 'Coffre Souverain', badge: '-50% Super Prix' },
-];
-
 export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps> = ({
   isOpen,
   onClose,
@@ -41,7 +26,8 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   isFounder = false
 }) => {
   const [tokenBalance, setTokenBalance] = useState<number>(0);
-  const [selectedPack, setSelectedPack] = useState<TokenPack>(TOKEN_PACKS[1]); // Default 300 jetons
+  const [tokenPacks, setTokenPacks] = useState<TokenPackConfig[]>(DEFAULT_TOKEN_PACKS);
+  const [selectedPack, setSelectedPack] = useState<TokenPackConfig>(DEFAULT_TOKEN_PACKS[1] || DEFAULT_TOKEN_PACKS[0]);
   const [loading, setLoading] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -51,6 +37,51 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   const satchelStatus = rawSatchelStatus !== 'ACTIVE' ? rawSatchelStatus : rawShopStatus;
   const isCitizenVisible = isModuleCitizenVisible('cosmetic_token_satchel') && isModuleCitizenVisible('avatar_shop');
   const userIsFounder = isFounder || isSuperFounder;
+
+  // Firestore live sync for Dynamic Token Packs & Special Offers
+  useEffect(() => {
+    if (!isOpen) return;
+    const db = getFirestore();
+    const packsCol = collection(db, 'tokenPacks');
+
+    const unsubPacks = onSnapshot(packsCol, (snap) => {
+      if (!snap.empty) {
+        const loaded: TokenPackConfig[] = [];
+        snap.forEach((d) => {
+          const data = d.data() as TokenPackConfig;
+          if (data.active !== false) {
+            loaded.push({ ...data, id: d.id });
+          }
+        });
+        loaded.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        if (loaded.length > 0) {
+          setTokenPacks(loaded);
+          setSelectedPack((prev) => {
+            const match = loaded.find((p) => p.id === prev?.id);
+            return match || loaded.find((p) => p.popular) || loaded[0];
+          });
+        }
+      } else {
+        // Trigger server seed of default packs if Firestore collection is empty
+        fetch('/api/tokens/packs')
+          .then((r) => r.json())
+          .then((data) => {
+            if (data?.packs?.length > 0) {
+              const activePacks = data.packs.filter((p: TokenPackConfig) => p.active !== false);
+              if (activePacks.length > 0) {
+                setTokenPacks(activePacks);
+                setSelectedPack((prev) => activePacks.find((p: TokenPackConfig) => p.id === prev?.id) || activePacks[0]);
+              }
+            }
+          })
+          .catch(() => {});
+      }
+    }, () => {
+      setTokenPacks(DEFAULT_TOKEN_PACKS);
+    });
+
+    return () => unsubPacks();
+  }, [isOpen]);
 
   // Firestore live sync for Token Balance
   useEffect(() => {
@@ -262,9 +293,15 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {TOKEN_PACKS.map((pack) => {
-              const isSelected = selectedPack.id === pack.id;
+            {tokenPacks.map((pack) => {
+              const isSelected = selectedPack?.id === pack.id;
               const canAfford = availableXofBalance >= pack.priceXof;
+              const hasCrossedPrice = Boolean(pack.originalPriceXof && pack.originalPriceXof > pack.priceXof);
+              const hasCrossedTokens = Boolean(pack.originalTokens && pack.originalTokens < pack.tokens);
+              const discountPct = hasCrossedPrice && pack.originalPriceXof
+                ? Math.round((1 - pack.priceXof / pack.originalPriceXof) * 100)
+                : null;
+              const isPromo = Boolean(pack.isSpecialOffer || hasCrossedPrice || hasCrossedTokens);
 
               return (
                 <div
@@ -273,24 +310,41 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                   className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer relative flex flex-col justify-between ${
                     isSelected
                       ? 'bg-amber-50 dark:bg-gradient-to-br dark:from-[#1E1B13] dark:to-[#0F0E0B] border-amber-500 dark:border-[#D4AF37] shadow-md ring-2 ring-amber-400/30 dark:ring-[#D4AF37]/30 scale-[1.01]'
-                      : 'bg-white dark:bg-[#141414] border-gray-200 dark:border-gray-800 hover:border-amber-400/60 dark:hover:border-gray-700 hover:bg-amber-50/40 dark:hover:bg-[#181818]'
+                      : isPromo
+                        ? 'bg-gradient-to-br from-amber-50/70 to-white dark:from-[#17130C] dark:to-[#121212] border-amber-300 dark:border-[#D4AF37]/40 hover:border-amber-500 dark:hover:border-[#D4AF37]'
+                        : 'bg-white dark:bg-[#141414] border-gray-200 dark:border-gray-800 hover:border-amber-400/60 dark:hover:border-gray-700 hover:bg-amber-50/40 dark:hover:bg-[#181818]'
                   }`}
                 >
-                  {/* Badge */}
-                  {pack.badge && (
-                    <span className={`absolute -top-2 right-3 px-2 py-0.5 rounded-full text-[8px] font-black uppercase font-mono shadow-xs ${
-                      pack.popular
-                        ? 'bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-extrabold'
-                        : 'bg-gray-100 dark:bg-gray-800 text-amber-800 dark:text-[#D4AF37] border border-amber-300 dark:border-[#D4AF37]/30'
-                    }`}>
-                      {pack.badge}
-                    </span>
-                  )}
+                  {/* Badges (Populaire / Offre Spéciale / Réduction) */}
+                  <div className="absolute -top-2.5 right-3 flex items-center gap-1 flex-wrap justify-end">
+                    {isPromo && (pack.specialOfferLabel || discountPct) && (
+                      <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase font-mono shadow-xs bg-rose-600 text-white flex items-center gap-0.5">
+                        <Tag className="w-2.5 h-2.5" />
+                        {pack.specialOfferLabel || (discountPct ? `-${discountPct}%` : 'Offre Spéciale')}
+                      </span>
+                    )}
+                    {pack.badge && (
+                      <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase font-mono shadow-xs ${
+                        pack.popular
+                          ? 'bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-extrabold'
+                          : 'bg-gray-100 dark:bg-gray-800 text-amber-800 dark:text-[#D4AF37] border border-amber-300 dark:border-[#D4AF37]/30'
+                      }`}>
+                        {pack.badge}
+                      </span>
+                    )}
+                  </div>
 
                   <div>
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <Coins className="w-4 h-4 text-amber-600 dark:text-[#D4AF37]" />
-                      <span className="text-lg font-serif font-black text-gray-900 dark:text-white">{pack.tokens}</span>
+                    <div className="flex items-baseline gap-1.5 mb-1 flex-wrap">
+                      <Coins className="w-4 h-4 text-amber-600 dark:text-[#D4AF37] self-center" />
+                      {hasCrossedTokens && (
+                        <span className="text-xs font-mono font-bold line-through text-gray-400 dark:text-gray-500">
+                          {pack.originalTokens?.toLocaleString('fr-FR')}
+                        </span>
+                      )}
+                      <span className="text-lg font-serif font-black text-gray-900 dark:text-white">
+                        {pack.tokens.toLocaleString('fr-FR')}
+                      </span>
                       <span className="text-xs text-gray-600 dark:text-gray-400 font-mono">Jetons</span>
                     </div>
                     <span className="text-[10px] font-bold text-gray-700 dark:text-gray-400 uppercase tracking-wide block">
@@ -298,11 +352,25 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                     </span>
                   </div>
 
-                  <div className="mt-3 pt-2 border-t border-gray-200/80 dark:border-gray-800/80 flex items-center justify-between">
-                    <span className="text-sm font-black font-mono text-amber-600 dark:text-[#D4AF37]">
-                      {pack.priceXof.toLocaleString('fr-FR')} XOF
-                    </span>
-                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border ${
+                  <div className="mt-3 pt-2 border-t border-gray-200/80 dark:border-gray-800/80 flex items-end justify-between gap-2">
+                    <div>
+                      {hasCrossedPrice && pack.originalPriceXof && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-mono font-bold line-through text-rose-500 dark:text-rose-400">
+                            {pack.originalPriceXof.toLocaleString('fr-FR')} XOF
+                          </span>
+                          {discountPct && discountPct > 0 && (
+                            <span className="text-[8.5px] font-mono font-black px-1 py-0.2 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+                              -{discountPct}%
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <span className="text-sm font-black font-mono text-amber-600 dark:text-[#D4AF37] block">
+                        {pack.priceXof.toLocaleString('fr-FR')} XOF
+                      </span>
+                    </div>
+                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
                       canAfford 
                         ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' 
                         : 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30'
@@ -344,7 +412,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
           ) : availableXofBalance < selectedPack.priceXof ? (
             <div className="space-y-2">
               <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[10px] font-bold text-center">
-                Solde insuffisant ({selectedPack.priceXof - availableXofBalance} XOF manquant)
+                Solde insuffisant ({(selectedPack.priceXof - availableXofBalance).toLocaleString('fr-FR')} XOF manquant)
               </div>
               <button
                 type="button"
@@ -370,7 +438,15 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               ) : (
                 <>
                   <Coins className="w-4 h-4" />
-                  <span>Acheter {selectedPack.tokens} Jetons (🪙 {selectedPack.priceXof} XOF)</span>
+                  <span>
+                    Acheter {selectedPack.tokens.toLocaleString('fr-FR')} Jetons (
+                    {selectedPack.originalPriceXof && selectedPack.originalPriceXof > selectedPack.priceXof && (
+                      <span className="line-through opacity-70 mr-1">
+                        {selectedPack.originalPriceXof.toLocaleString('fr-FR')} XOF
+                      </span>
+                    )}
+                    {selectedPack.priceXof.toLocaleString('fr-FR')} XOF)
+                  </span>
                 </>
               )}
             </button>

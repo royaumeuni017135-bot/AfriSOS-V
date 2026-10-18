@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Search, ShieldCheck, AlertTriangle, UserX, UserCheck, Award, X, RefreshCw, Database, Clock, Crown, Trash2, Coins, Sparkles, Wrench } from 'lucide-react';
-import { db } from '../../config/firebase';
+import { Users, Search, ShieldCheck, AlertTriangle, UserX, UserCheck, Award, X, RefreshCw, Database, Clock, Crown, Trash2, Coins, Sparkles, Wrench, ShoppingBag, Tag } from 'lucide-react';
+import { db, auth } from '../../config/firebase';
 import { collection, onSnapshot, doc, updateDoc, query, orderBy, limit } from 'firebase/firestore';
 import { AdminManagementService } from '../../services/founder/adminManagementService';
 import { FOUNDER_EMAIL, isSupremeFounder } from '../../config/founder';
 import { GrantAvatarTokensModal } from './GrantAvatarTokensModal';
+import { TokenPricingManagerPanel } from './TokenPricingManagerPanel';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
 
@@ -39,6 +40,8 @@ const FALLBACK_MOCK_USERS: PlatformUser[] = [
 export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) => {
   const { getModuleStatus, setModuleStatus } = useModuleRegistry();
   const avatarModuleStatus = getModuleStatus('avatar_shop');
+  const satchelModuleStatus = getModuleStatus('cosmetic_token_satchel');
+  const isStrictSupremeFounder = isSupremeFounder(auth.currentUser?.email);
 
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
@@ -48,6 +51,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
   const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [selectedUser, setSelectedUser] = useState<PlatformUser | null>(null);
   const [showGrantTokensModal, setShowGrantTokensModal] = useState<boolean>(false);
+  const [showTokenPricingManager, setShowTokenPricingManager] = useState<boolean>(false);
 
   // Synchronisation temps réel Firestore avec la collection /users
   useEffect(() => {
@@ -259,74 +263,138 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
         <div className="w-full h-[1.5px] bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/60 to-transparent mt-2" />
       </div>
 
-      {/* BANNIÈRE GOUVERNANCE AVATARS & OCTROI DE JETONS */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#1A160B] via-[#0A0D14] to-[#1A160B] border border-[#D4AF37]/40 shadow-lg space-y-3">
+      {/* BANNIÈRE GOUVERNANCE AVATARS, SACOCHE & OCTROI DE JETONS */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-[#FFFDF9] dark:bg-[#0A0D14] border border-[#D4AF37]/40 shadow-sm space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] shrink-0">
+            <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#9A7B1C] dark:text-[#D4AF37] shrink-0">
               <Coins className="w-5 h-5 animate-bounce" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-black text-[#D4AF37] font-mono uppercase tracking-wider">
-                  Module Avatars & Jetons Cosmétiques
+                <span className="text-xs font-black text-[#9A7B1C] dark:text-[#D4AF37] font-mono uppercase tracking-wider">
+                  Module Avatars & Sacoche de Jetons
                 </span>
                 <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-black ${
-                  avatarModuleStatus === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' :
-                  avatarModuleStatus === 'MAINTENANCE' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' :
-                  avatarModuleStatus === 'COMING_SOON' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40' :
-                  'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                  avatarModuleStatus === 'ACTIVE' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' :
+                  avatarModuleStatus === 'MAINTENANCE' ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30' :
+                  avatarModuleStatus === 'COMING_SOON' ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30' :
+                  'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
                 }`}>
-                  STATUT : {avatarModuleStatus === 'ACTIVE' ? '🟢 DISPONIBLE' : avatarModuleStatus === 'MAINTENANCE' ? '🔧 EN MAINTENANCE' : avatarModuleStatus === 'COMING_SOON' ? '🚀 BIENTÔT' : '👁️ MASQUÉ'}
+                  BOUTIQUE : {avatarModuleStatus === 'ACTIVE' ? '🟢 DISPONIBLE' : avatarModuleStatus === 'MAINTENANCE' ? '🔧 MAINTENANCE' : avatarModuleStatus === 'COMING_SOON' ? '🚀 BIENTÔT' : '👁️ MASQUÉ'}
+                </span>
+                <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-black ${
+                  satchelModuleStatus === 'ACTIVE' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' :
+                  satchelModuleStatus === 'MAINTENANCE' ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30' :
+                  satchelModuleStatus === 'COMING_SOON' ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30' :
+                  'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                }`}>
+                  SACOCHE : {satchelModuleStatus === 'ACTIVE' ? '🟢 DISPONIBLE' : satchelModuleStatus === 'MAINTENANCE' ? '🔧 MAINTENANCE' : satchelModuleStatus === 'COMING_SOON' ? '🚀 BIENTÔT' : '👁️ MASQUÉ'}
                 </span>
               </div>
-              <p className="text-[11px] text-gray-300 mt-0.5">
-                Octroyez des jetons aux citoyens via la recherche par Nom ou adresse Gmail, et gérez le statut de la boutique d'avatars.
+              <p className="text-[11px] text-[#57524D] dark:text-gray-300 mt-0.5">
+                Octroyez des jetons aux citoyens via la recherche par Nom ou adresse Gmail, et gérez le statut de la boutique et de la sacoche.
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowGrantTokensModal(true)}
-            className="px-4 py-2.5 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] transition-all shadow-md active:scale-95 cursor-pointer flex items-center justify-center gap-2 shrink-0"
-          >
-            <Coins className="w-4 h-4" />
-            <span>Octroyer des Jetons</span>
-          </button>
-        </div>
-
-        {/* Contrôle Souverain de statut du Module d'Avatars */}
-        <div className="pt-2 border-t border-gray-800 flex items-center justify-between gap-2 flex-wrap text-xs font-mono">
-          <span className="text-gray-400 font-bold text-[11px] flex items-center gap-1">
-            <Wrench className="w-3.5 h-3.5 text-[#D4AF37]" />
-            Gouvernance du module :
-          </span>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {[
-              { status: 'ACTIVE' as ModuleStatus, label: '🟢 Disponible' },
-              { status: 'MAINTENANCE' as ModuleStatus, label: '🔧 Maintenance' },
-              { status: 'COMING_SOON' as ModuleStatus, label: '🚀 Bientôt' },
-              { status: 'HIDDEN' as ModuleStatus, label: '👁️ Masqué' }
-            ].map((st) => (
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {isStrictSupremeFounder && (
               <button
-                key={st.status}
                 type="button"
-                onClick={async () => {
-                  await setModuleStatus('avatar_shop', st.status);
-                  triggerQuickAction(`Statut du module d'Avatars mis à jour : ${st.label}`);
-                }}
-                className={`px-2.5 py-1 rounded-xl text-[10.5px] font-extrabold transition-all cursor-pointer ${
-                  avatarModuleStatus === st.status
-                    ? 'bg-[#D4AF37] text-black shadow-xs font-black'
-                    : 'bg-black/50 text-gray-400 hover:text-white border border-gray-800'
+                onClick={() => setShowTokenPricingManager(!showTokenPricingManager)}
+                className={`px-3.5 py-2.5 rounded-2xl font-extrabold text-xs transition-all shadow-xs active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 border ${
+                  showTokenPricingManager
+                    ? 'bg-rose-500 text-white border-rose-600'
+                    : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#1A1816] dark:text-white border-[#D4AF37]/50 hover:bg-[#D4AF37]/15'
                 }`}
               >
-                {st.label}
+                <Tag className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>{showTokenPricingManager ? 'Fermer Tarifs & Offres' : 'Tarifs & Offres Spéciales'}</span>
               </button>
-            ))}
+            )}
+            <button
+              type="button"
+              onClick={() => setShowGrantTokensModal(true)}
+              className="px-4 py-2.5 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] transition-all shadow-md active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+            >
+              <Coins className="w-4 h-4" />
+              <span>Octroyer des Jetons</span>
+            </button>
           </div>
         </div>
+
+        {/* Contrôle Souverain de statut : Boutique d'Avatars & Sacoche de Jetons */}
+        <div className="pt-2.5 border-t border-[#E5E0D5] dark:border-gray-800 grid grid-cols-1 lg:grid-cols-2 gap-2.5 text-xs font-mono">
+          <div className="flex items-center justify-between gap-2 flex-wrap p-2 rounded-2xl bg-[#FAF7F0] dark:bg-gray-900/70 border border-[#E5E0D5] dark:border-gray-800">
+            <span className="text-[#1A1816] dark:text-gray-300 font-bold text-[11px] flex items-center gap-1.5">
+              <Wrench className="w-3.5 h-3.5 text-[#9A7B1C] dark:text-[#D4AF37]" />
+              Boutique d'Avatars :
+            </span>
+            <div className="flex items-center gap-1 flex-wrap">
+              {[
+                { status: 'ACTIVE' as ModuleStatus, label: '🟢 Dispo' },
+                { status: 'MAINTENANCE' as ModuleStatus, label: '🔧 Maint.' },
+                { status: 'COMING_SOON' as ModuleStatus, label: '🚀 Bientôt' },
+                { status: 'HIDDEN' as ModuleStatus, label: '👁️ Masqué' }
+              ].map((st) => (
+                <button
+                  key={st.status}
+                  type="button"
+                  onClick={async () => {
+                    await setModuleStatus('avatar_shop', st.status);
+                    triggerQuickAction(`Statut Boutique d'Avatars : ${st.label}`);
+                  }}
+                  className={`px-2 py-1 rounded-xl text-[10px] font-extrabold transition-all cursor-pointer ${
+                    avatarModuleStatus === st.status
+                      ? 'bg-[#D4AF37] text-black shadow-xs font-black'
+                      : 'bg-white dark:bg-gray-800 text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white border border-[#E5E0D5] dark:border-gray-700'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 flex-wrap p-2 rounded-2xl bg-[#FAF7F0] dark:bg-gray-900/70 border border-[#E5E0D5] dark:border-gray-800">
+            <span className="text-[#1A1816] dark:text-gray-300 font-bold text-[11px] flex items-center gap-1.5">
+              <ShoppingBag className="w-3.5 h-3.5 text-[#9A7B1C] dark:text-[#D4AF37]" />
+              Sacoche de Jetons :
+            </span>
+            <div className="flex items-center gap-1 flex-wrap">
+              {[
+                { status: 'ACTIVE' as ModuleStatus, label: '🟢 Dispo' },
+                { status: 'MAINTENANCE' as ModuleStatus, label: '🔧 Maint.' },
+                { status: 'COMING_SOON' as ModuleStatus, label: '🚀 Bientôt' },
+                { status: 'HIDDEN' as ModuleStatus, label: '👁️ Masqué' }
+              ].map((st) => (
+                <button
+                  key={st.status}
+                  type="button"
+                  onClick={async () => {
+                    await setModuleStatus('cosmetic_token_satchel', st.status);
+                    triggerQuickAction(`Statut Sacoche de Jetons : ${st.label}`);
+                  }}
+                  className={`px-2 py-1 rounded-xl text-[10px] font-extrabold transition-all cursor-pointer ${
+                    satchelModuleStatus === st.status
+                      ? 'bg-[#D4AF37] text-black shadow-xs font-black'
+                      : 'bg-white dark:bg-gray-800 text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white border border-[#E5E0D5] dark:border-gray-700'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Panneau de Tarification & Offres Spéciales (Strictement réservé au Fondateur Suprême) */}
+        {isStrictSupremeFounder && showTokenPricingManager && (
+          <div className="pt-3 border-t border-[#D4AF37]/30">
+            <TokenPricingManagerPanel onNotify={triggerQuickAction} />
+          </div>
+        )}
       </div>
 
       {/* 2. FILTRES */}

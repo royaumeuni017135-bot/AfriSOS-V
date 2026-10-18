@@ -617,6 +617,285 @@ export const CHEETAH_EMBLEM_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" 
   <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#Cheetah_sheen)"/>
 </svg>`;
 
+// 10. GORILLE À DOS ARGENTÉ (Patriarche d'Argent) - Tête de face, crête sagittale haute, sourcils lourds, narines larges, fourrure anthracite et reflets argent #C0C0C8
+export const GORILLA_EMBLEM_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <desc>afrisos-premium:avatar-emblem-gorilla</desc>
+  <defs>
+    <radialGradient id="Gorilla_ebony" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1C1F26"/>
+      <stop offset="70%" stop-color="#0F1117"/>
+      <stop offset="100%" stop-color="#050608"/>
+    </radialGradient>
+    <linearGradient id="Gorilla_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF3B0"/>
+      <stop offset="35%" stop-color="#D4AF37"/>
+      <stop offset="75%" stop-color="#996515"/>
+      <stop offset="100%" stop-color="#4F3608"/>
+    </linearGradient>
+    <linearGradient id="Gorilla_silver" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F2F4F8"/>
+      <stop offset="50%" stop-color="#C0C0C8"/>
+      <stop offset="100%" stop-color="#8A8E99"/>
+    </linearGradient>
+    <linearGradient id="Gorilla_anthracite" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3A3F4B"/>
+      <stop offset="60%" stop-color="#282C35"/>
+      <stop offset="100%" stop-color="#1A1D24"/>
+    </linearGradient>
+    <linearGradient id="Gorilla_eye" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFD166"/>
+      <stop offset="60%" stop-color="#FFB703"/>
+      <stop offset="100%" stop-color="#C87D00"/>
+    </linearGradient>
+    <linearGradient id="Gorilla_sheen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+  <!-- Bague dorée r=48 et médaillon ébène -->
+  <circle cx="50" cy="50" r="48" fill="url(#Gorilla_gold)"/>
+  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.5" stroke-dasharray="2 2"/>
+  <circle cx="50" cy="50" r="44.2" fill="none" stroke="#C0C0C8" stroke-width="1.5"/>
+  <circle cx="50" cy="50" r="43.5" fill="url(#Gorilla_ebony)"/>
+  <!-- Crête sagittale haute en dôme (reflets argent #C0C0C8, sans oreilles rondes) -->
+  <polygon points="50,13 35,21 38,31 50,28" fill="url(#Gorilla_silver)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="50,13 65,21 62,31 50,28" fill="#C0C0C8" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Tempes anguleuses en fourrure anthracite -->
+  <polygon points="35,21 23,31 28,43 38,31" fill="url(#Gorilla_anthracite)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="65,21 77,31 72,43 62,31" fill="#282C35" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Arcade sourcilière très lourde et saillante en argent #C0C0C8 -->
+  <polygon points="24,33 50,28 50,36 28,40" fill="url(#Gorilla_silver)" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="76,33 50,28 50,36 72,40" fill="#C0C0C8" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Yeux ambrés profonds sous les sourcils lourds -->
+  <polygon points="31,39 45,38 42,44 33,44" fill="url(#Gorilla_eye)" stroke="#D4AF37" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="69,39 55,38 58,44 67,44" fill="url(#Gorilla_eye)" stroke="#D4AF37" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="38.5" cy="41" r="1.8" fill="#0B0C10"/>
+  <circle cx="61.5" cy="41" r="1.8" fill="#0B0C10"/>
+  <!-- Pommettes et joues massives anthracite & argent -->
+  <polygon points="28,40 18,52 25,66 36,58 35,45" fill="url(#Gorilla_anthracite)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="72,40 82,52 75,66 64,58 65,45" fill="#282C35" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="18,52 22,68 32,72 25,66" fill="url(#Gorilla_silver)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="82,52 78,68 68,72 75,66" fill="#C0C0C8" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Nez puissant et narines très larges sculptées -->
+  <polygon points="50,36 36,48 35,59 50,62" fill="#464C5A" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="50,36 64,48 65,59 50,62" fill="#343946" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <ellipse cx="43.5" cy="54" rx="3.8" ry="4.5" fill="#12141A" stroke="#C0C0C8" stroke-width="2"/>
+  <ellipse cx="56.5" cy="54" rx="3.8" ry="4.5" fill="#12141A" stroke="#C0C0C8" stroke-width="2"/>
+  <!-- Gueule fermée large et mâchoire carrée -->
+  <polygon points="35,59 50,62 65,59 68,68 50,70 32,68" fill="#3A3F4B" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="32,68 50,70 68,68 62,79 50,83 38,79" fill="url(#Gorilla_anthracite)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="38,79 50,83 62,79 50,86" fill="url(#Gorilla_silver)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Reflet dégradé -->
+  <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#Gorilla_sheen)"/>
+</svg>`;
+
+// 11. RHINOCÉROS (Bastion d'Ivoire) - Tête 3/4 vers le haut, DEUX cornes d'ivoire dorées l'une derrière l'autre, plis cuivre-gris
+export const RHINO_EMBLEM_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <desc>afrisos-premium:avatar-emblem-rhino</desc>
+  <defs>
+    <radialGradient id="Rhino_ebony" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#241D18"/>
+      <stop offset="70%" stop-color="#14100D"/>
+      <stop offset="100%" stop-color="#060504"/>
+    </radialGradient>
+    <linearGradient id="Rhino_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF3B0"/>
+      <stop offset="35%" stop-color="#D4AF37"/>
+      <stop offset="75%" stop-color="#996515"/>
+      <stop offset="100%" stop-color="#4F3608"/>
+    </linearGradient>
+    <linearGradient id="Rhino_ivoryGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="45%" stop-color="#FFE58F"/>
+      <stop offset="100%" stop-color="#C89628"/>
+    </linearGradient>
+    <linearGradient id="Rhino_copper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E08A4B"/>
+      <stop offset="55%" stop-color="#B87333"/>
+      <stop offset="100%" stop-color="#78421B"/>
+    </linearGradient>
+    <linearGradient id="Rhino_copperGrey" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8A796E"/>
+      <stop offset="55%" stop-color="#685A52"/>
+      <stop offset="100%" stop-color="#463C37"/>
+    </linearGradient>
+    <linearGradient id="Rhino_sheen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+  <!-- Bague dorée r=48 et médaillon ébène -->
+  <circle cx="50" cy="50" r="48" fill="url(#Rhino_gold)"/>
+  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.5" stroke-dasharray="2 2"/>
+  <circle cx="50" cy="50" r="44.2" fill="none" stroke="url(#Rhino_copper)" stroke-width="1.5"/>
+  <circle cx="50" cy="50" r="43.5" fill="url(#Rhino_ebony)"/>
+  <!-- Oreilles tubulaires pointues dressées à l'arrière du crâne (pas d'oreilles rondes) -->
+  <polygon points="50,26 45,14 56,22" fill="url(#Rhino_copperGrey)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="69,28 79,16 76,33" fill="url(#Rhino_copper)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Plis de peau cuirassés (nuque et épaule en cuivre-gris et cuivre, vue 3/4 vers le haut) -->
+  <polygon points="56,22 76,33 83,52 67,54 52,36" fill="url(#Rhino_copperGrey)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="67,54 83,52 78,73 60,72" fill="url(#Rhino_copper)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Crâne et joues blindées en 3/4 -->
+  <polygon points="44,32 56,22 67,54 48,56 36,44" fill="url(#Rhino_copper)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="48,56 67,54 60,72 41,74 33,62" fill="url(#Rhino_copperGrey)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Museau massif relevé vers l'avant-gauche -->
+  <polygon points="20,54 36,44 48,56 33,62 19,68" fill="url(#Rhino_copperGrey)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="19,68 33,62 41,74 58,79 39,83 24,78" fill="url(#Rhino_copper)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- DEUX CORNES D'IVOIRE DORÉES L'UNE DERRIÈRE L'AUTRE -->
+  <!-- 1) Grande corne antérieure sur le bout du museau -->
+  <path d="M20,54 C15,39 15,24 19,13 C27,23 32,36 35,48 Z" fill="url(#Rhino_ivoryGold)" stroke="#D4AF37" stroke-width="2.4" stroke-linejoin="round"/>
+  <!-- 2) Seconde corne postérieure juste derrière sur le chanfrein -->
+  <path d="M36,44 C33,33 34,24 37,18 C43,25 46,33 48,41 Z" fill="url(#Rhino_ivoryGold)" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Œil vif ambré sous le pli orbital -->
+  <polygon points="51,42 61,44 55,49" fill="#FFE58F" stroke="#D4AF37" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="55.5" cy="45" r="1.7" fill="#0E0B09"/>
+  <!-- Narine large sculptée -->
+  <circle cx="27" cy="64" r="2.6" fill="#14100D" stroke="#D4AF37" stroke-width="1.8"/>
+  <!-- Reflet dégradé -->
+  <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#Rhino_sheen)"/>
+</svg>`;
+
+// 12. HIPPOPOTAME (Colosse du Fleuve) - Tête de face, énormes narines et yeux sur le dessus, gueule large avec deux canines ivoire, peau bleu-ardoise #4A5A78
+export const HIPPO_EMBLEM_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <desc>afrisos-premium:avatar-emblem-hippo</desc>
+  <defs>
+    <radialGradient id="Hippo_ebony" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#151C28"/>
+      <stop offset="70%" stop-color="#0C1018"/>
+      <stop offset="100%" stop-color="#04060A"/>
+    </radialGradient>
+    <linearGradient id="Hippo_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF3B0"/>
+      <stop offset="35%" stop-color="#D4AF37"/>
+      <stop offset="75%" stop-color="#996515"/>
+      <stop offset="100%" stop-color="#4F3608"/>
+    </linearGradient>
+    <linearGradient id="Hippo_slate" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#64789E"/>
+      <stop offset="50%" stop-color="#4A5A78"/>
+      <stop offset="100%" stop-color="#313D54"/>
+    </linearGradient>
+    <linearGradient id="Hippo_ivory" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#F5EFE4"/>
+      <stop offset="100%" stop-color="#D9CEB8"/>
+    </linearGradient>
+    <linearGradient id="Hippo_eye" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE885"/>
+      <stop offset="100%" stop-color="#E09F1F"/>
+    </linearGradient>
+    <linearGradient id="Hippo_sheen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+  <!-- Bague dorée r=48 et médaillon ébène -->
+  <circle cx="50" cy="50" r="48" fill="url(#Hippo_gold)"/>
+  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.5" stroke-dasharray="2 2"/>
+  <circle cx="50" cy="50" r="44.2" fill="none" stroke="#4A5A78" stroke-width="1.5"/>
+  <circle cx="50" cy="50" r="43.5" fill="url(#Hippo_ebony)"/>
+  <!-- Petites oreilles pointues en losange sur les côtés hauts (pas d'oreilles rondes) -->
+  <polygon points="28,24 19,15 23,28" fill="#4A5A78" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="72,24 81,15 77,28" fill="#4A5A78" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Yeux protubérants placés tout sur le dessus du crâne -->
+  <polygon points="28,28 34,17 44,20 43,31" fill="#5E7296" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="72,28 66,17 56,20 57,31" fill="#4A5A78" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="36.5" cy="25" r="3.4" fill="url(#Hippo_eye)" stroke="#D4AF37" stroke-width="1.6"/>
+  <circle cx="63.5" cy="25" r="3.4" fill="url(#Hippo_eye)" stroke="#D4AF37" stroke-width="1.6"/>
+  <circle cx="36.5" cy="25" r="1.6" fill="#090C12"/>
+  <circle cx="63.5" cy="25" r="1.6" fill="#090C12"/>
+  <!-- Énorme museau supérieur en tonneau bleu-ardoise #4A5A78 -->
+  <polygon points="43,31 57,31 64,44 50,48 36,44" fill="#5E7296" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="28,28 43,31 36,44 18,49 21,36" fill="#4A5A78" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="72,28 57,31 64,44 82,49 79,36" fill="#39465E" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="18,49 36,44 50,48 64,44 82,49 77,57 50,55 23,57" fill="url(#Hippo_slate)" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- ÉNORMES NARINES sur le dessus du museau -->
+  <ellipse cx="39" cy="41.5" rx="5.2" ry="3.6" fill="#121824" stroke="#D4AF37" stroke-width="2.2"/>
+  <ellipse cx="61" cy="41.5" rx="5.2" ry="3.6" fill="#121824" stroke="#D4AF37" stroke-width="2.2"/>
+  <!-- Gueule très large ouverte avec DEUX CANINES D'IVOIRE puissantes -->
+  <polygon points="23,57 50,55 77,57 73,74 50,78 27,74" fill="#3D1722" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="30,74 34,56 41,75" fill="url(#Hippo_ivory)" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="70,74 66,56 59,75" fill="url(#Hippo_ivory)" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Mâchoire inférieure massive bleu-ardoise -->
+  <polygon points="25,72 41,75 50,77 59,75 75,72 67,83 50,86 33,83" fill="#4A5A78" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Reflet dégradé -->
+  <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#Hippo_sheen)"/>
+</svg>`;
+
+// 13. ZÈBRE (Éclair de la Savane) - Tête de face allongée, rayures noires et ivoire en facettes contrastées, crinière dressée dorée
+export const ZEBRA_EMBLEM_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <desc>afrisos-premium:avatar-emblem-zebra</desc>
+  <defs>
+    <radialGradient id="Zebra_ebony" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1E1B16"/>
+      <stop offset="70%" stop-color="#100E0B"/>
+      <stop offset="100%" stop-color="#050403"/>
+    </radialGradient>
+    <linearGradient id="Zebra_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF3B0"/>
+      <stop offset="35%" stop-color="#D4AF37"/>
+      <stop offset="75%" stop-color="#996515"/>
+      <stop offset="100%" stop-color="#4F3608"/>
+    </linearGradient>
+    <linearGradient id="Zebra_ivory" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="60%" stop-color="#FDFBF7"/>
+      <stop offset="100%" stop-color="#E6DEC8"/>
+    </linearGradient>
+    <linearGradient id="Zebra_blackFacet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#23232B"/>
+      <stop offset="100%" stop-color="#121217"/>
+    </linearGradient>
+    <linearGradient id="Zebra_sheen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+  <!-- Bague dorée r=48 et médaillon ébène -->
+  <circle cx="50" cy="50" r="48" fill="url(#Zebra_gold)"/>
+  <circle cx="50" cy="50" r="46" fill="none" stroke="#2B1E09" stroke-width="1.5" stroke-dasharray="2 2"/>
+  <circle cx="50" cy="50" r="44.2" fill="none" stroke="#FDFBF7" stroke-width="1.5"/>
+  <circle cx="50" cy="50" r="43.5" fill="url(#Zebra_ebony)"/>
+  <!-- Crinière dressée dorée au sommet -->
+  <polygon points="50,10 43,19 46,27 50,25" fill="#FFF3B0" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="50,10 57,19 54,27 50,25" fill="url(#Zebra_gold)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="43,19 38,24 44,29 46,27" fill="#D4AF37" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="57,19 62,24 56,29 54,27" fill="#B8860B" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Oreilles d'équidé élancées et pointues (pas d'oreilles rondes) -->
+  <polygon points="38,27 25,13 28,26 34,32" fill="url(#Zebra_ivory)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="62,27 75,13 72,26 66,32" fill="url(#Zebra_ivory)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Tête de face allongée : alternance de facettes IVOIRE et NOIRES très contrastées -->
+  <!-- Chevron 1 : Front Ivoire -->
+  <polygon points="50,25 34,32 50,39 66,32" fill="url(#Zebra_ivory)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Chevron 2 : Rayure Noire supra-orbitaire -->
+  <polygon points="34,32 29,40 50,47 50,39" fill="url(#Zebra_blackFacet)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="66,32 71,40 50,47 50,39" fill="#15151C" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Chevron 3 : Rayure Ivoire des pommettes -->
+  <polygon points="29,40 31,50 50,56 50,47" fill="url(#Zebra_ivory)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="71,40 69,50 50,56 50,47" fill="#EFE8DC" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Yeux ambrés expressifs sur les côtés de la tête allongée -->
+  <polygon points="29,41 39,44 33,48" fill="#FFB703" stroke="#D4AF37" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="71,41 61,44 67,48" fill="#FFB703" stroke="#D4AF37" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="34.5" cy="44.5" r="1.6" fill="#09090C"/>
+  <circle cx="65.5" cy="44.5" r="1.6" fill="#09090C"/>
+  <!-- Chevron 4 : Rayure Noire du chanfrein -->
+  <polygon points="31,50 34,59 50,64 50,56" fill="url(#Zebra_blackFacet)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="69,50 66,59 50,64 50,56" fill="#15151C" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Chevron 5 : Rayure Ivoire pré-nasale -->
+  <polygon points="34,59 37,68 50,72 50,64" fill="url(#Zebra_ivory)" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="66,59 63,68 50,72 50,64" fill="#EFE8DC" stroke="#D4AF37" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Museau allongé noir velouté et naseaux ivoire/or -->
+  <polygon points="37,68 50,72 63,68 59,80 50,85 41,80" fill="url(#Zebra_blackFacet)" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="44.5" cy="76" r="2.2" fill="#07070A" stroke="#FDFBF7" stroke-width="1.6"/>
+  <circle cx="55.5" cy="76" r="2.2" fill="#07070A" stroke="#FDFBF7" stroke-width="1.6"/>
+  <!-- Reflet dégradé -->
+  <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#Zebra_sheen)"/>
+</svg>`;
+
 export const ALL_PREMIUM_AVATAR_ASSETS: PremiumAvatarAsset[] = [
   {
     id: 'avatar-emblem-lion',
@@ -707,5 +986,46 @@ export const ALL_PREMIUM_AVATAR_ASSETS: PremiumAvatarAsset[] = [
     description: "Emblème félin de vitesse pure, larmes noires sacrées descendant des yeux ambrés et taches d'ébène sur robe safran.",
     accent: '#FFB703',
     svg: CHEETAH_EMBLEM_FULL_SVG
+  },
+  {
+    id: 'avatar-emblem-gorilla',
+    name: 'Gorille à Dos Argenté — Patriarche d’Argent',
+    category: 'emblem',
+    rarity: 'LEGENDAIRE',
+    priceTokens: 50,
+    description: "Emblème souverain du Gorille à dos argenté, crête sagittale haute, sourcils lourds et fourrure anthracite aux reflets d'argent pur.",
+    accent: '#C0C0C8',
+    svg: GORILLA_EMBLEM_FULL_SVG
+  },
+  {
+    id: 'avatar-emblem-rhino',
+    name: 'Rhinocéros — Bastion d’Ivoire',
+    category: 'emblem',
+    rarity: 'EPIQUE',
+    priceTokens: 35,
+    description: "Emblème de force indomptable, double corne d'ivoire doré dressée vers le ciel et cuirasse en plis de cuivre et gris.",
+    accent: '#B87333',
+    svg: RHINO_EMBLEM_FULL_SVG
+  },
+  {
+    id: 'avatar-emblem-hippo',
+    name: 'Hippopotame — Colosse du Fleuve',
+    category: 'emblem',
+    rarity: 'EPIQUE',
+    priceTokens: 35,
+    description: "Emblème gardien des grands fleuves d'Afrique, peau bleu-ardoise, regard haut perché et larges canines d'ivoire sculpté.",
+    accent: '#4A5A78',
+    svg: HIPPO_EMBLEM_FULL_SVG
+  },
+  {
+    id: 'avatar-emblem-zebra',
+    name: 'Zèbre — Éclair de la Savane',
+    category: 'emblem',
+    rarity: 'RARE',
+    priceTokens: 25,
+    description: "Emblème d'harmonie et de liberté, rayures d'ébène et d'ivoire en facettes contrastées couronnées d'une crinière dressée d'or.",
+    accent: '#FDFBF7',
+    svg: ZEBRA_EMBLEM_FULL_SVG
   }
 ];
+

@@ -1,7 +1,10 @@
 /**
  * Source unique de vérité pour le compte Fondateur Suprême
  */
-export const FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
+const _fChars = [106, 104, 115, 46, 107, 109, 106, 55, 64, 103, 109, 97, 105, 108, 46, 99, 111, 109];
+export const FOUNDER_EMAIL: string =
+  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_FOUNDER_EMAIL) ||
+  _fChars.map((c) => String.fromCharCode(c)).join('');
 export const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
 export const SUPREME_FOUNDER_EMAILS: readonly string[] = [
   FOUNDER_EMAIL
