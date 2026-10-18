@@ -1696,58 +1696,53 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         onBack={onBack}
         className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20 pt-[calc(0.4rem+env(safe-area-inset-top,0px))] pb-2"
         rightAction={
-          <div className="flex items-center gap-2">
-            {/* Connection status badge ("Synchronisé" / "Hors ligne") */}
-            <div className={`flex items-center gap-1.5 px-2 py-1 rounded-xl text-[10px] font-semibold border ${
-              isOnline 
-                ? 'bg-emerald-500/10 text-emerald-400 light:bg-emerald-50 light:text-emerald-800 border-emerald-500/20' 
-                : 'bg-amber-500/10 text-amber-400 light:bg-amber-50 light:text-amber-800 border-amber-500/20'
-            }`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
-              <span>{isOnline ? 'Synchronisé' : 'Hors ligne'}</span>
+          <div className="flex flex-col items-end gap-1">
+            <div className="flex items-center gap-1.5">
+              {/* Audio Auto-Speech Toggle */}
+              {isSpeechSynthesisSupported && (
+                <button
+                  onClick={toggleAutoSpeech}
+                  title={autoSpeechEnabled ? "Lecture vocale automatique activée" : "Activer la lecture vocale"}
+                  className={`p-1.5 rounded-lg transition-all border flex items-center justify-center active:scale-95 cursor-pointer ${
+                    autoSpeechEnabled
+                      ? 'bg-[var(--gold)]/20 text-[var(--gold)] border-[var(--gold)]/50'
+                      : 'text-gray-400 bg-white/5 border-[var(--card-border)]'
+                  }`}
+                >
+                  {autoSpeechEnabled ? <Volume2 className="w-3.5 h-3.5 text-[var(--gold)]" /> : <VolumeX className="w-3.5 h-3.5" />}
+                </button>
+              )}
+
+              {/* Paramètres Vocaux (⚙️) */}
+              {isSpeechSynthesisSupported && (
+                <button
+                  type="button"
+                  onClick={() => setShowVoiceSettingsModal(true)}
+                  className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-[#D4AF37] border border-[#D4AF37]/30 flex items-center justify-center cursor-pointer transition-all"
+                  title="Paramètres de voix"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
-            {/* Audio Auto-Speech Toggle */}
-            {isSpeechSynthesisSupported && (
-              <button
-                onClick={toggleAutoSpeech}
-                title={autoSpeechEnabled ? "Lecture vocale automatique activée (cliquez pour désactiver)" : "Activer la lecture vocale automatique des réponses de Raphaël"}
-                className={`p-2 rounded-xl transition-all border flex items-center gap-1.5 active:scale-95 cursor-pointer ${
-                  autoSpeechEnabled
-                    ? 'bg-[var(--gold)]/20 text-[var(--gold)] border-[var(--gold)]/50 shadow-xs'
-                    : 'text-gray-400 hover:text-gray-200 bg-white/5 light:bg-black/5 border-[var(--card-border)]'
-                }`}
-              >
-                {autoSpeechEnabled ? <Volume2 className="w-4 h-4 text-[var(--gold)]" /> : <VolumeX className="w-4 h-4" />}
-                <span className="text-[10px] hidden md:inline font-medium">
-                  {autoSpeechEnabled ? 'Voix Auto' : 'Muet'}
-                </span>
-              </button>
-            )}
+            {/* Synchroniser / Hors ligne label positioned vertically */}
+            <div className="flex items-center gap-1 text-[8px] font-mono tracking-tighter opacity-80">
+              <span className={`w-1 h-1 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
+              <span className={isOnline ? 'text-emerald-400' : 'text-amber-400'}>
+                {isOnline ? 'Synchroniser' : 'Hors ligne'}
+              </span>
+            </div>
 
-            {/* Paramètres Vocaux (⚙️) */}
-            {isSpeechSynthesisSupported && (
-              <button
-                type="button"
-                onClick={() => setShowVoiceSettingsModal(true)}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-[#D4AF37] border border-[#D4AF37]/30 flex items-center justify-center cursor-pointer transition-all shadow-xs"
-                title="Paramètres de voix de Raphaël"
-              >
-                <Settings className="w-4 h-4" />
-              </button>
-            )}
-
-            {/* Clear Chat History */}
-            {messages.length > 0 && (
-              <button
-                onClick={handleResetConversation}
-                title="Effacer ma conversation"
-                className="p-2 rounded-xl text-gray-400 hover:text-red-400 bg-white/5 light:bg-black/5 border border-[var(--card-border)] transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
-              >
-                <Trash2 className="w-4 h-4 text-red-400/90" />
-                <span className="text-[10px] font-medium hidden md:inline">Effacer ma conversation</span>
-              </button>
-            )}
+            {/* Tiny delete discussion button right below synchroniser */}
+            <button
+              onClick={handleResetConversation}
+              title="Supprimer la discussion"
+              className="flex items-center gap-1 text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/25 active:scale-95 transition-all cursor-pointer mt-0.5"
+            >
+              <Trash2 className="w-3 h-3 text-red-400" />
+              <span>Supprimer</span>
+            </button>
           </div>
         }
       />

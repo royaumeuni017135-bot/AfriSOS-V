@@ -877,7 +877,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenFounderDashboard();
                     }}
-                    className="w-full p-3 rounded-2xl bg-gradient-to-r from-[#21170A] via-[#16130B] to-[#0D121B] border-2 border-[#D4AF37]/70 hover:border-[#D4AF37] shadow-[0_0_20px_rgba(212,175,55,0.25)] transition-all flex items-center justify-between text-left group active:scale-[0.98] relative overflow-hidden my-1"
+                    className="w-full p-3 rounded-2xl bg-gradient-to-r from-[#21170A] via-[#16130B] to-[#0D121B] light:bg-gradient-to-r light:from-amber-100 light:via-[#FAF7F0] light:to-amber-50 border-2 border-[#D4AF37]/70 hover:border-[#D4AF37] shadow-[0_0_20px_rgba(212,175,55,0.25)] transition-all flex items-center justify-between text-left group active:scale-[0.98] relative overflow-hidden my-1"
                   >
                     <div className="absolute top-0 right-0 w-16 h-16 bg-[#D4AF37]/10 rounded-full blur-xl pointer-events-none" />
                     
@@ -887,10 +887,10 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-black font-serif text-[#D4AF37] uppercase tracking-wide block">
+                          <span className="text-xs font-black font-serif text-[#D4AF37] light:text-[#7A5B00] uppercase tracking-wide block">
                             THE THRONE
                           </span>
-                          <span className="text-[8px] font-mono font-extrabold px-1.5 py-0.2 rounded bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase">
+                          <span className="text-[8px] font-mono font-extrabold px-1.5 py-0.2 rounded bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#7A5B00] border border-[#D4AF37]/40 uppercase">
                             SOUVERAIN
                           </span>
                           {totalPendingCount > 0 && (
@@ -899,12 +899,12 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] text-gray-300 light:text-[#8C867E] block font-mono">
+                        <span className="text-[10px] text-gray-300 light:text-[#6B6661] block font-mono">
                           Centre de Commandement AfriSOS
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-[#D4AF37] group-hover:translate-x-1 transition-transform relative z-10" />
+                    <ChevronRight className="w-4 h-4 text-[#D4AF37] light:text-[#7A5B00] group-hover:translate-x-1 transition-transform relative z-10" />
                   </button>
                 )}
               </div>

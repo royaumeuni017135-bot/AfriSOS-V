@@ -534,7 +534,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const pendingRecharges = topupRequests.filter(r => r.status === 'PENDING');
 
   return (
-    <PageContainer restoreScrollKey="wallet" safeAreaBottom={true}>
+    <PageContainer restoreScrollKey="wallet" safeAreaBottom={true} className="max-w-none px-2 sm:px-4 py-2">
       {/* ------------------- EN-TÊTE COMMUN PARTAGÉ ------------------- */}
       <PageHeader
         title="Wallet"
