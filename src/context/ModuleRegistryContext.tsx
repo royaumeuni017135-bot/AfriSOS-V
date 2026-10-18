@@ -135,6 +135,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   };
 
   const isModuleActive = (id: string): boolean => {
+    if (isSuperFounder) return true;
     const mod = getModule(id);
     if (!mod) return true;
 
@@ -154,6 +155,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
    * Règle Parent / Enfant : Si le parent est INACTIF ou MASQUÉ, les enfants ne sont pas accessibles
    */
   const isModuleCitizenVisible = (id: string): boolean => {
+    if (isSuperFounder) return true;
     const mod = getModule(id);
     if (!mod) return true;
 
