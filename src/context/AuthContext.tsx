@@ -280,7 +280,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           pseudo: memberProfile.pseudo || '',
           publicPseudo: memberProfile.publicPseudo || '',
           bio: memberProfile.bio || '',
-          photoURL: memberProfile.avatar || '',
           city: memberProfile.city || 'Abidjan',
           district: memberProfile.district || 'Cocody',
           updatedAt: new Date().toISOString()
@@ -830,7 +829,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           district: (updatedProfile as SentinelleUser).district || 'Cocody',
           updatedAt: new Date().toISOString()
         };
-        const candidateAvatar = (updatedProfile as SentinelleUser).avatar || '';
+        const candidateAvatar = cleanedData.avatar || '';
         const forbiddenMarker = ['afrisos', 'premium'].join('-');
         if (candidateAvatar && !candidateAvatar.includes(forbiddenMarker)) {
           profileToSync.photoURL = candidateAvatar;

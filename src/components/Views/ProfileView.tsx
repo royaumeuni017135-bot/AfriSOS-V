@@ -58,7 +58,6 @@ import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { CITY_PRESETS } from '../../data/locations';
 import { useSentinelPass } from '../../hooks/useSentinelPass';
-import { BootstrapSupremeFounderButton } from '../Admin/BootstrapSupremeFounderButton';
 import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
 
 import { AvatarShopModal } from '../profile/AvatarShopModal';
@@ -279,6 +278,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editDistrict, setEditDistrict] = useState(user.district || 'Cocody');
   const [editCity, setEditCity] = useState(user.city || 'Abidjan');
   const [editAvatar, setEditAvatar] = useState(user.avatar || PRESET_AVATARS[0]);
+  const [avatarChangedInForm, setAvatarChangedInForm] = useState(false);
   const [avatarTab, setAvatarTab] = useState<'3d' | 'real'>('3d');
   const [showAvatarShopModal, setShowAvatarShopModal] = useState<boolean>(false);
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(new Set());
@@ -429,8 +429,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditCity(user.city || 'Abidjan');
       setEditDistrict(user.district || 'Cocody');
       setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+      setAvatarChangedInForm(false);
+    } else if (!avatarChangedInForm) {
+      setEditAvatar(user.avatar || PRESET_AVATARS[0]);
     }
-  }, [user, viewingEditProfile]);
+  }, [user, viewingEditProfile, avatarChangedInForm]);
 
   // Handle external request to open profile edit screen
   React.useEffect(() => {
@@ -441,6 +444,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditCity(user.city || 'Abidjan');
       setEditDistrict(user.district || 'Cocody');
       setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+      setAvatarChangedInForm(false);
       setValidationErrors({});
       setSaveErrorMessage(null);
       setViewingEditProfile(true);
@@ -496,6 +500,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ctx.drawImage(img, 0, 0, width, height);
           const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.80);
           setEditAvatar(compressedDataUrl);
+          setAvatarChangedInForm(true);
           setSaveErrorMessage(null);
         }
       };
@@ -595,6 +600,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setEditCity(user.city || 'Abidjan');
     setEditDistrict(user.district || 'Cocody');
     setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+    setAvatarChangedInForm(false);
     setValidationErrors({});
     setSaveErrorMessage(null);
     setViewingEditProfile(true);
@@ -658,7 +664,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         bio: editBio.trim() || '',
         city: editCity.trim() || 'Abidjan',
         district: editDistrict.trim() || 'Cocody',
-        avatar: editAvatar || PRESET_AVATARS[0]
+        ...(avatarChangedInForm ? { avatar: editAvatar || PRESET_AVATARS[0] } : {})
       });
       
       setShowEditSuccess(true);
@@ -893,7 +899,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             <button
                               key={item.id}
                               type="button"
-                              onClick={() => setEditAvatar(item.url)}
+                              onClick={() => { setEditAvatar(item.url); setAvatarChangedInForm(true); }}
                               className={`group relative flex flex-col items-center gap-1 p-1.5 rounded-2xl border transition-all cursor-pointer ${
                                 isSelected
                                   ? 'bg-[#D4AF37]/20 border-[#D4AF37] ring-2 ring-[#D4AF37]/50 scale-105 shadow-md'
@@ -948,7 +954,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             <button
                               key={item.id}
                               type="button"
-                              onClick={() => setEditAvatar(item.url)}
+                              onClick={() => { setEditAvatar(item.url); setAvatarChangedInForm(true); }}
                               className={`relative w-12 h-12 rounded-full overflow-hidden border-2 transition-all min-h-[44px] min-w-[44px] shrink-0 cursor-pointer bg-gradient-to-br from-amber-600 to-black flex items-center justify-center ${
                                 isSelected 
                                   ? 'border-[#D4AF37] scale-110 shadow-md ring-2 ring-[#D4AF37]/30' 
@@ -1254,9 +1260,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           currentFrameId={user.avatarFrameId}
           currentAuraId={user.avatarAuraId}
           currentAccessoryId={user.avatarAccessoryId}
-          onSelectAvatar={(previewUrl) => {
-            setEditAvatar(previewUrl);
-          }}
         />
       </div>
     );
@@ -1274,9 +1277,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           onBack={onBack}
         />
       )}
-
-      {/* Bootstrapper Fondateur Suprême (visible seulement si éligible via BOOTSTRAP_UID) */}
-      <BootstrapSupremeFounderButton />
 
       {/* 0. Progressive Profile Completion Banner (if bio or pseudo is empty) */}
       {isProfileIncomplete && (
@@ -2206,13 +2206,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         onClose={() => setShowAvatarShopModal(false)}
         currentUserId={user.id}
         isFounder={isFounder}
-        userAvatarUrl={editAvatar || user.avatar}
+        userAvatarUrl={user.avatar || editAvatar}
         currentFrameId={user.avatarFrameId}
         currentAuraId={user.avatarAuraId}
         currentAccessoryId={user.avatarAccessoryId}
-        onSelectAvatar={(previewUrl) => {
-          setEditAvatar(previewUrl);
-        }}
       />
 
     </div>

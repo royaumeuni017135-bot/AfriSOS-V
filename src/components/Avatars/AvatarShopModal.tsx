@@ -15,7 +15,7 @@ interface AvatarShopModalProps {
   onClose: () => void;
   currentUserId: string;
   isFounder?: boolean;
-  onSelectAvatar: (avatarUrl: string) => void;
+  onSelectAvatar?: (avatarUrl: string) => void;
   userAvatarUrl?: string;
   currentFrameId?: string;
   currentAuraId?: string;
@@ -204,7 +204,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Échec de l'équipement.");
 
-      if (item.type === 'AVATAR') {
+      if (item.type === 'AVATAR' && item.tier !== 'PREMIUM' && onSelectAvatar) {
         onSelectAvatar(item.previewUrl);
       }
 
@@ -384,6 +384,9 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                   >
                     {/* Badge Rarity / Limited / Special Offer */}
                     <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 z-10 flex gap-1 flex-wrap justify-center w-full px-1">
+                      {isOwned && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[7px] font-black uppercase shadow-sm">Possédé</span>
+                      )}
                       {isLimited && (
                         <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[7px] font-black uppercase shadow-sm">Limitée</span>
                       )}
@@ -425,7 +428,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
 
                     <div className="text-[9px] font-black">
                       {isOwned ? (
-                        <span className="text-blue-400">Acquis</span>
+                        <span className="text-blue-400">Possédé</span>
                       ) : isSoldOut ? (
                         <span className="text-rose-400">Épuisé</span>
                       ) : (
