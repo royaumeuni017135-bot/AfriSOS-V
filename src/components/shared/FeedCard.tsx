@@ -773,7 +773,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               />
             )}
 
-            {/* Bouton Agrandir en haut à gauche (lisible en thème clair et sombre, loin des contrôles vidéo) */}
+            {/* Bouton Agrandir en haut à gauche (adapté au thème clair et sombre) */}
             <button
               type="button"
               onClick={(e) => {
@@ -782,7 +782,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   onZoomMedia(firstMedia.url, isVideo ? 'VIDEO' : 'PHOTO');
                 }
               }}
-              className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-black/85 hover:bg-black text-white text-[10px] font-mono font-bold border border-white/30 flex items-center gap-1.5 shadow-xl z-20 backdrop-blur-md active:scale-95 cursor-pointer"
+              className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-white/90 light:bg-white/95 dark:bg-black/85 hover:bg-white dark:hover:bg-black text-gray-900 dark:text-white text-[10px] font-mono font-bold border border-gray-300 dark:border-white/30 flex items-center gap-1.5 shadow-xl z-20 backdrop-blur-md active:scale-95 cursor-pointer"
               title="Agrandir en plein écran"
             >
               <Maximize2 className="w-3 h-3 text-[#D4AF37]" />
