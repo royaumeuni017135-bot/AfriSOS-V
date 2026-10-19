@@ -12107,7 +12107,9 @@ async function startServer() {
         if (idempotencyRef) {
           const idempSnap = await transaction.get(idempotencyRef);
           if (idempSnap.exists) {
-            return;
+            const replayErr: any = new Error("IDEMPOTENT_REPLAY");
+            replayErr.savedResponse = idempSnap.data()?.response || { success: true, message: "Achat déjà traité." };
+            throw replayErr;
           }
         }
 
@@ -12200,6 +12202,9 @@ async function startServer() {
         message: `Achat réussi ! Vous avez débloqué l'avatar '${avatarName}'.`
       });
     } catch (err: any) {
+      if (err.message === "IDEMPOTENT_REPLAY") {
+        return res.json(err.savedResponse);
+      }
       if (err.message === "AVATAR_NOT_FOUND") {
         return res.status(404).json({ success: false, error: "Avatar introuvable dans le catalogue." });
       }

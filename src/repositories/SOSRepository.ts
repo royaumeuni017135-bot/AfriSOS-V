@@ -1,5 +1,6 @@
 import { SOSAlertData, SOSStatus, SOSEmergencyType, CityPreset } from '../types';
 import { db, auth, isFirebaseConfigured } from '../config/firebase';
+import { isSupremeFounder } from '../config/founder';
 import { collection, doc, setDoc, updateDoc, getDocs, query, where } from 'firebase/firestore';
 import { UserRepository } from './UserRepository';
 import { ProtectedTripRepository } from './ProtectedTripRepository';
@@ -378,8 +379,8 @@ export class SOSRepository {
     }
     localHistory.forEach(h => alertMap.set(h.id, h));
 
-    // Try fetching from Firestore if available
-    if (typeof navigator !== 'undefined' && navigator.onLine && isFirebaseConfigured && db) {
+    // Try fetching from Firestore if available (Founder only)
+    if (typeof navigator !== 'undefined' && navigator.onLine && isFirebaseConfigured && db && isSupremeFounder()) {
       try {
         const sosRef = collection(db, 'sosAlerts');
         const q = query(sosRef, where('status', 'in', ['ACTIVE', 'TRANSMITTING', 'RECEIVED', 'QUEUED_OFFLINE']));
@@ -388,8 +389,8 @@ export class SOSRepository {
           const cloudSOS = d.data() as SOSAlertData;
           alertMap.set(cloudSOS.id, cloudSOS);
         });
-      } catch (e) {
-        console.warn('[SOSRepository] Firestore fetch active SOS failed, using local:', e);
+      } catch {
+        // Ignoré silencieusement, repli sur le cache local
       }
     }
 

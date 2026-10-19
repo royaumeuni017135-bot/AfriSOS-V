@@ -1,0 +1,59 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isFounder() {
+      return isSignedIn()
+        && request.auth.token.email in ['jhs.kmj7@gmail.com'];
+    }
+
+    // utilisateurs : personne ne peut se donner un rôle
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isFounder() || (isSignedIn()
+        && !request.resource.data.keys().hasAny(['isAdmin', 'isFounder'])
+        && request.resource.data.get('role', 'citizen') == 'citizen');
+      allow update: if isFounder() || (isSignedIn()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isAdmin', 'isFounder']));
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isFounder());
+    }
+
+    // argent : écriture par le serveur uniquement
+    match /creditAccounts/{id} { allow read: if isSignedIn(); allow write: if false; }
+    match /creditLedger/{id}   { allow read: if isSignedIn(); allow write: if false; }
+    match /creditTopups/{id}   { allow read: if isSignedIn(); allow write: if false; }
+    match /subscriptions/{id}  { allow read: if isSignedIn(); allow write: if false; }
+    match /idempotencyKeys/{id} { allow read, write: if false; }
+
+    // configuration : lecture selon le besoin, écriture fondateur
+    match /appConfig/{id}      { allow read: if isSignedIn(); allow write: if isFounder(); }
+    match /engine_config/{id}  { allow read, write: if isFounder(); }
+    match /deploymentAuditLogs/{id} { allow read, write: if isFounder(); }
+    match /systemConfig/{id}   { allow read: if true; allow write: if isFounder(); }
+    match /settings/{id}       { allow read: if true; allow write: if isFounder(); }
+    match /parameters/{id}     { allow read: if true; allow write: if isFounder(); }
+    match /system_settings/{id} { allow read: if true; allow write: if isFounder(); }
+
+    // inchangé
+    match /posts/{postId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+    match /notifications/{notificationId} { allow read, write: if request.auth != null; }
+    match /messages/{messageId}           { allow read, write: if request.auth != null; }
+    match /favorites/{docId}              { allow read, write: if request.auth != null; }
+
+    // toutes les autres collections pendant la bêta, SAUF celles protégées ci-dessus
+    match /{col}/{doc=**} {
+      allow read, write: if isSignedIn()
+        && !(col in ['users', 'creditAccounts', 'creditLedger', 'creditTopups', 'subscriptions',
+                     'idempotencyKeys', 'appConfig', 'engine_config', 'deploymentAuditLogs',
+                     'systemConfig', 'settings', 'parameters', 'system_settings']);
+    }
+  }
+}

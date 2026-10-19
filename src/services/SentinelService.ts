@@ -10,7 +10,7 @@ import {
   SentinelleUser,
   Badge
 } from '../types';
-import { db, isFirestore } from '../config/firebase';
+import { db, auth, isFirestore } from '../config/firebase';
 import { 
   collection, 
   doc, 
@@ -25,7 +25,7 @@ import {
   limit, 
   serverTimestamp 
 } from 'firebase/firestore';
-import { FOUNDER_EMAIL } from '../config/founder';
+import { FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
 
 export { FOUNDER_EMAIL };
 
@@ -322,12 +322,32 @@ export class SentinelService {
     }
   }
 
-  static async fetchApplicationsForFounder(): Promise<SentinelApplication[]> {
-    const local = this.getStoredApplications();
+  static async getApplications(userId?: string): Promise<SentinelApplication[]> {
+    return this.fetchApplicationsForFounder(userId);
+  }
+
+  static async fetchApplicationsForFounder(userId?: string): Promise<SentinelApplication[]> {
+    const isFounderUser = isSupremeFounder();
+    const effectiveUid = userId || auth?.currentUser?.uid;
+    const localAll = this.getStoredApplications();
+    const local = isFounderUser
+      ? localAll
+      : effectiveUid
+        ? localAll.filter(a => a.userId === effectiveUid)
+        : [];
+
     if (!isFirestore(db)) return local;
 
     try {
-      const snap = await getDocs(collection(db, 'sentinelApplications'));
+      const colRef = collection(db, 'sentinelApplications');
+      const q = isFounderUser
+        ? colRef
+        : effectiveUid
+          ? query(colRef, where('userId', '==', effectiveUid))
+          : null;
+      if (!q) return local;
+
+      const snap = await getDocs(q);
       const remoteApps: SentinelApplication[] = [];
       snap.forEach(d => {
         remoteApps.push({ id: d.id, ...d.data() } as SentinelApplication);
@@ -337,8 +357,7 @@ export class SentinelService {
       local.forEach(a => map.set(a.id, a));
       remoteApps.forEach(a => map.set(a.id, a));
       return Array.from(map.values()).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    } catch (err) {
-      console.warn('[SentinelService] Fetch remote applications error:', err);
+    } catch {
       return local;
     }
   }

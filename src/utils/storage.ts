@@ -653,25 +653,6 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
       )
     );
 
-    // [CORRECTION POINT 7] Attribution des XP à l'auteur après seuil de validation humaine
-    if (authorId && !isTargetAuthor && targetIncident.confirmationsCount === threshold) {
-      try {
-        const authorRef = doc(db, 'users', authorId);
-        getDoc(authorRef).then(snap => {
-          if (snap.exists()) {
-            const authorData = snap.data() as SentinelleUser;
-            const xpBonus = 50; 
-            const levelResult = applyPointsToUser(authorData, xpBonus);
-            setDoc(authorRef, { 
-              points: levelResult.updatedUser.points,
-              level: levelResult.updatedUser.level,
-              badgeTitle: levelResult.updatedUser.badgeTitle
-            }, { merge: true }).catch(() => {});
-          }
-        }).catch(() => {});
-      } catch {}
-    }
-
     // Only increment author's usefulIncidentsCount if ANOTHER user confirmed it (community validation)
     if (authorId && !isTargetAuthor) {
       const storedUser = UserRepository.get();

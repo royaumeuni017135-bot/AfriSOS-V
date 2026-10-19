@@ -1,17 +1,38 @@
 import { EmergencyContact } from '../types';
 import { UserRepository } from './UserRepository';
+import { auth } from '../config/firebase';
 
 const CONTACTS_STORAGE_KEY = 'afrisos_emergency_contacts_v1';
 
 export class EmergencyContactRepository {
+  private static getCurrentUid(): string {
+    try {
+      if (auth?.currentUser?.uid) {
+        return auth.currentUser.uid;
+      }
+      const user = UserRepository.get();
+      if (user && user.id && user.id !== 'guest_user_id') {
+        return user.id;
+      }
+    } catch {
+      // ignore
+    }
+    return 'guest';
+  }
+
   static getAll(): EmergencyContact[] {
     try {
-      const user = UserRepository.get();
-      if (user.emergencyContacts && user.emergencyContacts.length > 0) {
-        return user.emergencyContacts;
+      const uid = this.getCurrentUid();
+      const key = `${CONTACTS_STORAGE_KEY}_${uid}`;
+      let raw = localStorage.getItem(key);
+      if (!raw && uid !== 'guest') {
+        const legacyRaw = localStorage.getItem(CONTACTS_STORAGE_KEY);
+        if (legacyRaw) {
+          localStorage.setItem(key, legacyRaw);
+          localStorage.removeItem(CONTACTS_STORAGE_KEY);
+          raw = legacyRaw;
+        }
       }
-      
-      const raw = localStorage.getItem(CONTACTS_STORAGE_KEY);
       if (!raw) {
         return [];
       }
@@ -23,10 +44,8 @@ export class EmergencyContactRepository {
 
   static saveAll(contacts: EmergencyContact[]): void {
     try {
-      localStorage.setItem(CONTACTS_STORAGE_KEY, JSON.stringify(contacts));
-      const user = UserRepository.get();
-      user.emergencyContacts = contacts;
-      UserRepository.save(user);
+      const key = `${CONTACTS_STORAGE_KEY}_${this.getCurrentUid()}`;
+      localStorage.setItem(key, JSON.stringify(contacts));
     } catch (e) {
       console.error('[EmergencyContactRepository] Failed to save contacts:', e);
     }

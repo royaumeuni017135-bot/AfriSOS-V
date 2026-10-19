@@ -23,7 +23,16 @@ export class PublicBadgeService {
       expiresAt: data.expiresAt || '',
       updatedAt: new Date().toISOString()
     };
-    await setDoc(badgeRef, payload, { merge: true });
+    await setDoc(badgeRef, payload, { merge: true }).catch(() => {});
+  }
+
+  static async syncPublicBadge(userId: string, data: { companyName?: string; expiresAt?: string; verified?: boolean }): Promise<void> {
+    if (!db || !userId) return;
+    if (data.verified === false) {
+      await this.removeBadge(userId);
+      return;
+    }
+    await this.setBadge(userId, data);
   }
 
   static async removeBadge(userId: string): Promise<void> {

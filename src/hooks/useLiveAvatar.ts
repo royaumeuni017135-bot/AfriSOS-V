@@ -63,10 +63,10 @@ export function useLiveAvatar(
           if (snap.exists()) {
             const userData = snap.data();
             const liveData: LiveAvatarData = {
-              avatar: userData?.avatar || userData?.photoURL || null,
-              frameId: userData?.avatarFrameId || null,
-              auraId: userData?.avatarAuraId || null,
-              accessoryId: userData?.avatarAccessoryId || null,
+              avatar: userData?.avatar || userData?.photoURL || fallbackAvatar,
+              frameId: userData?.avatarFrameId || fallbackFrameId,
+              auraId: userData?.avatarAuraId || fallbackAuraId,
+              accessoryId: userData?.avatarAccessoryId || fallbackAccessoryId,
             };
             avatarCache[authorId] = {
               data: liveData,
@@ -74,8 +74,8 @@ export function useLiveAvatar(
             };
             return liveData;
           }
-        } catch (err) {
-          console.warn(`[useLiveAvatar] Error fetching user ${authorId}:`, err);
+        } catch {
+          // Lecture de users/{authorId} refusée pour un tiers : repli silencieux sur l'avatar stocké
         }
         return null;
       })();
@@ -86,7 +86,12 @@ export function useLiveAvatar(
       delete pendingRequests[authorId];
       if (isMounted) {
         if (liveData) {
-          setData(liveData);
+          setData({
+            avatar: liveData.avatar || fallbackAvatar,
+            frameId: liveData.frameId || fallbackFrameId,
+            auraId: liveData.auraId || fallbackAuraId,
+            accessoryId: liveData.accessoryId || fallbackAccessoryId
+          });
         } else {
           setData({ avatar: fallbackAvatar, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
         }

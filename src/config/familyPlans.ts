@@ -1,5 +1,6 @@
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
+import { isSupremeFounder } from './founder';
 
 export interface FamilyPlanInfo {
   id: 'FREE' | 'PLUS' | 'PRO' | 'MAX';
@@ -120,8 +121,8 @@ export function subscribeFamilyPlans(callback: FamilyPlansSubscriber): () => voi
             };
             subscribers.forEach(sub => sub(FAMILY_PLANS));
           }
-        } else {
-          // Initialize if document does not exist yet
+        } else if (isSupremeFounder()) {
+          // Initialize if document does not exist yet (Founder only)
           setDoc(planRef, {
             plans: DEFAULT_FAMILY_PLANS,
             updatedAt: new Date().toISOString(),

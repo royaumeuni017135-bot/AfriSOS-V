@@ -7,6 +7,7 @@ import {
   Unsubscribe 
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { isSupremeFounder } from '../config/founder';
 import { SystemModuleConfig, ModuleStatus } from '../types/moduleRegistry';
 import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
 import { AuditLogRepository } from './AuditLogRepository';
@@ -75,17 +76,17 @@ export class ModuleRegistryRepository {
             };
             delete remoteConfigs['support_chat'].parentId;
 
-            // Persistance vers Firestore sans écraser (ignorée silencieusement si droits insuffisants)
-            try {
-              setDoc(doc(db, COLLECTION_NAME, 'support_chat'), {
-                ...remoteConfigs['support_chat'],
-                migratedFrom: 'support_chat_link',
-                updatedAt: new Date().toISOString()
-              }, { merge: true }).catch(() => {
-                // Non bloquant si appelant non fondateur
-              });
-            } catch (err) {
-              // Ignore
+            // Persistance vers Firestore sans écraser (uniquement pour un fondateur)
+            if (isSupremeFounder()) {
+              try {
+                setDoc(doc(db, COLLECTION_NAME, 'support_chat'), {
+                  ...remoteConfigs['support_chat'],
+                  migratedFrom: 'support_chat_link',
+                  updatedAt: new Date().toISOString()
+                }, { merge: true }).catch(() => {});
+              } catch {
+                // Ignore
+              }
             }
           }
 

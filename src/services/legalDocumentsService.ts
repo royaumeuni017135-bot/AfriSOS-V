@@ -1,5 +1,6 @@
 import { doc, getDoc, setDoc, onSnapshot, collection, getDocs, orderBy, query } from 'firebase/firestore';
 import { db, isFirestore } from '../config/firebase';
+import { isSupremeFounder } from '../config/founder';
 
 export interface LegalDocument {
   title: string;
@@ -43,7 +44,9 @@ export async function getLegalDocument(docId: 'privacy' | 'terms'): Promise<Lega
       return snap.data() as LegalDocument;
     } else {
       const def = docId === 'privacy' ? DEFAULT_PRIVACY_CONTENT : DEFAULT_TERMS_CONTENT;
-      await setDoc(ref, def);
+      if (isSupremeFounder()) {
+        await setDoc(ref, def).catch(() => {});
+      }
       return def;
     }
   } catch (e) {

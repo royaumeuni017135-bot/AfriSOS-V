@@ -365,12 +365,10 @@ export class SupportService {
   private static syncConversationToFirestore(conv: SupportConversation): void {
     if (isFirestore(db)) {
       try {
-        const ref = doc(db, 'support_conversations', conv.userId);
-        setDoc(ref, conv, { merge: true }).catch(err => {
-          console.warn('[SupportService] Firestore sync conversation warning:', err);
-        });
-      } catch (e) {
-        console.warn('[SupportService] Firestore sync warning:', e);
+        const ref = doc(db, 'supportConversations', conv.userId);
+        setDoc(ref, conv, { merge: true }).catch(() => {});
+      } catch {
+        // Ignoré silencieusement (écriture souveraine côté serveur)
       }
     }
   }
@@ -378,12 +376,10 @@ export class SupportService {
   private static syncMessageToFirestore(msg: SupportMessage): void {
     if (isFirestore(db)) {
       try {
-        const ref = doc(db, 'support_conversations', msg.conversationId, 'messages', msg.id);
-        setDoc(ref, msg, { merge: true }).catch(err => {
-          console.warn('[SupportService] Firestore sync message warning:', err);
-        });
-      } catch (e) {
-        console.warn('[SupportService] Firestore msg sync warning:', e);
+        const ref = doc(db, 'supportConversations', msg.conversationId, 'messages', msg.id);
+        setDoc(ref, msg, { merge: true }).catch(() => {});
+      } catch {
+        // Ignoré silencieusement (écriture souveraine côté serveur)
       }
     }
   }

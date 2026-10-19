@@ -3,6 +3,7 @@ import type { TerritoryNode, MatchResult, MatchStatus, MatchType } from '../type
 import { buildTerritoryNodesFromLegacyPresets, findTerritoryNodeByLegacyId } from '../utils/territoryAdapters';
 import { calculateDistanceMeters } from '../services/IntelligenceService';
 import { db, isFirebaseConfigured } from '../config/firebase';
+import { isSupremeFounder } from '../config/founder';
 import { collection, doc, getDocs, setDoc, onSnapshot } from 'firebase/firestore';
 import { 
   OFFICIAL_COMMUNES_LIST, 
@@ -289,7 +290,7 @@ export class TerritoryRegistryRepository {
       console.error(e);
     }
 
-    if (isFirebaseConfigured && db) {
+    if (isFirebaseConfigured && db && isSupremeFounder()) {
       for (const node of nodesToPersist) {
         try {
           await setDoc(doc(db, 'territories', node.id), cleanNodeForFirestore(node), { merge: true });
@@ -428,7 +429,7 @@ export class TerritoryRegistryRepository {
     this.saveCustomizationsToLocalStorage();
 
     // 3. Tenter la synchronisation asynchrone Firestore
-    if (isFirebaseConfigured && db) {
+    if (isFirebaseConfigured && db && isSupremeFounder()) {
       setDoc(doc(db, 'territories', node.id), cleanNodeForFirestore(node))
         .then(() => {
           console.log(`[TerritoryRegistry] Nœud ${node.id} créé avec succès sur Firestore.`);
@@ -459,7 +460,7 @@ export class TerritoryRegistryRepository {
     this.saveCustomizationsToLocalStorage();
 
     // 2. Tenter la synchronisation asynchrone Firestore
-    if (isFirebaseConfigured && db) {
+    if (isFirebaseConfigured && db && isSupremeFounder()) {
       setDoc(doc(db, 'territories', updated.id), cleanNodeForFirestore(updated), { merge: true })
         .then(() => {
           console.log(`[TerritoryRegistry] Nœud ${updated.id} mis à jour avec succès sur Firestore.`);
@@ -836,7 +837,7 @@ export class TerritoryRegistryRepository {
 
           this.saveCustomizationsToLocalStorage();
 
-          if (isFirebaseConfigured && db) {
+          if (isFirebaseConfigured && db && isSupremeFounder()) {
             setDoc(doc(db, 'territories', updatedNode.id), cleanNodeForFirestore(updatedNode), { merge: true })
               .catch((err) => {
                 console.error(`[TerritoryRegistry] Échec d'envoi Firestore pour ${updatedNode.id}:`, err);
@@ -867,7 +868,7 @@ export class TerritoryRegistryRepository {
 
         this.saveCustomizationsToLocalStorage();
 
-        if (isFirebaseConfigured && db) {
+        if (isFirebaseConfigured && db && isSupremeFounder()) {
           setDoc(doc(db, 'territories', newNode.id), cleanNodeForFirestore(newNode))
             .catch((err) => {
               console.error(`[TerritoryRegistry] Échec de création Firestore pour ${newNode.id}:`, err);
@@ -1342,7 +1343,7 @@ export class TerritoryRegistryRepository {
 
           this.saveCustomizationsToLocalStorage();
 
-          if (isFirebaseConfigured && db) {
+          if (isFirebaseConfigured && db && isSupremeFounder()) {
             setDoc(doc(db, 'territories', updatedNode.id), cleanNodeForFirestore(updatedNode), { merge: true })
               .catch((err) => {
                 console.error(`[TerritoryRegistry] Échec d'envoi Firestore pour la région ${updatedNode.id}:`, err);
@@ -1373,7 +1374,7 @@ export class TerritoryRegistryRepository {
 
         this.saveCustomizationsToLocalStorage();
 
-        if (isFirebaseConfigured && db) {
+        if (isFirebaseConfigured && db && isSupremeFounder()) {
           setDoc(doc(db, 'territories', newNode.id), cleanNodeForFirestore(newNode))
             .catch((err) => {
               console.error(`[TerritoryRegistry] Échec de création Firestore pour la région ${newNode.id}:`, err);
@@ -1776,7 +1777,7 @@ export class TerritoryRegistryRepository {
 
           this.saveCustomizationsToLocalStorage();
 
-          if (isFirebaseConfigured && db) {
+          if (isFirebaseConfigured && db && isSupremeFounder()) {
             setDoc(doc(db, 'territories', updatedNode.id), cleanNodeForFirestore(updatedNode), { merge: true })
               .catch((err) => {
                 console.error(`[TerritoryRegistry] Échec de mise à jour de la relation pour la commune ${updatedNode.id}:`, err);
@@ -2058,7 +2059,7 @@ export class TerritoryRegistryRepository {
         this.saveCustomizationsToLocalStorage();
 
         // Envoi asynchrone Firestore
-        if (isFirebaseConfigured && db) {
+        if (isFirebaseConfigured && db && isSupremeFounder()) {
           setDoc(doc(db, 'territories', newDeptNode.id), cleanNodeForFirestore(newDeptNode), { merge: true })
             .catch((err) => {
               console.error(`[TerritoryRegistry] Échec d'écriture Firestore pour le département ${newDeptNode.id}:`, err);
@@ -2314,7 +2315,7 @@ export class TerritoryRegistryRepository {
 
           this.saveCustomizationsToLocalStorage();
 
-          if (isFirebaseConfigured && db) {
+          if (isFirebaseConfigured && db && isSupremeFounder()) {
             setDoc(doc(db, 'territories', updatedNode.id), cleanNodeForFirestore(updatedNode), { merge: true })
               .catch((err) => {
                 console.error(`[TerritoryRegistry] Échec de synchronisation de la relation département-région ${updatedNode.id}:`, err);
@@ -2644,7 +2645,7 @@ export class TerritoryRegistryRepository {
             this.saveCustomizationsToLocalStorage();
 
             // Synchronisation avec Firestore si configuré
-            if (isFirebaseConfigured && db) {
+            if (isFirebaseConfigured && db && isSupremeFounder()) {
               setDoc(doc(db, 'territories', updatedNode.id), cleanNodeForFirestore(updatedNode), { merge: true })
                 .catch(err => {
                   console.error(`[TerritoryRegistry] Erreur Firestore lors du rattachement commune ${updatedNode.id}:`, err);
@@ -3046,7 +3047,7 @@ export class TerritoryRegistryRepository {
             this.saveCustomizationsToLocalStorage();
 
             // Synchronisation avec Firestore
-            if (isFirebaseConfigured && db) {
+            if (isFirebaseConfigured && db && isSupremeFounder()) {
               setDoc(doc(db, 'territories', updatedNode.id), cleanNodeForFirestore(updatedNode), { merge: true })
                 .catch(err => {
                   console.error(`[TerritoryRegistry] Erreur Firestore lors du rattachement commune ${updatedNode.id}:`, err);
@@ -3397,7 +3398,7 @@ export class TerritoryRegistryRepository {
             this.saveCustomizationsToLocalStorage();
 
             // Synchronisation Firestore
-            if (isFirebaseConfigured && db) {
+            if (isFirebaseConfigured && db && isSupremeFounder()) {
               setDoc(doc(db, 'territories', updatedNode.id), cleanNodeForFirestore(updatedNode), { merge: true })
                 .catch(err => {
                   console.error(`[TerritoryRegistry] Erreur Firestore résolution 11E commune ${updatedNode.id}:`, err);
@@ -4278,7 +4279,7 @@ export class TerritoryRegistryRepository {
         });
 
         // Synchronisation Firestore asynchrone si configurée
-        if (isFirebaseConfigured && db) {
+        if (isFirebaseConfigured && db && isSupremeFounder()) {
           setDoc(doc(db, 'territories', newNode.id), cleanNodeForFirestore(newNode))
             .catch(err => console.error(`[TerritoryRegistry] Échec Firestore pour ${newNode.id}:`, err));
         }
@@ -4685,7 +4686,7 @@ export class TerritoryRegistryRepository {
         });
 
         // Synchronisation Firestore asynchrone si configurée
-        if (isFirebaseConfigured && db) {
+        if (isFirebaseConfigured && db && isSupremeFounder()) {
           setDoc(doc(db, 'territories', newNode.id), cleanNodeForFirestore(newNode))
             .catch(err => console.error(`[TerritoryRegistry] Échec Firestore pour département ${newNode.id}:`, err));
         }

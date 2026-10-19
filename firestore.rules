@@ -88,6 +88,21 @@ service cloud.firestore {
         allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
         allow write: if false;
       }
+
+      // Subcollection savedRoutes (lecture et écriture propriétaire/fondateur)
+      match /savedRoutes/{routeId} {
+        allow read, write: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      }
+
+      // Subcollection favoritePlaces (lecture et écriture propriétaire/fondateur)
+      match /favoritePlaces/{placeId} {
+        allow read, write: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      }
+
+      // Subcollection raphaelData (lecture et écriture propriétaire/fondateur)
+      match /raphaelData/{docId} {
+        allow read, write: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      }
     }
 
     // avatarPremiumAssets collection (lecture et écriture client strictement interdites)
@@ -279,8 +294,16 @@ service cloud.firestore {
       // Création réservée au Fondateur ou aux citoyens connectés si le module est actif
       allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid && isModuleActive('services_quote'));
       
-      // Modification et suppression réservées au Fondateur
-      allow update, delete: if isFounder();
+      // Modification : le Fondateur peut tout modifier ; le propriétaire peut uniquement passer status à CANCELLED
+      allow update: if isFounder() || (
+        isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'CANCELLED' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+      );
+
+      // Suppression réservée au Fondateur
+      allow delete: if isFounder();
     }
 
     // SOS Alerts collection (SOS Intelligent)
@@ -691,7 +714,7 @@ service cloud.firestore {
 
     // Documents légaux (Confidentialité et Conditions) et sous-collections de versions
     match /legalDocuments/{docId} {
-      allow read: if resource.data.published == true || isFounder();
+      allow read: if resource == null || resource.data.published == true || isFounder();
       allow create, update: if isFounder();
       allow delete: if false;
       match /versions/{versionId} {
@@ -709,12 +732,27 @@ service cloud.firestore {
 
     // Catalogue d'avatars de la boutique (avatarCatalog)
     match /avatarCatalog/{avatarId} {
-      allow read: if isAuthenticated() && (
-        isFounder() ||
-        resource.data.status == 'ACTIVE' ||
-        resource.data.status == 'FROZEN'
-      );
+      allow read: if isAuthenticated();
       allow write: if isSupremeFounder();
+    }
+
+    // Entrées de la FAQ (faqEntries)
+    match /faqEntries/{entryId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
+    // Configuration système et éligibilité (config)
+    match /config/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isFounder();
+    }
+
+    // Dossiers de dispatch Sentinelles (sentinel_dispatches)
+    match /sentinel_dispatches/{dispatchId} {
+      allow read: if isFounder();
+      allow create: if isAuthenticated();
+      allow update, delete: if isFounder();
     }
 
     // Packs de jetons cosmétiques & Offres spéciales (tokenPacks)
