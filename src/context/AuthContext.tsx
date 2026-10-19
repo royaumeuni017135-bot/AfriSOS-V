@@ -655,6 +655,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signInWithApple = async () => {
     setAuthError(null);
+    if (systemConfig && systemConfig.appleLoginEnabled === false) {
+      console.warn('[Auth] Apple login is currently disabled by the founder.');
+      return;
+    }
     if (!isFirebaseConfigured || !auth) {
       console.log('[Auth] Firebase config not set yet. Logging in with demo Apple user.');
       const mockMember: SentinelleUser = {
