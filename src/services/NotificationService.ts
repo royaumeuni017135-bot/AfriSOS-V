@@ -97,6 +97,9 @@ export class NotificationService {
   public static savePreferences(prefs: NotificationPreferences): void {
     try {
       localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('afrisos_notif_prefs_updated', { detail: prefs }));
+      }
     } catch (e) {
       console.error('Failed to save notification preferences', e);
     }

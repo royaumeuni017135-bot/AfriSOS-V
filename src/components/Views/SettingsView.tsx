@@ -267,12 +267,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   useEffect(() => {
     const handlePrefsUpdated = (e: any) => {
-      if (e.detail) {
-        setPrefs(e.detail);
-      }
+      setPrefs(e?.detail?.appPrefs || e?.detail || getStoredPreferences());
     };
     window.addEventListener('afrisos_preferences_updated', handlePrefsUpdated);
-    return () => window.removeEventListener('afrisos_preferences_updated', handlePrefsUpdated);
+    window.addEventListener('afrisos_cloud_settings_restored', handlePrefsUpdated);
+    return () => {
+      window.removeEventListener('afrisos_preferences_updated', handlePrefsUpdated);
+      window.removeEventListener('afrisos_cloud_settings_restored', handlePrefsUpdated);
+    };
   }, []);
 
   const handleTogglePref = (key: keyof AppPreferences) => {

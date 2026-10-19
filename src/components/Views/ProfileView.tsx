@@ -1155,7 +1155,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             <div className="space-y-3">
-              <div>
+              <div className="hidden">
                 <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
                   Téléphone d'Urgence (Privé)
                 </label>

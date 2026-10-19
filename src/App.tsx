@@ -666,6 +666,26 @@ function MainAppContent() {
     navigateBack();
   };
 
+  const hasMountedThemeRef = React.useRef(false);
+  const hasMountedTypoRef = React.useRef(false);
+  const isRestoringCloudSettingsRef = React.useRef(false);
+
+  useEffect(() => {
+    const handleCloudRestored = (e: any) => {
+      const d = e?.detail;
+      if (!d) return;
+      isRestoringCloudSettingsRef.current = true;
+      if (d.theme) setTheme(d.theme);
+      if (d.fontFamily) setFontFamily(d.fontFamily);
+      if (d.textSize) setTextSize(d.textSize);
+      setTimeout(() => {
+        isRestoringCloudSettingsRef.current = false;
+      }, 0);
+    };
+    window.addEventListener('afrisos_cloud_settings_restored', handleCloudRestored as EventListener);
+    return () => window.removeEventListener('afrisos_cloud_settings_restored', handleCloudRestored as EventListener);
+  }, []);
+
   // Sync theme class on HTML element
   useEffect(() => {
     if (isFounderRoute || window.location.pathname === '/The_Throne_Of_Sylvester_Founder') {
@@ -691,7 +711,11 @@ function MainAppContent() {
     };
 
     applyTheme();
-    saveTheme(theme);
+    if (hasMountedThemeRef.current && !isRestoringCloudSettingsRef.current) {
+      saveTheme(theme);
+    } else {
+      hasMountedThemeRef.current = true;
+    }
 
     if (theme === 'system' && window.matchMedia) {
       const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -708,7 +732,6 @@ function MainAppContent() {
     // 1. Text Sizing class
     root.classList.remove('text-size-compact', 'text-size-standard', 'text-size-grand');
     root.classList.add(`text-size-${textSize}`);
-    saveTextSize(textSize);
 
     // 2. Font Family class
     Array.from(root.classList).forEach((cls) => {
@@ -717,7 +740,13 @@ function MainAppContent() {
       }
     });
     root.classList.add(`font-family-${fontFamily}`);
-    saveFontFamily(fontFamily);
+
+    if (hasMountedTypoRef.current && !isRestoringCloudSettingsRef.current) {
+      saveTextSize(textSize);
+      saveFontFamily(fontFamily);
+    } else {
+      hasMountedTypoRef.current = true;
+    }
   }, [textSize, fontFamily]);
 
   // Load initial data & PWA handlers

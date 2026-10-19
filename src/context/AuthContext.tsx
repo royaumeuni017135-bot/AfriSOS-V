@@ -14,6 +14,7 @@ import { UserRepository } from '../repositories/UserRepository';
 import { generateStablePublicPseudo, generateRandomCitizenPseudo, FOUNDER_FIXED_CITIZEN_PSEUDO } from '../utils/publicIdentity';
 import { PublicationService } from '../services/PublicationService';
 import { FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
+import { restoreOrInitCloudSettings, setCloudSettingsReady } from '../utils/storage';
 
 const AUTH_MODE_KEY = 'afrisos_auth_mode_v1';
 const GUEST_USER_ID = 'guest_user_id';
@@ -269,25 +270,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       UserRepository.save(memberProfile);
     }
 
-    // 1. S'assurer d'abord via le serveur que le document users/{uid} existe dans Firestore avec ses valeurs système
-    ensureServerProfile(fUser).then(() => {
-      // 2. Synchronisation complémentaire client avec UNIQUEMENT les champs autorisés par firestore.rules
-      if (isFirestore(db)) {
-        const userRef = doc(db, 'users', fUser.uid);
-        setDoc(userRef, {
-          displayName: memberProfile.name || 'Citoyen AfriSOS',
-          email: fUser.email || '',
-          pseudo: memberProfile.pseudo || '',
-          publicPseudo: memberProfile.publicPseudo || '',
-          bio: memberProfile.bio || '',
-          city: memberProfile.city || 'Abidjan',
-          district: memberProfile.district || 'Cocody',
-          updatedAt: new Date().toISOString()
-        }, { merge: true }).catch((err) => {
-          console.warn('[Firestore] Profile sync warning (non-blocking):', err);
-        });
-      }
-    });
+    if (isFirestore(db)) {
+      const userRef = doc(db, 'users', fUser.uid);
+      getDoc(userRef).then(
+        (snap) => {
+          if (snap.exists()) {
+            const uData = snap.data();
+            memberProfile = UserRepository.sanitizeUser({
+              ...memberProfile,
+              name: uData.displayName || memberProfile.name,
+              pseudo: uData.pseudo || memberProfile.pseudo,
+              publicPseudo: isTargetFounderPseudo ? founderFixedPseudo : (uData.publicPseudo || memberProfile.publicPseudo),
+              bio: uData.bio !== undefined ? uData.bio : memberProfile.bio,
+              avatar: uData.photoURL || memberProfile.avatar,
+              city: uData.city || memberProfile.city,
+              district: uData.district || memberProfile.district
+            });
+            UserRepository.save(memberProfile);
+            setUser(memberProfile);
+          } else {
+            ensureServerProfile(fUser).then(() => {
+              setDoc(userRef, {
+                displayName: memberProfile.name,
+                email: fUser.email || '',
+                pseudo: memberProfile.pseudo,
+                publicPseudo: memberProfile.publicPseudo,
+                bio: memberProfile.bio || '',
+                city: memberProfile.city,
+                district: memberProfile.district,
+                updatedAt: new Date().toISOString()
+              }, { merge: true }).catch((err) => {
+                console.warn('[Firestore] Profile sync warning (non-blocking):', err);
+              });
+            });
+          }
+        },
+        (err) => {
+          console.warn('[Firestore] Profile read warning (non-blocking):', err);
+          ensureServerProfile(fUser);
+        }
+      );
+    } else {
+      ensureServerProfile(fUser);
+    }
 
     return memberProfile;
   };
@@ -403,10 +428,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (isFirestore(db)) {
             const userRef = doc(db, 'users', fUser.uid);
             const adminPermRef = doc(db, 'adminPermissions', fUser.uid);
+            let cloudPrefsChecked = false;
+            setCloudSettingsReady(false);
 
             // Écoute temps réel continue du document utilisateur pour révocation instantanée
             const unsubProfile = onSnapshot(userRef, (uSnap) => {
               const uData = uSnap.exists() ? uSnap.data() : null;
+              if (uSnap.exists() && !cloudPrefsChecked) {
+                cloudPrefsChecked = true;
+                restoreOrInitCloudSettings(fUser.uid, uData?.preferences);
+              }
               const isSupreme = isFounderEmail(fUser.email);
               const isCofounder = !isSupreme && (
                 uData?.displayRole === 'COFOUNDER' || 
@@ -519,6 +550,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         } else {
           // No active Firebase User -> Strict Guest Mode. Never invent or spoof an authenticated user.
+          setCloudSettingsReady(false);
           setFirebaseUser(null);
           setUser(GUEST_USER);
           setIsGuest(true);
@@ -715,6 +747,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const executeSignOut = async () => {
+    setCloudSettingsReady(false);
     if (isFirebaseConfigured && auth) {
       try {
         await firebaseSignOut(auth);

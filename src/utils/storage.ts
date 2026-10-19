@@ -13,6 +13,7 @@ import { AlertEngine } from '../services/AlertCommandCenter';
 import { db, auth } from '../config/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { SentinelService } from '../services/SentinelService';
+import { NotificationService } from '../services/NotificationService';
 
 export function getPersonalVotes(userId: string): Record<string, 'confirm' | 'contest'> {
   try {
@@ -95,6 +96,114 @@ export function addNotification(notifData: Omit<NotificationItem, 'id' | 'timeAg
 
 export type ThemeMode = 'dark' | 'light' | 'system';
 
+export let cloudSettingsReady = false;
+let isRestoringFromCloud = false;
+let cloudSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function setCloudSettingsReady(ready: boolean): void {
+  cloudSettingsReady = ready;
+  if (!ready && cloudSyncTimer) {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+  }
+}
+
+export function scheduleCloudSettingsSync(): void {
+  if (!cloudSettingsReady || isRestoringFromCloud) return;
+  const uid = auth?.currentUser?.uid;
+  if (!uid || !db) return;
+
+  if (cloudSyncTimer) {
+    clearTimeout(cloudSyncTimer);
+  }
+  cloudSyncTimer = setTimeout(() => {
+    cloudSyncTimer = null;
+    const currentUid = auth?.currentUser?.uid;
+    if (!cloudSettingsReady || isRestoringFromCloud || !currentUid || !db) return;
+    const preferences = JSON.parse(JSON.stringify({
+      theme: getStoredTheme(),
+      fontFamily: getStoredFontFamily(),
+      textSize: getStoredTextSize(),
+      appPrefs: getStoredPreferences(),
+      notifPrefs: NotificationService.getPreferences(),
+      updatedAt: new Date().toISOString()
+    }));
+    setDoc(doc(db, 'users', currentUid), { preferences }, { merge: true }).catch((err) => {
+      console.warn('[Storage] Cloud preferences sync warning (non-blocking):', err);
+    });
+  }, 800);
+}
+
+if (typeof window !== 'undefined' && !(window as any).__afrisosNotifPrefsListenerBound) {
+  (window as any).__afrisosNotifPrefsListenerBound = true;
+  window.addEventListener('afrisos_notif_prefs_updated', () => {
+    scheduleCloudSettingsSync();
+  });
+}
+
+export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
+  if (!uid) return;
+  if (cloudPrefs && typeof cloudPrefs === 'object') {
+    isRestoringFromCloud = true;
+    try {
+      if (cloudPrefs.theme === 'dark' || cloudPrefs.theme === 'light' || cloudPrefs.theme === 'system') {
+        localStorage.setItem('afrisos_theme_v1', cloudPrefs.theme);
+      }
+      if (typeof cloudPrefs.fontFamily === 'string' && cloudPrefs.fontFamily) {
+        localStorage.setItem('afrisos_font_family', cloudPrefs.fontFamily);
+      }
+      if (cloudPrefs.textSize === 'compact' || cloudPrefs.textSize === 'standard' || cloudPrefs.textSize === 'grand') {
+        localStorage.setItem('afrisos_text_size', cloudPrefs.textSize);
+      }
+      if (cloudPrefs.appPrefs && typeof cloudPrefs.appPrefs === 'object') {
+        const currentApp = getStoredPreferences();
+        const mergedApp = { ...currentApp, ...cloudPrefs.appPrefs };
+        localStorage.setItem('afrisos_preferences_v1', JSON.stringify(mergedApp));
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('afrisos_preferences_updated', { detail: mergedApp }));
+        }
+      }
+      if (cloudPrefs.notifPrefs && typeof cloudPrefs.notifPrefs === 'object') {
+        const currentNotif = NotificationService.getPreferences();
+        const mergedNotif = { ...currentNotif, ...cloudPrefs.notifPrefs };
+        NotificationService.savePreferences(mergedNotif);
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('afrisos_cloud_settings_restored', {
+          detail: {
+            theme: getStoredTheme(),
+            fontFamily: getStoredFontFamily(),
+            textSize: getStoredTextSize(),
+            appPrefs: getStoredPreferences(),
+            notifPrefs: NotificationService.getPreferences()
+          }
+        }));
+      }
+    } catch (e) {
+      console.warn('[Storage] Cloud preferences restore warning:', e);
+    } finally {
+      isRestoringFromCloud = false;
+      cloudSettingsReady = true;
+    }
+  } else {
+    isRestoringFromCloud = false;
+    cloudSettingsReady = true;
+    if (db) {
+      const preferences = JSON.parse(JSON.stringify({
+        theme: getStoredTheme(),
+        fontFamily: getStoredFontFamily(),
+        textSize: getStoredTextSize(),
+        appPrefs: getStoredPreferences(),
+        notifPrefs: NotificationService.getPreferences(),
+        updatedAt: new Date().toISOString()
+      }));
+      setDoc(doc(db, 'users', uid), { preferences }, { merge: true }).catch((err) => {
+        console.warn('[Storage] Initial cloud preferences sync warning (non-blocking):', err);
+      });
+    }
+  }
+}
+
 export function getStoredTheme(): ThemeMode {
   try {
     const raw = localStorage.getItem('afrisos_theme_v1');
@@ -110,6 +219,7 @@ export function getStoredTheme(): ThemeMode {
 export function saveTheme(theme: ThemeMode): void {
   try {
     localStorage.setItem('afrisos_theme_v1', theme);
+    scheduleCloudSettingsSync();
   } catch (e) {
     console.error('Failed to save theme', e);
   }
@@ -156,6 +266,7 @@ export function savePreferences(prefs: Partial<AppPreferences>): AppPreferences 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('afrisos_preferences_updated', { detail: updated }));
     }
+    scheduleCloudSettingsSync();
   } catch (e) {
     console.error('Failed to save preferences', e);
   }
@@ -179,6 +290,7 @@ export function getStoredTextSize(): TextSize {
 export function saveTextSize(size: TextSize): void {
   try {
     localStorage.setItem('afrisos_text_size', size);
+    scheduleCloudSettingsSync();
   } catch (e) {
     console.error('Failed to save text size', e);
   }
@@ -235,6 +347,7 @@ export function saveFontFamily(font: FontFamily): void {
       window.dispatchEvent(new CustomEvent('afrisos_font_family_updated', { detail: font }));
       window.dispatchEvent(new CustomEvent('afrisos_preferences_updated'));
     }
+    scheduleCloudSettingsSync();
   } catch (e) {
     console.error('Failed to save font family', e);
   }
