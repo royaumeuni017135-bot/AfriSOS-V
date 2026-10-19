@@ -234,7 +234,29 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       });
 
       setActiveSOS(created);
-      const isGuest = useAuth().isGuest;
+      const isGuest = !auth?.currentUser || user.id === 'guest_user';
+      if (!isGuest && auth?.currentUser && contacts.length > 0 && created.syncedToCloud) {
+        auth.currentUser.getIdToken().then((token) => {
+          fetch('/api/sos/notify-contacts', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              sosId: created.id,
+              contacts: contacts.slice(0, 5).map(c => ({
+                id: c.id,
+                name: c.name,
+                relation: c.relation,
+                phone: c.phone
+              }))
+            })
+          }).catch((err) => {
+            console.warn('[SOSModal] Server SMS notify-contacts warning (non-blocking):', err);
+          });
+        }).catch(() => {});
+      }
       if (isGuest) {
         setNoticeMessage("⚠️ Mode Invité : Alerte SOS sauvegardée localement. Veuillez vous connecter pour alerter la communauté, ou appeler directement un numéro ci-dessous.");
       } else {

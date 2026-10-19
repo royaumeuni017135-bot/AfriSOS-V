@@ -51,7 +51,7 @@ import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
-import { APP_VERSION } from '../../config/appVersion';
+import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
 import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
 
@@ -1564,6 +1564,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Pied de page discret : version de l'application et date/heure du build */}
+      <div className="pt-2 pb-4 text-center select-text">
+        <p className="text-[10px] font-mono text-gray-500 dark:text-gray-500 light:text-[#857F76]">
+          AfriSOS v{APP_VERSION} • Build {(() => {
+            try {
+              const d = new Date(BUILD_TIME);
+              if (isNaN(d.getTime())) return BUILD_TIME;
+              return d.toLocaleString('fr-FR', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+              });
+            } catch {
+              return BUILD_TIME;
+            }
+          })()}
+        </p>
+      </div>
 
       {/* ==========================================
           SÉLECTEUR DE POLICE (Bottom Sheet tactile Android)

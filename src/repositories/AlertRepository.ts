@@ -193,21 +193,23 @@ export class AlertRepository {
 
   static updateAlert(alertId: string, updates: Partial<Alert>): Alert[] {
     const alerts = this.getAll();
+    const nowIso = new Date().toISOString();
     const updated = alerts.map(alert => 
       alert.alertId === alertId 
-        ? { ...alert, ...updates, updatedAt: new Date().toISOString() } 
+        ? { ...alert, ...updates, updatedAt: nowIso } 
         : alert
     );
     this.saveAll(updated);
 
-    // Sync to Firestore in background
+    // Sync to Firestore in background (send only updated keys + updatedAt)
     if (isFirebaseConfigured && db) {
       const docPath = `${this.ALERTS_COLLECTION}/${alertId}`;
-      const target = updated.find(a => a.alertId === alertId);
-      if (target) {
-        setDoc(doc(db, this.ALERTS_COLLECTION, alertId), target, { merge: true })
-          .catch(err => handleFirestoreError(err, OperationType.UPDATE, docPath));
-      }
+      const cleanUpdates: Record<string, any> = { ...updates, updatedAt: nowIso };
+      Object.keys(cleanUpdates).forEach(k => {
+        if (cleanUpdates[k] === undefined) delete cleanUpdates[k];
+      });
+      setDoc(doc(db, this.ALERTS_COLLECTION, alertId), cleanUpdates, { merge: true })
+        .catch(err => handleFirestoreError(err, OperationType.UPDATE, docPath));
     }
 
     return updated;

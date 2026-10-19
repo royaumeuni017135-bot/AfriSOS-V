@@ -1,7 +1,8 @@
 import { CitizenPublication, CitizenPublicationComment, CitizenPublicationStatus, CreatePublicationInput, Incident } from '../types';
 import { PublicationRepository } from '../repositories/PublicationRepository';
 import { calculateDistanceKm } from '../data/locations';
-import { auth } from '../config/firebase';
+import { auth, db } from '../config/firebase';
+import { doc, setDoc } from 'firebase/firestore';
 import { generateStablePublicPseudo } from '../utils/publicIdentity';
 import { OfflineReportQueue } from './OfflineReportQueue';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
@@ -426,14 +427,32 @@ export class PublicationService {
       newStatus = 'HIDDEN';
     }
 
+    const nowIso = new Date().toISOString();
     const updatedPub: CitizenPublication = {
       ...pub,
       reportCount: newReportCount,
       reportedBy: updatedReportedBy,
-      status: newStatus
+      status: newStatus,
+      updatedAt: nowIso
     };
 
-    PublicationRepository.update(updatedPub);
+    const list = PublicationRepository.getAll();
+    const idx = list.findIndex(p => p.id === publicationId);
+    if (idx !== -1) {
+      list[idx] = updatedPub;
+      PublicationRepository.saveAll(list);
+    }
+
+    if (db) {
+      setDoc(doc(db, 'publications', publicationId), {
+        reportCount: newReportCount,
+        reportedBy: updatedReportedBy,
+        status: newStatus,
+        updatedAt: nowIso
+      }, { merge: true }).catch(err => {
+        console.warn('[PublicationService] Firestore reportPublication error:', err);
+      });
+    }
 
     return { 
       success: true, 

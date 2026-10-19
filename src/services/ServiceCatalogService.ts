@@ -354,16 +354,27 @@ const COLLECTION_NAME = 'serviceCatalog';
 
 export class ServiceCatalogService {
   /**
-   * Initializes serviceCatalog collection in Firestore if empty
+   * Initializes serviceCatalog collection in Firestore if empty (Founder only for auto-seed)
    */
   static async initServiceCatalogIfEmpty(): Promise<ServiceModel[]> {
-    if (!db) return INITIAL_SERVICE_CATALOG_SEEDS;
+    const isFounder = FounderSandboxService.isFounder(undefined, auth?.currentUser);
+    if (!db) {
+      return isFounder
+        ? INITIAL_SERVICE_CATALOG_SEEDS
+        : INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN');
+    }
 
     try {
       const colRef = collection(db, COLLECTION_NAME);
-      const snapshot = await getDocs(colRef);
+      const q = isFounder
+        ? query(colRef)
+        : query(colRef, where('status', '!=', 'HIDDEN'));
+      const snapshot = await getDocs(q);
 
       if (snapshot.empty) {
+        if (!isFounder) {
+          return INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN');
+        }
         console.log('[ServiceCatalogService] Initialisation des 15 services dans Firestore /serviceCatalog...');
         for (const s of INITIAL_SERVICE_CATALOG_SEEDS) {
           const docRef = doc(db, COLLECTION_NAME, s.serviceId);
@@ -378,13 +389,15 @@ export class ServiceCatalogService {
         id: d.id
       })) as ServiceModel[];
 
-      // Check if any seed service is missing
-      const existingIds = new Set(existingDocs.map(d => d.serviceId));
-      for (const s of INITIAL_SERVICE_CATALOG_SEEDS) {
-        if (!existingIds.has(s.serviceId)) {
-          const docRef = doc(db, COLLECTION_NAME, s.serviceId);
-          await setDoc(docRef, s);
-          existingDocs.push(s);
+      // Auto-seed missing services only for Founder
+      if (isFounder) {
+        const existingIds = new Set(existingDocs.map(d => d.serviceId));
+        for (const s of INITIAL_SERVICE_CATALOG_SEEDS) {
+          if (!existingIds.has(s.serviceId)) {
+            const docRef = doc(db, COLLECTION_NAME, s.serviceId);
+            await setDoc(docRef, s);
+            existingDocs.push(s);
+          }
         }
       }
 
@@ -392,8 +405,14 @@ export class ServiceCatalogService {
       return existingDocs;
     } catch (err) {
       console.warn('[ServiceCatalogService] Error accessing serviceCatalog in Firestore, using seeds:', err);
-      return INITIAL_SERVICE_CATALOG_SEEDS;
+      return isFounder
+        ? INITIAL_SERVICE_CATALOG_SEEDS
+        : INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN');
     }
+  }
+
+  static async initializeCatalogInFirestore(): Promise<ServiceModel[]> {
+    return this.initServiceCatalogIfEmpty();
   }
 
   /**
@@ -401,6 +420,10 @@ export class ServiceCatalogService {
    */
   static async getAllServices(): Promise<ServiceModel[]> {
     return this.initServiceCatalogIfEmpty();
+  }
+
+  static subscribeServices(callback: (services: ServiceModel[]) => void): () => void {
+    return this.subscribeToCatalog(callback);
   }
 
   /**

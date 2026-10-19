@@ -441,8 +441,7 @@ export class AlertLifecycle {
 
     const currentAck = alert.acknowledgedCount || 0;
     const updated: Partial<Alert> = {
-      acknowledgedCount: currentAck + 1,
-      status: alert.status === 'ACTIVE' ? 'ACKNOWLEDGED' as const : alert.status
+      acknowledgedCount: currentAck + 1
     };
 
     AlertRepository.updateAlert(alertId, updated);

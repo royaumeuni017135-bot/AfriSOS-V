@@ -9886,7 +9886,7 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
     return;
   }
 
-  const { sosId } = req.body || {};
+  const { sosId, contacts: rawContacts } = req.body || {};
   if (!sosId) {
     res.status(400).json({ error: "sosId manquant." });
     return;
@@ -9948,18 +9948,24 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       return;
     }
 
-    // 6. Fetch user's emergency contacts strictly from the server database
-    const userSnap = await adminDb.collection("users").doc(authUser.uid).get();
-    const userData = userSnap.data();
-    const allContacts: any[] = userData?.emergencyContacts || [];
-
-    // Limit strictly to 5 contacts per SOS
-    const contacts = allContacts.slice(0, 5);
+    // 6. Validate emergency contacts strictly from request body (max 5, valid phone, never stored in DB)
+    const incomingList: any[] = Array.isArray(rawContacts) ? rawContacts : [];
+    const contacts = incomingList
+      .filter((c) => {
+        if (!c || typeof c.phone !== "string") return false;
+        const digitsOnly = c.phone.replace(/[^0-9]/g, "");
+        return digitsOnly.length >= 8 && digitsOnly.length <= 15;
+      })
+      .slice(0, 5)
+      .map((c, idx) => ({
+        id: typeof c.id === "string" && c.id.trim() ? c.id.trim().slice(0, 64) : `cnt_${idx + 1}`,
+        phone: c.phone.trim()
+      }));
 
     if (contacts.length === 0) {
       res.status(200).json({
         success: true,
-        message: "Aucun contact de confiance configuré."
+        message: "Aucun contact de confiance valide fourni."
       });
       return;
     }

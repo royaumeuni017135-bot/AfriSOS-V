@@ -12,9 +12,19 @@ import {
   addDoc 
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { isSupremeFounder } from '../config/founder';
 import { FounderAnnouncement } from '../types';
 
 export class FounderAnnouncementService {
+  /**
+   * Souscription temps réel aux annonces publiées (citoyens et non-fondateurs)
+   */
+  static subscribeToPublishedAnnouncements(
+    onUpdate: (announcements: FounderAnnouncement[]) => void
+  ): () => void {
+    return this.subscribeAnnouncements(onUpdate, false);
+  }
+
   /**
    * Souscription temps réel aux annonces
    */
@@ -22,8 +32,9 @@ export class FounderAnnouncementService {
     onUpdate: (announcements: FounderAnnouncement[]) => void,
     includeDrafts: boolean = false
   ): () => void {
+    const canIncludeDrafts = includeDrafts && isSupremeFounder();
     const colRef = collection(db, 'founderAnnouncements');
-    const q = includeDrafts ? colRef : query(colRef, where('status', '==', 'published'));
+    const q = canIncludeDrafts ? colRef : query(colRef, where('status', '==', 'published'));
     return onSnapshot(q, (snap) => {
       const items: FounderAnnouncement[] = [];
       const now = new Date().toISOString();
@@ -36,7 +47,7 @@ export class FounderAnnouncementService {
           features: Array.isArray(data.features) ? data.features : []
         };
 
-        if (includeDrafts) {
+        if (canIncludeDrafts) {
           items.push(item);
         } else if (item.status === 'published') {
           // Filtrer selon les dates startAt / endAt pour les citoyens

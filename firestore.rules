@@ -127,9 +127,8 @@ service cloud.firestore {
         isAuthenticated() && (
           // Modification par l'auteur
           (resource.data.authorId == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['intelligenceStatus'])) ||
-          // Votes & confirmations communautaires (champs de compteurs + extension expiresAt + updatedAt)
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmationsCount', 'contestationsCount', 'confidenceStatus', 'expiresAt', 'updatedAt']) ||
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmationsCount', 'contestationsCount', 'confidenceStatus', 'updatedAt'])
+          // Votes & confirmations communautaires (champs de compteurs + listes de votants + extension expiresAt + updatedAt)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmationsCount', 'contestationsCount', 'confidenceStatus', 'expiresAt', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds', 'updatedAt'])
         )
       );
 
@@ -160,17 +159,11 @@ service cloud.firestore {
         isAuthenticated() && (
           // Author modifying caption, media, etc.
           (resource.data.authorId == request.auth.uid) ||
-          // Community member liking (only likesCount, likedBy, updatedAt, optional id)
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id', 'likesCount', 'likedBy', 'updatedAt']) ||
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'likedBy', 'updatedAt']) ||
-          // Community member commenting (updating commentsCount and updatedAt, optional id)
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id', 'commentsCount', 'updatedAt']) ||
+          // Community member liking / disliking (likesCount, likedBy, dislikesCount, dislikedBy, updatedAt)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'likedBy', 'dislikesCount', 'dislikedBy', 'updatedAt']) ||
+          // Community member commenting (updating commentsCount and updatedAt)
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) ||
-          // Community member commenting and liking combined
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id', 'commentsCount', 'likesCount', 'likedBy', 'updatedAt']) ||
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'likesCount', 'likedBy', 'updatedAt']) ||
-          // Community member reporting (only reportCount, reportedBy, status, updatedAt, optional id)
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id', 'reportCount', 'reportedBy', 'status', 'updatedAt']) ||
+          // Community member reporting (only reportCount, reportedBy, status, updatedAt)
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportCount', 'reportedBy', 'status', 'updatedAt'])
         )
       );
@@ -320,7 +313,8 @@ service cloud.firestore {
 
     // Shared Locations collection (Partage souverain de position GPS - Phase 2)
     match /sharedLocations/{shareId} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if isFounder();
       allow create: if isAuthenticated() &&
                     request.resource.data.keys().hasAll(['shareId', 'userId', 'coordinates', 'createdAt', 'expiresAt', 'status']) &&
                     request.resource.data.shareId == shareId &&
@@ -639,7 +633,7 @@ service cloud.firestore {
     }
 
     match /idempotencyKeys/{keyId} {
-      allow read, write: if isFounder();
+      allow read, write: if false;
     }
 
     match /founder_notifications/{notifId} {

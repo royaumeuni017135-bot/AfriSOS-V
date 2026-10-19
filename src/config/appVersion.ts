@@ -4,7 +4,11 @@
  * Version initiale 0.9.0 (Bêta officielle)
  */
 
-export const APP_VERSION = '0.9.0';
+declare const __APP_VERSION__: string | undefined;
+declare const __BUILD_TIME__: string | undefined;
+
+export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.9.0';
+export const BUILD_TIME = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : '2026-10-19T00:00:00.000Z';
 export const FOUNDER_VERSION = '0.9.0';
 export const SERVER_VERSION = '0.9.0';
 
