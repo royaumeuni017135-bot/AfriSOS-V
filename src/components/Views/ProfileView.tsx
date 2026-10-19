@@ -231,7 +231,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onEditModeHandled
 }) => {
   const { isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, triggerAuthRequiredModal, updateUserProfile } = useAuth();
-  const { isModuleCitizenVisible } = useModuleRegistry();
+  const { isModuleActive, isModuleCitizenVisible } = useModuleRegistry();
 
   const progressionSub = useSubFeature('profile_progression');
   const pubsSub = useSubFeature('profile_my_publications');
@@ -838,156 +838,173 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
               )}
 
-              <div className="w-full pt-1 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-                      <span>Avatars Officiels</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowAvatarShopModal(true)}
-                      aria-label="Plus d'avatars"
-                      className="w-8 h-8 rounded-full bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black flex items-center justify-center shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer border border-amber-300/50 min-h-[32px] min-w-[32px]"
-                      title="Plus d'avatars (Boutique)"
-                    >
-                      <Plus className="w-4 h-4 stroke-[3]" />
-                    </button>
-                  </div>
+              {/* Sélection d'Avatar Officiel & Boutique (Uniquement si le module avatar_shop est actif et visible pour le citoyen, ou fondateur) */}
+              {(() => {
+                const isShopActive = isModuleActive('avatar_shop');
+                const isShopVisible = isModuleCitizenVisible('avatar_shop');
+                const canChangeAvatar = isFounder || (isShopActive && isShopVisible);
 
-                  {/* Switcher 3D vs Photos */}
-                  <div className="flex items-center p-0.5 rounded-xl bg-gray-200/80 dark:bg-black/60 border border-gray-300 dark:border-gray-800 text-[10px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setAvatarTab('3d')}
-                      className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
-                        avatarTab === '3d'
-                          ? 'bg-[#D4AF37] text-black font-black shadow-xs'
-                          : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                      }`}
-                    >
-                      <span>✨ Avatars 3D</span>
-                      <span className="text-[8px] px-1 py-0.2 rounded-full bg-black/20 text-black font-black">Nouveau</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAvatarTab('real')}
-                      className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
-                        avatarTab === 'real'
-                          ? 'bg-[#D4AF37] text-black font-black shadow-xs'
-                          : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                      }`}
-                    >
-                      <span>📸 Photos</span>
-                    </button>
-                  </div>
-                </div>
+                if (!canChangeAvatar) {
+                  return (
+                    <div className="w-full p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-center text-xs text-amber-700 dark:text-amber-300 font-medium">
+                      La personnalisation et la boutique d'avatars sont temporairement suspendues. Votre avatar actuel reste conservé.
+                    </div>
+                  );
+                }
 
-                {avatarTab === '3d' ? (
-                  <div className="space-y-1.5">
-                    {display3dAvatars.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-amber-600 dark:text-amber-400 font-bold bg-amber-500/10 rounded-2xl border border-amber-500/30">
-                        Avatars indisponibles, réessaie plus tard
+                return (
+                  <div className="w-full pt-1 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                          <span>Avatars Officiels</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowAvatarShopModal(true)}
+                          aria-label="Plus d'avatars"
+                          className="w-8 h-8 rounded-full bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black flex items-center justify-center shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer border border-amber-300/50 min-h-[32px] min-w-[32px]"
+                          title="Plus d'avatars (Boutique)"
+                        >
+                          <Plus className="w-4 h-4 stroke-[3]" />
+                        </button>
+                      </div>
+
+                      {/* Switcher 3D vs Photos */}
+                      <div className="flex items-center p-0.5 rounded-xl bg-gray-200/80 dark:bg-black/60 border border-gray-300 dark:border-gray-800 text-[10px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setAvatarTab('3d')}
+                          className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                            avatarTab === '3d'
+                              ? 'bg-[#D4AF37] text-black font-black shadow-xs'
+                              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                          }`}
+                        >
+                          <span>✨ Avatars 3D</span>
+                          <span className="text-[8px] px-1 py-0.2 rounded-full bg-black/20 text-black font-black">Nouveau</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAvatarTab('real')}
+                          className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                            avatarTab === 'real'
+                              ? 'bg-[#D4AF37] text-black font-black shadow-xs'
+                              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                          }`}
+                        >
+                          <span>📸 Photos</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {avatarTab === '3d' ? (
+                      <div className="space-y-1.5">
+                        {display3dAvatars.length === 0 ? (
+                          <div className="p-4 text-center text-xs text-amber-600 dark:text-amber-400 font-bold bg-amber-500/10 rounded-2xl border border-amber-500/30">
+                            Avatars indisponibles, réessaie plus tard
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 max-h-52 overflow-y-auto no-scrollbar p-1">
+                            {display3dAvatars.map((item) => {
+                              const isSelected = editAvatar === item.url;
+                              const hasError = failedImageUrls.has(item.url);
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => { setEditAvatar(item.url); setAvatarChangedInForm(true); }}
+                                  className={`group relative flex flex-col items-center gap-1 p-1.5 rounded-2xl border transition-all cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-[#D4AF37]/20 border-[#D4AF37] ring-2 ring-[#D4AF37]/50 scale-105 shadow-md'
+                                      : 'bg-gray-100 dark:bg-black/40 border-gray-200 dark:border-gray-800/80 hover:border-[#D4AF37]/50 hover:bg-[#D4AF37]/5'
+                                  }`}
+                                  title={item.name}
+                                >
+                                  <div className="relative w-11 h-11 rounded-full overflow-hidden bg-gradient-to-br from-[#1E1807] to-black border border-[#D4AF37]/40 flex items-center justify-center">
+                                    {hasError ? (
+                                      <span className="text-sm font-black text-[#D4AF37] uppercase">
+                                        {(item.name || 'A').charAt(0)}
+                                      </span>
+                                    ) : (
+                                      <img 
+                                        src={item.url} 
+                                        alt={item.name} 
+                                        className="w-full h-full object-cover" 
+                                        referrerPolicy="no-referrer"
+                                        onError={() => setFailedImageUrls(prev => new Set(prev).add(item.url))}
+                                      />
+                                    )}
+                                    {isSelected && (
+                                      <span className="absolute inset-0 bg-[#D4AF37]/30 flex items-center justify-center">
+                                        <Check className="w-4 h-4 text-[#D4AF37] stroke-[3]" />
+                                      </span>
+                                    )}
+                                    <span className="absolute bottom-0 right-0 px-1 py-0.2 rounded-full bg-[#D4AF37] text-black text-[7px] font-black leading-tight shadow">
+                                      3D
+                                    </span>
+                                  </div>
+                                  <span className="text-[9px] font-bold text-gray-700 dark:text-gray-300 truncate w-full text-center">
+                                    {item.name}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 max-h-52 overflow-y-auto no-scrollbar p-1">
-                        {display3dAvatars.map((item) => {
-                          const isSelected = editAvatar === item.url;
-                          const hasError = failedImageUrls.has(item.url);
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => { setEditAvatar(item.url); setAvatarChangedInForm(true); }}
-                              className={`group relative flex flex-col items-center gap-1 p-1.5 rounded-2xl border transition-all cursor-pointer ${
-                                isSelected
-                                  ? 'bg-[#D4AF37]/20 border-[#D4AF37] ring-2 ring-[#D4AF37]/50 scale-105 shadow-md'
-                                  : 'bg-gray-100 dark:bg-black/40 border-gray-200 dark:border-gray-800/80 hover:border-[#D4AF37]/50 hover:bg-[#D4AF37]/5'
-                              }`}
-                              title={item.name}
-                            >
-                              <div className="relative w-11 h-11 rounded-full overflow-hidden bg-gradient-to-br from-[#1E1807] to-black border border-[#D4AF37]/40 flex items-center justify-center">
-                                {hasError ? (
-                                  <span className="text-sm font-black text-[#D4AF37] uppercase">
-                                    {(item.name || 'A').charAt(0)}
-                                  </span>
-                                ) : (
-                                  <img 
-                                    src={item.url} 
-                                    alt={item.name} 
-                                    className="w-full h-full object-cover" 
-                                    referrerPolicy="no-referrer"
-                                    onError={() => setFailedImageUrls(prev => new Set(prev).add(item.url))}
-                                  />
-                                )}
-                                {isSelected && (
-                                  <span className="absolute inset-0 bg-[#D4AF37]/30 flex items-center justify-center">
-                                    <Check className="w-4 h-4 text-[#D4AF37] stroke-[3]" />
-                                  </span>
-                                )}
-                                <span className="absolute bottom-0 right-0 px-1 py-0.2 rounded-full bg-[#D4AF37] text-black text-[7px] font-black leading-tight shadow">
-                                  3D
-                                </span>
-                              </div>
-                              <span className="text-[9px] font-bold text-gray-700 dark:text-gray-300 truncate w-full text-center">
-                                {item.name}
-                              </span>
-                            </button>
-                          );
-                        })}
+                      <div>
+                        {displayRealAvatars.length === 0 ? (
+                          <div className="p-4 text-center text-xs text-amber-600 dark:text-amber-400 font-bold bg-amber-500/10 rounded-2xl border border-amber-500/30">
+                            Avatars indisponibles, réessaie plus tard
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1">
+                            {displayRealAvatars.map((item) => {
+                              const isSelected = editAvatar === item.url;
+                              const hasError = failedImageUrls.has(item.url);
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => { setEditAvatar(item.url); setAvatarChangedInForm(true); }}
+                                  className={`relative w-12 h-12 rounded-full overflow-hidden border-2 transition-all min-h-[44px] min-w-[44px] shrink-0 cursor-pointer bg-gradient-to-br from-amber-600 to-black flex items-center justify-center ${
+                                    isSelected 
+                                      ? 'border-[#D4AF37] scale-110 shadow-md ring-2 ring-[#D4AF37]/30' 
+                                      : 'border-transparent opacity-60 hover:opacity-100'
+                                  }`}
+                                  title={item.name}
+                                >
+                                  {hasError ? (
+                                    <span className="text-xs font-black text-[#D4AF37] uppercase">
+                                      {(item.name || 'P').charAt(0)}
+                                    </span>
+                                  ) : (
+                                    <img 
+                                      src={item.url} 
+                                      alt={item.name} 
+                                      className="w-full h-full object-cover" 
+                                      referrerPolicy="no-referrer" 
+                                      onError={() => setFailedImageUrls(prev => new Set(prev).add(item.url))}
+                                    />
+                                  )}
+                                  {isSelected && (
+                                    <span className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                                      <Check className="w-3.5 h-3.5 text-[#D4AF37]" />
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
-                ) : (
-                  <div>
-                    {displayRealAvatars.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-amber-600 dark:text-amber-400 font-bold bg-amber-500/10 rounded-2xl border border-amber-500/30">
-                        Avatars indisponibles, réessaie plus tard
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1">
-                        {displayRealAvatars.map((item) => {
-                          const isSelected = editAvatar === item.url;
-                          const hasError = failedImageUrls.has(item.url);
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => { setEditAvatar(item.url); setAvatarChangedInForm(true); }}
-                              className={`relative w-12 h-12 rounded-full overflow-hidden border-2 transition-all min-h-[44px] min-w-[44px] shrink-0 cursor-pointer bg-gradient-to-br from-amber-600 to-black flex items-center justify-center ${
-                                isSelected 
-                                  ? 'border-[#D4AF37] scale-110 shadow-md ring-2 ring-[#D4AF37]/30' 
-                                  : 'border-transparent opacity-60 hover:opacity-100'
-                              }`}
-                              title={item.name}
-                            >
-                              {hasError ? (
-                                <span className="text-xs font-black text-[#D4AF37] uppercase">
-                                  {(item.name || 'P').charAt(0)}
-                                </span>
-                              ) : (
-                                <img 
-                                  src={item.url} 
-                                  alt={item.name} 
-                                  className="w-full h-full object-cover" 
-                                  referrerPolicy="no-referrer" 
-                                  onError={() => setFailedImageUrls(prev => new Set(prev).add(item.url))}
-                                />
-                              )}
-                              {isSelected && (
-                                <span className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                                  <Check className="w-3.5 h-3.5 text-[#D4AF37]" />
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+                );
+              })()}
             </div>
           </div>
 

@@ -22,8 +22,19 @@ service cloud.firestore {
     }
 
     function isModuleActive(moduleId) {
-      return !exists(/databases/$(database)/documents/systemModules/$(moduleId)) ||
-             get(/databases/$(database)/documents/systemModules/$(moduleId)).data.active != false;
+      let modPath = /databases/$(database)/documents/systemModules/$(moduleId);
+      return !exists(modPath) || (
+        get(modPath).data.get('status', 'ACTIVE') == 'ACTIVE' &&
+        get(modPath).data.get('isCitizenVisible', true) != false && (
+          !('parentId' in get(modPath).data) ||
+          get(modPath).data.parentId == null ||
+          get(modPath).data.parentId == '' ||
+          !exists(/databases/$(database)/documents/systemModules/$(get(modPath).data.parentId)) || (
+            get(/databases/$(database)/documents/systemModules/$(get(modPath).data.parentId)).data.get('status', 'ACTIVE') == 'ACTIVE' &&
+            get(/databases/$(database)/documents/systemModules/$(get(modPath).data.parentId)).data.get('isCitizenVisible', true) != false
+          )
+        )
+      );
     }
 
     function isValidSituation(data) {

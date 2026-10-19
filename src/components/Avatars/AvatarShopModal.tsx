@@ -242,6 +242,36 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
 
   if (!isOpen) return null;
 
+  // Si le module est masqué ou inactif pour les citoyens et que l'utilisateur n'est pas fondateur
+  const isShopDisabledForCitizen = !isFounder && (avatarModuleStatus !== 'ACTIVE' || !isShopCitizenVisible);
+  if (isShopDisabledForCitizen) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200 select-none" role="dialog">
+        <div className="w-full max-w-md bg-[#121212] text-white rounded-3xl border-2 border-[#D4AF37]/50 p-6 shadow-2xl text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-[#D4AF37] border border-amber-500/30 flex items-center justify-center mx-auto">
+            <Lock className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-lg font-black font-serif text-white">Boutique indisponible pour le moment</h3>
+            <p className="text-xs text-gray-400 leading-relaxed">
+              La boutique d'avatars et de cosmétiques est actuellement suspendue ou masquée par l'administration AfriSOS.
+            </p>
+          </div>
+          <div className="p-3 rounded-2xl bg-black/60 border border-gray-800 text-[11px] font-mono text-amber-300">
+            Statut : {avatarModuleStatus === 'ACTIVE' ? 'Masqué aux citoyens' : avatarModuleStatus}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-black text-xs uppercase tracking-wider hover:scale-[1.02] active:scale-95 transition-all cursor-pointer shadow-lg"
+          >
+            Fermer
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md transition-opacity duration-200" role="dialog">
       <div className="w-full max-w-md sm:max-w-xl bg-[#0E0E0E] text-white rounded-t-[2.5rem] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] border-2 border-[#D4AF37]/40">

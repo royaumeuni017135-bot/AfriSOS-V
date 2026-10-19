@@ -36,6 +36,7 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
+  RefreshCw,
   X
 } from 'lucide-react';
 import { useModuleRegistry } from '../../../context/ModuleRegistryContext';
@@ -84,6 +85,9 @@ export const AppPreviewControl: React.FC = () => {
     stats,
     setModuleStatus, 
     setModuleCitizenVisibility, 
+    activateModule,
+    deactivateModule,
+    syncMissingModules,
     resetModule, 
     resetAllModules,
     isSuperFounder
@@ -96,8 +100,9 @@ export const AppPreviewControl: React.FC = () => {
   const [viewMode, setViewMode] = useState<'founder' | 'citizen'>('founder');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [isSaving, setIsSaving] = useState(false);
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isPageSelectorOpen, setIsPageSelectorOpen] = useState<boolean>(true);
+  const [showAdvancedControls, setShowAdvancedControls] = useState<boolean>(false);
 
   // Helper to get module config
   const getModuleConfig = (id: string): SystemModuleConfig => {
@@ -174,17 +179,85 @@ export const AppPreviewControl: React.FC = () => {
     return false;
   };
 
-  // Handlers
+  // Handlers avec feedback explicite (aucun échec silencieux)
+  const handleGlobalActivate = async (moduleId: string) => {
+    try {
+      setIsSaving(true);
+      const res = await activateModule(moduleId);
+      if (res.success) {
+        const saved = res.data;
+        const visibleToCitizen = saved && saved.status === 'ACTIVE' && saved.isCitizenVisible !== false;
+        setActionMessage({
+          type: 'success',
+          text: `Module "${getModuleConfig(moduleId).name}" ACTIVÉ : Statut=ACTIVE et Visibilité=Oui. Résultat pour un citoyen : ${visibleToCitizen ? 'VISIBLE' : 'MASQUÉ (parent inactif)'}.`
+        });
+      } else {
+        setActionMessage({
+          type: 'error',
+          text: `Échec de l'activation pour "${getModuleConfig(moduleId).name}" : ${res.error || 'Erreur inconnue'}`
+        });
+      }
+      setTimeout(() => setActionMessage(null), 6000);
+    } catch (e: any) {
+      setActionMessage({
+        type: 'error',
+        text: `Exception lors de l'activation : ${e?.message || e}`
+      });
+      setTimeout(() => setActionMessage(null), 6000);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleGlobalDeactivate = async (moduleId: string) => {
+    try {
+      setIsSaving(true);
+      const res = await deactivateModule(moduleId);
+      if (res.success) {
+        setActionMessage({
+          type: 'success',
+          text: `Module "${getModuleConfig(moduleId).name}" DÉSACTIVÉ : Statut=INACTIVE et Visibilité=Non. Résultat pour un citoyen : MASQUÉ.`
+        });
+      } else {
+        setActionMessage({
+          type: 'error',
+          text: `Échec de la désactivation pour "${getModuleConfig(moduleId).name}" : ${res.error || 'Erreur inconnue'}`
+        });
+      }
+      setTimeout(() => setActionMessage(null), 6000);
+    } catch (e: any) {
+      setActionMessage({
+        type: 'error',
+        text: `Exception lors de la désactivation : ${e?.message || e}`
+      });
+      setTimeout(() => setActionMessage(null), 6000);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleStatusChange = async (moduleId: string, newStatus: ModuleStatus) => {
     try {
       setIsSaving(true);
-      const success = await setModuleStatus(moduleId, newStatus);
-      if (success) {
-        setActionMessage(`Statut de "${getModuleConfig(moduleId).name}" mis à jour : ${newStatus}`);
-        setTimeout(() => setActionMessage(null), 3500);
+      const res = await setModuleStatus(moduleId, newStatus);
+      if (res.success) {
+        setActionMessage({
+          type: 'success',
+          text: `Succès : Statut de "${getModuleConfig(moduleId).name}" mis à jour sur ${newStatus} et persisté dans Firestore.`
+        });
+      } else {
+        setActionMessage({
+          type: 'error',
+          text: `Échec de mise à jour pour "${getModuleConfig(moduleId).name}" : ${res.error || 'Erreur inconnue'}`
+        });
       }
-    } catch (e) {
-      console.error(e);
+      setTimeout(() => setActionMessage(null), 5000);
+    } catch (e: any) {
+      setActionMessage({
+        type: 'error',
+        text: `Exception lors de la mise à jour : ${e?.message || e}`
+      });
+      setTimeout(() => setActionMessage(null), 5000);
     } finally {
       setIsSaving(false);
     }
@@ -194,13 +267,52 @@ export const AppPreviewControl: React.FC = () => {
     try {
       setIsSaving(true);
       const nextVal = !currentVisible;
-      const success = await setModuleCitizenVisibility(moduleId, nextVal);
-      if (success) {
-        setActionMessage(`Visibilité de "${getModuleConfig(moduleId).name}" : ${nextVal ? 'Affiché' : 'Masqué'}`);
-        setTimeout(() => setActionMessage(null), 3500);
+      const res = await setModuleCitizenVisibility(moduleId, nextVal);
+      if (res.success) {
+        setActionMessage({
+          type: 'success',
+          text: `Succès : Visibilité citoyenne de "${getModuleConfig(moduleId).name}" mise à jour (${nextVal ? 'Visible' : 'Masqué'}) dans Firestore.`
+        });
+      } else {
+        setActionMessage({
+          type: 'error',
+          text: `Échec de visibilité pour "${getModuleConfig(moduleId).name}" : ${res.error || 'Erreur inconnue'}`
+        });
       }
-    } catch (e) {
-      console.error(e);
+      setTimeout(() => setActionMessage(null), 5000);
+    } catch (e: any) {
+      setActionMessage({
+        type: 'error',
+        text: `Exception lors du basculement de visibilité : ${e?.message || e}`
+      });
+      setTimeout(() => setActionMessage(null), 5000);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSyncModules = async () => {
+    try {
+      setIsSaving(true);
+      const res = await syncMissingModules();
+      if (res.errors.length > 0) {
+        setActionMessage({
+          type: 'error',
+          text: `Synchronisation partielle : ${res.created} module(s) créé(s) sur ${res.total}. Erreurs: ${res.errors.join(', ')}`
+        });
+      } else {
+        setActionMessage({
+          type: 'success',
+          text: `Synchronisation réussie : ${res.created} nouveau(x) module(s) créé(s) dans Firestore (total ${res.total} vérifiés). Aucun statut existant écrasé.`
+        });
+      }
+      setTimeout(() => setActionMessage(null), 6000);
+    } catch (e: any) {
+      setActionMessage({
+        type: 'error',
+        text: `Erreur lors de la synchronisation : ${e?.message || e}`
+      });
+      setTimeout(() => setActionMessage(null), 6000);
     } finally {
       setIsSaving(false);
     }
@@ -211,11 +323,18 @@ export const AppPreviewControl: React.FC = () => {
       setIsSaving(true);
       const success = await resetModule(moduleId);
       if (success) {
-        setActionMessage(`Module "${getModuleConfig(moduleId).name}" réinitialisé aux paramètres usine.`);
+        setActionMessage({
+          type: 'success',
+          text: `Module "${getModuleConfig(moduleId).name}" réinitialisé aux paramètres usine.`
+        });
         setTimeout(() => setActionMessage(null), 3500);
       }
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setActionMessage({
+        type: 'error',
+        text: `Erreur lors de la réinitialisation : ${e?.message || e}`
+      });
+      setTimeout(() => setActionMessage(null), 3500);
     } finally {
       setIsSaving(false);
     }
@@ -229,11 +348,18 @@ export const AppPreviewControl: React.FC = () => {
       setIsSaving(true);
       const success = await resetAllModules();
       if (success) {
-        setActionMessage("Tous les modules ont été réinitialisés aux valeurs d'usine.");
+        setActionMessage({
+          type: 'success',
+          text: "Tous les modules ont été réinitialisés aux valeurs d'usine."
+        });
         setTimeout(() => setActionMessage(null), 4000);
       }
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setActionMessage({
+        type: 'error',
+        text: `Erreur lors de la réinitialisation globale : ${e?.message || e}`
+      });
+      setTimeout(() => setActionMessage(null), 4000);
     } finally {
       setIsSaving(false);
     }
@@ -310,7 +436,7 @@ export const AppPreviewControl: React.FC = () => {
             </p>
           </div>
 
-          {/* Quick Global Stats */}
+          {/* Quick Global Stats & Actions */}
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
             <span className="px-3 py-1.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-800/80 border border-[#E5E0D5] dark:border-gray-700 text-[#57524D] dark:text-gray-300">
               Total : <strong className="text-[#171513] dark:text-white">{stats.total}</strong>
@@ -327,14 +453,34 @@ export const AppPreviewControl: React.FC = () => {
             <span className="px-3 py-1.5 rounded-xl bg-yellow-50 dark:bg-yellow-950/60 border border-yellow-300 dark:border-yellow-600/40 text-yellow-800 dark:text-yellow-300 font-bold">
               Bientôt : <strong>{stats.comingSoon}</strong>
             </span>
+
+            {/* Bouton Synchroniser les modules (Fondateur) */}
+            {isSuperFounder && (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handleSyncModules}
+                className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-bold text-xs flex items-center gap-1.5 shadow-md hover:scale-105 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                title="Crée dans Firestore tous les modules canoniques manquants sans écraser les statuts existants"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 stroke-[2.5] ${isSaving ? 'animate-spin' : ''}`} />
+                <span>Synchroniser les modules</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Action toast message */}
+        {/* Action toast message avec détails réels et aucune erreur silencieuse */}
         {actionMessage && (
-          <div className="mt-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-500/50 text-emerald-800 dark:text-emerald-200 text-xs font-mono flex items-center justify-between animate-fadeIn">
-            <span>{actionMessage}</span>
-            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">Synchronisé Firestore ✓</span>
+          <div className={`mt-4 p-3.5 rounded-xl border text-xs font-mono flex items-center justify-between animate-fadeIn ${
+            actionMessage.type === 'success'
+              ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-500/50 text-emerald-800 dark:text-emerald-200'
+              : 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-500/50 text-rose-800 dark:text-rose-200'
+          }`}>
+            <span className="font-medium">{actionMessage.text}</span>
+            <span className="text-[10px] font-bold shrink-0 ml-3">
+              {actionMessage.type === 'success' ? 'Firestore ✓' : 'Échec ⚠️'}
+            </span>
           </div>
         )}
       </div>
@@ -701,64 +847,175 @@ export const AppPreviewControl: React.FC = () => {
               </p>
             </div>
 
-            {/* 1. Operational Status Switch */}
-            <div className="space-y-2">
-              <label className="text-xs font-mono font-bold text-[#57524D] dark:text-gray-300 uppercase block">
-                Modifier le Statut Opérationnel :
-              </label>
+            {/* 1. État Unique et Clair : Ce que voit un citoyen */}
+            {(() => {
+              const isModActive = selectedConfig.status === 'ACTIVE';
+              const isModCitizenVisible = selectedConfig.isCitizenVisible !== false;
+              const hasParent = Boolean(parentOfSelected);
+              const isParentActive = !parentOfSelected || parentOfSelected.status === 'ACTIVE';
+              const isParentVisible = !parentOfSelected || parentOfSelected.isCitizenVisible !== false;
 
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { status: 'ACTIVE' as ModuleStatus, label: 'Actif', desc: 'Déployé normalement' },
-                  { status: 'INACTIVE' as ModuleStatus, label: 'Verrouillé', desc: 'Bloqué côté citoyen' },
-                  { status: 'MAINTENANCE' as ModuleStatus, label: 'Maintenance', desc: 'Message technique' },
-                  { status: 'COMING_SOON' as ModuleStatus, label: 'Bientôt Dispo', desc: 'Indicateur d\'arrivée' },
-                ].map((st) => {
-                  const isCurrent = selectedConfig.status === st.status;
-                  return (
-                    <button
-                      key={st.status}
-                      disabled={isSaving}
-                      onClick={() => handleStatusChange(selectedConfig.id, st.status)}
-                      className={`p-2.5 rounded-xl text-left transition-all border flex flex-col justify-between cursor-pointer ${
-                        isCurrent
-                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#171513] dark:text-white shadow-md'
-                          : 'bg-[#FAF7F0] dark:bg-gray-900/60 border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white hover:border-[#D4AF37]/40'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full mb-1">
-                        <span className="text-xs font-bold">{st.label}</span>
-                        {isCurrent && <Check className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />}
-                      </div>
-                      <span className="text-[10px] text-[#8C867E] dark:text-gray-400">{st.desc}</span>
-                    </button>
-                  );
-                })}
+              let citizenSeesVisible = false;
+              let reason = '';
+
+              if (!isModActive) {
+                citizenSeesVisible = false;
+                reason = `Statut technique "${selectedConfig.status}" (inactif pour le public)`;
+              } else if (!isModCitizenVisible) {
+                citizenSeesVisible = false;
+                reason = "Interrupteur de visibilité citoyenne basculé sur Masqué";
+              } else if (hasParent && !isParentActive) {
+                citizenSeesVisible = false;
+                reason = `Module parent "${parentOfSelected?.name}" inactif (${parentOfSelected?.status})`;
+              } else if (hasParent && !isParentVisible) {
+                citizenSeesVisible = false;
+                reason = `Module parent "${parentOfSelected?.name}" masqué par l'administration`;
+              } else {
+                citizenSeesVisible = true;
+                reason = "Module et parent pleinement opérationnels et publiés";
+              }
+
+              return (
+                <div className={`p-4 rounded-2xl border ${
+                  citizenSeesVisible 
+                    ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-600/40 text-emerald-900 dark:text-emerald-100' 
+                    : 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-600/40 text-rose-900 dark:text-rose-100'
+                }`}>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] font-mono uppercase font-black tracking-wider opacity-80">
+                      Ce que voit un citoyen
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider flex items-center gap-1 ${
+                      citizenSeesVisible 
+                        ? 'bg-emerald-500 text-black' 
+                        : 'bg-rose-600 text-white'
+                    }`}>
+                      {citizenSeesVisible ? <Check className="w-3 h-3 stroke-[3]" /> : <EyeOff className="w-3 h-3" />}
+                      <span>{citizenSeesVisible ? 'Visible' : 'Masqué'}</span>
+                    </span>
+                  </div>
+                  <p className="text-xs font-bold mt-1">
+                    {reason}
+                  </p>
+                </div>
+              );
+            })()}
+
+            {/* 2. Boutons Principaux : Activer = Apparaître Réellement */}
+            <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 space-y-3">
+              <div className="text-[11px] font-mono font-black uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37]">
+                Action Principale Souveraine
               </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => handleGlobalActivate(selectedConfig.id)}
+                  className="py-3 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-black text-xs uppercase tracking-wider shadow-md hover:scale-[1.02] active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  title="Met ensemble status = ACTIVE et isCitizenVisible = true"
+                >
+                  <Check className="w-4 h-4 stroke-[3]" />
+                  <span>Activer</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => handleGlobalDeactivate(selectedConfig.id)}
+                  className="py-3 px-3 rounded-xl bg-gradient-to-r from-rose-700 to-rose-600 hover:from-rose-600 hover:to-rose-500 text-white font-black text-xs uppercase tracking-wider shadow-md hover:scale-[1.02] active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  title="Met ensemble status = INACTIVE et isCitizenVisible = false"
+                >
+                  <EyeOff className="w-4 h-4" />
+                  <span>Désactiver</span>
+                </button>
+              </div>
+              <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-snug">
+                « Activer » publie le module immédiatement (Active + Visible). « Désactiver » le verrouille et le masque complètement.
+              </p>
             </div>
 
-            {/* 2. Citizen Visibility Switch */}
-            <div className="p-3.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/80 border border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between">
-              <div>
-                <span className="text-xs font-bold text-[#171513] dark:text-white block">Visibilité Citoyenne</span>
-                <span className="text-[11px] text-[#57524D] dark:text-gray-400 block">
-                  {selectedConfig.isCitizenVisible !== false
-                    ? 'Visible pour les citoyens sur l\'interface'
-                    : 'Masqué complètement (sans espace vide)'}
-                </span>
-              </div>
-
+            {/* 3. Mode Avancé (Optionnel / Dépliable) */}
+            <div className="rounded-xl border border-[#E5E0D5] dark:border-gray-800/80 overflow-hidden">
               <button
-                disabled={isSaving}
-                onClick={() => handleVisibilityToggle(selectedConfig.id, selectedConfig.isCitizenVisible !== false)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                  selectedConfig.isCitizenVisible !== false
-                    ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
-                    : 'bg-white dark:bg-gray-800 text-[#57524D] dark:text-gray-300 border-[#E5E0D5] dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'
-                }`}
+                type="button"
+                onClick={() => setShowAdvancedControls(!showAdvancedControls)}
+                className="w-full p-3 bg-[#FAF7F0] dark:bg-gray-900/60 text-left flex items-center justify-between text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800/60 transition-colors cursor-pointer"
               >
-                {selectedConfig.isCitizenVisible !== false ? 'Affiché' : 'Masqué'}
+                <div className="flex items-center gap-2">
+                  <Sliders className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Mode Avancé : Interrupteurs Séparés</span>
+                </div>
+                {showAdvancedControls ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </button>
+
+              {showAdvancedControls && (
+                <div className="p-4 bg-white dark:bg-black/40 border-t border-[#E5E0D5] dark:border-gray-800 space-y-4 animate-in fade-in duration-200">
+                  {/* État technique seul */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-mono font-bold text-[#57524D] dark:text-gray-300">
+                        Statut technique seul
+                      </label>
+                      <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-[#D4AF37] border border-amber-500/20">
+                        {selectedConfig.status}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { status: 'ACTIVE' as ModuleStatus, label: 'Actif', desc: 'Opérationnel' },
+                        { status: 'INACTIVE' as ModuleStatus, label: 'Inactif', desc: 'Verrouillé' },
+                        { status: 'MAINTENANCE' as ModuleStatus, label: 'Maintenance', desc: 'Message technique' },
+                        { status: 'COMING_SOON' as ModuleStatus, label: 'Bientôt Dispo', desc: 'En préparation' },
+                      ].map((st) => {
+                        const isCurrent = selectedConfig.status === st.status;
+                        return (
+                          <button
+                            key={st.status}
+                            disabled={isSaving}
+                            onClick={() => handleStatusChange(selectedConfig.id, st.status)}
+                            className={`p-2 rounded-xl text-left transition-all border flex flex-col justify-between cursor-pointer ${
+                              isCurrent
+                                ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#171513] dark:text-white shadow-md'
+                                : 'bg-[#FAF7F0] dark:bg-gray-900/60 border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white hover:border-[#D4AF37]/40'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between w-full mb-0.5">
+                              <span className="text-xs font-bold">{st.label}</span>
+                              {isCurrent && <Check className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />}
+                            </div>
+                            <span className="text-[9px] text-[#8C867E] dark:text-gray-400">{st.desc}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Visibilité seule */}
+                  <div className="p-3 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/80 border border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between">
+                    <div>
+                      <span className="text-xs font-bold text-[#171513] dark:text-white block">
+                        Visibilité Citoyenne Seule
+                      </span>
+                      <span className="text-[10px] text-[#57524D] dark:text-gray-400 block">
+                        {selectedConfig.isCitizenVisible !== false ? 'Affiché' : 'Masqué'}
+                      </span>
+                    </div>
+
+                    <button
+                      disabled={isSaving}
+                      onClick={() => handleVisibilityToggle(selectedConfig.id, selectedConfig.isCitizenVisible !== false)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        selectedConfig.isCitizenVisible !== false
+                          ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
+                          : 'bg-white dark:bg-gray-800 text-[#57524D] dark:text-gray-300 border-[#E5E0D5] dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'
+                      }`}
+                    >
+                      {selectedConfig.isCitizenVisible !== false ? 'Oui' : 'Non'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* 3. Parent / Child Rules & Hierarchy Inspector */}

@@ -1,6 +1,7 @@
 import { 
   collection, 
   doc, 
+  getDoc,
   getDocs, 
   setDoc, 
   onSnapshot, 
@@ -134,15 +135,16 @@ export class ModuleRegistryRepository {
 
   /**
    * Save / update a module configuration in Firestore
+   * Utilise setDoc avec merge: true en partant des valeurs canoniques si le doc n'existait pas.
+   * Relit le document après écriture pour confirmer la persistance réelle sans erreur silencieuse.
    */
   static async saveModuleConfig(
     moduleId: string, 
     config: Partial<SystemModuleConfig>, 
     founderEmail: string = 'SUPREME_FOUNDER'
-  ): Promise<boolean> {
-    const existing = inMemoryModules[moduleId] || 
-      CANONICAL_DEFAULT_MODULES.find(m => m.id === moduleId) || 
-      ({ id: moduleId } as SystemModuleConfig);
+  ): Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }> {
+    const canonical = CANONICAL_DEFAULT_MODULES.find(m => m.id === moduleId);
+    const existing = inMemoryModules[moduleId] || canonical || ({ id: moduleId } as SystemModuleConfig);
 
     const updatedConfig: SystemModuleConfig = {
       ...existing,
@@ -173,17 +175,35 @@ export class ModuleRegistryRepository {
     }
 
     if (!db) {
-      console.warn('[ModuleRegistry] Firestore db unavailable, updated local memory only.');
-      return true;
+      const err = 'Base Firestore non initialisée côté client.';
+      console.error(`[ModuleRegistry] ${err}`);
+      return { success: false, error: err };
     }
 
     try {
       const docRef = doc(db, COLLECTION_NAME, moduleId);
       await setDoc(docRef, updatedConfig, { merge: true });
-      return true;
-    } catch (err) {
-      console.error(`[ModuleRegistry] Failed to save module ${moduleId} to Firestore:`, err);
-      throw err;
+
+      // Relecture de confirmation immédiate
+      const verifySnap = await getDoc(docRef);
+      if (!verifySnap.exists()) {
+        const err = `Document ${moduleId} absent après setDoc.`;
+        console.error(`[ModuleRegistry] ${err}`);
+        return { success: false, error: err };
+      }
+
+      const savedData = verifySnap.data() as SystemModuleConfig;
+      inMemoryModules[moduleId] = { ...updatedConfig, ...savedData, id: moduleId };
+      return { success: true, data: inMemoryModules[moduleId] };
+    } catch (err: any) {
+      let reason = err?.message || 'Erreur réseau ou inconnue';
+      if (err?.code === 'permission-denied') {
+        reason = 'Permission refusée par Firestore (règles de sécurité : réservé au Fondateur Suprême).';
+      } else if (err?.code === 'unavailable') {
+        reason = 'Service Firestore temporairement indisponible (réseau hors ligne).';
+      }
+      console.error(`[ModuleRegistry] Failed to save module ${moduleId} to Firestore:`, reason, err);
+      return { success: false, error: reason };
     }
   }
 
@@ -194,8 +214,52 @@ export class ModuleRegistryRepository {
     moduleId: string, 
     status: ModuleStatus, 
     founderEmail: string = 'SUPREME_FOUNDER'
-  ): Promise<boolean> {
+  ): Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }> {
     return this.saveModuleConfig(moduleId, { status }, founderEmail);
+  }
+
+  /**
+   * Update citizen visibility directly
+   */
+  static async setModuleCitizenVisibility(
+    moduleId: string, 
+    isCitizenVisible: boolean, 
+    founderEmail: string = 'SUPREME_FOUNDER'
+  ): Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }> {
+    return this.saveModuleConfig(moduleId, { isCitizenVisible }, founderEmail);
+  }
+
+  /**
+   * Synchronise tous les modules canoniques manquants dans Firestore sans écraser les statuts existants
+   */
+  static async syncMissingModules(
+    founderEmail: string = 'SUPREME_FOUNDER'
+  ): Promise<{ created: number; total: number; errors: string[] }> {
+    if (!db) {
+      return { created: 0, total: CANONICAL_DEFAULT_MODULES.length, errors: ['Firestore non disponible'] };
+    }
+
+    const errors: string[] = [];
+    let created = 0;
+
+    for (const defMod of CANONICAL_DEFAULT_MODULES) {
+      try {
+        const docRef = doc(db, COLLECTION_NAME, defMod.id);
+        const snap = await getDoc(docRef);
+        if (!snap.exists()) {
+          await setDoc(docRef, {
+            ...defMod,
+            updatedAt: new Date().toISOString(),
+            updatedBy: founderEmail
+          }, { merge: true });
+          created++;
+        }
+      } catch (e: any) {
+        errors.push(`${defMod.id}: ${e?.message || 'erreur'}`);
+      }
+    }
+
+    return { created, total: CANONICAL_DEFAULT_MODULES.length, errors };
   }
 
   /**
@@ -204,9 +268,9 @@ export class ModuleRegistryRepository {
   static async resetModuleToDefault(
     moduleId: string, 
     founderEmail: string = 'SUPREME_FOUNDER'
-  ): Promise<boolean> {
+  ): Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }> {
     const defaultMod = CANONICAL_DEFAULT_MODULES.find(m => m.id === moduleId);
-    if (!defaultMod) return false;
+    if (!defaultMod) return { success: false, error: 'Module canonique introuvable.' };
     return this.saveModuleConfig(moduleId, defaultMod, founderEmail);
   }
 

@@ -28,11 +28,15 @@ interface ModuleRegistryContextType {
   isModuleActive: (id: string) => boolean;
   isModuleVisible: (id: string, surface?: AppSurface) => boolean;
   isModuleCitizenVisible: (id: string) => boolean;
+  isModuleEnabled: (id: string) => boolean;
   canAccessModule: (id: string) => { allowed: boolean; status: ModuleStatus; reason?: string };
   validateStatusChange: (moduleId: string, newStatus: ModuleStatus) => { allowed: boolean; reason?: string };
-  updateModule: (moduleId: string, partialConfig: Partial<SystemModuleConfig>) => Promise<boolean>;
-  setModuleStatus: (moduleId: string, status: ModuleStatus) => Promise<boolean>;
-  setModuleCitizenVisibility: (moduleId: string, isVisible: boolean) => Promise<boolean>;
+  updateModule: (moduleId: string, partialConfig: Partial<SystemModuleConfig>) => Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }>;
+  setModuleStatus: (moduleId: string, status: ModuleStatus) => Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }>;
+  setModuleCitizenVisibility: (moduleId: string, isVisible: boolean) => Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }>;
+  activateModule: (moduleId: string) => Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }>;
+  deactivateModule: (moduleId: string) => Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }>;
+  syncMissingModules: () => Promise<{ created: number; total: number; errors: string[] }>;
   resetModule: (moduleId: string) => Promise<boolean>;
   resetAllModules: () => Promise<boolean>;
 }
@@ -56,20 +60,51 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   );
   const [loading, setLoading] = useState(true);
 
-  // Subscribe to real-time updates
+  // Subscribe to real-time updates avec relance sur changement d'authentification et jusqu'à 3 réessais espacés
   useEffect(() => {
-    const unsubscribe = ModuleRegistryRepository.subscribeModules(
-      (updatedModules) => {
-        setModules(updatedModules);
-        setLoading(false);
-      },
-      () => {
+    let unsubscribe: (() => void) | null = null;
+    let retryTimeout: NodeJS.Timeout | null = null;
+    let attempts = 0;
+    const maxAttempts = 3;
+
+    const startSubscription = () => {
+      try {
+        if (unsubscribe) {
+          unsubscribe();
+          unsubscribe = null;
+        }
+
+        unsubscribe = ModuleRegistryRepository.subscribeModules(
+          (updatedModules) => {
+            attempts = 0; // Succès : reset des tentatives
+            setModules(updatedModules);
+            setLoading(false);
+          },
+          (err) => {
+            console.warn(`[ModuleRegistry] Listener warning (tentative ${attempts + 1}/${maxAttempts}):`, err?.message || err);
+            setLoading(false);
+            if (attempts < maxAttempts) {
+              attempts++;
+              const delay = attempts * 2000; // 2s, 4s, 6s
+              retryTimeout = setTimeout(() => {
+                startSubscription();
+              }, delay);
+            }
+          }
+        );
+      } catch (subErr) {
+        console.warn('[ModuleRegistry] Erreur init subscription:', subErr);
         setLoading(false);
       }
-    );
+    };
 
-    return () => unsubscribe();
-  }, []);
+    startSubscription();
+
+    return () => {
+      if (retryTimeout) clearTimeout(retryTimeout);
+      if (unsubscribe) unsubscribe();
+    };
+  }, [firebaseUser?.uid, user?.id]);
 
   const modulesList = useMemo((): SystemModuleConfig[] => {
     return Object.values(modules) as SystemModuleConfig[];
@@ -113,7 +148,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   const updateModule = async (
     moduleId: string, 
     partialConfig: Partial<SystemModuleConfig>
-  ): Promise<boolean> => {
+  ): Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }> => {
     const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
     return await ModuleRegistryRepository.saveModuleConfig(moduleId, partialConfig, founderEmail);
   };
@@ -121,7 +156,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   const setModuleStatus = async (
     moduleId: string, 
     status: ModuleStatus
-  ): Promise<boolean> => {
+  ): Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }> => {
     const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
     return await ModuleRegistryRepository.setModuleStatus(moduleId, status, founderEmail);
   };
@@ -129,9 +164,54 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   const setModuleCitizenVisibility = async (
     moduleId: string, 
     isVisible: boolean
-  ): Promise<boolean> => {
+  ): Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }> => {
     const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
-    return await ModuleRegistryRepository.saveModuleConfig(moduleId, { isCitizenVisible: isVisible }, founderEmail);
+    return await ModuleRegistryRepository.setModuleCitizenVisibility(moduleId, isVisible, founderEmail);
+  };
+
+  const activateModule = async (
+    moduleId: string
+  ): Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }> => {
+    const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
+    return await ModuleRegistryRepository.saveModuleConfig(
+      moduleId, 
+      { status: 'ACTIVE', isCitizenVisible: true }, 
+      founderEmail
+    );
+  };
+
+  const deactivateModule = async (
+    moduleId: string
+  ): Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }> => {
+    const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
+    return await ModuleRegistryRepository.saveModuleConfig(
+      moduleId, 
+      { status: 'INACTIVE', isCitizenVisible: false }, 
+      founderEmail
+    );
+  };
+
+  const syncMissingModules = async (): Promise<{ created: number; total: number; errors: string[] }> => {
+    const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
+    return await ModuleRegistryRepository.syncMissingModules(founderEmail);
+  };
+
+  const isModuleEnabled = (id: string): boolean => {
+    if (isSuperFounder) return true;
+    const mod = getModule(id);
+    if (!mod) return true;
+
+    // Règle Parent / Enfant : Si le parent existe, lui ET l'enfant doivent être actifs ET visibles
+    if (mod.parentId) {
+      const parent = getModule(mod.parentId);
+      if (parent) {
+        if (parent.status !== 'ACTIVE' || parent.isCitizenVisible === false) {
+          return false;
+        }
+      }
+    }
+
+    return mod.status === 'ACTIVE' && mod.isCitizenVisible !== false;
   };
 
   const isModuleActive = (id: string): boolean => {
@@ -375,7 +455,8 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
 
   const resetModule = async (moduleId: string): Promise<boolean> => {
     const founderEmail = firebaseUser?.email || user?.email || 'SUPREME_FOUNDER';
-    return ModuleRegistryRepository.resetModuleToDefault(moduleId, founderEmail);
+    const res = await ModuleRegistryRepository.resetModuleToDefault(moduleId, founderEmail);
+    return res.success;
   };
 
   const resetAllModules = async (): Promise<boolean> => {
@@ -398,11 +479,15 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
         isModuleActive,
         isModuleVisible,
         isModuleCitizenVisible,
+        isModuleEnabled,
         canAccessModule,
         validateStatusChange,
         updateModule,
         setModuleStatus,
         setModuleCitizenVisibility,
+        activateModule,
+        deactivateModule,
+        syncMissingModules,
         resetModule,
         resetAllModules
       }}
@@ -454,6 +539,15 @@ const defaultFallbackContext: ModuleRegistryContextType = {
     if (mod.isCitizenVisible === false) return false;
     return true;
   },
+  isModuleEnabled: (id: string) => {
+    const mod = fallbackModulesRecord[id];
+    if (!mod) return true;
+    if (mod.parentId) {
+      const parent = fallbackModulesRecord[mod.parentId];
+      if (parent && (parent.status !== 'ACTIVE' || parent.isCitizenVisible === false)) return false;
+    }
+    return mod.status === 'ACTIVE' && mod.isCitizenVisible !== false;
+  },
   isModuleVisible: (id: string, surface?: AppSurface) => {
     const mod = fallbackModulesRecord[id];
     if (!mod) return true;
@@ -479,9 +573,12 @@ const defaultFallbackContext: ModuleRegistryContextType = {
     };
   },
   validateStatusChange: () => ({ allowed: true }),
-  updateModule: async () => false,
-  setModuleStatus: async () => false,
-  setModuleCitizenVisibility: async () => false,
+  updateModule: async () => ({ success: false, error: 'Fallback context' }),
+  setModuleStatus: async () => ({ success: false, error: 'Fallback context' }),
+  setModuleCitizenVisibility: async () => ({ success: false, error: 'Fallback context' }),
+  activateModule: async () => ({ success: false, error: 'Fallback context' }),
+  deactivateModule: async () => ({ success: false, error: 'Fallback context' }),
+  syncMissingModules: async () => ({ created: 0, total: CANONICAL_DEFAULT_MODULES.length, errors: [] }),
   resetModule: async () => false,
   resetAllModules: async () => false
 };

@@ -11587,7 +11587,10 @@ async function startServer() {
       }
 
       // 2. Seed Full Premium SVGs into avatarPremiumAssets (seul le serveur y accède)
+      // 2. Seed Full Premium SVGs into avatarPremiumAssets (seul le serveur y accède)
+      const premiumAssetMap = new Map<string, string>();
       for (const asset of ALL_PREMIUM_AVATAR_ASSETS) {
+        premiumAssetMap.set(asset.id, asset.svg);
         await adminDb.collection("avatarPremiumAssets").doc(asset.id).set({
           id: asset.id,
           svg: asset.svg,
@@ -11596,14 +11599,52 @@ async function startServer() {
         premiumAssetsCount++;
       }
 
-      // 3. Seed Avatars into avatarCatalog (ÉCRASE/merge previewUrl avec l'aperçu dégradé pour les premium, préserve les prix et statuts existants)
+      // 3. Préparer les aperçus raster (WebP 256x256 nets avec filigrane) pour les avatars premium
+      let sharpModule: any = null;
+      try {
+        sharpModule = (await import("sharp")).default;
+      } catch (sharpLoadErr) {
+        console.warn("[AvatarSeed] Sharp not available, fallback will be used:", sharpLoadErr);
+      }
+
+      const generatedRasterPreviews = new Map<string, string>();
+      if (sharpModule) {
+        const wmSvg = `
+        <svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="wmPattern" width="90" height="90" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)">
+              <text x="10" y="45" fill="#D4AF37" fill-opacity="0.22" font-size="11" font-family="sans-serif" font-weight="900">AFRISOS APERCU</text>
+            </pattern>
+          </defs>
+          <rect width="256" height="256" fill="url(#wmPattern)"/>
+        </svg>
+        `;
+
+        for (const asset of ALL_PREMIUM_AVATAR_ASSETS) {
+          try {
+            const webpBuffer = await sharpModule(Buffer.from(asset.svg))
+              .resize(256, 256)
+              .composite([{ input: Buffer.from(wmSvg), blend: "over" }])
+              .webp({ quality: 90 })
+              .toBuffer();
+            const webpDataUri = `data:image/webp;base64,${webpBuffer.toString("base64")}`;
+            generatedRasterPreviews.set(asset.id, webpDataUri);
+          } catch (rErr) {
+            console.error(`[AvatarSeed] Error generating raster preview for ${asset.id}:`, rErr);
+          }
+        }
+      }
+
+      // 4. Seed Avatars into avatarCatalog (avec previewUrl raster WebP net et protégé pour les premium)
       for (const item of INITIAL_AVATAR_CATALOG) {
         const docRef = adminDb.collection("avatarCatalog").doc(item.id);
         const snapshot = await docRef.get();
+        const effectivePreviewUrl = generatedRasterPreviews.get(item.id) || item.previewUrl;
         
         if (!snapshot.exists) {
           await docRef.set({
             ...item,
+            previewUrl: effectivePreviewUrl,
             createdAt: nowIso,
             updatedAt: nowIso
           });
@@ -11612,7 +11653,7 @@ async function startServer() {
           const { priceTokens, status, ...rest } = item;
           await docRef.set({
             ...rest,
-            previewUrl: item.previewUrl,
+            previewUrl: effectivePreviewUrl,
             priceTokens: existingData.priceTokens !== undefined ? existingData.priceTokens : item.priceTokens,
             status: existingData.status || item.status,
             updatedAt: nowIso
