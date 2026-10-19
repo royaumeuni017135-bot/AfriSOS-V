@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   MapPin, 
   Download,
@@ -73,6 +73,16 @@ export const Header: React.FC<HeaderProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [avatarError, setAvatarError] = useState(false);
   const [inactiveNotice, setInactiveNotice] = useState<string | null>(null);
+
+  // Hide bottom nav while city menu is open
+  useEffect(() => {
+    if (showCityMenu) {
+      window.dispatchEvent(new CustomEvent('afrisos:popup-toggle', { detail: { isOpen: true } }));
+      return () => {
+        window.dispatchEvent(new CustomEvent('afrisos:popup-toggle', { detail: { isOpen: false } }));
+      };
+    }
+  }, [showCityMenu]);
 
   const { user, firebaseUser, isAuthenticated, isGuest } = useAuth();
   const { visibleCountriesList } = useCountryRegistry();

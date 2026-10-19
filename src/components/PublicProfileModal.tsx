@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, User, Award, Activity, MapPin, CheckCircle2, Calendar, X, Zap } from 'lucide-react';
-import { getPublicAuthorName, isSentinelOrFounder } from '../utils/publicIdentity';
+import { getPublicAuthorName, isSentinelOrFounder, isFounderAuthor } from '../utils/publicIdentity';
 import { PublicBadgeService, PublicBadge } from '../services/PublicBadgeService';
 import { UserAvatar } from './shared/UserAvatar';
+import { FounderNameBadge } from './shared/FounderNameBadge';
 
 export interface PublicProfileAuthor {
   authorId?: string;
@@ -81,13 +82,19 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
 
           <div>
             <div className="flex items-center justify-center gap-1.5">
-              <h3 className="text-base font-black font-serif text-gray-950 dark:text-white">
-                {displayName}
-              </h3>
-              {isSentinel && (
-                <span title="Sentinelle Officielle">
-                  <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                </span>
+              {isFounderAuthor(author) ? (
+                <FounderNameBadge />
+              ) : (
+                <>
+                  <h3 className="text-base font-black font-serif text-gray-950 dark:text-white">
+                    {displayName}
+                  </h3>
+                  {isSentinel && (
+                    <span title="Sentinelle Officielle">
+                      <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                    </span>
+                  )}
+                </>
               )}
             </div>
 

@@ -21,7 +21,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
         {children}
       </main>
 
-      {bottomNav && <footer className="shrink-0 z-50 relative">{bottomNav}</footer>}
+      {bottomNav && <footer className="shrink-0 z-20 relative">{bottomNav}</footer>}
     </div>
   );
 };

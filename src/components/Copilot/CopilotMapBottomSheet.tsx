@@ -72,6 +72,16 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const bottomSheetRef = useRef<HTMLDivElement>(null);
 
+  // Hide bottom nav while CopilotMapBottomSheet is open
+  useEffect(() => {
+    if (isOpen) {
+      window.dispatchEvent(new CustomEvent('afrisos:popup-toggle', { detail: { isOpen: true } }));
+      return () => {
+        window.dispatchEvent(new CustomEvent('afrisos:popup-toggle', { detail: { isOpen: false } }));
+      };
+    }
+  }, [isOpen]);
+
   // Sync active trip & unified history on mount & open
   useEffect(() => {
     if (isOpen) {

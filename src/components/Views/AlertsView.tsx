@@ -48,6 +48,8 @@ import { useUserPlan } from '../../hooks/useUserPlan';
 import { getAlertRadiusKm } from '../../config/businessPlans';
 import { filterAlertsForCity } from '../../data/locations';
 import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territoryFormatters';
+import { isFounderAuthor } from '../../utils/publicIdentity';
+import { FounderNameBadge } from '../shared/FounderNameBadge';
 
 interface AlertsViewProps {
   selectedCity: CityPreset;
@@ -521,6 +523,9 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               {getSeverityBadge(selectedAlert.severity)}
               {getStatusBadge(selectedAlert.status)}
+              {(isFounderAuthor(selectedAlert) || (selectedAlert.createdBy || '').toLowerCase().includes('official')) && (
+                <FounderNameBadge />
+              )}
               {selectedAlert.simulation && (
                 <span className="text-[10px] font-mono font-bold text-amber-300 bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-600/60">
                   DÉMONSTRATION

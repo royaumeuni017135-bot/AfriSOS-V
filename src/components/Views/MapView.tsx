@@ -300,6 +300,27 @@ export const MapView: React.FC<MapViewProps> = ({
     }
   }, [displayMode, showFilterMenu, showLayersMenu, showTerritoryDetails, selectedIncident, selectedAlert, selectedSOS, selectedPublication]);
 
+  // Masquer la barre de navigation quand un pop-up, carte ou feuille Raphaël est ouvert sur la carte
+  const isAnyMapPopupOpen = Boolean(
+    isCopilotOpen ||
+    selectedIncident ||
+    selectedAlert ||
+    selectedSOS ||
+    selectedPublication ||
+    showFilterMenu ||
+    showLayersMenu ||
+    showTerritoryDetails
+  );
+
+  useEffect(() => {
+    if (isAnyMapPopupOpen) {
+      window.dispatchEvent(new CustomEvent('afrisos:popup-toggle', { detail: { isOpen: true } }));
+      return () => {
+        window.dispatchEvent(new CustomEvent('afrisos:popup-toggle', { detail: { isOpen: false } }));
+      };
+    }
+  }, [isAnyMapPopupOpen]);
+
   // Synchronisation dynamique partagée de la position GPS et de la hiérarchie officielle
   const syncData = useHeaderSyncContext();
   const {

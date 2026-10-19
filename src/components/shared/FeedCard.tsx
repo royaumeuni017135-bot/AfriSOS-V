@@ -36,11 +36,12 @@ import { formatTimeAgo, updateIncidentSituationStatus } from '../../utils/storag
 import { VoteButtons } from '../VoteButtons';
 import { PublicationService } from '../../services/PublicationService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
-import { getPublicAuthorName } from '../../utils/publicIdentity';
+import { getPublicAuthorName, isFounderAuthor } from '../../utils/publicIdentity';
 import { PublicProfileModal } from '../PublicProfileModal';
 import { useLiveAvatar } from '../../hooks/useLiveAvatar';
 import { PublicBadgeService, PublicBadge } from '../../services/PublicBadgeService';
 import { UserAvatar } from './UserAvatar';
+import { FounderNameBadge } from './FounderNameBadge';
 
 
 /**
@@ -479,18 +480,24 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className={`text-xs font-black truncate transition-colors ${
-                pub.isOfficial 
-                  ? 'text-[#D4AF37]' 
-                  : 'text-gray-900 dark:text-white group-hover:text-[#D4AF37]'
-              }`}>
-                {getPublicAuthorName(pub)}
-              </span>
-              {pub.isOfficial && (
-                <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-[#D4AF37] text-black font-black flex items-center gap-1 shadow-xs">
-                  <span>👑</span>
-                  <span>OFFICIEL</span>
-                </span>
+              {isFounderAuthor(pub) ? (
+                <FounderNameBadge />
+              ) : (
+                <>
+                  <span className={`text-xs font-black truncate transition-colors ${
+                    pub.isOfficial 
+                      ? 'text-[#D4AF37]' 
+                      : 'text-gray-900 dark:text-white group-hover:text-[#D4AF37]'
+                  }`}>
+                    {getPublicAuthorName(pub)}
+                  </span>
+                  {pub.isOfficial && (
+                    <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-[#D4AF37] text-black font-black flex items-center gap-1 shadow-xs">
+                      <span>👑</span>
+                      <span>OFFICIEL</span>
+                    </span>
+                  )}
+                </>
               )}
               {authorBadge && authorBadge.verified && (
                 <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 font-black flex items-center gap-1 shadow-xs" title="Entreprise Pro Vérifiée RCCM">
@@ -719,13 +726,14 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                       className="w-full h-full object-cover select-none" 
                     />
                   ) : (
-                    <div 
-                      className="w-full h-full flex flex-col items-center justify-center gap-2 select-none"
+                    <video
+                      src={`${firstMedia.url}#t=0.1`}
+                      preload="metadata"
+                      playsInline
+                      muted
+                      className="w-full h-full object-cover bg-zinc-950 rounded-2xl pointer-events-none"
                       style={{ backgroundColor: '#09090b' }}
-                    >
-                      <Play className="w-10 h-10 text-[var(--afrisos-gold)] opacity-70" />
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Vidéo citoyenne</span>
-                    </div>
+                    />
                   )}
                   <button
                     type="button"
@@ -733,11 +741,11 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                       e.stopPropagation();
                       setIsPlayingVideo(true);
                     }}
-                    className="absolute inset-0 flex items-center justify-center bg-black/30 hover:bg-black/40 transition-colors cursor-pointer"
+                    className="absolute inset-0 flex items-center justify-center bg-black/35 hover:bg-black/45 transition-colors cursor-pointer z-10"
                     aria-label="Lire la vidéo"
                   >
-                    <div className="w-12 h-12 rounded-full bg-black/80 border border-white/30 text-white flex items-center justify-center shadow-lg">
-                      <Play className="w-6 h-6 ml-0.5 fill-white text-white" />
+                    <div className="w-14 h-14 rounded-full bg-black/85 border-2 border-[#D4AF37] text-white flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-transform">
+                      <Play className="w-7 h-7 ml-1 fill-[#D4AF37] text-[#D4AF37]" />
                     </div>
                   </button>
                 </>
@@ -765,6 +773,22 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               />
             )}
 
+            {/* Bouton Agrandir en haut à gauche (lisible en thème clair et sombre, loin des contrôles vidéo) */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onZoomMedia && firstMedia.url) {
+                  onZoomMedia(firstMedia.url, isVideo ? 'VIDEO' : 'PHOTO');
+                }
+              }}
+              className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-black/85 hover:bg-black text-white text-[10px] font-mono font-bold border border-white/30 flex items-center gap-1.5 shadow-xl z-20 backdrop-blur-md active:scale-95 cursor-pointer"
+              title="Agrandir en plein écran"
+            >
+              <Maximize2 className="w-3 h-3 text-[#D4AF37]" />
+              <span>Agrandir</span>
+            </button>
+
             {/* Badge +N */}
             {hasMultipleMedia && (
               <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/85 text-white text-[11px] font-black border border-white/20 flex items-center gap-1.5 shadow-lg z-10 animate-in zoom-in-50">
@@ -772,11 +796,6 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 <span>+{mediaList.length - 1}</span>
               </div>
             )}
-
-            <div className="absolute bottom-2.5 right-2.5 p-1.5 rounded-lg bg-black/85 text-white text-[10px] flex items-center gap-1 shadow-md">
-              <Maximize2 className="w-3 h-3" />
-              <span>Agrandir</span>
-            </div>
           </div>
         );
       })()}

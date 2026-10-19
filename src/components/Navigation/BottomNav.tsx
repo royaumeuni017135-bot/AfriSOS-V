@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Home, Map, PlusCircle, SatelliteDish, Bell, MapPin, ChevronDown, ChevronUp, ShieldCheck, X } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
@@ -26,6 +26,18 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const { systemConfig, updateSystemConfig } = useAuth();
   const [showFounderMenu, setShowFounderMenu] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isPopupBlockingNav, setIsPopupBlockingNav] = useState(false);
+
+  useEffect(() => {
+    const handlePopupToggle = (e: Event) => {
+      const customEvent = e as CustomEvent<{ isOpen?: boolean }>;
+      if (customEvent.detail && typeof customEvent.detail.isOpen === 'boolean') {
+        setIsPopupBlockingNav(customEvent.detail.isOpen);
+      }
+    };
+    window.addEventListener('afrisos:popup-toggle', handlePopupToggle);
+    return () => window.removeEventListener('afrisos:popup-toggle', handlePopupToggle);
+  }, []);
 
   const showHome = isModuleVisible('home', 'nav');
   const showMap = isModuleVisible('map', 'nav');
@@ -40,12 +52,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     }
   };
 
+  if (isPopupBlockingNav) {
+    return null;
+  }
+
   return (
-    <div className={`fixed bottom-0 left-0 right-0 z-50 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-3' : 'pb-0.5'}`}>
+    <div className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-3' : 'pb-0.5'}`}>
       
       {/* Menu popup Founder (Uniquement si nav ouverte ou bouton seul) */}
       {!isCollapsed && showFounderMenu && isSuperFounder && (
-        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 bg-[#0C101A] light:bg-white border border-[#D4AF37]/50 rounded-2xl shadow-2xl p-2 w-64 z-50 animate-in fade-in slide-in-from-bottom-2 space-y-1">
+        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 bg-[#0C101A] light:bg-white border border-[#D4AF37]/50 rounded-2xl shadow-2xl p-2 w-64 z-30 animate-in fade-in slide-in-from-bottom-2 space-y-1">
           <div className="flex items-center justify-between px-2 py-1 border-b border-gray-800 light:border-gray-200">
             <div className="text-[10px] font-mono text-[#D4AF37] uppercase font-black">
               Centre de Contrôle Founder

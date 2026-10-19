@@ -121,45 +121,40 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
 
   // 1. MAINTENANCE STATE VIEW (FOR REGULAR CITIZENS)
   if (status === 'MAINTENANCE') {
+    const handleBackClick = onBack || onGoHome;
     return (
-      <div className="w-full min-h-[70vh] flex flex-col items-center justify-center p-5 text-center space-y-5 animate-in fade-in duration-200">
-        <div className="w-20 h-20 rounded-3xl bg-amber-500/15 border-2 border-amber-500/30 flex items-center justify-center text-amber-500 shadow-xl">
-          <Wrench className="w-10 h-10 animate-bounce" />
+      <div className="w-full min-h-[75vh] flex flex-col items-center justify-center p-6 text-center space-y-6 animate-in fade-in zoom-in-95 duration-300">
+        <div className="relative">
+          <div className="absolute -inset-4 rounded-full bg-amber-500/20 blur-2xl animate-pulse" />
+          <div className="relative w-20 h-20 rounded-3xl bg-gradient-to-b from-amber-500/20 to-amber-950/40 border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-2xl backdrop-blur-xl">
+            <Wrench className="w-10 h-10 animate-bounce" />
+          </div>
         </div>
 
-        <div className="space-y-2 max-w-sm">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-500 font-mono text-[11px] font-bold border border-amber-500/20">
+        <div className="space-y-3 max-w-md">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/10 text-amber-400 font-mono text-[10px] font-black uppercase tracking-[0.2em] border border-amber-500/30 shadow-sm">
             <Clock className="w-3.5 h-3.5" />
-            <span>MAINTENANCE EN COURS</span>
+            <span>Mise à niveau souveraine</span>
           </div>
 
-          <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
-            {mod?.name || 'Module'} temporairement indisponible
+          <h2 className="text-2xl font-black font-serif text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 tracking-tight">
+            {mod?.name || 'Service'} temporairement suspendu
           </h2>
 
-          <p className="text-xs text-[#57524D] dark:text-gray-300 leading-relaxed">
-            {mod?.maintenanceMessage || reason || 'Nos équipes techniques effectuent une mise à niveau pour améliorer la fiabilité et la sécurité.'}
+          <p className="text-xs text-gray-300 dark:text-gray-300 leading-relaxed font-sans px-2">
+            {mod?.maintenanceMessage || reason || 'Nos équipes techniques effectuent une mise à niveau pour garantir des performances et une sécurité optimales.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-3 pt-2">
-          {onBack && (
+        <div className="pt-3">
+          {handleBackClick && (
             <button
-              onClick={onBack}
-              className="px-5 py-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-800 text-xs font-extrabold text-gray-900 dark:text-white flex items-center gap-2 hover:border-[#D4AF37] active:scale-95 transition-all min-h-[44px]"
+              type="button"
+              onClick={handleBackClick}
+              className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-white/5 hover:bg-white/10 dark:bg-black/60 dark:hover:bg-black/80 border border-amber-500/40 text-amber-300 hover:text-amber-200 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-lg active:scale-95 cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4 text-amber-400" />
               <span>Retour</span>
-            </button>
-          )}
-
-          {onGoHome && (
-            <button
-              onClick={onGoHome}
-              className="px-5 py-3 rounded-2xl bg-[#D4AF37] text-black text-xs font-black flex items-center gap-2 hover:bg-[#E6C65A] active:scale-95 transition-all min-h-[44px]"
-            >
-              <Home className="w-4 h-4" />
-              <span>Accueil</span>
             </button>
           )}
         </div>
@@ -167,46 +162,48 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
     );
   }
 
-  // 2. COMING SOON STATE VIEW (FOR REGULAR CITIZENS)
+  // 2. COMING SOON STATE VIEW (FOR REGULAR CITIZENS - PRESTIGIOUS LUXURY GOLD THEMING)
   if (status === 'COMING_SOON') {
+    const handleBackClick = onBack || onGoHome;
     return (
-      <div className="w-full min-h-[70vh] flex flex-col items-center justify-center p-5 text-center space-y-5 animate-in fade-in duration-200">
-        <div className="w-20 h-20 rounded-3xl bg-[#D4AF37]/15 border-2 border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] shadow-xl">
-          <Sparkles className="w-10 h-10 animate-pulse" />
+      <div className="w-full min-h-[78vh] flex flex-col items-center justify-center p-6 text-center space-y-7 animate-in fade-in zoom-in-95 duration-300">
+        {/* Glowing Crown / Sparkles Prestige Emblem */}
+        <div className="relative">
+          <div className="absolute -inset-6 rounded-full bg-gradient-to-r from-[#D4AF37]/30 via-amber-500/20 to-[#AA7C11]/30 blur-3xl animate-pulse" />
+          <div className="relative w-24 h-24 rounded-3xl bg-gradient-to-b from-[#FFFDF8] via-[#FAF3E0] to-[#EFE2C3] dark:from-[#D4AF37]/25 dark:via-amber-950/40 dark:to-black/80 border-2 border-[#D4AF37] dark:border-[#D4AF37]/60 flex items-center justify-center text-[#7A5B00] dark:text-[#D4AF37] shadow-xl backdrop-blur-2xl">
+            <Sparkles className="w-12 h-12 text-[#A98720] dark:text-[#FFE58F] animate-pulse drop-shadow-sm" />
+            <Crown className="w-5 h-5 text-[#8C6B10] dark:text-[#D4AF37] absolute -top-2.5 -right-2.5 transform rotate-12 drop-shadow-md" />
+          </div>
         </div>
 
-        <div className="space-y-2 max-w-sm">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AF37]/10 text-[#D4AF37] font-mono text-[11px] font-bold border border-[#D4AF37]/30">
-            <span>BIENTÔT DISPONIBLE</span>
+        {/* Executive Prestige Titles & Description */}
+        <div className="space-y-3 max-w-lg mx-auto">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#D4AF37]/15 dark:bg-gradient-to-r dark:from-[#D4AF37]/15 dark:via-[#D4AF37]/25 dark:to-[#D4AF37]/15 text-[#7A5B00] dark:text-[#FFE58F] font-mono text-[10.5px] font-black uppercase tracking-[0.22em] border border-[#D4AF37]/60 dark:border-[#D4AF37]/40 shadow-xs">
+            <Sparkles className="w-3.5 h-3.5 text-[#8C6B10] dark:text-[#D4AF37]" />
+            <span>Exclusivité souveraine</span>
           </div>
 
-          <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
+          <h2 className="text-2xl sm:text-3xl font-black font-serif bg-clip-text text-transparent bg-gradient-to-r from-[#7A5B00] via-[#B8860B] to-[#5C4400] dark:from-[#FFE58F] dark:via-[#D4AF37] dark:to-[#AA7C11] tracking-tight leading-snug">
             {mod?.name || 'Nouvelle fonctionnalité'}
           </h2>
 
-          <p className="text-xs text-[#57524D] dark:text-gray-300 leading-relaxed">
-            {mod?.comingSoonMessage || reason || 'Ce service est actuellement en cours de déploiement et sera accessible très prochainement.'}
+          <div className="w-16 h-0.5 mx-auto bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent my-1" />
+
+          <p className="text-xs sm:text-sm text-[#332E27] dark:text-gray-300 font-medium leading-relaxed font-sans max-w-md mx-auto px-2">
+            {mod?.comingSoonMessage || reason || 'Ce service haute précision prépare son déploiement officiel. Nos équipes et algorithmes souverains finalisent les standards d\'excellence pour vous offrir une expérience d\'exception.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-3 pt-2">
-          {onBack && (
+        {/* Single Prestigious Back Button - No Home button */}
+        <div className="pt-2">
+          {handleBackClick && (
             <button
-              onClick={onBack}
-              className="px-5 py-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-800 text-xs font-extrabold text-gray-900 dark:text-white flex items-center gap-2 hover:border-[#D4AF37] active:scale-95 transition-all min-h-[44px]"
+              type="button"
+              onClick={handleBackClick}
+              className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full bg-[#FAF7F0] hover:bg-[#F2ECE0] border border-[#D4AF37] text-[#7A5B00] hover:text-black dark:bg-gradient-to-r dark:from-[#D4AF37]/20 dark:via-[#D4AF37]/10 dark:to-[#D4AF37]/20 dark:hover:from-[#D4AF37]/30 dark:hover:to-[#D4AF37]/30 dark:border-[#D4AF37]/60 dark:text-[#D4AF37] dark:hover:text-white text-xs font-black uppercase tracking-[0.2em] transition-all duration-300 shadow-md active:scale-95 cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4 text-[#8C6B10] dark:text-[#D4AF37]" />
               <span>Retour</span>
-            </button>
-          )}
-
-          {onGoHome && (
-            <button
-              onClick={onGoHome}
-              className="px-5 py-3 rounded-2xl bg-[#D4AF37] text-black text-xs font-black flex items-center gap-2 hover:bg-[#E6C65A] active:scale-95 transition-all min-h-[44px]"
-            >
-              <Home className="w-4 h-4" />
-              <span>Accueil</span>
             </button>
           )}
         </div>
@@ -216,44 +213,39 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
 
   // 3. ERROR / FAULT STATE VIEW (FOR REGULAR CITIZENS)
   if (status === 'ERROR') {
+    const handleBackClick = onBack || onGoHome;
     return (
-      <div className="w-full min-h-[70vh] flex flex-col items-center justify-center p-5 text-center space-y-5 animate-in fade-in duration-200">
-        <div className="w-20 h-20 rounded-3xl bg-rose-500/15 border-2 border-rose-500/40 flex items-center justify-center text-rose-500 shadow-xl">
-          <AlertTriangle className="w-10 h-10 animate-pulse" />
+      <div className="w-full min-h-[75vh] flex flex-col items-center justify-center p-6 text-center space-y-6 animate-in fade-in zoom-in-95 duration-300">
+        <div className="relative">
+          <div className="absolute -inset-4 rounded-full bg-rose-500/20 blur-2xl animate-pulse" />
+          <div className="relative w-20 h-20 rounded-3xl bg-gradient-to-b from-rose-500/20 to-rose-950/40 border border-rose-500/40 flex items-center justify-center text-rose-400 shadow-2xl backdrop-blur-xl">
+            <AlertTriangle className="w-10 h-10 animate-pulse" />
+          </div>
         </div>
 
-        <div className="space-y-2 max-w-sm">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/10 text-rose-400 font-mono text-[11px] font-bold border border-rose-500/30">
-            <span>INCIDENT TECHNIQUE</span>
+        <div className="space-y-3 max-w-md">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-500/10 text-rose-400 font-mono text-[10px] font-black uppercase tracking-[0.2em] border border-rose-500/30">
+            <span>Incident technique</span>
           </div>
 
-          <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
+          <h2 className="text-2xl font-black font-serif text-transparent bg-clip-text bg-gradient-to-r from-rose-200 via-rose-400 to-rose-500 tracking-tight">
             {mod?.name || 'Module'} temporairement indisponible
           </h2>
 
-          <p className="text-xs text-gray-400 light:text-[#57524D] leading-relaxed">
+          <p className="text-xs text-gray-300 dark:text-gray-300 leading-relaxed font-sans px-2">
             {reason || 'Une anomalie technique a été détectée sur ce composant. L\'équipe technique d\'AfriSOS procède actuellement aux vérifications et au rétablissement.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-3 pt-2">
-          {onBack && (
+        <div className="pt-3">
+          {handleBackClick && (
             <button
-              onClick={onBack}
-              className="px-5 py-3 rounded-2xl bg-white/5 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs font-bold text-gray-200 light:text-[#171513] flex items-center gap-2 hover:border-[#D4AF37] active:scale-95 transition-all min-h-[44px]"
+              type="button"
+              onClick={handleBackClick}
+              className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-white/5 hover:bg-white/10 dark:bg-black/60 dark:hover:bg-black/80 border border-rose-500/40 text-rose-300 hover:text-rose-200 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-lg active:scale-95 cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4 text-rose-400" />
               <span>Retour</span>
-            </button>
-          )}
-
-          {onGoHome && (
-            <button
-              onClick={onGoHome}
-              className="px-5 py-3 rounded-2xl bg-[#D4AF37] text-black text-xs font-black flex items-center gap-2 hover:bg-[#E6C65A] active:scale-95 transition-all min-h-[44px]"
-            >
-              <Home className="w-4 h-4" />
-              <span>Accueil</span>
             </button>
           )}
         </div>
@@ -262,45 +254,40 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
   }
 
   // 4. INACTIVE / HIDDEN / RESTRICTED STATE VIEW (FOR REGULAR CITIZENS)
+  const handleBackClick = onBack || onGoHome;
   return (
-    <div className="w-full min-h-[70vh] flex flex-col items-center justify-center p-5 text-center space-y-5 animate-in fade-in duration-200">
-      <div className="w-20 h-20 rounded-3xl bg-red-500/10 border-2 border-red-500/20 flex items-center justify-center text-red-500 shadow-xl">
-        <Lock className="w-10 h-10" />
+    <div className="w-full min-h-[75vh] flex flex-col items-center justify-center p-6 text-center space-y-6 animate-in fade-in zoom-in-95 duration-300">
+      <div className="relative">
+        <div className="absolute -inset-4 rounded-full bg-red-500/15 blur-2xl" />
+        <div className="relative w-20 h-20 rounded-3xl bg-gradient-to-b from-red-500/20 to-red-950/40 border border-red-500/40 flex items-center justify-center text-red-400 shadow-2xl backdrop-blur-xl">
+          <Lock className="w-10 h-10 text-red-400" />
+        </div>
       </div>
 
-      <div className="space-y-2 max-w-sm">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/10 text-red-400 font-mono text-[11px] font-bold border border-red-500/20">
+      <div className="space-y-3 max-w-md">
+        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-red-500/10 text-red-400 font-mono text-[10px] font-black uppercase tracking-[0.2em] border border-red-500/30">
           <AlertTriangle className="w-3.5 h-3.5" />
-          <span>ACCÈS RESTREINT</span>
+          <span>Accès restreint</span>
         </div>
 
-        <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
+        <h2 className="text-2xl font-black font-serif text-transparent bg-clip-text bg-gradient-to-r from-red-200 via-red-400 to-red-500 tracking-tight">
           {mod?.name || 'Fonctionnalité désactivée'}
         </h2>
 
-        <p className="text-xs text-gray-400 light:text-[#57524D] leading-relaxed">
-          {reason || 'Ce module est désactivé par l\'administration pour les citoyens.'}
+        <p className="text-xs text-gray-300 dark:text-gray-300 leading-relaxed font-sans px-2">
+          {reason || 'Ce module est temporairement désactivé par l\'administration pour le public.'}
         </p>
       </div>
 
-      <div className="flex items-center gap-3 pt-2">
-        {onBack && (
+      <div className="pt-3">
+        {handleBackClick && (
           <button
-            onClick={onBack}
-            className="px-5 py-3 rounded-2xl bg-white/5 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs font-bold text-gray-200 light:text-[#171513] flex items-center gap-2 hover:border-[#D4AF37] active:scale-95 transition-all min-h-[44px]"
+            type="button"
+            onClick={handleBackClick}
+            className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-white/5 hover:bg-white/10 dark:bg-black/60 dark:hover:bg-black/80 border border-red-500/40 text-red-300 hover:text-red-200 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-lg active:scale-95 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 text-red-400" />
             <span>Retour</span>
-          </button>
-        )}
-
-        {onGoHome && (
-          <button
-            onClick={onGoHome}
-            className="px-5 py-3 rounded-2xl bg-[#D4AF37] text-black text-xs font-black flex items-center gap-2 hover:bg-[#E6C65A] active:scale-95 transition-all min-h-[44px]"
-          >
-            <Home className="w-4 h-4" />
-            <span>Accueil</span>
           </button>
         )}
       </div>

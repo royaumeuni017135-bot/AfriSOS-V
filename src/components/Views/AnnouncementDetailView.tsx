@@ -18,6 +18,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { FounderAnnouncementService } from '../../services/FounderAnnouncementService';
 import { FounderAnnouncement } from '../../types';
 import { formatTimeAgo } from '../../utils/storage';
+import { FounderNameBadge } from '../shared/FounderNameBadge';
 
 interface AnnouncementDetailViewProps {
   announcementId: string;
@@ -167,6 +168,7 @@ export const AnnouncementDetailView: React.FC<AnnouncementDetailViewProps> = ({
         {/* EN-TÊTE : BADGES ET DATES */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 flex-wrap">
+            <FounderNameBadge />
             <span className={`px-3 py-1 rounded-full text-[10px] font-mono font-black uppercase tracking-wider border ${badgeInfo.bg}`}>
               {badgeInfo.label}
             </span>

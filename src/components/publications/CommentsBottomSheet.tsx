@@ -5,11 +5,12 @@ import { PublicationService } from '../../services/PublicationService';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { formatTimeAgo } from '../../utils/storage';
-import { getPublicAuthorName } from '../../utils/publicIdentity';
+import { getPublicAuthorName, isFounderAuthor } from '../../utils/publicIdentity';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc } from 'firebase/firestore';
 import { X, Send, MessageSquare, Heart, Trash2, RefreshCw } from 'lucide-react';
 import { UserAvatar } from '../shared/UserAvatar';
+import { FounderNameBadge } from '../shared/FounderNameBadge';
 
 interface CommentsBottomSheetProps {
   isOpen: boolean;
@@ -342,9 +343,13 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                     <div className="flex-1 min-w-0 space-y-0.5">
                       <div className="flex items-center justify-between gap-1.5">
                         <div className="flex items-center gap-1.5 min-w-0 truncate">
-                          <span className="text-xs font-bold text-gray-950 dark:text-white truncate">
-                            {getPublicAuthorName(comm)}
-                          </span>
+                          {isFounderAuthor(comm) ? (
+                            <FounderNameBadge />
+                          ) : (
+                            <span className="text-xs font-bold text-gray-950 dark:text-white truncate">
+                              {getPublicAuthorName(comm)}
+                            </span>
+                          )}
                           {isCurrentUser && (
                             <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#D4AF37] text-black shrink-0">
                               Vous

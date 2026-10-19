@@ -162,6 +162,27 @@ export function generateStablePublicPseudo(userId?: string, role?: string, autho
 }
 
 /**
+ * Détecte si l'auteur est le Fondateur Suprême basé sur son rôle ou ses identifiants uniques.
+ * Réutilise les rôles FOUNDER / SUPER_FOUNDER sans jamais comparer le texte de nom.
+ */
+export function isFounderAuthor(author: {
+  authorId?: string;
+  createdBy?: string;
+  role?: string;
+  authorEmail?: string;
+  userEmail?: string;
+  isOfficial?: boolean;
+} | null | undefined): boolean {
+  if (!author) return false;
+  if (author.role === 'FOUNDER' || author.role === 'SUPER_FOUNDER') return true;
+  if (author.authorId === 'founder' || author.createdBy === 'founder') return true;
+  const email = (author.authorEmail || author.userEmail || '').toLowerCase().trim();
+  if (email && email === FOUNDER_EMAIL.toLowerCase().trim()) return true;
+  if (author.isOfficial) return true;
+  return false;
+}
+
+/**
  * Determines whether an author is an accredited Sentinel, Founder, or Official.
  */
 export function isSentinelOrFounder(author: {
