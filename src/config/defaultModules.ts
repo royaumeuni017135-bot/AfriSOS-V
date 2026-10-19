@@ -478,6 +478,28 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     updatedBy: 'SYSTEM_BOOTSTRAP'
   },
   {
+    id: 'account_trash',
+    name: 'Corbeille des Comptes',
+    shortDescription: 'Gestion et restauration des comptes citoyens en cours de suppression (30j).',
+    description: 'Espace réservé au Fondateur : consultation des comptes désactivés, restauration manuelle, suppression définitive et purge des comptes expirés.',
+    category: 'founder',
+    status: 'ACTIVE',
+    route: '/founder/trash',
+    componentName: 'AccountTrashCenter',
+    allowGuest: false,
+    allowUser: false,
+    allowedRoles: ['FOUNDER'],
+    showInNav: false,
+    showInDrawer: false,
+    showInExplore: false,
+    showInProfile: false,
+    showInHome: false,
+    dependencies: ['Firebase Auth', 'Firestore Admin'],
+    sensitiveFeatures: ['Restauration de compte', 'Purge définitive de données'],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  {
     id: 'support_chat',
     name: 'Messagerie Assistance',
     shortDescription: 'Salon de discussion direct et chat en direct avec les conseillers AfriSOS.',

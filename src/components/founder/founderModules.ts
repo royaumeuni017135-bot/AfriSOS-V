@@ -21,6 +21,7 @@ import { HelpCircle,
   Wrench,
   Bot,
   FileText,
+  Trash2,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -178,6 +179,16 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     categoryLabel: 'Gouvernance',
     colorHex: '#64748B',
     badgeClass: 'text-slate-400 light:text-slate-600 border-slate-500/30 bg-slate-500/10'
+  },
+  { 
+    id: 'account-trash', 
+    label: '🗑️ Corbeille des Comptes', 
+    icon: Trash2, 
+    desc: 'Comptes en suppression (30j) & Restauration',
+    category: 'users',
+    categoryLabel: 'Gouvernance',
+    colorHex: '#EF4444',
+    badgeClass: 'text-rose-500 light:text-rose-600 border-rose-500/30 bg-rose-500/10'
   },
   { 
     id: 'family', 

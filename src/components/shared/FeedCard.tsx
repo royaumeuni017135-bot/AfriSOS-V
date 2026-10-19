@@ -373,13 +373,20 @@ export const FeedCard: React.FC<FeedCardProps> = ({
         ? `${reportReason} : ${reportCustomNote.trim()}`
         : reportReason;
       
-      PublicationService.reportPublication(pub.id, currentUid, finalReason);
-      setReportSuccessMsg("Signalement pris en compte. Merci pour votre vigilance citoyenne.");
-      setTimeout(() => {
-        setIsReportDialogOpen(false);
-        setReportSuccessMsg(null);
-        setReportCustomNote('');
-      }, 1500);
+      const res = await PublicationService.reportPublication(pub.id, currentUid, finalReason);
+      if (res.success) {
+        setReportSuccessMsg("Signalement pris en compte. Merci pour votre vigilance citoyenne.");
+        setTimeout(() => {
+          setIsReportDialogOpen(false);
+          setReportSuccessMsg(null);
+          setReportCustomNote('');
+        }, 1500);
+      } else {
+        setReportSuccessMsg(res.error || "Impossible d'enregistrer le signalement.");
+        setTimeout(() => {
+          setReportSuccessMsg(null);
+        }, 2000);
+      }
     } catch (err) {
       console.error('Erreur signalement:', err);
       setIsReportDialogOpen(false);

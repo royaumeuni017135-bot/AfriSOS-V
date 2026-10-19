@@ -41,6 +41,7 @@ import { getStoredFavorites, saveFavorites } from '../../utils/storage';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { AlertLifecycle } from '../../services/AlertCommandCenter';
 import { calculateDistanceMeters } from '../../services/IntelligenceService';
+import { auth } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { useUserPlan } from '../../hooks/useUserPlan';
@@ -260,38 +261,90 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
     }
   };
 
-  // Community feedback
-  const handleAcknowledge = (alertId: string) => {
-    const actorId = user?.id || 'guest_user';
-    const { success, count } = AlertLifecycle.acknowledgeAlert(alertId, actorId);
-    if (success) {
+  // Community feedback via server endpoints
+  const handleAcknowledge = async (alertId: string) => {
+    if (!user || user.id === 'guest_user') {
+      if (signInWithGoogle) signInWithGoogle();
+      return;
+    }
+
+    try {
+      const idToken = await auth?.currentUser?.getIdToken();
+      const res = await fetch(`/api/alerts/${alertId}/acknowledge`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { 'Authorization': `Bearer ${idToken}` } : {})
+        }
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setActionSuccessMsg(data.error || "Action temporairement indisponible.");
+        setTimeout(() => setActionSuccessMsg(null), 3000);
+        return;
+      }
+
+      AlertRepository.updateAlert(alertId, {
+        acknowledgedCount: data.acknowledgedCount,
+        confidenceScore: data.confidenceScore
+      });
+
       loadAlertData();
       if (selectedAlert?.alertId === alertId) {
-        setSelectedAlert(prev => prev ? { ...prev, acknowledgedCount: count } : null);
+        setSelectedAlert(prev => prev ? {
+          ...prev,
+          acknowledgedCount: data.acknowledgedCount,
+          confidenceScore: data.confidenceScore
+        } : null);
       }
       setActionSuccessMsg("Merci ! Votre confirmation directe renforce l'indice de confiance.");
+      setTimeout(() => setActionSuccessMsg(null), 3000);
+    } catch (err) {
+      setActionSuccessMsg("Action temporairement indisponible.");
       setTimeout(() => setActionSuccessMsg(null), 3000);
     }
   };
 
-  const handleRejectAlert = (alertId: string, flag: 'no_longer_exists' | 'incorrect') => {
-    const alert = AlertRepository.getAll().find(a => a.alertId === alertId);
-    if (alert) {
-      const currentConf = alert.confidenceScore || 50;
-      const newConf = Math.max(10, currentConf - 10);
-      AlertRepository.updateAlert(alertId, { confidenceScore: newConf });
-      AlertRepository.addAudit({
-        actorId: user?.id || 'guest_user',
-        actorRole: 'USER',
-        action: 'UPDATE',
-        alertId,
-        reason: `Signalement communautaire : ${flag === 'incorrect' ? 'Information erronée' : 'Problème non constaté sur place'}.`
+  const handleRejectAlert = async (alertId: string, flag: 'no_longer_exists' | 'incorrect') => {
+    if (!user || user.id === 'guest_user') {
+      if (signInWithGoogle) signInWithGoogle();
+      return;
+    }
+
+    try {
+      const idToken = await auth?.currentUser?.getIdToken();
+      const res = await fetch(`/api/alerts/${alertId}/doubt`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { 'Authorization': `Bearer ${idToken}` } : {})
+        },
+        body: JSON.stringify({ reason: flag === 'incorrect' ? 'Information erronée' : 'Problème non constaté' })
       });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setActionSuccessMsg(data.error || "Action temporairement indisponible.");
+        setTimeout(() => setActionSuccessMsg(null), 3000);
+        return;
+      }
+
+      AlertRepository.updateAlert(alertId, {
+        acknowledgedCount: data.acknowledgedCount,
+        confidenceScore: data.confidenceScore
+      });
+
       loadAlertData();
       if (selectedAlert?.alertId === alertId) {
-        setSelectedAlert(prev => prev ? { ...prev, confidenceScore: newConf } : null);
+        setSelectedAlert(prev => prev ? {
+          ...prev,
+          acknowledgedCount: data.acknowledgedCount,
+          confidenceScore: data.confidenceScore
+        } : null);
       }
       setActionSuccessMsg("Signalement transmis. Les Sentinelles AfriSOS réévaluent la situation.");
+      setTimeout(() => setActionSuccessMsg(null), 3000);
+    } catch (err) {
+      setActionSuccessMsg("Action temporairement indisponible.");
       setTimeout(() => setActionSuccessMsg(null), 3000);
     }
   };

@@ -510,7 +510,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 UserRepository.save(updatedProfile);
                 setUser(updatedProfile);
               } else {
-                // Statut citoyen standard (ou après révocation immédiate par le Fondateur)
+                // Vérification si le compte est en cours de suppression
+                if (uData?.accountStatus === 'PENDING_DELETION' && !isFounder) {
+                  console.warn('[AuthContext] Compte en cours de suppression. Déconnexion immédiate.');
+                  setAuthError("Ce compte est en cours de suppression. Contactez le support dans les 30 jours pour le restaurer.");
+                  firebaseSignOut(auth).catch(() => {});
+                  setFirebaseUser(null);
+                  setUser(GUEST_USER);
+                  setIsGuest(true);
+                  setLoading(false);
+                  return;
+                }
+
                 PublicationService.removeCofounderEmail(fUser.email);
                 const updatedProfile: SentinelleUser = {
                   ...mergedProfile,
@@ -647,6 +658,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err: any) {
       console.error('[Auth] Google sign in error:', err);
       if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      if (err.code === 'auth/user-disabled' || (err.message || '').includes('user-disabled')) {
+        setAuthError("Ce compte est en cours de suppression. Contactez le support dans les 30 jours pour le restaurer.");
         return;
       }
       setAuthError(`Impossible de se connecter avec Google : ${err.message} (${err.code || 'unknown'})`);

@@ -37,6 +37,37 @@ service cloud.firestore {
       );
     }
 
+    function isValidLikeDislikeUpdate() {
+      let diffKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let oldLikedBy = resource.data.get('likedBy', []).toSet();
+      let newLikedBy = request.resource.data.get('likedBy', []).toSet();
+      let oldDislikedBy = resource.data.get('dislikedBy', []).toSet();
+      let newDislikedBy = request.resource.data.get('dislikedBy', []).toSet();
+      let selfSet = [request.auth.uid].toSet();
+
+      let likedDiffAdd = newLikedBy.difference(oldLikedBy);
+      let likedDiffRemove = oldLikedBy.difference(newLikedBy);
+      let dislikedDiffAdd = newDislikedBy.difference(oldDislikedBy);
+      let dislikedDiffRemove = oldDislikedBy.difference(newDislikedBy);
+
+      return diffKeys.hasOnly(['likesCount', 'likedBy', 'dislikesCount', 'dislikedBy', 'updatedAt'])
+        && request.resource.data.likesCount == request.resource.data.likedBy.size()
+        && request.resource.data.dislikesCount == request.resource.data.dislikedBy.size()
+        && !request.resource.data.likedBy.hasAny(request.resource.data.dislikedBy)
+        && (likedDiffAdd.size() == 0 || likedDiffAdd == selfSet)
+        && (likedDiffRemove.size() == 0 || likedDiffRemove == selfSet)
+        && (dislikedDiffAdd.size() == 0 || dislikedDiffAdd == selfSet)
+        && (dislikedDiffRemove.size() == 0 || dislikedDiffRemove == selfSet);
+    }
+
+    function isValidCommentsCountUpdate() {
+      let diffKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let oldCount = resource.data.get('commentsCount', 0);
+      let newCount = request.resource.data.get('commentsCount', 0);
+      return diffKeys.hasOnly(['commentsCount', 'updatedAt'])
+        && (newCount == oldCount + 1 || newCount == oldCount - 1);
+    }
+
     function isValidSituation(data) {
       return data.keys().hasAll(['situationId', 'type', 'title', 'latitude', 'longitude', 'status', 'confidenceScore', 'severity']) &&
              data.situationId is string && data.situationId.size() <= 128 &&
@@ -63,7 +94,7 @@ service cloud.firestore {
       allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
       allow create: if isAuthenticated() && request.auth.uid == userId && (
         isFounder() || (
-          !request.resource.data.keys().hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt'])
+          !request.resource.data.keys().hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor'])
           && (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*'))
         )
       );
@@ -71,7 +102,7 @@ service cloud.firestore {
         isFounder() || (
           request.auth.uid == userId
           && !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt'])
+              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor'])
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoURL']) || (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*')))
         )
       );
@@ -114,6 +145,12 @@ service cloud.firestore {
       match /raphaelData/{docId} {
         allow read, write: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
       }
+    }
+
+    // Account Trash collection (Corbeille des comptes en cours de suppression)
+    match /accountTrash/{trashUid} {
+      allow read: if isFounder();
+      allow write: if false;
     }
 
     // avatarPremiumAssets collection (lecture et écriture client strictement interdites)
@@ -165,17 +202,15 @@ service cloud.firestore {
       );
 
       // 4. Update: Author can update their own post, Founder can moderate, 
-      // or community members can toggle like, comment count or report
+      // or community members can toggle like/dislike (self-only set diff) or update commentsCount (+/- 1)
       allow update: if isFounder() || (
         isAuthenticated() && (
           // Author modifying caption, media, etc.
           (resource.data.authorId == request.auth.uid) ||
-          // Community member liking / disliking (likesCount, likedBy, dislikesCount, dislikedBy, updatedAt)
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'likedBy', 'dislikesCount', 'dislikedBy', 'updatedAt']) ||
-          // Community member commenting (updating commentsCount and updatedAt)
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) ||
-          // Community member reporting (only reportCount, reportedBy, status, updatedAt)
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportCount', 'reportedBy', 'status', 'updatedAt'])
+          // Community member liking / disliking
+          isValidLikeDislikeUpdate() ||
+          // Community member commenting
+          isValidCommentsCountUpdate()
         )
       );
 
@@ -213,11 +248,20 @@ service cloud.firestore {
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "LEAD_SENTINEL"
         )
       );
-      allow update: if isFounder() || (
-        isAuthenticated() &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acknowledgedCount', 'confidenceScore', 'updatedAt'])
-      );
+      // Citizens can no longer update alerts directly. Only Founder (or Server Admin) writes.
+      allow update: if isFounder();
       allow delete: if isFounder();
+
+      // Subcollections acks and doubts (Founder read, client write false)
+      match /acks/{ackId} {
+        allow read: if isFounder();
+        allow write: if false;
+      }
+
+      match /doubts/{doubtId} {
+        allow read: if isFounder();
+        allow write: if false;
+      }
     }
 
     // Alert Audits collection (AfriSOS Alert Governance Audit Trail)

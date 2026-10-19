@@ -1238,9 +1238,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   // Action Signalement d'une publication
-  const handleConfirmReport = () => {
+  const handleConfirmReport = async () => {
     if (!reportingPubId) return;
-    const res = PublicationService.reportPublication(reportingPubId, user.id, reportReason);
+    const res = await PublicationService.reportPublication(reportingPubId, user.id, reportReason);
     setReportingPubId(null);
     if (res.success) {
       showToast('Merci, publication signalée pour modération.');

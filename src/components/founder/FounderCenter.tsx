@@ -21,6 +21,7 @@ import { FounderOverview } from './FounderOverview';
 import { FounderPolesView } from './FounderPolesView';
 import { SentinelCenter } from './SentinelCenter';
 import { UsersCenter } from './UsersCenter';
+import { AccountTrashCenter } from './AccountTrashCenter';
 import { BusinessCenter } from './BusinessCenter';
 import { EmergencyCenter } from './EmergencyCenter';
 import { ModerationCenter } from './ModerationCenter';
@@ -633,6 +634,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
         <ViewScrollContainer viewKey="founder-users" isActive={activeTab === 'users'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <UsersCenter triggerQuickAction={triggerQuickAction} />
+        </ViewScrollContainer>
+
+        <ViewScrollContainer viewKey="founder-account-trash" isActive={activeTab === 'account-trash'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+          <AccountTrashCenter />
         </ViewScrollContainer>
 
         <ViewScrollContainer viewKey="founder-family" isActive={activeTab === 'family'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">

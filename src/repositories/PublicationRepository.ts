@@ -628,6 +628,11 @@ export class PublicationRepository {
       };
     } catch (err) {
       console.error('[PublicationRepository] Firestore toggleLike failed:', err);
+      const rollbackIndex = list.findIndex(p => p.id === publicationId);
+      if (rollbackIndex !== -1) {
+        list[rollbackIndex] = pub;
+        this.saveAll(list);
+      }
       throw err;
     } finally {
       this.pendingVoteIds.delete(publicationId);
@@ -739,6 +744,11 @@ export class PublicationRepository {
       };
     } catch (err) {
       console.error('[PublicationRepository] Firestore toggleDislike failed:', err);
+      const rollbackIndex = list.findIndex(p => p.id === publicationId);
+      if (rollbackIndex !== -1) {
+        list[rollbackIndex] = pub;
+        this.saveAll(list);
+      }
       throw err;
     } finally {
       this.pendingVoteIds.delete(publicationId);

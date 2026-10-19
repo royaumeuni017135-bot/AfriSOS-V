@@ -20,6 +20,7 @@ import {
   RotateCcw,
   AlertTriangle,
   LogOut,
+  X,
   LogIn,
   Crown,
   Clock,
@@ -264,6 +265,43 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [showResetModal, setShowResetModal] = useState(false);
   const [showSubModal, setShowSubModal] = useState(false);
   const [showAddFavModal, setShowAddFavModal] = useState(false);
+  
+  // Account Deletion State
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleRequestAccountDeletion = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'SUPPRIMER') return;
+    setIsDeletingAccount(true);
+    setDeleteError(null);
+
+    try {
+      const auth = getAuth();
+      const idToken = await auth.currentUser?.getIdToken();
+      const res = await fetch('/api/account/delete-request', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {})
+        }
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setShowDeleteAccountModal(false);
+        setDeleteConfirmText('');
+        signOutUser();
+      } else {
+        setDeleteError(data.error || 'Erreur lors de la demande de suppression.');
+      }
+    } catch (err: any) {
+      setDeleteError('Impossible de contacter le serveur.');
+    } finally {
+      setIsDeletingAccount(false);
+    }
+  };
   
   // Favorites Form State
   const [favLabel, setFavLabel] = useState<'Maison' | 'Travail' | 'École' | 'Famille' | 'Autre'>('Maison');
@@ -1735,9 +1773,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         </div>
 
-        {/* Logout Button */}
+        {/* Logout & Account Actions */}
         {!isGuest && (
-          <div className="pt-2 border-t border-gray-100 dark:border-gray-800">
+          <div className="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-2">
             <button
               type="button"
               onClick={() => signOutUser()}
@@ -1745,6 +1783,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             >
               <LogOut className="w-4 h-4 text-white" />
               <span>Se déconnecter de la session</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowDeleteAccountModal(true)}
+              className="w-full py-2.5 px-4 rounded-2xl bg-gray-100 dark:bg-white/[0.04] hover:bg-red-500/10 dark:hover:bg-red-500/20 text-gray-500 dark:text-gray-400 hover:text-red-500 dark:hover:text-red-400 font-bold text-xs flex items-center justify-center gap-2 transition-all min-h-[40px] border border-gray-200/50 dark:border-white/5 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Supprimer mon compte</span>
             </button>
           </div>
         )}
@@ -2234,6 +2281,74 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         currentAuraId={user.avatarAuraId}
         currentAccessoryId={user.avatarAccessoryId}
       />
+
+      {/* Delete Account Warning Modal */}
+      {showDeleteAccountModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#121212] border border-red-500/40 rounded-3xl max-w-md w-full p-6 text-gray-900 dark:text-white space-y-4 shadow-2xl animate-in fade-in zoom-in-95">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
+              <div className="flex items-center gap-2.5 text-red-500">
+                <ShieldAlert className="w-6 h-6" />
+                <h3 className="text-base font-extrabold">Suppression de compte</h3>
+              </div>
+              <button 
+                onClick={() => { setShowDeleteAccountModal(false); setDeleteConfirmText(''); setDeleteError(null); }}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-semibold leading-relaxed space-y-2">
+              <p className="font-extrabold uppercase tracking-wide">Avertissement important :</p>
+              <ul className="list-disc pl-4 space-y-1">
+                <li>Votre compte sera <strong>désactivé immédiatement</strong> et vous serez déconnecté.</li>
+                <li>Votre compte et vos données privées seront <strong>définitivement supprimés sous 30 jours</strong>.</li>
+                <li>Vos jetons, avantages et soldes conservés seront <strong>définitivement perdus</strong>.</li>
+                <li>Vous disposez de <strong>30 jours</strong> pour contacter le support AfriSOS si vous souhaitez annuler cette demande.</li>
+              </ul>
+            </div>
+
+            {deleteError && (
+              <div className="p-3 rounded-xl bg-red-500/20 border border-red-500/40 text-red-500 dark:text-red-300 text-xs font-bold">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-gray-700 dark:text-gray-300 block">
+                Pour confirmer la désactivation et la suppression sous 30j, tapez <span className="text-red-500 font-mono font-black">SUPPRIMER</span> :
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={e => setDeleteConfirmText(e.target.value)}
+                placeholder="Tapez SUPPRIMER"
+                className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-[#1A1A1A] font-mono text-sm font-bold text-gray-900 dark:text-white focus:outline-none focus:border-red-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => { setShowDeleteAccountModal(false); setDeleteConfirmText(''); setDeleteError(null); }}
+                disabled={isDeletingAccount}
+                className="px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-xs font-extrabold text-gray-700 dark:text-gray-300 min-h-[40px]"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={handleRequestAccountDeletion}
+                disabled={isDeletingAccount || deleteConfirmText.trim().toUpperCase() !== 'SUPPRIMER'}
+                className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-extrabold text-white disabled:opacity-40 min-h-[40px] shadow-md shadow-red-900/30"
+              >
+                {isDeletingAccount ? 'Traitement...' : 'Confirmer la suppression'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

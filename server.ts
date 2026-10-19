@@ -9253,9 +9253,18 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
   if (!token || !adminAuth) return null;
 
   try {
-    // Verify token using Admin SDK (source of truth)
-    const decodedToken = await adminAuth.verifyIdToken(token);
+    // Verify token using Admin SDK with checkRevoked = true
+    const decodedToken = await adminAuth.verifyIdToken(token, true);
     if (decodedToken) {
+      const superEnv = (process.env.SUPER_FOUNDER_EMAIL || 'royaumeuni017135@gmail.com').toLowerCase();
+      const isFounder = decodedToken.supremeFounder === true || (decodedToken.email && (decodedToken.email.toLowerCase() === superEnv || decodedToken.email.toLowerCase().includes('royaumeuni017135@gmail.com')));
+      if (!isFounder && adminDb) {
+        const uSnap = await adminDb.collection('users').doc(decodedToken.uid).get();
+        if (uSnap.exists && uSnap.data()?.accountStatus === 'PENDING_DELETION') {
+          console.warn(`[Auth Verification] Accès refusé pour compte en cours de suppression UID: ${decodedToken.uid}`);
+          return null;
+        }
+      }
       return {
         uid: decodedToken.uid,
         email: decodedToken.email,
@@ -12815,6 +12824,525 @@ async function startServer() {
       }
       console.error("[Token Buy Error]:", err);
       return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'achat de jetons." });
+    }
+  });
+
+  // ==========================================
+  // SERVER ROUTES FOR INTEGRITY ENFORCEMENT
+  // ==========================================
+
+  // 1. Signalement de publication (POST /api/publications/:id/report)
+  app.post("/api/publications/:id/report", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const modCheck = await assertModuleOperationalForCitizen(req, "publications_feed", "Fil d'actualité");
+      if (!modCheck.allowed) {
+        return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error || "Module temporairement indisponible." });
+      }
+
+      const publicationId = req.params.id;
+      if (!publicationId) {
+        return res.status(400).json({ success: false, error: "Identifiant de publication manquant." });
+      }
+
+      const pubRef = adminDb.collection("publications").doc(publicationId);
+      const pubSnap = await pubRef.get();
+      if (!pubSnap.exists) {
+        return res.status(404).json({ success: false, error: "Publication introuvable." });
+      }
+
+      const pubData = pubSnap.data() || {};
+      const reportedBy: string[] = Array.isArray(pubData.reportedBy) ? pubData.reportedBy : [];
+
+      if (reportedBy.includes(authUser.uid)) {
+        return res.status(400).json({ success: false, error: "Vous avez déjà signalé cette publication." });
+      }
+
+      const updatedReportedBy = [...reportedBy, authUser.uid];
+      const newReportCount = updatedReportedBy.length;
+      let newStatus = pubData.status || "PUBLISHED";
+
+      // Modération automatique à partir de 3 signalements indépendants (seuil originel)
+      if (newReportCount >= 3 && pubData.status === "PUBLISHED") {
+        newStatus = "HIDDEN";
+      }
+
+      const nowIso = new Date().toISOString();
+      await pubRef.set({
+        reportedBy: updatedReportedBy,
+        reportCount: newReportCount,
+        status: newStatus,
+        updatedAt: nowIso
+      }, { merge: true });
+
+      return res.json({
+        success: true,
+        reportCount: newReportCount,
+        newStatus,
+        message: "Signalement enregistré avec succès."
+      });
+    } catch (err: any) {
+      console.error("[Publication Report Route Error]:", err);
+      return res.status(500).json({ success: false, error: "Erreur lors de l'enregistrement du signalement." });
+    }
+  });
+
+  // 2. Accusé de réception d'Alerte Officielle (POST /api/alerts/:id/acknowledge)
+  app.post("/api/alerts/:id/acknowledge", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const modCheck = await assertModuleOperationalForCitizen(req, "alerts_official_stream", "Alertes Officielles", {
+        parentId: "alerts",
+        parentDisplayName: "Centre d'Alertes"
+      });
+      if (!modCheck.allowed) {
+        return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error || "Module temporairement indisponible." });
+      }
+
+      const alertId = req.params.id;
+      if (!alertId) {
+        return res.status(400).json({ success: false, error: "Identifiant d'alerte manquant." });
+      }
+
+      const alertRef = adminDb.collection("alerts").doc(alertId);
+      const alertSnap = await alertRef.get();
+      if (!alertSnap.exists) {
+        return res.status(404).json({ success: false, error: "Alerte officielle introuvable." });
+      }
+
+      const ackRef = alertRef.collection("acks").doc(authUser.uid);
+      const ackSnap = await ackRef.get();
+      if (ackSnap.exists) {
+        return res.status(400).json({ success: false, error: "Vous avez déjà confirmé cette alerte." });
+      }
+
+      const nowIso = new Date().toISOString();
+      await ackRef.set({
+        uid: authUser.uid,
+        createdAt: nowIso
+      });
+
+      // Recalcul des acks et doubts de l'alerte
+      const acksSnap = await alertRef.collection("acks").get();
+      const doubtsSnap = await alertRef.collection("doubts").get();
+
+      const acksCount = acksSnap.size;
+      const doubtsCount = doubtsSnap.size;
+
+      // Formule de confiance : Base 50 + (acks * 5) - (doubts * 10), bornée [10, 100]
+      const confidenceScore = Math.max(10, Math.min(100, Math.round(50 + (acksCount * 5) - (doubtsCount * 10))));
+
+      await alertRef.set({
+        acknowledgedCount: acksCount,
+        confidenceScore,
+        updatedAt: nowIso
+      }, { merge: true });
+
+      return res.json({
+        success: true,
+        acknowledgedCount: acksCount,
+        confidenceScore,
+        message: "Accusé de réception enregistré."
+      });
+    } catch (err: any) {
+      console.error("[Alert Acknowledge Route Error]:", err);
+      return res.status(500).json({ success: false, error: "Erreur lors de l'enregistrement de l'accusé de réception." });
+    }
+  });
+
+  // 3. Signalement de doute/contestation sur Alerte Officielle (POST /api/alerts/:id/doubt)
+  app.post("/api/alerts/:id/doubt", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const modCheck = await assertModuleOperationalForCitizen(req, "alerts_official_stream", "Alertes Officielles", {
+        parentId: "alerts",
+        parentDisplayName: "Centre d'Alertes"
+      });
+      if (!modCheck.allowed) {
+        return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error || "Module temporairement indisponible." });
+      }
+
+      const alertId = req.params.id;
+      if (!alertId) {
+        return res.status(400).json({ success: false, error: "Identifiant d'alerte manquant." });
+      }
+
+      const alertRef = adminDb.collection("alerts").doc(alertId);
+      const alertSnap = await alertRef.get();
+      if (!alertSnap.exists) {
+        return res.status(404).json({ success: false, error: "Alerte officielle introuvable." });
+      }
+
+      const doubtRef = alertRef.collection("doubts").doc(authUser.uid);
+      const doubtSnap = await doubtRef.get();
+      if (doubtSnap.exists) {
+        return res.status(400).json({ success: false, error: "Vous avez déjà transmis un signalement sur cette alerte." });
+      }
+
+      const nowIso = new Date().toISOString();
+      await doubtRef.set({
+        uid: authUser.uid,
+        reason: typeof req.body?.reason === 'string' ? req.body.reason : 'doubt',
+        createdAt: nowIso
+      });
+
+      // Recalcul des acks et doubts de l'alerte
+      const acksSnap = await alertRef.collection("acks").get();
+      const doubtsSnap = await alertRef.collection("doubts").get();
+
+      const acksCount = acksSnap.size;
+      const doubtsCount = doubtsSnap.size;
+
+      // Formule de confiance : Base 50 + (acks * 5) - (doubts * 10), bornée [10, 100]
+      const confidenceScore = Math.max(10, Math.min(100, Math.round(50 + (acksCount * 5) - (doubtsCount * 10))));
+
+      await alertRef.set({
+        acknowledgedCount: acksCount,
+        confidenceScore,
+        updatedAt: nowIso
+      }, { merge: true });
+
+      return res.json({
+        success: true,
+        acknowledgedCount: acksCount,
+        confidenceScore,
+        message: "Doute enregistré."
+      });
+    } catch (err: any) {
+      console.error("[Alert Doubt Route Error]:", err);
+      return res.status(500).json({ success: false, error: "Erreur lors de l'enregistrement." });
+    }
+  });
+
+  // ==========================================
+  // SERVER ROUTES FOR ACCOUNT TRASH & DELETION
+  // ==========================================
+
+  // Fonction utilitaire de suppression définitive sécurisée
+  async function permanentlyDeleteUserAccount(targetUid: string): Promise<{ success: boolean; error?: string }> {
+    if (!adminDb || !adminAuth) {
+      return { success: false, error: "Services non disponibles." };
+    }
+
+    // Protection souveraine absolue
+    const userDoc = await adminDb.collection("users").doc(targetUid).get();
+    const userData = userDoc.data() || {};
+    if (
+      userData.isFounder === true ||
+      userData.role === 'SUPER_FOUNDER' ||
+      userData.role === 'FOUNDER' ||
+      (userData.email && userData.email.toLowerCase().includes('royaumeuni017135@gmail.com'))
+    ) {
+      return { success: false, error: "PROTECTION SOUVERAINE : Le compte Fondateur ne peut pas être supprimé." };
+    }
+
+    try {
+      // 1. Supprimer les sous-collections privées de users/{uid}
+      const subcollections = ['tokenWallet', 'creditAccount', 'avatarInventory', 'raphaelChat', 'savedRoutes', 'favoritePlaces', 'raphaelData'];
+      for (const subName of subcollections) {
+        const subSnap = await adminDb.collection("users").doc(targetUid).collection(subName).get();
+        for (const docSnap of subSnap.docs) {
+          await docSnap.ref.delete();
+        }
+      }
+
+      // 2. Supprimer la fiche principale users/{uid}
+      await adminDb.collection("users").doc(targetUid).delete();
+
+      // 3. Supprimer la notice accountTrash/{uid}
+      await adminDb.collection("accountTrash").doc(targetUid).delete();
+
+      // 4. Supprimer le compte dans Firebase Auth
+      try {
+        await adminAuth.deleteUser(targetUid);
+      } catch (authErr: any) {
+        if (authErr.code !== 'auth/user-not-found') {
+          console.warn(`[Permanent Delete] Remarque suppression Auth pour ${targetUid}:`, authErr.message);
+        }
+      }
+
+      console.log(`[Permanent Delete] Compte ${targetUid} supprimé définitivement avec succès.`);
+      return { success: true };
+    } catch (err: any) {
+      console.error(`[Permanent Delete Error] Échec suppression pour ${targetUid}:`, err);
+      return { success: false, error: err.message || "Erreur lors de la suppression définitive." };
+    }
+  }
+
+  // Tâche de purge automatique des comptes échus (+30j)
+  async function purgeExpiredAccounts() {
+    if (!adminDb) return;
+    const nowIso = new Date().toISOString();
+    try {
+      const expiredSnap = await adminDb.collection("accountTrash")
+        .where("scheduledFor", "<=", nowIso)
+        .get();
+
+      if (expiredSnap.empty) {
+        console.log("[Purge Automatique] Aucun compte échu à purger.");
+        return;
+      }
+
+      console.log(`[Purge Automatique] Début de la purge de ${expiredSnap.size} compte(s) échu(s)...`);
+      for (const docSnap of expiredSnap.docs) {
+        const uid = docSnap.id;
+        await permanentlyDeleteUserAccount(uid);
+      }
+      console.log("[Purge Automatique] Purge terminée avec succès.");
+    } catch (err) {
+      console.error("[Purge Automatique Error]:", err);
+    }
+  }
+
+  // Exécution de la purge au démarrage puis toutes les heures
+  purgeExpiredAccounts();
+  setInterval(purgeExpiredAccounts, 60 * 60 * 1000);
+
+  // A. Citoyen: Demande de suppression de compte (corbeille 30j)
+  app.post("/api/account/delete-request", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb || !adminAuth) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      // Interdiction pour le Fondateur et Cofondateurs
+      const userDoc = await adminDb.collection("users").doc(authUser.uid).get();
+      const userData = userDoc.data() || {};
+      if (
+        authUser.supremeFounder ||
+        userData.isFounder === true ||
+        userData.role === 'SUPER_FOUNDER' ||
+        userData.role === 'FOUNDER' ||
+        (authUser.email && authUser.email.toLowerCase().includes('royaumeuni017135@gmail.com'))
+      ) {
+        return res.status(403).json({ success: false, error: "Le compte Fondateur ne peut pas être mis en corbeille ni supprimé." });
+      }
+
+      const nowIso = new Date().toISOString();
+      const scheduledFor = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+      // 1. Mettre à jour le statut du compte dans Firestore
+      await adminDb.collection("users").doc(authUser.uid).set({
+        accountStatus: 'PENDING_DELETION',
+        deletionRequestedAt: nowIso,
+        deletionScheduledFor: scheduledFor,
+        updatedAt: nowIso
+      }, { merge: true });
+
+      // 2. Créer l'entrée dans la corbeille
+      const pseudo = userData.displayName || userData.pseudo || authUser.email?.split('@')[0] || 'Citoyen';
+      await adminDb.collection("accountTrash").doc(authUser.uid).set({
+        uid: authUser.uid,
+        email: authUser.email || '',
+        pseudo,
+        requestedAt: nowIso,
+        scheduledFor
+      });
+
+      // 3. Désactiver l'utilisateur dans Auth et révoquer les sessions
+      await adminAuth.updateUser(authUser.uid, { disabled: true });
+      await adminAuth.revokeRefreshTokens(authUser.uid);
+
+      console.log(`[Account Delete Request] Compte ${authUser.uid} mis en corbeille jusqu'au ${scheduledFor}`);
+      return res.json({
+        success: true,
+        message: "Votre demande de suppression a été enregistrée. Votre compte est désactivé. Vous disposez de 30 jours pour contacter le support et annuler."
+      });
+    } catch (err: any) {
+      console.error("[Account Delete Request Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la demande de suppression." });
+    }
+  });
+
+  // E. Panneau Fondateur: Liste des comptes en corbeille
+  app.get("/api/founder/trash", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) {
+        return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      }
+
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const snap = await adminDb.collection("accountTrash").get();
+      const now = Date.now();
+      const items = snap.docs.map(d => {
+        const data = d.data();
+        const schedTime = new Date(data.scheduledFor).getTime();
+        const daysRemaining = Math.ceil((schedTime - now) / (1000 * 3600 * 24));
+        return {
+          uid: d.id,
+          email: data.email || '',
+          pseudo: data.pseudo || 'Citoyen',
+          requestedAt: data.requestedAt,
+          scheduledFor: data.scheduledFor,
+          daysRemaining
+        };
+      });
+
+      return res.json({ success: true, items });
+    } catch (err: any) {
+      console.error("[Founder Trash List Error]:", err);
+      return res.status(500).json({ success: false, error: "Erreur lors du chargement de la corbeille." });
+    }
+  });
+
+  // E. Panneau Fondateur: Restaurer un compte
+  app.post("/api/founder/trash/restore", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) {
+        return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      }
+
+      if (!adminDb || !adminAuth) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { uid } = req.body || {};
+      if (!uid || typeof uid !== 'string') {
+        return res.status(400).json({ success: false, error: "Identifiant uid obligatoire." });
+      }
+
+      // 1. Réactiver le compte dans Auth
+      await adminAuth.updateUser(uid, { disabled: false });
+
+      // 2. Réinitialiser la fiche utilisateur
+      await adminDb.collection("users").doc(uid).set({
+        accountStatus: 'ACTIVE',
+        deletionRequestedAt: null,
+        deletionScheduledFor: null,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+
+      // 3. Supprimer de la corbeille
+      await adminDb.collection("accountTrash").doc(uid).delete();
+
+      console.log(`[Founder Trash Restore] Compte ${uid} restauré par le Fondateur.`);
+      return res.json({ success: true, message: "Compte réactivé et restauré avec succès." });
+    } catch (err: any) {
+      console.error("[Founder Trash Restore Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la restauration du compte." });
+    }
+  });
+
+  // E. Panneau Fondateur: Suppression définitive d'un compte
+  app.post("/api/founder/trash/permanently-delete", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) {
+        return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      }
+
+      const { uid } = req.body || {};
+      if (!uid || typeof uid !== 'string') {
+        return res.status(400).json({ success: false, error: "Identifiant uid obligatoire." });
+      }
+
+      const result = await permanentlyDeleteUserAccount(uid);
+      if (!result.success) {
+        return res.status(400).json({ success: false, error: result.error });
+      }
+
+      return res.json({ success: true, message: "Compte supprimé définitivement." });
+    } catch (err: any) {
+      console.error("[Founder Permanent Delete Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la suppression définitive." });
+    }
+  });
+
+  // E. Panneau Fondateur: Vider la corbeille
+  app.post("/api/founder/trash/empty", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) {
+        return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      }
+
+      const { confirmationWord } = req.body || {};
+      if (typeof confirmationWord !== 'string' || confirmationWord.trim().toUpperCase() !== 'VIDER') {
+        return res.status(400).json({ success: false, error: "Saisie du mot VIDER obligatoire." });
+      }
+
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const snap = await adminDb.collection("accountTrash").get();
+      let deletedCount = 0;
+      for (const docSnap of snap.docs) {
+        const targetUid = docSnap.id;
+        const resDel = await permanentlyDeleteUserAccount(targetUid);
+        if (resDel.success) deletedCount++;
+      }
+
+      return res.json({ success: true, message: `${deletedCount} compte(s) supprimé(s) définitivement.` });
+    } catch (err: any) {
+      console.error("[Founder Empty Trash Error]:", err);
+      return res.status(500).json({ success: false, error: "Erreur lors de la vidange de la corbeille." });
+    }
+  });
+
+  // E. Panneau Fondateur: Purger les comptes échus
+  app.post("/api/founder/trash/purge-expired", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) {
+        return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      }
+
+      await purgeExpiredAccounts();
+      return res.json({ success: true, message: "Purge des comptes échus exécutée avec succès." });
+    } catch (err: any) {
+      console.error("[Founder Purge Expired Error]:", err);
+      return res.status(500).json({ success: false, error: "Erreur lors de la purge des comptes échus." });
     }
   });
 

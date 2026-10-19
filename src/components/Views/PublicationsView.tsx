@@ -547,10 +547,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     setReportSuccessMsg(null);
   };
 
-  const handleConfirmReport = () => {
+  const handleConfirmReport = async () => {
     if (!reportingPubId) return;
 
-    const res = PublicationService.reportPublication(reportingPubId, user.id, reportReason);
+    const res = await PublicationService.reportPublication(reportingPubId, user.id, reportReason);
     if (res.success) {
       setReportSuccessMsg('Votre signalement a été enregistré. Merci pour votre vigilance citoyenne.');
       setTimeout(() => {

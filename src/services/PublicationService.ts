@@ -400,13 +400,14 @@ export class PublicationService {
 
   /**
    * Signalement citoyen d'une publication (contenu inapproprié, diffamation, fausse alerte).
+   * Appelle la route serveur sécurisée (POST /api/publications/:id/report).
    * Si 3 signalements distincts sont enregistrés, le statut passe automatiquement à HIDDEN.
    */
-  static reportPublication(
+  static async reportPublication(
     publicationId: string, 
     reporterId: string, 
     reason?: string
-  ): { success: boolean; error?: string; newStatus?: CitizenPublicationStatus } {
+  ): Promise<{ success: boolean; error?: string; newStatus?: CitizenPublicationStatus }> {
     const all = PublicationRepository.getAll();
     const pub = all.find(p => p.id === publicationId);
     if (!pub) {
@@ -418,46 +419,50 @@ export class PublicationService {
       return { success: false, error: 'Vous avez déjà signalé cette publication.' };
     }
 
-    const updatedReportedBy = [...reportedBy, reporterId];
-    const newReportCount = (pub.reportCount || 0) + 1;
-    let newStatus = pub.status;
+    try {
+      const idToken = await auth?.currentUser?.getIdToken();
+      const response = await fetch(`/api/publications/${publicationId}/report`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { 'Authorization': `Bearer ${idToken}` } : {})
+        },
+        body: JSON.stringify({ reason })
+      });
 
-    // Modération automatique à partir de 3 signalements indépendants
-    if (newReportCount >= 3 && pub.status === 'PUBLISHED') {
-      newStatus = 'HIDDEN';
-    }
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return { success: false, error: data.error || 'Impossible d’enregistrer le signalement.' };
+      }
 
-    const nowIso = new Date().toISOString();
-    const updatedPub: CitizenPublication = {
-      ...pub,
-      reportCount: newReportCount,
-      reportedBy: updatedReportedBy,
-      status: newStatus,
-      updatedAt: nowIso
-    };
+      const updatedReportedBy = [...reportedBy, reporterId];
+      const newReportCount = data.reportCount || (pub.reportCount || 0) + 1;
+      const newStatus = data.newStatus || pub.status;
+      const nowIso = new Date().toISOString();
 
-    const list = PublicationRepository.getAll();
-    const idx = list.findIndex(p => p.id === publicationId);
-    if (idx !== -1) {
-      list[idx] = updatedPub;
-      PublicationRepository.saveAll(list);
-    }
-
-    if (db) {
-      setDoc(doc(db, 'publications', publicationId), {
+      const updatedPub: CitizenPublication = {
+        ...pub,
         reportCount: newReportCount,
         reportedBy: updatedReportedBy,
         status: newStatus,
         updatedAt: nowIso
-      }, { merge: true }).catch(err => {
-        console.warn('[PublicationService] Firestore reportPublication error:', err);
-      });
-    }
+      };
 
-    return { 
-      success: true, 
-      newStatus 
-    };
+      const list = PublicationRepository.getAll();
+      const idx = list.findIndex(p => p.id === publicationId);
+      if (idx !== -1) {
+        list[idx] = updatedPub;
+        PublicationRepository.saveAll(list);
+      }
+
+      return { 
+        success: true, 
+        newStatus 
+      };
+    } catch (err: any) {
+      console.error('[PublicationService] Error calling report endpoint:', err);
+      return { success: false, error: 'Impossible de contacter le serveur de modération.' };
+    }
   }
 
   /**
