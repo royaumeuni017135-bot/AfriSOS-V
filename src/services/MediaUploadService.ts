@@ -268,7 +268,8 @@ export class MediaUploadService {
               console.log('[MEDIA] R2_PUT_OK');
             }
             onProgress?.('Envoi terminé avec succès !', 100);
-            const finalPublicUrl = publicUrl || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${objectKey}`;
+            const normalizeUrl = (u?: string) => u ? u.trim().replace(/^https?:\/\/(https?:\/\/)/i, '$1') : u;
+            const finalPublicUrl = normalizeUrl(publicUrl) || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${objectKey}`;
             
             let finalPosterUrl: string | undefined = undefined;
             
@@ -296,7 +297,7 @@ export class MediaUploadService {
                   });
 
                   if (pResponse.ok) {
-                    const { uploadUrl: pUploadUrl, publicUrl: pPublicUrl } = await pResponse.json();
+                    const { uploadUrl: pUploadUrl, publicUrl: pPublicUrl, objectKey: pObjectKey } = await pResponse.json();
                     
                     // Upload ASYNCHRONE de la miniature via fetch (évite le blocage des XHR synchrones)
                     const pUploadRes = await fetch(pUploadUrl, {
@@ -308,7 +309,7 @@ export class MediaUploadService {
                     });
                     
                     if (pUploadRes.ok) {
-                      finalPosterUrl = pPublicUrl || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${folder}/${posterFile.name}`;
+                      finalPosterUrl = normalizeUrl(pPublicUrl) || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${pObjectKey || `${folder}/${posterFile.name}`}`;
                       console.log('[VIDEO] POSTER_UPLOAD_OK:', finalPosterUrl);
                     } else {
                       console.warn('[VIDEO] Échec du téléversement de la miniature R2:', pUploadRes.status);

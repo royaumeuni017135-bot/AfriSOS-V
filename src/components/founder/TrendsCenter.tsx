@@ -2,41 +2,31 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Sparkles, 
   Pin, 
-  PinOff, 
-  Eye, 
   EyeOff, 
   ArrowUp, 
   ArrowDown, 
-  Check, 
   AlertTriangle, 
   Sliders, 
-  Bot, 
   Megaphone, 
-  Calendar, 
-  ShieldCheck, 
   ThumbsUp, 
-  Clock, 
   X,
-  RefreshCw,
-  Info,
   Plus,
   Trash2,
   Edit3,
-  Send,
   Upload,
   Image as ImageIcon,
-  Video as VideoIcon,
   Bell,
-  Rocket
+  Check
 } from 'lucide-react';
 import { TrendsService, DEFAULT_TRENDS_CONFIG } from '../../services/TrendsService';
 import { FounderAnnouncementService } from '../../services/FounderAnnouncementService';
-import { TrendsConfig, PinnedTrend, FounderAnnouncement, AnnouncementType, AnnouncementStatus, AnnouncementFeature } from '../../types';
+import { TrendsConfig, PinnedTrend, FounderAnnouncement, Incident, CitizenPublication, Alert } from '../../types';
 import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
-import { Incident, CitizenPublication, Alert } from '../../types';
 import { auth } from '../../config/firebase';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { subscribeToContactSettings } from '../../services/contactConfigService';
+import { PublicationRepository } from '../../repositories/PublicationRepository';
+import { IncidentRepository } from '../../repositories/IncidentRepository';
 
 interface TrendsCenterProps {
   incidents?: Incident[];
@@ -45,9 +35,21 @@ interface TrendsCenterProps {
   onAddAuditLog?: (action: string, targetId: string, details: string) => void;
 }
 
+interface EditingFeedTrendState {
+  item: VigilanceFeedItem;
+  title: string;
+  description: string;
+  locationName: string;
+  mediaUrl: string;
+  posterUrl?: string;
+  mediaType: 'PHOTO' | 'VIDEO' | 'TEXT';
+  isPinned: boolean;
+  expiresAt: string;
+}
+
 export const TrendsCenter: React.FC<TrendsCenterProps> = ({
-  incidents = [],
-  publications = [],
+  incidents: propIncidents = [],
+  publications: propPublications = [],
   officialAlerts = [],
   onAddAuditLog
 }) => {
@@ -59,10 +61,20 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  // Données temps réel locales synchronisées avec les dépôts Firestore
+  const [livePublications, setLivePublications] = useState<CitizenPublication[]>(() => PublicationRepository.getAll());
+  const [liveIncidents, setLiveIncidents] = useState<Incident[]>(() => IncidentRepository.getAll());
+
   // Modals
   const [showDisableConfirm, setShowDisableConfirm] = useState(false);
   const [selectedCandidate, setSelectedCandidate] = useState<VigilanceFeedItem | null>(null);
   const [pinExpirationDate, setPinExpirationDate] = useState<string>('');
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  // ÉDITION D'UNE TENDANCE DU FIL (Publication ou Incident épinglé / auto / candidat)
+  const [editingFeedTrend, setEditingFeedTrend] = useState<EditingFeedTrendState | null>(null);
+  const [isUploadingFeedMedia, setIsUploadingFeedMedia] = useState(false);
+  const feedMediaInputRef = useRef<HTMLInputElement>(null);
 
   // ANNONCES DU FONDATEUR
   const [announcements, setAnnouncements] = useState<FounderAnnouncement[]>([]);
@@ -87,7 +99,17 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
     districts: []
   }), []);
 
-  const { feedItems } = useUnifiedFeed(officialAlerts, incidents, publications, cityPreset);
+  const effectivePublications = useMemo(() => {
+    if (livePublications.length > 0) return livePublications;
+    return propPublications;
+  }, [livePublications, propPublications]);
+
+  const effectiveIncidents = useMemo(() => {
+    if (liveIncidents.length > 0) return liveIncidents;
+    return propIncidents;
+  }, [liveIncidents, propIncidents]);
+
+  const { feedItems } = useUnifiedFeed(officialAlerts, effectiveIncidents, effectivePublications, cityPreset, undefined, { includeHidden: true });
 
   const [contactEmail, setContactEmail] = useState<string>('');
 
@@ -107,10 +129,20 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
       setContactEmail(settings?.email?.trim() || '');
     });
 
+    const unsubPubs = PublicationRepository.subscribe((pubs) => {
+      setLivePublications(pubs);
+    });
+
+    const unsubIncs = IncidentRepository.subscribe((incs) => {
+      setLiveIncidents(incs);
+    });
+
     return () => {
       unsubConfig();
       unsubAnnouncements();
       unsubContact();
+      unsubPubs();
+      unsubIncs();
     };
   }, []);
 
@@ -219,6 +251,10 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
       .filter(a => a.priority)
       .slice(0, 2);
 
+    // 1.5. Annonces standards du Fondateur publiées
+    const standardAnnouncements = publishedAnnouncements
+      .filter(a => !a.priority);
+
     // 2. Épinglées valides
     const pinnedItems: { item: VigilanceFeedItem; isPinned: boolean; pinnedOrder?: number; score: number; confirmations: number }[] = [];
     config.pinned.forEach(p => {
@@ -262,7 +298,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
     }
 
     const combined = [...pinnedItems, ...autoItems].slice(0, Math.max(1, config.maxCards - priorityAnnouncements.length));
-    return { priorityAnnouncements, combined };
+    return { priorityAnnouncements, standardAnnouncements, combined };
   }, [config, feedItems, publishedAnnouncements]);
 
   const candidateItems = useMemo(() => {
@@ -280,7 +316,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
       summary: '',
       body: '',
       type: 'INFO',
-      priority: false,
+      priority: true,
       status: 'published',
       mediaUrl: null,
       ctaLabel: null,
@@ -288,6 +324,13 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
       versionTag: '',
       plannedDate: '',
       features: []
+    });
+  };
+
+  const handleOpenEditAnnouncement = (ann: FounderAnnouncement) => {
+    setEditingAnnouncement({
+      ...ann,
+      features: Array.isArray(ann.features) ? [...ann.features] : []
     });
   };
 
@@ -300,6 +343,16 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
     }));
     setFeatureTitleInput('');
     setFeatureDescInput('');
+  };
+
+  const handleUpdateFeature = (index: number, field: 'title' | 'description', value: string) => {
+    const currentFeats = [...(editingAnnouncement?.features || [])];
+    if (!currentFeats[index]) return;
+    currentFeats[index] = { ...currentFeats[index], [field]: value };
+    setEditingAnnouncement(prev => ({
+      ...prev,
+      features: currentFeats
+    }));
   };
 
   const handleRemoveFeature = (index: number) => {
@@ -321,7 +374,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
       const res = await MediaUploadService.uploadFile(file, targetFolder);
       if (res.success && res.mediaUrl) {
         setEditingAnnouncement(prev => ({ ...prev, mediaUrl: res.mediaUrl }));
-        setSaveStatus({ type: 'success', message: 'Média de l\'annonce téléversé avec succès !' });
+        setSaveStatus({ type: 'success', message: 'Média téléversé et prêt pour la publication !' });
       } else {
         setSaveStatus({ type: 'error', message: res.error || 'Erreur lors du téléversement du média.' });
       }
@@ -329,27 +382,40 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
       setSaveStatus({ type: 'error', message: err?.message || 'Échec téléversement.' });
     } finally {
       setIsUploadingMedia(false);
+      if (mediaInputRef.current) {
+        mediaInputRef.current.value = '';
+      }
     }
   };
 
-  const handleSaveAnnouncement = async () => {
+  const handleSaveAnnouncement = async (forcedStatus?: 'published' | 'draft') => {
     if (!editingAnnouncement?.title?.trim() || !editingAnnouncement?.summary?.trim()) {
-      setSaveStatus({ type: 'error', message: 'Veuillez saisir au moins le titre et le résumé de l\'annonce.' });
+      setSaveStatus({ type: 'error', message: 'Veuillez saisir au moins le titre et le résumé de la tendance / annonce.' });
       return;
     }
 
+    const payloadToSave = {
+      ...editingAnnouncement,
+      status: forcedStatus || editingAnnouncement.status || 'published'
+    };
+
     setIsSaving(true);
     const res = await FounderAnnouncementService.saveAnnouncement(
-      editingAnnouncement as any,
+      payloadToSave as any,
       founderEmail
     );
     setIsSaving(false);
 
     if (res.success) {
-      setSaveStatus({ type: 'success', message: 'Annonce enregistrée et publiée avec succès !' });
+      setSaveStatus({
+        type: 'success',
+        message: payloadToSave.status === 'published'
+          ? 'Tendance / Annonce modifiée et publiée avec succès !'
+          : 'Brouillon enregistré avec succès !'
+      });
       setEditingAnnouncement(null);
       if (onAddAuditLog) {
-        onAddAuditLog('SAVE_ANNOUNCEMENT', `founderAnnouncements/${res.id}`, `Annonce "${editingAnnouncement.title}" enregistrée par ${founderEmail}`);
+        onAddAuditLog('SAVE_ANNOUNCEMENT', `founderAnnouncements/${res.id}`, `Annonce "${payloadToSave.title}" enregistrée par ${founderEmail}`);
       }
       setTimeout(() => setSaveStatus(null), 4000);
     } else {
@@ -358,12 +424,11 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
   };
 
   const handleDeleteAnnouncement = async (id: string) => {
-    if (window.confirm('Êtes-vous sûr de vouloir supprimer cette annonce ?')) {
-      const res = await FounderAnnouncementService.deleteAnnouncement(id, founderEmail);
-      if (res.success) {
-        setSaveStatus({ type: 'success', message: 'Annonce supprimée.' });
-        setTimeout(() => setSaveStatus(null), 3000);
-      }
+    setDeleteConfirmId(null);
+    const res = await FounderAnnouncementService.deleteAnnouncement(id, founderEmail);
+    if (res.success) {
+      setSaveStatus({ type: 'success', message: 'Tendance / Annonce supprimée.' });
+      setTimeout(() => setSaveStatus(null), 3000);
     }
   };
 
@@ -381,6 +446,158 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
     setTimeout(() => setSaveStatus(null), 4000);
   };
 
+  // ÉDITION COMPLÈTE D'UNE TENDANCE DU FIL (PUBLICATION OU INCIDENT)
+  const handleOpenEditFeedTrend = (item: VigilanceFeedItem) => {
+    const targetId = item.publicationData?.id || item.incidentData?.id || item.id;
+    const pinnedEntry = config.pinned.find(p => p.pubId === targetId);
+    const currentMediaUrl = item.mediaUrl || item.publicationData?.mediaUrl || item.incidentData?.mediaUrl || '';
+    const currentPosterUrl = item.posterUrl || item.publicationData?.posterUrl || item.incidentData?.posterUrl;
+    const isVideo = item.mediaType === 'VIDEO' || currentMediaUrl.includes('/videos/') || currentMediaUrl.endsWith('.mp4');
+
+    setEditingFeedTrend({
+      item,
+      title: item.publicationData?.title || item.publicationData?.caption || item.incidentData?.title || item.title || '',
+      description: item.publicationData?.details || item.incidentData?.description || '',
+      locationName: item.publicationData?.location?.addressName || item.incidentData?.location?.addressName || item.locationName || '',
+      mediaUrl: currentMediaUrl,
+      posterUrl: currentPosterUrl,
+      mediaType: isVideo ? 'VIDEO' : (currentMediaUrl ? 'PHOTO' : 'TEXT'),
+      isPinned: Boolean(pinnedEntry),
+      expiresAt: pinnedEntry?.expiresAt ? new Date(pinnedEntry.expiresAt).toISOString().slice(0, 16) : ''
+    });
+  };
+
+  const handleUploadFeedTrendMedia = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !editingFeedTrend) return;
+
+    setIsUploadingFeedMedia(true);
+    try {
+      const isVideo = file.type.startsWith('video/');
+      const isIncident = editingFeedTrend.item.itemType === 'INCIDENT';
+      const targetFolder = isIncident
+        ? (isVideo ? 'reports/videos' : 'reports/images')
+        : (isVideo ? 'publications/videos' : 'publications/images');
+
+      const res = await MediaUploadService.uploadFile(file, targetFolder);
+      if (res.success && res.mediaUrl) {
+        setEditingFeedTrend(prev => prev ? {
+          ...prev,
+          mediaUrl: res.mediaUrl!,
+          posterUrl: res.posterUrl || prev.posterUrl,
+          mediaType: isVideo ? 'VIDEO' : 'PHOTO'
+        } : null);
+        setSaveStatus({ type: 'success', message: 'Nouveau média téléversé avec succès !' });
+      } else {
+        setSaveStatus({ type: 'error', message: res.error || 'Erreur lors du téléversement du média.' });
+      }
+    } catch (err: any) {
+      setSaveStatus({ type: 'error', message: err?.message || 'Échec du téléversement.' });
+    } finally {
+      setIsUploadingFeedMedia(false);
+      if (feedMediaInputRef.current) {
+        feedMediaInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleSaveFeedTrend = async () => {
+    if (!editingFeedTrend) return;
+    if (!editingFeedTrend.title.trim()) {
+      setSaveStatus({ type: 'error', message: 'Veuillez saisir un titre ou texte principal pour cette tendance.' });
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const { item, title, description, locationName, mediaUrl, posterUrl, mediaType, isPinned, expiresAt } = editingFeedTrend;
+      const targetId = item.publicationData?.id || item.incidentData?.id || item.id;
+      const nowIso = new Date().toISOString();
+
+      if (item.itemType === 'PUBLICATION' && item.publicationData) {
+        const pub = item.publicationData;
+        const cleanMediaUrl = mediaUrl.trim() || undefined;
+        const effectiveMediaType: 'PHOTO' | 'VIDEO' | 'TEXT' = cleanMediaUrl
+          ? (mediaType === 'VIDEO' || cleanMediaUrl.includes('/videos/') || cleanMediaUrl.endsWith('.mp4') ? 'VIDEO' : 'PHOTO')
+          : 'TEXT';
+
+        const updatedMediaArray = cleanMediaUrl
+          ? [{ type: (effectiveMediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO') as 'PHOTO' | 'VIDEO', url: cleanMediaUrl, posterUrl }]
+          : [];
+
+        const updatedPub: CitizenPublication = {
+          ...pub,
+          title: title.trim(),
+          caption: title.trim(),
+          details: description.trim() || undefined,
+          mediaUrl: cleanMediaUrl,
+          posterUrl: cleanMediaUrl ? posterUrl : undefined,
+          mediaType: effectiveMediaType,
+          media: updatedMediaArray,
+          status: 'PUBLISHED',
+          location: {
+            ...(pub.location || {}),
+            addressName: locationName.trim() || pub.location?.addressName || 'Abidjan'
+          },
+          updatedAt: nowIso
+        };
+
+        PublicationRepository.update(updatedPub);
+      } else if (item.itemType === 'INCIDENT' && item.incidentData) {
+        const inc = item.incidentData;
+        const cleanMediaUrl = mediaUrl.trim() || undefined;
+        const isVideo = mediaType === 'VIDEO' || Boolean(cleanMediaUrl && (cleanMediaUrl.includes('/videos/') || cleanMediaUrl.endsWith('.mp4')));
+        const updatedMediaArray = cleanMediaUrl
+          ? [{ type: (isVideo ? 'VIDEO' : 'PHOTO') as 'PHOTO' | 'VIDEO', url: cleanMediaUrl, posterUrl }]
+          : [];
+
+        await IncidentRepository.update(inc.id, {
+          title: title.trim(),
+          description: description.trim(),
+          mediaUrl: cleanMediaUrl || '',
+          posterUrl: cleanMediaUrl ? posterUrl : undefined,
+          media: updatedMediaArray,
+          location: {
+            ...inc.location,
+            addressName: locationName.trim() || inc.location.addressName
+          },
+          updatedAt: nowIso
+        });
+      }
+
+      // Mise à jour de l'épinglage si demandé
+      const currentlyPinned = config.pinned.some(p => p.pubId === targetId);
+      if (isPinned) {
+        const existingPinned = [...config.pinned];
+        const existingOrder = existingPinned.find(p => p.pubId === targetId)?.order;
+        const maxOrder = existingPinned.reduce((max, p) => Math.max(max, p.order || 0), 0);
+        const newPinnedItem: PinnedTrend = {
+          pubId: targetId,
+          order: existingOrder ?? (maxOrder + 1),
+          expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null
+        };
+        const updatedPinned = [...existingPinned.filter(p => p.pubId !== targetId), newPinnedItem];
+        const newHidden = config.hidden.filter(id => id !== targetId);
+        await TrendsService.saveConfig({ ...config, pinned: updatedPinned, hidden: newHidden }, founderEmail);
+      } else if (currentlyPinned && !isPinned) {
+        const updatedPinned = config.pinned.filter(p => p.pubId !== targetId);
+        await TrendsService.saveConfig({ ...config, pinned: updatedPinned }, founderEmail);
+      }
+
+      if (onAddAuditLog) {
+        onAddAuditLog('UPDATE_TREND_ITEM', targetId, `Modification et publication de la tendance "${title.trim()}" par ${founderEmail}`);
+      }
+
+      setEditingFeedTrend(null);
+      setSaveStatus({ type: 'success', message: 'Tendance modifiée et publiée avec succès !' });
+      setTimeout(() => setSaveStatus(null), 4000);
+    } catch (err: any) {
+      setSaveStatus({ type: 'error', message: err?.message || 'Erreur lors de la mise à jour de la tendance.' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6 text-[#171513] dark:text-white select-none">
       
@@ -392,7 +609,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
               <Sparkles className="w-6 h-6 text-[var(--gold)]" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-mono font-black uppercase tracking-wider text-[#171513] dark:text-white flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-mono font-black uppercase tracking-wider text-[#171513] dark:text-white flex items-center gap-2 flex-wrap">
                 <span>MODULE TENDANCES & ANNONCES</span>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold uppercase border ${
                   config.enabled 
@@ -403,12 +620,21 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-[#57524D] dark:text-gray-400 font-sans">
-                Épinglage souverain, directives prioritaires et carrousel d'accueil.
+                Créez, modifiez l'écrit, changez l'image ou la vidéo et publiez toutes vos tendances en temps réel.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={handleOpenCreateAnnouncement}
+              className="px-3.5 py-2 rounded-xl bg-[var(--gold)] text-black font-mono text-xs font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-md hover:brightness-110 active:scale-95 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Publier une Tendance</span>
+            </button>
+
             <button
               type="button"
               onClick={handleToggleEnabled}
@@ -426,7 +652,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
         </div>
 
         {/* NAVIGATION SUB-TABS */}
-        <div className="flex items-center gap-2 pt-2 border-t border-gray-200 dark:border-gray-800">
+        <div className="flex items-center gap-2 pt-2 border-t border-gray-200 dark:border-gray-800 flex-wrap">
           <button
             type="button"
             onClick={() => setActiveSubTab('config')}
@@ -437,7 +663,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
             }`}
           >
             <Sliders className="w-3.5 h-3.5" />
-            <span>🔥 Carrousel & Épinglage</span>
+            <span>🔥 Toutes les Tendances & Épinglage</span>
           </button>
 
           <button
@@ -450,7 +676,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
             }`}
           >
             <Megaphone className="w-3.5 h-3.5" />
-            <span>📢 Annonces du Fondateur ({announcements.length})</span>
+            <span>📢 Annonces & Tendances Fondateur ({announcements.length})</span>
           </button>
         </div>
       </div>
@@ -463,6 +689,468 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
         }`}>
           <span>{saveStatus.message}</span>
           <button onClick={() => setSaveStatus(null)} className="text-gray-400 hover:text-white"><X className="w-4 h-4" /></button>
+        </div>
+      )}
+
+      {/* FORMULAIRE GLOBAL D'ÉDITION / CRÉATION DE TENDANCE FONDATEUR (VISIBLE DEPUIS N'IMPORTE QUEL ONGLET) */}
+      {editingAnnouncement && (
+        <div className="p-6 rounded-3xl bg-white dark:bg-[#070A10] border-2 border-[var(--gold)] shadow-2xl space-y-5 animate-fadeIn">
+          <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-3">
+            <h4 className="text-xs sm:text-sm font-mono font-black uppercase text-[#171513] dark:text-white flex items-center gap-2">
+              <Edit3 className="w-4 h-4 text-[var(--gold)]" />
+              {editingAnnouncement.id ? 'Modifier la Tendance / Annonce du Fondateur' : 'Nouvelle Tendance / Annonce du Fondateur'}
+            </h4>
+            <button onClick={() => setEditingAnnouncement(null)} className="p-1.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-500 hover:text-red-500 cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">Titre de la Tendance / Annonce *</label>
+              <input
+                type="text"
+                placeholder="Ex: 🚨 C’est officiel ! 🇨🇮"
+                value={editingAnnouncement.title || ''}
+                onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, title: e.target.value }))}
+                className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">Catégorie de Tendance</label>
+              <select
+                value={editingAnnouncement.type || 'INFO'}
+                onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, type: e.target.value as any }))}
+                className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white"
+              >
+                <option value="INFO">📢 INFO (Message Général)</option>
+                <option value="NOUVEAUTE">✨ NOUVEAUTÉ (Disponible)</option>
+                <option value="MISE_A_JOUR_A_VENIR">🚀 MISE À JOUR À VENIR (Feuille de Route)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">Statut de Publication</label>
+              <select
+                value={editingAnnouncement.status || 'published'}
+                onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, status: e.target.value as any }))}
+                className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white"
+              >
+                <option value="published">🟢 Publié (Visible immédiatement)</option>
+                <option value="draft">🟡 Brouillon (Fondateur seul)</option>
+              </select>
+            </div>
+
+            {/* INTERRUPTEUR PRIORITAIRE */}
+            <div className="flex items-center justify-between p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 md:col-span-2">
+              <div className="space-y-0.5">
+                <span className="font-bold text-red-500 text-xs uppercase flex items-center gap-1.5">
+                  🚨 Tendance Prioritaire "À LA UNE"
+                </span>
+                <p className="text-[10px] font-sans text-[#57524D] dark:text-gray-400">
+                  Sera affichée en toute première position dans le carrousel des tendances sur l'accueil.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(editingAnnouncement.priority)}
+                onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, priority: e.target.checked }))}
+                className="w-5 h-5 rounded border-gray-300 text-red-600 focus:ring-red-500 cursor-pointer"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">Sous-titre / Résumé affiché sur la carte de tendance *</label>
+              <input
+                type="text"
+                placeholder="Ex: 🎉 BIENVENUE SUR AFRISOS ! 🇨🇮"
+                value={editingAnnouncement.summary || ''}
+                onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, summary: e.target.value }))}
+                className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">Écrit Complet / Contenu Détaillé de la Tendance</label>
+              <textarea
+                rows={5}
+                placeholder="Rédigez ou modifiez tout le texte de la publication..."
+                value={editingAnnouncement.body || ''}
+                onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, body: e.target.value }))}
+                className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white font-sans leading-relaxed"
+              />
+            </div>
+
+            {/* MÉDIA IMAGE / VIDÉO AVEC APERÇU COMPLET ET REMPLACEMENT */}
+            <div className="space-y-3 md:col-span-2 p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/30 border border-[#E5E0D5] dark:border-gray-800">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5 text-[var(--gold)]" />
+                  <span>Image ou Vidéo de la Tendance</span>
+                </label>
+                {editingAnnouncement.mediaUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingAnnouncement(prev => ({ ...prev, mediaUrl: null }))}
+                    className="px-2.5 py-1 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" /> Retirer l'image / vidéo
+                  </button>
+                )}
+              </div>
+
+              {editingAnnouncement.mediaUrl ? (
+                <div className="relative rounded-2xl overflow-hidden border border-[#E5E0D5] dark:border-gray-800 bg-black/80 max-h-72 flex items-center justify-center">
+                  {(editingAnnouncement.mediaUrl.includes('/videos/') || editingAnnouncement.mediaUrl.endsWith('.mp4')) ? (
+                    <video
+                      src={editingAnnouncement.mediaUrl}
+                      controls
+                      className="max-h-64 w-auto object-contain rounded-xl"
+                    />
+                  ) : (
+                    <img
+                      src={editingAnnouncement.mediaUrl}
+                      alt={editingAnnouncement.title || 'Aperçu tendance'}
+                      className="max-h-64 w-auto object-contain rounded-xl"
+                    />
+                  )}
+                </div>
+              ) : (
+                <div className="p-6 rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 text-center text-gray-400 text-xs">
+                  Aucune image ou vidéo sélectionnée pour le moment.
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <input
+                  ref={mediaInputRef}
+                  type="file"
+                  accept="image/*,video/*"
+                  onChange={handleUploadMedia}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={isUploadingMedia}
+                  onClick={() => {
+                    if (mediaInputRef.current) mediaInputRef.current.value = '';
+                    mediaInputRef.current?.click();
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-[var(--gold)] text-black hover:brightness-110 text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-sm"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>
+                    {isUploadingMedia
+                      ? 'Téléversement en cours...'
+                      : editingAnnouncement.mediaUrl
+                        ? 'Changer l\'Image / Vidéo'
+                        : 'Téléverser une Image / Vidéo'}
+                  </span>
+                </button>
+
+                <input
+                  type="url"
+                  placeholder="Ou coller/modifier directement l'URL de l'image..."
+                  value={editingAnnouncement.mediaUrl || ''}
+                  onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, mediaUrl: e.target.value.trim() || null }))}
+                  className="flex-1 p-2.5 rounded-xl bg-white dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-[11px] text-[#171513] dark:text-white font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">Tag Version (Optionnel)</label>
+              <input
+                type="text"
+                placeholder="Ex: v1.5.0"
+                value={editingAnnouncement.versionTag || ''}
+                onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, versionTag: e.target.value }))}
+                className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">Date Prévue / Affichée (Optionnel)</label>
+              <input
+                type="text"
+                placeholder="Ex: 21 Octobre 2026"
+                value={editingAnnouncement.plannedDate || ''}
+                onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, plannedDate: e.target.value }))}
+                className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white"
+              />
+            </div>
+
+            {/* AU PROGRAMME / FEATURES */}
+            <div className="space-y-2 md:col-span-2 pt-2 border-t border-gray-200 dark:border-gray-800">
+              <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">
+                Points Clés / "Au Programme" (Modifiables)
+              </label>
+
+              <div className="space-y-2">
+                {(editingAnnouncement.features || []).map((feat, idx) => (
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/30 border border-[#E5E0D5] dark:border-gray-800 text-xs">
+                    <input
+                      type="text"
+                      value={feat.title}
+                      onChange={(e) => handleUpdateFeature(idx, 'title', e.target.value)}
+                      placeholder="Titre du point"
+                      className="sm:col-span-4 p-2 rounded-lg bg-white dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-700 font-bold text-[#171513] dark:text-white text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={feat.description}
+                      onChange={(e) => handleUpdateFeature(idx, 'description', e.target.value)}
+                      placeholder="Description du point"
+                      className="sm:col-span-7 p-2 rounded-lg bg-white dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-700 text-[#171513] dark:text-white text-xs font-sans"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveFeature(idx)}
+                      className="sm:col-span-1 p-2 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 flex items-center justify-center cursor-pointer"
+                      title="Supprimer ce point"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <input
+                  type="text"
+                  placeholder="Nouveau point (titre)..."
+                  value={featureTitleInput}
+                  onChange={(e) => setFeatureTitleInput(e.target.value)}
+                  className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Description du point..."
+                  value={featureDescInput}
+                  onChange={(e) => setFeatureDescInput(e.target.value)}
+                  className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleAddFeature}
+                className="px-3 py-1.5 rounded-xl bg-gray-200 dark:bg-gray-800 text-xs font-mono font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Ajouter ce point
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 pt-3 border-t border-gray-200 dark:border-gray-800">
+            <button
+              type="button"
+              onClick={() => setEditingAnnouncement(null)}
+              className="py-2.5 px-4 rounded-xl border border-gray-300 dark:border-gray-700 font-mono text-xs font-bold cursor-pointer"
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              disabled={isSaving || isUploadingMedia}
+              onClick={() => handleSaveAnnouncement('draft')}
+              className="py-2.5 px-4 rounded-xl bg-gray-200 dark:bg-gray-800 text-[#171513] dark:text-white font-mono text-xs font-bold cursor-pointer hover:bg-gray-300 dark:hover:bg-gray-700"
+            >
+              Enregistrer en Brouillon
+            </button>
+            <button
+              type="button"
+              disabled={isSaving || isUploadingMedia}
+              onClick={() => handleSaveAnnouncement('published')}
+              className="flex-1 py-2.5 px-5 rounded-xl bg-[var(--gold)] text-black font-mono text-xs font-black uppercase tracking-wider shadow-md hover:brightness-110 cursor-pointer flex items-center justify-center gap-2"
+            >
+              <Check className="w-4 h-4" />
+              <span>{isSaving ? 'Publication en cours...' : 'Enregistrer et Publier la Tendance'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL D'ÉDITION D'UNE TENDANCE DU FIL (PUBLICATION OU SIGNALEMENT) */}
+      {editingFeedTrend && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn overflow-y-auto">
+          <div className="max-w-xl w-full p-6 rounded-3xl bg-white dark:bg-[#0E131F] border-2 border-[var(--gold)] shadow-2xl space-y-5 my-8">
+            <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-3">
+              <h3 className="text-sm font-black font-mono uppercase text-[#171513] dark:text-white flex items-center gap-2">
+                <Edit3 className="w-4 h-4 text-[var(--gold)]" /> Modifier & Publier la Tendance
+              </h3>
+              <button onClick={() => setEditingFeedTrend(null)} className="p-1.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-500 hover:text-red-500 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs font-mono">
+              <div className="space-y-1.5">
+                <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">
+                  Titre / Texte Principal de la Tendance *
+                </label>
+                <input
+                  type="text"
+                  value={editingFeedTrend.title}
+                  onChange={(e) => setEditingFeedTrend(prev => prev ? { ...prev, title: e.target.value } : null)}
+                  placeholder="Titre ou légende affiché sur la carte de tendance..."
+                  className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">
+                  Écrit / Description Complémentaire
+                </label>
+                <textarea
+                  rows={4}
+                  value={editingFeedTrend.description}
+                  onChange={(e) => setEditingFeedTrend(prev => prev ? { ...prev, description: e.target.value } : null)}
+                  placeholder="Détails ou description complète..."
+                  className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white font-sans"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">
+                  Lieu affiché
+                </label>
+                <input
+                  type="text"
+                  value={editingFeedTrend.locationName}
+                  onChange={(e) => setEditingFeedTrend(prev => prev ? { ...prev, locationName: e.target.value } : null)}
+                  placeholder="Ex: Cocody, Abidjan"
+                  className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white"
+                />
+              </div>
+
+              {/* IMAGE / VIDÉO DE LA TENDANCE */}
+              <div className="space-y-3 p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/30 border border-[#E5E0D5] dark:border-gray-800">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-[var(--gold)]" />
+                    <span>Image ou Vidéo de la Tendance</span>
+                  </label>
+                  {editingFeedTrend.mediaUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingFeedTrend(prev => prev ? { ...prev, mediaUrl: '', posterUrl: undefined, mediaType: 'TEXT' } : null)}
+                      className="px-2.5 py-1 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" /> Retirer le média
+                    </button>
+                  )}
+                </div>
+
+                {editingFeedTrend.mediaUrl ? (
+                  <div className="relative rounded-2xl overflow-hidden border border-[#E5E0D5] dark:border-gray-800 bg-black/80 max-h-60 flex items-center justify-center">
+                    {(editingFeedTrend.mediaType === 'VIDEO' || editingFeedTrend.mediaUrl.includes('/videos/') || editingFeedTrend.mediaUrl.endsWith('.mp4')) ? (
+                      <video
+                        src={editingFeedTrend.mediaUrl}
+                        poster={editingFeedTrend.posterUrl}
+                        controls
+                        className="max-h-56 w-auto object-contain rounded-xl"
+                      />
+                    ) : (
+                      <img
+                        src={editingFeedTrend.mediaUrl}
+                        alt={editingFeedTrend.title}
+                        className="max-h-56 w-auto object-contain rounded-xl"
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-5 rounded-xl border border-dashed border-gray-300 dark:border-gray-700 text-center text-gray-400 text-xs">
+                    Aucun média associé à cette tendance.
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    ref={feedMediaInputRef}
+                    type="file"
+                    accept="image/*,video/*"
+                    onChange={handleUploadFeedTrendMedia}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={isUploadingFeedMedia}
+                    onClick={() => {
+                      if (feedMediaInputRef.current) feedMediaInputRef.current.value = '';
+                      feedMediaInputRef.current?.click();
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-[var(--gold)] text-black font-mono text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-sm"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>
+                      {isUploadingFeedMedia
+                        ? 'Téléversement...'
+                        : editingFeedTrend.mediaUrl
+                          ? 'Changer l\'Image / Vidéo'
+                          : 'Ajouter une Image / Vidéo'}
+                    </span>
+                  </button>
+
+                  <input
+                    type="url"
+                    value={editingFeedTrend.mediaUrl}
+                    onChange={(e) => setEditingFeedTrend(prev => prev ? { ...prev, mediaUrl: e.target.value } : null)}
+                    placeholder="Ou coller l'URL d'une image..."
+                    className="flex-1 p-2.5 rounded-xl bg-white dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-[11px] text-[#171513] dark:text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* OPTION ÉPINGLAGE EN TENDANCE */}
+              <div className="p-3.5 rounded-2xl bg-[var(--gold)]/10 border border-[var(--gold)]/30 space-y-3">
+                <label className="flex items-center justify-between cursor-pointer">
+                  <span className="font-bold text-[#8A6A12] dark:text-[var(--gold)] text-xs uppercase flex items-center gap-1.5">
+                    <Pin className="w-3.5 h-3.5" /> Épingler dans le Carrousel des Tendances
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={editingFeedTrend.isPinned}
+                    onChange={(e) => setEditingFeedTrend(prev => prev ? { ...prev, isPinned: e.target.checked } : null)}
+                    className="w-4 h-4 rounded border-gray-300 text-[var(--gold)] cursor-pointer"
+                  />
+                </label>
+
+                {editingFeedTrend.isPinned && (
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-[#57524D] dark:text-gray-400 uppercase font-bold block">
+                      Date d'expiration de l'épinglage (Optionnel) :
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={editingFeedTrend.expiresAt}
+                      onChange={(e) => setEditingFeedTrend(prev => prev ? { ...prev, expiresAt: e.target.value } : null)}
+                      className="w-full p-2 rounded-xl bg-white dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingFeedTrend(null)}
+                className="flex-1 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 font-mono text-xs font-bold cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={isSaving || isUploadingFeedMedia}
+                onClick={handleSaveFeedTrend}
+                className="flex-1 py-2.5 rounded-xl bg-[var(--gold)] text-black font-mono text-xs font-black uppercase tracking-wider shadow-md hover:brightness-110 cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <Check className="w-4 h-4" />
+                <span>{isSaving ? 'Publication...' : 'Enregistrer et Publier'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -501,6 +1189,41 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
         </div>
       )}
 
+      {/* MODAL CONFIRMATION SUPPRESSION ANNONCE */}
+      {deleteConfirmId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn">
+          <div className="max-w-md w-full p-6 rounded-3xl bg-white dark:bg-[#0E131F] border border-[#E5E0D5] dark:border-gray-800 shadow-2xl space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-500">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-base font-black font-mono text-[#171513] dark:text-white uppercase">
+                Supprimer cette Tendance / Annonce ?
+              </h3>
+              <p className="text-xs text-[#57524D] dark:text-gray-400 mt-1 leading-relaxed">
+                Cette annonce sera définitivement retirée du carrousel des tendances et de l'application.
+              </p>
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmId(null)}
+                className="flex-1 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 font-mono text-xs font-bold cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteAnnouncement(deleteConfirmId)}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 text-white font-mono text-xs font-black uppercase tracking-wider hover:bg-red-700 cursor-pointer shadow-md"
+              >
+                Supprimer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* SUB-TAB 1 : CARROUSEL & ÉPINGLAGE */}
       {activeSubTab === 'config' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -512,42 +1235,74 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[var(--gold)]" />
                   <h3 className="text-xs font-mono font-black uppercase tracking-wider text-[#171513] dark:text-white">
-                    Tendances Diffusées ({activeTrendList.priorityAnnouncements.length + activeTrendList.combined.length}/{config.maxCards})
+                    Tendances Diffusées ({activeTrendList.priorityAnnouncements.length + activeTrendList.standardAnnouncements.length + activeTrendList.combined.length})
                   </h3>
                 </div>
                 <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">
-                  Aperçu temps réel
+                  Cliquez sur « Modifier » pour changer l'écrit ou l'image
                 </span>
               </div>
 
-              {/* ANNONCES PRIORITAIRES DU FONDATEUR EN PREMIER */}
-              {activeTrendList.priorityAnnouncements.length > 0 && (
+              {/* ANNONCES DU FONDATEUR (PRIORITAIRES & STANDARDS) */}
+              {(activeTrendList.priorityAnnouncements.length > 0 || activeTrendList.standardAnnouncements.length > 0) && (
                 <div className="space-y-2.5 border-b border-gray-200 dark:border-gray-800 pb-3">
-                  <span className="text-[10px] font-mono font-extrabold text-red-500 uppercase tracking-wider block">
-                    🚨 Annonces Prioritaires Souveraines (Plafonnées à 2) :
+                  <span className="text-[10px] font-mono font-extrabold text-[var(--gold)] uppercase tracking-wider block">
+                    👑 Vos Tendances & Annonces Fondateur Actives :
                   </span>
-                  {activeTrendList.priorityAnnouncements.map((pAnn) => (
-                    <div key={pAnn.id} className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-between gap-3">
-                      <div className="space-y-1 min-w-0">
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black bg-red-600 text-white uppercase tracking-wider">
-                          🚨 À LA UNE • ANNONCE FONDATEUR
-                        </span>
-                        <h4 className="text-xs font-bold text-[#171513] dark:text-white truncate">{pAnn.title}</h4>
-                        <p className="text-[10px] text-[#57524D] dark:text-gray-400 truncate">{pAnn.summary}</p>
+                  {[...activeTrendList.priorityAnnouncements, ...activeTrendList.standardAnnouncements].map((pAnn) => (
+                    <div key={pAnn.id} className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      pAnn.priority
+                        ? 'bg-red-500/10 border-red-500/30'
+                        : 'bg-[#FAF7F0] dark:bg-black/40 border-[#E5E0D5] dark:border-gray-800'
+                    }`}>
+                      <div className="flex items-center gap-3 min-w-0">
+                        {pAnn.mediaUrl ? (
+                          <div className="w-14 h-14 rounded-xl overflow-hidden bg-black/50 border border-white/10 shrink-0">
+                            {(pAnn.mediaUrl.includes('/videos/') || pAnn.mediaUrl.endsWith('.mp4')) ? (
+                              <video src={pAnn.mediaUrl} className="w-full h-full object-cover" muted />
+                            ) : (
+                              <img src={pAnn.mediaUrl} alt={pAnn.title} className="w-full h-full object-cover" />
+                            )}
+                          </div>
+                        ) : (
+                          <div className="w-14 h-14 rounded-xl bg-[var(--gold)]/10 border border-[var(--gold)]/30 flex items-center justify-center shrink-0">
+                            <Megaphone className="w-5 h-5 text-[var(--gold)]" />
+                          </div>
+                        )}
+                        <div className="space-y-1 min-w-0">
+                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider inline-block ${
+                            pAnn.priority ? 'bg-red-600 text-white' : 'bg-[var(--gold)]/20 text-[#8A6A12] dark:text-[var(--gold)]'
+                          }`}>
+                            {pAnn.priority ? '🚨 À LA UNE • ANNONCE FONDATEUR' : `📢 ${pAnn.type}`}
+                          </span>
+                          <h4 className="text-xs font-bold text-[#171513] dark:text-white truncate">{pAnn.title}</h4>
+                          <p className="text-[10px] text-[#57524D] dark:text-gray-400 truncate">{pAnn.summary}</p>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setActiveSubTab('announcements')}
-                        className="px-2.5 py-1 rounded-xl bg-red-500/20 text-red-600 dark:text-red-300 font-mono text-[10px] font-bold border border-red-500/30 shrink-0"
-                      >
-                        Gérer
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditAnnouncement(pAnn)}
+                          className="px-3 py-1.5 rounded-xl bg-[var(--gold)] text-black font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-sm hover:brightness-110"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Modifier</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteConfirmId(pAnn.id)}
+                          className="p-1.5 rounded-xl bg-red-500/15 text-red-500 hover:bg-red-500/25 cursor-pointer"
+                          title="Supprimer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
               )}
 
-              {/* AUTRES TENDANCES */}
+              {/* AUTRES TENDANCES DU FIL */}
               <div className="space-y-3">
                 {activeTrendList.combined.map(({ item, isPinned, pinnedOrder, score, confirmations }, idx) => {
                   const targetId = item.publicationData?.id || item.incidentData?.id || item.id;
@@ -555,12 +1310,22 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
                   return (
                     <div 
                       key={`${item.id}-${idx}`}
-                      className="p-3.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between gap-3 group hover:border-[var(--gold)]/50 transition-all"
+                      className="p-3.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 group hover:border-[var(--gold)]/50 transition-all"
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
                         <span className="w-6 h-6 rounded-lg bg-[var(--gold)]/10 text-[var(--gold)] font-mono text-xs font-black flex items-center justify-center shrink-0">
                           #{displayIndex}
                         </span>
+
+                        {item.mediaUrl && (
+                          <div className="w-12 h-12 rounded-xl overflow-hidden bg-black/50 border border-white/10 shrink-0">
+                            {item.mediaType === 'VIDEO' ? (
+                              <video src={item.mediaUrl} poster={item.posterUrl} className="w-full h-full object-cover" muted />
+                            ) : (
+                              <img src={item.mediaUrl} alt={item.title} className="w-full h-full object-cover" />
+                            )}
+                          </div>
+                        )}
 
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -580,31 +1345,41 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
                           </div>
 
                           <h4 className="text-xs font-bold text-[#171513] dark:text-white truncate">{item.title}</h4>
-                          <p className="text-[10px] text-[#57524D] dark:text-gray-400 truncate">{item.authorName} • {item.locationName}</p>
+                          <p className="text-[10px] text-[#57524D] dark:text-gray-400 truncate">
+                            {item.publicationData?.details || item.incidentData?.description || `${item.authorName} • ${item.locationName}`}
+                          </p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap self-end sm:self-center">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditFeedTrend(item)}
+                          className="px-2.5 py-1.5 rounded-lg bg-[var(--gold)] text-black font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer shadow-sm hover:brightness-110"
+                        >
+                          <Edit3 className="w-3 h-3" /> Modifier
+                        </button>
+
                         {isPinned && (
                           <>
                             <button
                               type="button"
                               onClick={() => handleMovePinned(targetId, 'up')}
-                              className="p-1.5 rounded-lg bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-200"
+                              className="p-1.5 rounded-lg bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-200 cursor-pointer"
                             >
                               <ArrowUp className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleMovePinned(targetId, 'down')}
-                              className="p-1.5 rounded-lg bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-200"
+                              className="p-1.5 rounded-lg bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-200 cursor-pointer"
                             >
                               <ArrowDown className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleUnpinItem(targetId)}
-                              className="px-2 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-[10px] font-bold border border-amber-500/20"
+                              className="px-2 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-[10px] font-bold border border-amber-500/20 cursor-pointer"
                             >
                               Désépingler
                             </button>
@@ -613,7 +1388,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
                         <button
                           type="button"
                           onClick={() => handleHideItem(targetId)}
-                          className="px-2 py-1 rounded-lg bg-red-500/10 text-red-600 dark:text-red-400 font-mono text-[10px] font-bold border border-red-500/20 flex items-center gap-1"
+                          className="px-2 py-1 rounded-lg bg-red-500/10 text-red-600 dark:text-red-400 font-mono text-[10px] font-bold border border-red-500/20 flex items-center gap-1 cursor-pointer"
                         >
                           <EyeOff className="w-3 h-3" /> Masquer
                         </button>
@@ -627,34 +1402,53 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
             {/* PUBLICATIONS CANDIDATES */}
             <div className="p-5 rounded-3xl bg-white dark:bg-[#070A10] border border-[#E5E0D5] dark:border-gray-800/80 space-y-4">
               <h3 className="text-xs font-mono font-black uppercase tracking-wider text-[#171513] dark:text-white">
-                Publications Candidates Récentes ({candidateItems.length})
+                Publications & Signalements du Fil ({candidateItems.length})
               </h3>
 
-              <div className="space-y-2.5 max-h-[300px] overflow-y-auto no-scrollbar">
-                {candidateItems.slice(0, 10).map((cand) => {
+              <div className="space-y-2.5 max-h-[380px] overflow-y-auto no-scrollbar">
+                {candidateItems.slice(0, 20).map((cand) => {
                   const targetId = cand.publicationData?.id || cand.incidentData?.id || cand.id;
                   const confs = TrendsService.getHumanConfirmationsCount(cand);
                   const isHidden = config.hidden.includes(targetId);
 
                   return (
-                    <div key={cand.id} className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/30 border border-[#E5E0D5] dark:border-gray-800/60 flex items-center justify-between gap-3 text-xs">
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] font-bold text-[#8A6A12] dark:text-[var(--gold)] flex items-center gap-1">
-                            <ThumbsUp className="w-3 h-3" /> {confs} confirmations
-                          </span>
-                          <span className="text-[10px] text-gray-400">• {cand.timeAgo}</span>
+                    <div key={cand.id} className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/30 border border-[#E5E0D5] dark:border-gray-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {cand.mediaUrl && (
+                          <div className="w-11 h-11 rounded-xl overflow-hidden bg-black/50 border border-white/10 shrink-0">
+                            {cand.mediaType === 'VIDEO' ? (
+                              <video src={cand.mediaUrl} poster={cand.posterUrl} className="w-full h-full object-cover" muted />
+                            ) : (
+                              <img src={cand.mediaUrl} alt={cand.title} className="w-full h-full object-cover" />
+                            )}
+                          </div>
+                        )}
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[10px] font-bold text-[#8A6A12] dark:text-[var(--gold)] flex items-center gap-1">
+                              <ThumbsUp className="w-3 h-3" /> {confs} confirmations
+                            </span>
+                            <span className="text-[10px] text-gray-400">• {cand.timeAgo}</span>
+                          </div>
+                          <h5 className="font-bold text-[#171513] dark:text-white truncate">{cand.title}</h5>
+                          <p className="text-[10px] text-[#57524D] dark:text-gray-400 truncate">{cand.locationName}</p>
                         </div>
-                        <h5 className="font-bold text-[#171513] dark:text-white truncate">{cand.title}</h5>
-                        <p className="text-[10px] text-[#57524D] dark:text-gray-400 truncate">{cand.locationName}</p>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditFeedTrend(cand)}
+                          className="px-2.5 py-1.5 rounded-xl bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 text-[#171513] dark:text-white font-mono text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3 text-[var(--gold)]" /> Modifier
+                        </button>
+
                         {isHidden ? (
                           <button
                             type="button"
                             onClick={() => handleUnhideItem(targetId)}
-                            className="px-2.5 py-1.5 rounded-xl bg-gray-200 dark:bg-gray-800 font-mono text-[10px] font-bold"
+                            className="px-2.5 py-1.5 rounded-xl bg-gray-200 dark:bg-gray-800 font-mono text-[10px] font-bold cursor-pointer"
                           >
                             Réintégrer
                           </button>
@@ -770,7 +1564,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
         <div className="space-y-6">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-mono font-black uppercase text-[#171513] dark:text-white flex items-center gap-2">
-              <Megaphone className="w-4 h-4 text-[var(--gold)]" /> Gestion des Directives & Annonces
+              <Megaphone className="w-4 h-4 text-[var(--gold)]" /> Gestion des Directives & Tendances du Fondateur
             </h3>
 
             <button
@@ -782,209 +1576,6 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
             </button>
           </div>
 
-          {/* FORMULAIRE D'ÉDITION OU CRÉATION D'ANNONCE */}
-          {editingAnnouncement && (
-            <div className="p-6 rounded-3xl bg-white dark:bg-[#070A10] border-2 border-[var(--gold)]/50 shadow-xl space-y-5 animate-fadeIn">
-              <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-3">
-                <h4 className="text-xs font-mono font-black uppercase text-[#171513] dark:text-white flex items-center gap-2">
-                  <Edit3 className="w-4 h-4 text-[var(--gold)]" />
-                  {editingAnnouncement.id ? 'Éditer l\'Annonce' : 'Nouvelle Annonce du Fondateur'}
-                </h4>
-                <button onClick={() => setEditingAnnouncement(null)} className="text-gray-400 hover:text-white"><X className="w-4 h-4" /></button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
-                <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-[10px] text-gray-400 uppercase font-bold block">Titre de l'Annonce *</label>
-                  <input
-                    type="text"
-                    placeholder="Ex: Déploiement de la Mise à jour v1.5.0 — Nouvelles cartes interactives"
-                    value={editingAnnouncement.title || ''}
-                    onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, title: e.target.value }))}
-                    className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] text-gray-400 uppercase font-bold block">Type d'Annonce</label>
-                  <select
-                    value={editingAnnouncement.type || 'INFO'}
-                    onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, type: e.target.value as any }))}
-                    className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white"
-                  >
-                    <option value="INFO">📢 INFO (Message Général)</option>
-                    <option value="NOUVEAUTE">✨ NOUVEAUTÉ (Disponible)</option>
-                    <option value="MISE_A_JOUR_A_VENIR">🚀 MISE À JOUR À VENIR (Feuille de Route)</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] text-gray-400 uppercase font-bold block">Statut de Publication</label>
-                  <select
-                    value={editingAnnouncement.status || 'published'}
-                    onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, status: e.target.value as any }))}
-                    className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white"
-                  >
-                    <option value="published">🟢 Publié (Visible)</option>
-                    <option value="draft">🟡 Brouillon (Fondateur Seul)</option>
-                  </select>
-                </div>
-
-                {/* INTERRUPTEUR PRIORITAIRE */}
-                <div className="flex items-center justify-between p-3 rounded-xl bg-red-500/10 border border-red-500/20 md:col-span-2">
-                  <div className="space-y-0.5">
-                    <span className="font-bold text-red-500 text-xs uppercase flex items-center gap-1.5">
-                      🚨 Tendance Prioritaire "À LA UNE"
-                    </span>
-                    <p className="text-[10px] font-sans text-gray-400">
-                      Sera affichée en toute première position dans les tendances (plafonné à 2 annonces prioritaires).
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(editingAnnouncement.priority)}
-                    onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, priority: e.target.checked }))}
-                    className="w-5 h-5 rounded border-gray-300 text-red-600 focus:ring-red-500 cursor-pointer"
-                  />
-                </div>
-
-                <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-[10px] text-gray-400 uppercase font-bold block">Résumé / Extrait Carte *</label>
-                  <input
-                    type="text"
-                    placeholder="Courte phrase synthétique affichée sur la carte de tendance..."
-                    value={editingAnnouncement.summary || ''}
-                    onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, summary: e.target.value }))}
-                    className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white"
-                  />
-                </div>
-
-                <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-[10px] text-gray-400 uppercase font-bold block">Corps Complet de la Fiche Fiche</label>
-                  <textarea
-                    rows={4}
-                    placeholder="Description détaillée de l'annonce ou de la directive..."
-                    value={editingAnnouncement.body || ''}
-                    onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, body: e.target.value }))}
-                    className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white font-sans"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] text-gray-400 uppercase font-bold block">Tag Version (Optionnel)</label>
-                  <input
-                    type="text"
-                    placeholder="Ex: v1.5.0"
-                    value={editingAnnouncement.versionTag || ''}
-                    onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, versionTag: e.target.value }))}
-                    className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] text-gray-400 uppercase font-bold block">Date Prévue (Optionnel)</label>
-                  <input
-                    type="text"
-                    placeholder="Ex: Octobre 2026 / 15 Octobre"
-                    value={editingAnnouncement.plannedDate || ''}
-                    onChange={(e) => setEditingAnnouncement(prev => ({ ...prev, plannedDate: e.target.value }))}
-                    className="w-full p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white"
-                  />
-                </div>
-
-                {/* MÉDIA IMAGE / VIDÉO */}
-                <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-[10px] text-gray-400 uppercase font-bold block">Illustration Média (Image ou Courte Vidéo)</label>
-                  <div className="flex items-center gap-3">
-                    <input
-                      ref={mediaInputRef}
-                      type="file"
-                      accept="image/*,video/*"
-                      onChange={handleUploadMedia}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      disabled={isUploadingMedia}
-                      onClick={() => mediaInputRef.current?.click()}
-                      className="px-4 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 text-xs font-mono font-bold flex items-center gap-2 cursor-pointer"
-                    >
-                      <Upload className="w-4 h-4 text-[var(--gold)]" />
-                      <span>{isUploadingMedia ? 'Téléversement en cours...' : 'Ajouter une Image / Vidéo'}</span>
-                    </button>
-
-                    {editingAnnouncement.mediaUrl && (
-                      <span className="text-[10px] text-emerald-500 font-mono font-bold truncate">
-                        ✓ Média lié
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* AU PROGRAMME / FEATURES */}
-                <div className="space-y-2 md:col-span-2 pt-2 border-t border-gray-200 dark:border-gray-800">
-                  <label className="text-[10px] text-gray-400 uppercase font-bold block">
-                    Points "Au Programme" / Fonctionnalités
-                  </label>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      placeholder="Titre du point..."
-                      value={featureTitleInput}
-                      onChange={(e) => setFeatureTitleInput(e.target.value)}
-                      className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Description du point..."
-                      value={featureDescInput}
-                      onChange={(e) => setFeatureDescInput(e.target.value)}
-                      className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddFeature}
-                    className="px-3 py-1.5 rounded-xl bg-gray-200 dark:bg-gray-800 text-xs font-mono font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Ajouter ce point
-                  </button>
-
-                  <div className="space-y-1.5 pt-2">
-                    {(editingAnnouncement.features || []).map((feat, idx) => (
-                      <div key={idx} className="flex items-center justify-between p-2 rounded-xl bg-[#FAF7F0] dark:bg-black/30 border border-[#E5E0D5] dark:border-gray-800 text-xs">
-                        <div>
-                          <span className="font-bold text-[#171513] dark:text-white">{feat.title}</span>
-                          <p className="text-[10px] text-gray-400">{feat.description}</p>
-                        </div>
-                        <button onClick={() => handleRemoveFeature(idx)} className="text-red-400 hover:text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingAnnouncement(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 font-mono text-xs font-bold"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  onClick={handleSaveAnnouncement}
-                  className="flex-1 py-2.5 rounded-xl bg-[var(--gold)] text-black font-mono text-xs font-black uppercase tracking-wider shadow-md hover:brightness-110 cursor-pointer"
-                >
-                  {isSaving ? 'Enregistrement...' : 'Enregistrer et Publier'}
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* LISTE DES ANNONCES EXISTANTES */}
           <div className="space-y-3">
             {announcements.length === 0 ? (
@@ -995,59 +1586,75 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
             ) : (
               announcements.map((ann) => (
                 <div key={ann.id} className="p-4 rounded-3xl bg-white dark:bg-[#070A10] border border-[#E5E0D5] dark:border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider border ${
-                        ann.status === 'published' 
-                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' 
-                          : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                      }`}>
-                        {ann.status === 'published' ? '🟢 PUBLIÉ' : '🟡 BROUILLON'}
-                      </span>
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    {ann.mediaUrl ? (
+                      <div className="w-16 h-16 rounded-2xl overflow-hidden bg-black/50 border border-white/10 shrink-0">
+                        {(ann.mediaUrl.includes('/videos/') || ann.mediaUrl.endsWith('.mp4')) ? (
+                          <video src={ann.mediaUrl} className="w-full h-full object-cover" muted />
+                        ) : (
+                          <img src={ann.mediaUrl} alt={ann.title} className="w-full h-full object-cover" />
+                        )}
+                      </div>
+                    ) : (
+                      <div className="w-16 h-16 rounded-2xl bg-[var(--gold)]/10 border border-[var(--gold)]/30 flex items-center justify-center shrink-0">
+                        <Megaphone className="w-6 h-6 text-[var(--gold)]" />
+                      </div>
+                    )}
 
-                      {ann.priority && (
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-red-500 text-white shadow-sm">
-                          🚨 PRIORITAIRE
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider border ${
+                          ann.status === 'published' 
+                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' 
+                            : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                        }`}>
+                          {ann.status === 'published' ? '🟢 PUBLIÉ' : '🟡 BROUILLON'}
                         </span>
-                      )}
 
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
-                        {ann.type}
-                      </span>
+                        {ann.priority && (
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-red-500 text-white shadow-sm">
+                            🚨 PRIORITAIRE
+                          </span>
+                        )}
+
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
+                          {ann.type}
+                        </span>
+                      </div>
+
+                      <h4 className="text-sm font-bold text-[#171513] dark:text-white truncate">{ann.title}</h4>
+                      <p className="text-xs text-[#57524D] dark:text-gray-400 truncate">{ann.summary}</p>
                     </div>
-
-                    <h4 className="text-sm font-bold text-[#171513] dark:text-white truncate">{ann.title}</h4>
-                    <p className="text-xs text-[#57524D] dark:text-gray-400 truncate">{ann.summary}</p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
-                    {/* BOUTON NOTIFIER DESACTIVÉ PAR DÉFAUT */}
+                  <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditAnnouncement(ann)}
+                      className="px-3.5 py-2 rounded-xl bg-[var(--gold)] text-black font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-sm hover:brightness-110"
+                      title="Modifier le texte, l'image et publier"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Modifier</span>
+                    </button>
+
                     <button
                       type="button"
                       disabled={ann.notified || ann.status === 'draft'}
                       onClick={() => setNotifConfirmId(ann.id)}
-                      className={`px-3 py-1.5 rounded-xl font-mono text-[10px] font-bold flex items-center gap-1.5 border transition-all ${
+                      className={`px-3 py-2 rounded-xl font-mono text-[10px] font-bold flex items-center gap-1.5 border transition-all ${
                         ann.notified
                           ? 'bg-gray-200 dark:bg-gray-800 text-gray-400 border-gray-300 dark:border-gray-700 cursor-not-allowed'
                           : 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/30 hover:bg-cyan-500/20 cursor-pointer'
                       }`}
                     >
                       <Bell className="w-3.5 h-3.5" />
-                      <span>{ann.notified ? 'Notifié' : 'Notifier les utilisateurs'}</span>
+                      <span>{ann.notified ? 'Notifié' : 'Notifier'}</span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => setEditingAnnouncement(ann)}
-                      className="p-2 rounded-xl bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 text-gray-700 dark:text-gray-200 cursor-pointer"
-                      title="Éditer"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteAnnouncement(ann.id)}
+                      onClick={() => setDeleteConfirmId(ann.id)}
                       className="p-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500/20 cursor-pointer"
                       title="Supprimer"
                     >

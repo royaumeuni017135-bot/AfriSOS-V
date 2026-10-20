@@ -6045,9 +6045,12 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       });
     }
     
-    // Construct public URL if domain is available
-    const publicUrl = publicDomain 
-      ? `https://${publicDomain}/${objectKey}`
+    // Construct public URL if domain is available (strip any duplicate protocol or trailing slash)
+    const cleanPublicDomain = publicDomain
+      ? publicDomain.trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "")
+      : "";
+    const publicUrl = cleanPublicDomain 
+      ? `https://${cleanPublicDomain}/${objectKey}`
       : `/api/storage/media?key=${encodeURIComponent(objectKey)}`;
 
     console.log("[DEBUG] Public presigned URL generated successfully");
