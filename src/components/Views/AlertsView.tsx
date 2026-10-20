@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { FavoritePlace, CityPreset, Alert, AlertStatus, AlertAudit, IncidentType } from '../../types';
 import { getStoredFavorites, saveFavorites } from '../../utils/storage';
+import { triggerHapticVibration } from '../../utils/haptic';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { AlertLifecycle } from '../../services/AlertCommandCenter';
 import { calculateDistanceMeters } from '../../services/IntelligenceService';
@@ -1132,8 +1133,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
               onClick={() => {
                 const next = !soundVibrationEnabled;
                 setSoundVibrationEnabled(next);
-                if (next && 'vibrate' in navigator) {
-                  navigator.vibrate([150, 50, 150]);
+                if (next) {
+                  triggerHapticVibration([150, 50, 150]);
                 }
               }}
               className={`w-10 h-5.5 rounded-full p-0.5 transition-colors ${

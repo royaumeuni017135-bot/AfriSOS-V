@@ -1,6 +1,8 @@
 import { NotificationItem, IncidentType, Alert, SentinelMission } from '../types';
 import { NotificationRepository } from '../repositories/NotificationRepository';
 import { SmartAlertDistributionEngine, SEVERITY_POLICIES, SIMULATION_USERS } from './SmartAlertDistributionEngine';
+import { getStoredPreferences } from '../utils/storage';
+import { triggerHapticVibration } from '../utils/haptic';
 
 export interface NotificationPreferences {
   categories: Record<string, boolean>;
@@ -116,19 +118,19 @@ export class NotificationService {
     reason: string;
     details: string;
   } {
-    const isIframe = window.self !== window.top;
+    const isIframe = typeof window !== 'undefined' ? window.self !== window.top : false;
     let pushEnabled = false;
     let fcmConnected = false;
     let serviceWorkerActive = false;
     let reason = 'FONCTIONNEL : Mode local actif.';
     let details = 'Les notifications In-App et la synchronisation locale sont pleinement opérationnelles.';
 
-    if ('serviceWorker' in navigator) {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       serviceWorkerActive = true;
     }
 
-    if ('Notification' in window) {
-      pushEnabled = Notification.permission === 'granted';
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      pushEnabled = window.Notification.permission === 'granted';
     }
 
     // FCM connects only with real production keys and browser API context
@@ -174,9 +176,11 @@ export class NotificationService {
       timestamp: new Date().toISOString()
     };
     try {
-      localStorage.setItem(DELIVERY_LOGS_KEY, JSON.stringify([newLog, ...all].slice(0, 100)));
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(DELIVERY_LOGS_KEY, JSON.stringify([newLog, ...all].slice(0, 100)));
+      }
     } catch (e) {
-      console.error('Failed to save delivery log', e);
+      // Ignore in SSR
     }
   }
 
@@ -239,9 +243,39 @@ export class NotificationService {
     };
 
     const infra = this.checkInfrastructureStatus();
+    const userAppPrefs = getStoredPreferences();
+
+    // Filtres spécifiques aux préférences d'alertes & notifications de l'utilisateur
+    const isAssistanceType = payload.type === 'support' || payload.type === 'sentinel' || (payload.title && payload.title.toLowerCase().includes('assistance'));
+    const isEmergencyType = payload.type === 'alert' || payload.type === 'security' || payload.severity === 'critique' || (payload.title && payload.title.toLowerCase().includes('crise'));
+
+    const isMutedByAssistancePref = isAssistanceType && userAppPrefs.assistanceNotifs === false;
+    const isMutedByEmergencyPref = isEmergencyType && userAppPrefs.emergencyAlerts === false;
 
     // Log the delivery processes (In-App Channel)
-    if (!isCategoryEnabled) {
+    if (isMutedByAssistancePref) {
+      this.addDeliveryLog({
+        userId: 'user_me',
+        userName: 'Citoyen AfriSOS',
+        type: payload.type,
+        title: payload.title,
+        channel: 'inApp',
+        status: 'MUTED',
+        reason: 'Filtré par la préférence "Réponses de l\'assistance citoyenne".',
+        relevanceScore: 0
+      });
+    } else if (isMutedByEmergencyPref) {
+      this.addDeliveryLog({
+        userId: 'user_me',
+        userName: 'Citoyen AfriSOS',
+        type: payload.type,
+        title: payload.title,
+        channel: 'inApp',
+        status: 'MUTED',
+        reason: 'Filtré par la préférence "Alertes territoriales de crise".',
+        relevanceScore: 0
+      });
+    } else if (!isCategoryEnabled) {
       this.addDeliveryLog({
         userId: 'user_me',
         userName: 'Koffi Diallo (Moi)',
@@ -277,6 +311,14 @@ export class NotificationService {
     } else {
       // Deliver in-app successfully
       NotificationRepository.add(finalNotif);
+
+      // Déclenchement haptique et sonore si les préférences utilisateur l'autorisent
+      if (payload.severity === 'critique' || payload.severity === 'eleve') {
+        triggerHapticVibration([300, 100, 300]);
+      } else {
+        triggerHapticVibration(100);
+      }
+      this.playNotificationSound(payload.severity || 'faible');
       this.addDeliveryLog({
         userId: 'user_me',
         userName: 'Koffi Diallo (Moi)',
@@ -373,6 +415,12 @@ export class NotificationService {
    */
   public static playNotificationSound(severity: string = 'faible'): void {
     try {
+      const userAppPrefs = getStoredPreferences();
+      if (userAppPrefs.soundAlerts === false) {
+        // Alerte sonore désactivée par l'utilisateur
+        return;
+      }
+
       // @ts-ignore
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (!AudioContext) return;

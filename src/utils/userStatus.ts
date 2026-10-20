@@ -59,7 +59,7 @@ export function getUserStatusLabel(
 
   // 4. Sentinelle Officielle (Double validation stricte : Module actif + Candidature approuvée)
   const isSentinelApproved =
-    user.sentinelStatus === 'APPROVED' ||
+    (user.sentinelStatus as string) === 'APPROVED' ||
     user.sentinelStatus === 'ACTIVE' ||
     user.role === 'SENTINEL' ||
     user.role === 'SENIOR_SENTINEL' ||

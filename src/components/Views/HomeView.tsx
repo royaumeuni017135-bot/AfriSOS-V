@@ -734,8 +734,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
       }
     }
 
-    // 4. Sommaire Raphaël si activé dans publicConfig/trends
-    if (trendsConfig.includeRaphaelSummary && cards.length < maxCards) {
+    // 4. Sommaire Raphaël si activé dans publicConfig/trends ET dans les préférences utilisateur
+    const userPrefs = getStoredPreferences();
+    if (trendsConfig.includeRaphaelSummary && userPrefs.raphaelSummary !== false && cards.length < maxCards) {
       const summaryRaw = raphaelSummaryText || `Bonjour ! Voici votre point de situation pour ${selectedCity.name}. La vigilance reste optimale sur les axes majeurs.`;
       const summaryCleanExcerpt = summaryRaw.replace(/\*\*/g, '').slice(0, 130).trim() + '...';
       cards.push({

@@ -599,11 +599,11 @@ export interface SubFeatureStatus {
 }
 
 export const useSubFeature = (id: string): SubFeatureStatus => {
+  const { getModule, isModuleActive, isModuleCitizenVisible, loading } = useModuleRegistry();
+  if (loading || !id) {
+    return { active: true, visible: true, module: undefined };
+  }
   try {
-    const { getModule, isModuleActive, isModuleCitizenVisible, loading } = useModuleRegistry();
-    if (loading || !id) {
-      return { active: true, visible: true, module: undefined };
-    }
     const mod = getModule(id);
     if (!mod) {
       return { active: true, visible: true, module: undefined };

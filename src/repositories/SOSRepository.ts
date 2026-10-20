@@ -190,10 +190,9 @@ export class SOSRepository {
     };
     const userKey = user.id || auth?.currentUser?.uid || 'guest';
     const now = Date.now();
-    const lastTime = lastSOSCreationTimes.get(userKey);
-    if (lastTime && (now - lastTime < SOS_COOLDOWN_MS)) {
-      const remainingSec = Math.ceil((SOS_COOLDOWN_MS - (now - lastTime)) / 1000);
-      throw new Error(`Merci de patienter ${remainingSec} seconde(s) avant de déclencher un nouveau SOS.`);
+    const activeExisting = this.getActiveSOS();
+    if (activeExisting) {
+      return activeExisting;
     }
     lastSOSCreationTimes.set(userKey, now);
 

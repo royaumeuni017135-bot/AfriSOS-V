@@ -54,6 +54,7 @@ import { PartnerService } from '../../services/PartnerService';
 import { purchaseWithWallet } from '../../services/walletService';
 import { useWalletBalance } from '../../hooks/useWalletBalance';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 
@@ -127,6 +128,21 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       setPartnerContactPhone(null);
     }
   }, [selectedMatch?.partner?.partnerId]);
+
+  const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeToContactSettings((settings) => {
+      setContactSettings(settings);
+    });
+    return () => {
+      if (unsub) unsub();
+    };
+  }, []);
+
+  const rawPhone = (partnerContactPhone || contactSettings?.phone || '').trim();
+  const hasRealPhone = Boolean(rawPhone && rawPhone.replace(/\D/g, '').length >= 8 && !rawPhone.includes('01 02 03') && !rawPhone.includes('010203'));
+  const realSupportPhone = hasRealPhone ? rawPhone : '';
 
   // Request & Wallet State
   const [activeRequest, setActiveRequest] = useState<ServiceRequest | null>(null);
@@ -1087,17 +1103,21 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                     {selectedMatch?.partner.displayName || activeRequest.assignedPartnerId || 'Partenaire AfriSOS'}
                   </h3>
                   <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] font-mono">
-                    {partnerContactPhone || 'Standard AfriSOS (+225 07 07 01 02 03)'}
+                    {hasRealPhone 
+                      ? realSupportPhone 
+                      : "Mise en relation directe via AfriSOS (coordonnées privées)"}
                   </p>
                 </div>
 
-                <a 
-                  href={`tel:${(partnerContactPhone || '+2250707010203').replace(/\s+/g, '')}`}
-                  className="p-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center gap-1.5 active:scale-95 transition-transform"
-                >
-                  <Phone className="w-4 h-4" />
-                  <span className="hidden sm:inline">Appeler</span>
-                </a>
+                {hasRealPhone && (
+                  <a 
+                    href={`tel:${realSupportPhone.replace(/\s+/g, '')}`}
+                    className="p-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center gap-1.5 active:scale-95 transition-transform shadow-sm"
+                  >
+                    <Phone className="w-4 h-4" />
+                    <span className="hidden sm:inline">Appeler</span>
+                  </a>
+                )}
               </div>
 
               {/* Real-Time Location Status (Strict Distinction: Available vs Unavailable) */}

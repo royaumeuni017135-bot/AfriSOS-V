@@ -1,0 +1,171 @@
+import React from 'react';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, cleanup } from '@testing-library/react';
+import { SOSModal } from '../SOSModal';
+import { SOSRepository } from '../../repositories/SOSRepository';
+import { UserRepository } from '../../repositories/UserRepository';
+import { LocationService } from '../../services/LocationService';
+import { ModuleRegistryProvider } from '../../context/ModuleRegistryContext';
+import { AuthProvider } from '../../context/AuthContext';
+
+const mockCity = {
+  id: 'abidjan',
+  name: 'Abidjan',
+  lat: 5.3364,
+  lng: -4.0267,
+  country: 'Côte d\'Ivoire'
+};
+
+const renderWithProviders = (ui: React.ReactElement) => {
+  return render(
+    <AuthProvider>
+      <ModuleRegistryProvider>
+        {ui}
+      </ModuleRegistryProvider>
+    </AuthProvider>
+  );
+};
+
+describe('SOSModal - Validation du rendu React et Règle des Hooks', () => {
+  beforeEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('1. ÉTAT INVITÉ : doit re-rendre sans erreur de hooks lors du passage closed -> open', () => {
+    vi.spyOn(UserRepository, 'get').mockReturnValue(null);
+    
+    // 1. Rendu initial avec isOpen = false
+    const { rerender, container } = renderWithProviders(
+      <SOSModal isOpen={false} onClose={() => {}} selectedCity={mockCity} />
+    );
+    expect(container.firstChild).toBeNull();
+
+    // 2. Re-rendu avec isOpen = true (Clic sur le bouton SOS)
+    expect(() => {
+      rerender(
+        <AuthProvider>
+          <ModuleRegistryProvider>
+            <SOSModal isOpen={true} onClose={() => {}} selectedCity={mockCity} />
+          </ModuleRegistryProvider>
+        </AuthProvider>
+      );
+    }).not.toThrow();
+
+    // 3. Fermeture et réouverture
+    expect(() => {
+      rerender(
+        <AuthProvider>
+          <ModuleRegistryProvider>
+            <SOSModal isOpen={false} onClose={() => {}} selectedCity={mockCity} />
+          </ModuleRegistryProvider>
+        </AuthProvider>
+      );
+      rerender(
+        <AuthProvider>
+          <ModuleRegistryProvider>
+            <SOSModal isOpen={true} onClose={() => {}} selectedCity={mockCity} />
+          </ModuleRegistryProvider>
+        </AuthProvider>
+      );
+    }).not.toThrow();
+  });
+
+  it('2. ÉTAT CONNECTÉ : doit re-rendre sans erreur de hooks', () => {
+    vi.spyOn(UserRepository, 'get').mockReturnValue({
+      id: 'user_123',
+      name: 'Koffi Diallo',
+      email: 'koffi@afrisos.org',
+      role: 'CITIZEN',
+      level: 2,
+      avatar: ''
+    });
+
+    const { rerender } = renderWithProviders(
+      <SOSModal isOpen={false} onClose={() => {}} selectedCity={mockCity} />
+    );
+
+    expect(() => {
+      rerender(
+        <AuthProvider>
+          <ModuleRegistryProvider>
+            <SOSModal isOpen={true} onClose={() => {}} selectedCity={mockCity} />
+          </ModuleRegistryProvider>
+        </AuthProvider>
+      );
+    }).not.toThrow();
+  });
+
+  it('3. ÉTAT ALERTE DÉJÀ ACTIVE : doit ouvrir le suivi de l\'alerte sans erreur de hooks', () => {
+    vi.spyOn(SOSRepository, 'getActiveSOS').mockReturnValue({
+      id: 'sos_active_999',
+      userId: 'user_123',
+      emergencyType: 'SECURITY',
+      cityPreset: mockCity,
+      status: 'RECEIVED',
+      locationData: { lat: 5.3364, lng: -4.0267, accuracy: 10, locationAvailable: true, addressName: 'Cocody' },
+      deviceStatus: { batteryLevel: 85, batteryCharging: false, batteryAvailable: true, networkStatus: 'online' },
+      emergencyContactsNotified: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      syncedToCloud: true
+    });
+
+    const { rerender } = renderWithProviders(
+      <SOSModal isOpen={false} onClose={() => {}} selectedCity={mockCity} />
+    );
+
+    expect(() => {
+      rerender(
+        <AuthProvider>
+          <ModuleRegistryProvider>
+            <SOSModal isOpen={true} onClose={() => {}} selectedCity={mockCity} />
+          </ModuleRegistryProvider>
+        </AuthProvider>
+      );
+    }).not.toThrow();
+  });
+
+  it('4. ÉTAT GPS REFUSÉ : doit gérer le fallback territorial sans erreur de hooks', () => {
+    vi.spyOn(LocationService, 'getCurrentPosition').mockResolvedValue({
+      lat: 0,
+      lng: 0,
+      accuracy: null,
+      locationAvailable: false,
+      addressName: 'Position GPS indisponible'
+    });
+
+    const { rerender } = renderWithProviders(
+      <SOSModal isOpen={false} onClose={() => {}} selectedCity={mockCity} />
+    );
+
+    expect(() => {
+      rerender(
+        <AuthProvider>
+          <ModuleRegistryProvider>
+            <SOSModal isOpen={true} onClose={() => {}} selectedCity={mockCity} />
+          </ModuleRegistryProvider>
+        </AuthProvider>
+      );
+    }).not.toThrow();
+  });
+
+  it('5. ÉTAT HORS LIGNE : doit fonctionner en résilience locale sans erreur de hooks', () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, writable: true });
+
+    const { rerender } = renderWithProviders(
+      <SOSModal isOpen={false} onClose={() => {}} selectedCity={mockCity} />
+    );
+
+    expect(() => {
+      rerender(
+        <AuthProvider>
+          <ModuleRegistryProvider>
+            <SOSModal isOpen={true} onClose={() => {}} selectedCity={mockCity} />
+          </ModuleRegistryProvider>
+        </AuthProvider>
+      );
+    }).not.toThrow();
+  });
+});

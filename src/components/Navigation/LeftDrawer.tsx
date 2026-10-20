@@ -251,7 +251,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     <h3 className="text-sm font-black text-[#171513] dark:text-white truncate">
                       {user.name}
                     </h3>
-                    {(isSentinelModuleActive && (user.role === 'SENTINEL' || user.sentinelStatus === 'APPROVED')) && (
+                    {(isSentinelModuleActive && (user.role === 'SENTINEL' || (user.sentinelStatus as string) === 'APPROVED' || user.sentinelStatus === 'ACTIVE')) && (
                       <span title="Sentinelle Certifiée">
                         <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                       </span>

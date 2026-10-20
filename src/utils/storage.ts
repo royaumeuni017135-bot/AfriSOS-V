@@ -233,18 +233,25 @@ export interface AppPreferences {
   raphaelSummary: boolean;
 }
 
+let inMemoryPrefsFallback: AppPreferences | null = null;
+
 export function getStoredPreferences(): AppPreferences {
+  if (inMemoryPrefsFallback) {
+    return { ...inMemoryPrefsFallback };
+  }
   try {
-    const raw = localStorage.getItem('afrisos_preferences_v1');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        soundAlerts: parsed.soundAlerts ?? true,
-        hapticFeedback: parsed.hapticFeedback ?? true,
-        assistanceNotifs: parsed.assistanceNotifs ?? true,
-        emergencyAlerts: parsed.emergencyAlerts ?? true,
-        raphaelSummary: parsed.raphaelSummary ?? true,
-      };
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem('afrisos_preferences_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          soundAlerts: parsed.soundAlerts ?? true,
+          hapticFeedback: parsed.hapticFeedback ?? true,
+          assistanceNotifs: parsed.assistanceNotifs ?? true,
+          emergencyAlerts: parsed.emergencyAlerts ?? true,
+          raphaelSummary: parsed.raphaelSummary ?? true,
+        };
+      }
     }
   } catch {
     // Fallback to defaults
@@ -261,14 +268,17 @@ export function getStoredPreferences(): AppPreferences {
 export function savePreferences(prefs: Partial<AppPreferences>): AppPreferences {
   const current = getStoredPreferences();
   const updated = { ...current, ...prefs };
+  inMemoryPrefsFallback = updated;
   try {
-    localStorage.setItem('afrisos_preferences_v1', JSON.stringify(updated));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('afrisos_preferences_v1', JSON.stringify(updated));
+    }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('afrisos_preferences_updated', { detail: updated }));
     }
     scheduleCloudSettingsSync();
   } catch (e) {
-    console.error('Failed to save preferences', e);
+    // Fallback silencieux
   }
   return updated;
 }

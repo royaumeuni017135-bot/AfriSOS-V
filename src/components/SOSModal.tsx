@@ -141,8 +141,6 @@ export const SOSModal: React.FC<SOSModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
-
   // Real GPS check
   const hasRealGps = Boolean(
     positionResult &&
@@ -190,6 +188,8 @@ export const SOSModal: React.FC<SOSModalProps> = ({
       ShareLocationService.updatePosition(activeShareId, positionResult).catch(() => {});
     }
   }, [isOpen, hasRealGps, positionResult?.lat, positionResult?.lng]);
+
+  if (!isOpen) return null;
 
   const sovereignShareUrl = activeShareId
     ? ShareLocationService.getFullShareUrl(activeShareId)

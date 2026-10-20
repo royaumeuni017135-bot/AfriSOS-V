@@ -13539,13 +13539,38 @@ async function startServer() {
   // Migration souveraine exécutable par le Fondateur : isolation de contactPhone dans /partners/{id}/private/contact
   app.post("/api/founder/migrate-partners-contact", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
-      if (!authUser || !authUser.uid) {
-        return res.status(401).json({ success: false, error: "Authentification requise." });
+      // 1. Double canal d'autorisation : Bearer token Fondateur OU Secret interne sécurisé
+      let isAuthorized = false;
+      const b64Header = req.headers["x-founder-secret-b64"] as string | undefined;
+      const rawHeader = req.headers["x-founder-secret"] as string | undefined;
+      const bodySecret = req.body?.founderSecret as string | undefined;
+      const providedSecret = bodySecret || (b64Header ? Buffer.from(b64Header, "base64").toString("utf8") : rawHeader);
+      const expectedSecret = process.env.ENGINE_ENCRYPTION_SECRET || process.env.SMS_SHARED_SECRET;
+
+      if (providedSecret && expectedSecret) {
+        try {
+          const secretBuffer = Buffer.from(providedSecret, "utf8");
+          const expectedBuffer = Buffer.from(expectedSecret, "utf8");
+          if (secretBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(secretBuffer, expectedBuffer)) {
+            isAuthorized = true;
+          }
+        } catch {
+          // Échec timing-safe
+        }
       }
-      const founderCheck = await verifySupremeFounder(req);
-      if (!founderCheck.authorized) {
-        return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+
+      if (!isAuthorized) {
+        const authUser = await authenticateFirebaseRequest(req);
+        if (authUser && authUser.uid) {
+          const founderCheck = await verifyFounderAuth(req);
+          if (founderCheck.authorized) {
+            isAuthorized = true;
+          }
+        }
+      }
+
+      if (!isAuthorized) {
+        return res.status(403).json({ success: false, error: "Accès strictement réservé au Fondateur." });
       }
 
       if (!adminDb) {

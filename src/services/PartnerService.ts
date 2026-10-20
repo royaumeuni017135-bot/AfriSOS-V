@@ -28,7 +28,6 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     },
     availability: 'AVAILABLE',
     commissionRate: 10,
-    contactPhone: '+225 07 07 01 02 03',
     isDemo: true,
     createdAt: '2025-01-10T08:00:00.000Z',
     updatedAt: new Date().toISOString()
@@ -56,7 +55,6 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     },
     availability: 'AVAILABLE',
     commissionRate: 10,
-    contactPhone: '+225 05 05 11 22 33',
     isDemo: true,
     createdAt: '2025-01-12T10:00:00.000Z',
     updatedAt: new Date().toISOString()
@@ -84,7 +82,6 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     },
     availability: 'AVAILABLE',
     commissionRate: 8,
-    contactPhone: '+225 01 01 44 55 66',
     isDemo: true,
     createdAt: '2025-02-01T09:00:00.000Z',
     updatedAt: new Date().toISOString()
@@ -112,7 +109,6 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     },
     availability: 'AVAILABLE',
     commissionRate: 5,
-    contactPhone: '+225 27 20 21 22 23',
     isDemo: true,
     createdAt: '2025-01-01T08:00:00.000Z',
     updatedAt: new Date().toISOString()
@@ -140,7 +136,6 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     },
     availability: 'AVAILABLE',
     commissionRate: 10,
-    contactPhone: '+225 07 44 33 22 11',
     isDemo: true,
     createdAt: '2025-03-01T11:00:00.000Z',
     updatedAt: new Date().toISOString()
@@ -168,7 +163,6 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     },
     availability: 'BUSY',
     commissionRate: 5,
-    contactPhone: '+225 07 08 09 10 11',
     isDemo: true,
     createdAt: '2025-01-15T08:00:00.000Z',
     updatedAt: new Date().toISOString()
@@ -196,7 +190,6 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     },
     availability: 'AVAILABLE',
     commissionRate: 10,
-    contactPhone: '+225 05 66 77 88 99',
     isDemo: true,
     createdAt: '2025-02-10T14:00:00.000Z',
     updatedAt: new Date().toISOString()
