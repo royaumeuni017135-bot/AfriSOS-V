@@ -565,6 +565,13 @@ service cloud.firestore {
     // ========================================================
     // CONFIGURATION DE L'APPLICATION (APP CONFIG)
     // ========================================================
+    match /appConfig/languages {
+      // Lecture publique autorisée pour tous (invités et connectés)
+      allow read: if true;
+      // Écriture strictement réservée au Fondateur
+      allow write: if isFounder();
+    }
+
     match /appConfig/{configId} {
       // Lecture réservée aux utilisateurs connectés
       allow read: if isAuthenticated();

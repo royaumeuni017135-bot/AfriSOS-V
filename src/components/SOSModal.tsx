@@ -169,9 +169,9 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   // Prénom uniquement pour la confidentialité des partages publics
   const firstNameOnly = (auth?.currentUser?.displayName || user.name || 'Citoyen').trim().split(/\s+/)[0];
 
-  // Dès que le GPS réel est acquis pendant l'ouverture du modal, crée ou met à jour le partage souverain /s/<shareId>
+  // Crée ou met à jour le partage souverain /s/<shareId> STRICTEMENT si un SOS est actif
   useEffect(() => {
-    if (!isOpen || !hasRealGps || !positionResult) return;
+    if (!isOpen || !activeSOS || !hasRealGps || !positionResult) return;
     const currentUid = auth?.currentUser?.uid || user.id;
     if (!activeShareId) {
       ShareLocationService.createShare(
@@ -187,7 +187,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
     } else {
       ShareLocationService.updatePosition(activeShareId, positionResult).catch(() => {});
     }
-  }, [isOpen, hasRealGps, positionResult?.lat, positionResult?.lng]);
+  }, [isOpen, Boolean(activeSOS), hasRealGps, positionResult?.lat, positionResult?.lng]);
 
   if (!isOpen) return null;
 
@@ -1316,7 +1316,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
             )}
           </div>
 
-          {activeShareId && (
+          {activeSOS && activeShareId && (
             <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-emerald-950/30 border border-emerald-500/30 px-3 py-2">
               <span className="text-[11px] font-mono text-emerald-400 truncate">
                 🟢 Lien actif : {sovereignShareUrl}

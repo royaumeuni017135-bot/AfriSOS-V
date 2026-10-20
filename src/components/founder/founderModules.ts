@@ -243,6 +243,16 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     badgeClass: 'text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10'
   },
   { 
+    id: 'languages', 
+    label: '🌐 Langues', 
+    icon: Globe, 
+    desc: 'Activer / Désactiver les langues disponibles',
+    category: 'system',
+    categoryLabel: 'Système / Configuration',
+    colorHex: '#D4AF37',
+    badgeClass: 'text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10'
+  },
+  { 
     id: 'finance', 
     label: '💰 Finances & Trésorerie', 
     icon: Wallet, 

@@ -209,6 +209,45 @@ async function runTests() {
     await assertSucceeds(docRef.get());
   });
 
+  // CAS 6 : GESTION DU MODULE DE LANGUES (appConfig/languages)
+  await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
+    const adminDb = adminCtx.firestore();
+    await adminDb.collection("appConfig").doc("languages").set({
+      languages: [
+        { code: "fr", name: "Français", status: "ACTIVE" },
+        { code: "en", name: "English", status: "INACTIVE" }
+      ],
+      updatedAt: new Date().toISOString(),
+      updatedBy: "system"
+    });
+  });
+
+  await runTestCase("CAS 6a : Visiteur non connecté lit /appConfig/languages (Autorisé)", async () => {
+    const docRef = dbUnauth.collection("appConfig").doc("languages");
+    await assertSucceeds(docRef.get());
+  });
+
+  await runTestCase("CAS 6b : Citoyen Bob tente de modifier /appConfig/languages (Refusé)", async () => {
+    const docRef = dbBob.collection("appConfig").doc("languages");
+    await assertFails(docRef.set({
+      languages: [{ code: "fr", name: "Français", status: "ACTIVE" }],
+      updatedAt: new Date().toISOString(),
+      updatedBy: bobId
+    }));
+  });
+
+  await runTestCase("CAS 6c : Fondateur modifie /appConfig/languages (Autorisé)", async () => {
+    const docRef = dbFounder.collection("appConfig").doc("languages");
+    await assertSucceeds(docRef.set({
+      languages: [
+        { code: "fr", name: "Français", status: "ACTIVE" },
+        { code: "en", name: "English", status: "ACTIVE" }
+      ],
+      updatedAt: new Date().toISOString(),
+      updatedBy: founderUid
+    }));
+  });
+
   console.log("\n==================================================================");
   console.log(`📊 BILAN COMPLET DES TESTS : ${passedCount} Réussi(s), ${failedCount} Échoué(s)`);
   console.log("==================================================================\n");

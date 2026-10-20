@@ -53,6 +53,7 @@ import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useAuth } from '../../context/AuthContext';
 import { PublicationService } from '../../services/PublicationService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
+import { LanguageConfigService, LanguageItem, CANONICAL_LANGUAGES } from '../../services/LanguageConfigService';
 import { SubscriptionPlansModal } from '../SubscriptionPlansModal';
 import { getStoredUserPlan } from '../../services/businessService';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
@@ -407,9 +408,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return Array.from(map.values());
   }, [firestoreRealAvatars]);
   const [editLanguage, setEditLanguage] = useState('Français');
+  const [activeLanguages, setActiveLanguages] = useState<LanguageItem[]>(() => LanguageConfigService.getActiveLanguagesLocal());
   const [editPushNotif, setEditPushNotif] = useState(true);
   const [editSmsNotif, setEditSmsNotif] = useState(true);
   const [myPubsCount, setMyPubsCount] = useState<number>(0);
+
+  useEffect(() => {
+    const unsub = LanguageConfigService.subscribeLanguages((list) => {
+      const active = list.filter(l => l.status === 'ACTIVE');
+      setActiveLanguages(active.length > 0 ? active : [CANONICAL_LANGUAGES[0]]);
+    });
+    return () => unsub();
+  }, []);
+
+  const resolvedUserLang = useMemo(() => {
+    return LanguageConfigService.resolveUserLanguage(editLanguage || (user as any).language, activeLanguages);
+  }, [editLanguage, (user as any).language, activeLanguages]);
 
   // Phone Link USSD state
   const [smsUssdEnabled, setSmsUssdEnabled] = useState(false);
@@ -1275,22 +1289,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </span>
               </div>
 
-              <div>
-                <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
-                  Langue de l'Application
-                </label>
-                <select
-                  value={editLanguage}
-                  onChange={(e) => setEditLanguage(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-medium outline-none"
-                >
-                  <option value="Français">Français</option>
-                  <option value="Anglais">English</option>
-                  <option value="Malinké">Dioula / Malinké</option>
-                  <option value="Baoulé">Baoulé</option>
-                  <option value="Wolof">Wolof</option>
-                </select>
-              </div>
+              {activeLanguages.length > 1 && (
+                <div>
+                  <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
+                    Langue de l'Application
+                  </label>
+                  <select
+                    value={resolvedUserLang}
+                    onChange={(e) => setEditLanguage(e.target.value)}
+                    className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-medium outline-none cursor-pointer"
+                  >
+                    {activeLanguages.map((lang) => (
+                      <option key={lang.code} value={lang.code}>
+                        {lang.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
           </div>
 

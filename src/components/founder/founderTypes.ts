@@ -19,6 +19,7 @@ export type FounderTab =
   | 'broadcast'
   | 'mobility'
   | 'deployment'
+  | 'languages'
   | 'maintenance'
   | 'territory'
   | 'feedback'

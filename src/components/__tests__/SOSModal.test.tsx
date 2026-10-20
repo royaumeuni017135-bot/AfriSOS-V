@@ -168,4 +168,16 @@ describe('SOSModal - Validation du rendu React et Règle des Hooks', () => {
       );
     }).not.toThrow();
   });
+
+  it('6. AUCUN PARTAGE CRÉÉ SI AUCUN SOS DÉCLENCHÉ : ouverture du modal fermé puis ouvert sans SOS actif', () => {
+    vi.spyOn(SOSRepository, 'getActiveSOS').mockReturnValue(null);
+
+    const { queryByText } = renderWithProviders(
+      <SOSModal isOpen={true} onClose={() => {}} selectedCity={mockCity} />
+    );
+
+    // Aucun "Lien actif" ne doit figurer dans l'arbre DOM
+    expect(queryByText(/Lien actif/i)).toBeNull();
+    expect(queryByText(/Arrêter le partage/i)).toBeNull();
+  });
 });
