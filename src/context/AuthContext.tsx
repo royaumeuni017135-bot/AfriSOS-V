@@ -233,6 +233,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         bio: 'Membre de la communauté de vigilance AfriSOS.',
         email: fUser.email || undefined,
         avatar: fUser.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+        createdAt: fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : new Date().toISOString(),
         city: 'Abidjan',
         district: 'Cocody',
         level: 'Nouveau',
@@ -276,6 +277,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (snap) => {
           if (snap.exists()) {
             const uData = snap.data();
+            if (!isFounderUser && (uData.accountStatus === 'PENDING_DELETION' || uData.isDeleted === true)) {
+              setAuthError("Ce compte est désactivé et placé dans la corbeille de suppression (30 jours). Son accès est bloqué. Contactez le support dans les 30 jours pour le restaurer.");
+              firebaseSignOut(auth).catch(() => {});
+              setFirebaseUser(null);
+              setUser(GUEST_USER);
+              setIsGuest(true);
+              UserRepository.clear();
+              localStorage.setItem(AUTH_MODE_KEY, 'guest');
+              return;
+            }
             memberProfile = UserRepository.sanitizeUser({
               ...memberProfile,
               name: uData.displayName || memberProfile.name,
@@ -298,6 +309,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 bio: memberProfile.bio || '',
                 city: memberProfile.city,
                 district: memberProfile.district,
+                createdAt: fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : new Date().toISOString(),
                 updatedAt: new Date().toISOString()
               }, { merge: true }).catch((err) => {
                 console.warn('[Firestore] Profile sync warning (non-blocking):', err);
@@ -460,6 +472,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 avatar: uData?.photoURL || currentSaved.avatar || memberProfile.avatar,
                 city: uData?.city || currentSaved.city || memberProfile.city || 'Abidjan',
                 district: uData?.district || currentSaved.district || memberProfile.district || 'Cocody',
+                createdAt: uData?.createdAt || currentSaved.createdAt || memberProfile.createdAt || (fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : undefined),
                 level: uData?.level || currentSaved.level || memberProfile.level || 'Nouveau',
                 points: typeof uData?.points === 'number' ? uData.points : (currentSaved.points || 0),
                 trustScore: typeof uData?.trustScore === 'number' ? uData.trustScore : (currentSaved.trustScore || 10),
@@ -470,6 +483,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 termsVersion: typeof uData?.termsVersion === 'number' ? uData.termsVersion : currentSaved.termsVersion,
                 acceptedAt: uData?.acceptedAt || currentSaved.acceptedAt
               };
+
+              if (!isSupreme && (uData?.accountStatus === 'PENDING_DELETION' || uData?.isDeleted === true)) {
+                console.warn('[AuthContext] Compte en cours de suppression. Déconnexion immédiate.');
+                setAuthError("Ce compte est désactivé et placé dans la corbeille de suppression (30 jours). Son accès est bloqué. Contactez le support dans les 30 jours pour le restaurer.");
+                firebaseSignOut(auth).catch(() => {});
+                setFirebaseUser(null);
+                setUser(GUEST_USER);
+                setIsGuest(true);
+                UserRepository.clear();
+                localStorage.setItem(AUTH_MODE_KEY, 'guest');
+                setLoading(false);
+                return;
+              }
 
               if (isSupreme) {
                 PublicationService.registerCofounderEmail(fUser.email);
@@ -510,18 +536,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 UserRepository.save(updatedProfile);
                 setUser(updatedProfile);
               } else {
-                // Vérification si le compte est en cours de suppression
-                if (uData?.accountStatus === 'PENDING_DELETION' && !isFounder) {
-                  console.warn('[AuthContext] Compte en cours de suppression. Déconnexion immédiate.');
-                  setAuthError("Ce compte est en cours de suppression. Contactez le support dans les 30 jours pour le restaurer.");
-                  firebaseSignOut(auth).catch(() => {});
-                  setFirebaseUser(null);
-                  setUser(GUEST_USER);
-                  setIsGuest(true);
-                  setLoading(false);
-                  return;
-                }
-
                 PublicationService.removeCofounderEmail(fUser.email);
                 const updatedProfile: SentinelleUser = {
                   ...mergedProfile,

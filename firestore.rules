@@ -68,6 +68,45 @@ service cloud.firestore {
         && (newCount == oldCount + 1 || newCount == oldCount - 1);
     }
 
+    function isSelfOnlySetDiff(field) {
+      let oldSet = resource.data.get(field, []).toSet();
+      let newSet = request.resource.data.get(field, []).toSet();
+      let selfSet = [request.auth.uid].toSet();
+      let added = newSet.difference(oldSet);
+      let removed = oldSet.difference(newSet);
+      return (added.size() == 0 || added == selfSet)
+        && (removed.size() == 0 || removed == selfSet);
+    }
+
+    function isSelfOnlyVoteAndCounterValid(listField, countField) {
+      let oldSet = resource.data.get(listField, []).toSet();
+      let newSet = request.resource.data.get(listField, []).toSet();
+      let selfSet = [request.auth.uid].toSet();
+      let added = newSet.difference(oldSet);
+      let removed = oldSet.difference(newSet);
+      let delta = request.resource.data.get(countField, 0) - resource.data.get(countField, 0);
+      return (
+        (added == selfSet && removed.size() == 0 && delta == 1) ||
+        (removed == selfSet && added.size() == 0 && delta == -1) ||
+        (added.size() == 0 && removed.size() == 0 && delta == 0)
+      );
+    }
+
+    function isValidIncidentVoteUpdate() {
+      let diffKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let newConfirmers = request.resource.data.get('confirmerIds', []).toSet();
+      let newContesters = request.resource.data.get('contesterIds', []).toSet();
+      let confirmDelta = request.resource.data.get('confirmationsCount', 0) - resource.data.get('confirmationsCount', 0);
+      let contestDelta = request.resource.data.get('contestationsCount', 0) - resource.data.get('contestationsCount', 0);
+
+      return diffKeys.hasOnly(['confirmationsCount', 'contestationsCount', 'confidenceStatus', 'expiresAt', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds', 'updatedAt'])
+        && !(request.auth.uid in newConfirmers && request.auth.uid in newContesters)
+        && isSelfOnlyVoteAndCounterValid('confirmerIds', 'confirmationsCount')
+        && isSelfOnlyVoteAndCounterValid('contesterIds', 'contestationsCount')
+        && isSelfOnlySetDiff('sentinelConfirmerIds')
+        && (confirmDelta != 0 || contestDelta != 0);
+    }
+
     function isValidSituation(data) {
       return data.keys().hasAll(['situationId', 'type', 'title', 'latitude', 'longitude', 'status', 'confidenceScore', 'severity']) &&
              data.situationId is string && data.situationId.size() <= 128 &&
@@ -169,14 +208,14 @@ service cloud.firestore {
 
       // 2. Mise à jour :
       // - Admin/Founder : accès complet (y compris intelligenceStatus et expiresAt)
-      // - Auteur : modification de son propre incident (hors intelligenceStatus réservé)
-      // - Utilisateur connecté (communauté) : uniquement les votes, confirmations et calcul d'extension
+      // - Auteur : modification de son propre incident (hors intelligenceStatus et hors manipulation directe des listes/compteurs de votes)
+      // - Utilisateur connecté (communauté) : uniquement ajout/retrait de SON propre uid et variation de ±1 du compteur (isValidIncidentVoteUpdate)
       allow update: if isFounder() || (
         isAuthenticated() && (
           // Modification par l'auteur
-          (resource.data.authorId == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['intelligenceStatus'])) ||
-          // Votes & confirmations communautaires (champs de compteurs + listes de votants + extension expiresAt + updatedAt)
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmationsCount', 'contestationsCount', 'confidenceStatus', 'expiresAt', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds', 'updatedAt'])
+          (resource.data.authorId == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['intelligenceStatus', 'confirmationsCount', 'contestationsCount', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds'])) ||
+          // Votes & confirmations communautaires (self-only set diff + ±1 compteur)
+          isValidIncidentVoteUpdate()
         )
       );
 
@@ -264,10 +303,10 @@ service cloud.firestore {
       }
     }
 
-    // Alert Audits collection (AfriSOS Alert Governance Audit Trail)
+    // Alert Audits collection (AfriSOS Alert Governance Audit Trail - Lecture Fondateur uniquement, création userId == auth.uid)
     match /alertAudits/{auditId} {
-      allow read: if isFounder() || isAuthenticated();
-      allow create: if isAuthenticated();
+      allow read: if isFounder();
+      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
       allow update, delete: if isFounder();
     }
 
@@ -315,17 +354,22 @@ service cloud.firestore {
       allow update, delete: if isFounder();
     }
 
-    // Partners collection
+    // Partners collection (Profil public, coordonnées privées isolées dans /private/contact)
     match /partners/{partnerId} {
-      allow read: if true;
+      allow read: if isAuthenticated();
       allow create: if isFounder();
       allow update: if isFounder() || (
         isAuthenticated() && 
         resource.data.userId == request.auth.uid &&
         !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['status', 'verificationStatus', 'trustScore', 'rating', 'serviceCategories', 'commissionRate'])
+          .hasAny(['status', 'verificationStatus', 'trustScore', 'rating', 'serviceCategories', 'commissionRate', 'contactPhone'])
       );
       allow delete: if isFounder();
+
+      match /private/{docId} {
+        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/partners/$(partnerId)) && get(/databases/$(database)/documents/partners/$(partnerId)).data.userId == request.auth.uid);
+        allow write: if isFounder();
+      }
     }
 
     // Service Catalog collection (Catalogue Souverain des Services)
@@ -366,7 +410,7 @@ service cloud.firestore {
       allow delete: if isFounder();
     }
 
-    // Shared Locations collection (Partage souverain de position GPS - Phase 2)
+    // Shared Locations collection (Partage souverain de position GPS - /s/:shareId)
     match /sharedLocations/{shareId} {
       allow get: if true;
       allow list: if isFounder();
@@ -377,7 +421,7 @@ service cloud.firestore {
                     request.resource.data.status == 'ACTIVE';
       allow update: if isAuthenticated() &&
                     resource.data.userId == request.auth.uid &&
-                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'coordinates', 'updatedAt']);
       allow delete: if false;
     }
 
@@ -388,7 +432,15 @@ service cloud.firestore {
         resource.data.ownerId == request.auth.uid ||
         request.auth.uid in resource.data.memberIds
       );
-      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid && request.resource.data.plan == 'FREE';
+      allow create: if isFounder() || (
+        isAuthenticated() &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.plan == 'FREE' &&
+        (!('maxMembers' in request.resource.data) || request.resource.data.maxMembers == 2) &&
+        (!('active' in request.resource.data) || request.resource.data.active == false) &&
+        (!('expiryDate' in request.resource.data) || request.resource.data.expiryDate == null) &&
+        (!('status' in request.resource.data) || request.resource.data.status == 'ACTIVE')
+      );
       allow update: if isAuthenticated() && (
         isFounder() ||
         (
@@ -467,8 +519,17 @@ service cloud.firestore {
     // Espace Pro & Entreprises
     match /businesses/{bizId} {
       allow read: if isFounder() || (isAuthenticated() && (resource == null || resource.data.ownerUserId == request.auth.uid));
-      allow create: if isAuthenticated() && request.resource.data.ownerUserId == request.auth.uid;
-      allow update: if isFounder() || (isAuthenticated() && resource.data.ownerUserId == request.auth.uid);
+      allow create: if isFounder() || (
+        isAuthenticated() &&
+        request.resource.data.ownerUserId == request.auth.uid &&
+        (!('status' in request.resource.data) || request.resource.data.status == 'active') &&
+        (!('verificationStatus' in request.resource.data) || request.resource.data.verificationStatus == 'none')
+      );
+      allow update: if isFounder() || (
+        isAuthenticated() &&
+        resource.data.ownerUserId == request.auth.uid &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'verificationStatus', 'ownerUserId'])
+      );
       allow delete: if isFounder() || (isAuthenticated() && resource.data.ownerUserId == request.auth.uid);
 
       match /fleets/{fleetId} {
@@ -628,7 +689,7 @@ service cloud.firestore {
     // Registre Feedback & Bugs Citoyens
     match /afrisos_feedbacks/{feedbackId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated();
+      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
       allow update, delete: if isFounder();
     }
 
@@ -800,7 +861,7 @@ service cloud.firestore {
     // Dossiers de dispatch Sentinelles (sentinel_dispatches)
     match /sentinel_dispatches/{dispatchId} {
       allow read: if isFounder();
-      allow create: if isAuthenticated();
+      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
       allow update, delete: if isFounder();
     }
 

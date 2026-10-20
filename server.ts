@@ -147,6 +147,8 @@ const ALLOWED_ORIGINS = new Set<string>([
   "http://localhost:5173",
   "http://127.0.0.1:3000",
   "http://127.0.0.1:5173",
+  "https://afrisos.online",
+  "https://www.afrisos.online",
 ]);
 
 if (process.env.APP_ORIGIN) {
@@ -3377,11 +3379,144 @@ async function loadPersistedEngineSecrets() {
   }
 }
 
-// Lancement de la restauration des secrets et du prompt au démarrage
+const notifiedSosCache = new Set<string>();
+
+/**
+ * Envoi transactionnel atomique dédoublonné du push SOS au Fondateur.
+ * Écrit founderNotifiedAt dans sosAlerts/{sosId}. Si déjà notifié, la transaction s'interrompt immédiatement.
+ */
+async function triggerFounderSosPushWithDeduplication(
+  sosId: string,
+  sosData: any,
+  shareUrl: string,
+  source: 'LISTENER' | 'REST_NOTIFY'
+): Promise<boolean> {
+  if (!adminDb) return false;
+  const sosDocRef = adminDb.collection("sosAlerts").doc(sosId);
+
+  try {
+    const shouldNotify = await adminDb.runTransaction(async (transaction) => {
+      const snap = await transaction.get(sosDocRef);
+      if (!snap.exists) return false;
+      const data = snap.data();
+
+      // Dédoublonnage strict : si déjà notifié par une source quelconque, on arrête
+      if (data?.founderNotifiedAt) {
+        return false;
+      }
+
+      const nowIso = new Date().toISOString();
+      transaction.update(sosDocRef, {
+        founderNotifiedAt: nowIso,
+        founderNotifiedSource: source
+      });
+      return true;
+    });
+
+    if (!shouldNotify) {
+      console.log(`[SOS Push Deduplication] SOS ${sosId} déjà notifié au fondateur. Ignoré pour ${source}.`);
+      return false;
+    }
+
+    const citizenName = sosData?.userName || sosData?.authorName || "Un citoyen";
+    const zoneName = sosData?.city || sosData?.zoneName || "Abidjan";
+    const shareId = sosData?.shareId;
+
+    console.log(`[SOS Push] Envoi notification Fondateur pour SOS ${sosId} (Source: ${source})`);
+
+    await sendFounderPushNotification(
+      `🚨 ALERTE SOS : ${citizenName}`,
+      `Urgence signalée à ${zoneName}. Suivi direct : ${shareUrl}`,
+      {
+        type: "SOS_ALERT",
+        sosId,
+        shareId,
+        route: "sos_monitoring",
+        url: shareUrl
+      }
+    );
+
+    const notifId = `notif_sos_${sosId}`;
+    const notifPayload = {
+      id: notifId,
+      title: `🚨 SOS EN DIRECT : ${citizenName}`,
+      message: `Alerte d'urgence à ${zoneName}.`,
+      type: "SOS_ALERT",
+      sosId,
+      shareId,
+      read: false,
+      createdAt: new Date().toISOString(),
+      userId: "FOUNDER_BROADCAST",
+      targetRole: "FOUNDER",
+      route: "sos_monitoring",
+      url: shareUrl
+    };
+
+    await adminDb.collection("notifications").doc(notifId).set(notifPayload, { merge: true }).catch(() => {});
+    await adminDb.collection("founder_notifications").doc(notifId).set(notifPayload, { merge: true }).catch(() => {});
+
+    return true;
+  } catch (err: any) {
+    console.warn(`[SOS Push Deduplication Error] SOS ${sosId}:`, err?.message || err);
+    return false;
+  }
+}
+
+function subscribeToSosAlerts() {
+  if (!adminDb) return;
+  try {
+    let isInitialSnapshot = true;
+    const serverBootTime = Date.now();
+    const tenMinutesMs = 10 * 60 * 1000;
+
+    adminDb.collection("sosAlerts")
+      .where("status", "==", "ACTIVE")
+      .onSnapshot((snapshot) => {
+        // Ignorer le snapshot initial à l'ouverture pour éviter de re-notifier d'anciennes alertes lors d'un redémarrage
+        if (isInitialSnapshot) {
+          isInitialSnapshot = false;
+          console.log(`[SOS Live Monitor] Snapshot initial ignoré (${snapshot.size} alertes existantes ignorées).`);
+          return;
+        }
+
+        if (!snapshot || snapshot.empty) return;
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'added' || change.type === 'modified') {
+            const data = change.doc.data();
+            const sosId = change.doc.id;
+
+            // Ignorer tout document créé il y a plus de 10 minutes
+            const docCreatedMs = data?.createdAt ? new Date(data.createdAt).getTime() : 0;
+            if (docCreatedMs > 0 && docCreatedMs < (Date.now() - tenMinutesMs)) {
+              return;
+            }
+
+            if (notifiedSosCache.has(sosId)) return;
+            notifiedSosCache.add(sosId);
+
+            const shareId = data?.shareId;
+            const shareUrl = shareId ? `https://afrisos.online/s/${shareId}` : `https://afrisos.online/?route=sos_monitoring&sosId=${sosId}`;
+
+            triggerFounderSosPushWithDeduplication(sosId, data, shareUrl, 'LISTENER').catch((pErr) => {
+              console.warn("[SOS Live Monitor Push Warning]:", pErr);
+            });
+          }
+        });
+      }, (err) => {
+        console.warn("[SOS Live Monitor Error]:", err?.message || err);
+      });
+    console.log("[SOS Live Monitor] Écouteur Firestore des alertes SOS actif (avec filtre snapshot initial et 10 minutes).");
+  } catch (err: any) {
+    console.warn("[SOS Live Monitor Setup Warning]:", err?.message || err);
+  }
+}
+
+// Lancement de la restauration des secrets, du prompt et des alertes au démarrage
 setTimeout(() => {
   loadPersistedEngineSecrets().catch(() => {});
   subscribeToEnginePromptConfig();
   subscribeToActiveEngineConfig();
+  subscribeToSosAlerts();
 }, 1000);
 
 let modelCacheTime = 0;
@@ -4942,6 +5077,26 @@ app.post("/api/sms/inbound", async (req, res) => {
       error: "SMS_GATEWAY_DISABLED",
       message: "Passerelle SMS désactivée (partenariat opérateur télécom requis)."
     });
+  }
+
+  if (!process.env.SMS_SHARED_SECRET) {
+    return res.status(503).json({
+      success: false,
+      error: "SMS_SHARED_SECRET_MISSING",
+      message: "Secret partagé SMS non configuré sur le serveur."
+    });
+  }
+
+  const clientSecret = (req.headers["x-sms-secret"] || req.headers["x-sms-shared-secret"] || req.headers["x-api-key"]) as string;
+  if (!clientSecret) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "En-tête x-sms-secret manquant." });
+  }
+
+  const secretBuffer = Buffer.from(process.env.SMS_SHARED_SECRET);
+  const clientBuffer = Buffer.from(clientSecret);
+
+  if (secretBuffer.length !== clientBuffer.length || !crypto.timingSafeEqual(secretBuffer, clientBuffer)) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Secret SMS invalide." });
   }
 
   const body = req.body as NeutralSmsInboundRequest;
@@ -9217,7 +9372,7 @@ interface PushSubscriptionPayload {
   updatedAt: string;
 }
 
-let vapidSubject = (process.env.VAPID_SUBJECT || 'https://afrisos.org').trim();
+let vapidSubject = (process.env.VAPID_SUBJECT || 'https://afrisos.online').trim();
 if (!vapidSubject.startsWith('mailto:') && !vapidSubject.startsWith('https://')) {
   console.warn("[VAPID Warning] VAPID_SUBJECT ne commence pas par 'mailto:' ou 'https://'. Préfixage automatique avec 'https://'.");
   vapidSubject = `https://${vapidSubject}`;
@@ -10087,6 +10242,13 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       sosId,
       sentCount: smsSentCount,
       warningAt80: isCeilingAlertActive
+    });
+
+    // 13. Envoi Push VAPID au Fondateur avec dédoublonnage transactionnel strict
+    const shareId = req.body?.shareId || sosData?.shareId;
+    const shareUrl = shareId ? `https://afrisos.online/s/${shareId}` : `https://afrisos.online/?route=sos_monitoring&sosId=${sosId}`;
+    triggerFounderSosPushWithDeduplication(sosId, sosData, shareUrl, 'REST_NOTIFY').catch((pushErr) => {
+      console.warn("[SOS Notify Push Notification Warning]:", pushErr);
     });
 
     res.json({
@@ -13149,32 +13311,52 @@ async function startServer() {
       const nowIso = new Date().toISOString();
       const scheduledFor = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
-      // 1. Mettre à jour le statut du compte dans Firestore
+      // 1. Mettre à jour le statut du compte dans Firestore (bloque immédiatement l'accès)
       await adminDb.collection("users").doc(authUser.uid).set({
         accountStatus: 'PENDING_DELETION',
+        isDeleted: true,
         deletionRequestedAt: nowIso,
         deletionScheduledFor: scheduledFor,
         updatedAt: nowIso
       }, { merge: true });
 
-      // 2. Créer l'entrée dans la corbeille
-      const pseudo = userData.displayName || userData.pseudo || authUser.email?.split('@')[0] || 'Citoyen';
+      // 2. Créer l'entrée dans la corbeille (accountTrash)
+      const email = authUser.email || userData.email || req.body?.email || '';
+      const pseudo = userData.displayName || userData.name || userData.pseudo || req.body?.pseudo || (email ? email.split('@')[0] : 'Citoyen');
       await adminDb.collection("accountTrash").doc(authUser.uid).set({
         uid: authUser.uid,
-        email: authUser.email || '',
+        email,
         pseudo,
         requestedAt: nowIso,
         scheduledFor
       });
 
-      // 3. Désactiver l'utilisateur dans Auth et révoquer les sessions
-      await adminAuth.updateUser(authUser.uid, { disabled: true });
-      await adminAuth.revokeRefreshTokens(authUser.uid);
+      // 3. Journaliser dans deploymentAuditLogs pour visibilité dans le Centre de Déploiement
+      try {
+        await adminDb.collection("deploymentAuditLogs").add({
+          targetType: 'MODULE',
+          targetId: 'account_trash',
+          targetName: `Corbeille Compte (${pseudo})`,
+          action: `Compte citoyen (${email || authUser.uid}) désactivé et placé en corbeille (30j)`,
+          founderEmail: email || authUser.uid,
+          timestamp: nowIso
+        });
+      } catch (auditErr) {
+        console.warn("[Account Delete Request] Audit log warning:", auditErr);
+      }
+
+      // 4. Désactiver l'utilisateur dans Auth et révoquer les sessions
+      try {
+        await adminAuth.updateUser(authUser.uid, { disabled: true });
+        await adminAuth.revokeRefreshTokens(authUser.uid);
+      } catch (authDisableErr: any) {
+        console.warn(`[Account Delete Request] Remarque désactivation Auth pour ${authUser.uid}:`, authDisableErr?.message || authDisableErr);
+      }
 
       console.log(`[Account Delete Request] Compte ${authUser.uid} mis en corbeille jusqu'au ${scheduledFor}`);
       return res.json({
         success: true,
-        message: "Votre demande de suppression a été enregistrée. Votre compte est désactivé. Vous disposez de 30 jours pour contacter le support et annuler."
+        message: "Votre demande de suppression a été enregistrée. Votre compte est désactivé et placé dans la corbeille. Vous disposez de 30 jours pour contacter le support et annuler."
       });
     } catch (err: any) {
       console.error("[Account Delete Request Error]:", err);
@@ -13243,11 +13425,16 @@ async function startServer() {
       }
 
       // 1. Réactiver le compte dans Auth
-      await adminAuth.updateUser(uid, { disabled: false });
+      try {
+        await adminAuth.updateUser(uid, { disabled: false });
+      } catch (authEnableErr: any) {
+        console.warn(`[Founder Trash Restore] Remarque réactivation Auth pour ${uid}:`, authEnableErr?.message || authEnableErr);
+      }
 
       // 2. Réinitialiser la fiche utilisateur
       await adminDb.collection("users").doc(uid).set({
         accountStatus: 'ACTIVE',
+        isDeleted: false,
         deletionRequestedAt: null,
         deletionScheduledFor: null,
         updatedAt: new Date().toISOString()
@@ -13346,6 +13533,69 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Founder Purge Expired Error]:", err);
       return res.status(500).json({ success: false, error: "Erreur lors de la purge des comptes échus." });
+    }
+  });
+
+  // Migration souveraine exécutable par le Fondateur : isolation de contactPhone dans /partners/{id}/private/contact
+  app.post("/api/founder/migrate-partners-contact", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) {
+        return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      }
+
+      if (!adminDb) {
+        return res.status(500).json({ success: false, error: "Base de données Firestore non initialisée." });
+      }
+
+      const partnersSnap = await adminDb.collection("partners").get();
+      let migratedCount = 0;
+      let alreadyCleanCount = 0;
+      const details: Array<{ id: string; status: string }> = [];
+
+      for (const docSnap of partnersSnap.docs) {
+        const data = docSnap.data();
+        const partnerId = docSnap.id;
+        const phone = data?.contactPhone;
+
+        if (phone && typeof phone === 'string' && phone.trim()) {
+          const privateContactRef = adminDb.collection("partners").doc(partnerId).collection("private").doc("contact");
+          await privateContactRef.set({
+            partnerId,
+            contactPhone: phone.trim(),
+            migratedAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          }, { merge: true });
+
+          const FieldValue = (await import("firebase-admin/firestore")).FieldValue;
+          await adminDb.collection("partners").doc(partnerId).update({
+            contactPhone: FieldValue.delete(),
+            updatedAt: new Date().toISOString()
+          });
+
+          migratedCount++;
+          details.push({ id: partnerId, status: "MIGRATED_TO_PRIVATE" });
+        } else {
+          alreadyCleanCount++;
+          details.push({ id: partnerId, status: "ALREADY_CLEAN" });
+        }
+      }
+
+      return res.json({
+        success: true,
+        message: `Migration terminée : ${migratedCount} partenaire(s) migré(s), ${alreadyCleanCount} déjà isolés.`,
+        migratedCount,
+        alreadyCleanCount,
+        totalChecked: partnersSnap.size,
+        details
+      });
+    } catch (err: any) {
+      console.error("[Founder Migrate Partners Contact Error]:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Erreur lors de la migration des partenaires." });
     }
   });
 

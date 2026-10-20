@@ -135,6 +135,7 @@ export class AlertRepository {
     const audits = this.getAudits();
     const newAudit: AlertAudit = {
       ...audit,
+      userId: audit.userId || auth?.currentUser?.uid || audit.actorId,
       auditId: `audit_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       timestamp: new Date().toISOString()
     };

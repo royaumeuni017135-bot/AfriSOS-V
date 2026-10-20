@@ -201,7 +201,7 @@ function MainAppContent() {
     window.location.pathname.startsWith('/verify-pass')
   );
   const [isSharedPositionRoute, setIsSharedPositionRoute] = useState(
-    window.location.pathname.startsWith('/position-partagee')
+    /^\/(?:s|position-partagee)(?:\/|$)/i.test(window.location.pathname)
   );
 
   // Navigation stack to keep track of previous views (Android Back Navigation)
@@ -929,6 +929,35 @@ function MainAppContent() {
   const handleEditPublication = (pub: CitizenPublication) => {
     showToast('L\'édition des publications arrive bientôt.');
   };
+
+  // Route publique /s/:shareId (et /position-partagee/:shareId) accessible immédiatement sans connexion ni écran de démarrage
+  if (isSharedPositionRoute) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[var(--afri-bg)]">
+        <ModuleStatusGuard
+          moduleId="shared_position"
+          onBack={() => {
+            window.history.pushState({}, '', '/');
+            setIsSharedPositionRoute(false);
+            refreshAppData();
+          }}
+          onGoHome={() => {
+            window.history.pushState({}, '', '/');
+            setIsSharedPositionRoute(false);
+            refreshAppData();
+          }}
+        >
+          <SharedPositionView
+            onBackToApp={() => {
+              window.history.pushState({}, '', '/');
+              setIsSharedPositionRoute(false);
+              refreshAppData();
+            }}
+          />
+        </ModuleStatusGuard>
+      </div>
+    );
+  }
 
   // Écran d'accueil de marque synchronisé : affiché jusqu'à 100% de progression réelle
   if (!splashDone) {

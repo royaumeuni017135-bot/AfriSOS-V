@@ -956,4 +956,70 @@ a[href*="wa.me"],
     color: #1C1C1E !important;
 }
 
+/* 5. Bouton "Supprimer mon compte" : Rouge pâle distinct avec texte parfaitement lisible */
+.btn-delete-account {
+    background-color: #FEF2F2 !important; /* Rouge très pâle */
+    border: 1px solid #FECACA !important; /* Bordure rouge douce */
+    color: #B91C1C !important; /* Rouge foncé avec contraste élevé */
+}
 
+.btn-delete-account:hover {
+    background-color: #FEE2E2 !important;
+    border-color: #FCA5A5 !important;
+    color: #991B1B !important;
+}
+
+.btn-delete-account * {
+    color: #B91C1C !important;
+}
+
+.dark .btn-delete-account,
+[data-theme="dark"] .btn-delete-account {
+    background-color: rgba(239, 68, 68, 0.16) !important;
+    border: 1px solid rgba(239, 68, 68, 0.40) !important;
+    color: #FCA5A5 !important;
+}
+
+.dark .btn-delete-account:hover,
+[data-theme="dark"] .btn-delete-account:hover {
+    background-color: rgba(239, 68, 68, 0.26) !important;
+    border-color: rgba(239, 68, 68, 0.60) !important;
+    color: #FECACA !important;
+}
+
+.dark .btn-delete-account *,
+[data-theme="dark"] .btn-delete-account * {
+    color: #FCA5A5 !important;
+}
+
+.light .btn-delete-account,
+html.light .btn-delete-account,
+body.light .btn-delete-account,
+[data-theme="light"] .btn-delete-account {
+    background-color: #FEE2E2 !important;
+    border: 1px solid #FCA5A5 !important;
+    color: #991B1B !important;
+}
+
+.light .btn-delete-account:hover,
+html.light .btn-delete-account:hover,
+body.light .btn-delete-account:hover,
+[data-theme="light"] .btn-delete-account:hover {
+    background-color: #FECACA !important;
+    border-color: #F87171 !important;
+    color: #7F1D1D !important;
+}
+
+.light .btn-delete-account *,
+html.light .btn-delete-account *,
+body.light .btn-delete-account *,
+[data-theme="light"] .btn-delete-account * {
+    color: #991B1B !important;
+}
+
+.light .btn-delete-account:hover *,
+html.light .btn-delete-account:hover *,
+body.light .btn-delete-account:hover *,
+[data-theme="light"] .btn-delete-account:hover * {
+    color: #7F1D1D !important;
+}

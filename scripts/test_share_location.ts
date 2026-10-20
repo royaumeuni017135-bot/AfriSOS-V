@@ -189,7 +189,7 @@ async function runVerification() {
   // -------------------------------------------------------------
   const shareUrl = ShareLocationService.getShareUrl(shareOwnerOnly.shareId);
   const urlClean =
-    shareUrl === `/position-partagee/${shareOwnerOnly.shareId}` &&
+    (shareUrl === `/s/${shareOwnerOnly.shareId}` || shareUrl === `/position-partagee/${shareOwnerOnly.shareId}`) &&
     !shareUrl.includes('lat') &&
     !shareUrl.includes('lng') &&
     !shareUrl.includes('5.37') &&

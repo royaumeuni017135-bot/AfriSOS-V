@@ -258,7 +258,6 @@ export async function requestVerificationFirestore(businessId: string, rccmNumbe
   if (db && getCurrentUserId()) {
     try {
       await updateDoc(doc(db, 'businesses', businessId), {
-        verificationStatus: 'pending',
         rccm: updated.rccm || '',
         updatedAt: now,
       });

@@ -205,9 +205,14 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const rawSatchelStatus = getModuleStatus('cosmetic_token_satchel') || 'COMING_SOON';
   const rawShopStatus = getModuleStatus('avatar_shop') || 'ACTIVE';
   const satchelStatus = rawSatchelStatus !== 'ACTIVE' ? rawSatchelStatus : rawShopStatus;
-  const isSatchelCitizenVisible = isModuleCitizenVisible('cosmetic_token_satchel') && isModuleCitizenVisible('avatar_shop');
-  const userIsFounder = isFounder || isSuperFounder;
-  const shouldShowSatchelCard = userIsFounder || (satchelStatus !== 'HIDDEN' && isSatchelCitizenVisible);
+  const isSatchelDeactivatedOrHidden = 
+    satchelStatus === 'HIDDEN' || 
+    satchelStatus === 'INACTIVE' || 
+    rawShopStatus === 'HIDDEN' || 
+    rawShopStatus === 'INACTIVE' || 
+    !isSatchelCitizenVisible;
+
+  const shouldShowSatchelCard = !isSatchelDeactivatedOrHidden;
 
   const isRechargeVisible = rechargeSub.visible && (systemConfig?.topupEnabled !== false || isFounder);
 

@@ -1,5 +1,5 @@
 import { db } from '../config/firebase';
-import { collection, doc, getDoc, getDocs, query, where, updateDoc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, where, updateDoc, setDoc, deleteField } from 'firebase/firestore';
 import { Partner, PartnerStatus, VerificationStatus, AvailabilityStatus } from '../types';
 
 const PARTNERS_COLLECTION = 'partners';
@@ -271,7 +271,9 @@ export class PartnerService {
     }
 
     if (!includeDemo) {
-      return pool.filter(p => p.isDemo !== true);
+      return pool
+        .filter(p => p.isDemo !== true)
+        .map(({ contactPhone, ...publicProfile }) => publicProfile as Partner);
     }
     return pool;
   }
@@ -314,17 +316,54 @@ export class PartnerService {
   }
 
   /**
-   * Create or update a partner profile
+   * Create or update a partner profile (contactPhone isolated in private subcollection)
    */
   static async savePartner(partner: Partner): Promise<boolean> {
     if (!db) return false;
     try {
+      const { contactPhone, ...publicPartnerData } = partner;
       const docRef = doc(db, PARTNERS_COLLECTION, partner.partnerId);
-      await setDoc(docRef, partner, { merge: true });
+      await setDoc(
+        docRef,
+        {
+          ...publicPartnerData,
+          contactPhone: deleteField()
+        },
+        { merge: true }
+      );
+      if (contactPhone) {
+        const privateContactRef = doc(db, PARTNERS_COLLECTION, partner.partnerId, 'private', 'contact');
+        await setDoc(
+          privateContactRef,
+          {
+            partnerId: partner.partnerId,
+            contactPhone,
+            updatedAt: new Date().toISOString()
+          },
+          { merge: true }
+        );
+      }
       return true;
     } catch (error) {
       console.error('[PartnerService] Error saving partner:', error);
       return false;
     }
+  }
+
+  /**
+   * Retrieves isolated private contactPhone from /partners/{partnerId}/private/contact
+   */
+  static async getPartnerContactPhone(partnerId: string): Promise<string | null> {
+    if (!db) return null;
+    try {
+      const contactDocRef = doc(db, PARTNERS_COLLECTION, partnerId, 'private', 'contact');
+      const contactSnap = await getDoc(contactDocRef);
+      if (contactSnap.exists()) {
+        return contactSnap.data()?.contactPhone || null;
+      }
+    } catch (error) {
+      console.warn(`[PartnerService] Private contact read note for ${partnerId}:`, error);
+    }
+    return null;
   }
 }

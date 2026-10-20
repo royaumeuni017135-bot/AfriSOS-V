@@ -68,6 +68,7 @@ import {
 import { CountryConfig, CountryStatus } from '../../types/countryRegistry';
 import { AppPreviewControl } from './preview/AppPreviewControl';
 import { FounderVersionsCenter } from './FounderVersionsCenter';
+import { AccountTrashCenter } from './AccountTrashCenter';
 
 const CATEGORIES: { id: ModuleCategory | 'all'; label: string; icon: any }[] = [
   { id: 'all', label: 'Toutes les catégories', icon: Layers },
@@ -255,7 +256,7 @@ interface ConfirmationDialogState {
 }
 
 interface FounderDeploymentCenterProps {
-  initialCenterTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit';
+  initialCenterTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit' | 'trash';
   onBack?: () => void;
 }
 
@@ -284,7 +285,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
   const currentEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
 
   // Tabs
-  const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit'>(initialCenterTab);
+  const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit' | 'trash'>(initialCenterTab);
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
 
   useEffect(() => {
@@ -1183,6 +1184,19 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
           <History className="w-4 h-4" />
           <span>Journal ({auditLogs.length})</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveCenterTab('trash')}
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
+            activeCenterTab === 'trash'
+              ? 'bg-red-600 text-white shadow-md'
+              : 'text-red-500 hover:text-red-400 light:text-red-700 light:hover:text-red-800 bg-red-500/10 border border-red-500/20'
+          }`}
+        >
+          <Trash2 className="w-4 h-4" />
+          <span>Corbeille Comptes</span>
+        </button>
       </div>
 
       {/* ========================================================================= */}
@@ -1702,6 +1716,11 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
       {/* SECTION : REGISTRE CENTRAL DES VERSIONS                                   */}
       {activeCenterTab === 'versions' && (
         <FounderVersionsCenter />
+      )}
+
+      {/* SECTION : CORBEILLE DES COMPTES CITOYENS (30 JOURS)                       */}
+      {activeCenterTab === 'trash' && (
+        <AccountTrashCenter />
       )}
 
       {/* 3. CENTERED MODAL POPUP FOR MODULE CONFIGURATION & SUB-MODULES */}

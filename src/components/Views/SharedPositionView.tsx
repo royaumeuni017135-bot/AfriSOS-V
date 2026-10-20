@@ -13,23 +13,26 @@ import {
   Crosshair, 
   CheckCircle2, 
   XCircle, 
-  ArrowLeft 
+  ArrowLeft,
+  StopCircle,
+  Navigation
 } from 'lucide-react';
 import { SharedLocation } from '../../types';
 import { ShareLocationRepository } from '../../repositories/ShareLocationRepository';
+import { ShareLocationService, sanitizeFirstNameOnly } from '../../services/ShareLocationService';
+import { auth } from '../../config/firebase';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { Lock } from 'lucide-react';
 
 /**
- * Extraction stricte et sécurisée du shareId depuis l'URL.
+ * Extraction stricte et sécurisée du shareId depuis l'URL (/s/:shareId ou /position-partagee/:shareId).
  * Ne lit JAMAIS de coordonnées GPS dans l'URL.
  */
 function extractShareIdFromUrl(): string {
   if (typeof window === 'undefined') return '';
   const pathname = window.location.pathname;
-  // Format attendu : /position-partagee/{shareId} ou /position-partagee/{shareId}/
-  const match = pathname.match(/^\/position-partagee(?:\/([^/?#]+))?/i);
+  const match = pathname.match(/^\/(?:s|position-partagee)(?:\/([^/?#]+))?/i);
   if (!match || !match[1]) return '';
   return decodeURIComponent(match[1]).trim();
 }
@@ -62,14 +65,45 @@ const CertifiedLocationMap: React.FC<{
   lat: number;
   lng: number;
   accuracy?: number;
-  userName?: string;
-}> = ({ lat, lng, accuracy, userName }) => {
+  firstName?: string;
+}> = ({ lat, lng, accuracy, firstName }) => {
   const radarSub = useSubFeature('shared_position_radar');
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const circleRef = useRef<L.Circle | null>(null);
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
+
+    const popupContent = `
+      <div style="font-family: sans-serif; font-size: 12px; line-height: 1.4; color: #171513; padding: 4px;">
+        <div style="font-weight: 800; color: #A98720; margin-bottom: 2px;">
+          Position en direct AfriSOS
+        </div>
+        ${firstName ? `<div style="font-weight: 600; margin-bottom: 2px;">Prénom : ${firstName}</div>` : ''}
+        <div style="font-family: monospace; font-size: 11px; color: #57524D;">
+          ${lat.toFixed(6)}, ${lng.toFixed(6)}
+        </div>
+        ${typeof accuracy === 'number' && Number.isFinite(accuracy) && accuracy >= 0 ? `
+          <div style="font-size: 10px; color: #857F76; margin-top: 2px;">
+            Précision : ±${Math.round(accuracy)} m
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    // Si la carte est déjà initialisée, mettre à jour la position en direct sans recréer la carte
+    if (mapInstanceRef.current && markerRef.current) {
+      markerRef.current.setLatLng([lat, lng]);
+      markerRef.current.setPopupContent(popupContent);
+      if (circleRef.current && typeof accuracy === 'number' && Number.isFinite(accuracy) && accuracy > 0) {
+        circleRef.current.setLatLng([lat, lng]);
+        circleRef.current.setRadius(accuracy);
+      }
+      mapInstanceRef.current.panTo([lat, lng], { animate: true });
+      return;
+    }
 
     // Initialisation stricte sur les coordonnées certifiées
     const map = L.map(mapContainerRef.current, {
@@ -108,10 +142,11 @@ const CertifiedLocationMap: React.FC<{
       icon: markerIcon,
       interactive: true
     }).addTo(map);
+    markerRef.current = marker;
 
     // Cercle de précision GPS certifiée si disponible et valide
     if (typeof accuracy === 'number' && Number.isFinite(accuracy) && accuracy > 0) {
-      L.circle([lat, lng], {
+      circleRef.current = L.circle([lat, lng], {
         radius: accuracy,
         color: '#D4AF37',
         fillColor: '#D4AF37',
@@ -120,26 +155,8 @@ const CertifiedLocationMap: React.FC<{
       }).addTo(map);
     }
 
-    const popupContent = `
-      <div style="font-family: sans-serif; font-size: 12px; line-height: 1.4; color: #171513; padding: 4px;">
-        <div style="font-weight: 800; color: #A98720; margin-bottom: 2px;">
-          Position certifiée AfriSOS
-        </div>
-        ${userName ? `<div style="font-weight: 600; margin-bottom: 2px;">Émetteur : ${userName}</div>` : ''}
-        <div style="font-family: monospace; font-size: 11px; color: #57524D;">
-          ${lat.toFixed(6)}, ${lng.toFixed(6)}
-        </div>
-        ${typeof accuracy === 'number' && Number.isFinite(accuracy) && accuracy >= 0 ? `
-          <div style="font-size: 10px; color: #857F76; margin-top: 2px;">
-            Précision : ±${Math.round(accuracy)} m
-          </div>
-        ` : ''}
-      </div>
-    `;
-
     marker.bindPopup(popupContent);
 
-    // Réajustement de la taille du conteneur après le rendu DOM
     const timer = setTimeout(() => {
       try {
         map.invalidateSize();
@@ -148,12 +165,25 @@ const CertifiedLocationMap: React.FC<{
 
     return () => {
       clearTimeout(timer);
+    };
+  }, [lat, lng, accuracy, firstName]);
+
+  useEffect(() => {
+    return () => {
       try {
-        map.remove();
+        mapInstanceRef.current?.remove();
       } catch {}
       mapInstanceRef.current = null;
+      markerRef.current = null;
+      circleRef.current = null;
     };
-  }, [lat, lng, accuracy, userName]);
+  }, []);
+
+  const handleRecenter = () => {
+    if (mapInstanceRef.current) {
+      mapInstanceRef.current.setView([lat, lng], 17, { animate: true });
+    }
+  };
 
   if (!radarSub.visible) {
     return (
@@ -176,10 +206,18 @@ const CertifiedLocationMap: React.FC<{
         id="shared-position-leaflet-map"
         className="w-full h-72 sm:h-96 z-0" 
       />
-      <div className="absolute top-3 right-3 z-10 pointer-events-none">
-        <div className="px-2.5 py-1 rounded-full bg-black/75 backdrop-blur text-white text-[10px] font-bold border border-white/20 flex items-center gap-1.5 shadow">
+      <div className="absolute top-3 right-3 z-10 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleRecenter}
+          className="px-2.5 py-1 rounded-full bg-black/80 hover:bg-black text-[#D4AF37] text-[10px] font-bold border border-[#D4AF37]/40 flex items-center gap-1 shadow cursor-pointer"
+        >
+          <Navigation className="w-3 h-3" />
+          <span>Recentrer</span>
+        </button>
+        <div className="px-2.5 py-1 rounded-full bg-black/75 backdrop-blur text-white text-[10px] font-bold border border-white/20 flex items-center gap-1.5 shadow pointer-events-none">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Point certifié</span>
+          <span>En direct</span>
         </div>
       </div>
     </div>
@@ -195,6 +233,8 @@ export const SharedPositionView: React.FC<SharedPositionViewProps> = ({ onBackTo
   const [error, setError] = useState<string | null>(null);
   const [share, setShare] = useState<SharedLocation | null>(null);
   const [shareId, setShareId] = useState<string>('');
+  const [nowTick, setNowTick] = useState<number>(Date.now());
+  const [isRevoking, setIsRevoking] = useState<boolean>(false);
 
   const loadShare = async () => {
     const id = extractShareIdFromUrl();
@@ -210,7 +250,6 @@ export const SharedPositionView: React.FC<SharedPositionViewProps> = ({ onBackTo
     setError(null);
 
     try {
-      // Appel strict au repository officiel existant
       const result = await ShareLocationRepository.getByShareId(id);
       setShare(result);
     } catch (err: any) {
@@ -221,20 +260,63 @@ export const SharedPositionView: React.FC<SharedPositionViewProps> = ({ onBackTo
     }
   };
 
+  // Chargement initial + souscription temps réel Firestore (onSnapshot)
   useEffect(() => {
+    const id = extractShareIdFromUrl();
+    setShareId(id);
+    if (!id) {
+      setShare(null);
+      setLoading(false);
+      return;
+    }
+
+    let mounted = true;
     loadShare();
+
+    const unsubscribe = ShareLocationRepository.subscribeByShareId(id, (liveShare) => {
+      if (!mounted) return;
+      setShare(liveShare);
+      setLoading(false);
+    });
+
+    // Horloge chaque seconde pour vérifier expiresAt en temps réel
+    const clock = setInterval(() => {
+      if (mounted) setNowTick(Date.now());
+    }, 1000);
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+      clearInterval(clock);
+    };
   }, []);
 
-  // Détermination de l'état du partage
+  const handleStopShare = async () => {
+    if (!share || !auth?.currentUser || isRevoking) return;
+    setIsRevoking(true);
+    try {
+      const res = await ShareLocationService.revokeShare(share.shareId, auth.currentUser.uid);
+      if (res.success) {
+        setShare({ ...share, status: 'REVOKED' });
+      }
+    } finally {
+      setIsRevoking(false);
+    }
+  };
+
+  // Détermination de l'état du partage (avec respect strict de expiresAt en temps réel)
   const isExpired = Boolean(
     share && (
       share.status === 'EXPIRED' || 
-      (share.expiresAt && !isNaN(new Date(share.expiresAt).getTime()) && new Date(share.expiresAt).getTime() <= Date.now())
+      (share.expiresAt && !isNaN(new Date(share.expiresAt).getTime()) && new Date(share.expiresAt).getTime() <= nowTick)
     )
   );
 
   const isRevoked = Boolean(share && share.status === 'REVOKED');
   const isNotFound = !loading && !error && (!share || !shareId);
+  const publicFirstName = sanitizeFirstNameOnly(share?.userName);
+  const lastUpdateIso = share?.updatedAt || share?.createdAt;
+  const isOwner = Boolean(auth?.currentUser && share && auth.currentUser.uid === share.userId);
 
   // Validation stricte des coordonnées pour affichage
   const lat = share?.coordinates?.lat;
@@ -398,45 +480,68 @@ export const SharedPositionView: React.FC<SharedPositionViewProps> = ({ onBackTo
                 </span>
               </div>
 
-              {/* Nom de l'émetteur (uniquement s'il existe réellement) */}
-              {share.userName && share.userName.trim().length > 0 && (
+              {/* Prénom uniquement (aucune autre donnée personnelle affichée) */}
+              {publicFirstName && (
                 <div className="flex items-center gap-2 text-xs font-bold text-[#171513] dark:text-white pt-1">
                   <User className="w-3.5 h-3.5 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
-                  <span>Émetteur : {share.userName.trim()}</span>
+                  <span>Prénom : {publicFirstName}</span>
                 </div>
               )}
 
-              {/* Métadonnées temporelles */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-[#E5E0D5] dark:border-gray-800 text-[11px] text-[#57524D] dark:text-gray-400">
+              {/* Métadonnées temporelles : Heure de dernière mise à jour + Expiration */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[#E5E0D5] dark:border-gray-800 text-[11px] text-[#57524D] dark:text-gray-400">
                 <div className="flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
-                  <span>Partagé : {formatDateTime(share.createdAt)}</span>
+                  <RefreshCw className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span>Dernière mise à jour : <strong className="text-[#171513] dark:text-white">{lastUpdateIso ? formatDateTime(lastUpdateIso) : formatDateTime(share.createdAt)}</strong></span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
-                  <span>Expire : {formatDateTime(share.expiresAt)}</span>
+                  <span>Expire : <strong className="text-[#171513] dark:text-white">{formatDateTime(share.expiresAt)}</strong></span>
                 </div>
               </div>
 
               {/* Précision GPS réelle (uniquement si réellement présente et valide) */}
               {hasValidAccuracy && (
-                <div className="flex items-center gap-2 p-2 rounded-xl bg-[#F7F4EC] dark:bg-[#151515] text-[11px] font-semibold text-[#171513] dark:text-gray-300">
-                  <Crosshair className="w-3.5 h-3.5 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
-                  <span>Précision GPS : ±{Math.round(accuracy)} m</span>
+                <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#F7F4EC] dark:bg-[#151515] text-[11px] font-semibold text-[#171513] dark:text-gray-300">
+                  <div className="flex items-center gap-2">
+                    <Crosshair className="w-3.5 h-3.5 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
+                    <span>Précision GPS : ±{Math.round(accuracy)} m</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 uppercase font-bold">
+                    Statut : Actif
+                  </span>
+                </div>
+              )}
+
+              {/* Bouton d'arrêt immédiat si l'utilisateur connecté est l'émetteur */}
+              {isOwner && (
+                <div className="pt-2 border-t border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#57524D] dark:text-gray-400">
+                    Vous êtes l'émetteur de ce partage.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleStopShare}
+                    disabled={isRevoking}
+                    className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <StopCircle className="w-3.5 h-3.5" />
+                    <span>{isRevoking ? 'Arrêt...' : 'Arrêter le partage'}</span>
+                  </button>
                 </div>
               )}
             </div>
 
-            {/* Carte Leaflet officielle */}
+            {/* Carte Leaflet officielle AfriSOS */}
             <div className="space-y-2">
               <CertifiedLocationMap 
                 lat={lat} 
                 lng={lng} 
                 accuracy={hasValidAccuracy ? accuracy : undefined} 
-                userName={share.userName} 
+                firstName={publicFirstName} 
               />
 
-              {/* Barre d'action d'orientation vers les coordonnées certifiées */}
+              {/* Barre secondaire : coordonnées + bouton « Itinéraire » vers Google Maps en option secondaire */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-3 rounded-2xl bg-[#FFFFFF] dark:bg-[#0E0E0E] border border-[#E5E0D5] dark:border-gray-800 shadow-sm text-xs">
                 <div className="flex items-center gap-2 text-[11px] text-[#57524D] dark:text-gray-400 font-mono truncate">
                   <Compass className="w-3.5 h-3.5 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
@@ -444,20 +549,20 @@ export const SharedPositionView: React.FC<SharedPositionViewProps> = ({ onBackTo
                 </div>
 
                 <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`}
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3.5 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 shadow hover:bg-[#c5a030] transition-colors shrink-0"
+                  className="px-3.5 py-2 rounded-xl border border-[#E5E0D5] dark:border-gray-700 bg-[#F7F4EC] dark:bg-[#171717] text-[#171513] dark:text-gray-200 font-bold text-xs flex items-center justify-center gap-1.5 hover:border-[#D4AF37] transition-colors shrink-0"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Ouvrir dans Google Maps</span>
+                  <ExternalLink className="w-3.5 h-3.5 text-[#A98720] dark:text-[#D4AF37]" />
+                  <span>Itinéraire (Google Maps)</span>
                 </a>
               </div>
             </div>
 
             {/* Mention de sécurité souveraine */}
             <div className="p-3 rounded-xl bg-[#F7F4EC] dark:bg-[#121215] border border-[#E5E0D5] dark:border-gray-800 text-[10px] text-[#57524D] dark:text-gray-400 text-center leading-relaxed">
-              Position transmise sous protocole sécurisé AfriSOS. Ce lien est en lecture seule pour votre protection et celle de l'émetteur.
+              Position transmise en direct sur la carte AfriSOS. Aucune donnée personnelle autre que le prénom n'est partagée.
             </div>
 
           </div>

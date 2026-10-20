@@ -1,6 +1,6 @@
 import { SharedLocation } from '../types';
 import { db, isFirestore } from '../config/firebase';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, onSnapshot, Unsubscribe } from 'firebase/firestore';
 
 const SHARED_LOCATIONS_STORAGE_KEY = 'afrisos_shared_locations_v1';
 
@@ -179,5 +179,88 @@ export class ShareLocationRepository {
         // Silencieux si déjà expiré ou échec distant
       }
     }
+  }
+
+  /**
+   * Met à jour en direct les coordonnées GPS et l'horodatage updatedAt d'un partage actif.
+   */
+  static async updateCoordinates(
+    shareId: string,
+    coordinates: { lat: number; lng: number; accuracy: number }
+  ): Promise<boolean> {
+    if (!shareId) return false;
+    const updatedAt = new Date().toISOString();
+    const localShares = this.getLocalShares();
+    if (localShares[shareId]) {
+      localShares[shareId] = {
+        ...localShares[shareId],
+        coordinates,
+        updatedAt
+      };
+      this.saveLocalShare(localShares[shareId]);
+    }
+
+    if (isFirestore(db)) {
+      try {
+        const docRef = doc(db, 'sharedLocations', shareId);
+        await withTimeout(
+          updateDoc(docRef, {
+            coordinates,
+            updatedAt
+          }),
+          1500
+        );
+        return true;
+      } catch (err) {
+        console.warn('[ShareLocationRepository] Échec mise à jour coordonnées en direct:', err);
+        return false;
+      }
+    }
+
+    return Boolean(localShares[shareId]);
+  }
+
+  /**
+   * Abonnement temps réel (onSnapshot) à un partage de position public /s/:shareId
+   */
+  static subscribeByShareId(
+    shareId: string,
+    onUpdate: (share: SharedLocation | null) => void
+  ): Unsubscribe {
+    if (!shareId || typeof shareId !== 'string') {
+      onUpdate(null);
+      return () => {};
+    }
+
+    if (isFirestore(db)) {
+      const docRef = doc(db, 'sharedLocations', shareId);
+      return onSnapshot(
+        docRef,
+        (snap) => {
+          if (snap.exists()) {
+            let share = snap.data() as SharedLocation;
+            if (share.status === 'ACTIVE') {
+              const expiresMs = new Date(share.expiresAt).getTime();
+              if (!isNaN(expiresMs) && expiresMs <= Date.now()) {
+                share = { ...share, status: 'EXPIRED' };
+              }
+            }
+            this.saveLocalShare(share);
+            onUpdate(share);
+          } else {
+            const local = this.getLocalShares()[shareId] || null;
+            onUpdate(local);
+          }
+        },
+        () => {
+          const local = this.getLocalShares()[shareId] || null;
+          onUpdate(local);
+        }
+      );
+    }
+
+    const local = this.getLocalShares()[shareId] || null;
+    onUpdate(local);
+    return () => {};
   }
 }

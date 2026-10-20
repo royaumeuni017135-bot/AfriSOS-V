@@ -35,6 +35,7 @@ import { ModuleStatus } from '../../types/moduleRegistry';
 import { APP_VERSION } from '../../config/appVersion';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 import { UserAvatar } from '../shared/UserAvatar';
+import { getUserStatusLabel } from '../../utils/userStatus';
 
 const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
   if (status === 'ACTIVE') return null;
@@ -121,6 +122,13 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const { isGuest, isAuthenticated, signOutUser, triggerAuthRequiredModal, user: authUser, firebaseUser } = useAuth();
   const { totalPendingCount, formatBadge } = useFounderPendingCounts();
   const [supportUnreadCount, setSupportUnreadCount] = useState<number>(0);
+
+  const isSentinelModuleActive = getModuleStatus('sentinel') === 'ACTIVE';
+  const effectiveUser = (!isGuest && user && user.id !== 'guest_user_id') ? (authUser || user) : null;
+  const statusLabel = getUserStatusLabel(effectiveUser, {
+    isSentinelModuleActive,
+    authCreationTime: firebaseUser?.metadata?.creationTime
+  });
 
   useEffect(() => {
     const uid = firebaseUser?.uid || authUser?.id || user?.id;
@@ -243,7 +251,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     <h3 className="text-sm font-black text-[#171513] dark:text-white truncate">
                       {user.name}
                     </h3>
-                    {user.role === 'SENTINEL' && (
+                    {(isSentinelModuleActive && (user.role === 'SENTINEL' || user.sentinelStatus === 'APPROVED')) && (
                       <span title="Sentinelle Certifiée">
                         <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                       </span>
@@ -257,7 +265,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
                   <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30">
-                      {user.level}
+                      {statusLabel}
                     </span>
                     <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
                       {user.trustScore}/100 Confiance

@@ -54,6 +54,8 @@ import { PushNotificationService, PushStatus } from '../../services/PushNotifica
 import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
 import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { getUserStatusLabel } from '../../utils/userStatus';
 
 export interface SettingsViewProps {
   onBack: () => void;
@@ -226,7 +228,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   isModal = false
 }) => {
   const { signOutUser, isGuest, signInWithGoogle, updateUserProfile, user: authUser, firebaseUser } = useAuth();
+  const { getModuleStatus } = useModuleRegistry();
+  const isSentinelModuleActive = getModuleStatus('sentinel') === 'ACTIVE';
   const currentUser = initialUser || authUser;
+  const statusLabel = getUserStatusLabel(currentUser, {
+    isSentinelModuleActive,
+    authCreationTime: firebaseUser?.metadata?.creationTime
+  });
   const userEmail = (currentUser?.email || firebaseUser?.email || '').toLowerCase().trim();
   const canTestPush = Boolean(isSuperFounder || PublicationService.isFounder(userEmail));
   const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
@@ -625,7 +633,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {currentUser?.name || 'Citoyen AfriSOS'}
                   </h3>
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30">
-                    Sentinelle
+                    {statusLabel}
                   </span>
                 </div>
                 <p className="text-xs text-gray-400 light:text-[#57524D] truncate">

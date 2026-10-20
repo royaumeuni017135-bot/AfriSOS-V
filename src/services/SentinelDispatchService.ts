@@ -1,6 +1,6 @@
 import { SentinelProfile, SentinelleUser } from '../types';
 import { SentinelService } from './SentinelService';
-import { db, isFirestore } from '../config/firebase';
+import { db, isFirestore, auth } from '../config/firebase';
 import { collection, doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
 
 export interface SentinelDispatchAssessmentInput {
@@ -19,6 +19,7 @@ export interface SentinelDispatchAssessmentInput {
 
 export interface SentinelDispatchResult {
   dispatchId: string;
+  userId?: string;
   verdict: 'APPROVED_DISPATCH' | 'TO_VERIFY' | 'REJECTED';
   credibilityScore: number; // 0 à 100
   isNightTime: boolean;
@@ -117,6 +118,7 @@ export class SentinelDispatchService {
     if (!rateCheck.allowed && rateCheck.isDuplicate) {
       return {
         dispatchId: `dispatch_dup_${Date.now()}`,
+        userId: auth?.currentUser?.uid || input.userId || 'anonymous',
         verdict: 'APPROVED_DISPATCH',
         credibilityScore: 80,
         isNightTime: false,
@@ -205,6 +207,7 @@ export class SentinelDispatchService {
 
     const dispatchResult: SentinelDispatchResult = {
       dispatchId,
+      userId: auth?.currentUser?.uid || input.userId || 'anonymous',
       verdict,
       credibilityScore,
       isNightTime,

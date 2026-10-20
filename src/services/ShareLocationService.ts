@@ -17,8 +17,8 @@ export interface GpsPositionInput {
 }
 
 /**
- * Génère un identifiant cryptographiquement sécurisé et imprévisible.
- * Ne contient jamais de coordonnées, ni userId, ni timestamp seul, ni Math.random seul.
+ * Génère un identifiant cryptographiquement sécurisé et imprévisible (128 bits minimum).
+ * Ne contient jamais de coordonnées, ni userId, ni identifiant SOS, ni timestamp seul, ni Math.random seul.
  */
 export function generateSecureShareId(): string {
   if (typeof crypto !== 'undefined') {
@@ -28,7 +28,7 @@ export function generateSecureShareId(): string {
     if (typeof crypto.getRandomValues === 'function') {
       const bytes = new Uint8Array(16);
       crypto.getRandomValues(bytes);
-      // Format standard UUID v4 RFC 4122
+      // Format standard UUID v4 RFC 4122 (128 bits)
       bytes[6] = (bytes[6] & 0x0f) | 0x40;
       bytes[8] = (bytes[8] & 0x3f) | 0x80;
       const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
@@ -37,6 +37,30 @@ export function generateSecureShareId(): string {
   }
 
   throw new Error('Générateur cryptographique sécurisé indisponible dans cet environnement.');
+}
+
+/**
+ * Extrait uniquement le prénom pour ne jamais exposer de nom de famille, email ou numéro sur /s/:shareId.
+ */
+export function sanitizeFirstNameOnly(rawName?: string): string | undefined {
+  if (!rawName || typeof rawName !== 'string') return undefined;
+  const trimmed = rawName.trim();
+  if (!trimmed) return undefined;
+  const firstToken = trimmed.split(/\s+/)[0].replace(/[@0-9+()]/g, '').trim();
+  return firstToken || undefined;
+}
+
+/**
+ * Résout le domaine public officiel pour les liens de partage (https://afrisos.online par défaut).
+ */
+export function getPublicShareBaseOrigin(): string {
+  try {
+    const envVal = typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_ORIGIN
+      ? String(import.meta.env.VITE_APP_ORIGIN).split(',')[0].trim().replace(/\/+$/, '')
+      : '';
+    if (envVal) return envVal;
+  } catch {}
+  return 'https://afrisos.online';
 }
 
 export class ShareLocationService {
@@ -119,27 +143,41 @@ export class ShareLocationService {
     // 4. Génération d'un shareId cryptographique imprévisible
     const shareId = generateSecureShareId();
 
-    // 5. Calcul des horodatages
+    // 5. Calcul des horodatages et anonymisation stricte (prénom uniquement)
     const now = new Date();
     const createdAt = now.toISOString();
     const expiresAt = new Date(now.getTime() + durationMinutes * 60 * 1000).toISOString();
+    const firstNameOnly = sanitizeFirstNameOnly(userName);
 
     const sharedLocation: SharedLocation = {
       shareId,
       userId: userId.trim(),
-      ...(userName && userName.trim() ? { userName: userName.trim() } : {}),
+      ...(firstNameOnly ? { userName: firstNameOnly } : {}),
       coordinates: {
         lat: validCoords.lat,
         lng: validCoords.lng,
         accuracy: validCoords.accuracy
       },
       createdAt,
+      updatedAt: createdAt,
       expiresAt,
       status: 'ACTIVE'
     };
 
-    // 6. Enregistrement dans le repository
+    // 6. Enregistrement dans le repository (collection sharedLocations)
     return ShareLocationRepository.create(sharedLocation);
+  }
+
+  /**
+   * Met à jour en direct les coordonnées GPS d'un partage actif.
+   */
+  static async updatePosition(
+    shareId: string,
+    position: GpsPositionInput | null | undefined
+  ): Promise<boolean> {
+    if (!shareId || typeof shareId !== 'string') return false;
+    const validCoords = this.validateGps(position);
+    return ShareLocationRepository.updateCoordinates(shareId.trim(), validCoords);
   }
 
   /**
@@ -178,15 +216,23 @@ export class ShareLocationService {
   }
 
   /**
-   * Génère l'URL souveraine de partage AfriSOS.
-   * Format strict : /position-partagee/{shareId}
-   * Ne contient aucune coordonnée GPS, aucun token, aucun userId, ni aucune donnée personnelle.
+   * Génère le chemin souverain de partage AfriSOS.
+   * Format strict : /s/{shareId}
+   * Ne contient aucune coordonnée GPS, aucun token, aucun identifiant SOS, aucun userId.
    */
   static getShareUrl(shareId: string): string {
     if (!shareId || typeof shareId !== 'string' || shareId.trim() === '') {
       throw new Error('shareId obligatoire pour générer l’URL.');
     }
 
-    return `/position-partagee/${encodeURIComponent(shareId.trim())}`;
+    return `/s/${encodeURIComponent(shareId.trim())}`;
+  }
+
+  /**
+   * Génère l'URL complète https://afrisos.online/s/<shareId> pour WhatsApp et SMS.
+   */
+  static getFullShareUrl(shareId: string): string {
+    const base = getPublicShareBaseOrigin();
+    return `${base}${this.getShareUrl(shareId)}`;
   }
 }

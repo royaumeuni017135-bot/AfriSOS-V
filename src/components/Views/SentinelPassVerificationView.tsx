@@ -186,7 +186,7 @@ export const SentinelPassVerificationView: React.FC<SentinelPassVerificationView
       {/* Legal Footer */}
       <div className="text-center space-y-2 max-w-xs pt-4">
         <p className="text-[10px] text-gray-500 leading-relaxed">
-          Cette page est la seule source officielle de vérification pour les détenteurs du Pass Sentinelle. Toute carte physique ou numérique sans validation QR menant à ce domaine (afrisos.org) est nulle et non avenue.
+          Cette page est la seule source officielle de vérification pour les détenteurs du Pass Sentinelle. Toute carte physique ou numérique sans validation QR menant à ce domaine (afrisos.online) est nulle et non avenue.
         </p>
         <div className="flex items-center justify-center gap-4 text-[10px] font-bold text-gray-400">
           <span>SÉCURITÉ</span>

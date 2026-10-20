@@ -247,6 +247,7 @@ export interface SentinelleUser {
   publicPseudo?: string; // Permanent generated public pseudonym (e.g. Veilleur-4821)
   bio?: string;
   email?: string;
+  createdAt?: string;
   avatar: string;
   city: string;
   district: string;
@@ -898,6 +899,7 @@ export interface Alert {
 
 export interface AlertAudit {
   auditId: string;
+  userId?: string;
   actorId: string;
   actorRole: SentinelRole;
   action: 'CREATE' | 'VALIDATE' | 'REJECT' | 'UPDATE' | 'DISPATCH' | 'ACKNOWLEDGE' | 'RESOLVE' | 'CANCEL' | 'EXPIRE';
@@ -1395,6 +1397,7 @@ export interface SharedLocation {
     accuracy: number;
   };
   createdAt: string;
+  updatedAt?: string;
   expiresAt: string;
   status: 'ACTIVE' | 'REVOKED' | 'EXPIRED';
 }

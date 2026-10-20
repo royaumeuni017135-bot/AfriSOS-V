@@ -113,7 +113,20 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   // Engine & Match Results
   const [matchingResult, setMatchingResult] = useState<MatchingResult | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<PartnerMatchScore | null>(null);
+  const [partnerContactPhone, setPartnerContactPhone] = useState<string | null>(null);
   const [expandedPartnerId, setExpandedPartnerId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (selectedMatch?.partner?.partnerId) {
+      PartnerService.getPartnerContactPhone(selectedMatch.partner.partnerId)
+        .then((phone) => {
+          setPartnerContactPhone(phone || null);
+        })
+        .catch(() => setPartnerContactPhone(null));
+    } else {
+      setPartnerContactPhone(null);
+    }
+  }, [selectedMatch?.partner?.partnerId]);
 
   // Request & Wallet State
   const [activeRequest, setActiveRequest] = useState<ServiceRequest | null>(null);
@@ -1074,12 +1087,12 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                     {selectedMatch?.partner.displayName || activeRequest.assignedPartnerId || 'Partenaire AfriSOS'}
                   </h3>
                   <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] font-mono">
-                    {selectedMatch?.partner.contactPhone || '+225 07 07 01 02 03'}
+                    {partnerContactPhone || 'Standard AfriSOS (+225 07 07 01 02 03)'}
                   </p>
                 </div>
 
                 <a 
-                  href={`tel:${selectedMatch?.partner.contactPhone || '+2250707010203'}`}
+                  href={`tel:${(partnerContactPhone || '+2250707010203').replace(/\s+/g, '')}`}
                   className="p-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center gap-1.5 active:scale-95 transition-transform"
                 >
                   <Phone className="w-4 h-4" />

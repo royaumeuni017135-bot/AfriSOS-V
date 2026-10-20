@@ -20,7 +20,11 @@ export const ShareIncidentModal: React.FC<ShareIncidentModalProps> = ({ incident
     peu_fiable: { text: '🔴 Signalement contesté', bg: 'bg-red-500/20 text-red-400 border-red-500/40' }
   }[incident.confidenceStatus];
 
-  const shareText = `🚨 AFRISOS - ALERTE SÉCURITÉ 🚨\n\n📌 Type: ${incident.title}\n📍 Lieu: ${incident.location.addressName} (${incident.location.city})\n🕒 Signalé: ${formatTimeAgo(incident.createdAt)}\n🛡️ Statut: ${incident.confidenceStatus === 'confirme' ? '🟢 Confirmé' : '🟡 En cours'}\n\n👉 Suivre en direct sur AfriSOS: https://afrisos.app/incident/${incident.id}`;
+  const appOrigin = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_ORIGIN)
+    ? String(import.meta.env.VITE_APP_ORIGIN).split(',')[0].trim().replace(/\/+$/, '')
+    : 'https://afrisos.online';
+
+  const shareText = `🚨 AFRISOS - ALERTE SÉCURITÉ 🚨\n\n📌 Type: ${incident.title}\n📍 Lieu: ${incident.location.addressName} (${incident.location.city})\n🕒 Signalé: ${formatTimeAgo(incident.createdAt)}\n🛡️ Statut: ${incident.confidenceStatus === 'confirme' ? '🟢 Confirmé' : '🟡 En cours'}\n\n👉 Suivre en direct sur AfriSOS: ${appOrigin}/incident/${incident.id}`;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(shareText);
@@ -33,7 +37,7 @@ export const ShareIncidentModal: React.FC<ShareIncidentModalProps> = ({ incident
       navigator.share({
         title: `AfriSOS: ${incident.title}`,
         text: shareText,
-        url: 'https://afrisos.app'
+        url: appOrigin
       }).catch(() => {});
     } else {
       handleCopy();
@@ -99,7 +103,7 @@ export const ShareIncidentModal: React.FC<ShareIncidentModalProps> = ({ incident
           </p>
 
           <div className="pt-2 border-t border-white/10 light:border-[#E5E0D5] flex items-center justify-between text-xs font-bold text-[#D4AF37] light:text-[#A98720]">
-            <span>www.afrisos.app</span>
+            <span>www.afrisos.online</span>
             <span className="underline">Voir sur AfriSOS →</span>
           </div>
         </div>

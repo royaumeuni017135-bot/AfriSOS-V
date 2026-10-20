@@ -84,6 +84,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [copiedGps, setCopiedGps] = useState(false);
   const [isSharingLocation, setIsSharingLocation] = useState(false);
+  const [activeShareId, setActiveShareId] = useState<string | null>(null);
 
   // Official Emergency Services resolved per territory
   const [resolvedServices, setResolvedServices] = useState<{
@@ -161,19 +162,45 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const user = UserRepository.get() || {
     id: auth?.currentUser?.uid || 'guest_user',
     name: 'Citoyen Invité',
-    email: auth?.currentUser?.email || 'guest_at_afrisos.org',
+    email: auth?.currentUser?.email || 'guest_at_afrisos.online',
     role: 'CITIZEN',
     level: 1,
     avatar: ''
   };
-  
+
+  // Prénom uniquement pour la confidentialité des partages publics
+  const firstNameOnly = (auth?.currentUser?.displayName || user.name || 'Citoyen').trim().split(/\s+/)[0];
+
+  // Dès que le GPS réel est acquis pendant l'ouverture du modal, crée ou met à jour le partage souverain /s/<shareId>
+  useEffect(() => {
+    if (!isOpen || !hasRealGps || !positionResult) return;
+    const currentUid = auth?.currentUser?.uid || user.id;
+    if (!activeShareId) {
+      ShareLocationService.createShare(
+        positionResult,
+        currentUid,
+        firstNameOnly,
+        60
+      )
+        .then((shared) => {
+          setActiveShareId(shared.shareId);
+        })
+        .catch(() => {});
+    } else {
+      ShareLocationService.updatePosition(activeShareId, positionResult).catch(() => {});
+    }
+  }, [isOpen, hasRealGps, positionResult?.lat, positionResult?.lng]);
+
+  const sovereignShareUrl = activeShareId
+    ? ShareLocationService.getFullShareUrl(activeShareId)
+    : 'https://afrisos.online';
+
   const structuredMessage = `🚨 SOS AFRISOS - ALERTE D'URGENCE DE SÉCURITÉ 🚨
 
-Utilisateur : ${user.name} (${user.email || 'Membre AfriSOS'})
+Prénom : ${firstNameOnly}
 Ville/Territoire : ${selectedCity.name}
-📍 Position : ${hasRealGps ? (positionResult?.addressName || 'Position GPS') : 'Position GPS indisponible'}
-Coordonnées GPS : ${hasRealGps && positionResult ? `${positionResult.lat.toFixed(5)}, ${positionResult.lng.toFixed(5)} (Précision : ${accuracyStr})` : 'Position GPS indisponible'}
-Carte GPS : ${mapsUrl}
+📍 Position : ${hasRealGps ? (positionResult?.addressName || 'Position GPS en direct') : 'Position GPS indisponible'}
+${activeShareId ? `Suivi en direct : ${sovereignShareUrl}` : `Portail : https://afrisos.online`}
 
 🕒 Heure : ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
 🔋 Batterie : ${deviceStatus?.batteryAvailable && deviceStatus.batteryLevel !== null ? `${deviceStatus.batteryLevel}%` : 'Indisponible'}
@@ -225,6 +252,20 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       const pos = positionResult || await LocationService.getCurrentPosition();
       const dev = deviceStatus || await DeviceStatusService.getDeviceStatus();
 
+      let ensuredShareId = activeShareId;
+      if (!ensuredShareId && pos && pos.locationAvailable) {
+        try {
+          const shared = await ShareLocationService.createShare(
+            pos,
+            auth?.currentUser?.uid || user.id,
+            firstNameOnly,
+            60
+          );
+          ensuredShareId = shared.shareId;
+          setActiveShareId(shared.shareId);
+        } catch {}
+      }
+
       const created = await SOSRepository.triggerSOS({
         emergencyType: selectedEmergencyType,
         cityPreset: selectedCity,
@@ -235,7 +276,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
       setActiveSOS(created);
       const isGuest = !auth?.currentUser || user.id === 'guest_user';
-      if (!isGuest && auth?.currentUser && contacts.length > 0 && created.syncedToCloud) {
+      if (!isGuest && auth?.currentUser && created.syncedToCloud) {
         auth.currentUser.getIdToken().then((token) => {
           fetch('/api/sos/notify-contacts', {
             method: 'POST',
@@ -245,6 +286,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
             },
             body: JSON.stringify({
               sosId: created.id,
+              shareId: ensuredShareId || undefined,
               contacts: contacts.slice(0, 5).map(c => ({
                 id: c.id,
                 name: c.name,
@@ -304,6 +346,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     setIsResolving(true);
     try {
       const resolved = await SOSRepository.resolveSOS(activeSOS.id, "SOS clôturé par l'utilisateur (en sécurité).");
+      if (activeShareId) {
+        const currentUid = auth?.currentUser?.uid || user.id;
+        await ShareLocationService.revokeShare(activeShareId, currentUid).catch(() => {});
+        setActiveShareId(null);
+      }
       setActiveSOS(null);
       setNoticeMessage("🟢 SOS clôturé avec succès. Vous êtes en sécurité.");
       setTimeout(() => setNoticeMessage(null), 4000);
@@ -314,6 +361,16 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     }
   };
 
+  // Arrêter manuellement le partage de position en direct
+  const handleStopShareLocation = async () => {
+    if (!activeShareId) return;
+    const currentUid = auth?.currentUser?.uid || user.id;
+    await ShareLocationService.revokeShare(activeShareId, currentUid);
+    setActiveShareId(null);
+    setNoticeMessage("🛑 Partage de position en direct arrêté.");
+    setTimeout(() => setNoticeMessage(null), 3500);
+  };
+
   // Trigger Official Phone Call
   const triggerEmergencyCall = (type: string, number: string) => {
     const rawNumber = number.split('/')[0].replace(/[^0-9+]/g, '').trim();
@@ -322,7 +379,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     setTimeout(() => setNoticeMessage(null), 4000);
   };
 
-  // Partage de position sécurisé AfriSOS
+  // Partage de position sécurisé AfriSOS (/s/<shareId>)
   const handleShareGps = async () => {
     if (!hasRealGps || !positionResult) {
       setNoticeMessage("Position GPS indisponible. Activez votre géolocalisation pour partager votre position.");
@@ -332,7 +389,6 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
     const currentAuthUser = auth?.currentUser;
     const userId = currentAuthUser?.uid || user.id;
-    const userName = currentAuthUser?.displayName?.trim() || user.name;
 
     try {
       setIsSharingLocation(true);
@@ -340,9 +396,10 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       const shared = await ShareLocationService.createShare(
         positionResult,
         userId,
-        userName,
+        firstNameOnly,
         15
       );
+      setActiveShareId(shared.shareId);
 
       NotificationService.dispatchNotification({
         title: '📍 Partage de Position Créé',
@@ -351,13 +408,10 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
         severity: 'modere'
       });
 
-      const sharePath = ShareLocationService.getShareUrl(shared.shareId);
-      const shareUrl = typeof window !== 'undefined' && window.location?.origin
-        ? `${window.location.origin}${sharePath}`
-        : sharePath;
+      const shareUrl = ShareLocationService.getFullShareUrl(shared.shareId);
 
       const shareTitle = "SOS AfriSOS - Position d'urgence";
-      const shareText = "Position d'urgence partagée en direct via AfriSOS (valable 15 min).";
+      const shareText = `${firstNameOnly} partage sa position d'urgence en direct via AfriSOS (valable 15 min) : ${shareUrl}`;
 
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         try {
@@ -625,14 +679,13 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   const isPhoneOk = isValidPhone(currentContact.phone);
                   const isOnline = navigator.onLine;
 
-                  // Pre-filled short message construction
-                  const firstName = user.name.split(' ')[0];
+                  // Pre-filled short message construction (strictly https://afrisos.online/s/<shareId>, first name only)
                   const zoneName = positionResult?.addressName || selectedCity.name;
-                  const positionLink = hasRealGps && positionResult
-                    ? `https://maps.google.com/?q=${positionResult.lat.toFixed(5)},${positionResult.lng.toFixed(5)}`
+                  const positionLink = activeShareId
+                    ? ShareLocationService.getFullShareUrl(activeShareId)
                     : null;
-                  const positionText = positionLink ? `Position : ${positionLink}` : "Position indisponible";
-                  const shortMsg = `${firstName} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
+                  const positionText = positionLink ? `Position en direct : ${positionLink}` : "Position indisponible";
+                  const shortMsg = `${firstNameOnly} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
 
                   return (
                     <div className="p-3.5 rounded-2xl bg-red-950/60 light:bg-red-50/80 border-2 border-red-500 space-y-2 animate-in zoom-in-95">
@@ -745,14 +798,13 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                       const isPhoneOk = isValidPhone(c.phone);
                       const isOnline = navigator.onLine;
 
-                      // Pre-filled short message construction
-                      const firstName = user.name.split(' ')[0];
+                      // Pre-filled short message construction (strictly https://afrisos.online/s/<shareId>, first name only)
                       const zoneName = positionResult?.addressName || selectedCity.name;
-                      const positionLink = hasRealGps && positionResult
-                        ? `https://maps.google.com/?q=${positionResult.lat.toFixed(5)},${positionResult.lng.toFixed(5)}`
+                      const positionLink = activeShareId
+                        ? ShareLocationService.getFullShareUrl(activeShareId)
                         : null;
-                      const positionText = positionLink ? `Position : ${positionLink}` : "Position indisponible";
-                      const shortMsg = `${firstName} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
+                      const positionText = positionLink ? `Position en direct : ${positionLink}` : "Position indisponible";
+                      const shortMsg = `${firstNameOnly} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
 
                       const isProposed = Boolean((activeSOS as any).proposedContactsNotified?.[c.id]);
 
@@ -1263,6 +1315,21 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
               )
             )}
           </div>
+
+          {activeShareId && (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-emerald-950/30 border border-emerald-500/30 px-3 py-2">
+              <span className="text-[11px] font-mono text-emerald-400 truncate">
+                🟢 Lien actif : {sovereignShareUrl}
+              </span>
+              <button
+                type="button"
+                onClick={handleStopShareLocation}
+                className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
+              >
+                Arrêter le partage
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 6. SUIVI / FERMETURE */}

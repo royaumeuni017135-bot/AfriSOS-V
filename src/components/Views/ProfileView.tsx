@@ -57,6 +57,7 @@ import { SubscriptionPlansModal } from '../SubscriptionPlansModal';
 import { getStoredUserPlan } from '../../services/businessService';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
+import { getUserStatusLabel } from '../../utils/userStatus';
 import { CITY_PRESETS } from '../../data/locations';
 import { useSentinelPass } from '../../hooks/useSentinelPass';
 import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
@@ -231,15 +232,50 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   openEditMode,
   onEditModeHandled
 }) => {
-  const { isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, triggerAuthRequiredModal, updateUserProfile, systemConfig } = useAuth();
+  const { isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, executeSignOut, authError, setAuthError, triggerAuthRequiredModal, updateUserProfile, systemConfig } = useAuth();
   const isAppleDisabled = systemConfig && systemConfig.appleLoginEnabled === false;
-  const { isModuleActive, isModuleCitizenVisible } = useModuleRegistry();
+  const { 
+    isModuleActive, 
+    isModuleCitizenVisible,
+    getModule,
+    getModuleStatus
+  } = useModuleRegistry();
+
+  // Gouvernance souveraine du module avatar_shop & cosmétiques
+  const avatarShopModule = getModule('avatar_shop');
+  const avatarShopStatus = getModuleStatus('avatar_shop');
+  const isAvatarShopCitizenVisible = isModuleCitizenVisible('avatar_shop') && avatarShopModule?.isCitizenVisible !== false;
+  
+  // Désactivé ou masqué : disparition totale et stricte (aucun bandeau ni mention d'indisponibilité)
+  const isAvatarShopDeactivatedOrHidden = 
+    avatarShopStatus === 'INACTIVE' || 
+    avatarShopStatus === 'HIDDEN' || 
+    avatarShopModule?.status === 'INACTIVE' || 
+    avatarShopModule?.status === 'HIDDEN' || 
+    !isAvatarShopCitizenVisible;
+
+  // Bientôt disponible (uniquement si configuré expressément comme tel et non masqué)
+  const isAvatarShopComingSoon = 
+    !isAvatarShopDeactivatedOrHidden && 
+    (avatarShopStatus === 'COMING_SOON' || avatarShopModule?.status === 'COMING_SOON');
+
+  // Actif et visible
+  const isAvatarShopActiveAndVisible = 
+    !isAvatarShopDeactivatedOrHidden && 
+    !isAvatarShopComingSoon && 
+    (avatarShopStatus === 'ACTIVE' || avatarShopModule?.status === 'ACTIVE');
 
   const progressionSub = useSubFeature('profile_progression');
   const pubsSub = useSubFeature('profile_my_publications');
   const favoritesSub = useSubFeature('profile_favorites');
   const accountSub = useSubFeature('profile_account_settings');
   const sentinelPass = useSentinelPass();
+  
+  const isSentinelModuleActive = isModuleActive('sentinel');
+  const userStatusLabel = getUserStatusLabel(user, {
+    isSentinelModuleActive,
+    authCreationTime: firebaseUser?.metadata?.creationTime
+  });
   
   const [isInitializing, setIsInitializing] = useState(true);
   useEffect(() => {
@@ -279,20 +315,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     try {
       const auth = getAuth();
-      const idToken = await auth.currentUser?.getIdToken();
+      const idToken = await auth.currentUser?.getIdToken(true);
       const res = await fetch('/api/account/delete-request', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(idToken ? { Authorization: `Bearer ${idToken}` } : {})
-        }
+        },
+        body: JSON.stringify({
+          uid: firebaseUser?.uid || user.id,
+          email: firebaseUser?.email || user.email || '',
+          pseudo: user.name || user.pseudo || 'Citoyen'
+        })
       });
 
       const data = await res.json();
       if (res.ok && data.success) {
         setShowDeleteAccountModal(false);
         setDeleteConfirmText('');
-        signOutUser();
+        await executeSignOut();
+        setAuthError(
+          data.message ||
+            "Votre compte a été désactivé et placé dans la corbeille (suppression définitive sous 30 jours). Son accès est désormais bloqué."
+        );
       } else {
         setDeleteError(data.error || 'Erreur lors de la demande de suppression.');
       }
@@ -812,7 +857,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </button>
 
               {/* Equipped Cosmetics Section */}
-              {(user.avatarFrameId || user.avatarAuraId) && (
+              {(user.avatarFrameId || user.avatarAuraId) && !isAvatarShopDeactivatedOrHidden && (
                 <div className="w-full grid grid-cols-2 gap-2 pt-1">
                   {user.avatarFrameId && (
                     <div className="flex flex-col gap-1.5 p-2 rounded-xl bg-blue-50/50 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/30">
@@ -877,16 +922,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
               )}
 
-              {/* Sélection d'Avatar Officiel & Boutique (Uniquement si le module avatar_shop est actif et visible pour le citoyen, ou fondateur) */}
+              {/* Sélection d'Avatar Officiel & Boutique */}
               {(() => {
-                const isShopActive = isModuleActive('avatar_shop');
-                const isShopVisible = isModuleCitizenVisible('avatar_shop');
-                const canChangeAvatar = isFounder || (isShopActive && isShopVisible);
+                // Si le module avatar est désactivé ou masqué : disparition totale (on n'affiche strictement rien)
+                if (isAvatarShopDeactivatedOrHidden) {
+                  return null;
+                }
 
-                if (!canChangeAvatar) {
+                // Si le module a été expressément configuré comme "Bientôt disponible"
+                if (isAvatarShopComingSoon) {
                   return (
-                    <div className="w-full p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-center text-xs text-amber-700 dark:text-amber-300 font-medium">
-                      La personnalisation et la boutique d'avatars sont temporairement suspendues. Votre avatar actuel reste conservé.
+                    <div className="w-full p-3.5 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-center text-xs text-[#D4AF37] font-bold flex items-center justify-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+                      <span>Boutique d'avatars bientôt disponible</span>
                     </div>
                   );
                 }
@@ -1264,11 +1312,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-gray-200 dark:border-gray-800">
                 <span className="text-[10px] text-gray-400 block">Rôle / Titre</span>
                 <span className="font-bold text-gray-800 dark:text-gray-200">
-                  {user.displayRole === 'FOUNDER' || (user as any).isFounder
-                    ? '👑 Fondateur Suprême'
-                    : user.displayRole === 'COFOUNDER'
-                    ? '👑 Cofondateur'
-                    : (user.badgeTitle || 'Membre AfriSOS')}
+                  {userStatusLabel}
                 </span>
               </div>
               <div className="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-gray-200 dark:border-gray-800">
@@ -1308,7 +1352,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {/* Boutique d'avatars Modal */}
         <AvatarShopModal
-          isOpen={showAvatarShopModal}
+          isOpen={showAvatarShopModal && !isAvatarShopDeactivatedOrHidden}
           onClose={() => setShowAvatarShopModal(false)}
           currentUserId={user.id}
           isFounder={isFounder}
@@ -1376,7 +1420,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               size={72}
             />
             <span className="absolute bottom-0 right-0 bg-[#D4AF37] text-black text-[9px] font-black px-1.5 py-0.5 rounded-full border border-black shadow z-30">
-              {user.level}
+              {user.displayRole === 'FOUNDER' || (user as any).isFounder
+                ? 'Fondateur'
+                : user.displayRole === 'COFOUNDER'
+                ? 'Cofondateur'
+                : userStatusLabel}
             </span>
           </div>
 
@@ -1409,10 +1457,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {isGuest 
                   ? 'Utilisateur non connecté' 
                   : user.displayRole === 'FOUNDER' || (user as any).isFounder
-                  ? `${user.level} — 👑 Fondateur Suprême`
+                  ? '👑 Fondateur Suprême'
                   : user.displayRole === 'COFOUNDER' 
-                  ? `${user.level} — 👑 Cofondateur` 
-                  : `${user.level} — ${user.badgeTitle || 'Membre AfriSOS'}`}
+                  ? '👑 Cofondateur' 
+                  : userStatusLabel}
               </span>
             </p>
 
@@ -1422,8 +1470,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span className="truncate">{user.district}, {user.city}</span>
             </p>
 
-            {/* Live Synced Avatar Tokens Badge */}
-            {!isGuest && (
+            {/* Live Synced Avatar Tokens Badge - Disparaît complètement si le module avatar_shop est inactif ou masqué */}
+            {!isGuest && isAvatarShopActiveAndVisible && (
               <div className="flex items-center gap-2 mt-1.5 pt-1.5 border-t border-gray-100 dark:border-gray-800">
                 <button
                   type="button"
@@ -1460,6 +1508,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {/* Trust Score & Reputational Gauge */}
         {isGuest ? (
           <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#0E0E0E] border border-[#D4AF37]/25 space-y-3">
+            {authError && (
+              <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300 text-xs font-bold flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+                <span>{authError}</span>
+              </div>
+            )}
             <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
               Connectez-vous avec votre compte Google ou Apple pour enregistrer vos signalements d'incidents, cumuler des points de fidélité et débloquer vos distinctions de sécurité.
             </p>
@@ -1787,11 +1841,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setShowDeleteAccountModal(true)}
-              className="w-full py-2.5 px-4 rounded-2xl bg-gray-100 dark:bg-white/[0.04] hover:bg-red-500/10 dark:hover:bg-red-500/20 text-gray-500 dark:text-gray-400 hover:text-red-500 dark:hover:text-red-400 font-bold text-xs flex items-center justify-center gap-2 transition-all min-h-[40px] border border-gray-200/50 dark:border-white/5 cursor-pointer"
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteConfirmText('');
+                setShowDeleteAccountModal(true);
+              }}
+              className="btn-delete-account w-full py-3 px-4 rounded-2xl bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-900/60 border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-300 font-extrabold text-xs flex items-center justify-center gap-2 transition-all min-h-[44px] shadow-xs cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Supprimer mon compte</span>
+              <Trash2 className="w-4 h-4 shrink-0 text-red-700 dark:text-red-300" />
+              <span className="text-red-700 dark:text-red-300 font-extrabold">Supprimer mon compte</span>
             </button>
           </div>
         )}
@@ -2272,7 +2330,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {/* Boutique d'avatars Modal */}
       <AvatarShopModal
-        isOpen={showAvatarShopModal}
+        isOpen={showAvatarShopModal && !isAvatarShopDeactivatedOrHidden}
         onClose={() => setShowAvatarShopModal(false)}
         currentUserId={user.id}
         isFounder={isFounder}
