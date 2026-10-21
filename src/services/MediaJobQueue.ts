@@ -337,10 +337,15 @@ export class MediaJobQueueService {
         } catch (uploadErr: any) {
           console.error('[MediaJobQueue] Échec de l\'envoi:', uploadErr);
           job.state = 'échec';
-          if (!navigator.onLine || uploadErr?.message?.includes('Network') || uploadErr?.message?.includes('fetch')) {
-            job.errorMessage = 'Connexion perdue pendant l\'envoi';
+          if (!navigator.onLine || 
+              uploadErr?.message?.toLowerCase().includes('network') || 
+              uploadErr?.message?.toLowerCase().includes('fetch') ||
+              uploadErr?.message?.toLowerCase().includes('cors') ||
+              uploadErr?.message?.toLowerCase().includes('interrompue')) {
+            job.errorMessage = 'Connexion perdue pendant l\'envoi. Vérifie ta connexion et réessaie.';
           } else {
-            job.errorMessage = 'Erreur du serveur, réessaie plus tard';
+            // Préserver le message technique original (ex: Échec R2 HTTP 403)
+            job.errorMessage = uploadErr?.message || 'Erreur du serveur, réessaie plus tard';
           }
           job.updatedAt = Date.now();
           this.saveToStorage();

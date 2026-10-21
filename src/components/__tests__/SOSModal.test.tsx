@@ -180,4 +180,47 @@ describe('SOSModal - Validation du rendu React et Règle des Hooks', () => {
     expect(queryByText(/Lien actif/i)).toBeNull();
     expect(queryByText(/Arrêter le partage/i)).toBeNull();
   });
+
+  it('7. PARTAGE CRÉÉ SUR SOS ACTIF : doit afficher le lien et permettre de l\'arrêter', async () => {
+    // 1. Mock SOS actif
+    vi.spyOn(SOSRepository, 'getActiveSOS').mockReturnValue({
+      id: 'sos_123',
+      userId: 'user_123',
+      emergencyType: 'SECURITY',
+      cityPreset: mockCity,
+      status: 'RECEIVED',
+      locationData: { lat: 5.33, lng: -4.02, locationAvailable: true },
+      deviceStatus: { networkStatus: 'online' },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    } as any);
+
+    // 2. Mock Position GPS valide
+    vi.spyOn(LocationService, 'getCurrentPosition').mockResolvedValue({
+      lat: 5.3364,
+      lng: -4.0267,
+      accuracy: 10,
+      locationAvailable: true,
+      addressName: 'Abidjan Plateau'
+    });
+
+    // 3. Mock création de partage
+    const { ShareLocationService } = await import('../../services/ShareLocationService');
+    vi.spyOn(ShareLocationService, 'createShare').mockResolvedValue({
+      shareId: 'share_mock_789',
+      fullUrl: 'https://afrisos.online/s/share_mock_789'
+    } as any);
+
+    const { findByText } = renderWithProviders(
+      <SOSModal isOpen={true} onClose={() => {}} selectedCity={mockCity} />
+    );
+
+    // Le lien doit apparaître (attente asynchrone car useEffect après refreshStatus)
+    const activeLink = await findByText(/Lien actif/i, { exact: false });
+    expect(activeLink).toBeInTheDocument();
+    expect(activeLink.textContent).toContain('share_mock_789');
+    
+    const stopButton = await findByText(/Arrêter le partage/i);
+    expect(stopButton).toBeInTheDocument();
+  });
 });

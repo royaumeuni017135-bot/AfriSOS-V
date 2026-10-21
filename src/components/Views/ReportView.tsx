@@ -2106,53 +2106,53 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* CONFIRMATION SUMMARY MODAL */}
       {showConfirmationModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
-          <div className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FAF7F0] text-[#171513] dark:text-white border border-[#D4AF37] light:border-[#D4AF37]/40 rounded-3xl p-5 space-y-4 shadow-2xl relative overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in">
+          <div className="w-full max-w-sm afrisos-modal-container p-6 space-y-4 shadow-2xl relative overflow-hidden">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37]" />
 
-            <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3">
+            <div className="flex items-center justify-between border-b border-gray-800 dark:border-gray-800 light:border-[#E5E0D5] pb-3">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
-                <span className="font-extrabold text-sm uppercase tracking-wider text-[#D4AF37] light:text-[#A98720]">
+                <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
+                <span className="font-extrabold text-sm uppercase tracking-wider text-[#D4AF37]">
                   📢 Résumé du Signalement
                 </span>
               </div>
               <button
                 onClick={() => setShowConfirmationModal(false)}
-                className="p-1 rounded-full bg-gray-800 light:bg-[#EAE5D9] text-gray-400 light:text-[#171513] hover:text-white light:hover:text-black min-h-[36px] min-w-[36px] flex items-center justify-center"
+                className="p-1 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white min-h-[36px] min-w-[36px] flex items-center justify-center"
               >
                 ✕
               </button>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-black/60 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-2.5 text-xs text-[#171513] dark:text-white">
+            <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 space-y-2.5 text-xs">
               <div className="flex justify-between">
-                <span className="text-gray-400 light:text-[#57524D]">Type :</span>
-                <span className="font-extrabold text-[#171513] dark:text-white capitalize">{INCIDENT_TYPES.find(t => t.type === type)?.label}</span>
+                <span className="text-gray-500 dark:text-gray-400">Type :</span>
+                <span className="font-extrabold text-gray-900 dark:text-white capitalize">{INCIDENT_TYPES.find(t => t.type === type)?.label}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-400 light:text-[#57524D]">Gravité :</span>
+                <span className="text-gray-500 dark:text-gray-400">Gravité :</span>
                 <span className={`font-extrabold uppercase ${
-                  severity === 'critique' ? 'text-red-400 light:text-red-700' :
-                  severity === 'eleve' ? 'text-orange-400 light:text-orange-700' :
-                  severity === 'modere' ? 'text-amber-400 light:text-amber-700' : 'text-emerald-400 light:text-emerald-700'
+                  severity === 'critique' ? 'text-red-600 dark:text-red-400' :
+                  severity === 'eleve' ? 'text-orange-600 dark:text-orange-400' :
+                  severity === 'modere' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
                 }`}>{severity}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-400 light:text-[#57524D]">Lieu :</span>
-                <span className="font-extrabold text-[#171513] dark:text-white">{addressName || district}, {selectedCity.name}</span>
+                <span className="text-gray-500 dark:text-gray-400">Lieu :</span>
+                <span className="font-extrabold text-gray-900 dark:text-white">{addressName || district}, {selectedCity.name}</span>
               </div>
               {selectedCoordinates && (
                 <div className="flex justify-between text-[11px]">
-                  <span className="text-gray-400 light:text-[#57524D]">Position :</span>
-                  <span className="font-mono text-[#D4AF37] light:text-[#8C6D14] font-bold">
+                  <span className="text-gray-500 dark:text-gray-400">Position :</span>
+                  <span className="font-mono text-[#A98720] dark:text-[#D4AF37] font-bold">
                     {locationSource === 'GPS' ? '📍 GPS détecté' : '🗺️ Pointé sur carte'} ({selectedCoordinates.lat.toFixed(4)}, {selectedCoordinates.lng.toFixed(4)}){gpsAccuracy ? ` • ±${gpsAccuracy}m` : ''}
                   </span>
                 </div>
               )}
               <div>
-                <span className="text-gray-400 light:text-[#57524D] block mb-1">Description :</span>
-                <p className="text-gray-200 light:text-[#171513] bg-gray-900/80 light:bg-[#F4F0E6] p-2 rounded-xl border border-transparent light:border-[#E5E0D5] text-xs">{description.trim() || 'Signalement sans texte'}</p>
+                <span className="text-gray-500 dark:text-gray-400 block mb-1">Description :</span>
+                <p className="text-gray-700 dark:text-gray-200 bg-gray-100 dark:bg-gray-900/80 p-2 rounded-xl border border-gray-200 dark:border-transparent text-xs">{description.trim() || 'Signalement sans texte'}</p>
               </div>
               {selectedMedia.length > 0 && (
                 <div className="flex items-center gap-2 text-emerald-400 light:text-emerald-800 font-bold bg-emerald-500/10 p-2 rounded-xl border border-emerald-500/20">
@@ -2162,15 +2162,15 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               )}
             </div>
 
-            <div className="p-3 rounded-xl bg-amber-500/15 light:bg-amber-100 border border-amber-500/30 light:border-amber-300 text-[11px] text-amber-300 light:text-amber-900 font-bold">
+            <div className="p-3 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-300 font-bold">
               ⚠️ Statut après envoi : <strong>🟡 En attente de vérification</strong> (soumis à la modération communautaire).
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-2">
+            <div className="grid grid-cols-2 gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setShowConfirmationModal(false)}
-                className="py-2.5 px-3 rounded-xl bg-gray-800 light:bg-[#EAE5D9] text-gray-300 light:text-[#171513] font-bold text-xs hover:bg-gray-700 light:hover:bg-[#DDD8CA] border border-transparent light:border-[#D5CEBF] min-h-[44px]"
+                className="py-2.5 px-3 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-bold text-xs hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-transparent min-h-[44px]"
               >
                 Annuler
               </button>
@@ -2189,23 +2189,23 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* Success Modal */}
       {lastReportResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
-          <div className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FAF7F0] text-[#171513] dark:text-white border border-[#D4AF37] light:border-[#D4AF37]/40 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-            <div className="w-16 h-16 mx-auto rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] text-3xl animate-bounce">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in">
+          <div className="w-full max-w-sm afrisos-modal-container p-8 text-center space-y-4 shadow-2xl">
+            <div className="w-16 h-16 mx-auto rounded-full bg-[#D4AF37]/10 dark:bg-[#D4AF37]/20 border border-[#D4AF37]/30 dark:border-[#D4AF37] flex items-center justify-center text-[#D4AF37] text-3xl animate-bounce">
               🎉
             </div>
 
             <div>
-              <h2 className="text-lg font-black text-[#171513] dark:text-white font-serif">Signalement Transmis !</h2>
-              <p className="text-xs text-gray-300 light:text-[#57524D] mt-1">
+              <h2 className="text-lg font-black text-gray-900 dark:text-white font-serif">Signalement Transmis !</h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                 🟡 En attente de vérification par la communauté et le modérateur.
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#D4AF37]/15 light:bg-[#F5EAC4] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 text-xs font-bold text-[#D4AF37] light:text-[#52400A] space-y-1">
+            <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-[#D4AF37]/15 border border-amber-100 dark:border-[#D4AF37]/30 text-xs font-bold text-amber-700 dark:text-[#D4AF37] space-y-1">
               <span className="block text-sm">🏆 +{lastReportResult.pointsEarned} XP Gagnés !</span>
               {lastReportResult.hasLeveledUp && (
-                <span className="block text-emerald-400 light:text-emerald-800 font-extrabold flex items-center justify-center gap-1">
+                <span className="block text-emerald-600 dark:text-emerald-400 font-extrabold flex items-center justify-center gap-1">
                   <Award className="w-4 h-4" /> Passé au niveau {lastReportResult.newLevel} !
                 </span>
               )}
@@ -2228,12 +2228,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* Offline Queued Confirmation Modal */}
       {submissionState === 'QUEUED_OFFLINE' && (
-        <div className="p-4 rounded-2xl bg-amber-950/40 light:bg-amber-50 border border-amber-500/50 light:border-amber-300 text-amber-200 light:text-amber-900 text-xs space-y-2 shadow-lg">
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-500/50 text-amber-800 dark:text-amber-200 text-xs space-y-2 shadow-lg">
           <div className="flex items-center gap-2 font-bold font-mono">
-            <Clock className="w-4 h-4 text-amber-400 light:text-amber-800 animate-pulse" />
+            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 animate-pulse" />
             <span>Signalement conservé hors-ligne</span>
           </div>
-          <p className="text-[11px] text-amber-300/90 light:text-amber-950">
+          <p className="text-[11px] text-amber-900/80 dark:text-amber-300/90">
             Votre connexion réseau est temporairement indisponible. Le signalement a été mis en attente de synchronisation et sera expédié automatiquement dès le rétablissement de la connexion.
           </p>
           <button
@@ -2300,21 +2300,21 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* Info Popup */}
       {showInfoPopup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setShowInfoPopup(false)}>
-          <div className="bg-white dark:bg-[#0A0A0A] rounded-2xl p-6 max-w-sm w-full border border-[#D4AF37]/30 shadow-2xl relative" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => setShowInfoPopup(false)}>
+          <div className="afrisos-modal-container p-6 max-w-sm w-full relative" onClick={e => e.stopPropagation()}>
             <button 
               onClick={() => setShowInfoPopup(false)}
-              className="absolute top-3 right-3 p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded-full transition-colors"
+              className="absolute top-4 right-4 p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded-full transition-colors"
             >
               <X className="w-5 h-5 text-gray-500" />
             </button>
-            <h3 className="text-lg font-black mb-3 text-[#171513] dark:text-white">Guide Médias (Bêta)</h3>
+            <h3 className="text-lg font-black mb-3 text-gray-900 dark:text-white">Guide Médias (Bêta)</h3>
             <div className="space-y-3 text-sm text-gray-600 dark:text-gray-300 mb-6">
               <p>Pour optimiser la transmission de vos alertes :</p>
               <ul className="list-disc pl-4 space-y-1">
-                <li><span className="font-bold text-[#8A6A12] dark:text-[#D4AF37]">Vidéo :</span> Limité à 2 clips de 60 secondes chacun pour garantir une publication instantanée.</li>
-                <li><span className="font-bold text-[#8A6A12] dark:text-[#D4AF37]">Compression :</span> Les vidéos sont compressées pour charger plus vite.</li>
-                <li><span className="font-bold text-[#8A6A12] dark:text-[#D4AF37]">Note :</span> Ces limites sont temporaires et seront augmentées lors de la prochaine phase de déploiement.</li>
+                <li><span className="font-bold text-[#A98720] dark:text-[#D4AF37]">Vidéo :</span> Limité à 2 clips de 60 secondes chacun pour garantir une publication instantanée.</li>
+                <li><span className="font-bold text-[#A98720] dark:text-[#D4AF37]">Compression :</span> Les vidéos sont compressées pour charger plus vite.</li>
+                <li><span className="font-bold text-[#A98720] dark:text-[#D4AF37]">Note :</span> Ces limites sont temporaires et seront augmentées lors de la prochaine phase de déploiement.</li>
               </ul>
             </div>
             <button 

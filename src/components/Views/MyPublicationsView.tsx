@@ -127,7 +127,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
                   key={job.id}
                   className={`p-3.5 rounded-2xl border transition-all ${
                     isFailed
-                      ? 'bg-red-500/10 border-red-500/30 text-red-200'
+                      ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-300'
                       : 'bg-white dark:bg-[#121214] border-[#D4AF37]/30 text-gray-900 dark:text-white shadow-sm'
                   }`}
                 >
@@ -181,7 +181,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => MediaJobQueue.remove(job.id)}
-                          className="px-2.5 py-1 rounded-lg bg-red-950/60 text-red-300 border border-red-800/50 text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-all"
+                          className="px-2.5 py-1 rounded-lg bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-300 border border-red-200 dark:border-red-800/50 text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-all"
                         >
                           <Trash2 className="w-3 h-3" />
                           Supprimer

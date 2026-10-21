@@ -188,21 +188,20 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
   return (
     <div 
       id="location-map-picker-modal"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in"
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in"
     >
-      <div className="w-full max-w-lg rounded-3xl bg-[#0F0F0F] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-2xl flex flex-col max-h-[90vh] animate-bottom-sheet">
+      <div className="w-full max-w-lg afrisos-modal-container overflow-hidden shadow-2xl flex flex-col max-h-[90vh] animate-bottom-sheet">
         
-        {/* Header */}
-        <div className="p-3.5 border-b border-gray-800 light:border-[#E5E0D5] flex items-center justify-between">
+        <div className="p-3.5 border-b border-gray-800 dark:border-gray-800 light:border-[#E5E0D5] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="p-1.5 rounded-xl bg-[#D4AF37]/20 text-[#D4AF37]">
               <MapPin className="w-4 h-4" />
             </span>
             <div>
-              <h3 className="text-xs font-black uppercase tracking-wider text-[#171513] dark:text-white">
+              <h3 className="text-xs font-black uppercase tracking-wider text-gray-900 dark:text-white">
                 Choisir sur la carte
               </h3>
-              <p className="text-[10px] text-gray-400 light:text-[#6B6661]">
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">
                 Touchez la carte ou déplacez le repère pour pointer le lieu
               </p>
             </div>
@@ -210,16 +209,15 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] min-h-[44px] min-w-[44px] flex items-center justify-center"
+            className="p-2 rounded-full text-gray-400 light:text-[#57524D] hover:text-gray-900 dark:hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Message d'erreur GPS */}
         {gpsError && (
-          <div className="mx-3.5 mt-2.5 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 light:text-amber-800 text-[11px] flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+          <div className="mx-3.5 mt-2.5 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500" />
             <span className="flex-1">{gpsError}</span>
           </div>
         )}
@@ -228,29 +226,27 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
         <div className="relative flex-1 min-h-[260px] bg-black">
           <div ref={mapContainerRef} className="w-full h-full min-h-[260px]" />
           
-          {/* Bouton flottant GPS */}
           <button
             type="button"
             onClick={handleUseDeviceGps}
             disabled={isGpsLoading}
-            className="absolute bottom-3 right-3 z-[400] px-3 py-2 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37] text-[#171513] dark:text-white text-xs font-bold shadow-lg flex items-center gap-1.5 active:scale-95 transition-all min-h-[44px]"
+            className="absolute bottom-3 right-3 z-[400] px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37] text-gray-900 dark:text-white text-xs font-bold shadow-xl flex items-center gap-2 active:scale-95 transition-all min-h-[44px]"
           >
             <Navigation className={`w-4 h-4 text-[#D4AF37] ${isGpsLoading ? 'animate-spin' : ''}`} />
             <span>{isGpsLoading ? 'Recherche GPS...' : 'Ma position GPS'}</span>
           </button>
         </div>
 
-        {/* Panneau de validation des coordonnées */}
-        <div className="p-3.5 border-t border-gray-800 light:border-[#E5E0D5] bg-[#0A0A0A] light:bg-[#FAF7F0] space-y-3">
+        <div className="p-3.5 border-t border-gray-800 dark:border-gray-800 light:border-[#E5E0D5] bg-gray-50 dark:bg-[#0A0A0A] space-y-3">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-gray-400 light:text-[#6B6661]">Coordonnées GPS réelles :</span>
-            <span className="font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
+            <span className="text-gray-500 dark:text-gray-400">Coordonnées GPS réelles :</span>
+            <span className="font-mono font-bold text-[#A98720] dark:text-[#D4AF37]">
               {currentLat.toFixed(5)}, {currentLng.toFixed(5)}
             </span>
           </div>
 
           <div className="space-y-1">
-            <label className="text-[10px] font-mono font-bold uppercase text-gray-400 light:text-[#6B6661]">
+            <label className="text-[10px] font-mono font-bold uppercase text-gray-500 dark:text-gray-400">
               Nom du lieu / Repère (ex: Carrefour, Rue, Établissement)
             </label>
             <input
@@ -258,7 +254,7 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
               value={customLabel}
               onChange={(e) => setCustomLabel(e.target.value)}
               placeholder="Ex: Carrefour Duncan, Boulevard Latrille..."
-              className="w-full p-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] outline-none"
+              className="w-full p-2.5 rounded-xl bg-white dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-xs text-gray-900 dark:text-white focus:border-[#D4AF37] outline-none shadow-sm"
             />
           </div>
 
@@ -267,7 +263,7 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="py-3 px-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] font-bold text-xs flex items-center justify-center min-h-[44px]"
+              className="py-3 px-4 rounded-2xl bg-white dark:bg-white/5 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white font-bold text-xs flex items-center justify-center min-h-[44px] transition-all active:scale-95"
             >
               Annuler
             </button>

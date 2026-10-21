@@ -235,6 +235,11 @@ const getModuleIcon = (id: string, category: string) => {
     case 'settings': return Sliders;
     case 'pwa_diagnostic': return Smartphone;
     case 'founder_throne': return Crown;
+    case 'drawer_menu_content': return Layers;
+    case 'drawer_security_vigilance': return Shield;
+    case 'drawer_discovery_services': return Compass;
+    case 'drawer_my_space_offers': return Wallet;
+    case 'drawer_app_support': return HelpCircle;
     default:
       if (category === 'safety') return AlertOctagon;
       if (category === 'intelligence') return Sparkles;
@@ -256,9 +261,36 @@ interface ConfirmationDialogState {
 }
 
 interface FounderDeploymentCenterProps {
-  initialCenterTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit' | 'trash';
+  initialCenterTab?: 'preview' | 'sidebar_menu' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit' | 'trash';
   onBack?: () => void;
 }
+
+const DRAWER_GROUP_MODULES = [
+  {
+    id: 'drawer_security_vigilance',
+    name: 'Sécurité et vigilance',
+    desc: 'Module parent des sous-modules de sécurité et vigilance du menu latéral.',
+    icon: Shield
+  },
+  {
+    id: 'drawer_discovery_services',
+    name: 'Découvertes et services',
+    desc: 'Module parent des sous-modules de découvertes et services du menu latéral.',
+    icon: Compass
+  },
+  {
+    id: 'drawer_my_space_offers',
+    name: 'Mon espace et offres',
+    desc: 'Module parent des sous-modules de mon espace et offres du menu latéral.',
+    icon: Wallet
+  },
+  {
+    id: 'drawer_app_support',
+    name: 'Application et support',
+    desc: 'Module parent des sous-modules d\'application et support du menu latéral.',
+    icon: HelpCircle
+  }
+] as const;
 
 export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = ({
   initialCenterTab = 'preview',
@@ -267,7 +299,10 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
   const { 
     modulesList, 
     stats, 
+    getModule,
     updateModule, 
+    activateModule,
+    deactivateModule,
     resetModule, 
     resetAllModules,
     isSuperFounder,
@@ -285,7 +320,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
   const currentEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
 
   // Tabs
-  const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit' | 'trash'>(initialCenterTab);
+  const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'sidebar_menu' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit' | 'trash'>(initialCenterTab);
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
 
   useEffect(() => {
@@ -1122,6 +1157,19 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
 
         <button
           type="button"
+          onClick={() => setActiveCenterTab('sidebar_menu')}
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
+            activeCenterTab === 'sidebar_menu'
+              ? 'bg-[#D4AF37] text-black shadow-md'
+              : 'text-[#57524D] hover:text-[#171513] dark:text-gray-400 dark:hover:text-white'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>Contenu du menu latéral</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveCenterTab('modules')}
           className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
             activeCenterTab === 'modules'
@@ -1204,6 +1252,125 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
       {/* ========================================================================= */}
       {activeCenterTab === 'preview' && (
         <AppPreviewControl />
+      )}
+
+      {/* ========================================================================= */}
+      {/* SOUS-MODULE GROUPÉ : CONTENU DU MENU LATÉRAL                             */}
+      {/* ========================================================================= */}
+      {activeCenterTab === 'sidebar_menu' && (
+        <div className="space-y-3">
+          <div className="p-4 sm:p-5 rounded-3xl bg-[#080B12] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] space-y-4 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-800/60 light:border-[#E5E0D5]/60 pb-3">
+              <div>
+                <h3 className="text-sm font-black text-[#171513] dark:text-white uppercase tracking-wider flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Contenu du menu latéral</span>
+                </h3>
+                <p className="text-xs text-gray-400 light:text-[#57524D] mt-0.5">
+                  Groupement des 4 modules parents du menu latéral. Désactivez un module parent pour faire disparaître intégralement sa section et tout son contenu chez tous les utilisateurs, sans aucun espace vide.
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] text-xs font-mono font-black border border-[#D4AF37]/30 shrink-0 self-start sm:self-center">
+                4 Modules Parents Groupés
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3">
+              {DRAWER_GROUP_MODULES.map((item) => {
+                const modCfg = getModule(item.id);
+                const isActive = !modCfg || (modCfg.status === 'ACTIVE' && modCfg.isCitizenVisible !== false);
+                const ItemIcon = item.icon;
+                const isItemSaving = savingId === item.id;
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      !isActive
+                        ? 'bg-rose-950/15 light:bg-rose-50/60 border-rose-500/40'
+                        : 'bg-black/40 light:bg-[#FAF7F0] border-gray-800/80 light:border-[#E5E0D5]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`p-2.5 rounded-xl border shrink-0 ${
+                        isActive
+                          ? 'bg-[#D4AF37]/15 border-[#D4AF37]/30 text-[#D4AF37]'
+                          : 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                      }`}>
+                        <ItemIcon className="w-4 h-4" />
+                      </div>
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-black text-[#171513] dark:text-white">
+                            {item.name}
+                          </span>
+                          <span className={`text-[10px] font-mono font-black px-2 py-0.5 rounded-full border uppercase ${
+                            isActive
+                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                              : 'bg-rose-500/20 text-rose-400 border-rose-500/40'
+                          }`}>
+                            {isActive ? '🟢 ACTIF & AFFICHÉ' : '⚪ DÉSACTIVÉ & MASQUÉ'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-400 light:text-[#6B6661]">
+                          {item.desc}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      <button
+                        type="button"
+                        disabled={isItemSaving}
+                        onClick={async () => {
+                          if (!isSuperFounder) {
+                            showToast('Accès restreint au Super Fondateur', 'error');
+                            return;
+                          }
+                          try {
+                            setSavingId(item.id);
+                            const res = isActive
+                              ? await deactivateModule(item.id)
+                              : await activateModule(item.id);
+                            if (res.success) {
+                              showToast(
+                                isActive
+                                  ? `Module "${item.name}" désactivé : la section et son contenu ont disparu chez tous les utilisateurs.`
+                                  : `Module "${item.name}" réactivé dans le menu latéral.`,
+                                'success'
+                              );
+                            } else {
+                              showToast(res.error || 'Erreur lors de la mise à jour', 'error');
+                            }
+                          } finally {
+                            setSavingId(null);
+                          }
+                        }}
+                        className={`px-4 py-2.5 rounded-xl text-xs font-mono font-black uppercase tracking-wider transition-all shrink-0 min-h-[42px] flex items-center gap-2 cursor-pointer disabled:opacity-50 ${
+                          isActive
+                            ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40 hover:bg-rose-600 hover:text-white'
+                            : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500 hover:text-black'
+                        }`}
+                      >
+                        {isActive ? (
+                          <>
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>Désactiver</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Activer</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ========================================================================= */}
@@ -1449,6 +1616,88 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                         </div>
                       </div>
                     </button>
+
+                    {/* GROUPEMENT DIRECT DES 4 MODULES PARENTS DU MENU LATÉRAL */}
+                    {mod.id === 'drawer_menu_content' && (
+                      <div className="px-4 pb-4 pt-3 border-t border-[#E5E0D5] dark:border-gray-800/80 space-y-2.5 bg-[#FAF7F0]/60 dark:bg-black/30">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-mono font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
+                            <Layers className="w-3.5 h-3.5" />
+                            <span>Modules parents groupés (4) :</span>
+                          </span>
+                          <span className="text-[10px] font-mono text-gray-400">
+                            Désactivation complète sans espace vide
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {DRAWER_GROUP_MODULES.map((item) => {
+                            const subCfg = getModule(item.id);
+                            const isSubActive = !subCfg || (subCfg.status === 'ACTIVE' && subCfg.isCitizenVisible !== false);
+                            const ItemIcon = item.icon;
+                            const isItemSaving = savingId === item.id;
+
+                            return (
+                              <div
+                                key={item.id}
+                                className={`p-3 rounded-2xl border flex items-center justify-between gap-2.5 transition-all ${
+                                  !isSubActive
+                                    ? 'bg-rose-950/15 light:bg-rose-50/60 border-rose-500/40'
+                                    : 'bg-white dark:bg-[#080B12] border-[#E5E0D5] dark:border-gray-800'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <ItemIcon className={`w-4 h-4 shrink-0 ${isSubActive ? 'text-[#D4AF37]' : 'text-rose-400'}`} />
+                                  <div className="min-w-0">
+                                    <span className="text-xs font-black text-[#171513] dark:text-white block truncate">
+                                      {item.name}
+                                    </span>
+                                    <span className={`text-[9px] font-mono font-bold block ${isSubActive ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                      {isSubActive ? '🟢 Actif' : '⚪ Désactivé'}
+                                    </span>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={isItemSaving}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    if (!isSuperFounder) {
+                                      showToast('Accès restreint au Super Fondateur', 'error');
+                                      return;
+                                    }
+                                    try {
+                                      setSavingId(item.id);
+                                      const res = isSubActive
+                                        ? await deactivateModule(item.id)
+                                        : await activateModule(item.id);
+                                      if (res.success) {
+                                        showToast(
+                                          isSubActive
+                                            ? `Module "${item.name}" désactivé : disparition complète chez tous les utilisateurs.`
+                                            : `Module "${item.name}" réactivé.`,
+                                          'success'
+                                        );
+                                      } else {
+                                        showToast(res.error || 'Erreur de mise à jour', 'error');
+                                      }
+                                    } finally {
+                                      setSavingId(null);
+                                    }
+                                  }}
+                                  className={`px-3 py-1.5 rounded-xl text-[10px] font-mono font-black uppercase border transition-all shrink-0 cursor-pointer disabled:opacity-50 ${
+                                    isSubActive
+                                      ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 hover:bg-rose-600 hover:text-white'
+                                      : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500 hover:text-black'
+                                  }`}
+                                >
+                                  {isSubActive ? 'Désactiver' : 'Activer'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {/* SÉLECTEUR RAPIDE 4 ÉTATS POUR RAPHAËL SKILLS (Exigence Fondateur) */}
                     {mod.id === 'raphael_skills' && (
