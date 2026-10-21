@@ -104,20 +104,20 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       )}
 
       {/* Barre de navigation */}
-      <nav className={`w-[calc(100%-3rem)] max-w-md bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-6 shadow-sm transition-all duration-300 ${isCollapsed ? 'hidden' : 'flex'}`}>
-        <div className="flex items-center justify-around w-full max-w-md mx-auto relative h-12">
+      <nav className={`w-[calc(100%-1.5rem)] sm:w-[calc(100%-2.5rem)] max-w-md bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-2 sm:px-4 shadow-sm transition-all duration-300 ${isCollapsed ? 'hidden' : 'flex'}`}>
+        <div className="flex items-center justify-between w-full max-w-md mx-auto relative h-12 px-1">
           {/* 1. Accueil */}
           {showHome && (
-            <button onClick={() => onTabChange('home')} className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${activeTab === 'home' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
+            <button onClick={() => onTabChange('home')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 transition-all ${activeTab === 'home' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
               <Home className={`w-5 h-5 ${activeTab === 'home' ? 'stroke-[2.5]' : 'stroke-2'}`} />
-              <span className="text-[10px] mt-1 font-medium">Accueil</span>
+              <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[56px] text-center">Accueil</span>
             </button>
           )}
           {/* 2. Carte */}
           {showMap && (
-            <button onClick={() => onTabChange('map')} className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${activeTab === 'map' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
+            <button onClick={() => onTabChange('map')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 transition-all ${activeTab === 'map' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
               <Map className={`w-5 h-5 ${activeTab === 'map' ? 'stroke-[2.5]' : 'stroke-2'}`} />
-              <span className="text-[10px] mt-1 font-medium">Carte</span>
+              <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[56px] text-center">Carte</span>
             </button>
           )}
           {/* 3. Signaler (Elevated Center Button) */}
@@ -128,29 +128,29 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   if (isSuperFounder) setShowFounderMenu(prev => !prev);
                   else onTabChange('report');
                 }}
-                className={`flex items-center justify-center w-14 h-14 rounded-full bg-[#D4AF37] text-black shadow-lg shadow-black/40 border-4 border-[#050505] light:border-[#FBF9F4] transform transition-all active:scale-95 hover:bg-[#E6C65A] ${activeTab === 'report' ? 'ring-2 ring-[#D4AF37] scale-105' : ''}`}
+                className={`flex items-center justify-center w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-[#D4AF37] text-black shadow-lg shadow-black/40 border-4 border-[#050505] light:border-[#FBF9F4] transform transition-all active:scale-95 hover:bg-[#E6C65A] ${activeTab === 'report' ? 'ring-2 ring-[#D4AF37] scale-105' : ''}`}
                 title="Publier un signalement"
               >
-                <PlusCircle className="w-8 h-8 stroke-[2.2]" />
+                <PlusCircle className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.2]" />
               </button>
-              <span className={`text-[10px] font-bold -mt-0.5 ${activeTab === 'report' ? 'text-[#D4AF37] light:text-[#A98720]' : 'text-gray-300 light:text-[#171513]'}`}>
+              <span className={`text-[9.5px] sm:text-[10px] font-bold -mt-0.5 ${activeTab === 'report' ? 'text-[#D4AF37] light:text-[#A98720]' : 'text-gray-300 light:text-[#171513]'}`}>
                 Signaler
               </span>
             </div>
           )}
           {/* 4. Sentinelles */}
           {showSentinel && (
-            <button onClick={() => onTabChange('sentinel')} className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${activeTab === 'sentinel' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
+            <button onClick={() => onTabChange('sentinel')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 transition-all ${activeTab === 'sentinel' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
               <SatelliteDish className={`w-5 h-5 ${activeTab === 'sentinel' ? 'stroke-[2.5]' : 'stroke-2'}`} />
-              <span className="text-[10px] mt-1 font-medium">Sentinelles</span>
+              <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[60px] text-center">Sentinelles</span>
             </button>
           )}
           {/* 5. Notifications */}
           {showAlerts && (
-            <button onClick={() => onTabChange('alerts')} className={`flex flex-col items-center justify-center w-14 py-1 relative transition-all ${activeTab === 'alerts' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
+            <button onClick={() => onTabChange('alerts')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 relative transition-all ${activeTab === 'alerts' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
               <Bell className={`w-5 h-5 ${activeTab === 'alerts' ? 'stroke-[2.5]' : 'stroke-2'}`} />
-              {unreadAlertsCount > 0 && <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#050505] light:ring-[#FBF9F4]" />}
-              <span className="text-[10px] mt-1 font-medium">Notifications</span>
+              {unreadAlertsCount > 0 && <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#050505] light:ring-[#FBF9F4]" />}
+              <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[62px] text-center">Notifications</span>
             </button>
           )}
         </div>

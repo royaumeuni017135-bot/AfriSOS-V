@@ -1354,6 +1354,8 @@ export interface CitizenPublication {
   validUntil?: string;
   likesDisabled?: boolean;
   commentsDisabled?: boolean;
+  allowLikes?: boolean;
+  allowComments?: boolean;
 }
 
 export interface CreatePublicationInput {
@@ -1380,6 +1382,8 @@ export interface CreatePublicationInput {
   validUntil?: string;
   likesDisabled?: boolean;
   commentsDisabled?: boolean;
+  allowLikes?: boolean;
+  allowComments?: boolean;
 }
 
 // ============================================================================

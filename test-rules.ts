@@ -248,6 +248,154 @@ async function runTests() {
     }));
   });
 
+  // CAS 7 : VOTES SUR PUBLICATIONS & INTERRUPTEURS ALLOWLIKES / ALLOWCOMMENTS
+  await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
+    const adminDb = adminCtx.firestore();
+    // Module publications_comments actif
+    await adminDb.collection("systemModules").doc("publications_comments").set({
+      id: "publications_comments",
+      status: "ACTIVE",
+      isCitizenVisible: true
+    });
+
+    // Publication 1 par Alice (normal, allowLikes=true, allowComments=true)
+    await adminDb.collection("publications").doc("pub_test_normal").set({
+      id: "pub_test_normal",
+      authorId: aliceId,
+      caption: "Publication de test Alice",
+      mediaType: "TEXT",
+      status: "PUBLISHED",
+      likesCount: 0,
+      likedBy: [],
+      dislikesCount: 0,
+      dislikedBy: [],
+      commentsCount: 0,
+      createdAt: new Date().toISOString()
+    });
+
+    // Publication 2 par Alice (allowLikes=false)
+    await adminDb.collection("publications").doc("pub_no_likes").set({
+      id: "pub_no_likes",
+      authorId: aliceId,
+      caption: "Publication sans likes",
+      mediaType: "TEXT",
+      status: "PUBLISHED",
+      allowLikes: false,
+      allowComments: true,
+      likesCount: 0,
+      likedBy: [],
+      dislikesCount: 0,
+      dislikedBy: [],
+      createdAt: new Date().toISOString()
+    });
+
+    // Publication 3 par Alice (allowComments=false)
+    await adminDb.collection("publications").doc("pub_no_comments").set({
+      id: "pub_no_comments",
+      authorId: aliceId,
+      caption: "Publication sans commentaires",
+      mediaType: "TEXT",
+      status: "PUBLISHED",
+      allowLikes: true,
+      allowComments: false,
+      likesCount: 0,
+      likedBy: [],
+      commentsCount: 0,
+      createdAt: new Date().toISOString()
+    });
+
+    // Publication 4 ancienne (sans champs allowLikes / allowComments)
+    await adminDb.collection("publications").doc("pub_old_legacy").set({
+      id: "pub_old_legacy",
+      authorId: aliceId,
+      caption: "Ancienne publication legacy",
+      mediaType: "TEXT",
+      status: "PUBLISHED",
+      createdAt: new Date().toISOString()
+    });
+  });
+
+  await runTestCase("CAS 7a : Citoyen Bob vote sur la publication d'Alice (Autorisé)", async () => {
+    const pubRef = dbBob.collection("publications").doc("pub_test_normal");
+    await assertSucceeds(pubRef.set({
+      likedBy: [bobId],
+      likesCount: 1,
+      dislikedBy: [],
+      dislikesCount: 0,
+      updatedAt: new Date().toISOString()
+    }, { merge: true }));
+  });
+
+  await runTestCase("CAS 7b : Citoyen Bob vote avec l'UID d'un tiers (Refusé)", async () => {
+    const pubRef = dbBob.collection("publications").doc("pub_test_normal");
+    await assertFails(pubRef.set({
+      likedBy: ["autre_uid"],
+      likesCount: 1,
+      dislikedBy: [],
+      dislikesCount: 0,
+      updatedAt: new Date().toISOString()
+    }, { merge: true }));
+  });
+
+  await runTestCase("CAS 7c : Citoyen Bob modifie le compteur de +5 au lieu de +1 (Refusé)", async () => {
+    const pubRef = dbBob.collection("publications").doc("pub_test_normal");
+    await assertFails(pubRef.set({
+      likedBy: [bobId],
+      likesCount: 5, // Falsification : 5 likes au lieu de 1
+      dislikedBy: [],
+      dislikesCount: 0,
+      updatedAt: new Date().toISOString()
+    }, { merge: true }));
+  });
+
+  await runTestCase("CAS 7d : Citoyen Bob vote sur une publication avec allowLikes=false (Refusé)", async () => {
+    const pubRef = dbBob.collection("publications").doc("pub_no_likes");
+    await assertFails(pubRef.set({
+      likedBy: [bobId],
+      likesCount: 1,
+      dislikedBy: [],
+      dislikesCount: 0,
+      updatedAt: new Date().toISOString()
+    }, { merge: true }));
+  });
+
+  await runTestCase("CAS 7e : Citoyen Bob commente une publication avec allowComments=false (Refusé)", async () => {
+    const commentRef = dbBob.collection("publications").doc("pub_no_comments").collection("comments").doc("comm_bob_1");
+    await assertFails(commentRef.set({
+      id: "comm_bob_1",
+      authorId: bobId,
+      text: "Tentative de commentaire interdit",
+      createdAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 7f : Citoyen Bob vote sur une ancienne publication sans ces champs (Autorisé)", async () => {
+    const pubRef = dbBob.collection("publications").doc("pub_old_legacy");
+    await assertSucceeds(pubRef.set({
+      likedBy: [bobId],
+      likesCount: 1,
+      dislikedBy: [],
+      dislikesCount: 0,
+      updatedAt: new Date().toISOString()
+    }, { merge: true }));
+  });
+
+  await runTestCase("CAS 7g : L'auteur Alice modifie allowLikes sur sa publication (Autorisé)", async () => {
+    const pubRef = dbAlice.collection("publications").doc("pub_test_normal");
+    await assertSucceeds(pubRef.update({
+      allowLikes: false,
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 7h : Citoyen Bob (non-auteur) tente de modifier allowLikes sur la publication d'Alice (Refusé)", async () => {
+    const pubRef = dbBob.collection("publications").doc("pub_test_normal");
+    await assertFails(pubRef.update({
+      allowLikes: true,
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
   console.log("\n==================================================================");
   console.log(`📊 BILAN COMPLET DES TESTS : ${passedCount} Réussi(s), ${failedCount} Échoué(s)`);
   console.log("==================================================================\n");

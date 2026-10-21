@@ -85,26 +85,29 @@ export const MediaJobIndicator: React.FC = () => {
 
   return (
     <>
-      {/* Cercle flottant en haut à gauche, sous le header, z-index supérieur au header mais sous le bouton SOS */}
+      {/* Cercle flottant en haut à gauche de la colonne d'application */}
       <div
         style={{
           position: 'fixed',
           top: `${indicatorTop}px`,
-          left: '16px',
+          left: 0,
+          right: 0,
           zIndex: 48,
+          pointerEvents: 'none',
           display: 'flex',
-          alignItems: 'center',
           justifyContent: 'center',
           userSelect: 'none'
         }}
       >
-        <button
-          type="button"
-          onClick={() => setShowPopup(true)}
-          style={{
-            position: 'relative',
-            width: '46px',
-            height: '46px',
+        <div className="w-full max-w-full md:max-w-2xl px-4 relative flex items-center justify-start pointer-events-none">
+          <button
+            type="button"
+            onClick={() => setShowPopup(true)}
+            style={{
+              pointerEvents: 'auto',
+              position: 'relative',
+              width: '46px',
+              height: '46px',
             minWidth: '44px',
             minHeight: '44px',
             borderRadius: '50%',
@@ -156,6 +159,7 @@ export const MediaJobIndicator: React.FC = () => {
             </div>
           )}
         </button>
+        </div>
       </div>
 
       {/* Fenêtre pop-up au toucher */}

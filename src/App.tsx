@@ -1033,7 +1033,7 @@ function MainAppContent() {
   } catch {}
 
   return (
-    <div className="min-h-screen w-full transition-colors font-sans bg-[var(--afri-bg)] text-[var(--afri-text)] flex flex-col">
+    <div className="min-h-[100dvh] w-full transition-colors font-sans bg-[#030303] light:bg-[#ECE8DF] text-[var(--afri-text)] flex flex-col items-center justify-start overflow-x-hidden relative">
       
       {/* Bandeau Global d'Information (Temps réel) */}
       {systemConfig?.globalBanner?.active && systemConfig.globalBanner.text && (
