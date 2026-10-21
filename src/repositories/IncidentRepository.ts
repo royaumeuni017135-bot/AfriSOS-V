@@ -6,6 +6,7 @@ import { db, auth } from '../config/firebase';
 import { collection, doc, setDoc, updateDoc, getDoc, deleteDoc, onSnapshot, getDocs } from 'firebase/firestore';
 import { NotificationRepository } from './NotificationRepository';
 import { sanitizeForFirestore } from './PublicationRepository';
+import { getSafePublicAvatar } from '../utils/publicIdentity';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
 const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
@@ -269,6 +270,7 @@ export class IncidentRepository {
     const finalIncident: Incident = {
       ...incident,
       authorId: effectiveAuthorId,
+      authorAvatar: getSafePublicAvatar(incident as any, incident.authorAvatar),
       expiresAt: incident.expiresAt || calculateInitialExpiresAt(incident.createdAt || nowIso, incident.type)
     };
 

@@ -59,7 +59,7 @@ import {
   CitizenPublicationLocation
 } from '../../types';
 import { isPublicationExpired, isIncidentExpired } from '../../services/IncidentExpirationService';
-import { generateStablePublicPseudo } from '../../utils/publicIdentity';
+import { generateStablePublicPseudo, getSafePublicAvatar } from '../../utils/publicIdentity';
 import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
 import { 
   filterIncidentsForCity, 
@@ -234,7 +234,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       id: inc.id,
       authorId: inc.authorId || user.id,
       authorName: inc.authorName || 'Citoyen Sentinelle',
-      authorAvatar: inc.authorAvatar,
+      authorAvatar: getSafePublicAvatar(inc as any, inc.authorAvatar),
       authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
       caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
       mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
@@ -964,7 +964,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       if (quickMediaType === 'VIDEO' && quickMediaFile) {
         const authorId = firebaseUser?.uid || auth?.currentUser?.uid || user.id;
         const authorPseudo = user.publicPseudo || generateStablePublicPseudo(authorId, user.role, user.name, user.email);
-        const effectiveAvatar = user.avatar || firebaseUser?.photoURL;
+        const effectiveAvatar = getSafePublicAvatar(user, user.avatar);
         const storageKey = `vid_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
         const filesMap = new Map<string, File>();
         filesMap.set(storageKey, quickMediaFile);
@@ -1026,7 +1026,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       const authorId = firebaseUser?.uid || auth?.currentUser?.uid || user.id;
       const authorPseudo = user.publicPseudo || generateStablePublicPseudo(authorId, user.role, user.name, user.email);
-      const effectiveAvatar = user.avatar || firebaseUser?.photoURL;
+      const effectiveAvatar = getSafePublicAvatar(user, user.avatar);
 
       const result = await PublicationService.createPublication({
         authorId,

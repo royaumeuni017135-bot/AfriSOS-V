@@ -1,19 +1,24 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
+import '@testing-library/jest-dom';
 import { SOSModal } from '../SOSModal';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { UserRepository } from '../../repositories/UserRepository';
 import { LocationService } from '../../services/LocationService';
 import { ModuleRegistryProvider } from '../../context/ModuleRegistryContext';
 import { AuthProvider } from '../../context/AuthContext';
+import { CityPreset, SentinelleUser, SOSAlertData } from '../../types';
 
-const mockCity = {
+const mockCity: CityPreset = {
   id: 'abidjan',
   name: 'Abidjan',
   lat: 5.3364,
   lng: -4.0267,
-  country: 'Côte d\'Ivoire'
+  country: 'Côte d\'Ivoire',
+  flag: '🇨🇮',
+  zoom: 12,
+  districts: ['Cocody', 'Plateau', 'Yopougon']
 };
 
 const renderWithProviders = (ui: React.ReactElement) => {
@@ -77,10 +82,15 @@ describe('SOSModal - Validation du rendu React et Règle des Hooks', () => {
       id: 'user_123',
       name: 'Koffi Diallo',
       email: 'koffi@afrisos.org',
-      role: 'CITIZEN',
-      level: 2,
-      avatar: ''
-    });
+      role: 'USER',
+      level: 'Observateur',
+      badgeTitle: 'Citoyen',
+      avatar: '',
+      city: 'Abidjan',
+      district: 'Cocody',
+      points: 50,
+      trustScore: 85
+    } as SentinelleUser);
 
     const { rerender } = renderWithProviders(
       <SOSModal isOpen={false} onClose={() => {}} selectedCity={mockCity} />
@@ -101,16 +111,22 @@ describe('SOSModal - Validation du rendu React et Règle des Hooks', () => {
     vi.spyOn(SOSRepository, 'getActiveSOS').mockReturnValue({
       id: 'sos_active_999',
       userId: 'user_123',
+      userName: 'Koffi Diallo',
+      city: 'Abidjan',
       emergencyType: 'SECURITY',
-      cityPreset: mockCity,
       status: 'RECEIVED',
-      locationData: { lat: 5.3364, lng: -4.0267, accuracy: 10, locationAvailable: true, addressName: 'Cocody' },
-      deviceStatus: { batteryLevel: 85, batteryCharging: false, batteryAvailable: true, networkStatus: 'online' },
+      location: { lat: 5.3364, lng: -4.0267, accuracy: 10, addressName: 'Cocody' },
+      locationAvailable: true,
+      timestamp: new Date().toISOString(),
+      batteryLevel: 85,
+      batteryCharging: false,
+      batteryAvailable: true,
+      networkStatus: 'online',
       emergencyContactsNotified: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       syncedToCloud: true
-    });
+    } as SOSAlertData);
 
     const { rerender } = renderWithProviders(
       <SOSModal isOpen={false} onClose={() => {}} selectedCity={mockCity} />
@@ -217,10 +233,10 @@ describe('SOSModal - Validation du rendu React et Règle des Hooks', () => {
 
     // Le lien doit apparaître (attente asynchrone car useEffect après refreshStatus)
     const activeLink = await findByText(/Lien actif/i, { exact: false });
-    expect(activeLink).toBeInTheDocument();
+    expect(activeLink).toBeDefined();
     expect(activeLink.textContent).toContain('share_mock_789');
     
     const stopButton = await findByText(/Arrêter le partage/i);
-    expect(stopButton).toBeInTheDocument();
+    expect(stopButton).toBeDefined();
   });
 });

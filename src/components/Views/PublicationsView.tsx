@@ -33,6 +33,7 @@ import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { auth } from '../../config/firebase';
 import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
+import { getSafePublicAvatar } from '../../utils/publicIdentity';
 
 export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED' | 'HIDDEN';
 
@@ -470,7 +471,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       {
         id: firebaseUser?.uid || auth?.currentUser?.uid || user.id,
         name: user.name,
-        avatar: user.avatar,
+        avatar: getSafePublicAvatar(user, user.avatar),
         level: user.level
       },
       trimmed

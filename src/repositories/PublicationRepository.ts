@@ -1,6 +1,7 @@
 import { CitizenPublication, CitizenPublicationComment, PublicationDeliveryStatus } from '../types';
 import { auth, db } from '../config/firebase';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
+import { getSafePublicAvatar } from '../utils/publicIdentity';
 import { 
   collection, 
   doc, 
@@ -371,6 +372,7 @@ export class PublicationRepository {
 
     const initialPub: CitizenPublication = {
       ...publication,
+      authorAvatar: getSafePublicAvatar(publication as any, publication.authorAvatar),
       likesCount: Array.isArray(publication.likedBy) ? publication.likedBy.length : 0,
       likedBy: Array.isArray(publication.likedBy) ? [...publication.likedBy] : [],
       commentsCount: Array.isArray(publication.comments) ? publication.comments.length : 0,
@@ -863,6 +865,7 @@ export class PublicationRepository {
       const cleanComment = sanitizeForFirestore({
         ...comment,
         authorId: currentUid || comment.authorId,
+        authorAvatar: getSafePublicAvatar(comment as any, comment.authorAvatar),
         content: comment.content // Normalisation sur content
       });
 

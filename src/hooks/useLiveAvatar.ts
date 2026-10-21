@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { getSafePublicAvatar } from '../utils/publicIdentity';
 
 export interface LiveAvatarData {
   avatar?: string;
@@ -25,21 +26,23 @@ export function useLiveAvatar(
   fallbackAuraId?: string,
   fallbackAccessoryId?: string
 ): LiveAvatarData {
+  const safeFallback = getSafePublicAvatar(fallbackAvatar);
   const [data, setData] = useState<LiveAvatarData>({ 
-    avatar: fallbackAvatar, 
+    avatar: safeFallback, 
     frameId: fallbackFrameId, 
     auraId: fallbackAuraId,
     accessoryId: fallbackAccessoryId
   });
 
   useEffect(() => {
+    const resolvedFallback = getSafePublicAvatar(fallbackAvatar);
     if (!authorId) {
-      setData({ avatar: fallbackAvatar, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
+      setData({ avatar: resolvedFallback, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
       return;
     }
 
     if (authorId === 'founder' || authorId.length < 5) {
-      setData({ avatar: fallbackAvatar, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
+      setData({ avatar: resolvedFallback, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
       return;
     }
 
@@ -47,7 +50,10 @@ export function useLiveAvatar(
     const cached = avatarCache[authorId];
 
     if (cached && now - cached.fetchedAt < TTL_MS) {
-      setData(cached.data);
+      setData({
+        ...cached.data,
+        avatar: getSafePublicAvatar(cached.data.avatar, resolvedFallback)
+      });
       return;
     }
 
@@ -63,7 +69,7 @@ export function useLiveAvatar(
           if (snap.exists()) {
             const userData = snap.data();
             const liveData: LiveAvatarData = {
-              avatar: userData?.avatar || userData?.photoURL || fallbackAvatar,
+              avatar: getSafePublicAvatar(userData, resolvedFallback),
               frameId: userData?.avatarFrameId || fallbackFrameId,
               auraId: userData?.avatarAuraId || fallbackAuraId,
               accessoryId: userData?.avatarAccessoryId || fallbackAccessoryId,
@@ -75,7 +81,7 @@ export function useLiveAvatar(
             return liveData;
           }
         } catch {
-          // Lecture de users/{authorId} refusée pour un tiers : repli silencieux sur l'avatar stocké
+          // Lecture de users/{authorId} refusée pour un tiers : repli silencieux sur l'avatar public sûr
         }
         return null;
       })();
@@ -87,13 +93,13 @@ export function useLiveAvatar(
       if (isMounted) {
         if (liveData) {
           setData({
-            avatar: liveData.avatar || fallbackAvatar,
+            avatar: getSafePublicAvatar(liveData.avatar, resolvedFallback),
             frameId: liveData.frameId || fallbackFrameId,
             auraId: liveData.auraId || fallbackAuraId,
             accessoryId: liveData.accessoryId || fallbackAccessoryId
           });
         } else {
-          setData({ avatar: fallbackAvatar, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
+          setData({ avatar: resolvedFallback, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
         }
       }
     });
@@ -105,3 +111,4 @@ export function useLiveAvatar(
 
   return data;
 }
+

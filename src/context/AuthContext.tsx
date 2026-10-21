@@ -11,7 +11,14 @@ import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs, onSn
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore, getFirebaseConfigStatus } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
-import { generateStablePublicPseudo, generateRandomCitizenPseudo, FOUNDER_FIXED_CITIZEN_PSEUDO } from '../utils/publicIdentity';
+import {
+  generateStablePublicPseudo,
+  generateRandomCitizenPseudo,
+  FOUNDER_FIXED_CITIZEN_PSEUDO,
+  DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+  getSafePublicAvatar,
+  isSimplePublicAvatarUrl
+} from '../utils/publicIdentity';
 import { PublicationService } from '../services/PublicationService';
 import { FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
 import { restoreOrInitCloudSettings, setCloudSettingsReady } from '../utils/storage';
@@ -212,7 +219,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         publicPseudo: finalPseudo,
         email: fUser.email || existing.email,
         name: (existing.name && existing.name !== 'Citoyen AfriSOS' && existing.name !== 'Membre AfriSOS') ? existing.name : (fUser.displayName || existing.name || 'Membre AfriSOS'),
-        avatar: existing.avatar || (shouldUseGooglePhoto ? googlePhoto : undefined) || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'
+        avatar: existing.avatar || (shouldUseGooglePhoto ? googlePhoto : undefined) || DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+        publicAvatar: getSafePublicAvatar(existing, existing.publicAvatar || existing.avatar)
       });
       UserRepository.save(memberProfile);
     } else {
@@ -232,7 +240,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         publicPseudo: finalPseudo,
         bio: 'Membre de la communauté de vigilance AfriSOS.',
         email: fUser.email || undefined,
-        avatar: fUser.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+        avatar: fUser.photoURL || DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+        publicAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
         createdAt: fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : new Date().toISOString(),
         city: 'Abidjan',
         district: 'Cocody',
@@ -294,6 +303,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               publicPseudo: isTargetFounderPseudo ? founderFixedPseudo : (uData.publicPseudo || memberProfile.publicPseudo),
               bio: uData.bio !== undefined ? uData.bio : memberProfile.bio,
               avatar: uData.photoURL || memberProfile.avatar,
+              publicAvatar: getSafePublicAvatar(uData, uData.publicAvatar || uData.photoURL || memberProfile.publicAvatar),
               city: uData.city || memberProfile.city,
               district: uData.district || memberProfile.district
             });
@@ -306,6 +316,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 email: fUser.email || '',
                 pseudo: memberProfile.pseudo,
                 publicPseudo: memberProfile.publicPseudo,
+                publicAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
                 bio: memberProfile.bio || '',
                 city: memberProfile.city,
                 district: memberProfile.district,
@@ -470,6 +481,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 publicPseudo: uData?.publicPseudo || currentSaved.publicPseudo || memberProfile.publicPseudo,
                 bio: uData?.bio !== undefined ? uData.bio : (currentSaved.bio || memberProfile.bio || ''),
                 avatar: uData?.photoURL || currentSaved.avatar || memberProfile.avatar,
+                publicAvatar: getSafePublicAvatar(uData, uData?.publicAvatar || currentSaved.publicAvatar || memberProfile.publicAvatar),
                 city: uData?.city || currentSaved.city || memberProfile.city || 'Abidjan',
                 district: uData?.district || currentSaved.district || memberProfile.district || 'Cocody',
                 createdAt: uData?.createdAt || currentSaved.createdAt || memberProfile.createdAt || (fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : undefined),
@@ -896,6 +908,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           updatedAt: new Date().toISOString()
         };
         const candidateAvatar = cleanedData.avatar || '';
+        if (candidateAvatar && isSimplePublicAvatarUrl(candidateAvatar)) {
+          cleanedData.publicAvatar = candidateAvatar;
+          (updatedProfile as SentinelleUser).publicAvatar = candidateAvatar;
+          UserRepository.save(updatedProfile as SentinelleUser);
+        }
+        profileToSync.publicAvatar = getSafePublicAvatar(updatedProfile, (updatedProfile as SentinelleUser).publicAvatar);
         const forbiddenMarker = ['afrisos', 'premium'].join('-');
         if (candidateAvatar && !candidateAvatar.includes(forbiddenMarker)) {
           profileToSync.photoURL = candidateAvatar;

@@ -249,6 +249,7 @@ export interface SentinelleUser {
   email?: string;
   createdAt?: string;
   avatar: string;
+  publicAvatar?: string;
   city: string;
   district: string;
   level: SentinelleLevel;

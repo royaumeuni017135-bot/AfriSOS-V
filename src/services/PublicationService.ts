@@ -3,7 +3,7 @@ import { PublicationRepository } from '../repositories/PublicationRepository';
 import { calculateDistanceKm } from '../data/locations';
 import { auth, db } from '../config/firebase';
 import { doc, setDoc } from 'firebase/firestore';
-import { generateStablePublicPseudo } from '../utils/publicIdentity';
+import { generateStablePublicPseudo, getSafePublicAvatar } from '../utils/publicIdentity';
 import { OfflineReportQueue } from './OfflineReportQueue';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
 import { SUPER_FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
@@ -320,7 +320,7 @@ export class PublicationService {
       authorId: input.authorId,
       authorName: input.authorName || 'Citoyen AfriSOS',
       authorPseudo: (input as any).authorPseudo || ((input.authorName === 'AfriSOS officiel' || input.isOfficial) ? 'AfriSOS officiel' : generateStablePublicPseudo(input.authorId, undefined, input.authorName)),
-      ...(input.authorAvatar ? { authorAvatar: input.authorAvatar } : {}),
+      authorAvatar: getSafePublicAvatar(input as any, input.authorAvatar),
       authorAvatarFrameId: (input as any).authorAvatarFrameId || null,
       authorAvatarAuraId: (input as any).authorAvatarAuraId || null,
       authorLevel: input.authorLevel || 'Sentinelle Citoyenne',
@@ -635,7 +635,7 @@ export class PublicationService {
       authorId: currentUid || author.id,
       authorName: author.name,
       authorPseudo: (author as any).publicPseudo || (author as any).authorPseudo || generateStablePublicPseudo(currentUid || author.id, (author as any).role, author.name, (author as any).email),
-      authorAvatar: author.avatar,
+      authorAvatar: getSafePublicAvatar(author as any, author.avatar),
       authorAvatarFrameId: author.avatarFrameId || null,
       authorAvatarAuraId: author.avatarAuraId || author.auraId || null,
       authorAvatarAccessoryId: author.avatarAccessoryId || null,

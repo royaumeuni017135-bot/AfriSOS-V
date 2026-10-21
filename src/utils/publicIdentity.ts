@@ -266,3 +266,138 @@ export function getPublicAuthorName(author: {
 
   return generateStablePublicPseudo(author.authorId, author.role, author.authorName);
 }
+
+/**
+ * Avatar public neutre par défaut (utilisé pour tout nouveau compte et comme repli).
+ */
+export const DEFAULT_NEUTRAL_PUBLIC_AVATAR =
+  'https://api.dicebear.com/7.x/bottts/svg?seed=AfriSOSCitizen&backgroundColor=111827,0f172a,1e1b4b';
+
+/**
+ * Liste canonique des identifiants Unsplash des photos simples gratuites du Profil (AVATARS_REAL).
+ */
+export const SIMPLE_PUBLIC_AVATAR_IDS = [
+  'photo-1522529599102-193c0d76b5b6',
+  'photo-1531746020798-e6953c6e8e04',
+  'photo-1506277886164-e25aa3f4ef7f',
+  'photo-1531123897727-8f129e1688ce',
+  'photo-1560250097-0b93528c311a',
+  'photo-1534528741775-53994a69daeb',
+  'photo-1507003211169-0a1dd7228f2d',
+  'photo-1573496359142-b8d87734a5a2'
+] as const;
+
+/**
+ * Détecte si une URL correspond à une vraie photo personnelle (Google, galerie téléphone base64/blob, R2, etc.).
+ */
+export function isPersonalPhotoUrl(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+
+  // Photos Google / Apple / Facebook / Gravatar
+  if (
+    lower.includes('googleusercontent.com') ||
+    lower.includes('ggpht.com') ||
+    lower.includes('lh3.google') ||
+    lower.includes('fbsbx.com') ||
+    lower.includes('fbcdn.net') ||
+    lower.includes('appleid.cdn-apple.com') ||
+    lower.includes('gravatar.com')
+  ) {
+    return true;
+  }
+
+  // Photos de galerie envoyées (base64 data:image/jpeg|png|webp, blob:, ou stockage R2/Firebase)
+  if (
+    lower.startsWith('data:image/jpeg') ||
+    lower.startsWith('data:image/jpg') ||
+    lower.startsWith('data:image/png') ||
+    lower.startsWith('data:image/webp') ||
+    lower.startsWith('data:image/gif') ||
+    lower.startsWith('data:image/heic') ||
+    lower.startsWith('blob:') ||
+    lower.includes('/api/storage/media') ||
+    lower.includes('r2.dev') ||
+    lower.includes('r2.cloudflarestorage.com') ||
+    lower.includes('firebasestorage.googleapis.com')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Vérifie si une URL est un avatar simple gratuit autorisé en public ou un avatar neutre non-personnel.
+ */
+export function isSimplePublicAvatarUrl(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed || isPersonalPhotoUrl(trimmed)) return false;
+
+  // Avatar simple gratuit de la grille Photos (Unsplash)
+  if (
+    trimmed.startsWith('https://images.unsplash.com/') &&
+    SIMPLE_PUBLIC_AVATAR_IDS.some((id) => trimmed.includes(id))
+  ) {
+    return true;
+  }
+
+  // Avatar neutre par défaut (DiceBear)
+  if (trimmed.startsWith('https://api.dicebear.com/')) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Retourne exclusivement un avatar public sûr (l'avatar simple choisi par le citoyen
+ * ou l'avatar neutre par défaut). Ne retourne JAMAIS une photo Google, une photo de galerie
+ * ou toute autre photo personnelle.
+ */
+export function getSafePublicAvatar(
+  userOrCandidate?:
+    | {
+        publicAvatar?: string | null;
+        avatar?: string | null;
+        photoURL?: string | null;
+        authorAvatar?: string | null;
+        userAvatar?: string | null;
+      }
+    | string
+    | null,
+  fallbackUrl?: string | null
+): string {
+  const candidates: Array<string | null | undefined> = [];
+
+  if (typeof userOrCandidate === 'string') {
+    candidates.push(userOrCandidate);
+  } else if (userOrCandidate && typeof userOrCandidate === 'object') {
+    candidates.push(
+      userOrCandidate.publicAvatar,
+      userOrCandidate.authorAvatar,
+      userOrCandidate.userAvatar,
+      userOrCandidate.avatar,
+      userOrCandidate.photoURL
+    );
+  }
+
+  if (fallbackUrl) {
+    candidates.push(fallbackUrl);
+  }
+
+  for (const raw of candidates) {
+    if (!raw || typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (isSimplePublicAvatarUrl(trimmed)) {
+      return trimmed;
+    }
+  }
+
+  return DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+}
+

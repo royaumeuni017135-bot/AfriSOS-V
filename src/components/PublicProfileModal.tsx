@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, User, Award, Activity, MapPin, CheckCircle2, Calendar, X, Zap } from 'lucide-react';
-import { getPublicAuthorName, isSentinelOrFounder, isFounderAuthor } from '../utils/publicIdentity';
+import { getPublicAuthorName, isSentinelOrFounder, isFounderAuthor, getSafePublicAvatar } from '../utils/publicIdentity';
 import { PublicBadgeService, PublicBadge } from '../services/PublicBadgeService';
 import { UserAvatar } from './shared/UserAvatar';
 import { FounderNameBadge } from './shared/FounderNameBadge';
@@ -73,7 +73,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
 
         <div className="flex flex-col items-center text-center space-y-2 pt-2">
           <UserAvatar 
-            src={author.authorAvatar || ''} 
+            src={getSafePublicAvatar(author as any, author.authorAvatar)} 
             frameId={author.authorAvatarFrameId}
             auraId={author.authorAvatarAuraId}
             accessoryId={author.authorAvatarAccessoryId}

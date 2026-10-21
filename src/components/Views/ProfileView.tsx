@@ -938,69 +938,72 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
               {/* Sélection d'Avatar Officiel & Boutique */}
               {(() => {
-                // Si le module avatar est désactivé ou masqué : disparition totale (on n'affiche strictement rien)
-                if (isAvatarShopDeactivatedOrHidden) {
-                  return null;
-                }
-
-                // Si le module a été expressément configuré comme "Bientôt disponible"
-                if (isAvatarShopComingSoon) {
-                  return (
-                    <div className="w-full p-3.5 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-center text-xs text-[#D4AF37] font-bold flex items-center justify-center gap-2">
-                      <Sparkles className="w-4 h-4 text-[#D4AF37]" />
-                      <span>Boutique d'avatars bientôt disponible</span>
-                    </div>
-                  );
-                }
+                // Si la boutique d'avatars est en mode 'Bientôt disponible'
+                const showComingSoonBadge = isAvatarShopComingSoon;
+                // Si le catalogue 3D/Boutique est actif et visible pour le citoyen
+                const canUseShopAnd3D = !isAvatarShopDeactivatedOrHidden && !isAvatarShopComingSoon;
 
                 return (
                   <div className="w-full pt-1 space-y-2.5">
+                    {showComingSoonBadge && (
+                      <div className="w-full p-2.5 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-center text-xs text-[#D4AF37] font-bold flex items-center justify-center gap-2 mb-1">
+                        <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+                        <span>Boutique d'avatars 3D bientôt disponible</span>
+                      </div>
+                    )}
+
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
                           <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
                           <span>Avatars Officiels</span>
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowAvatarShopModal(true)}
-                          aria-label="Plus d'avatars"
-                          className="w-8 h-8 rounded-full bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black flex items-center justify-center shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer border border-amber-300/50 min-h-[32px] min-w-[32px]"
-                          title="Plus d'avatars (Boutique)"
-                        >
-                          <Plus className="w-4 h-4 stroke-[3]" />
-                        </button>
+                        {/* Bouton '+' boutique réservé si avatar_shop est actif */}
+                        {canUseShopAnd3D && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAvatarShopModal(true)}
+                            aria-label="Plus d'avatars"
+                            className="w-8 h-8 rounded-full bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black flex items-center justify-center shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer border border-amber-300/50 min-h-[32px] min-w-[32px]"
+                            title="Plus d'avatars (Boutique)"
+                          >
+                            <Plus className="w-4 h-4 stroke-[3]" />
+                          </button>
+                        )}
                       </div>
 
-                      {/* Switcher 3D vs Photos */}
-                      <div className="flex items-center p-0.5 rounded-xl bg-gray-200/80 dark:bg-black/60 border border-gray-300 dark:border-gray-800 text-[10px] font-bold">
-                        <button
-                          type="button"
-                          onClick={() => setAvatarTab('3d')}
-                          className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
-                            avatarTab === '3d'
-                              ? 'bg-[#D4AF37] text-black font-black shadow-xs'
-                              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                          }`}
-                        >
-                          <span>✨ Avatars 3D</span>
-                          <span className="text-[8px] px-1 py-0.2 rounded-full bg-black/20 text-black font-black">Nouveau</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setAvatarTab('real')}
-                          className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
-                            avatarTab === 'real'
-                              ? 'bg-[#D4AF37] text-black font-black shadow-xs'
-                              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                          }`}
-                        >
-                          <span>📸 Photos</span>
-                        </button>
-                      </div>
+                      {/* Switcher 3D vs Photos : affiché uniquement si la boutique 3D est disponible */}
+                      {canUseShopAnd3D && (
+                        <div className="flex items-center p-0.5 rounded-xl bg-gray-200/80 dark:bg-black/60 border border-gray-300 dark:border-gray-800 text-[10px] font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setAvatarTab('3d')}
+                            className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                              avatarTab === '3d'
+                                ? 'bg-[#D4AF37] text-black font-black shadow-xs'
+                                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                            }`}
+                          >
+                            <span>✨ Avatars 3D</span>
+                            <span className="text-[8px] px-1 py-0.2 rounded-full bg-black/20 text-black font-black">Nouveau</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAvatarTab('real')}
+                            className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                              avatarTab === 'real'
+                                ? 'bg-[#D4AF37] text-black font-black shadow-xs'
+                                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                            }`}
+                          >
+                            <span>📸 Photos</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
 
-                    {avatarTab === '3d' ? (
+                    {/* Contenu : 3D si boutique active ET onglet 3D sélectionné, sinon grille des photos simples toujours accessible */}
+                    {canUseShopAnd3D && avatarTab === '3d' ? (
                       <div className="space-y-1.5">
                         {display3dAvatars.length === 0 ? (
                           <div className="p-4 text-center text-xs text-amber-600 dark:text-amber-400 font-bold bg-amber-500/10 rounded-2xl border border-amber-500/30">
