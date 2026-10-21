@@ -26,9 +26,8 @@ import {
   limit, 
   serverTimestamp 
 } from 'firebase/firestore';
-import { FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
-
-export { FOUNDER_EMAIL };
+import { FOUNDER_EMAIL, isSupremeFounder, BLACKLISTED_FOUNDER_EMAILS } from '../config/founder';
+export { FOUNDER_EMAIL, isSupremeFounder, BLACKLISTED_FOUNDER_EMAILS };
 
 // XP Thresholds and Rank Mapping
 export const SENTINEL_RANK_THRESHOLDS: { rank: SentinelRankTitle; minXp: number; role: SentinelRole }[] = [
@@ -404,6 +403,11 @@ export class SentinelService {
   // --- RBAC & PERMISSIONS ENGINE ---
   static ROLE_PERMISSIONS: Record<SentinelRole, string[]> = {
     'FOUNDER': [
+      'VIEW_SENTINELS', 'CREATE_SENTINEL', 'ASSIGN_ZONE', 
+      'PAUSE_SENTINEL', 'SUSPEND_SENTINEL', 'REVOKE_SENTINEL', 
+      'VIEW_REPORTS', 'VERIFY_REPORTS'
+    ],
+    'COFOUNDER': [
       'VIEW_SENTINELS', 'CREATE_SENTINEL', 'ASSIGN_ZONE', 
       'PAUSE_SENTINEL', 'SUSPEND_SENTINEL', 'REVOKE_SENTINEL', 
       'VIEW_REPORTS', 'VERIFY_REPORTS'

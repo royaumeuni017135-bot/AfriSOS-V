@@ -639,6 +639,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     (!i.authorId && i.authorName === user.name)
   );
 
+  // Reset scroll to top on transition between Profile view and Edit Profile form
+  const prevViewingEditProfileRef = useRef<boolean>(viewingEditProfile);
+  useEffect(() => {
+    if (prevViewingEditProfileRef.current !== viewingEditProfile) {
+      prevViewingEditProfileRef.current = viewingEditProfile;
+      const resetScroll = () => {
+        const container = document.getElementById('view-scroll-container-profile');
+        if (container) {
+          container.scrollTop = 0;
+        }
+      };
+      resetScroll();
+      requestAnimationFrame(resetScroll);
+      setTimeout(resetScroll, 50);
+    }
+  }, [viewingEditProfile]);
+
   // Check if profile has minimal info
   const isProfileIncomplete = isAuthenticated && (!user.bio || !user.pseudo);
 

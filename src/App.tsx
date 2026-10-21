@@ -76,7 +76,7 @@ import { AlertRepository } from './repositories/AlertRepository';
 import { Alert } from './types';
 import { PublicationRepository } from './repositories/PublicationRepository';
 import { PublicationService } from './services/PublicationService';
-import { FOUNDER_EMAIL } from './services/SentinelService';
+import { FOUNDER_EMAIL, isSupremeFounder } from './services/SentinelService';
 import { 
   getStoredIncidents, 
   getStoredNotifications, 
@@ -176,9 +176,7 @@ function MainAppContent() {
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
   const isSuperFounder = Boolean(
     (firebaseUser || (user && user.email)) &&
-    (currentUserEmail === FOUNDER_EMAIL.toLowerCase().trim() ||
-     ((user?.role === 'FOUNDER' || (user as any)?.isFounder === true) && (user as any)?.revokedAt === undefined) ||
-     ((user?.displayRole === 'COFOUNDER' || (user as any)?.isCoFounder === true) && (user as any)?.revokedAt === undefined) ||
+    (isSupremeFounder(currentUserEmail || user) ||
      PublicationService.isFounder(currentUserEmail, user))
   );
 

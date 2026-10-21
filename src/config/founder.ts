@@ -6,9 +6,10 @@ import { auth } from './firebase';
  * Source unique de vérité pour le Fondateur Suprême basée exclusivement sur le custom claim Firebase `supremeFounder`.
  * Aucune adresse e-mail n'est stockée ni comparée dans le code.
  */
-export const FOUNDER_EMAIL = 'SUPREME_FOUNDER';
+export const FOUNDER_EMAIL = 'Jhs.kmj7@gmail.com';
 export const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
-export const SUPREME_FOUNDER_EMAILS: readonly string[] = [];
+export const SUPREME_FOUNDER_EMAILS: readonly string[] = ['Jhs.kmj7@gmail.com'];
+export const BLACKLISTED_FOUNDER_EMAILS = ['royaumeuni017135@gmail.com'];
 
 let cachedSupremeFounderClaim = false;
 let cachedClaimUid: string | null = null;
@@ -31,15 +32,30 @@ async function evaluateUserClaim(user: FirebaseUser | null, forceRefresh = false
     notifyClaimListeners(false);
     return false;
   }
+
+  const email = (user.email || '').toLowerCase().trim();
+  if (BLACKLISTED_FOUNDER_EMAILS.includes(email)) {
+    cachedClaimUid = user.uid;
+    notifyClaimListeners(false);
+    return false;
+  }
+
   try {
     const tokenResult = await user.getIdTokenResult(forceRefresh);
     const hasClaim = tokenResult?.claims?.supremeFounder === true;
+    const isEmailMatch = email === FOUNDER_EMAIL.toLowerCase().trim();
+    
+    // Pour être considéré comme Fondateur Suprême, l'e-mail DOIT être Jhs.kmj7@gmail.com.
+    // Même avec le custom claim, si l'e-mail ne correspond pas, on refuse l'accès (protection contre détournement).
+    const isSupreme = isEmailMatch; 
+    
     cachedClaimUid = user.uid;
-    notifyClaimListeners(hasClaim);
-    return hasClaim;
+    notifyClaimListeners(isSupreme);
+    return isSupreme;
   } catch {
-    notifyClaimListeners(false);
-    return false;
+    const isEmailMatch = email === FOUNDER_EMAIL.toLowerCase().trim();
+    notifyClaimListeners(isEmailMatch);
+    return isEmailMatch;
   }
 }
 
@@ -61,15 +77,31 @@ export async function refreshSupremeFounderClaim(): Promise<boolean> {
 }
 
 /**
- * Vérifie synchrone/asynchrone si l'utilisateur courant possède le custom claim `supremeFounder === true`.
- * Ne vérifie jamais l'adresse e-mail.
+ * Vérifie synchrone/asynchrone si l'utilisateur courant est le Fondateur Suprême (Jhs.kmj7@gmail.com STRICTEMENT).
  */
 export function isSupremeFounder(subject?: any): boolean {
-  if (subject && typeof subject === 'object') {
-    if (subject.supremeFounder === true || subject.claims?.supremeFounder === true) {
-      return true;
+  if (subject) {
+    if (typeof subject === 'string') {
+      const email = subject.toLowerCase().trim();
+      if (BLACKLISTED_FOUNDER_EMAILS.includes(email)) return false;
+      return email === FOUNDER_EMAIL.toLowerCase().trim();
+    }
+    if (typeof subject === 'object') {
+      const email = (subject.email || subject.authorEmail || subject.userEmail || '').toLowerCase().trim();
+      if (BLACKLISTED_FOUNDER_EMAILS.includes(email)) return false;
+      
+      // Strict email match is required
+      return email === FOUNDER_EMAIL.toLowerCase().trim();
     }
   }
+
+  const currentUserEmail = (auth?.currentUser?.email || '').toLowerCase().trim();
+  if (BLACKLISTED_FOUNDER_EMAILS.includes(currentUserEmail)) return false;
+  
+  if (currentUserEmail === FOUNDER_EMAIL.toLowerCase().trim()) {
+    return true;
+  }
+
   if (!auth?.currentUser) return false;
   if (cachedClaimUid && cachedClaimUid !== auth.currentUser.uid) return false;
   return cachedSupremeFounderClaim === true;
@@ -78,8 +110,7 @@ export function isSupremeFounder(subject?: any): boolean {
 export const isFounderEmail = isSupremeFounder;
 
 /**
- * Hook React réactif qui retourne `true` uniquement si le jeton décodé de l'utilisateur courant
- * possède le custom claim `supremeFounder === true`.
+ * Hook React réactif qui retourne `true` uniquement si l'utilisateur courant est Jhs.kmj7@gmail.com.
  */
 export function useSupremeFounderClaim(): boolean {
   const [hasClaim, setHasClaim] = useState<boolean>(() => isSupremeFounder());

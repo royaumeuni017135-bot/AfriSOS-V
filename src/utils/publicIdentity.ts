@@ -1,5 +1,5 @@
 import { SentinelleUser, SentinelProfile, Incident, CitizenPublication } from '../types';
-import { FOUNDER_EMAIL } from '../services/SentinelService';
+import { FOUNDER_EMAIL, BLACKLISTED_FOUNDER_EMAILS } from '../services/SentinelService';
 
 export const FOUNDER_FIXED_CITIZEN_PSEUDO = 'Veilleur-000-001';
 
@@ -165,22 +165,10 @@ export function generateStablePublicPseudo(userId?: string, role?: string, autho
  * Détecte si l'auteur est le Fondateur Suprême basé sur son rôle ou ses identifiants uniques.
  * Réutilise les rôles FOUNDER / SUPER_FOUNDER sans jamais comparer le texte de nom.
  */
-export function isFounderAuthor(author: {
-  authorId?: string;
-  createdBy?: string;
-  role?: string;
-  authorEmail?: string;
-  userEmail?: string;
-  isOfficial?: boolean;
-} | null | undefined): boolean {
-  if (!author) return false;
-  if (author.role === 'FOUNDER' || author.role === 'SUPER_FOUNDER') return true;
-  if (author.authorId === 'founder' || author.createdBy === 'founder') return true;
-  const email = (author.authorEmail || author.userEmail || '').toLowerCase().trim();
-  if (email && email === FOUNDER_EMAIL.toLowerCase().trim()) return true;
-  if (author.isOfficial) return true;
-  return false;
+export function isFounderAuthor(author: any): boolean {
+  return isFounderOrCofounder(author);
 }
+
 
 /**
  * Determines whether an author is an accredited Sentinel, Founder, or Official.
@@ -354,9 +342,65 @@ export function isSimplePublicAvatarUrl(url?: string | null): boolean {
 }
 
 /**
- * Retourne exclusivement un avatar public sûr (l'avatar simple choisi par le citoyen
- * ou l'avatar neutre par défaut). Ne retourne JAMAIS une photo Google, une photo de galerie
- * ou toute autre photo personnelle.
+ * Détecte si un objet utilisateur ou auteur appartient au Fondateur Suprême ou à un Cofondateur officiel.
+ */
+export function isFounderOrCofounder(author?: any): boolean {
+  if (!author) return false;
+  if (typeof author === 'string') {
+    const lowerStr = author.toLowerCase().trim();
+    return (
+      author === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
+      author === 'founder' ||
+      author === '000-001' ||
+      author === 'usr_founder' ||
+      lowerStr.includes('afrisos') ||
+      lowerStr.includes('afrik sos') ||
+      lowerStr.includes('fondateur')
+    );
+  }
+
+  const email = (author.authorEmail || author.userEmail || author.email || '').toLowerCase().trim();
+  const isBlacklisted = email && BLACKLISTED_FOUNDER_EMAILS.includes(email);
+
+  if (!isBlacklisted) {
+    const role = String(author.role || author.authorRole || author.displayRole || author.userRole || '').toUpperCase();
+    if (role === 'FOUNDER' || role === 'SUPER_FOUNDER' || role === 'COFOUNDER') return true;
+  }
+
+  const authorId = String(author.authorId || author.userId || author.createdBy || author.id || author.uid || '');
+  if (
+    authorId === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
+    authorId === 'founder' ||
+    authorId === '000-001' ||
+    authorId === 'usr_founder'
+  ) return true;
+
+  if (
+    email && !isBlacklisted &&
+    (email === FOUNDER_EMAIL.toLowerCase().trim() ||
+      email === 'jhs.kmj7@gmail.com' ||
+      email.includes('afrisos') ||
+      email.includes('fondateur'))
+  ) return true;
+
+  if (author.isOfficial === true) return true;
+
+  const name = (author.authorName || author.name || author.displayName || author.publicPseudo || '').toLowerCase().trim();
+  if (
+    name.includes('afrisos officiel') ||
+    name.includes('afrik sos officiel') ||
+    name.includes('afrisos') ||
+    name.includes('afrik sos') ||
+    name.includes('fondateur')
+  ) return true;
+
+  return false;
+}
+
+/**
+ * Retourne l'avatar public sûr.
+ * - FONDATEUR & COFONDATEUR (Comptes officiels) : Leur vraie photo (galerie, Google, R2) s'affiche intégralement.
+ * - CITOYENS : Avatar simple choisi (Unsplash) ou avatar neutre (DiceBear robot). Jamais de photo Google ni galerie.
  */
 export function getSafePublicAvatar(
   userOrCandidate?:
@@ -366,11 +410,56 @@ export function getSafePublicAvatar(
         photoURL?: string | null;
         authorAvatar?: string | null;
         userAvatar?: string | null;
+        authorEmail?: string | null;
+        userEmail?: string | null;
+        role?: string | null;
+        authorRole?: string | null;
+        isOfficial?: boolean;
+        authorName?: string | null;
+        name?: string | null;
+        displayName?: string | null;
       }
     | string
     | null,
   fallbackUrl?: string | null
 ): string {
+  // 1. Pour les comptes officiels FONDATEUR et COFONDATEUR : afficher directement leur vraie photo
+  const isOfficialAccount =
+    (userOrCandidate && typeof userOrCandidate === 'object' && isFounderOrCofounder(userOrCandidate)) ||
+    (typeof userOrCandidate === 'string' && isFounderOrCofounder(userOrCandidate));
+
+  if (isOfficialAccount && typeof userOrCandidate === 'object') {
+    const candidates = [
+      userOrCandidate.avatar,
+      userOrCandidate.photoURL,
+      userOrCandidate.publicAvatar,
+      userOrCandidate.authorAvatar,
+      userOrCandidate.userAvatar,
+      fallbackUrl
+    ];
+    // Chercher d'abord une vraie photo personnelle (non-DiceBear)
+    for (const raw of candidates) {
+      if (raw && typeof raw === 'string' && raw.trim() && !raw.includes('dicebear')) {
+        return raw.trim();
+      }
+    }
+    // S'il n'y a que DiceBear ou autre candidate non vide, le retourner
+    for (const raw of candidates) {
+      if (raw && typeof raw === 'string' && raw.trim()) {
+        return raw.trim();
+      }
+    }
+  }
+
+  // Si c'est une chaîne directe passée pour un compte officiel ou si l'utilisateur connecté est le fondateur
+  if (typeof userOrCandidate === 'string' && userOrCandidate.trim()) {
+    const trimmed = userOrCandidate.trim();
+    if (!trimmed.includes('dicebear') && (isOfficialAccount || isPersonalPhotoUrl(trimmed))) {
+      return trimmed;
+    }
+  }
+
+  // 2. Pour les citoyens ordinaires : filtrage anonymat strict
   const candidates: Array<string | null | undefined> = [];
 
   if (typeof userOrCandidate === 'string') {

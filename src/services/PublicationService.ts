@@ -44,20 +44,22 @@ export class PublicationService {
    * Vérifie si un utilisateur est le Fondateur Suprême ou un Cofondateur accrédité
    */
   static isFounder(email?: string, userObj?: any): boolean {
-    if (userObj) {
-      if (
-        userObj.role === 'FOUNDER' || 
-        userObj.displayRole === 'COFOUNDER' || 
-        userObj.isFounder === true || 
-        userObj.isCoFounder === true
-      ) {
-        return true;
-      }
-    }
-    if (!email) return false;
-    const cleanEmail = email.toLowerCase().trim();
-    if (cleanEmail === SUPER_FOUNDER_EMAIL) return true;
+    const targetEmail = email || userObj?.email || userObj?.authorEmail || userObj?.userEmail;
+    
+    // Strict check for Supreme Founder
+    if (isSupremeFounder(targetEmail || userObj)) return true;
+
+    if (!targetEmail) return false;
+    const cleanEmail = targetEmail.toLowerCase().trim();
+    
+    // Whitelist cofounders strictly by email
     if (this.registeredCofounderEmails.has(cleanEmail)) return true;
+
+    // Optional: Allow cofounders if userObj has role AND is registered (safety double check)
+    if (userObj && (userObj.displayRole === 'COFOUNDER' || userObj.isCoFounder === true)) {
+      if (this.registeredCofounderEmails.has(cleanEmail)) return true;
+    }
+
     return false;
   }
 

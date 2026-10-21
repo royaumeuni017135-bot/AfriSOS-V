@@ -16,6 +16,25 @@ function getAdminDb() {
 const isApply = process.argv.includes('--apply');
 const isDryRun = !isApply;
 
+const FOUNDER_EMAIL = 'royaumeuni017135@gmail.com';
+const FOUNDER_UIDS = new Set(['kdeTDfUnE9PlbxzXAA4o5d4gcVw2', 'founder', '000-001']);
+
+function isFounderOrCofounderDoc(d: any): boolean {
+  if (!d) return false;
+  const authorId = d.authorId || d.userId || d.createdBy || d.id || '';
+  if (FOUNDER_UIDS.has(authorId)) return true;
+
+  const role = d.role || d.authorRole || d.displayRole || '';
+  if (role === 'FOUNDER' || role === 'COFOUNDER' || role === 'SUPER_FOUNDER') return true;
+
+  const email = (d.authorEmail || d.userEmail || d.email || '').toLowerCase().trim();
+  if (email && (email === FOUNDER_EMAIL || email === 'royaumeuni017135@gmail.com')) return true;
+
+  if (d.isOfficial === true || d.authorName === 'AfriSOS officiel') return true;
+
+  return false;
+}
+
 function isPersonal(val: any): boolean {
   if (!val || typeof val !== 'string') return false;
   const l = val.toLowerCase();
@@ -54,6 +73,10 @@ async function runCleaner() {
   const incidentsSnap = await db.collection('incidents').get();
   for (const doc of incidentsSnap.docs) {
     const d = doc.data();
+    if (isFounderOrCofounderDoc(d)) {
+      console.log(`[ÉPARGNÉ - COMPTE OFFICIEL FONDATEUR/COFONDATEUR] Incident #${doc.id}`);
+      continue;
+    }
     if (isPersonal(d.authorAvatar)) {
       const authorId = d.userId || d.authorId || 'N/A';
       changes.push({
@@ -65,7 +88,6 @@ async function runCleaner() {
         authorId,
         docRef: doc.ref,
         applyAction: async () => {
-          // Écriture ciblée au niveau du champ uniquement
           await doc.ref.update({ authorAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR });
         },
         verifyAction: async () => {
@@ -81,6 +103,10 @@ async function runCleaner() {
   const pubSnap = await db.collection('publications').get();
   for (const doc of pubSnap.docs) {
     const d = doc.data();
+    if (isFounderOrCofounderDoc(d)) {
+      console.log(`[ÉPARGNÉ - COMPTE OFFICIEL FONDATEUR/COFONDATEUR] Publication #${doc.id}`);
+      continue;
+    }
 
     // 2a. Champ authorAvatar de la publication
     if (isPersonal(d.authorAvatar)) {
@@ -109,7 +135,7 @@ async function runCleaner() {
       let commentsChanged = false;
       const originalComments = d.comments;
       const updatedComments = originalComments.map((comm: any, idx: number) => {
-        if (isPersonal(comm.authorAvatar)) {
+        if (!isFounderOrCofounderDoc(comm) && isPersonal(comm.authorAvatar)) {
           commentsChanged = true;
           changes.push({
             collection: 'publications',
@@ -119,9 +145,7 @@ async function runCleaner() {
             newValue: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
             authorId: comm.authorId || comm.userId || 'N/A',
             docRef: doc.ref,
-            applyAction: async () => {
-              // géré globalement au niveau du document
-            },
+            applyAction: async () => {},
             verifyAction: async () => {
               const fresh = await doc.ref.get();
               const freshComms = fresh.data()?.comments;
@@ -135,7 +159,6 @@ async function runCleaner() {
       });
 
       if (commentsChanged && isApply) {
-        // En mode apply, mettre à jour le tableau comments préservant tous les autres champs de chaque commentaire
         await doc.ref.update({ comments: updatedComments });
       }
     }
@@ -145,7 +168,7 @@ async function runCleaner() {
       const subComments = await doc.ref.collection('comments').get();
       for (const cDoc of subComments.docs) {
         const cData = cDoc.data();
-        if (isPersonal(cData.authorAvatar)) {
+        if (!isFounderOrCofounderDoc(cData) && isPersonal(cData.authorAvatar)) {
           changes.push({
             collection: `publications/${doc.id}/comments`,
             docId: cDoc.id,

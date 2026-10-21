@@ -546,7 +546,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
         }`} />
 
         {/* 1. EN-TÊTE COMPACT */}
-        <div className="flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-3 mb-3">
+        <div className="sticky top-0 z-20 bg-[#0A0A0A] light:bg-[#FFFDF8] -mx-4 -mt-4 px-4 pt-4 sm:-mx-5 sm:-mt-5 sm:px-5 sm:pt-5 flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-3 mb-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-red-700 via-red-600 to-red-500 text-white shrink-0 flex items-center justify-center shadow-lg shadow-red-600/50 border border-red-400">
               <ShieldAlert className="w-5 h-5 text-white animate-pulse" />

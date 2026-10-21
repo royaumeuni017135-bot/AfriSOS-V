@@ -13,7 +13,7 @@ import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
 import { useAuth } from './AuthContext';
 import { FOUNDER_EMAIL } from '../services/SentinelService';
 import { PublicationService } from '../services/PublicationService';
-import { useSupremeFounderClaim } from '../config/founder';
+import { useSupremeFounderClaim, isSupremeFounder } from '../config/founder';
 
 interface ModuleRegistryContextType {
   modules: Record<string, SystemModuleConfig>;
@@ -47,12 +47,16 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   const { user, firebaseUser, isGuest } = useAuth();
   const hasSupremeClaim = useSupremeFounderClaim();
   
-  // Super founder verification basée exclusivement sur le custom claim Firebase supremeFounder
+  // Super founder verification basée sur isSupremeFounder (centralisé et sécurisé)
   const isSuperFounder = useMemo(() => {
-    if (hasSupremeClaim) return true;
-    if (user?.role === 'FOUNDER' || (user as any)?.displayRole === 'COFOUNDER' || (user as any)?.isFounder || (user as any)?.isCoFounder) return true;
+    // Whitelist stricte centralisée
+    if (isSupremeFounder(firebaseUser || user)) return true;
+    
+    // Whitelist cofondateurs via PublicationService
+    if (PublicationService.isFounder(firebaseUser?.email || user?.email, user)) return true;
+    
     return false;
-  }, [hasSupremeClaim, user]);
+  }, [firebaseUser, user]);
 
   // Initial state from cache
   const [modules, setModules] = useState<Record<string, SystemModuleConfig>>(

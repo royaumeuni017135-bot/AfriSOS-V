@@ -1,6 +1,7 @@
 import { SentinelleUser } from '../types';
 import { CURRENT_USER } from '../data/mockData';
 import { isSupremeFounder } from '../config/founder';
+import { isFounderOrCofounder } from '../utils/publicIdentity';
 
 const USER_STORAGE_KEY = 'afrisos_user_v1';
 
@@ -13,13 +14,14 @@ export class UserRepository {
   static sanitizeUser(user: SentinelleUser): SentinelleUser {
     if (!user) return user;
     
-    const emailNorm = (user.email || '').toLowerCase().trim();
-    if (isSupremeFounder(emailNorm)) {
+    if (isSupremeFounder(user) || isFounderOrCofounder(user)) {
+      const isCo = user.role === 'COFOUNDER' || (user as any).displayRole === 'COFOUNDER';
       return {
         ...user,
-        role: 'FOUNDER',
-        displayRole: 'FOUNDER',
-        isOfficialNeighborhoodSentinelle: true
+        role: isCo ? ('COFOUNDER' as any) : 'FOUNDER',
+        displayRole: isCo ? 'COFOUNDER' : 'FOUNDER',
+        isOfficialNeighborhoodSentinelle: true,
+        publicAvatar: user.avatar || user.publicAvatar || (user as any).photoURL || user.publicAvatar
       };
     }
 
