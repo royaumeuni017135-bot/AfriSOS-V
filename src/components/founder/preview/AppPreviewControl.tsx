@@ -54,6 +54,7 @@ interface RealPageInfo {
 }
 
 const REAL_PAGES: RealPageInfo[] = [
+  { id: 'drawer_menu_content', name: 'Contenu du menu latéral', route: 'drawer', category: 'system', icon: Layers, summary: 'Groupement des 4 modules parents du menu latéral : Sécurité et vigilance, Découvertes et services, Mon espace et offres, Application et support' },
   { id: 'home', name: 'Accueil', route: 'home', category: 'core', icon: Activity, summary: 'Tableau de bord de vigilance et synthèse de risque urbain' },
   { id: 'map', name: 'Carte Temps Réel', route: 'map', category: 'core', icon: Map, summary: 'Cartographie sécuritaire, signalements, clusters IA et radar SOS' },
   { id: 'report', name: 'Signaler un Incident', route: 'report', category: 'core', icon: PlusCircle, summary: 'Signalement d\'urgences avec médias Cloudflare R2' },

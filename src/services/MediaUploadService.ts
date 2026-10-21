@@ -242,8 +242,8 @@ export class MediaUploadService {
       return new Promise<UploadResult>((resolve) => {
         const xhr = new XMLHttpRequest();
         
-        // Timeout de sécurité : 300s pour l'upload d'une vidéo, 60s pour une photo
-        xhr.timeout = isVideo ? 300000 : 60000;
+        // Timeout de sécurité : 600s pour l'upload d'une vidéo (10 min), 120s pour une photo
+        xhr.timeout = isVideo ? 600000 : 120000;
         
         xhr.upload.onprogress = (event) => {
           if (event.lengthComputable) {

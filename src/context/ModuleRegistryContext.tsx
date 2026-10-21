@@ -196,7 +196,56 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     return await ModuleRegistryRepository.syncMissingModules(founderEmail);
   };
 
+  // Mapping des sous-modules vers leur module parent du menu latéral
+  const DRAWER_SECTION_BY_CHILD: Record<string, string> = {
+    map: 'drawer_security_vigilance',
+    trip_protection: 'drawer_security_vigilance',
+    family: 'drawer_security_vigilance',
+    copilot: 'drawer_security_vigilance',
+    publications: 'drawer_discovery_services',
+    explore: 'drawer_discovery_services',
+    services: 'drawer_discovery_services',
+    intelligence: 'drawer_discovery_services',
+    inbox: 'drawer_discovery_services',
+    wallet: 'drawer_my_space_offers',
+    monetization: 'drawer_my_space_offers',
+    pro_dashboard: 'drawer_my_space_offers',
+    settings: 'drawer_app_support',
+    support: 'drawer_app_support',
+    support_chat: 'drawer_app_support',
+    pwa_diagnostic: 'drawer_app_support'
+  };
+
+  const DRAWER_GROUP_IDS = new Set([
+    'drawer_menu_content',
+    'drawer_security_vigilance',
+    'drawer_discovery_services',
+    'drawer_my_space_offers',
+    'drawer_app_support'
+  ]);
+
+  const isDrawerSectionEnabled = (sectionId: string): boolean => {
+    const rootMod = getModule('drawer_menu_content');
+    if (rootMod && (rootMod.status !== 'ACTIVE' || rootMod.isCitizenVisible === false)) {
+      return false;
+    }
+    if (sectionId === 'drawer_menu_content') {
+      return true;
+    }
+    const sectionMod = getModule(sectionId);
+    if (!sectionMod) return true;
+    return sectionMod.status === 'ACTIVE' && sectionMod.isCitizenVisible !== false;
+  };
+
   const isModuleEnabled = (id: string): boolean => {
+    if (DRAWER_GROUP_IDS.has(id)) {
+      return isDrawerSectionEnabled(id);
+    }
+    const drawerParentId = DRAWER_SECTION_BY_CHILD[id];
+    if (drawerParentId === 'drawer_my_space_offers' && !isDrawerSectionEnabled(drawerParentId)) {
+      return false;
+    }
+
     if (isSuperFounder) return true;
     const mod = getModule(id);
     if (!mod) return true;
@@ -215,6 +264,14 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   };
 
   const isModuleActive = (id: string): boolean => {
+    if (DRAWER_GROUP_IDS.has(id)) {
+      return isDrawerSectionEnabled(id);
+    }
+    const drawerParentId = DRAWER_SECTION_BY_CHILD[id];
+    if (drawerParentId === 'drawer_my_space_offers' && !isDrawerSectionEnabled(drawerParentId)) {
+      return false;
+    }
+
     if (isSuperFounder) return true;
     const mod = getModule(id);
     if (!mod) return true;
@@ -235,6 +292,14 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
    * Règle Parent / Enfant : Si le parent est INACTIF ou MASQUÉ, les enfants ne sont pas accessibles
    */
   const isModuleCitizenVisible = (id: string): boolean => {
+    if (DRAWER_GROUP_IDS.has(id)) {
+      return isDrawerSectionEnabled(id);
+    }
+    const drawerParentId = DRAWER_SECTION_BY_CHILD[id];
+    if (drawerParentId === 'drawer_my_space_offers' && !isDrawerSectionEnabled(drawerParentId)) {
+      return false;
+    }
+
     if (isSuperFounder) return true;
     const mod = getModule(id);
     if (!mod) return true;
@@ -261,13 +326,28 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     const mod = getModule(id);
     if (!mod) return true;
 
-    // Super founder has full visibility of all modules across all surfaces
+    // Règle Souveraine "Contenu du menu latéral" :
+    // Si l'un des 4 modules parents du menu latéral est désactivé, lui et tout son contenu disparaissent chez TOUS les utilisateurs (sans exception ni espace vide).
+    if (DRAWER_GROUP_IDS.has(id)) {
+      return isDrawerSectionEnabled(id);
+    }
+
+    const drawerParentId = DRAWER_SECTION_BY_CHILD[id];
+    if (drawerParentId) {
+      if (surface === 'drawer' || drawerParentId === 'drawer_my_space_offers') {
+        if (!isDrawerSectionEnabled(drawerParentId)) {
+          return false;
+        }
+      }
+    }
+
+    // Super founder has full visibility of other modules across all surfaces
     if (isSuperFounder) {
       return true;
     }
 
     // A hidden module is never visible in user-facing surfaces
-    if (mod.status === 'HIDDEN') return false;
+    if (mod.status === 'HIDDEN' || mod.status === 'INACTIVE') return false;
 
     // If citizen visibility is explicitly set to false (MASQUÉ), module is hidden for citizens on all surfaces
     if (mod.isCitizenVisible === false) return false;

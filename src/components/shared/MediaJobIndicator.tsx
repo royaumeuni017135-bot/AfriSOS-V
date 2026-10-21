@@ -178,12 +178,12 @@ export const MediaJobIndicator: React.FC = () => {
             style={{
               width: '100%',
               maxWidth: '360px',
-              backgroundColor: '#1c1917',
-              color: '#ffffff',
-              borderRadius: '20px',
-              padding: '20px',
-              border: '1.5px solid #d4af37',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5)',
+              backgroundColor: 'var(--surface)',
+              color: 'var(--text-primary)',
+              borderRadius: '24px',
+              padding: '24px',
+              border: '1.5px solid var(--gold)',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.4)',
               position: 'relative'
             }}
           >
@@ -193,13 +193,13 @@ export const MediaJobIndicator: React.FC = () => {
               onClick={() => setShowPopup(false)}
               style={{
                 position: 'absolute',
-                top: '12px',
-                right: '12px',
+                top: '16px',
+                right: '16px',
                 width: '32px',
                 height: '32px',
                 borderRadius: '50%',
-                backgroundColor: '#292524',
-                color: '#a8a29e',
+                backgroundColor: 'var(--afrisos-surface-secondary)',
+                color: 'var(--text-secondary)',
                 border: 'none',
                 display: 'flex',
                 alignItems: 'center',
@@ -211,12 +211,12 @@ export const MediaJobIndicator: React.FC = () => {
             </button>
 
             {hasFailed && failedJob ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                   <div
                     style={{
-                      width: '36px',
-                      height: '36px',
+                      width: '40px',
+                      height: '40px',
                       borderRadius: '50%',
                       backgroundColor: '#dc2626',
                       display: 'flex',
@@ -224,16 +224,16 @@ export const MediaJobIndicator: React.FC = () => {
                       justifyContent: 'center',
                       color: '#ffffff',
                       fontWeight: '900',
-                      fontSize: '18px'
+                      fontSize: '20px'
                     }}
                   >
                     !
                   </div>
                   <div>
-                    <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '800' }}>
+                    <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800' }}>
                       Échec de l'envoi
                     </h3>
-                    <p style={{ margin: 0, fontSize: '11px', color: '#a8a29e' }}>
+                    <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)' }}>
                       {failedJob.payload.title || failedJob.payload.caption || 'Publication vidéo'}
                     </p>
                   </div>
@@ -241,12 +241,13 @@ export const MediaJobIndicator: React.FC = () => {
 
                 <div
                   style={{
-                    backgroundColor: '#292524',
-                    border: '1px solid #7f1d1d',
+                    backgroundColor: 'var(--afrisos-surface-secondary)',
+                    border: '1px solid var(--afrisos-danger)',
                     padding: '12px',
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                    color: '#fca5a5'
+                    borderRadius: '16px',
+                    fontSize: '13px',
+                    color: 'var(--afrisos-danger)',
+                    opacity: 0.9
                   }}
                 >
                   {failedJob.errorMessage || 'Une erreur est survenue lors du traitement vidéo.'}
@@ -262,16 +263,16 @@ export const MediaJobIndicator: React.FC = () => {
                     style={{
                       flex: 1,
                       minHeight: '44px',
-                      borderRadius: '12px',
-                      backgroundColor: '#d4af37',
+                      borderRadius: '16px',
+                      backgroundColor: 'var(--gold)',
                       color: '#000000',
                       border: 'none',
                       fontWeight: '800',
-                      fontSize: '12px',
+                      fontSize: '13px',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: '6px',
+                      gap: '8px',
                       cursor: 'pointer'
                     }}
                   >
@@ -288,16 +289,16 @@ export const MediaJobIndicator: React.FC = () => {
                     style={{
                       flex: 1,
                       minHeight: '44px',
-                      borderRadius: '12px',
-                      backgroundColor: '#44403c',
-                      color: '#f87171',
-                      border: '1px solid #7f1d1d',
+                      borderRadius: '16px',
+                      backgroundColor: 'var(--afrisos-surface-secondary)',
+                      color: 'var(--afrisos-danger)',
+                      border: '1px solid var(--afrisos-danger)',
                       fontWeight: '800',
-                      fontSize: '12px',
+                      fontSize: '13px',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: '6px',
+                      gap: '8px',
                       cursor: 'pointer'
                     }}
                   >
@@ -307,14 +308,14 @@ export const MediaJobIndicator: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                   <div
                     style={{
-                      width: '36px',
-                      height: '36px',
+                      width: '40px',
+                      height: '40px',
                       borderRadius: '50%',
-                      backgroundColor: justFinished ? '#059669' : '#d4af37',
+                      backgroundColor: justFinished ? '#059669' : 'var(--gold)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -323,13 +324,13 @@ export const MediaJobIndicator: React.FC = () => {
                       fontSize: '14px'
                     }}
                   >
-                    {justFinished ? <Check style={{ width: '18px', height: '18px', color: '#ffffff' }} /> : `${displayProgress}%`}
+                    {justFinished ? <Check style={{ width: '20px', height: '20px', color: '#ffffff' }} /> : `${displayProgress}%`}
                   </div>
                   <div>
-                    <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '800' }}>
+                    <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800' }}>
                       {justFinished ? 'Vidéo publiée !' : 'Optimisation en cours'}
                     </h3>
-                    <p style={{ margin: 0, fontSize: '11px', color: '#a8a29e' }}>
+                    <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)' }}>
                       {inProgressJob?.payload.title || inProgressJob?.payload.caption || 'Envoi en arrière-plan'}
                     </p>
                   </div>
@@ -337,13 +338,13 @@ export const MediaJobIndicator: React.FC = () => {
 
                 <div
                   style={{
-                    backgroundColor: '#292524',
-                    border: '1px solid #44403c',
-                    padding: '12px',
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                    color: '#e7e5e4',
-                    lineHeight: '1.5'
+                    backgroundColor: 'var(--afrisos-surface-secondary)',
+                    border: '1px solid var(--afrisos-border)',
+                    padding: '16px',
+                    borderRadius: '16px',
+                    fontSize: '13px',
+                    color: 'var(--text-primary)',
+                    lineHeight: '1.6'
                   }}
                 >
                   Ta vidéo est optimisée pour charger plus vite. Tu peux continuer à naviguer.
@@ -352,9 +353,9 @@ export const MediaJobIndicator: React.FC = () => {
                 <div
                   style={{
                     width: '100%',
-                    height: '6px',
-                    backgroundColor: '#292524',
-                    borderRadius: '3px',
+                    height: '8px',
+                    backgroundColor: 'var(--afrisos-surface-secondary)',
+                    borderRadius: '4px',
                     overflow: 'hidden'
                   }}
                 >
@@ -362,8 +363,8 @@ export const MediaJobIndicator: React.FC = () => {
                     style={{
                       width: `${displayProgress}%`,
                       height: '100%',
-                      backgroundColor: '#d4af37',
-                      transition: 'width 0.3s ease'
+                      backgroundColor: 'var(--gold)',
+                      transition: 'width 0.4s cubic-bezier(0.4, 0, 0.2, 1)'
                     }}
                   />
                 </div>
