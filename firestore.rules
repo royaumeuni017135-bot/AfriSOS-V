@@ -201,9 +201,13 @@ service cloud.firestore {
     match /incidents/{incidentId} {
       allow read: if true;
 
-      // 1. Création réservée à un utilisateur connecté (authorId = son uid ou admin)
-      allow create: if isAuthenticated() && (
-        isFounder() || (request.resource.data.authorId == request.auth.uid && isModuleActive('report_desc'))
+      // 1. Création réservée à un utilisateur connecté (authorId = son propre uid obligatoire)
+      // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
+      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
+        isFounder() || (
+          isModuleActive('report_desc') &&
+          (!('authorName' in request.resource.data) || request.resource.data.authorName == request.resource.data.get('authorPseudo', ''))
+        )
       );
 
       // 2. Mise à jour :
@@ -230,9 +234,13 @@ service cloud.firestore {
       // 1. All users can read community publications
       allow read: if true;
 
-      // 2. Authenticated users can create their own publication
-      allow create: if isAuthenticated() && (
-        isFounder() || (request.resource.data.authorId == request.auth.uid && isModuleActive('publications_feed'))
+      // 2. Authenticated users can create their own publication (authorId = son propre uid obligatoire)
+      // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
+      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
+        isFounder() || (
+          isModuleActive('publications_feed') &&
+          (!('authorName' in request.resource.data) || request.resource.data.authorName == request.resource.data.get('authorPseudo', ''))
+        )
       );
 
       // 3. Strict deletion: ONLY original author or Founder
@@ -256,10 +264,11 @@ service cloud.firestore {
       // Comments subcollection
       match /comments/{commentId} {
         allow read: if true;
-        allow create: if isAuthenticated() && (
+        // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
+        allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
           isFounder() || (
-            request.resource.data.authorId == request.auth.uid && 
             isModuleActive('publications_comments') &&
+            (!('authorName' in request.resource.data) || request.resource.data.authorName == request.resource.data.get('authorPseudo', '')) &&
             get(/databases/$(database)/documents/publications/$(publicationId)).data.get('allowComments', true) != false &&
             get(/databases/$(database)/documents/publications/$(publicationId)).data.get('commentsDisabled', false) != true
           )

@@ -57,7 +57,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   }
 
   return (
-    <div className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-3' : 'pb-0.5'}`}>
+    <div className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col items-center transition-all duration-300 desktop:hidden ${isCollapsed ? 'pb-3' : 'pb-0.5'}`}>
       
       {/* Menu popup Founder (Uniquement si nav ouverte ou bouton seul) */}
       {!isCollapsed && showFounderMenu && isSuperFounder && (

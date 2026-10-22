@@ -5,6 +5,8 @@ import { SentinelPassVerificationView } from './components/Views/SentinelPassVer
 import { Header } from './components/Navigation/Header';
 import { BottomNav, MainTab } from './components/Navigation/BottomNav';
 import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
+import { DesktopSidebar } from './components/Navigation/DesktopSidebar';
+import { DesktopRightPanel } from './components/Navigation/DesktopRightPanel';
 import { ViewScrollContainer } from './components/Navigation/ViewScrollContainer';
 import { HomeView } from './components/Views/HomeView';
 import { MapView } from './components/Views/MapView';
@@ -230,6 +232,14 @@ function MainAppContent() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
+
+  // Auto-transfer settings modal to middle column page view on PC mode
+  useEffect(() => {
+    if (isSettingsOpen && typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600) {
+      setIsSettingsOpen(false);
+      setSecondaryView('settings');
+    }
+  }, [isSettingsOpen]);
 
   // Visibilité Scam Hunter : actif pour le fondateur ou si compétence débloquée dans l'arbre
   const [isScamHunterActive, setIsScamHunterActive] = useState<boolean>(false);
@@ -1161,8 +1171,77 @@ function MainAppContent() {
           3. Sentinelles ('sentinel' — les 4 états)
           4. Notifications / Alertes ('alerts')
           Masqué sur Signaler ('report'), Profil ('profile'), et toutes les vues secondaires. */}
-      {/* Main Container - Strict Viewport Height Layout with AndroidPageLayout */}
       <AndroidPageLayout
+        sidebar={
+          <DesktopSidebar
+            activeTab={activeTab}
+            secondaryView={secondaryView}
+            onNavigateTab={(tab) => {
+              if (secondaryView !== 'none') setSecondaryView('none');
+              changeTab(tab);
+            }}
+            onNavigateSecondary={(view) => {
+              changeView(view as any);
+            }}
+            unreadNotifsCount={unreadNotifsCount}
+            onOpenReport={() => {
+              if (secondaryView !== 'none') setSecondaryView('none');
+              changeTab('report');
+            }}
+            onOpenProfile={() => {
+              if (secondaryView !== 'none') setSecondaryView('none');
+              changeTab('profile');
+            }}
+            onOpenMap={() => changeTab('map')}
+            onOpenWallet={() => changeView('wallet')}
+            onOpenMonetization={() => {
+              window.history.pushState({ modal: 'monetization' }, '');
+              setIsMonetizationOpen(true);
+            }}
+            onOpenPro={() => changeView('pro')}
+            onOpenSentinelHub={() => changeView('sentinel')}
+            onOpenIntelligence={() => changeView('intelligence')}
+            onOpenCommunications={() => changeView('communications')}
+            onOpenExplore={() => changeView('explore')}
+            onOpenPublications={() => changeView('publications')}
+            onOpenTripProtection={() => changeView('trip-protection')}
+            onOpenFamily={() => changeView('family')}
+            onOpenServices={() => changeView('services')}
+            onOpenCopilot={() => changeView('copilot')}
+            onOpenSettings={() => changeView('settings')}
+            onOpenHelp={() => changeView('help')}
+            onOpenSupportChat={() => changeView('support-chat')}
+            onOpenPwaDiagnostic={() => {
+              window.location.href = '/pwa-diagnostic';
+            }}
+            onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+            isSuperFounder={isSuperFounder}
+            onOpenScamReport={() => changeView('scam-report')}
+            isScamHunterActive={isScamHunterActive}
+            currentUser={user}
+          />
+        }
+        rightPanel={
+          <DesktopRightPanel
+            alerts={alerts}
+            incidents={incidents}
+            selectedCity={selectedCity}
+            onOpenMap={() => {
+              if (secondaryView !== 'none') setSecondaryView('none');
+              changeTab('map');
+            }}
+            onOpenSOS={() => {
+              setIsSOSOpen(true);
+            }}
+            onSelectIncident={(incident) => {
+              if (incident.location) {
+                setFocusedMapLocation(incident.location);
+                if (secondaryView !== 'none') setSecondaryView('none');
+                changeTab('map');
+              }
+            }}
+          />
+        }
         header={
           (secondaryView === 'none' || secondaryView === 'sentinel') && (
             activeTab === 'home' ||
@@ -1187,8 +1266,12 @@ function MainAppContent() {
             onOpenFounderApp={isSuperFounder ? openFounderApp : undefined}
             isSuperFounder={isSuperFounder}
             onOpenSettings={() => {
-              window.history.pushState({ modal: 'settings' }, '');
-              setIsSettingsOpen(true);
+              if (window.innerWidth >= 900 && window.innerHeight >= 600) {
+                changeView('settings');
+              } else {
+                window.history.pushState({ modal: 'settings' }, '');
+                setIsSettingsOpen(true);
+              }
             }}
             onOpenProfile={() => changeTab('profile')}
             onOpenDrawer={openDrawer}

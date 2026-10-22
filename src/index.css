@@ -3,6 +3,8 @@
 
 @custom-variant light (&:where(.light, .light *));
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant desktop (@media (min-width: 900px) and (min-height: 600px));
+@custom-variant desktop-xl (@media (min-width: 1280px) and (min-height: 600px));
 
 :root {
   /* Design Tokens — AfriSOS Official Visual Identity (Noir Premium / Ivoire Premium) */

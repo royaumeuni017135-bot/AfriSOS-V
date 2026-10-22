@@ -316,12 +316,16 @@ export class PublicationService {
         })
       : undefined;
 
+    const isFounderUser = PublicationService.isFounder((input as any).authorEmail || (input as any).email, input);
+    const authorPseudo = (input as any).authorPseudo || ((input.authorName === 'AfriSOS officiel' || input.isOfficial) ? 'AfriSOS officiel' : generateStablePublicPseudo(input.authorId, undefined, input.authorName));
+    const publicAuthorName = isFounderUser ? (input.authorName || 'AfriSOS officiel') : authorPseudo;
+
     const publicationId = `pub_${now}_${Math.random().toString(36).slice(2, 7)}`;
     const newPublication: CitizenPublication = {
       id: publicationId,
       authorId: input.authorId,
-      authorName: input.authorName || 'Citoyen AfriSOS',
-      authorPseudo: (input as any).authorPseudo || ((input.authorName === 'AfriSOS officiel' || input.isOfficial) ? 'AfriSOS officiel' : generateStablePublicPseudo(input.authorId, undefined, input.authorName)),
+      authorName: publicAuthorName,
+      authorPseudo: authorPseudo,
       authorAvatar: getSafePublicAvatar(input as any, input.authorAvatar),
       authorAvatarFrameId: (input as any).authorAvatarFrameId || null,
       authorAvatarAuraId: (input as any).authorAvatarAuraId || null,
@@ -634,11 +638,16 @@ export class PublicationService {
     }
 
     const currentUid = auth?.currentUser?.uid;
+    const authorEmail = (author as any).email || auth?.currentUser?.email;
+    const isFounderUser = PublicationService.isFounder(authorEmail, author);
+    const publicPseudo = (author as any).publicPseudo || (author as any).authorPseudo || generateStablePublicPseudo(currentUid || author.id, (author as any).role, author.name, (author as any).email);
+    const publicName = isFounderUser ? author.name : publicPseudo;
+
     const newComment: CitizenPublicationComment = {
       id: `comm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       authorId: currentUid || author.id,
-      authorName: author.name,
-      authorPseudo: (author as any).publicPseudo || (author as any).authorPseudo || generateStablePublicPseudo(currentUid || author.id, (author as any).role, author.name, (author as any).email),
+      authorName: publicName,
+      authorPseudo: publicPseudo,
       authorAvatar: getSafePublicAvatar(author as any, author.avatar),
       authorAvatarFrameId: author.avatarFrameId || null,
       authorAvatarAuraId: author.avatarAuraId || author.auraId || null,

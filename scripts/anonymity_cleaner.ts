@@ -16,21 +16,16 @@ function getAdminDb() {
 const isApply = process.argv.includes('--apply');
 const isDryRun = !isApply;
 
-const FOUNDER_EMAIL = 'royaumeuni017135@gmail.com';
-const FOUNDER_UIDS = new Set(['kdeTDfUnE9PlbxzXAA4o5d4gcVw2', 'founder', '000-001']);
+const FOUNDER_EMAIL = 'Jhs.kmj7@gmail.com';
+const FOUNDER_UIDS = new Set(['kdeTDfUnE9PlbxzXAA4o5d4gcVw2', 'founder', '000-001', 'usr_founder']);
 
 function isFounderOrCofounderDoc(d: any): boolean {
   if (!d) return false;
   const authorId = d.authorId || d.userId || d.createdBy || d.id || '';
   if (FOUNDER_UIDS.has(authorId)) return true;
 
-  const role = d.role || d.authorRole || d.displayRole || '';
-  if (role === 'FOUNDER' || role === 'COFOUNDER' || role === 'SUPER_FOUNDER') return true;
-
   const email = (d.authorEmail || d.userEmail || d.email || '').toLowerCase().trim();
-  if (email && (email === FOUNDER_EMAIL || email === 'royaumeuni017135@gmail.com')) return true;
-
-  if (d.isOfficial === true || d.authorName === 'AfriSOS officiel') return true;
+  if (email && email === FOUNDER_EMAIL.toLowerCase()) return true;
 
   return false;
 }

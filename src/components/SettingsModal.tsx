@@ -38,7 +38,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const { user } = useAuth();
   const { isSuperFounder } = useModuleRegistry();
 
-  if (!isOpen) return null;
+  const isPcMode = typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
+
+  if (!isOpen || isPcMode) return null;
 
   return (
     <div 

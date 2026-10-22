@@ -205,7 +205,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let memberProfile: SentinelleUser;
 
     const emailLower = (fUser.email || '').toLowerCase().trim();
-    const isFounderUser = isSupremeFounder(fUser) || isFounderOrCofounder(fUser) || isFounderOrCofounder(existing) || isSupremeFounder(emailLower);
+    const isFounderUser = fUser.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' || (fUser as any).claims?.supremeFounder === true;
     const isTargetFounderPseudo = isFounderUser;
     const founderFixedPseudo = FOUNDER_FIXED_CITIZEN_PSEUDO; // "Veilleur-000-001"
 
@@ -220,8 +220,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       memberProfile = UserRepository.sanitizeUser({
         ...existing,
-        role: isFounderUser ? 'FOUNDER' : existing.role,
-        displayRole: isFounderUser ? 'FOUNDER' : existing.displayRole,
+        role: isFounderUser ? 'FOUNDER' : (existing.role === 'FOUNDER' ? 'USER' : existing.role),
+        displayRole: isFounderUser ? 'FOUNDER' : undefined,
         publicPseudo: finalPseudo,
         email: fUser.email || existing.email,
         name: (existing.name && existing.name !== 'Citoyen AfriSOS' && existing.name !== 'Membre AfriSOS') ? existing.name : (fUser.displayName || existing.name || 'Membre AfriSOS'),
@@ -560,11 +560,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setUser(updatedProfile);
               } else {
                 PublicationService.removeCofounderEmail(fUser.email);
+                const rawBadge = uData?.badgeTitle || uData?.status || mergedProfile.badgeTitle || 'Membre AfriSOS';
+                const safeBadge = (rawBadge.includes('Fondateur') || rawBadge.includes('👑')) ? 'Membre AfriSOS' : rawBadge;
                 const updatedProfile: SentinelleUser = {
                   ...mergedProfile,
-                  role: (uData?.role || 'USER') as any,
+                  role: ((uData?.role === 'FOUNDER' || uData?.role === 'COFOUNDER') ? 'USER' : (uData?.role || 'USER')) as any,
                   displayRole: undefined,
-                  badgeTitle: uData?.badgeTitle || uData?.status || 'Membre AfriSOS',
+                  badgeTitle: safeBadge,
                   isOfficialNeighborhoodSentinelle: uData?.isOfficialNeighborhoodSentinelle === true,
                   sentinelStatus: (uData?.sentinelStatus || 'NONE') as any,
                   sentinelRankTitle: uData?.sentinelRankTitle || ''

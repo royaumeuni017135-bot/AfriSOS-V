@@ -2478,9 +2478,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
       />
 
       {/* ================================================== */}
-      {/* 9. BOUTON SOS FLOTTANT (Aligné sur la colonne centrale sur grand écran) */}
+      {/* 9. BOUTON SOS FLOTTANT (Masqué à partir de 1280px quand la colonne droite avec SOS est affichée) */}
       {/* ================================================== */}
-      <div className="fixed inset-x-0 bottom-0 pointer-events-none z-[60]">
+      <div className="fixed inset-x-0 bottom-0 pointer-events-none z-[60] desktop-xl:hidden">
         <div className="w-full max-w-full md:max-w-2xl mx-auto relative h-0">
           <div 
             className="absolute right-4 pointer-events-auto animate-in fade-in zoom-in duration-300"

@@ -14,6 +14,7 @@ import { db, auth } from '../config/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { SentinelService } from '../services/SentinelService';
 import { NotificationService } from '../services/NotificationService';
+import { PublicationService } from '../services/PublicationService';
 
 export function getPersonalVotes(userId: string): Record<string, 'confirm' | 'contest'> {
   try {
@@ -380,6 +381,10 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
   const nowIso = new Date().toISOString();
   const initialExpiresAt = calculateInitialExpiresAt(nowIso, newIncidentData.type);
 
+  const isFounderUser = PublicationService.isFounder(currentUser?.email, currentUser);
+  const authorPseudo = currentUser?.publicPseudo || currentUser?.pseudo || generateStablePublicPseudo(effectiveAuthorId, currentUser?.role, currentUser?.name, currentUser?.email);
+  const publicAuthorName = isFounderUser ? (currentUser?.name || 'AfriSOS officiel') : authorPseudo;
+
   const newIncident: Incident = {
     ...newIncidentData,
     id: `inc_${Date.now()}`,
@@ -390,8 +395,8 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     confirmationsCount: 1,
     contestationsCount: 0,
     authorId: effectiveAuthorId,
-    authorName: currentUser.name,
-    authorPseudo: currentUser.publicPseudo || generateStablePublicPseudo(effectiveAuthorId, currentUser.role, currentUser.name, currentUser.email),
+    authorName: publicAuthorName,
+    authorPseudo: authorPseudo,
     authorAvatar: getSafePublicAvatar(currentUser, currentUser.avatar),
     authorLevel: currentUser.level
   };

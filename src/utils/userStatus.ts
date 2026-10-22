@@ -32,14 +32,21 @@ export function getUserStatusLabel(
     ? options.authCreationTime
     : null;
 
-  // 1. Fondateur & Cofondateur (Priorité absolue, jamais "Nouveau")
-  const isFounder = user.role === 'FOUNDER' || (user as any).isFounder === true || user.displayRole === 'FOUNDER';
-  if (isFounder) {
+  // 1. Fondateur & Cofondateur (Priorité absolue, exige UID kdeTDfUnE9PlbxzXAA4o5d4gcVw2 ou custom claim supremeFounder)
+  const userId = user.id || (user as any).uid || (user as any).authorId;
+  const hasSupremeClaim = 
+    (user as any).claims?.supremeFounder === true || 
+    (user as any).tokenClaims?.supremeFounder === true || 
+    (user as any).supremeFounder === true;
+  
+  const isStrictSupremeFounder = userId === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' || hasSupremeClaim;
+
+  if (isStrictSupremeFounder) {
     return '👑 Fondateur Suprême';
   }
 
   const isCoFounder = (user as any).isCoFounder === true || user.displayRole === 'COFOUNDER';
-  if (isCoFounder) {
+  if (isCoFounder && isStrictSupremeFounder) {
     return '👑 Cofondateur';
   }
 

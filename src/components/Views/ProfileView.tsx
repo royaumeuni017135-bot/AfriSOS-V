@@ -67,6 +67,8 @@ import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
 import { AvatarShopModal } from '../profile/AvatarShopModal';
 import { AvatarShopItem, INITIAL_AVATAR_CATALOG } from '../../config/avatarShop';
 import { UserAvatar } from '../shared/UserAvatar';
+import { isReservedPseudo, isReservedTextTitle } from '../../utils/publicIdentity';
+import { isSupremeFounder } from '../../config/founder';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
   'Cocody', 'Yopougon', 'Abobo', 'Marcory', 'Plateau', 'Treichville', 
@@ -738,6 +740,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       errors.name = 'Le nom doit contenir au moins 2 caractères.';
     } else if (trimmedName.length > 50) {
       errors.name = 'Le nom ne peut pas dépasser 50 caractères.';
+    } else if (!isSupremeFounder(user) && isReservedTextTitle(trimmedName)) {
+      errors.name = 'Ce nom ou titre est strictement réservé à l\'administration officielle AfriSOS.';
     }
 
     const trimmedPseudo = editPseudo.trim();
@@ -745,6 +749,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       errors.pseudo = 'Le pseudonyme doit comporter au moins 2 caractères.';
     } else if (trimmedPseudo && trimmedPseudo.length > 30) {
       errors.pseudo = 'Le pseudonyme ne peut pas dépasser 30 caractères.';
+    } else if (trimmedPseudo && !isSupremeFounder(user) && isReservedPseudo(trimmedPseudo)) {
+      errors.pseudo = 'Ce pseudonyme ou titre est strictement réservé à l\'administration officielle AfriSOS.';
     }
 
     const trimmedCity = editCity.trim();

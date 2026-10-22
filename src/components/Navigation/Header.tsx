@@ -166,7 +166,7 @@ export const Header: React.FC<HeaderProps> = ({
             {onOpenDrawer && (
               <button
                 onClick={onOpenDrawer}
-                className="p-2 rounded-xl bg-[#101010] light:bg-[#202020] border border-gray-800 light:border-[#3A3A3A] text-gray-300 light:text-gray-200 hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[36px] min-h-[36px] shadow-2xs"
+                className="p-2 rounded-xl bg-[#101010] light:bg-[#202020] border border-gray-800 light:border-[#3A3A3A] text-gray-300 light:text-gray-200 hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[36px] min-h-[36px] shadow-2xs desktop:hidden"
                 title="Ouvrir le menu principal"
                 aria-label="Menu"
               >
