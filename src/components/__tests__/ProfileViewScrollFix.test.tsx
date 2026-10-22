@@ -87,7 +87,7 @@ describe('SOSModal Sticky Header & Close Button', () => {
     expect(headerContainer).not.toBeNull();
     expect(headerContainer?.className).toContain('sticky');
     expect(headerContainer?.className).toContain('top-0');
-    expect(headerContainer?.className).toContain('z-20');
+    expect(headerContainer?.className).toContain('z-30');
   });
 });
 

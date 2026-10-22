@@ -21,6 +21,7 @@ import {
   isFounderOrCofounder
 } from '../utils/publicIdentity';
 import { PublicationService } from '../services/PublicationService';
+import { PublicationRepository } from '../repositories/PublicationRepository';
 import { FOUNDER_EMAIL, isSupremeFounder, BLACKLISTED_FOUNDER_EMAILS } from '../config/founder';
 import { restoreOrInitCloudSettings, setCloudSettingsReady } from '../utils/storage';
 
@@ -924,12 +925,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           (updatedProfile as SentinelleUser).publicAvatar = candidateAvatar;
           UserRepository.save(updatedProfile as SentinelleUser);
         }
-        profileToSync.publicAvatar = getSafePublicAvatar(updatedProfile, (updatedProfile as SentinelleUser).publicAvatar || candidateAvatar);
+        const safePublicAvatar = getSafePublicAvatar(updatedProfile, (updatedProfile as SentinelleUser).publicAvatar || candidateAvatar);
+        if (safePublicAvatar && !safePublicAvatar.startsWith('data:')) {
+          profileToSync.publicAvatar = safePublicAvatar;
+        }
         const forbiddenMarker = ['afrisos', 'premium'].join('-');
-        if (candidateAvatar && !candidateAvatar.includes(forbiddenMarker)) {
+        if (candidateAvatar && !candidateAvatar.includes(forbiddenMarker) && !candidateAvatar.startsWith('data:')) {
           profileToSync.photoURL = candidateAvatar;
         }
         await setDoc(userRef, profileToSync, { merge: true });
+        if (candidateAvatar && isOfficialUser) {
+          PublicationRepository.syncAuthorAvatarAcrossPublications(firebaseUser.uid, candidateAvatar).catch(() => {});
+        }
       }
     } catch (err) {
       console.error('[AuthContext] Error updating user profile:', err);

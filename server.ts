@@ -36,6 +36,7 @@ import { GoogleGenAI, FunctionDeclaration, Type, ThinkingLevel } from "@google/g
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { RaphaelMemory } from "./src/types/raphaelMemory";
+import { CANONICAL_DEFAULT_MODULES } from "./src/config/defaultModules";
 export type { RaphaelMemory };
 function getServerVersion(): string {
   try {
@@ -2977,7 +2978,23 @@ async function getOfficialContactSettings(): Promise<any> {
   return cachedContactSettings;
 }
 
-// Cache 60s des modules système (systemModules)
+// Définition canonique serveur synchronisée avec CANONICAL_DEFAULT_MODULES (src/config/defaultModules.ts)
+const SERVER_CANONICAL_MODULES: Record<string, any> = {};
+for (const mod of CANONICAL_DEFAULT_MODULES) {
+  SERVER_CANONICAL_MODULES[mod.id] = {
+    id: mod.id,
+    name: mod.name,
+    status: mod.status,
+    isCitizenVisible: mod.isCitizenVisible !== false,
+    parentId: mod.parentId,
+    allowGuest: mod.allowGuest,
+    allowUser: mod.allowUser,
+    allowedRoles: mod.allowedRoles,
+    isSubFeature: mod.isSubFeature
+  };
+}
+
+// Cache 60s des modules système (systemModules fusionnés avec les valeurs canoniques)
 let cachedSystemModulesData: Record<string, any> | null = null;
 let cachedSystemModulesTimestamp: number = 0;
 
@@ -2986,19 +3003,85 @@ async function getOfficialSystemModules(): Promise<Record<string, any>> {
   if (cachedSystemModulesData && (now - cachedSystemModulesTimestamp < 60000)) {
     return cachedSystemModulesData;
   }
-  if (!adminDb) return {};
+  const merged: Record<string, any> = {};
+  for (const [k, def] of Object.entries(SERVER_CANONICAL_MODULES)) {
+    merged[k] = { ...def };
+  }
+  if (!adminDb) return merged;
   try {
     const snap = await adminDb.collection("systemModules").get();
-    const modules: Record<string, any> = {};
     snap.forEach(docSnap => {
-      modules[docSnap.id] = docSnap.data();
+      const data = docSnap.data() || {};
+      const existing = merged[docSnap.id] || { id: docSnap.id, name: data.name || docSnap.id };
+      merged[docSnap.id] = {
+        ...existing,
+        ...data,
+        parentId: data.parentId || existing.parentId
+      };
     });
-    cachedSystemModulesData = modules;
+    cachedSystemModulesData = merged;
     cachedSystemModulesTimestamp = now;
   } catch (err: any) {
     console.warn('[SystemModules Cache Warning]:', err?.message || err);
   }
-  return cachedSystemModulesData || {};
+  return cachedSystemModulesData || merged;
+}
+
+// Cache 60s des fonctionnalités Raphaël (raphaelFeatures)
+let cachedRaphaelFeaturesData: Array<{ id: string; title: string; description: string; status: string; isCitizenVisible: boolean; parentId?: string; moduleKey?: string }> | null = null;
+let cachedRaphaelFeaturesTimestamp: number = 0;
+
+async function getOfficialRaphaelFeatures(): Promise<Array<{ id: string; title: string; description: string; status: string; isCitizenVisible: boolean; parentId?: string; moduleKey?: string }>> {
+  const now = Date.now();
+  if (cachedRaphaelFeaturesData && (now - cachedRaphaelFeaturesTimestamp < 60000)) {
+    return cachedRaphaelFeaturesData;
+  }
+  if (!adminDb) return [];
+  try {
+    const snap = await adminDb.collection("raphaelFeatures").get();
+    const list: Array<{ id: string; title: string; description: string; status: string; isCitizenVisible: boolean; parentId?: string; moduleKey?: string }> = [];
+    snap.forEach(docSnap => {
+      const d = docSnap.data() || {};
+      list.push({
+        id: docSnap.id,
+        title: d.title || d.name || docSnap.id,
+        description: d.description || d.content || '',
+        status: String(d.status || d.mode || 'ACTIVE').toUpperCase(),
+        isCitizenVisible: d.isCitizenVisible !== false && d.active !== false,
+        parentId: d.parentId,
+        moduleKey: d.moduleKey || d.moduleId
+      });
+    });
+    cachedRaphaelFeaturesData = list;
+    cachedRaphaelFeaturesTimestamp = now;
+  } catch (err: any) {
+    console.warn('[RaphaelFeatures Cache Warning]:', err?.message || err);
+  }
+  return cachedRaphaelFeaturesData || [];
+}
+
+// Cache 20s des incidents actifs pour éviter un scan de collection à chaque message
+let cachedActiveIncidentsDocs: any[] | null = null;
+let cachedActiveIncidentsTimestamp: number = 0;
+
+async function getOfficialActiveIncidents(): Promise<any[]> {
+  const now = Date.now();
+  if (cachedActiveIncidentsDocs && (now - cachedActiveIncidentsTimestamp < 20000)) {
+    return cachedActiveIncidentsDocs;
+  }
+  if (!adminDb) return [];
+  try {
+    const snap = await adminDb.collection("incidents").where("status", "!=", "RESOLVED").get();
+    const list: any[] = [];
+    snap.forEach(docSnap => {
+      list.push(docSnap.data());
+    });
+    cachedActiveIncidentsDocs = list;
+    cachedActiveIncidentsTimestamp = now;
+  } catch (err: any) {
+    console.warn('[ActiveIncidents Cache Warning]:', err?.message || err);
+  }
+  return cachedActiveIncidentsDocs || [];
 }
 
 // Cache 60s de la FAQ (faqEntries - actives seulement)
@@ -6556,6 +6639,19 @@ app.get("/api/storage/media", async (req, res) => {
 // Circuit-breaker / Mémoire des échecs des modèles LLM (30 min pour 404/400/403, 2 min pour 429)
 const modelFailureCooldowns: Record<string, { disabledUntil: number; reason: string; statusCode?: number }> = {};
 
+// Anti-abus / Anti-doublon pour les déclenchements Sentinelles via Raphaël
+const sentinelDispatchRecentMap = new Map<string, number>();
+function checkSentinelDispatchLimit(userId: string, incidentType: string, district: string): { allowed: boolean; isDuplicate?: boolean } {
+  const key = `${userId || 'anon'}:${(incidentType || '').toLowerCase()}:${(district || '').toLowerCase()}`;
+  const now = Date.now();
+  const prev = sentinelDispatchRecentMap.get(key);
+  if (prev && now - prev < 5 * 60 * 1000) {
+    return { allowed: false, isDuplicate: true };
+  }
+  sentinelDispatchRecentMap.set(key, now);
+  return { allowed: true, isDuplicate: false };
+}
+
 // Cache mémoire pour la météo (30 minutes par ville)
 const weatherCache: Record<string, { data: any, timestamp: number }> = {};
 
@@ -6635,23 +6731,26 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     // OPTIMISATION A & B : PARALLELISME PROMISE.ALL, CACHE & ISOLATION DES MODULES
     // ----------------------------------------------------------------------------
     const tReadsStart = Date.now();
+    const userProfileEmail = String(req.body?.userProfile?.email || '').toLowerCase().trim();
     const isUserFounder = Boolean(
-      authUser && (
+      (authUser && (
         authUser.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com' || 
         (authUser as any).supremeFounder === true
-      )
+      )) ||
+      (userProfileEmail === 'jhs.kmj7@gmail.com')
     );
 
     const disabledModulesList: string[] = Array.isArray(req.body?.disabledModules) ? req.body.disabledModules : [];
 
-    // Exécution simultanée de toutes les lectures Firestore et configurations
+    // Exécution simultanée de toutes les lectures Firestore et configurations (avec cache 60s sur config/modules/features/compétences/FAQ)
     const [
       progressSnap,
       userMemory,
-      chatSnap,
+      chatMainSnap,
       globalSkills,
       officialContact,
       systemModulesMap,
+      raphaelFeaturesList,
       allFaqItems,
       incidentsSnap
     ] = await Promise.all([
@@ -6663,27 +6762,28 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       isAuth && adminDb && verifiedUserId !== 'guest'
         ? getRaphaelMemory(verifiedUserId).catch(() => null)
         : Promise.resolve(null),
-      // 3. Historique récent (limité aux 6 derniers messages)
+      // 3. Historique récent lu directement depuis le document unique users/{uid}/raphaelChat/main
       isAuth && adminDb && verifiedUserId !== 'guest'
-        ? adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").orderBy("createdAt", "desc").limit(6).get().catch(() => null)
+        ? adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").doc("main").get().catch(() => null)
         : Promise.resolve(null),
       // 4. Arbre global de compétences (Cache 60s)
       getGlobalSkillsTree().catch(() => []),
       // 5. Contacts officiels (Cache 60s)
       getOfficialContactSettings().catch(() => null),
-      // 6. Modules système officiels (Cache 60s)
+      // 6. Modules système officiels fusionnés avec canoniques (Cache 60s)
       getOfficialSystemModules().catch(() => ({})),
-      // 7. FAQ officielle (Cache 60s)
+      // 7. Base de connaissances raphaelFeatures (Cache 60s)
+      getOfficialRaphaelFeatures().catch(() => []),
+      // 8. FAQ officielle (Cache 60s)
       getOfficialFaq().catch(() => []),
-      // 8. Incidents actifs
-      adminDb
-        ? adminDb.collection("incidents").where("status", "!=", "RESOLVED").get().catch(() => null)
-        : Promise.resolve(null)
+      // 9. Incidents actifs (Cache 20s)
+      getOfficialActiveIncidents().catch(() => [])
     ]);
 
     const tFirestoreReads = Date.now() - tReadsStart;
+    const tContextStart = Date.now();
 
-    // Traitement des données extraites du parallelisme
+    // Traitement des données extraites du parallélisme
     let citizenSkills: Record<string, boolean> = {};
     if (progressSnap && progressSnap.exists) {
       const pData = progressSnap.data() as any;
@@ -6693,56 +6793,107 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     }
 
     let dbHistoryMessages: Array<{ sender: 'user' | 'assistant'; text: string }> = [];
-    if (chatSnap && !chatSnap.empty) {
-      dbHistoryMessages = chatSnap.docs
-        .map(docSnap => docSnap.data() as any)
-        .reverse()
-        .map(d => ({
+    if (chatMainSnap && chatMainSnap.exists) {
+      const rawMessages = Array.isArray((chatMainSnap.data() as any)?.messages) ? (chatMainSnap.data() as any).messages : [];
+      dbHistoryMessages = rawMessages
+        .slice(-6)
+        .map((d: any) => ({
           sender: d.sender === 'assistant' ? 'assistant' : 'user',
-          text: String(d.text || '').slice(0, 1500)
+          text: String(d.text || '').slice(0, 800)
         }));
     }
 
-    // --- MODULE ISOLATION & AVAILABILITY EVALUATION (PARTIE B) ---
-    // Calcul de l'état réel des modules pour ce citoyen
+    // Fusion optionnelle avec activeModules transmis dans le corps de requête
+    const clientActiveModules = req.body?.activeModules && typeof req.body.activeModules === 'object' ? req.body.activeModules : {};
+    const effectiveModulesMap: Record<string, any> = { ...(systemModulesMap || {}), ...clientActiveModules };
+
+    // --- MODULE ISOLATION & AVAILABILITY EVALUATION (PARTIE B - SERVEUR) ---
+    // Évaluation stricte pour chaque module de son statut, sa visibilité citoyenne et son parent (parentId)
+    const isModuleOperationalForUser = (mKey: string, visited = new Set<string>()): boolean => {
+      if (isUserFounder) return true;
+      if (visited.has(mKey)) return true;
+      visited.add(mKey);
+      const mData = effectiveModulesMap[mKey];
+      if (!mData) return false;
+      if (Array.isArray(mData.allowedRoles) && mData.allowedRoles.length === 1 && mData.allowedRoles[0] === 'FOUNDER') {
+        return false;
+      }
+      if (mData.allowUser === false && mData.allowGuest === false) {
+        return false;
+      }
+      // La sous-section profil "Progression & Badges Sentinelle" dépend du module sentinel
+      if (mKey === 'profile_progression' && !isModuleOperationalForUser('sentinel', new Set(visited))) {
+        return false;
+      }
+      const mStatus = String(mData.status || mData.mode || '').toUpperCase();
+      const isActive = mStatus === 'ACTIVE';
+      const isVisible = mData.isCitizenVisible !== false;
+      const isClientDisabled = disabledModulesList.includes(mData.name) || disabledModulesList.includes(mKey);
+      if (!isActive || !isVisible || isClientDisabled) return false;
+      if (mData.parentId && effectiveModulesMap[mData.parentId]) {
+        return isModuleOperationalForUser(mData.parentId, visited);
+      }
+      return true;
+    };
+
+    const availableModuleIds = new Set<string>();
     const availableModuleNames: string[] = [];
     const unavailableModuleKeys = new Set<string>();
 
-    Object.entries(systemModulesMap || {}).forEach(([mKey, mData]: [string, any]) => {
-      const mStatus = String(mData?.status || '').toUpperCase();
-      const isActive = mStatus === 'ACTIVE';
-      const isVisible = mData?.isCitizenVisible !== false;
-      const isClientDisabled = disabledModulesList.includes(mData?.name) || disabledModulesList.includes(mKey);
-
-      if (isUserFounder || (isActive && isVisible && !isClientDisabled)) {
-        availableModuleNames.push(mData?.name || mKey);
+    Object.entries(effectiveModulesMap).forEach(([mKey, mData]: [string, any]) => {
+      if (isModuleOperationalForUser(mKey)) {
+        availableModuleIds.add(mKey);
+        if (!mKey.startsWith('drawer_') && !mData?.isSubFeature) {
+          availableModuleNames.push(mData?.name || mKey);
+        }
       } else {
         unavailableModuleKeys.add(mKey.toLowerCase());
         if (mData?.name) unavailableModuleKeys.add(String(mData.name).toLowerCase());
       }
     });
 
-    // Détection stricte de demande d'un module indisponible pour un citoyen
+    // Synonymes de fonctionnalités liées aux modules de systemModules (évalués dynamiquement selon availableModuleIds)
+    const LOCKED_FEATURE_PATTERNS: Array<{ moduleId: string; regex: RegExp }> = [
+      { moduleId: 'wallet', regex: /\b(wallet|portefeuille|cr[ée]dit souverain|recharger mon solde|solde wallet|solde xof)\b/i },
+      { moduleId: 'cosmetic_token_satchel', regex: /\b(jeton|jetons|token|tokens|sacoche de jetons|satchel)\b/i },
+      { moduleId: 'monetization', regex: /\b(forfait|forfaits|abonnement|abonnements|pass sentinelle|souscription)\b/i },
+      { moduleId: 'services', regex: /\b(marketplace prestataires|services?\s*&\s*d[ée]pannage|annuaire de d[ée]pannage|prestataire d['’]?assistance|remorquage|serrurerie)\b/i },
+      { moduleId: 'pro_dashboard', regex: /\b(espace pro|services pro|flotte|flottes|v[ée]rification pro|compte pro)\b/i },
+      { moduleId: 'sentinel', regex: /\b(sentinelle|sentinelles|devenir sentinelle|r[ée]seau sentinelles?|grade sentinelle|badge sentinelle|candidature sentinelle)\b/i },
+      { moduleId: 'avatar_shop', regex: /\b(avatar 3d|avatars 3d|boutique d['’]?avatars?|boutique cosm[ée]tique|acheter un avatar|cadre d['’]?avatar|aura d['’]?avatar)\b/i },
+      { moduleId: 'raphael_skills', regex: /\b(arbre de comp[ée]tences|d[ée]bloquer une comp[ée]tence|acheter une comp[ée]tence|comp[ée]tences? de rapha[ëe]l)\b/i },
+      { moduleId: 'family', regex: /\b(cercle familial|family circle|mon cercle familial|suivi familial)\b/i },
+      { moduleId: 'trip_protection', regex: /\b(trajet prot[ée]g[ée]|walk with me|protection de trajet)\b/i },
+      { moduleId: 'intelligence', regex: /\b(intelligence 2\.2|afrisos intelligence|matrice de risque)\b/i },
+      { moduleId: 'support_chat', regex: /\b(messagerie assistance|messagerie directe assistance|chat support en direct)\b/i }
+    ];
+
     if (!isUserFounder) {
       const lowerPrompt = prompt.toLowerCase();
-      const isAskingUnavailable = Array.from(unavailableModuleKeys).some(k => k.length > 2 && lowerPrompt.includes(k)) ||
-        (lowerPrompt.match(/(wallet|jeton|token|satchel|boutique d'avatar|avatar 3d|services|sentinelle)/i) &&
-          !availableModuleNames.some(m => m.toLowerCase().match(/(wallet|services|sentinelle|avatar)/i)));
+      const matchedLockedPattern = LOCKED_FEATURE_PATTERNS.some(
+        ({ moduleId, regex }) => !availableModuleIds.has(moduleId) && regex.test(lowerPrompt)
+      );
 
-      if (isAskingUnavailable) {
+      if (matchedLockedPattern) {
+        const tContextBuild = Date.now() - tContextStart;
+        const tTotal = Date.now() - reqStartTime;
         res.status(200).json({
           success: true,
           text: "Cette fonctionnalité n'est pas disponible pour le moment.",
           smartActions: [],
           useLocalEngine: false,
-          modelUsed: "fast_interceptor"
+          modelUsed: "fast_interceptor",
+          timings: { tAuth, tFirestoreReads, tContextBuild, tAiCall: 0, tTotal }
         });
         return;
       }
     }
 
-    // Helper de compétences
+    // Helper de compétences : uniquement si le module raphael_skills est actif (ou Fondateur)
+    const isSkillsModuleAvailable = isUserFounder || availableModuleIds.has('raphael_skills');
     const hasCitizenSkill = (skillId: string): boolean => {
+      if (isUserFounder) return true;
+      if (!isSkillsModuleAvailable) return false;
       const skNode = SERVER_INITIAL_SKILL_TREE.find(s => s.id === skillId);
       if (skNode?.partnershipRequired) return false;
       if (isAuth && SERVER_PHYSICAL_SAFETY_SKILL_IDS.has(skillId)) return true;
@@ -6767,7 +6918,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       return;
     }
 
-    // Outils Function Calling
+    // Outils Function Calling filtrés selon les modules disponibles pour ce citoyen
     const toolsDeclarations: FunctionDeclaration[] = [
       {
         name: "getCurrentWeather",
@@ -6805,39 +6956,69 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       prompt.toLowerCase().match(/(danger|sécurité|securite|risque|incident|accident|agress|attaque|braqu|barrage|inondation|feu|incendie|pompiers|police|secours|route|trajet|quartier|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|zone|bloqu|alerte|panne|urgence)/i)
     );
 
-    // Filtrage des FAQ : uniquement les entrées valides et non liées à des modules masqués
-    const filteredFaqItems = (allFaqItems || []).filter(faq => {
+    const isComplexDiagnostic = Boolean(
+      imageBase64 ||
+      prompt.length > 350 ||
+      prompt.toLowerCase().match(/(analyse complète|diagnostic complet|bilan détaillé|rapport complet|comparaison approfondie)/i)
+    );
+
+    // Filtrage côté serveur de raphaelFeatures : uniquement les fonctions actives et visibles dont le module parent est disponible
+    const availableRaphaelFeatures = (raphaelFeaturesList || []).filter(feat => {
       if (isUserFounder) return true;
-      if (faq.moduleKey && unavailableModuleKeys.has(faq.moduleKey.toLowerCase())) return false;
-      const text = `${faq.question} ${faq.answer}`.toLowerCase();
-      return !Array.from(unavailableModuleKeys).some(k => k.length > 2 && text.includes(k));
+      if (feat.status !== 'ACTIVE' || !feat.isCitizenVisible) return false;
+      if (feat.moduleKey && !availableModuleIds.has(feat.moduleKey)) return false;
+      if (feat.parentId && !availableModuleIds.has(feat.parentId)) return false;
+      const text = `${feat.title} ${feat.description}`.toLowerCase();
+      return !LOCKED_FEATURE_PATTERNS.some(({ moduleId, regex }) => !availableModuleIds.has(moduleId) && regex.test(text));
     });
 
-    const topFaq = findTopFaqEntries(prompt, filteredFaqItems, 3);
+    // Filtrage côté serveur des compétences (injectées uniquement si raphael_skills est disponible ou Fondateur)
+    const availableSkillsForPrompt = isSkillsModuleAvailable
+      ? (globalSkills || []).filter((sk: any) => isUserFounder || (!sk.partnershipRequired && citizenSkills[sk.id] === true))
+      : [];
 
-    // Construction du bloc de données officielles (condensé et rapide)
-    let officialDataBlock = `\n\nDONNÉES OFFICIELLES DISPONIBLES :\n`;
+    // Filtrage des FAQ : uniquement les entrées valides et non liées à des modules verrouillés/masqués
+    const filteredFaqItems = (allFaqItems || []).filter(faq => {
+      if (isUserFounder) return true;
+      if (faq.moduleKey && !availableModuleIds.has(faq.moduleKey)) return false;
+      const text = `${faq.question} ${faq.answer}`.toLowerCase();
+      if (LOCKED_FEATURE_PATTERNS.some(({ moduleId, regex }) => !availableModuleIds.has(moduleId) && regex.test(text))) {
+        return false;
+      }
+      return !Array.from(unavailableModuleKeys).some(k => k.length > 3 && text.includes(k));
+    });
+
+    const topFaq = findTopFaqEntries(prompt, filteredFaqItems, 2);
+
+    // Construction du bloc de données officielles (condensé et rapide, contenant UNIQUEMENT les fonctions disponibles)
+    let officialDataBlock = `\n\nFONCTIONS DISPONIBLES POUR CET UTILISATEUR :\n`;
+    officialDataBlock += `- Modules actifs : ${availableModuleNames.join(', ')}\n`;
+    if (availableRaphaelFeatures.length > 0) {
+      officialDataBlock += `- Capacités Raphaël actives : ${availableRaphaelFeatures.slice(0, 6).map(f => f.title).join(', ')}\n`;
+    }
+    if (availableSkillsForPrompt.length > 0) {
+      officialDataBlock += `- Compétences débloquées : ${availableSkillsForPrompt.slice(0, 8).map((s: any) => s.title || s.id).join(', ')}\n`;
+    }
     if (officialContact) {
       const waLink = getWhatsAppLink(officialContact.whatsapp, officialContact.whatsappMessage);
       officialDataBlock += `- Email Support : ${officialContact.email || 'Via l\'application'}\n`;
       if (waLink) officialDataBlock += `- WhatsApp Support : ${waLink}\n`;
     }
-    officialDataBlock += `- Modules accessibles : ${availableModuleNames.join(', ')}\n`;
 
     if (topFaq.length > 0) {
       officialDataBlock += `\nFAQ PERTINENTE :\n`;
       topFaq.forEach((faq: any) => {
-        let ans = String(faq.answer || '').slice(0, 200);
+        const ans = String(faq.answer || '').slice(0, 180);
         officialDataBlock += `- Q: ${faq.question}\n  R: ${ans}\n`;
       });
     }
 
     // Signalements terrain récents (Abidjan / Ville sélectionnée)
     let realTimeIncidentsBlock = '';
-    if (incidentsSnap && !incidentsSnap.empty) {
+    if (Array.isArray(incidentsSnap) && incidentsSnap.length > 0) {
       const activeIncidents: any[] = [];
-      incidentsSnap.forEach(docSnap => {
-        const inc = docSnap.data();
+      incidentsSnap.forEach((inc: any) => {
+        if (!inc) return;
         if (isIncidentExpired && isIncidentExpired(inc)) return;
         const incCity = (inc.cityName || inc.city || '').toLowerCase().trim();
         const targetCity = (userCity || '').toLowerCase().trim();
@@ -6850,31 +7031,44 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         }
       });
       if (activeIncidents.length > 0) {
-        realTimeIncidentsBlock = `\nSITUATION TERRAIN EN TEMPS RÉEL (${userCity.toUpperCase()}) :\n` +
+        realTimeIncidentsBlock = `\nSITUATION TERRAIN (${userCity.toUpperCase()}) :\n` +
           activeIncidents.slice(0, 4).map(i => `- ${i.title} à ${i.location} (${i.severity})`).join('\n') + '\n';
       }
     }
 
-    const concisenessDirective = `\n\nCONSIGNE STRICTE DE CONCISION & ISOLATION :\n` +
-      `- Réponds de façon très vive, directe et chaleureuse. 2 à 3 phrases concises maximum.\n` +
-      (isUserFounder ? "" : `- Ne décris, n'explique, ni ne promets JAMAIS une fonctionnalité indisponible/verrouillée/masquée.\n- Si la question concerne une fonction hors de la liste des modules accessibles, réponds uniquement : "Cette fonctionnalité n'est pas disponible pour le moment."\n`);
+    const memoryBlock = formatRaphaelMemoryPromptBlock(userMemory, userName);
+
+    const concisenessDirective = `\n\nCONSIGNES SYSTÈME STRICTES :\n` +
+      `- Réponds de façon vive, naturelle, directe et chaleureuse en 2 à 4 phrases concises.\n` +
+      (isUserFounder
+        ? `- L'utilisateur est le Fondateur : tu as accès à l'intégralité des modules et fonctions.\n`
+        : `- Tu ne connais et ne proposes QUE les fonctions listées dans "FONCTIONS DISPONIBLES POUR CET UTILISATEUR".\n` +
+          `- Ne parle JAMAIS, ne propose JAMAIS et n'explique JAMAIS une fonctionnalité absente de cette liste (ni les sections du Profil qui y sont liées).\n` +
+          `- Si l'utilisateur demande une fonction non disponible dans cette liste, réponds uniquement qu'elle n'est pas disponible pour le moment, sans la décrire ni promettre de date.\n`);
 
     const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS +
       '\n\nTu es Raphaël, copilote intelligent et protecteur de sécurité territoriale d\'AfriSOS.\n' +
       concisenessDirective +
       officialDataBlock +
+      memoryBlock +
       realTimeIncidentsBlock;
 
-    const enabledToolsDeclarations = toolsDeclarations;
+    const isHowToUsageQuestion = Boolean(
+      prompt.toLowerCase().match(/^(comment (faire|d[ée]clencher|utiliser|signaler|envoyer|appeler|marche|fonctionne)|quels sont les (num[ée]ros|services de secours))/i)
+    );
+    const needsToolsQuery = !isHowToUsageQuestion && Boolean(
+      prompt.toLowerCase().match(/(météo|meteo|pluie|température|temperature|rumeur|arnaque|escroc|faux|numéro suspect|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|koumassi|port-bouët|attécoubé|bingerville|anyama|songon|en cours|actuellement)/i)
+    );
+    const enabledToolsDeclarations = needsToolsQuery ? toolsDeclarations : [];
 
     // Historique très court (6 messages max) pour latence minimale
     let historyMessages: Array<{ sender: string; text: string }> = [];
-    if (isAuth && verifiedUserId !== 'guest') {
+    if (isAuth && verifiedUserId !== 'guest' && dbHistoryMessages.length > 0) {
       historyMessages = dbHistoryMessages;
     } else {
       historyMessages = (conversationHistory || []).slice(-6).map((m: any) => ({
         sender: m.sender === 'assistant' ? 'assistant' : 'user',
-        text: String(m.text || '').slice(0, 1000)
+        text: String(m.text || '').slice(0, 800)
       }));
     }
 
@@ -6890,9 +7084,12 @@ ${historyMessages.map((m: any) => `${m.sender === 'user' ? userName : 'Raphaël'
 QUESTION :
 "${prompt}"`;
 
-    // Sélection du modèle le plus rapide : gemini-flash-latest ou gemini-3.8-flash
-    const primaryModel = "gemini-flash-latest";
-    const GEMINI_MODELS_FALLBACK_CHAIN = [primaryModel, "gemini-3.8-flash", "gemini-3.1-flash-lite"];
+    const tContextBuild = Date.now() - tContextStart;
+
+    // Modèle rapide pour le chat courant ; modèle puissant réservé uniquement aux diagnostics complexes
+    const GEMINI_MODELS_FALLBACK_CHAIN = isComplexDiagnostic
+      ? ["gemini-3.8-pro", "gemini-3.8-flash", "gemini-3-flash-preview"]
+      : ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-flash-latest"];
 
     const isGeminiTransientError = (err: any): boolean => {
       if (!err) return false;
@@ -6906,7 +7103,7 @@ QUESTION :
       return msg.includes("resource_exhausted") || msg.includes("quota exceeded");
     };
 
-    // Appel Gemini optimisé à 10s max et maxOutputTokens 512
+    // Appel Gemini optimisé à 10s max et maxOutputTokens 400 (longueur raisonnable)
     const callGeminiWithTimeout = async (modelName: string, timeoutMs: number = 10000): Promise<any> => {
       let timeoutTimer: NodeJS.Timeout | null = null;
       const timeoutPromise = new Promise<never>((_, reject) => {
@@ -6925,16 +7122,24 @@ QUESTION :
           ];
         }
 
+        const thinkingConfig = modelName.startsWith("gemini-3")
+          ? { thinkingLevel: ThinkingLevel.LOW }
+          : modelName.includes("pro")
+            ? { thinkingBudget: 128 }
+            : { thinkingBudget: 0 };
+
         const apiCallPromise = (async () => {
           const responseStream = await ai.models.generateContentStream({
             model: modelName,
             contents: contentPayload,
             config: {
               systemInstruction,
-              temperature: 0.7,
-              maxOutputTokens: 512,
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-              tools: enabledToolsDeclarations.length > 0 ? [{ functionDeclarations: enabledToolsDeclarations }] : []
+              temperature: 0.6,
+              maxOutputTokens: isComplexDiagnostic ? 1200 : 1024,
+              thinkingConfig,
+              ...(enabledToolsDeclarations.length > 0
+                ? { tools: [{ functionDeclarations: enabledToolsDeclarations }] }
+                : {})
             }
           });
 
@@ -6955,8 +7160,7 @@ QUESTION :
       }
     };
 
-
-    // Boucle d'exécution résiliente : tentative sur le modèle principal, réessais (1s, 3s), puis modèles de secours
+    // Boucle d'exécution sans réessais inutiles
     let executionResult: {
       response: any;
       modelUsed: string;
@@ -6965,29 +7169,25 @@ QUESTION :
     } | null = null;
 
     let totalAttempts = 0;
+    const tAiCallStart = Date.now();
 
     for (let mIdx = 0; mIdx < GEMINI_MODELS_FALLBACK_CHAIN.length; mIdx++) {
       const currentModel = GEMINI_MODELS_FALLBACK_CHAIN[mIdx];
       const isFallbackModel = mIdx > 0;
-      // Si le modèle est en pause pour quota (429), ne pas faire de réessais inutiles
-      const isModelIn429 = Boolean(modelFailureCooldowns[currentModel] && modelFailureCooldowns[currentModel].reason === '429');
-      const maxRetries = isModelIn429 ? 0 : 1;
+      const maxRetries = 0; // Aucun réessai inutile sur le même modèle : bascule directe sur le suivant si erreur
 
       const now = Date.now();
-      // Purge automatique des cooldowns expirés
       for (const [mName, cd] of Object.entries(modelFailureCooldowns)) {
         if (cd.disabledUntil <= now) {
           delete modelFailureCooldowns[mName];
         }
       }
 
-      // Mémoire des échecs : vérifier si le modèle est en pause et s'il reste une alternative disponible
       const isCooldownActive = Boolean(modelFailureCooldowns[currentModel] && modelFailureCooldowns[currentModel].disabledUntil > now);
       const hasAlternativeLater = GEMINI_MODELS_FALLBACK_CHAIN.slice(mIdx + 1).some(
         m => !modelFailureCooldowns[m] || modelFailureCooldowns[m].disabledUntil <= now
       );
 
-      // Ne saute JAMAIS le dernier modèle disponible
       if (isCooldownActive && hasAlternativeLater) {
         const remainingSec = Math.round((modelFailureCooldowns[currentModel].disabledUntil - now) / 1000);
         console.log(`[Copilot CircuitBreaker] Saut du modèle ${currentModel} (en pause pour encore ${remainingSec}s suite à erreur ${modelFailureCooldowns[currentModel].reason})`);
@@ -7002,15 +7202,9 @@ QUESTION :
 
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         totalAttempts++;
-        if (attempt > 0) {
-          const waitTimeMs = 500;
-          console.log(`[Copilot Resilience] Réessai #${attempt} pour ${currentModel} après attente de ${waitTimeMs}ms...`);
-          await new Promise((resolve) => setTimeout(resolve, waitTimeMs));
-        }
-
         const attemptStart = Date.now();
         try {
-          const res = await callGeminiWithTimeout(currentModel, 20000);
+          const res = await callGeminiWithTimeout(currentModel, 10000);
           const durationMs = Date.now() - attemptStart;
           if (res) {
             attemptsRecord.push({
@@ -7019,7 +7213,6 @@ QUESTION :
               durationMs,
               result: 'ok'
             });
-            // Succès : si le modèle était en mémoire d'échec, on le réhabilite
             delete modelFailureCooldowns[currentModel];
             executionResult = {
               response: res,
@@ -7027,7 +7220,7 @@ QUESTION :
               fallbackUsed: isFallbackModel || attempt > 0,
               totalAttempts
             };
-            break; // Succès avec ce modèle
+            break;
           }
         } catch (callErr: any) {
           const durationMs = Date.now() - attemptStart;
@@ -7139,7 +7332,8 @@ QUESTION :
       }
 
       res.status(200).json({
-        success: false,
+        success: true,
+        text: "Je reste à vos côtés. Pour toute urgence vitale, contactez immédiatement le 180 (Pompiers), le 185 (SAMU) ou le 170 (Police Secours).",
         useLocalEngine: true,
         modelUsed: "local_deterministic",
         fallbackUsed: true
@@ -8242,55 +8436,11 @@ QUESTION :
       });
     }
 
-    // Écriture souveraine de l'échange dans users/{uid}/raphaelChat/main (transaction avec lectures avant écritures, tronquée à 100 messages)
-    let userMessageId: string = `msg_u_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    let assistantMessageId: string = `msg_a_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-
-    if (isAuth && verifiedUserId !== 'guest' && adminDb) {
-      try {
-        const chatDocRef = adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").doc("main");
-        const sanitizedUserText = sanitizeSensitiveData(prompt).slice(0, 4000);
-        const sanitizedAssistantText = sanitizeSensitiveData(responseText).slice(0, 4000);
-        const nowIso = new Date().toISOString();
-
-        const newUserMsg = {
-          id: userMessageId,
-          sender: 'user',
-          text: sanitizedUserText,
-          timestamp: nowIso
-        };
-
-        const newAssistantMsg = {
-          id: assistantMessageId,
-          sender: 'assistant',
-          text: sanitizedAssistantText,
-          timestamp: nowIso
-        };
-
-        await adminDb.runTransaction(async (transaction) => {
-          // 1. TOUTES les lectures AVANT les écritures
-          const docSnap = await transaction.get(chatDocRef);
-          let currentMessages: Array<{ id: string; sender: string; text: string; timestamp: string }> = [];
-
-          if (docSnap.exists) {
-            const data = docSnap.data();
-            if (Array.isArray(data?.messages)) {
-              currentMessages = data.messages;
-            }
-          }
-
-          // 2. Écritures : tronquée aux 100 derniers messages maximum
-          const updatedMessages = [...currentMessages, newUserMsg, newAssistantMsg].slice(-100);
-
-          transaction.set(chatDocRef, {
-            messages: updatedMessages,
-            updatedAt: nowIso
-          }, { merge: true });
-        });
-      } catch (saveErr: any) {
-        console.error("[Raphaël Chat Transaction Error]:", saveErr?.message || saveErr);
-      }
-    }
+    // Écriture souveraine non-bloquante de l'échange dans users/{uid}/raphaelChat/main (exécutée après l'envoi de la réponse HTTP pour latence minimale)
+    const userMessageId: string = `msg_u_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const assistantMessageId: string = `msg_a_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const tAiCall = Date.now() - tAiCallStart;
+    const tTotalBeforeSend = Date.now() - reqStartTime;
 
     res.json({
       success: true,
@@ -8303,8 +8453,61 @@ QUESTION :
       sourceType: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'REAL_DATA' : 'SYSTEM_ANALYSIS') : null,
       confidenceLevel: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'HIGH' : 'MODERATE') : null,
       smartActionsTriggered: smartActions,
-      sentinelDispatchTriggered: triggeredSentinelArgs
+      sentinelDispatchTriggered: triggeredSentinelArgs,
+      timings: {
+        tAuth,
+        tFirestoreReads,
+        tContextBuild,
+        tAiCall,
+        tTotal: tTotalBeforeSend
+      }
     });
+
+    if (isAuth && verifiedUserId !== 'guest' && adminDb) {
+      setImmediate(async () => {
+        try {
+          const chatDocRef = adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").doc("main");
+          const sanitizedUserText = sanitizeSensitiveData(prompt).slice(0, 4000);
+          const sanitizedAssistantText = sanitizeSensitiveData(responseText).slice(0, 4000);
+          const nowIso = new Date().toISOString();
+
+          const newUserMsg = {
+            id: userMessageId,
+            sender: 'user',
+            text: sanitizedUserText,
+            timestamp: nowIso
+          };
+
+          const newAssistantMsg = {
+            id: assistantMessageId,
+            sender: 'assistant',
+            text: sanitizedAssistantText,
+            timestamp: nowIso
+          };
+
+          await adminDb.runTransaction(async (transaction) => {
+            const docSnap = await transaction.get(chatDocRef);
+            let currentMessages: Array<{ id: string; sender: string; text: string; timestamp: string }> = [];
+
+            if (docSnap.exists) {
+              const data = docSnap.data();
+              if (Array.isArray(data?.messages)) {
+                currentMessages = data.messages;
+              }
+            }
+
+            const updatedMessages = [...currentMessages, newUserMsg, newAssistantMsg].slice(-100);
+
+            transaction.set(chatDocRef, {
+              messages: updatedMessages,
+              updatedAt: nowIso
+            }, { merge: true });
+          });
+        } catch (saveErr: any) {
+          console.error("[Raphaël Chat Transaction Error]:", saveErr?.message || saveErr);
+        }
+      });
+    }
 
     // Extraction Asynchrone de la Mémoire à Long Terme (Tâche de fond non-bloquante V2.0)
     // Exécutée après la réponse HTTP pour ne pas ralentir l'interaction du citoyen

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
+import { resetViewScrollPosition } from '../Navigation/ViewScrollContainer';
 import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
 import { 
@@ -641,18 +642,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Reset scroll to top on transition between Profile view and Edit Profile form
   const prevViewingEditProfileRef = useRef<boolean>(viewingEditProfile);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (prevViewingEditProfileRef.current !== viewingEditProfile) {
       prevViewingEditProfileRef.current = viewingEditProfile;
       const resetScroll = () => {
-        const container = document.getElementById('view-scroll-container-profile');
-        if (container) {
-          container.scrollTop = 0;
+        resetViewScrollPosition('profile');
+        if (typeof document !== 'undefined') {
+          if (document.documentElement) document.documentElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
         }
       };
       resetScroll();
-      requestAnimationFrame(resetScroll);
-      setTimeout(resetScroll, 50);
+      const rafId = requestAnimationFrame(resetScroll);
+      const timerId = setTimeout(resetScroll, 50);
+      return () => {
+        cancelAnimationFrame(rafId);
+        clearTimeout(timerId);
+      };
     }
   }, [viewingEditProfile]);
 

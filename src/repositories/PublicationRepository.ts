@@ -1,7 +1,8 @@
 import { CitizenPublication, CitizenPublicationComment, PublicationDeliveryStatus } from '../types';
 import { auth, db } from '../config/firebase';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
-import { getSafePublicAvatar } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder } from '../utils/publicIdentity';
+import { UserRepository } from './UserRepository';
 import { 
   collection, 
   doc, 
@@ -158,12 +159,152 @@ export class PublicationRepository {
         };
       });
 
-      inMemoryPublications = userPubs;
-      return userPubs;
+      const normalizedPubs = PublicationRepository.normalizeAuthorAvatars(userPubs);
+      inMemoryPublications = normalizedPubs;
+      return normalizedPubs;
     } catch (e) {
       console.error('Erreur lors de la lecture des publications depuis localStorage:', e);
       inMemoryPublications = [];
       return [];
+    }
+  }
+
+  /**
+   * Retourne l'avatar le plus récent connu pour un auteur donné parmi toutes ses publications ou son profil local.
+   */
+  static getLatestAuthorAvatar(authorId?: string): string | undefined {
+    if (!authorId) return undefined;
+    try {
+      const localUser = UserRepository.get();
+      if (
+        localUser &&
+        localUser.id === authorId &&
+        isFounderOrCofounder(localUser) &&
+        localUser.avatar &&
+        !localUser.avatar.includes('dicebear')
+      ) {
+        return localUser.avatar;
+      }
+    } catch {
+      // ignore
+    }
+    const list = inMemoryPublications || [];
+    const authorPubs = list.filter((pub) => pub.authorId === authorId);
+    const isOfficialAuthor =
+      isFounderOrCofounder(authorId) || authorPubs.some((pub) => isFounderOrCofounder(pub));
+    if (!isOfficialAuthor) {
+      return undefined;
+    }
+    for (const pub of authorPubs) {
+      if (pub.authorAvatar && !pub.authorAvatar.includes('dicebear') && !pub.authorAvatar.includes('googleusercontent.com')) {
+        return pub.authorAvatar;
+      }
+    }
+    for (const pub of authorPubs) {
+      if (pub.authorAvatar && !pub.authorAvatar.includes('dicebear')) {
+        return pub.authorAvatar;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Harmonise l'avatar de toutes les publications des comptes officiels (Fondateur / Cofondateur)
+   * avec leur photo de profil la plus récente, et applique l'anonymat strict aux citoyens.
+   */
+  static normalizeAuthorAvatars(publications: CitizenPublication[]): CitizenPublication[] {
+    if (!Array.isArray(publications) || publications.length === 0) return publications;
+
+    const sorted = [...publications].sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return timeB - timeA;
+    });
+
+    const latestByAuthor = new Map<string, string>();
+    try {
+      const localUser = UserRepository.get();
+      if (
+        localUser &&
+        localUser.id &&
+        isFounderOrCofounder(localUser) &&
+        localUser.avatar &&
+        !localUser.avatar.includes('dicebear')
+      ) {
+        latestByAuthor.set(localUser.id, localUser.avatar);
+      }
+    } catch {
+      // ignore
+    }
+
+    // 1er passage (Fondateur & Cofondateur uniquement) : privilégier la photo personnalisée la plus récente
+    for (const pub of sorted) {
+      if (!pub.authorId || !pub.authorAvatar || !isFounderOrCofounder(pub)) continue;
+      if (!latestByAuthor.has(pub.authorId) && !pub.authorAvatar.includes('dicebear') && !pub.authorAvatar.includes('googleusercontent.com')) {
+        latestByAuthor.set(pub.authorId, pub.authorAvatar);
+      }
+    }
+    // 2e passage (Fondateur & Cofondateur uniquement) : repli sur le premier avatar non-DiceBear le plus récent
+    for (const pub of sorted) {
+      if (!pub.authorId || !pub.authorAvatar || !isFounderOrCofounder(pub)) continue;
+      if (!latestByAuthor.has(pub.authorId) && !pub.authorAvatar.includes('dicebear')) {
+        latestByAuthor.set(pub.authorId, pub.authorAvatar);
+      }
+    }
+
+    return sorted.map((pub) => {
+      if (isFounderOrCofounder(pub)) {
+        if (pub.authorId && latestByAuthor.has(pub.authorId)) {
+          const latestAvatar = latestByAuthor.get(pub.authorId)!;
+          if (pub.authorAvatar !== latestAvatar) {
+            return { ...pub, authorAvatar: latestAvatar };
+          }
+        }
+        return pub;
+      }
+      // Citoyen ordinaire : anonymat strict, jamais de photo de galerie ni Google
+      const safeCitizenAvatar = getSafePublicAvatar(pub as any, pub.authorAvatar);
+      if (pub.authorAvatar !== safeCitizenAvatar) {
+        return { ...pub, authorAvatar: safeCitizenAvatar };
+      }
+      return pub;
+    });
+  }
+
+  /**
+   * Met à jour l'avatar de toutes les publications d'un compte Fondateur ou Cofondateur uniquement.
+   * N'écrit jamais de base64 (data:image/) dans Firestore (uniquement des URLs https:// distantes / R2).
+   */
+  static async syncAuthorAvatarAcrossPublications(authorId: string, newAvatar: string): Promise<void> {
+    if (!authorId || !newAvatar || newAvatar.includes('dicebear')) return;
+    const localUser = UserRepository.get();
+    const isOfficial =
+      isFounderOrCofounder(authorId) ||
+      (localUser && localUser.id === authorId && isFounderOrCofounder(localUser));
+    if (!isOfficial) return;
+
+    const currentList = this.getAll();
+    let changedLocal = false;
+    const updatedList = currentList.map((pub) => {
+      if (pub.authorId === authorId && isFounderOrCofounder(pub) && pub.authorAvatar !== newAvatar) {
+        changedLocal = true;
+        return { ...pub, authorAvatar: newAvatar };
+      }
+      return pub;
+    });
+
+    if (changedLocal) {
+      this.saveAll(updatedList);
+    }
+
+    // Écriture Firestore uniquement pour Fondateur/Cofondateur et uniquement si URL https:// (jamais de base64 data:image/)
+    const isRemoteHttpsUrl = newAvatar.startsWith('https://') && !newAvatar.startsWith('data:');
+    if (db && auth?.currentUser?.uid === authorId && isRemoteHttpsUrl) {
+      for (const pub of currentList) {
+        if (pub.authorId === authorId && isFounderOrCofounder(pub) && pub.authorAvatar !== newAvatar) {
+          updateDoc(doc(db, 'publications', pub.id), { authorAvatar: newAvatar }).catch(() => {});
+        }
+      }
     }
   }
 
@@ -313,12 +454,26 @@ export class PublicationRepository {
         });
 
         const merged = [...firestorePubs, ...localPendingOrFailedPubs];
-        // Ordonner strictement par date décroissante (les plus récentes en premier)
-        const sorted = merged.sort((a, b) => {
-          const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-          const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-          return timeB - timeA;
-        });
+        // Ordonner strictement par date décroissante et harmoniser les avatars d'auteurs avec leur photo la plus récente
+        const sorted = PublicationRepository.normalizeAuthorAvatars(merged);
+
+        // Si le Fondateur ou Cofondateur connecté possède d'anciennes publications dans Firestore avec une ancienne photo,
+        // les mettre à jour en tâche de fond uniquement si la nouvelle photo est une URL https:// (jamais de base64 data:image/)
+        const currentUid = auth?.currentUser?.uid;
+        const localUser = UserRepository.get();
+        const isCurrentUserOfficial =
+          Boolean(currentUid) &&
+          (isFounderOrCofounder(currentUid) || (localUser && localUser.id === currentUid && isFounderOrCofounder(localUser)));
+        if (db && currentUid && isCurrentUserOfficial) {
+          const latestAvatar = sorted.find(p => p.authorId === currentUid && isFounderOrCofounder(p))?.authorAvatar;
+          if (latestAvatar && latestAvatar.startsWith('https://') && !latestAvatar.startsWith('data:') && !latestAvatar.includes('dicebear')) {
+            firestorePubs.forEach((rawPub) => {
+              if (rawPub.authorId === currentUid && isFounderOrCofounder(rawPub) && rawPub.authorAvatar !== latestAvatar) {
+                updateDoc(doc(db, 'publications', rawPub.id), { authorAvatar: latestAvatar }).catch(() => {});
+              }
+            });
+          }
+        }
 
         inMemoryPublications = sorted;
         localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify(sorted));

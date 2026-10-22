@@ -6,7 +6,8 @@ import { db, auth } from '../config/firebase';
 import { collection, doc, setDoc, updateDoc, getDoc, deleteDoc, onSnapshot, getDocs } from 'firebase/firestore';
 import { NotificationRepository } from './NotificationRepository';
 import { sanitizeForFirestore } from './PublicationRepository';
-import { getSafePublicAvatar } from '../utils/publicIdentity';
+import { UserRepository } from './UserRepository';
+import { getSafePublicAvatar, isFounderOrCofounder } from '../utils/publicIdentity';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
 const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
@@ -217,7 +218,7 @@ export class IncidentRepository {
         }
       }
 
-      return list.map(inc => {
+      const mapped = list.map(inc => {
         if (!inc.expiresAt) {
           return {
             ...inc,
@@ -226,6 +227,7 @@ export class IncidentRepository {
         }
         return inc;
       });
+      return this.normalizeAuthorAvatars(mapped);
     } catch {
       return this.isDemoMode() ? FOUNDER_TEST_INCIDENTS.map(inc => ({
         ...inc,
@@ -466,9 +468,26 @@ export class IncidentRepository {
             }
           });
 
-          const merged = Array.from(map.values()).sort((a, b) => 
+          const rawMerged = Array.from(map.values()).sort((a, b) => 
             new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
           );
+          const merged = this.normalizeAuthorAvatars(rawMerged);
+
+          const currentUid = auth?.currentUser?.uid;
+          const localUser = UserRepository.get();
+          const isCurrentUserOfficial =
+            Boolean(currentUid) &&
+            (isFounderOrCofounder(currentUid) || (localUser && localUser.id === currentUid && isFounderOrCofounder(localUser)));
+          if (db && currentUid && isCurrentUserOfficial) {
+            const latestAvatar = merged.find(i => i.authorId === currentUid && isFounderOrCofounder(i))?.authorAvatar;
+            if (latestAvatar && latestAvatar.startsWith('https://') && !latestAvatar.startsWith('data:') && !latestAvatar.includes('dicebear')) {
+              firestoreIncidents.forEach((rawInc) => {
+                if (rawInc.authorId === currentUid && isFounderOrCofounder(rawInc) && rawInc.authorAvatar !== latestAvatar) {
+                  updateDoc(doc(db, 'incidents', rawInc.id), { authorAvatar: latestAvatar }).catch(() => {});
+                }
+              });
+            }
+          }
           
           if (typeof window !== 'undefined') {
             localStorage.setItem(INCIDENTS_STORAGE_KEY_V2, JSON.stringify(merged));
@@ -502,6 +521,57 @@ export class IncidentRepository {
       notifyListeners(clean);
       return clean;
     }
+  }
+
+  static normalizeAuthorAvatars(incidents: Incident[]): Incident[] {
+    if (!Array.isArray(incidents) || incidents.length === 0) return incidents;
+    const sorted = [...incidents].sort((a, b) =>
+      new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+    const latestByAuthor = new Map<string, string>();
+    try {
+      const localUser = UserRepository.get();
+      if (
+        localUser &&
+        localUser.id &&
+        isFounderOrCofounder(localUser) &&
+        localUser.avatar &&
+        !localUser.avatar.includes('dicebear')
+      ) {
+        latestByAuthor.set(localUser.id, localUser.avatar);
+      }
+    } catch {
+      // ignore
+    }
+    for (const inc of sorted) {
+      if (!inc.authorId || !inc.authorAvatar || !isFounderOrCofounder(inc)) continue;
+      if (!latestByAuthor.has(inc.authorId) && !inc.authorAvatar.includes('dicebear') && !inc.authorAvatar.includes('googleusercontent.com')) {
+        latestByAuthor.set(inc.authorId, inc.authorAvatar);
+      }
+    }
+    for (const inc of sorted) {
+      if (!inc.authorId || !inc.authorAvatar || !isFounderOrCofounder(inc)) continue;
+      if (!latestByAuthor.has(inc.authorId) && !inc.authorAvatar.includes('dicebear')) {
+        latestByAuthor.set(inc.authorId, inc.authorAvatar);
+      }
+    }
+    return sorted.map((inc) => {
+      if (isFounderOrCofounder(inc)) {
+        if (inc.authorId && latestByAuthor.has(inc.authorId)) {
+          const latestAvatar = latestByAuthor.get(inc.authorId)!;
+          if (inc.authorAvatar !== latestAvatar) {
+            return { ...inc, authorAvatar: latestAvatar };
+          }
+        }
+        return inc;
+      }
+      // Citoyen ordinaire : anonymat strict, jamais de photo de galerie ni Google
+      const safeCitizenAvatar = getSafePublicAvatar(inc as any, inc.authorAvatar);
+      if (inc.authorAvatar !== safeCitizenAvatar) {
+        return { ...inc, authorAvatar: safeCitizenAvatar };
+      }
+      return inc;
+    });
   }
 }
 
