@@ -36,6 +36,7 @@ import { GoogleGenAI, FunctionDeclaration, Type, ThinkingLevel } from "@google/g
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { RaphaelMemory } from "./src/types/raphaelMemory";
+import { CANONICAL_DEFAULT_MODULES } from "./src/config/defaultModules";
 export type { RaphaelMemory };
 function getServerVersion(): string {
   try {
@@ -2977,7 +2978,23 @@ async function getOfficialContactSettings(): Promise<any> {
   return cachedContactSettings;
 }
 
-// Cache 60s des modules système (systemModules)
+// Définition canonique serveur synchronisée avec CANONICAL_DEFAULT_MODULES (src/config/defaultModules.ts)
+const SERVER_CANONICAL_MODULES: Record<string, any> = {};
+for (const mod of CANONICAL_DEFAULT_MODULES) {
+  SERVER_CANONICAL_MODULES[mod.id] = {
+    id: mod.id,
+    name: mod.name,
+    status: mod.status,
+    isCitizenVisible: mod.isCitizenVisible !== false,
+    parentId: mod.parentId,
+    allowGuest: mod.allowGuest,
+    allowUser: mod.allowUser,
+    allowedRoles: mod.allowedRoles,
+    isSubFeature: mod.isSubFeature
+  };
+}
+
+// Cache 60s des modules système (systemModules fusionnés avec les valeurs canoniques)
 let cachedSystemModulesData: Record<string, any> | null = null;
 let cachedSystemModulesTimestamp: number = 0;
 
@@ -2986,19 +3003,85 @@ async function getOfficialSystemModules(): Promise<Record<string, any>> {
   if (cachedSystemModulesData && (now - cachedSystemModulesTimestamp < 60000)) {
     return cachedSystemModulesData;
   }
-  if (!adminDb) return {};
+  const merged: Record<string, any> = {};
+  for (const [k, def] of Object.entries(SERVER_CANONICAL_MODULES)) {
+    merged[k] = { ...def };
+  }
+  if (!adminDb) return merged;
   try {
     const snap = await adminDb.collection("systemModules").get();
-    const modules: Record<string, any> = {};
     snap.forEach(docSnap => {
-      modules[docSnap.id] = docSnap.data();
+      const data = docSnap.data() || {};
+      const existing = merged[docSnap.id] || { id: docSnap.id, name: data.name || docSnap.id };
+      merged[docSnap.id] = {
+        ...existing,
+        ...data,
+        parentId: data.parentId || existing.parentId
+      };
     });
-    cachedSystemModulesData = modules;
+    cachedSystemModulesData = merged;
     cachedSystemModulesTimestamp = now;
   } catch (err: any) {
     console.warn('[SystemModules Cache Warning]:', err?.message || err);
   }
-  return cachedSystemModulesData || {};
+  return cachedSystemModulesData || merged;
+}
+
+// Cache 60s des fonctionnalités Raphaël (raphaelFeatures)
+let cachedRaphaelFeaturesData: Array<{ id: string; title: string; description: string; status: string; isCitizenVisible: boolean; parentId?: string; moduleKey?: string }> | null = null;
+let cachedRaphaelFeaturesTimestamp: number = 0;
+
+async function getOfficialRaphaelFeatures(): Promise<Array<{ id: string; title: string; description: string; status: string; isCitizenVisible: boolean; parentId?: string; moduleKey?: string }>> {
+  const now = Date.now();
+  if (cachedRaphaelFeaturesData && (now - cachedRaphaelFeaturesTimestamp < 60000)) {
+    return cachedRaphaelFeaturesData;
+  }
+  if (!adminDb) return [];
+  try {
+    const snap = await adminDb.collection("raphaelFeatures").get();
+    const list: Array<{ id: string; title: string; description: string; status: string; isCitizenVisible: boolean; parentId?: string; moduleKey?: string }> = [];
+    snap.forEach(docSnap => {
+      const d = docSnap.data() || {};
+      list.push({
+        id: docSnap.id,
+        title: d.title || d.name || docSnap.id,
+        description: d.description || d.content || '',
+        status: String(d.status || d.mode || 'ACTIVE').toUpperCase(),
+        isCitizenVisible: d.isCitizenVisible !== false && d.active !== false,
+        parentId: d.parentId,
+        moduleKey: d.moduleKey || d.moduleId
+      });
+    });
+    cachedRaphaelFeaturesData = list;
+    cachedRaphaelFeaturesTimestamp = now;
+  } catch (err: any) {
+    console.warn('[RaphaelFeatures Cache Warning]:', err?.message || err);
+  }
+  return cachedRaphaelFeaturesData || [];
+}
+
+// Cache 20s des incidents actifs pour éviter un scan de collection à chaque message
+let cachedActiveIncidentsDocs: any[] | null = null;
+let cachedActiveIncidentsTimestamp: number = 0;
+
+async function getOfficialActiveIncidents(): Promise<any[]> {
+  const now = Date.now();
+  if (cachedActiveIncidentsDocs && (now - cachedActiveIncidentsTimestamp < 20000)) {
+    return cachedActiveIncidentsDocs;
+  }
+  if (!adminDb) return [];
+  try {
+    const snap = await adminDb.collection("incidents").where("status", "!=", "RESOLVED").get();
+    const list: any[] = [];
+    snap.forEach(docSnap => {
+      list.push(docSnap.data());
+    });
+    cachedActiveIncidentsDocs = list;
+    cachedActiveIncidentsTimestamp = now;
+  } catch (err: any) {
+    console.warn('[ActiveIncidents Cache Warning]:', err?.message || err);
+  }
+  return cachedActiveIncidentsDocs || [];
 }
 
 // Cache 60s de la FAQ (faqEntries - actives seulement)
@@ -6556,6 +6639,19 @@ app.get("/api/storage/media", async (req, res) => {
 // Circuit-breaker / Mémoire des échecs des modèles LLM (30 min pour 404/400/403, 2 min pour 429)
 const modelFailureCooldowns: Record<string, { disabledUntil: number; reason: string; statusCode?: number }> = {};
 
+// Anti-abus / Anti-doublon pour les déclenchements Sentinelles via Raphaël
+const sentinelDispatchRecentMap = new Map<string, number>();
+function checkSentinelDispatchLimit(userId: string, incidentType: string, district: string): { allowed: boolean; isDuplicate?: boolean } {
+  const key = `${userId || 'anon'}:${(incidentType || '').toLowerCase()}:${(district || '').toLowerCase()}`;
+  const now = Date.now();
+  const prev = sentinelDispatchRecentMap.get(key);
+  if (prev && now - prev < 5 * 60 * 1000) {
+    return { allowed: false, isDuplicate: true };
+  }
+  sentinelDispatchRecentMap.set(key, now);
+  return { allowed: true, isDuplicate: false };
+}
+
 // Cache mémoire pour la météo (30 minutes par ville)
 const weatherCache: Record<string, { data: any, timestamp: number }> = {};
 
@@ -6631,776 +6727,388 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     const userName = req.body?.userProfile?.firstName || req.body?.userProfile?.displayName || req.body?.userName || (isAuth ? 'Citoyen' : 'l\'ami');
     const userCity = selectedCity?.name || (typeof selectedCity === 'string' ? selectedCity : (req.body?.userProfile?.city || 'Abidjan'));
 
-    // Règle 1 : Lecture directe et souveraine de users/{uid}/raphaelProgress/state dans Firestore
+    // ----------------------------------------------------------------------------
+    // OPTIMISATION A & B : PARALLELISME PROMISE.ALL, CACHE & ISOLATION DES MODULES
+    // ----------------------------------------------------------------------------
+    const tReadsStart = Date.now();
+    const userProfileEmail = String(req.body?.userProfile?.email || '').toLowerCase().trim();
+    const isUserFounder = Boolean(
+      (authUser && (
+        authUser.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com' || 
+        (authUser as any).supremeFounder === true
+      )) ||
+      (userProfileEmail === 'jhs.kmj7@gmail.com')
+    );
+
+    const disabledModulesList: string[] = Array.isArray(req.body?.disabledModules) ? req.body.disabledModules : [];
+
+    // Exécution simultanée de toutes les lectures Firestore et configurations (avec cache 60s sur config/modules/features/compétences/FAQ)
+    const [
+      progressSnap,
+      userMemory,
+      chatMainSnap,
+      globalSkills,
+      officialContact,
+      systemModulesMap,
+      raphaelFeaturesList,
+      allFaqItems,
+      incidentsSnap
+    ] = await Promise.all([
+      // 1. Compétences citoyennes
+      isAuth && adminDb
+        ? adminDb.collection("users").doc(verifiedUserId).collection("raphaelProgress").doc("state").get().catch(() => null)
+        : Promise.resolve(null),
+      // 2. Mémoire Raphaël
+      isAuth && adminDb && verifiedUserId !== 'guest'
+        ? getRaphaelMemory(verifiedUserId).catch(() => null)
+        : Promise.resolve(null),
+      // 3. Historique récent lu directement depuis le document unique users/{uid}/raphaelChat/main
+      isAuth && adminDb && verifiedUserId !== 'guest'
+        ? adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").doc("main").get().catch(() => null)
+        : Promise.resolve(null),
+      // 4. Arbre global de compétences (Cache 60s)
+      getGlobalSkillsTree().catch(() => []),
+      // 5. Contacts officiels (Cache 60s)
+      getOfficialContactSettings().catch(() => null),
+      // 6. Modules système officiels fusionnés avec canoniques (Cache 60s)
+      getOfficialSystemModules().catch(() => ({})),
+      // 7. Base de connaissances raphaelFeatures (Cache 60s)
+      getOfficialRaphaelFeatures().catch(() => []),
+      // 8. FAQ officielle (Cache 60s)
+      getOfficialFaq().catch(() => []),
+      // 9. Incidents actifs (Cache 20s)
+      getOfficialActiveIncidents().catch(() => [])
+    ]);
+
+    const tFirestoreReads = Date.now() - tReadsStart;
+    const tContextStart = Date.now();
+
+    // Traitement des données extraites du parallélisme
     let citizenSkills: Record<string, boolean> = {};
-    if (isAuth && adminDb) {
-      try {
-        const progressDocRef = adminDb.collection("users").doc(verifiedUserId).collection("raphaelProgress").doc("state");
-        const progressSnap = await progressDocRef.get();
-        if (progressSnap.exists) {
-          const progressData = progressSnap.data() as any;
-          if (progressData?.skills && typeof progressData.skills === 'object') {
-            citizenSkills = progressData.skills;
-          }
-        }
-      } catch (err: any) {
-        console.warn(`[Copilot API] Impossible de lire raphaelProgress pour ${verifiedUserId}:`, err?.message || err);
+    if (progressSnap && progressSnap.exists) {
+      const pData = progressSnap.data() as any;
+      if (pData?.skills && typeof pData.skills === 'object') {
+        citizenSkills = pData.skills;
       }
     }
 
-    // Lecture souveraine de la mémoire à long terme (RaphaelMemory) de l'utilisateur (V2.0)
-    let userMemory: RaphaelMemory | null = null;
-    if (isAuth && adminDb && verifiedUserId !== 'guest') {
-      try {
-        userMemory = await getRaphaelMemory(verifiedUserId);
-      } catch (err: any) {
-        console.warn(`[Raphaël Memory] Impossible de lire raphaelMemory pour ${verifiedUserId}:`, err?.message || err);
-      }
-    }
-
-    // Lecture des 30 derniers messages de raphaelChat dans Firestore pour un utilisateur authentifié
     let dbHistoryMessages: Array<{ sender: 'user' | 'assistant'; text: string }> = [];
-    if (isAuth && adminDb && verifiedUserId !== 'guest') {
-      try {
-        const chatSnap = await adminDb
-          .collection("users")
-          .doc(verifiedUserId)
-          .collection("raphaelChat")
-          .orderBy("createdAt", "desc")
-          .limit(30)
-          .get();
-
-        if (!chatSnap.empty) {
-          dbHistoryMessages = chatSnap.docs
-            .map(doc => doc.data() as any)
-            .reverse()
-            .map(d => ({
-              sender: d.sender === 'assistant' ? 'assistant' : 'user',
-              text: String(d.text || '').slice(0, 4000)
-            }));
-        }
-      } catch (err: any) {
-        console.warn(`[Raphaël Chat Read Warning] Impossible de lire raphaelChat pour ${verifiedUserId}:`, err?.message || err);
-      }
+    if (chatMainSnap && chatMainSnap.exists) {
+      const rawMessages = Array.isArray((chatMainSnap.data() as any)?.messages) ? (chatMainSnap.data() as any).messages : [];
+      dbHistoryMessages = rawMessages
+        .slice(-6)
+        .map((d: any) => ({
+          sender: d.sender === 'assistant' ? 'assistant' : 'user',
+          text: String(d.text || '').slice(0, 800)
+        }));
     }
 
-    // Vérificateur souverain de compétence citoyenne
-    const hasCitizenSkill = (skillId: string): boolean => {
-      // Les compétences nécessitant un partenariat ne sont jamais actives tant que le verrou est présent
-      const skNode = SERVER_INITIAL_SKILL_TREE.find(s => s.id === skillId);
-      if (skNode?.partnershipRequired) {
+    // Fusion optionnelle avec activeModules transmis dans le corps de requête
+    const clientActiveModules = req.body?.activeModules && typeof req.body.activeModules === 'object' ? req.body.activeModules : {};
+    const effectiveModulesMap: Record<string, any> = { ...(systemModulesMap || {}), ...clientActiveModules };
+
+    // --- MODULE ISOLATION & AVAILABILITY EVALUATION (PARTIE B - SERVEUR) ---
+    // Évaluation stricte pour chaque module de son statut, sa visibilité citoyenne et son parent (parentId)
+    const isModuleOperationalForUser = (mKey: string, visited = new Set<string>()): boolean => {
+      if (isUserFounder) return true;
+      if (visited.has(mKey)) return true;
+      visited.add(mKey);
+      const mData = effectiveModulesMap[mKey];
+      if (!mData) return false;
+      if (Array.isArray(mData.allowedRoles) && mData.allowedRoles.length === 1 && mData.allowedRoles[0] === 'FOUNDER') {
         return false;
       }
-      // Les compétences de sécurité physique et de secours sont toujours débloquées pour tout citoyen authentifié
-      if (isAuth && SERVER_PHYSICAL_SAFETY_SKILL_IDS.has(skillId)) {
-        return true;
+      if (mData.allowUser === false && mData.allowGuest === false) {
+        return false;
       }
+      // La sous-section profil "Progression & Badges Sentinelle" dépend du module sentinel
+      if (mKey === 'profile_progression' && !isModuleOperationalForUser('sentinel', new Set(visited))) {
+        return false;
+      }
+      const mStatus = String(mData.status || mData.mode || '').toUpperCase();
+      const isActive = mStatus === 'ACTIVE';
+      const isVisible = mData.isCitizenVisible !== false;
+      const isClientDisabled = disabledModulesList.includes(mData.name) || disabledModulesList.includes(mKey);
+      if (!isActive || !isVisible || isClientDisabled) return false;
+      if (mData.parentId && effectiveModulesMap[mData.parentId]) {
+        return isModuleOperationalForUser(mData.parentId, visited);
+      }
+      return true;
+    };
+
+    const availableModuleIds = new Set<string>();
+    const availableModuleNames: string[] = [];
+    const unavailableModuleKeys = new Set<string>();
+
+    Object.entries(effectiveModulesMap).forEach(([mKey, mData]: [string, any]) => {
+      if (isModuleOperationalForUser(mKey)) {
+        availableModuleIds.add(mKey);
+        if (!mKey.startsWith('drawer_') && !mData?.isSubFeature) {
+          availableModuleNames.push(mData?.name || mKey);
+        }
+      } else {
+        unavailableModuleKeys.add(mKey.toLowerCase());
+        if (mData?.name) unavailableModuleKeys.add(String(mData.name).toLowerCase());
+      }
+    });
+
+    // Synonymes de fonctionnalités liées aux modules de systemModules (évalués dynamiquement selon availableModuleIds)
+    const LOCKED_FEATURE_PATTERNS: Array<{ moduleId: string; regex: RegExp }> = [
+      { moduleId: 'wallet', regex: /\b(wallet|portefeuille|cr[ée]dit souverain|recharger mon solde|solde wallet|solde xof)\b/i },
+      { moduleId: 'cosmetic_token_satchel', regex: /\b(jeton|jetons|token|tokens|sacoche de jetons|satchel)\b/i },
+      { moduleId: 'monetization', regex: /\b(forfait|forfaits|abonnement|abonnements|pass sentinelle|souscription)\b/i },
+      { moduleId: 'services', regex: /\b(marketplace prestataires|services?\s*&\s*d[ée]pannage|annuaire de d[ée]pannage|prestataire d['’]?assistance|remorquage|serrurerie)\b/i },
+      { moduleId: 'pro_dashboard', regex: /\b(espace pro|services pro|flotte|flottes|v[ée]rification pro|compte pro)\b/i },
+      { moduleId: 'sentinel', regex: /\b(sentinelle|sentinelles|devenir sentinelle|r[ée]seau sentinelles?|grade sentinelle|badge sentinelle|candidature sentinelle)\b/i },
+      { moduleId: 'avatar_shop', regex: /\b(avatar 3d|avatars 3d|boutique d['’]?avatars?|boutique cosm[ée]tique|acheter un avatar|cadre d['’]?avatar|aura d['’]?avatar)\b/i },
+      { moduleId: 'raphael_skills', regex: /\b(arbre de comp[ée]tences|d[ée]bloquer une comp[ée]tence|acheter une comp[ée]tence|comp[ée]tences? de rapha[ëe]l)\b/i },
+      { moduleId: 'family', regex: /\b(cercle familial|family circle|mon cercle familial|suivi familial)\b/i },
+      { moduleId: 'trip_protection', regex: /\b(trajet prot[ée]g[ée]|walk with me|protection de trajet)\b/i },
+      { moduleId: 'intelligence', regex: /\b(intelligence 2\.2|afrisos intelligence|matrice de risque)\b/i },
+      { moduleId: 'support_chat', regex: /\b(messagerie assistance|messagerie directe assistance|chat support en direct)\b/i }
+    ];
+
+    if (!isUserFounder) {
+      const lowerPrompt = prompt.toLowerCase();
+      const matchedLockedPattern = LOCKED_FEATURE_PATTERNS.some(
+        ({ moduleId, regex }) => !availableModuleIds.has(moduleId) && regex.test(lowerPrompt)
+      );
+
+      if (matchedLockedPattern) {
+        const tContextBuild = Date.now() - tContextStart;
+        const tTotal = Date.now() - reqStartTime;
+        res.status(200).json({
+          success: true,
+          text: "Cette fonctionnalité n'est pas disponible pour le moment.",
+          smartActions: [],
+          useLocalEngine: false,
+          modelUsed: "fast_interceptor",
+          timings: { tAuth, tFirestoreReads, tContextBuild, tAiCall: 0, tTotal }
+        });
+        return;
+      }
+    }
+
+    // Helper de compétences : uniquement si le module raphael_skills est actif (ou Fondateur)
+    const isSkillsModuleAvailable = isUserFounder || availableModuleIds.has('raphael_skills');
+    const hasCitizenSkill = (skillId: string): boolean => {
+      if (isUserFounder) return true;
+      if (!isSkillsModuleAvailable) return false;
+      const skNode = SERVER_INITIAL_SKILL_TREE.find(s => s.id === skillId);
+      if (skNode?.partnershipRequired) return false;
+      if (isAuth && SERVER_PHYSICAL_SAFETY_SKILL_IDS.has(skillId)) return true;
       return citizenSkills[skillId] === true;
     };
 
-    // Helper d'anonymisation GPS pour les journaux d'observabilité Firestore (arrondi à 2 décimales, précision & adresse omises)
     const sanitizeGpsForLog = (loc: any) => {
       if (!loc || typeof loc !== 'object') return null;
       if (typeof loc.lat === 'number' && typeof loc.lng === 'number') {
-        return {
-          lat: Math.round(loc.lat * 100) / 100,
-          lng: Math.round(loc.lng * 100) / 100
-        };
+        return { lat: Math.round(loc.lat * 100) / 100, lng: Math.round(loc.lng * 100) / 100 };
       }
       return null;
     };
 
     const ai = getGeminiClient();
     if (!ai) {
-      if (adminDb) {
-        adminDb.collection("raphael_logs").add({
-          userId: verifiedUserId,
-          guestId: verifiedUserId === 'guest' ? guestId : null,
-          sessionId,
-          userName,
-          expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
-          userMessage: sanitizeSensitiveData(prompt),
-          raphaelResponse: sanitizeSensitiveData("Bascule automatique sur le moteur souverain local AfriSOS."),
-          timestamp: new Date().toISOString(),
-          selectedCity: userCity,
-          contextPayload: {
-            city: userCity,
-            gpsPosition: sanitizeGpsForLog(userLocation),
-            timestamp: new Date().toISOString()
-          },
-          smartActionsTriggered: [],
-          flagged: false,
-          source: 'deterministic'
-        }).catch(() => {});
-      }
-
-      // Return flag so client deterministic engine handles it seamlessly
       res.status(200).json({
         success: false,
         useLocalEngine: true,
-        reason: "GEMINI_API_KEY non configurée. Bascule automatique sur le moteur souverain local AfriSOS."
+        reason: "GEMINI_API_KEY non configurée."
       });
       return;
     }
 
-    // 1. Déclarations des outils Function Calling que Gemini peut appeler seul
+    // Outils Function Calling filtrés selon les modules disponibles pour ce citoyen
     const toolsDeclarations: FunctionDeclaration[] = [
       {
         name: "getCurrentWeather",
-        description: "Récupère la météo actuelle (température, vent, conditions) pour une ville donnée. Utilise cet outil quand l'utilisateur demande la météo ou le temps qu'il fait.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            ville: { type: Type.STRING, description: "Nom de la ville (ex: Abidjan, Cocody, Bouaké)" }
-          },
-          required: ["ville"]
-        }
-      },
-      {
-        name: "triggerNearestSentinelAlert",
-        description: "Déclenche une alerte de sécurité d'urgence pour solliciter le dispatch ou la vérification des Sentinelles à proximité en cas d'urgence vitale réelle et claire (agression physique, blessure grave, incendie, etc.).",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            incidentType: { type: Type.STRING, description: "Type d'urgence (agression, blessure, accident, incendie, autre)" },
-            description: { type: Type.STRING, description: "Résumé concis de la situation d'urgence" },
-            urgencyLevel: { type: Type.STRING, enum: ["faible", "modérée", "critique"], description: "Niveau d'urgence" }
-          },
-          required: ["incidentType", "description", "urgencyLevel"]
-        }
+        description: "Météo actuelle pour une ville.",
+        parameters: { type: Type.OBJECT, properties: { ville: { type: Type.STRING } }, required: ["ville"] }
       },
       {
         name: "getIncidentsNearby",
-        description: "Récupère la liste des incidents actifs réels signalés sur la zone ou la ville actuelle.",
+        description: "Incidents actifs signalés dans la zone.",
         parameters: { type: Type.OBJECT, properties: {} }
       },
       {
         name: "getRiskIndex",
-        description: "Récupère le score de risque global et les indicateurs de sécurité de la ville.",
-        parameters: { type: Type.OBJECT, properties: {} }
-      },
-      {
-        name: "getActiveRoute",
-        description: "Vérifie l'état du trajet protégé en cours et les obstacles signalés.",
+        description: "Score de risque global de la ville.",
         parameters: { type: Type.OBJECT, properties: {} }
       },
       {
         name: "getNeighborhoodStatus",
-        description: "Donne le statut détaillé et les incidents d'un quartier ou district spécifique (ex: Cocody, Yopougon, Plateau, etc.).",
-        parameters: {
-          type: Type.OBJECT,
-          properties: { districtName: { type: Type.STRING, description: "Nom du quartier ou de la commune" } },
-          required: ["districtName"]
-        }
+        description: "Statut d'un quartier ou commune.",
+        parameters: { type: Type.OBJECT, properties: { districtName: { type: Type.STRING } }, required: ["districtName"] }
       },
       {
         name: "checkRumor",
-        description: "Analyse une rumeur reçue en la comparant aux incidents actifs et non expirés d'AfriSOS.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            rumorText: { type: Type.STRING, description: "Texte de la rumeur à vérifier" },
-            district: { type: Type.STRING, description: "Quartier ou commune optionnel pour cibler la recherche" }
-          },
-          required: ["rumorText"]
-        }
-      },
-      {
-        name: "startWalkSession",
-        description: "Démarre une session de compagnon de marche avec destination et ETA.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            destination: { type: Type.STRING, description: "Destination de la marche" },
-            etaMinutes: { type: Type.NUMBER, description: "Durée estimée en minutes" }
-          },
-          required: ["destination", "etaMinutes"]
-        }
-      },
-      {
-        name: "getTimeRiskProfile",
-        description: "Obtient le profil de risque statistique d'un quartier selon l'heure.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            district: { type: Type.STRING, description: "Quartier ou commune" },
-            hourOfDay: { type: Type.NUMBER, description: "Heure de la journée (0-23)" }
-          },
-          required: ["district"]
-        }
-      },
-      {
-        name: "getProviderHistory",
-        description: "Lit l'historique et les statistiques des prestataires de services locaux (nombre de missions, notes, prix médian). Jamais de données personnelles des clients.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            providerId: { type: Type.STRING, description: "Identifiant optionnel du prestataire" },
-            serviceType: { type: Type.STRING, description: "Type de service optionnel" }
-          }
-        }
-      },
-      {
-        name: "saveRideRecord",
-        description: "Enregistre une course ou un déplacement dans les registres sécurisés de transport (plaque, type de véhicule, position, expiration à 30 jours).",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            plate: { type: Type.STRING, description: "Plaque d'immatriculation du véhicule ou identifiant du transport" },
-            vehicleType: { type: Type.STRING, description: "Type de véhicule (taxi, wôrô-wôrô, gbaka, VTC, personnel)" },
-            position: { type: Type.STRING, description: "Position géographique actuelle ou lieu de départ" }
-          },
-          required: ["plate", "vehicleType"]
-        }
+        description: "Analyse une rumeur locale.",
+        parameters: { type: Type.OBJECT, properties: { rumorText: { type: Type.STRING } }, required: ["rumorText"] }
       },
       {
         name: "checkScamSignal",
-        description: "Vérifie dans les signalements validés de la communauté si un numéro, un prix ou un lien a été signalé comme arnaque.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            type: { type: Type.STRING, description: "Type de signalement (NUMERO, PRIX, LIEN, AUTRE)" },
-            valeur: { type: Type.STRING, description: "Valeur à vérifier" }
-          },
-          required: ["type", "valeur"]
-        }
-      },
-      {
-        name: "analyzeSuspiciousMessage",
-        description: "Analyse un message suspect pour détecter les signaux d'arnaque (urgence, PIN, faux gain) et recoupe avec les signalements validés.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            messageText: { type: Type.STRING, description: "Texte du message à analyser" }
-          },
-          required: ["messageText"]
-        }
-      },
-      {
-        name: "getFloodRisk",
-        description: "Récupère les risques d'inondation ou d'éboulement non expirés pour un district ou quartier (lecture seule, aucune écriture).",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            district: { type: Type.STRING, description: "Nom du quartier ou commune optionnel" }
-          }
-        }
-      },
-      {
-        name: "getOutageStatus",
-        description: "Vérifie le statut des coupures d'électricité/eau/réseau dans les 3 dernières heures (minimum 3 signalements distincts pour coupure probable, lecture seule).",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            district: { type: Type.STRING, description: "Nom du quartier ou commune optionnel" }
-          }
-        }
-      },
-      {
-        name: "estimateCeremonyBudget",
-        description: "Estime une fourchette budgétaire indicative pour une cérémonie locale (mariage, baptême, funérailles, etc.) selon la région, à partir des données de référence (referenceData/ceremonyBudgets). Donne toujours une fourchette indicative et sa date, jamais un chiffre unique.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            type: { type: Type.STRING, description: "Type de cérémonie (mariage, baptême, funérailles, dot, etc.)" },
-            region: { type: Type.STRING, description: "Région, commune ou quartier optionnel (ex: Abidjan, Cocody, Yopougon, intérieur)" }
-          },
-          required: ["type"]
-        }
-      },
-      {
-        name: "getVendorTrust",
-        description: "Consulte le marché de confiance pour obtenir le badge de vérification, la note moyenne et le nombre d'avis d'un commerçant ou prestataire. Ne contient aucun texte libre d'avis ni accusation.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            name: { type: Type.STRING, description: "Nom du commerçant ou établissement à vérifier" }
-          },
-          required: ["name"]
-        }
-      },
-      {
-        name: "getMyProofs",
-        description: "Récupère les preuves horodatées souveraines enregistrées par l'utilisateur connecté (empreinte SHA-256 scellée et date d'horodatage). Raphaël précise qu'il s'agit d'un horodatage enregistré par AfriSOS, jamais d'une preuve légalement certifiée, et ne donne aucun conseil juridique.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {}
-        }
-      },
-      {
-        name: "startSchoolTrip",
-        description: "Démarre une escorte école pour un membre du Cercle Familial. Réservé au propriétaire du Cercle Familial. Aucune position d'enfant n'est partagée hors du Cercle. Alerte seulement après relance à l'adulte responsable.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            memberId: { type: Type.STRING, description: "Identifiant ou prénom du membre/enfant du cercle familial" },
-            expectedArrival: { type: Type.STRING, description: "Heure ou délai d'arrivée prévue (ex: 08h15)" }
-          },
-          required: ["memberId", "expectedArrival"]
-        }
-      },
-      {
-        name: "buildIncidentReport",
-        description: "Met en forme un récit structuré et chronologique d'un constat d'incident (date, lieu, faits décrits par l'utilisateur, preuves rattachées). Ne qualifie jamais aucune faute ni responsabilité juridique.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            description: { type: Type.STRING, description: "Description factuelle des faits par l'utilisateur" },
-            proofIds: { 
-              type: Type.ARRAY, 
-              items: { type: Type.STRING },
-              description: "Identifiants optionnels de preuves horodatées rattachées au constat"
-            }
-          },
-          required: ["description"]
-        }
-      },
-      {
-        name: "getProcedureSteps",
-        description: "Consulte les étapes officielles d'une démarche administrative (CNI, extrait de naissance, passeport) dans referenceData/adminProcedures. Mentionne toujours la date de mise à jour et la formule obligatoire 'à confirmer auprès du service concerné'.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            procedure: { type: Type.STRING, description: "Nom de la démarche administrative (ex: CNI, extrait de naissance, passeport)" }
-          },
-          required: ["procedure"]
-        }
-      },
-      {
-        name: "getPharmaciesGarde",
-        description: "Consulte les pharmacies de garde d'une commune avec date de mise à jour dans referenceData/pharmaciesGarde. Ne donne strictement aucun conseil sur les médicaments.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            commune: { type: Type.STRING, description: "Nom de la commune ou quartier (ex: Cocody, Yopougon, Plateau, Treichville)" }
-          },
-          required: ["commune"]
-        }
-      },
-      {
-        name: "getNeighborhoodStory",
-        description: "Raconte l'histoire, la culture ou l'origine d'un quartier ou district à partir des récits vérifiés dans referenceData/griotStories. Si aucune entrée n'existe pour ce quartier, indique strictement qu'il n'y a pas encore d'histoire vérifiée sans jamais inventer.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            district: { type: Type.STRING, description: "Nom du quartier ou de la commune (ex: Treichville, Cocody, Yopougon, Plateau)" }
-          },
-          required: ["district"]
-        }
-      },
-      {
-        name: "compareMobileMoneyFees",
-        description: "Calcule les frais par opérateur (Orange, MTN, Moov, Wave) selon le montant et le type d'opération (retrait, transfert, dépôt) à partir de referenceData/mobileMoneyFees. Classe du moins cher au plus cher et fournit la date de mise à jour.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            amount: { type: Type.NUMBER, description: "Montant de l'opération en FCFA" },
-            type: { type: Type.STRING, description: "Type d'opération (ex: transfert, retrait, depot)" }
-          },
-          required: ["amount", "type"]
-        }
-      },
-      {
-        name: "estimateTransportCost",
-        description: "Estime les tarifs selon le mode de transport (gbaka, wôrô-wôrô, taxi, Yango) entre deux communes ou quartiers à partir de referenceData/transportFares. Retourne une fourchette indicative par mode et la date de mise à jour.",
-        parameters: {
-          type: Type.OBJECT,
-          properties: {
-            from: { type: Type.STRING, description: "Lieu de départ (commune, carrefour ou quartier)" },
-            to: { type: Type.STRING, description: "Lieu d'arrivée ou destination (commune, carrefour ou quartier)" }
-          },
-          required: ["from", "to"]
-        }
+        description: "Vérifie les signalements d'arnaques.",
+        parameters: { type: Type.OBJECT, properties: { type: { type: Type.STRING }, valeur: { type: Type.STRING } }, required: ["type", "valeur"] }
       }
     ];
 
-    // Règle 2 : Chargement dynamique de l'arbre et filtrage conditionnel des outils
-    const globalSkills = await getGlobalSkillsTree();
+    const isSecurityQuery = Boolean(
+      prompt.toLowerCase().match(/(danger|sécurité|securite|risque|incident|accident|agress|attaque|braqu|barrage|inondation|feu|incendie|pompiers|police|secours|route|trajet|quartier|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|zone|bloqu|alerte|panne|urgence)/i)
+    );
 
-    const toolToSkillsMap: Record<string, ServerSkillNode[]> = {};
-    globalSkills.forEach(sk => {
-      if (sk.impactType === 'gemini_tool' && sk.impactDetail && sk.enabled) {
-        const toolName = sk.impactDetail.trim();
-        if (!toolToSkillsMap[toolName]) {
-          toolToSkillsMap[toolName] = [];
-        }
-        toolToSkillsMap[toolName].push(sk);
-      }
+    const isComplexDiagnostic = Boolean(
+      imageBase64 ||
+      prompt.length > 350 ||
+      prompt.toLowerCase().match(/(analyse complète|diagnostic complet|bilan détaillé|rapport complet|comparaison approfondie)/i)
+    );
+
+    // Filtrage côté serveur de raphaelFeatures : uniquement les fonctions actives et visibles dont le module parent est disponible
+    const availableRaphaelFeatures = (raphaelFeaturesList || []).filter(feat => {
+      if (isUserFounder) return true;
+      if (feat.status !== 'ACTIVE' || !feat.isCitizenVisible) return false;
+      if (feat.moduleKey && !availableModuleIds.has(feat.moduleKey)) return false;
+      if (feat.parentId && !availableModuleIds.has(feat.parentId)) return false;
+      const text = `${feat.title} ${feat.description}`.toLowerCase();
+      return !LOCKED_FEATURE_PATTERNS.some(({ moduleId, regex }) => !availableModuleIds.has(moduleId) && regex.test(text));
     });
 
-    // Anti-abus : Filtrage intelligent des DOUBLONS (même type & secteur dans les 10 min)
-    // Ne bloque JAMAIS une nouvelle urgence ni une urgence plus grave !
-    interface DispatchHistoryRecord {
-      timestamp: number;
-      incidentType: string;
-      district: string;
-    }
+    // Filtrage côté serveur des compétences (injectées uniquement si raphael_skills est disponible ou Fondateur)
+    const availableSkillsForPrompt = isSkillsModuleAvailable
+      ? (globalSkills || []).filter((sk: any) => isUserFounder || (!sk.partnershipRequired && citizenSkills[sk.id] === true))
+      : [];
 
-    const userSentinelDispatchHistory: Record<string, DispatchHistoryRecord[]> = (global as any)._userSentinelDispatchHistory || {};
-    (global as any)._userSentinelDispatchHistory = userSentinelDispatchHistory;
-
-    const checkSentinelDispatchLimit = (
-      userId: string,
-      incidentType: string = 'urgence',
-      district: string = ''
-    ): { allowed: boolean; isDuplicate: boolean } => {
-      const now = Date.now();
-      const tenMinutesAgo = now - 10 * 60 * 1000;
-      
-      if (!userSentinelDispatchHistory[userId]) {
-        userSentinelDispatchHistory[userId] = [];
+    // Filtrage des FAQ : uniquement les entrées valides et non liées à des modules verrouillés/masqués
+    const filteredFaqItems = (allFaqItems || []).filter(faq => {
+      if (isUserFounder) return true;
+      if (faq.moduleKey && !availableModuleIds.has(faq.moduleKey)) return false;
+      const text = `${faq.question} ${faq.answer}`.toLowerCase();
+      if (LOCKED_FEATURE_PATTERNS.some(({ moduleId, regex }) => !availableModuleIds.has(moduleId) && regex.test(text))) {
+        return false;
       }
-      
-      // Nettoyage des événements vieux de plus d'une heure
-      userSentinelDispatchHistory[userId] = userSentinelDispatchHistory[userId].filter(r => r.timestamp > (now - 3600000));
-      
-      const normType = (incidentType || '').toLowerCase().trim();
-      const normDistrict = (district || '').toLowerCase().trim();
+      return !Array.from(unavailableModuleKeys).some(k => k.length > 3 && text.includes(k));
+    });
 
-      // Une alerte est un doublon SEULEMENT si c'est le même type dans le même secteur en moins de 10 minutes
-      const isDuplicate = userSentinelDispatchHistory[userId].some(r => 
-        r.timestamp > tenMinutesAgo &&
-        r.incidentType.toLowerCase().trim() === normType &&
-        (!normDistrict || !r.district || r.district.toLowerCase().trim() === normDistrict)
-      );
+    const topFaq = findTopFaqEntries(prompt, filteredFaqItems, 2);
 
-      if (isDuplicate) {
-        return { allowed: false, isDuplicate: true };
-      }
-
-      // Nouvelle urgence ou lieu différent : Toujours AUTORISÉE et ENVOYÉE
-      userSentinelDispatchHistory[userId].push({ timestamp: now, incidentType, district });
-      return { allowed: true, isDuplicate: false };
-    };
-
-    // Détection stricte des requêtes de sécurité vs conversation ordinaire
-    const isSecurityQuery = Boolean(
-      prompt.toLowerCase().match(/(danger|sécurité|securite|risque|incident|accident|agress|attaque|braqu|barrage|inondation|feu|incendie|pompiers|police|secours|route|trajet|quartier|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|adjame|koumassi|port-bouët|port-bouet|attécoubé|attecoube|bingerville|songon|anyama|zone|bloqu|alerte|panne|urgence)/i)
-    );
-
-    // Construction dynamique du prompt système Raphaël (Prompt de base + Connaissances + Directives)
-    // Règle 4 : Pour chaque compétence débloquée ayant impactType "knowledge_entry",
-    // ajoute son impactDetail à la section de connaissances, uniquement pour ce citoyen.
-    const citizenKnowledgeEntries = globalSkills.filter(sk => 
-      hasCitizenSkill(sk.id) && 
-      sk.impactType === 'knowledge_entry' && 
-      sk.impactDetail && 
-      sk.impactDetail.trim()
-    );
-
-    let citizenKnowledgeSection = '';
-    if (citizenKnowledgeEntries.length > 0) {
-      citizenKnowledgeSection = '\n\nCONNAISSANCES PERSONNALISÉES DU CITOYEN (COMPÉTENCES DÉBLOQUÉES) :\n' +
-        citizenKnowledgeEntries.map(sk => `- 📌 [${sk.name}] : ${sk.impactDetail!.trim()}`).join('\n');
+    // Construction du bloc de données officielles (condensé et rapide, contenant UNIQUEMENT les fonctions disponibles)
+    let officialDataBlock = `\n\nFONCTIONS DISPONIBLES POUR CET UTILISATEUR :\n`;
+    officialDataBlock += `- Modules actifs : ${availableModuleNames.join(', ')}\n`;
+    if (availableRaphaelFeatures.length > 0) {
+      officialDataBlock += `- Capacités Raphaël actives : ${availableRaphaelFeatures.slice(0, 6).map(f => f.title).join(', ')}\n`;
     }
-
-    let knowledgeSection = '';
-    if (Array.isArray(activePromptConfig.knowledgeBase) && activePromptConfig.knowledgeBase.length > 0) {
-      knowledgeSection = '\n\nBASE DE CONNAISSANCES & FAQ SOUVERAINE :\n' +
-        activePromptConfig.knowledgeBase.map((k: any) => `- 📌 [${k.title}] : ${k.content}`).join('\n');
+    if (availableSkillsForPrompt.length > 0) {
+      officialDataBlock += `- Compétences débloquées : ${availableSkillsForPrompt.slice(0, 8).map((s: any) => s.title || s.id).join(', ')}\n`;
     }
-    if (citizenKnowledgeSection) {
-      knowledgeSection += citizenKnowledgeSection;
-    }
-
-    let directivesSection = '';
-    if (Array.isArray(activePromptConfig.customDirectives) && activePromptConfig.customDirectives.length > 0) {
-      directivesSection = '\n\nDIRECTIVES SOUVERAINES DU FONDATEUR :\n' +
-        activePromptConfig.customDirectives.map((d: string) => `- ⚡ ${d}`).join('\n');
-    }
-
-    // Règle 3 : Pour chaque compétence débloquée ayant impactType "prompt_directive",
-    // ajoute son impactDetail à systemInstruction dans une section séparée des directives du fondateur, uniquement pour ce citoyen.
-    const citizenPromptDirectives = globalSkills.filter(sk => 
-      hasCitizenSkill(sk.id) && 
-      sk.impactType === 'prompt_directive' && 
-      sk.impactDetail && 
-      sk.impactDetail.trim()
-    );
-
-    let citizenDirectivesSection = '';
-    if (citizenPromptDirectives.length > 0) {
-      citizenDirectivesSection = '\n\nCOMPÉTENCES PERSONNELLES DU CITOYEN :\n' +
-        citizenPromptDirectives.map(sk => `- ⚡ [${sk.name}] : ${sk.impactDetail!.trim()}`).join('\n');
-    }
-
-    const basePromptText = activePromptConfig.systemInstructionBase || DEFAULT_SYSTEM_INSTRUCTION_BASE;
-    
-    // Ajout dynamique des compétences verrouillées
-    const lockedSkillsSection = '\n\nCOMPÉTENCES NON DISPONIBLES (FONCTIONS À DÉBLOQUER) :\n' +
-        globalSkills.filter(sk => !hasCitizenSkill(sk.id)).map(sk => {
-          if (sk.partnershipRequired) {
-            return `- 🔒 [${sk.name}] : Partenariat requis (${sk.partnerName || 'Partenaire officiel requis'}). Fonctionnalité indisponible.`;
-          }
-          return `- 🔒 [${sk.name}] : Fonctionnalité non encore débloquée.`;
-        }).join('\n');
-
-    // Lecture souveraine et construction du bloc DONNÉES OFFICIELLES AFRISOS (cache 60s)
-    const officialContact = await getOfficialContactSettings();
-    const systemModulesMap = await getOfficialSystemModules();
-    const allFaqItems = await getOfficialFaq();
-    const topFaq = findTopFaqEntries(prompt, allFaqItems, 5);
-
-    let officialDataBlock = `\n\nDONNÉES OFFICIELLES AFRISOS (SOURCE UNIQUE DE VÉRITÉ - RÈGLE STRICTE) :\n`;
-    
-    // a) Contact & Liens
-    officialDataBlock += `1. CANAUX OFFICIELS DE CONTACT & LIENS :\n`;
     if (officialContact) {
       const waLink = getWhatsAppLink(officialContact.whatsapp, officialContact.whatsappMessage);
-      officialDataBlock += `- Email du support : ${officialContact.email || 'Non renseigné'}\n`;
-      officialDataBlock += `- Téléphone du support : ${officialContact.phone || 'Non renseigné'}\n`;
-      officialDataBlock += `- WhatsApp du support : ${officialContact.whatsapp || 'Non renseigné'}\n`;
-      if (waLink) {
-        officialDataBlock += `- Lien WhatsApp direct (wa.me) : ${waLink}\n`;
-      }
-      officialDataBlock += `- Groupe WhatsApp : ${officialContact.whatsappGroupUrl || 'Non renseigné'}\n`;
-      officialDataBlock += `- Page Facebook : ${officialContact.facebookUrl || 'Non renseigné'}\n`;
-      officialDataBlock += `- Chaîne TikTok : ${officialContact.tiktokUrl || 'Non renseigné'}\n`;
-      officialDataBlock += `- Horaires de support : ${officialContact.supportHours || 'Non renseigné'}\n`;
-      officialDataBlock += `- Statut de disponibilité : ${officialContact.availabilityMode === 'ONLINE' ? 'En ligne' : officialContact.availabilityMode === 'REPLY_WITHIN_24H' ? 'Réponse sous 24h (pas de réponse immédiate ni de présence humaine permanente)' : 'Hors ligne'}\n`;
-    } else {
-      officialDataBlock += `- Aucun contact officiel configuré.\n`;
+      officialDataBlock += `- Email Support : ${officialContact.email || 'Via l\'application'}\n`;
+      if (waLink) officialDataBlock += `- WhatsApp Support : ${waLink}\n`;
     }
 
-    // b) Fonctionnalités & Modules (systemModules)
-    officialDataBlock += `\n2. ÉTAT RÉEL DES FONCTIONNALITÉS & MODULES :\n`;
-    if (Object.keys(systemModulesMap).length > 0) {
-      Object.values(systemModulesMap).forEach((mod: any) => {
-        const statusLabel = mod.status === 'ACTIVE' || mod.status === 'active' ? 'Actif' :
-                            mod.status === 'COMING_SOON' || mod.status === 'coming_soon' ? 'Bientôt disponible' :
-                            mod.status === 'MAINTENANCE' || mod.status === 'maintenance' ? 'En maintenance' :
-                            mod.status === 'HIDDEN' || mod.status === 'hidden' ? 'Masqué' : (mod.status || 'Inconnu');
-        officialDataBlock += `- [${mod.name || mod.id}] : ${statusLabel}\n`;
-      });
-    } else {
-      officialDataBlock += `- Statuts des modules non chargés.\n`;
-    }
-
-    // c) FAQ (Top 5 entrées les plus proches, réponses max 400 caractères)
-    officialDataBlock += `\n3. FAQ OFFICIELLE & GUIDES (TOP 5 PERTINENTS) :\n`;
     if (topFaq.length > 0) {
+      officialDataBlock += `\nFAQ PERTINENTE :\n`;
       topFaq.forEach((faq: any) => {
-        let ans = faq.answer || '';
-        if (ans.length > 400) {
-          ans = ans.slice(0, 397) + '...';
-        }
+        const ans = String(faq.answer || '').slice(0, 180);
         officialDataBlock += `- Q: ${faq.question}\n  R: ${ans}\n`;
       });
-    } else {
-      officialDataBlock += `- Aucune entrée FAQ correspondante trouvée.\n`;
     }
 
-    officialDataBlock += `\nRÈGLES D'UTILISATION OBLIGATOIRES :\n` +
-      `- Quand la FAQ donne un chiffre, un pourcentage, un tarif ou une règle, reprends-le EXACTEMENT, sans arrondir. N'invente jamais de chiffre. Si l'information est absente, dis-le et oriente vers le support.\n` +
-      `- Pour tout contact, lien ou fonctionnalité, utilise UNIQUEMENT le bloc ci-dessus.\n` +
-      `- Si un champ est absent ou non renseigné, dis explicitement que l'information n'est pas disponible et oriente vers le chat Support de l'application.\n` +
-      `- Si le module Support (assistance / chat) est marqué comme "Bientôt disponible" (COMING_SOON), n'ouvre pas le chat et oriente l'utilisateur vers le lien WhatsApp direct (wa.me) ci-dessus, sans jamais inventer aucun numéro.\n` +
-      `- Si une fonction est marquée comme "Bientôt disponible" ou "En maintenance", dis-le clairement, et ne la décris jamais comme utilisable.\n` +
-      `- Ne promets jamais d'intervention, de réponse immédiate ni de présence humaine permanente. Respecte strictement le statut de disponibilité.\n` +
-      `- En cas d'urgence, rappelle toujours les numéros d'urgence officiels : 170/110 (Police), 180 (Pompiers), 185 (SAMU).\n` +
-      `- Si la réponse ou l'information demandée ne figure pas dans ce bloc officiel, dis-le clairement et propose le chat Support de l'application.\n`;
-
-    // ============================================================================
-    // REQUÊTE TERRAIN TEMPS RÉEL (SIGNALEMENTS ACTIFS - CIBLE VILLE SELECTIONNEE)
-    // ============================================================================
+    // Signalements terrain récents (Abidjan / Ville sélectionnée)
     let realTimeIncidentsBlock = '';
-    try {
-      if (adminDb) {
-        const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-        const incidentsSnap = await adminDb.collection("incidents")
-          .where("status", "!=", "RESOLVED")
-          .get();
-
-        const activeIncidents: any[] = [];
-        incidentsSnap.forEach(docSnap => {
-          const inc = docSnap.data();
-          if (isIncidentExpired && isIncidentExpired(inc)) return;
-
-          const incCity = (inc.cityName || inc.city || '').toLowerCase().trim();
-          const targetCity = (userCity || '').toLowerCase().trim();
-
-          const matchesCity = !targetCity || !incCity || incCity.includes(targetCity) || targetCity.includes(incCity);
-          
-          let createdAtMs = Date.now();
-          if (inc.createdAt?.toDate) {
-            createdAtMs = inc.createdAt.toDate().getTime();
-          } else if (typeof inc.createdAt === 'string' || typeof inc.createdAt === 'number') {
-            createdAtMs = new Date(inc.createdAt).getTime();
-          }
-
-          const isRecent = createdAtMs >= twentyFourHoursAgo.getTime();
-
-          if (matchesCity && isRecent) {
-            activeIncidents.push({
-              title: inc.title || inc.type || inc.category || "Signalement de sécurité",
-              location: inc.neighborhood || inc.district || inc.location || userCity,
-              severity: inc.severity || inc.level || "Modérée",
-              timeAgo: Math.max(1, Math.round((Date.now() - createdAtMs) / (1000 * 60))),
-              verifiedBySentinels: inc.verifiedBySentinels === true || (inc.sentinelConfirmationsCount || 0) > 0,
-              score: inc.validationScore || 0
-            });
-          }
-        });
-
-        // Trier par récence et niveau de validation
-        activeIncidents.sort((a, b) => a.timeAgo - b.timeAgo);
-
-        if (activeIncidents.length > 0) {
-          realTimeIncidentsBlock = `\n\n# SITUATION TERRAIN EN TEMPS RÉEL (SIGNALEMENTS ACTIFS À ${userCity.toUpperCase()})\n` +
-            activeIncidents.map(inc => 
-              `- [${inc.title}] à ${inc.location} (Sévérité: ${inc.severity}${inc.verifiedBySentinels ? ' - Validé par les Sentinelles' : ''}) - Signalé il y a ${inc.timeAgo} minute(s)`
-            ).join('\n') +
-            `\n\nDIRECTIVE CONTEXTUELLE : Sers-toi de ces données terrain pour conseiller l'utilisateur de manière ultra-précise, mais intègre-les naturellement dans la conversation sans lister comme un robot.\n`;
+    if (Array.isArray(incidentsSnap) && incidentsSnap.length > 0) {
+      const activeIncidents: any[] = [];
+      incidentsSnap.forEach((inc: any) => {
+        if (!inc) return;
+        if (isIncidentExpired && isIncidentExpired(inc)) return;
+        const incCity = (inc.cityName || inc.city || '').toLowerCase().trim();
+        const targetCity = (userCity || '').toLowerCase().trim();
+        if (!targetCity || !incCity || incCity.includes(targetCity) || targetCity.includes(incCity)) {
+          activeIncidents.push({
+            title: inc.title || inc.type || "Incident de sécurité",
+            location: inc.neighborhood || inc.district || userCity,
+            severity: inc.severity || "Modérée"
+          });
         }
+      });
+      if (activeIncidents.length > 0) {
+        realTimeIncidentsBlock = `\nSITUATION TERRAIN (${userCity.toUpperCase()}) :\n` +
+          activeIncidents.slice(0, 4).map(i => `- ${i.title} à ${i.location} (${i.severity})`).join('\n') + '\n';
       }
-    } catch (incidentErr: any) {
-      console.warn('[Copilot API] Erreur lors de la récupération des incidents terrain en temps réel:', incidentErr?.message || incidentErr);
     }
 
     const memoryBlock = formatRaphaelMemoryPromptBlock(userMemory, userName);
-    const concisenessDirective = `\n\nCONSIGNE STRICTE DE CONCISION & VIVACITÉ :\nRéponds de façon vive, percutante et directe. Fais des phrases courtes (2 à 3 phrases max sauf demande explicite de détail). Pas de bavardage inutile.`;
-    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + concisenessDirective + memoryBlock + officialDataBlock + realTimeIncidentsBlock + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
 
-    // Interrupteurs Skills/Tool Use
-    // Règle 2 : L'outil ne doit être inclus dans enabledToolsDeclarations que si le citoyen a débloqué
-    // la compétence correspondante ET que le fondateur l'a activé globalement (les deux conditions réunies).
-    const activeToolToggles = activePromptConfig.toolToggles || {};
-    const enabledToolsDeclarations = toolsDeclarations.filter(t => {
-      // Condition b : activation globale par le fondateur
-      if (activeToolToggles[t.name] === false) {
-        return false;
-      }
+    const concisenessDirective = `\n\nCONSIGNES SYSTÈME STRICTES :\n` +
+      `- Réponds de façon vive, naturelle, directe et chaleureuse en 2 à 4 phrases concises.\n` +
+      (isUserFounder
+        ? `- L'utilisateur est le Fondateur : tu as accès à l'intégralité des modules et fonctions.\n`
+        : `- Tu ne connais et ne proposes QUE les fonctions listées dans "FONCTIONS DISPONIBLES POUR CET UTILISATEUR".\n` +
+          `- Ne parle JAMAIS, ne propose JAMAIS et n'explique JAMAIS une fonctionnalité absente de cette liste (ni les sections du Profil qui y sont liées).\n` +
+          `- Si l'utilisateur demande une fonction non disponible dans cette liste, réponds uniquement qu'elle n'est pas disponible pour le moment, sans la décrire ni promettre de date.\n`);
 
-      // Condition a : si l'outil est gouverné par une compétence, le citoyen doit l'avoir débloquée
-      const governingSkills = toolToSkillsMap[t.name];
-      if (governingSkills && governingSkills.length > 0) {
-        return governingSkills.some(sk => hasCitizenSkill(sk.id));
-      }
+    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS +
+      '\n\nTu es Raphaël, copilote intelligent et protecteur de sécurité territoriale d\'AfriSOS.\n' +
+      concisenessDirective +
+      officialDataBlock +
+      memoryBlock +
+      realTimeIncidentsBlock;
 
-      // Outil non conditionné par une compétence
-      return true;
-    });
+    const isHowToUsageQuestion = Boolean(
+      prompt.toLowerCase().match(/^(comment (faire|d[ée]clencher|utiliser|signaler|envoyer|appeler|marche|fonctionne)|quels sont les (num[ée]ros|services de secours))/i)
+    );
+    const needsToolsQuery = !isHowToUsageQuestion && Boolean(
+      prompt.toLowerCase().match(/(météo|meteo|pluie|température|temperature|rumeur|arnaque|escroc|faux|numéro suspect|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|koumassi|port-bouët|attécoubé|bingerville|anyama|songon|en cours|actuellement)/i)
+    );
+    const enabledToolsDeclarations = needsToolsQuery ? toolsDeclarations : [];
 
-    const disabledModules = Array.isArray(req.body?.disabledModules) ? req.body.disabledModules : [];
-
-    const contextPayload = {
-      city: userCity,
-      gpsPosition: userLocation || 'Signal GPS non fourni',
-      timestamp: new Date().toISOString()
-    };
-
-    // Sélection de la source d'historique :
-    // - Pour un citoyen authentifié : 30 derniers messages de raphaelChat issus de Firestore
-    // - Pour un invité : conversationHistory du client (limité aux 10 derniers messages, 2000 car. max par message)
+    // Historique très court (6 messages max) pour latence minimale
     let historyMessages: Array<{ sender: string; text: string }> = [];
-    if (isAuth && verifiedUserId !== 'guest') {
+    if (isAuth && verifiedUserId !== 'guest' && dbHistoryMessages.length > 0) {
       historyMessages = dbHistoryMessages;
     } else {
-      historyMessages = (conversationHistory || []).slice(-10).map((m: any) => ({
+      historyMessages = (conversationHistory || []).slice(-6).map((m: any) => ({
         sender: m.sender === 'assistant' ? 'assistant' : 'user',
-        text: String(m.text || '').slice(0, 2000)
+        text: String(m.text || '').slice(0, 800)
       }));
     }
 
-    let userMemoryContext = '';
-    if (userMemory) {
-      const memLines: string[] = [];
-      if (userMemory.homeZone) memLines.push(`- Quartier de résidence : ${userMemory.homeZone}`);
-      if (userMemory.workZone) memLines.push(`- Travail / Études : ${userMemory.workZone}`);
-      if (userMemory.commuteHabits && userMemory.commuteHabits.length > 0) memLines.push(`- Transports habituels : ${userMemory.commuteHabits.join(', ')}`);
-      if (userMemory.habits && userMemory.habits.length > 0) memLines.push(`- Habitudes : ${userMemory.habits.join(' ; ')}`);
-      if (userMemory.importantFacts && userMemory.importantFacts.length > 0) memLines.push(`- Faits clés : ${userMemory.importantFacts.join(' ; ')}`);
-      if (memLines.length > 0) {
-        userMemoryContext = '\nMÉMOIRE DE RAPHAËL (CE QUE TU SAIS DE CET AMI) :\n' + memLines.join('\n') + '\n';
-      }
-    }
-
-    const nowAbidjanParts = new Intl.DateTimeFormat('fr-FR', {
+    const nowAbidjan = new Intl.DateTimeFormat('fr-FR', {
       timeZone: 'Africa/Abidjan',
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    }).formatToParts(new Date());
-    const getPart = (type: string) => nowAbidjanParts.find(p => p.type === type)?.value || '';
-    const serverDateTime = `${getPart('weekday')} ${getPart('day')} ${getPart('month')} ${getPart('year')}, ${getPart('hour')} h ${getPart('minute')}`;
-    const formattedServerDateTime = serverDateTime.charAt(0).toUpperCase() + serverDateTime.slice(1);
+      hour: '2-digit', minute: '2-digit', weekday: 'short'
+    }).format(new Date());
 
-    const promptWithContext = `PROFIL UTILISATEUR :
-- Prénom / Identifiant : ${userName}
-- Ville : ${userCity}
-- Date et heure actuelles : ${formattedServerDateTime} (Fuseau Africa/Abidjan). Pour la date et l'heure, utilise uniquement cette valeur, n'en invente jamais.
-- Mode : Tutoiement amical d'Abidjan${userMemoryContext}
-
-MODULES ACTUELLEMENT DÉSACTIVÉS DANS L'APPLICATION :
-${disabledModules.length > 0 ? disabledModules.map((m: string) => `- ${m}`).join('\n') : 'Aucun (tous les modules sont actuellement actifs)'}
-
-HISTORIQUE RÉCENT :
+    const promptWithContext = `CITOYEN : ${userName} (${userCity}, ${nowAbidjan})
+HISTORIQUE :
 ${historyMessages.map((m: any) => `${m.sender === 'user' ? userName : 'Raphaël'}: ${m.text}`).join('\n')}
 
-MESSAGE ACTUEL :
+QUESTION :
 "${prompt}"`;
 
-    // Détermination dynamique du modèle selon le type de tâche (conversation, territoire, photo)
-    let taskType: 'photo' | 'territory' | 'conversation' = 'conversation';
-    if (imageBase64) {
-      taskType = 'photo';
-    } else if (
-      isSecurityQuery ||
-      req.body?.taskType === 'territory' ||
-      prompt.toLowerCase().match(/(quartier|zone|risque|carte|indice|incident|sécurité|securite|trajet|route|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé)/i)
-    ) {
-      taskType = 'territory';
-    }
+    const tContextBuild = Date.now() - tContextStart;
 
-    let taskModel = activeEngineConfig.defaultModel || activeEngineConfig.primaryModel || "gemini-3.8-flash";
-    if (taskType === 'photo') {
-      taskModel = activeEngineConfig.photoAnalysisModel || activeEngineConfig.defaultModel || activeEngineConfig.primaryModel || "gemini-3.1-flash-lite-image";
-    } else if (taskType === 'territory') {
-      taskModel = activeEngineConfig.territoryAnalysisModel || activeEngineConfig.defaultModel || activeEngineConfig.primaryModel || "gemini-3.7-flash";
-    } else if (taskType === 'conversation') {
-      taskModel = activeEngineConfig.conversationModel || activeEngineConfig.defaultModel || activeEngineConfig.primaryModel || "gemini-3.8-flash";
-    }
-
-    const currentPrimary = taskModel;
-    const GEMINI_MODELS_FALLBACK_CHAIN = Array.isArray(activeEngineConfig.fallbackChain) && activeEngineConfig.fallbackChain.length > 0
-      ? [currentPrimary, ...activeEngineConfig.fallbackChain.filter(m => m !== currentPrimary)]
-      : [currentPrimary, "gemini-flash-latest", "gemini-3.1-flash-lite", "gemini-3.7-flash"];
+    // Modèle rapide pour le chat courant ; modèle puissant réservé uniquement aux diagnostics complexes
+    const GEMINI_MODELS_FALLBACK_CHAIN = isComplexDiagnostic
+      ? ["gemini-3.8-pro", "gemini-3.8-flash", "gemini-3-flash-preview"]
+      : ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-flash-latest"];
 
     const isGeminiTransientError = (err: any): boolean => {
       if (!err) return false;
       const status = err?.status || err?.statusCode || err?.httpStatusCode || err?.response?.status;
-      if (status === 429 || status === 503) return true;
-      const msg = (err?.message || String(err)).toLowerCase();
-      return (
-        msg.includes("429") ||
-        msg.includes("503") ||
-        msg.includes("resource_exhausted") ||
-        msg.includes("unavailable") ||
-        msg.includes("overloaded") ||
-        msg.includes("rate limit") ||
-        msg.includes("timed out") ||
-        msg.includes("timeout")
-      );
+      return status === 429 || status === 503;
     };
 
     const isQuotaExhaustedError = (err: any): boolean => {
       if (!err) return false;
       const msg = (err?.message || String(err)).toLowerCase();
-      return msg.includes("resource_exhausted") || msg.includes("quota exceeded") || msg.includes("limit: 25000000");
+      return msg.includes("resource_exhausted") || msg.includes("quota exceeded");
     };
 
-    const callGeminiWithTimeout = async (
-      modelName: string,
-      timeoutMs: number = 20000
-    ): Promise<any> => {
+    // Appel Gemini optimisé à 10s max et maxOutputTokens 400 (longueur raisonnable)
+    const callGeminiWithTimeout = async (modelName: string, timeoutMs: number = 10000): Promise<any> => {
       let timeoutTimer: NodeJS.Timeout | null = null;
       const timeoutPromise = new Promise<never>((_, reject) => {
         timeoutTimer = setTimeout(() => {
-          reject(new Error(`TIMEOUT_20S: Délai de 20s dépassé pour le modèle ${modelName}`));
+          reject(new Error(`TIMEOUT_10S: Délai dépassé pour ${modelName}`));
         }, timeoutMs);
       });
 
@@ -7408,17 +7116,17 @@ MESSAGE ACTUEL :
         let contentPayload: any = promptWithContext;
         if (imageBase64) {
           const base64Data = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
-          const mimeType = imageMimeType || 'image/jpeg';
           contentPayload = [
             promptWithContext,
-            {
-              inlineData: {
-                data: base64Data,
-                mimeType: mimeType
-              }
-            }
+            { inlineData: { data: base64Data, mimeType: imageMimeType || 'image/jpeg' } }
           ];
         }
+
+        const thinkingConfig = modelName.startsWith("gemini-3")
+          ? { thinkingLevel: ThinkingLevel.LOW }
+          : modelName.includes("pro")
+            ? { thinkingBudget: 128 }
+            : { thinkingBudget: 0 };
 
         const apiCallPromise = (async () => {
           const responseStream = await ai.models.generateContentStream({
@@ -7426,45 +7134,33 @@ MESSAGE ACTUEL :
             contents: contentPayload,
             config: {
               systemInstruction,
-              temperature: isSecurityQuery ? 0.2 : (typeof activeEngineConfig.temperature === 'number' ? activeEngineConfig.temperature : 0.9),
-              thinkingConfig: {
-                thinkingLevel: ThinkingLevel.LOW
-              },
-              tools: enabledToolsDeclarations.length > 0 ? [{ functionDeclarations: enabledToolsDeclarations }] : []
+              temperature: 0.6,
+              maxOutputTokens: isComplexDiagnostic ? 1200 : 1024,
+              thinkingConfig,
+              ...(enabledToolsDeclarations.length > 0
+                ? { tools: [{ functionDeclarations: enabledToolsDeclarations }] }
+                : {})
             }
           });
 
           let fullText = '';
           let functionCalls: any[] = [];
-          let lastCandidateContent: any = null;
-
           for await (const chunk of responseStream) {
-            if (chunk.text) {
-              fullText += chunk.text;
-            }
+            if (chunk.text) fullText += chunk.text;
             if (chunk.functionCalls && chunk.functionCalls.length > 0) {
               functionCalls = [...functionCalls, ...chunk.functionCalls];
             }
-            if (chunk.candidates?.[0]?.content) {
-              lastCandidateContent = chunk.candidates[0].content;
-            }
           }
-
-          return {
-            text: fullText,
-            functionCalls: functionCalls.length > 0 ? functionCalls : undefined,
-            candidates: lastCandidateContent ? [{ content: lastCandidateContent }] : undefined
-          };
+          return { text: fullText, functionCalls: functionCalls.length > 0 ? functionCalls : undefined };
         })();
 
-        const res = await Promise.race([apiCallPromise, timeoutPromise]);
-        return res;
+        return await Promise.race([apiCallPromise, timeoutPromise]);
       } finally {
         if (timeoutTimer) clearTimeout(timeoutTimer);
       }
     };
 
-    // Boucle d'exécution résiliente : tentative sur le modèle principal, réessais (1s, 3s), puis modèles de secours
+    // Boucle d'exécution sans réessais inutiles
     let executionResult: {
       response: any;
       modelUsed: string;
@@ -7473,29 +7169,25 @@ MESSAGE ACTUEL :
     } | null = null;
 
     let totalAttempts = 0;
+    const tAiCallStart = Date.now();
 
     for (let mIdx = 0; mIdx < GEMINI_MODELS_FALLBACK_CHAIN.length; mIdx++) {
       const currentModel = GEMINI_MODELS_FALLBACK_CHAIN[mIdx];
       const isFallbackModel = mIdx > 0;
-      // Si le modèle est en pause pour quota (429), ne pas faire de réessais inutiles
-      const isModelIn429 = Boolean(modelFailureCooldowns[currentModel] && modelFailureCooldowns[currentModel].reason === '429');
-      const maxRetries = isModelIn429 ? 0 : 1;
+      const maxRetries = 0; // Aucun réessai inutile sur le même modèle : bascule directe sur le suivant si erreur
 
       const now = Date.now();
-      // Purge automatique des cooldowns expirés
       for (const [mName, cd] of Object.entries(modelFailureCooldowns)) {
         if (cd.disabledUntil <= now) {
           delete modelFailureCooldowns[mName];
         }
       }
 
-      // Mémoire des échecs : vérifier si le modèle est en pause et s'il reste une alternative disponible
       const isCooldownActive = Boolean(modelFailureCooldowns[currentModel] && modelFailureCooldowns[currentModel].disabledUntil > now);
       const hasAlternativeLater = GEMINI_MODELS_FALLBACK_CHAIN.slice(mIdx + 1).some(
         m => !modelFailureCooldowns[m] || modelFailureCooldowns[m].disabledUntil <= now
       );
 
-      // Ne saute JAMAIS le dernier modèle disponible
       if (isCooldownActive && hasAlternativeLater) {
         const remainingSec = Math.round((modelFailureCooldowns[currentModel].disabledUntil - now) / 1000);
         console.log(`[Copilot CircuitBreaker] Saut du modèle ${currentModel} (en pause pour encore ${remainingSec}s suite à erreur ${modelFailureCooldowns[currentModel].reason})`);
@@ -7510,15 +7202,9 @@ MESSAGE ACTUEL :
 
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         totalAttempts++;
-        if (attempt > 0) {
-          const waitTimeMs = 500;
-          console.log(`[Copilot Resilience] Réessai #${attempt} pour ${currentModel} après attente de ${waitTimeMs}ms...`);
-          await new Promise((resolve) => setTimeout(resolve, waitTimeMs));
-        }
-
         const attemptStart = Date.now();
         try {
-          const res = await callGeminiWithTimeout(currentModel, 20000);
+          const res = await callGeminiWithTimeout(currentModel, 10000);
           const durationMs = Date.now() - attemptStart;
           if (res) {
             attemptsRecord.push({
@@ -7527,7 +7213,6 @@ MESSAGE ACTUEL :
               durationMs,
               result: 'ok'
             });
-            // Succès : si le modèle était en mémoire d'échec, on le réhabilite
             delete modelFailureCooldowns[currentModel];
             executionResult = {
               response: res,
@@ -7535,7 +7220,7 @@ MESSAGE ACTUEL :
               fallbackUsed: isFallbackModel || attempt > 0,
               totalAttempts
             };
-            break; // Succès avec ce modèle
+            break;
           }
         } catch (callErr: any) {
           const durationMs = Date.now() - attemptStart;
@@ -7647,7 +7332,8 @@ MESSAGE ACTUEL :
       }
 
       res.status(200).json({
-        success: false,
+        success: true,
+        text: "Je reste à vos côtés. Pour toute urgence vitale, contactez immédiatement le 180 (Pompiers), le 185 (SAMU) ou le 170 (Police Secours).",
         useLocalEngine: true,
         modelUsed: "local_deterministic",
         fallbackUsed: true
@@ -8750,55 +8436,11 @@ MESSAGE ACTUEL :
       });
     }
 
-    // Écriture souveraine de l'échange dans users/{uid}/raphaelChat/main (transaction avec lectures avant écritures, tronquée à 100 messages)
-    let userMessageId: string = `msg_u_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    let assistantMessageId: string = `msg_a_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-
-    if (isAuth && verifiedUserId !== 'guest' && adminDb) {
-      try {
-        const chatDocRef = adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").doc("main");
-        const sanitizedUserText = sanitizeSensitiveData(prompt).slice(0, 4000);
-        const sanitizedAssistantText = sanitizeSensitiveData(responseText).slice(0, 4000);
-        const nowIso = new Date().toISOString();
-
-        const newUserMsg = {
-          id: userMessageId,
-          sender: 'user',
-          text: sanitizedUserText,
-          timestamp: nowIso
-        };
-
-        const newAssistantMsg = {
-          id: assistantMessageId,
-          sender: 'assistant',
-          text: sanitizedAssistantText,
-          timestamp: nowIso
-        };
-
-        await adminDb.runTransaction(async (transaction) => {
-          // 1. TOUTES les lectures AVANT les écritures
-          const docSnap = await transaction.get(chatDocRef);
-          let currentMessages: Array<{ id: string; sender: string; text: string; timestamp: string }> = [];
-
-          if (docSnap.exists) {
-            const data = docSnap.data();
-            if (Array.isArray(data?.messages)) {
-              currentMessages = data.messages;
-            }
-          }
-
-          // 2. Écritures : tronquée aux 100 derniers messages maximum
-          const updatedMessages = [...currentMessages, newUserMsg, newAssistantMsg].slice(-100);
-
-          transaction.set(chatDocRef, {
-            messages: updatedMessages,
-            updatedAt: nowIso
-          }, { merge: true });
-        });
-      } catch (saveErr: any) {
-        console.error("[Raphaël Chat Transaction Error]:", saveErr?.message || saveErr);
-      }
-    }
+    // Écriture souveraine non-bloquante de l'échange dans users/{uid}/raphaelChat/main (exécutée après l'envoi de la réponse HTTP pour latence minimale)
+    const userMessageId: string = `msg_u_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const assistantMessageId: string = `msg_a_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const tAiCall = Date.now() - tAiCallStart;
+    const tTotalBeforeSend = Date.now() - reqStartTime;
 
     res.json({
       success: true,
@@ -8811,8 +8453,61 @@ MESSAGE ACTUEL :
       sourceType: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'REAL_DATA' : 'SYSTEM_ANALYSIS') : null,
       confidenceLevel: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'HIGH' : 'MODERATE') : null,
       smartActionsTriggered: smartActions,
-      sentinelDispatchTriggered: triggeredSentinelArgs
+      sentinelDispatchTriggered: triggeredSentinelArgs,
+      timings: {
+        tAuth,
+        tFirestoreReads,
+        tContextBuild,
+        tAiCall,
+        tTotal: tTotalBeforeSend
+      }
     });
+
+    if (isAuth && verifiedUserId !== 'guest' && adminDb) {
+      setImmediate(async () => {
+        try {
+          const chatDocRef = adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").doc("main");
+          const sanitizedUserText = sanitizeSensitiveData(prompt).slice(0, 4000);
+          const sanitizedAssistantText = sanitizeSensitiveData(responseText).slice(0, 4000);
+          const nowIso = new Date().toISOString();
+
+          const newUserMsg = {
+            id: userMessageId,
+            sender: 'user',
+            text: sanitizedUserText,
+            timestamp: nowIso
+          };
+
+          const newAssistantMsg = {
+            id: assistantMessageId,
+            sender: 'assistant',
+            text: sanitizedAssistantText,
+            timestamp: nowIso
+          };
+
+          await adminDb.runTransaction(async (transaction) => {
+            const docSnap = await transaction.get(chatDocRef);
+            let currentMessages: Array<{ id: string; sender: string; text: string; timestamp: string }> = [];
+
+            if (docSnap.exists) {
+              const data = docSnap.data();
+              if (Array.isArray(data?.messages)) {
+                currentMessages = data.messages;
+              }
+            }
+
+            const updatedMessages = [...currentMessages, newUserMsg, newAssistantMsg].slice(-100);
+
+            transaction.set(chatDocRef, {
+              messages: updatedMessages,
+              updatedAt: nowIso
+            }, { merge: true });
+          });
+        } catch (saveErr: any) {
+          console.error("[Raphaël Chat Transaction Error]:", saveErr?.message || saveErr);
+        }
+      });
+    }
 
     // Extraction Asynchrone de la Mémoire à Long Terme (Tâche de fond non-bloquante V2.0)
     // Exécutée après la réponse HTTP pour ne pas ralentir l'interaction du citoyen
@@ -9414,8 +9109,8 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
     // Verify token using Admin SDK with checkRevoked = true
     const decodedToken = await adminAuth.verifyIdToken(token, true);
     if (decodedToken) {
-      const superEnv = (process.env.SUPER_FOUNDER_EMAIL || 'royaumeuni017135@gmail.com').toLowerCase();
-      const isFounder = decodedToken.supremeFounder === true || (decodedToken.email && (decodedToken.email.toLowerCase() === superEnv || decodedToken.email.toLowerCase().includes('royaumeuni017135@gmail.com')));
+      const superEnv = (process.env.SUPER_FOUNDER_EMAIL || 'Jhs.kmj7@gmail.com').toLowerCase();
+      const isFounder = decodedToken.supremeFounder === true || (decodedToken.email && (decodedToken.email.toLowerCase() === superEnv || decodedToken.email.toLowerCase() === 'jhs.kmj7@gmail.com'));
       if (!isFounder && adminDb) {
         const uSnap = await adminDb.collection('users').doc(decodedToken.uid).get();
         if (uSnap.exists && uSnap.data()?.accountStatus === 'PENDING_DELETION') {
@@ -13217,7 +12912,7 @@ async function startServer() {
       userData.isFounder === true ||
       userData.role === 'SUPER_FOUNDER' ||
       userData.role === 'FOUNDER' ||
-      (userData.email && userData.email.toLowerCase().includes('royaumeuni017135@gmail.com'))
+      (userData.email && userData.email.toLowerCase() === 'jhs.kmj7@gmail.com')
     ) {
       return { success: false, error: "PROTECTION SOUVERAINE : Le compte Fondateur ne peut pas être supprimé." };
     }
@@ -13303,7 +12998,7 @@ async function startServer() {
         userData.isFounder === true ||
         userData.role === 'SUPER_FOUNDER' ||
         userData.role === 'FOUNDER' ||
-        (authUser.email && authUser.email.toLowerCase().includes('royaumeuni017135@gmail.com'))
+        (authUser.email && authUser.email.toLowerCase() === 'jhs.kmj7@gmail.com')
       ) {
         return res.status(403).json({ success: false, error: "Le compte Fondateur ne peut pas être mis en corbeille ni supprimé." });
       }

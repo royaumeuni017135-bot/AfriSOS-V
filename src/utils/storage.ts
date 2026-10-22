@@ -6,7 +6,7 @@ import { FavoriteRepository } from '../repositories/FavoriteRepository';
 import { NotificationRepository } from '../repositories/NotificationRepository';
 import { applyPointsToUser } from '../services/PointsService';
 import { checkAndUnlockBadges } from '../services/BadgeService';
-import { generateStablePublicPseudo } from './publicIdentity';
+import { generateStablePublicPseudo, getSafePublicAvatar } from './publicIdentity';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
 import { calculateInitialExpiresAt, calculateExtendedExpiresAtOnConfirmation } from '../config/expirationConfig';
 import { AlertEngine } from '../services/AlertCommandCenter';
@@ -392,7 +392,7 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     authorId: effectiveAuthorId,
     authorName: currentUser.name,
     authorPseudo: currentUser.publicPseudo || generateStablePublicPseudo(effectiveAuthorId, currentUser.role, currentUser.name, currentUser.email),
-    ...(currentUser.avatar || auth?.currentUser?.photoURL ? { authorAvatar: currentUser.avatar || auth?.currentUser?.photoURL } : {}),
+    authorAvatar: getSafePublicAvatar(currentUser, currentUser.avatar),
     authorLevel: currentUser.level
   };
 

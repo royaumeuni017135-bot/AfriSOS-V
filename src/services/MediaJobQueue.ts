@@ -32,6 +32,8 @@ export interface MediaJobPayload {
   validUntil?: string;
   likesDisabled?: boolean;
   commentsDisabled?: boolean;
+  allowLikes?: boolean;
+  allowComments?: boolean;
   // Médias photos déjà prêts
   photos?: { type: 'PHOTO'; url: string; posterUrl?: string }[];
   // Vidéos à traiter
@@ -441,7 +443,11 @@ export class MediaJobQueueService {
           lng: -4.008256,
           isGpsConfirmed: false
         },
-        visibility: 'PUBLIC'
+        visibility: 'PUBLIC',
+        ...(job.payload.allowLikes !== undefined ? { allowLikes: job.payload.allowLikes } : {}),
+        ...(job.payload.allowComments !== undefined ? { allowComments: job.payload.allowComments } : {}),
+        ...(job.payload.likesDisabled ? { likesDisabled: true } : {}),
+        ...(job.payload.commentsDisabled ? { commentsDisabled: true } : {})
       });
 
       if (!result.success) {
@@ -474,6 +480,8 @@ export class MediaJobQueueService {
         isIndefinite: job.payload.isIndefinite,
         ...(!job.payload.isIndefinite && job.payload.validFrom ? { validFrom: job.payload.validFrom } : {}),
         ...(!job.payload.isIndefinite && job.payload.validUntil ? { validUntil: job.payload.validUntil } : {}),
+        ...(job.payload.allowLikes !== undefined ? { allowLikes: job.payload.allowLikes } : {}),
+        ...(job.payload.allowComments !== undefined ? { allowComments: job.payload.allowComments } : {}),
         ...(job.payload.likesDisabled ? { likesDisabled: true } : {}),
         ...(job.payload.commentsDisabled ? { commentsDisabled: true } : {})
       });

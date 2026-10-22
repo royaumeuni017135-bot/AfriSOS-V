@@ -821,6 +821,30 @@ export class CopilotService {
     }
 
     else if (prompt.includes('diffuser') || prompt.includes('prioritaire') || prompt.includes('diffusion d\'urgence')) {
+      const skillsMod = ModuleRegistryRepository.getModuleFromCache('raphael_skills');
+      const isSkillsActive = skillsMod && skillsMod.status === 'ACTIVE' && skillsMod.isCitizenVisible !== false;
+      if (!isSkillsActive) {
+        return {
+          id: `copilot_${Date.now()}`,
+          sender: 'copilot',
+          text: `Cette fonctionnalité n'est pas disponible pour le moment.`,
+          timestamp: timeStr,
+          sourceType: 'SYSTEM_ANALYSIS',
+          confidenceLevel: 'HIGH',
+          confidenceScore: generalRisk.score,
+          actions: [],
+          territorialContext: {
+            city: selectedCity.name,
+            riskScore: generalRisk.score,
+            riskLabel: generalRisk.label,
+            incidentCount: cityIncidents.length,
+            activeAlertsCount: activeAlerts.length,
+            gpsAccuracy: gps?.accuracy || null,
+            isOffline,
+            dataTimestamp: timeStr
+          }
+        };
+      }
       if (!hasSkill('priority_broadcasting')) {
         sourceType = 'SYSTEM_ANALYSIS';
         confidenceLevel = 'UNVERIFIED';
@@ -893,11 +917,21 @@ export class CopilotService {
       };
     }
 
-    // --- CASE G-TER: CHECK FOR INACTIVE OR IN-MAINTENANCE MODULES ---
+    // --- CASE G-TER: CHECK FOR LOCKED, INACTIVE, HIDDEN OR COMING-SOON MODULES ---
     else if (
       (() => {
-        const disabledModulesList = Object.values(ModuleRegistryRepository.getModulesFromCache())
-          .filter(m => m.status === 'INACTIVE' || m.status === 'MAINTENANCE' || m.status === 'HIDDEN' || m.isCitizenVisible === false);
+        const allModulesMap = ModuleRegistryRepository.getModulesFromCache();
+        const isModAvailable = (mod: any): boolean => {
+          if (!mod) return false;
+          if (mod.status !== 'ACTIVE' || mod.isCitizenVisible === false) return false;
+          if (mod.parentId && allModulesMap[mod.parentId]) {
+            const parent = allModulesMap[mod.parentId];
+            if (parent.status !== 'ACTIVE' || parent.isCitizenVisible === false) return false;
+          }
+          return true;
+        };
+
+        const disabledModulesList = Object.values(allModulesMap).filter(m => !isModAvailable(m));
 
         for (const mod of disabledModulesList) {
           const modNameNorm = normalizeText(mod.name);
@@ -905,18 +939,27 @@ export class CopilotService {
           if (mod.id === 'family_cercle' || mod.id === 'cercle_familial') {
             keywords.push('cercle familial', 'famille', 'cercle');
           }
-          if (mod.id === 'wallet') {
-            keywords.push('wallet', 'solde', 'portefeuille', 'argent', 'recharger');
+          if (mod.id === 'wallet' || mod.id === 'wallet_recharge' || mod.id === 'cosmetic_token_satchel') {
+            keywords.push('wallet', 'solde', 'portefeuille', 'jeton', 'jetons', 'token', 'tokens', 'recharger', 'satchel');
           }
-          if (mod.id === 'services_pro' || mod.id === 'espace_pro') {
-            keywords.push('pro', 'espace pro', 'services pro', 'depannage', 'professionnel');
+          if (mod.id === 'services' || mod.id === 'services_pro' || mod.id === 'espace_pro' || mod.id === 'pro_verification') {
+            keywords.push('services', 'espace pro', 'services pro', 'depannage', 'professionnel');
+          }
+          if (mod.id === 'sentinel' || mod.id === 'become_sentinel') {
+            keywords.push('sentinelle', 'sentinelles', 'devenir sentinelle');
+          }
+          if (mod.id === 'avatar_3d' || mod.id === 'avatar_shop') {
+            keywords.push('avatar 3d', 'avatars 3d', 'boutique d avatar', 'boutique avatar');
+          }
+          if (mod.id === 'raphael_skills') {
+            keywords.push('competence', 'competences', 'arbre de competences');
           }
           if (mod.id === 'explore') {
             keywords.push('explorer', 'metropole', 'visite');
           }
 
-          if (keywords.some(kw => prompt.includes(kw))) {
-            text = `Le module **${mod.name}** est temporairement désactivé ou en cours de maintenance par l'équipe AfriSOS.\n\nNe t'inquiète pas, cette fonctionnalité sera disponible très bientôt dans une **future mise à jour** de l'application !`;
+          if (keywords.some(kw => kw.length > 2 && prompt.includes(kw))) {
+            text = `Cette fonctionnalité n'est pas disponible pour le moment.`;
             return true;
           }
         }

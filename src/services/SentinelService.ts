@@ -11,6 +11,7 @@ import {
   Badge
 } from '../types';
 import { db, auth, isFirestore } from '../config/firebase';
+import { getSafePublicAvatar } from '../utils/publicIdentity';
 import { 
   collection, 
   doc, 
@@ -25,9 +26,8 @@ import {
   limit, 
   serverTimestamp 
 } from 'firebase/firestore';
-import { FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
-
-export { FOUNDER_EMAIL };
+import { FOUNDER_EMAIL, isSupremeFounder, BLACKLISTED_FOUNDER_EMAILS } from '../config/founder';
+export { FOUNDER_EMAIL, isSupremeFounder, BLACKLISTED_FOUNDER_EMAILS };
 
 // XP Thresholds and Rank Mapping
 export const SENTINEL_RANK_THRESHOLDS: { rank: SentinelRankTitle; minXp: number; role: SentinelRole }[] = [
@@ -268,7 +268,7 @@ export class SentinelService {
       userId: appData.userId,
       userName: appData.userName,
       userEmail: appData.userEmail,
-      userAvatar: appData.userAvatar,
+      userAvatar: getSafePublicAvatar(appData.userAvatar),
       createdAt: new Date().toISOString(),
       status: 'PENDING',
       motivation: appData.motivation,
@@ -407,6 +407,11 @@ export class SentinelService {
       'PAUSE_SENTINEL', 'SUSPEND_SENTINEL', 'REVOKE_SENTINEL', 
       'VIEW_REPORTS', 'VERIFY_REPORTS'
     ],
+    'COFOUNDER': [
+      'VIEW_SENTINELS', 'CREATE_SENTINEL', 'ASSIGN_ZONE', 
+      'PAUSE_SENTINEL', 'SUSPEND_SENTINEL', 'REVOKE_SENTINEL', 
+      'VIEW_REPORTS', 'VERIFY_REPORTS'
+    ],
     'ADMIN': [
       'VIEW_SENTINELS', 'CREATE_SENTINEL', 'ASSIGN_ZONE', 
       'PAUSE_SENTINEL', 'SUSPEND_SENTINEL', 'REVOKE_SENTINEL', 
@@ -458,7 +463,7 @@ export class SentinelService {
         sentinelId: `S-${userId.substring(0, 4).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
         userName,
         userEmail,
-        avatar: avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+        avatar: getSafePublicAvatar(avatar, 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'),
         role: 'SENTINEL',
         rankTitle: '🛡 SENTINELLE ACTIVE',
         xp: 500,
@@ -693,6 +698,7 @@ export class SentinelService {
         list.push({
           userId: d.id,
           ...data,
+          avatar: getSafePublicAvatar(data as any, data.avatar),
           sentinelId: data.sentinelId || `S-${d.id.substring(0, 4).toUpperCase()}`,
           assignedZones: data.assignedZones || [data.primaryZone || 'Abidjan'],
           priority: data.priority || 'NORMAL',
@@ -719,6 +725,7 @@ export class SentinelService {
         return { 
           userId: snap.id, 
           ...d,
+          avatar: getSafePublicAvatar(d as any, d.avatar),
           sentinelId: d.sentinelId || `S-${snap.id.substring(0, 4).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
           assignedZones: d.assignedZones || [d.primaryZone || 'Abidjan - Cocody'],
           priority: d.priority || 'NORMAL',

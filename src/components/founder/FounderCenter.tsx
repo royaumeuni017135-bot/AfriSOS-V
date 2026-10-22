@@ -373,7 +373,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   }
 
   return (
-    <div className={`w-full max-w-full h-full max-h-full ${founderTheme === 'dark' ? 'dark bg-[#050505] text-white' : 'light bg-[#FAF6F0] text-[#171513]'} flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300`}>
+    <div className={`w-full max-w-full md:max-w-6xl mx-auto h-full max-h-full md:h-[94vh] md:my-auto md:rounded-3xl md:border md:border-[#D4AF37]/30 md:shadow-2xl ${founderTheme === 'dark' ? 'dark bg-[#050505] text-white' : 'light bg-[#FAF6F0] text-[#171513]'} flex flex-col relative overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300`}>
       
       {/* Background Decorative Aura */}
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-2xl h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />

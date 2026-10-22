@@ -338,13 +338,14 @@ export const SharedPositionView: React.FC<SharedPositionViewProps> = ({ onBackTo
 
   return (
     <div 
-      id="shared-position-view-container"
-      className="fixed inset-0 z-50 flex flex-col bg-[#FBF9F4] dark:bg-[#050505] text-[#171513] dark:text-[#FFFFFF] overflow-y-auto overscroll-contain transition-colors"
+      id="shared-position-view-overlay"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-start bg-[#030303] light:bg-[#ECE8DF] text-[#171513] dark:text-[#FFFFFF] overflow-y-auto overscroll-contain transition-colors"
       style={{ WebkitOverflowScrolling: 'touch' }}
     >
-      {/* En-tête officiel AfriSOS */}
-      <header className="sticky top-0 z-30 bg-[#FFFFFF]/90 dark:bg-[#0A0A0A]/90 backdrop-blur border-b border-[#E5E0D5] dark:border-gray-800 px-4 py-3 shrink-0">
-        <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
+      <div className="w-full max-w-full md:max-w-2xl min-h-[100dvh] md:min-h-[92vh] md:my-auto bg-[#FBF9F4] dark:bg-[#050505] shadow-2xl md:border-x md:border-white/10 light:md:border-[#E5E0D5] md:rounded-3xl flex flex-col relative overflow-hidden">
+        {/* En-tête officiel AfriSOS */}
+        <header className="sticky top-0 z-30 bg-[#FFFFFF]/90 dark:bg-[#0A0A0A]/90 backdrop-blur border-b border-[#E5E0D5] dark:border-gray-800 px-4 py-3 shrink-0">
+          <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="p-1 rounded-lg bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
               <AfriSOSLogo variant="symbol" size="sm" animated={false} />
@@ -569,6 +570,7 @@ export const SharedPositionView: React.FC<SharedPositionViewProps> = ({ onBackTo
         )}
 
       </main>
+      </div>
     </div>
   );
 };

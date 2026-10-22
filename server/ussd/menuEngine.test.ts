@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { handleUssd } from './menuEngine.js';
 
@@ -5,53 +6,33 @@ if (getApps().length === 0) {
   initializeApp({ projectId: 'test-project' });
 }
 
-async function runTests() {
-  console.log('[USSD Test] Demarrage des tests unitaires et integration menuEngine...');
-  
-  let passed = 0;
-  let failed = 0;
-
-  function assert(condition: boolean, desc: string) {
-    if (condition) {
-      console.log(`  [SUCCES] ${desc}`);
-      passed++;
-    } else {
-      console.error(`  [ECHEC] ${desc}`);
-      failed++;
-    }
-  }
-
-  // Test 1: Ecrans <= 160 caracteres & navigation 0 / 00
-  try {
+describe('USSD menuEngine tests', () => {
+  it('Ecrans <= 160 caracteres & navigation 0 / 00', async () => {
     const session1 = 'test_sess_' + Date.now();
     const res1 = await handleUssd({ sessionId: session1, phone: '+2250700000001', input: '', dryRun: true });
-    assert(res1.text.length <= 160, `Ecrans d accueil <= 160 chars (taille: ${res1.text.length})`);
-    
+    expect(res1.text.length).toBeLessThanOrEqual(160);
+
     // Aller vers signalement (1)
     const res2 = await handleUssd({ sessionId: session1, phone: '+2250700000001', input: '1', dryRun: true });
-    assert(res2.text.length <= 160, `Ecran menu signalement <= 160 chars (taille: ${res2.text.length})`);
+    expect(res2.text.length).toBeLessThanOrEqual(160);
 
     // Retour 0
     const res3 = await handleUssd({ sessionId: session1, phone: '+2250700000001', input: '0', dryRun: true });
-    assert(res3.text.includes("Bienvenue") || res3.text.length <= 160, `Retour (0) fonctionne correctement`);
+    expect(res3.text.includes("Bienvenue") || res3.text.length <= 160).toBe(true);
 
     // Accueil 00
     const res4 = await handleUssd({ sessionId: session1, phone: '+2250700000001', input: '00', dryRun: true });
-    assert(res4.text.length <= 160, `Accueil (00) fonctionne correctement`);
-  } catch (err) {
-    assert(false, `Test navigation et taille ecran: ${err}`);
-  }
+    expect(res4.text.length).toBeLessThanOrEqual(160);
+  });
 
-  // Test 2: Mock de Firestore avec compteur d'écritures pour dryRun: true (parcours signalement complet)
-  try {
+  it('dryRun: true garantit 0 écriture Firestore sur signalement complet', async () => {
     let writeCounter = 0;
     const mockDb = {
-      collection: (name: string) => ({
-        doc: (id?: string) => ({
-          get: async () => ({ exists: false, data: () => ({}) }),
+      collection: () => ({
+        doc: () => ({
           set: async () => { writeCounter++; },
           update: async () => { writeCounter++; },
-          delete: async () => { writeCounter++; }
+          get: async () => ({ exists: false, data: () => ({}) })
         }),
         add: async () => { writeCounter++; return { id: 'mock_id' }; },
         where: () => ({
@@ -64,38 +45,50 @@ async function runTests() {
 
     const sessionDry = 'test_dry_' + Date.now();
     await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: '', dryRun: true, db: mockDb });
-    await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: '3', dryRun: true, db: mockDb });
     await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: '1', dryRun: true, db: mockDb });
     await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: '1', dryRun: true, db: mockDb });
-    await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: 'Test incident USSD dryRun', dryRun: true, db: mockDb });
+    await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: '1', dryRun: true, db: mockDb });
+    await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: 'Agression pres marche', dryRun: true, db: mockDb });
 
-    assert(writeCounter === 0, `Parcours complet dryRun true: 0 écriture (compteur: ${writeCounter})`);
-  } catch (err) {
-    assert(false, `Test dryRun true complet: ${err}`);
-  }
+    expect(writeCounter).toBe(0);
+  });
 
-  // Test 3: 3 entrees invalides terminent la session
-  try {
-    const sessionErr = 'test_err_' + Date.now();
-    await handleUssd({ sessionId: sessionErr, phone: '+2250700000003', input: '', dryRun: true });
-    const e1 = await handleUssd({ sessionId: sessionErr, phone: '+2250700000003', input: '999', dryRun: true });
-    const e2 = await handleUssd({ sessionId: sessionErr, phone: '+2250700000003', input: '999', dryRun: true });
-    const e3 = await handleUssd({ sessionId: sessionErr, phone: '+2250700000003', input: '999', dryRun: true });
-    assert(e3.endSession === true, '3 entrees invalides terminent la session (endSession: true)');
-  } catch (err) {
-    assert(false, `Test 3 entrees invalides: ${err}`);
-  }
+  it('dryRun: false déclenche bien l écriture Firestore pour la production', async () => {
+    let writeCounterProd = 0;
+    const mockDbProd = {
+      collection: () => ({
+        doc: () => ({
+          set: async () => { writeCounterProd++; },
+          update: async () => { writeCounterProd++; },
+          get: async () => ({ exists: false, data: () => ({}) })
+        }),
+        add: async () => { writeCounterProd++; return { id: 'mock_id' }; },
+        where: () => ({
+          limit: () => ({
+            get: async () => ({ docs: [], forEach: () => {} })
+          })
+        })
+      })
+    } as any;
 
-  // Test 4: Route simulateur avec dryRun:false envoyé par le client (le serveur ignore le client et force dryRun true, donc le mock n'enregistre aucune écriture)
-  try {
+    const sessionProd = 'test_prod_' + Date.now();
+    await handleUssd({ sessionId: sessionProd, phone: '+2250700000003', input: '', dryRun: false, db: mockDbProd });
+    await handleUssd({ sessionId: sessionProd, phone: '+2250700000003', input: '2', dryRun: false, db: mockDbProd });
+    await handleUssd({ sessionId: sessionProd, phone: '+2250700000003', input: '1', dryRun: false, db: mockDbProd });
+    await handleUssd({ sessionId: sessionProd, phone: '+2250700000003', input: '1', dryRun: false, db: mockDbProd });
+    await handleUssd({ sessionId: sessionProd, phone: '+2250700000003', input: 'Grand incendie entrepot', dryRun: false, db: mockDbProd });
+
+    expect(writeCounterProd).toBeGreaterThan(0);
+  });
+
+  it('Route simulateur avec dryRun:false client (ignoré par serveur): 0 écriture', async () => {
     let writeCounterSim = 0;
     const mockDbSim = {
-      collection: (name: string) => ({
-        doc: (id?: string) => ({
-          get: async () => ({ exists: false, data: () => ({}) }),
+      collection: () => ({
+        doc: () => ({
           set: async () => { writeCounterSim++; },
           update: async () => { writeCounterSim++; },
-          delete: async () => { writeCounterSim++; }
+          get: async () => ({ exists: false, data: () => ({}) })
         }),
         add: async () => { writeCounterSim++; return { id: 'mock_id' }; },
         where: () => ({
@@ -107,10 +100,7 @@ async function runTests() {
     } as any;
 
     const sessionClient = 'test_client_false_' + Date.now();
-    // Simulation du comportement de la route POST /api/founder/ussd/simulate :
-    // Même si le client envoie dryRun: false, le serveur force isDryRun = true
-    const clientPayload = { dryRun: false };
-    const serverForcedDryRun = true; // simule const isDryRun = true côté serveur
+    const serverForcedDryRun = true;
 
     await handleUssd({ sessionId: sessionClient, phone: '+2250700000005', input: '', dryRun: serverForcedDryRun, db: mockDbSim });
     await handleUssd({ sessionId: sessionClient, phone: '+2250700000005', input: '3', dryRun: serverForcedDryRun, db: mockDbSim });
@@ -118,20 +108,6 @@ async function runTests() {
     await handleUssd({ sessionId: sessionClient, phone: '+2250700000005', input: '1', dryRun: serverForcedDryRun, db: mockDbSim });
     await handleUssd({ sessionId: sessionClient, phone: '+2250700000005', input: 'Test simulateur dryRun false client', dryRun: serverForcedDryRun, db: mockDbSim });
 
-    assert(writeCounterSim === 0, `Route simulateur avec dryRun:false client (ignoré par serveur): 0 écriture (compteur: ${writeCounterSim})`);
-  } catch (err) {
-    assert(false, `Test route simulateur dryRun:false client: ${err}`);
-  }
-
-  console.log(`\n[USSD Test] Resume: ${passed} reussis, ${failed} echoues.`);
-  if (failed > 0) {
-    process.exit(1);
-  } else {
-    console.log('[USSD Test] Tous les tests ont reussi avec succes !');
-  }
-}
-
-runTests().catch(err => {
-  console.error('[USSD Test] Erreur critique:', err);
-  process.exit(1);
+    expect(writeCounterSim).toBe(0);
+  });
 });

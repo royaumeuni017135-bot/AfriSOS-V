@@ -935,12 +935,20 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             throw new Error(result.error || 'Erreur inconnue');
           }
         } catch (err: any) {
+          const errorMsg = err?.message || 'Échec de l\'envoi';
+          console.error('[ReportView] ❌ Échec de téléversement photo/média:', {
+            id: mediaItem.id,
+            name: mediaItem.file?.name,
+            sizeBytes: mediaItem.file?.size,
+            mimeType: mediaItem.file?.type,
+            error: errorMsg
+          });
           setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { 
             ...m, 
             status: 'ERROR', 
-            error: err.message || 'Échec de l\'envoi' 
+            error: errorMsg 
           } : m));
-          return { success: false, error: err.message };
+          return { success: false, error: errorMsg };
         }
       };
 
@@ -969,9 +977,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       const isStillPending = currentMedia.some(m => m.status === 'PENDING' || m.status === 'UPLOADING');
 
       if (hasErrors) {
+        const firstErr = currentMedia.find(m => m.status === 'ERROR')?.error;
         setIsSubmitting(false);
         setSubmissionState('DRAFT');
-        setUploadStatusText('Certains fichiers ont échoué. Veuillez réessayer ou les retirer.');
+        setUploadStatusText(`Échec de l'envoi : ${firstErr || 'Certains fichiers ont échoué'}. Veuillez réessayer ou les retirer.`);
         submissionLockRef.current = false;
         return;
       }
@@ -1588,12 +1597,18 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                       )}
 
                       {m.status === 'ERROR' && (
-                        <div className="absolute inset-0 bg-red-950/70 flex flex-col items-center justify-center p-1 z-10">
-                          <AlertCircle className="w-4 h-4 text-white mb-0.5" />
+                        <div 
+                          className="absolute inset-0 bg-red-950/85 flex flex-col items-center justify-center p-1 z-10 text-center"
+                          title={m.error || "Échec de l'envoi"}
+                        >
+                          <AlertCircle className="w-3.5 h-3.5 text-rose-300 mb-0.5 shrink-0" />
+                          <span className="text-[7.5px] font-mono font-bold text-rose-200 line-clamp-2 px-0.5 leading-tight select-none">
+                            {m.error || 'Échec'}
+                          </span>
                           <button 
                             type="button"
                             onClick={() => handleRetryMedia(m.id)} 
-                            className="text-[8px] font-black text-white underline uppercase tracking-tighter cursor-pointer"
+                            className="mt-1 text-[8px] font-black text-white underline uppercase tracking-tighter hover:text-amber-300 cursor-pointer"
                           >
                             Réessayer
                           </button>

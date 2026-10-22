@@ -827,8 +827,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       {/* ------------------------------------------------------------------ */}
       <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-1 overflow-visible">
         <div className="flex items-center gap-1.5 min-w-0 flex-shrink">
-          {/* 1. 👍 et 2. 👎 — Composant VoteButtons unifié (masqué si likesDisabled ou si incident de terrain) */}
-          {!pub.likesDisabled && (
+          {/* 1. 👍 et 2. 👎 — Composant VoteButtons unifié (masqué si likesDisabled / allowLikes===false ou si incident de terrain) */}
+          {pub.allowLikes !== false && !pub.likesDisabled && (
             isDerivedFromIncident ? (
               <div 
                 className="flex-shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[11px] font-bold select-none min-h-[38px]"
@@ -859,8 +859,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             )
           )}
 
-          {/* 3. 💬 Commenter (masqué ou grisé avec mention « Commentaires désactivés » si commentsDisabled) */}
-          {pub.commentsDisabled ? (
+          {/* 3. 💬 Commenter (masqué ou grisé avec mention « Commentaires désactivés » si commentsDisabled ou allowComments===false) */}
+          {(pub.allowComments === false || pub.commentsDisabled) ? (
             <div
               className="h-[44px] px-2.5 flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/5 bg-gray-100/70 dark:bg-white/5 text-gray-500 dark:text-gray-400 text-[10px] font-semibold gap-1.5 cursor-not-allowed select-none"
               title="Commentaires désactivés sur cette publication"

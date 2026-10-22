@@ -11,9 +11,18 @@ import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs, onSn
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore, getFirebaseConfigStatus } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
-import { generateStablePublicPseudo, generateRandomCitizenPseudo, FOUNDER_FIXED_CITIZEN_PSEUDO } from '../utils/publicIdentity';
+import {
+  generateStablePublicPseudo,
+  generateRandomCitizenPseudo,
+  FOUNDER_FIXED_CITIZEN_PSEUDO,
+  DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+  getSafePublicAvatar,
+  isSimplePublicAvatarUrl,
+  isFounderOrCofounder
+} from '../utils/publicIdentity';
 import { PublicationService } from '../services/PublicationService';
-import { FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
+import { PublicationRepository } from '../repositories/PublicationRepository';
+import { FOUNDER_EMAIL, isSupremeFounder, BLACKLISTED_FOUNDER_EMAILS } from '../config/founder';
 import { restoreOrInitCloudSettings, setCloudSettingsReady } from '../utils/storage';
 
 const AUTH_MODE_KEY = 'afrisos_auth_mode_v1';
@@ -196,8 +205,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let memberProfile: SentinelleUser;
 
     const emailLower = (fUser.email || '').toLowerCase().trim();
-    const isFounderUser = isSupremeFounder(emailLower);
-    const isTargetFounderPseudo = isSupremeFounder(emailLower);
+    const isFounderUser = isSupremeFounder(fUser) || isFounderOrCofounder(fUser) || isFounderOrCofounder(existing) || isSupremeFounder(emailLower);
+    const isTargetFounderPseudo = isFounderUser;
     const founderFixedPseudo = FOUNDER_FIXED_CITIZEN_PSEUDO; // "Veilleur-000-001"
 
     if (existing && existing.id === fUser.uid) {
@@ -207,12 +216,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ? founderFixedPseudo 
         : (existing.publicPseudo || generateStablePublicPseudo(fUser.uid, undefined, fUser.displayName, fUser.email));
 
+      const effectiveAvatar = existing.avatar || (shouldUseGooglePhoto ? googlePhoto : undefined) || fUser.photoURL || DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+
       memberProfile = UserRepository.sanitizeUser({
         ...existing,
+        role: isFounderUser ? 'FOUNDER' : existing.role,
+        displayRole: isFounderUser ? 'FOUNDER' : existing.displayRole,
         publicPseudo: finalPseudo,
         email: fUser.email || existing.email,
         name: (existing.name && existing.name !== 'Citoyen AfriSOS' && existing.name !== 'Membre AfriSOS') ? existing.name : (fUser.displayName || existing.name || 'Membre AfriSOS'),
-        avatar: existing.avatar || (shouldUseGooglePhoto ? googlePhoto : undefined) || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'
+        avatar: effectiveAvatar,
+        publicAvatar: isFounderUser ? effectiveAvatar : getSafePublicAvatar(existing, existing.publicAvatar || existing.avatar)
       });
       UserRepository.save(memberProfile);
     } else {
@@ -225,14 +239,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ? founderFixedPseudo 
         : generateStablePublicPseudo(fUser.uid, undefined, fUser.displayName, fUser.email);
 
+      const initialAvatar = fUser.photoURL || DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+
       memberProfile = UserRepository.sanitizeUser({
         id: fUser.uid,
+        role: isFounderUser ? 'FOUNDER' : 'USER',
+        displayRole: isFounderUser ? 'FOUNDER' : undefined,
         name: fUser.displayName || fUser.email?.split('@')[0] || 'Membre AfriSOS',
         pseudo: generatedPseudo,
         publicPseudo: finalPseudo,
         bio: 'Membre de la communauté de vigilance AfriSOS.',
         email: fUser.email || undefined,
-        avatar: fUser.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+        avatar: initialAvatar,
+        publicAvatar: isFounderUser ? initialAvatar : DEFAULT_NEUTRAL_PUBLIC_AVATAR,
         createdAt: fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : new Date().toISOString(),
         city: 'Abidjan',
         district: 'Cocody',
@@ -294,6 +313,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               publicPseudo: isTargetFounderPseudo ? founderFixedPseudo : (uData.publicPseudo || memberProfile.publicPseudo),
               bio: uData.bio !== undefined ? uData.bio : memberProfile.bio,
               avatar: uData.photoURL || memberProfile.avatar,
+              publicAvatar: getSafePublicAvatar(uData, uData.publicAvatar || uData.photoURL || memberProfile.publicAvatar),
               city: uData.city || memberProfile.city,
               district: uData.district || memberProfile.district
             });
@@ -306,6 +326,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 email: fUser.email || '',
                 pseudo: memberProfile.pseudo,
                 publicPseudo: memberProfile.publicPseudo,
+                publicAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
                 bio: memberProfile.bio || '',
                 city: memberProfile.city,
                 district: memberProfile.district,
@@ -450,15 +471,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 cloudPrefsChecked = true;
                 restoreOrInitCloudSettings(fUser.uid, uData?.preferences);
               }
-              const isSupreme = isFounderEmail(fUser.email);
+              const isSupreme = isSupremeFounder(fUser);
               const isCofounder = !isSupreme && (
                 uData?.displayRole === 'COFOUNDER' || 
-                uData?.role === 'FOUNDER' || 
                 uData?.isCoFounder === true
-              );
+              ) && !BLACKLISTED_FOUNDER_EMAILS.includes(fUser.email?.toLowerCase().trim() || '');
+              
               const isAdmin = !isSupreme && !isCofounder && (
                 uData?.role === 'ADMIN' || 
-                uData?.displayRole === 'ADMIN'
+                uData?.displayRole === 'ADMIN' ||
+                uData?.role === 'FOUNDER' // Traiter les anciens rôles 'FOUNDER' non-suprêmes comme ADMIN par défaut pour la sécurité
               );
 
               const currentSaved = UserRepository.get() || memberProfile;
@@ -470,6 +492,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 publicPseudo: uData?.publicPseudo || currentSaved.publicPseudo || memberProfile.publicPseudo,
                 bio: uData?.bio !== undefined ? uData.bio : (currentSaved.bio || memberProfile.bio || ''),
                 avatar: uData?.photoURL || currentSaved.avatar || memberProfile.avatar,
+                publicAvatar: getSafePublicAvatar(uData, uData?.publicAvatar || currentSaved.publicAvatar || memberProfile.publicAvatar),
                 city: uData?.city || currentSaved.city || memberProfile.city || 'Abidjan',
                 district: uData?.district || currentSaved.district || memberProfile.district || 'Cocody',
                 createdAt: uData?.createdAt || currentSaved.createdAt || memberProfile.createdAt || (fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : undefined),
@@ -896,11 +919,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           updatedAt: new Date().toISOString()
         };
         const candidateAvatar = cleanedData.avatar || '';
+        const isOfficialUser = isFounderOrCofounder(updatedProfile) || isSupremeFounder(updatedProfile);
+        if (candidateAvatar && (isOfficialUser || isSimplePublicAvatarUrl(candidateAvatar))) {
+          cleanedData.publicAvatar = candidateAvatar;
+          (updatedProfile as SentinelleUser).publicAvatar = candidateAvatar;
+          UserRepository.save(updatedProfile as SentinelleUser);
+        }
+        const safePublicAvatar = getSafePublicAvatar(updatedProfile, (updatedProfile as SentinelleUser).publicAvatar || candidateAvatar);
+        if (safePublicAvatar && !safePublicAvatar.startsWith('data:')) {
+          profileToSync.publicAvatar = safePublicAvatar;
+        }
         const forbiddenMarker = ['afrisos', 'premium'].join('-');
-        if (candidateAvatar && !candidateAvatar.includes(forbiddenMarker)) {
+        if (candidateAvatar && !candidateAvatar.includes(forbiddenMarker) && !candidateAvatar.startsWith('data:')) {
           profileToSync.photoURL = candidateAvatar;
         }
         await setDoc(userRef, profileToSync, { merge: true });
+        if (candidateAvatar && isOfficialUser) {
+          PublicationRepository.syncAuthorAvatarAcrossPublications(firebaseUser.uid, candidateAvatar).catch(() => {});
+        }
       }
     } catch (err) {
       console.error('[AuthContext] Error updating user profile:', err);

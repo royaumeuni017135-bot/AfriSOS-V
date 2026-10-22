@@ -12,6 +12,27 @@ interface ViewScrollContainerProps {
 // Global scroll position memory map for all views
 const scrollPositionMap = new Map<string, number>();
 
+export const resetViewScrollPosition = (viewKey: string): void => {
+  scrollPositionMap.set(viewKey, 0);
+  if (typeof document !== 'undefined') {
+    const el = document.getElementById(`view-scroll-container-${viewKey}`);
+    if (el) {
+      el.scrollTop = 0;
+      if (typeof el.scrollTo === 'function') {
+        try {
+          el.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+        } catch {
+          el.scrollTop = 0;
+        }
+      }
+    }
+  }
+};
+
+export const getSavedScrollPosition = (viewKey: string): number => {
+  return scrollPositionMap.get(viewKey) || 0;
+};
+
 export const ViewScrollContainer: React.FC<ViewScrollContainerProps> = ({
   viewKey,
   isActive,

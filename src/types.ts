@@ -21,7 +21,7 @@ export type SentinelleLevel =
   | 'Ambassadeur'
   | 'Héros AfriSOS';
 
-export type SentinelRole = 'USER' | 'SENTINEL' | 'SENIOR_SENTINEL' | 'LEAD_SENTINEL' | 'ADMIN' | 'FOUNDER';
+export type SentinelRole = 'USER' | 'SENTINEL' | 'SENIOR_SENTINEL' | 'LEAD_SENTINEL' | 'ADMIN' | 'FOUNDER' | 'COFOUNDER';
 
 export type SentinelStatus = 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'INACTIVE' | 'REVOKED';
 
@@ -249,6 +249,7 @@ export interface SentinelleUser {
   email?: string;
   createdAt?: string;
   avatar: string;
+  publicAvatar?: string;
   city: string;
   district: string;
   level: SentinelleLevel;
@@ -1353,6 +1354,8 @@ export interface CitizenPublication {
   validUntil?: string;
   likesDisabled?: boolean;
   commentsDisabled?: boolean;
+  allowLikes?: boolean;
+  allowComments?: boolean;
 }
 
 export interface CreatePublicationInput {
@@ -1379,6 +1382,8 @@ export interface CreatePublicationInput {
   validUntil?: string;
   likesDisabled?: boolean;
   commentsDisabled?: boolean;
+  allowLikes?: boolean;
+  allowComments?: boolean;
 }
 
 // ============================================================================

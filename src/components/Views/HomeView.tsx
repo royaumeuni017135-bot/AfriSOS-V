@@ -59,7 +59,7 @@ import {
   CitizenPublicationLocation
 } from '../../types';
 import { isPublicationExpired, isIncidentExpired } from '../../services/IncidentExpirationService';
-import { generateStablePublicPseudo } from '../../utils/publicIdentity';
+import { generateStablePublicPseudo, getSafePublicAvatar } from '../../utils/publicIdentity';
 import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
 import { 
   filterIncidentsForCity, 
@@ -183,6 +183,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [quickMediaPreview, setQuickMediaPreview] = useState<string | null>(null);
   const [quickMediaFile, setQuickMediaFile] = useState<File | null>(null);
   const [quickDistrict, setQuickDistrict] = useState('');
+  const [quickAllowLikes, setQuickAllowLikes] = useState(true);
+  const [quickAllowComments, setQuickAllowComments] = useState(true);
   const [isSubmittingQuick, setIsSubmittingQuick] = useState(false);
   const [quickError, setQuickError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -234,7 +236,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       id: inc.id,
       authorId: inc.authorId || user.id,
       authorName: inc.authorName || 'Citoyen Sentinelle',
-      authorAvatar: inc.authorAvatar,
+      authorAvatar: getSafePublicAvatar(inc as any, inc.authorAvatar),
       authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
       caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
       mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
@@ -964,7 +966,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       if (quickMediaType === 'VIDEO' && quickMediaFile) {
         const authorId = firebaseUser?.uid || auth?.currentUser?.uid || user.id;
         const authorPseudo = user.publicPseudo || generateStablePublicPseudo(authorId, user.role, user.name, user.email);
-        const effectiveAvatar = user.avatar || firebaseUser?.photoURL;
+        const effectiveAvatar = getSafePublicAvatar(user, user.avatar);
         const storageKey = `vid_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
         const filesMap = new Map<string, File>();
         filesMap.set(storageKey, quickMediaFile);
@@ -991,6 +993,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             longitude: selectedCity.lng,
             isGpsConfirmed: false
           },
+          allowLikes: quickAllowLikes,
+          allowComments: quickAllowComments,
+          likesDisabled: !quickAllowLikes,
+          commentsDisabled: !quickAllowComments,
           videos: [{
             id: `vid_${Date.now()}`,
             storageKey,
@@ -1003,6 +1009,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
         setQuickMediaPreview(null);
         setQuickMediaFile(null);
         setQuickMediaType('PHOTO');
+        setQuickAllowLikes(true);
+        setQuickAllowComments(true);
         setIsPublishModalOpen(false);
         showToast('Ta publication est en cours d\'envoi');
         return;
@@ -1026,7 +1034,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       const authorId = firebaseUser?.uid || auth?.currentUser?.uid || user.id;
       const authorPseudo = user.publicPseudo || generateStablePublicPseudo(authorId, user.role, user.name, user.email);
-      const effectiveAvatar = user.avatar || firebaseUser?.photoURL;
+      const effectiveAvatar = getSafePublicAvatar(user, user.avatar);
 
       const result = await PublicationService.createPublication({
         authorId,
@@ -1049,7 +1057,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
           longitude: selectedCity.lng,
           isGpsConfirmed: false
         },
-        visibility: 'PUBLIC'
+        visibility: 'PUBLIC',
+        allowLikes: quickAllowLikes,
+        allowComments: quickAllowComments,
+        likesDisabled: !quickAllowLikes,
+        commentsDisabled: !quickAllowComments
       });
 
       if (result.success) {
@@ -1057,6 +1069,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
         setQuickMediaPreview(null);
         setQuickMediaFile(null);
         setQuickMediaType('PHOTO');
+        setQuickAllowLikes(true);
+        setQuickAllowComments(true);
         setIsPublishModalOpen(false);
         showToast('✅ Publication citoyenne partagée.');
       } else {
@@ -2247,6 +2261,50 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
               )}
 
+              {/* Section Paramètres avancés */}
+              <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#6B6661] block">
+                  Paramètres avancés
+                </span>
+                <div className="space-y-2.5 bg-black/20 light:bg-[#FAF7F0] p-3 rounded-2xl border border-gray-800 light:border-[#E5E0D5]">
+                  {/* Interrupteur 1: Autoriser les likes */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#171513] dark:text-white">
+                      Autoriser les likes
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQuickAllowLikes(!quickAllowLikes)}
+                      className={`w-11 h-6 rounded-full transition-all relative cursor-pointer ${
+                        quickAllowLikes ? 'bg-emerald-500' : 'bg-gray-400 dark:bg-gray-700'
+                      }`}
+                    >
+                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${
+                        quickAllowLikes ? 'left-6' : 'left-1'
+                      }`} />
+                    </button>
+                  </div>
+
+                  {/* Interrupteur 2: Autoriser les commentaires */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#171513] dark:text-white">
+                      Autoriser les commentaires
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQuickAllowComments(!quickAllowComments)}
+                      className={`w-11 h-6 rounded-full transition-all relative cursor-pointer ${
+                        quickAllowComments ? 'bg-emerald-500' : 'bg-gray-400 dark:bg-gray-700'
+                      }`}
+                    >
+                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${
+                        quickAllowComments ? 'left-6' : 'left-1'
+                      }`} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               {/* Boutons d'action */}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
@@ -2420,24 +2478,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
       />
 
       {/* ================================================== */}
-      {/* 9. BOUTON SOS FLOTTANT ANDROID (Strictement Intact) */}
+      {/* 9. BOUTON SOS FLOTTANT (Aligné sur la colonne centrale sur grand écran) */}
       {/* ================================================== */}
-      <div 
-        className="fixed right-4 z-[60] animate-in fade-in zoom-in duration-300"
-        style={{ bottom: 'var(--sos-bottom)' }}
-      >
-        <button
-          onClick={onOpenSOS}
-          className="relative flex flex-col items-center justify-center w-14 h-14 rounded-full bg-gradient-to-tr from-red-700 via-red-600 to-amber-600 text-white shadow-2xl shadow-red-950/60 border-2 border-red-400/50 hover:scale-105 active:scale-95 transition-all group focus:outline-none cursor-pointer"
-          title="Déclencher SOS Urgence Vitale"
-          aria-label="Déclencher SOS Urgence Vitale"
-        >
-          <span className="absolute -inset-1 rounded-full bg-red-600/30 animate-ping pointer-events-none" />
-          <ShieldAlert className="w-6 h-6 text-white drop-shadow group-hover:scale-110 transition-transform" />
-          <span className="absolute -bottom-1 px-1.5 py-0.5 rounded-full bg-black/95 border border-red-500/60 text-[8px] font-black tracking-wider text-red-400 uppercase shadow-md">
-            SOS
-          </span>
-        </button>
+      <div className="fixed inset-x-0 bottom-0 pointer-events-none z-[60]">
+        <div className="w-full max-w-full md:max-w-2xl mx-auto relative h-0">
+          <div 
+            className="absolute right-4 pointer-events-auto animate-in fade-in zoom-in duration-300"
+            style={{ bottom: 'calc(var(--sos-bottom) + 8px)' }}
+          >
+            <button
+              onClick={onOpenSOS}
+              className="relative flex flex-col items-center justify-center w-14 h-14 rounded-full bg-gradient-to-tr from-red-700 via-red-600 to-amber-600 text-white shadow-2xl shadow-red-950/60 border-2 border-red-400/50 hover:scale-105 active:scale-95 transition-all group focus:outline-none cursor-pointer"
+              title="Déclencher SOS Urgence Vitale"
+              aria-label="Déclencher SOS Urgence Vitale"
+            >
+              <span className="absolute -inset-1 rounded-full bg-red-600/30 animate-ping pointer-events-none" />
+              <ShieldAlert className="w-6 h-6 text-white drop-shadow group-hover:scale-110 transition-transform" />
+              <span className="absolute -bottom-1 px-1.5 py-0.5 rounded-full bg-black/95 border border-red-500/60 text-[8px] font-black tracking-wider text-red-400 uppercase shadow-md">
+                SOS
+              </span>
+            </button>
+          </div>
+        </div>
       </div>
 
     </div>

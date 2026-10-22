@@ -244,12 +244,12 @@ service cloud.firestore {
       // or community members can toggle like/dislike (self-only set diff) or update commentsCount (+/- 1)
       allow update: if isFounder() || (
         isAuthenticated() && (
-          // Author modifying caption, media, etc.
+          // Author modifying caption, media, settings, etc.
           (resource.data.authorId == request.auth.uid) ||
-          // Community member liking / disliking
-          isValidLikeDislikeUpdate() ||
-          // Community member commenting
-          isValidCommentsCountUpdate()
+          // Community member liking / disliking IF allowLikes is not false and likesDisabled is not true
+          (resource.data.get('allowLikes', true) != false && resource.data.get('likesDisabled', false) != true && isValidLikeDislikeUpdate()) ||
+          // Community member commenting IF allowComments is not false and commentsDisabled is not true
+          (resource.data.get('allowComments', true) != false && resource.data.get('commentsDisabled', false) != true && isValidCommentsCountUpdate())
         )
       );
 
@@ -257,7 +257,12 @@ service cloud.firestore {
       match /comments/{commentId} {
         allow read: if true;
         allow create: if isAuthenticated() && (
-          isFounder() || (request.resource.data.authorId == request.auth.uid && isModuleActive('publications_comments'))
+          isFounder() || (
+            request.resource.data.authorId == request.auth.uid && 
+            isModuleActive('publications_comments') &&
+            get(/databases/$(database)/documents/publications/$(publicationId)).data.get('allowComments', true) != false &&
+            get(/databases/$(database)/documents/publications/$(publicationId)).data.get('commentsDisabled', false) != true
+          )
         );
         allow update, delete: if isFounder() || (
           isAuthenticated() && resource.data.authorId == request.auth.uid

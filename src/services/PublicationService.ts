@@ -3,7 +3,7 @@ import { PublicationRepository } from '../repositories/PublicationRepository';
 import { calculateDistanceKm } from '../data/locations';
 import { auth, db } from '../config/firebase';
 import { doc, setDoc } from 'firebase/firestore';
-import { generateStablePublicPseudo } from '../utils/publicIdentity';
+import { generateStablePublicPseudo, getSafePublicAvatar } from '../utils/publicIdentity';
 import { OfflineReportQueue } from './OfflineReportQueue';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
 import { SUPER_FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
@@ -44,20 +44,22 @@ export class PublicationService {
    * Vérifie si un utilisateur est le Fondateur Suprême ou un Cofondateur accrédité
    */
   static isFounder(email?: string, userObj?: any): boolean {
-    if (userObj) {
-      if (
-        userObj.role === 'FOUNDER' || 
-        userObj.displayRole === 'COFOUNDER' || 
-        userObj.isFounder === true || 
-        userObj.isCoFounder === true
-      ) {
-        return true;
-      }
-    }
-    if (!email) return false;
-    const cleanEmail = email.toLowerCase().trim();
-    if (cleanEmail === SUPER_FOUNDER_EMAIL) return true;
+    const targetEmail = email || userObj?.email || userObj?.authorEmail || userObj?.userEmail;
+    
+    // Strict check for Supreme Founder
+    if (isSupremeFounder(targetEmail || userObj)) return true;
+
+    if (!targetEmail) return false;
+    const cleanEmail = targetEmail.toLowerCase().trim();
+    
+    // Whitelist cofounders strictly by email
     if (this.registeredCofounderEmails.has(cleanEmail)) return true;
+
+    // Optional: Allow cofounders if userObj has role AND is registered (safety double check)
+    if (userObj && (userObj.displayRole === 'COFOUNDER' || userObj.isCoFounder === true)) {
+      if (this.registeredCofounderEmails.has(cleanEmail)) return true;
+    }
+
     return false;
   }
 
@@ -320,7 +322,7 @@ export class PublicationService {
       authorId: input.authorId,
       authorName: input.authorName || 'Citoyen AfriSOS',
       authorPseudo: (input as any).authorPseudo || ((input.authorName === 'AfriSOS officiel' || input.isOfficial) ? 'AfriSOS officiel' : generateStablePublicPseudo(input.authorId, undefined, input.authorName)),
-      ...(input.authorAvatar ? { authorAvatar: input.authorAvatar } : {}),
+      authorAvatar: getSafePublicAvatar(input as any, input.authorAvatar),
       authorAvatarFrameId: (input as any).authorAvatarFrameId || null,
       authorAvatarAuraId: (input as any).authorAvatarAuraId || null,
       authorLevel: input.authorLevel || 'Sentinelle Citoyenne',
@@ -353,7 +355,9 @@ export class PublicationService {
       ...(!input.isIndefinite && input.validUntil ? { validUntil: input.validUntil } : {}),
       ...(!input.isIndefinite && input.validUntil ? { expiresAt: input.validUntil } : {}),
       ...(input.likesDisabled ? { likesDisabled: true } : {}),
-      ...(input.commentsDisabled ? { commentsDisabled: true } : {})
+      ...(input.commentsDisabled ? { commentsDisabled: true } : {}),
+      allowLikes: input.allowLikes !== undefined ? input.allowLikes : (input.likesDisabled ? false : true),
+      allowComments: input.allowComments !== undefined ? input.allowComments : (input.commentsDisabled ? false : true)
     };
 
     console.log('[PUB_LIFECYCLE] CREATE', {
@@ -635,7 +639,7 @@ export class PublicationService {
       authorId: currentUid || author.id,
       authorName: author.name,
       authorPseudo: (author as any).publicPseudo || (author as any).authorPseudo || generateStablePublicPseudo(currentUid || author.id, (author as any).role, author.name, (author as any).email),
-      authorAvatar: author.avatar,
+      authorAvatar: getSafePublicAvatar(author as any, author.avatar),
       authorAvatarFrameId: author.avatarFrameId || null,
       authorAvatarAuraId: author.avatarAuraId || author.auraId || null,
       authorAvatarAccessoryId: author.avatarAccessoryId || null,

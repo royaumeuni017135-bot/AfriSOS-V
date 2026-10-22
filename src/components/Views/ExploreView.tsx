@@ -26,6 +26,7 @@ import { SentinelService } from '../../services/SentinelService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
+import { getSafePublicAvatar } from '../../utils/publicIdentity';
 
 interface ExploreViewProps {
   selectedCity: CityPreset;
@@ -580,7 +581,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             </button>
 
             <img 
-              src={activeSentinel.avatar} 
+              src={getSafePublicAvatar(activeSentinel, activeSentinel.avatar)} 
               alt={activeSentinel.name} 
               className="w-16 h-16 rounded-full mx-auto object-cover border-2 border-[#D4AF37] shadow-lg"
             />

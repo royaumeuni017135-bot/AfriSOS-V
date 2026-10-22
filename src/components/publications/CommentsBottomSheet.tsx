@@ -5,7 +5,7 @@ import { PublicationService } from '../../services/PublicationService';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { formatTimeAgo } from '../../utils/storage';
-import { getPublicAuthorName, isFounderAuthor } from '../../utils/publicIdentity';
+import { getPublicAuthorName, isFounderAuthor, getSafePublicAvatar } from '../../utils/publicIdentity';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc } from 'firebase/firestore';
 import { X, Send, MessageSquare, Heart, Trash2, RefreshCw } from 'lucide-react';
@@ -171,7 +171,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
         {
           id: firebaseUser.uid,
           name: user.name || 'Citoyen AfriSOS',
-          avatar: user.avatar,
+          avatar: getSafePublicAvatar(user, user.avatar),
           avatarFrameId: user.avatarFrameId,
           avatarAuraId: user.avatarAuraId,
           avatarAccessoryId: user.avatarAccessoryId,
@@ -333,7 +333,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                   <div className="flex items-start gap-2.5">
                     {/* Avatar rond 32px */}
                     <UserAvatar 
-                      src={comm.authorAvatar || ''} 
+                      src={getSafePublicAvatar(comm as any, comm.authorAvatar)} 
                       frameId={comm.authorAvatarFrameId}
                       auraId={comm.authorAvatarAuraId}
                       accessoryId={comm.authorAvatarAccessoryId}

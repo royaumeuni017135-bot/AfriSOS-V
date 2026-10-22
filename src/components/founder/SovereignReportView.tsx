@@ -33,6 +33,7 @@ import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistr
 import { PublicationService } from '../../services/PublicationService';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 import { LocationSearchModal } from '../Publications/LocationSearchModal';
+import { getSafePublicAvatar } from '../../utils/publicIdentity';
 
 interface SovereignReportViewProps {
   selectedCity: CityPreset;
@@ -240,7 +241,7 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
         likesDisabled,
         commentsDisabled,
         authorId: firebaseUser?.uid || 'founder',
-        authorAvatar: user?.avatar || firebaseUser?.photoURL || undefined,
+        authorAvatar: getSafePublicAvatar(user, user?.avatar),
         photos: photosUploaded,
         videos: videosForJob
       }, filesMap);
@@ -309,7 +310,7 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
         return item;
       });
 
-      const effectiveAvatar = user?.avatar || firebaseUser?.photoURL;
+      const effectiveAvatar = getSafePublicAvatar(user, user?.avatar);
 
       const publicationPayload: CreatePublicationInput = {
         authorId: firebaseUser?.uid || 'founder',

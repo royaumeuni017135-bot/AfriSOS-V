@@ -1,5 +1,5 @@
 import { SentinelleUser, SentinelProfile, Incident, CitizenPublication } from '../types';
-import { FOUNDER_EMAIL } from '../services/SentinelService';
+import { FOUNDER_EMAIL, BLACKLISTED_FOUNDER_EMAILS } from '../services/SentinelService';
 
 export const FOUNDER_FIXED_CITIZEN_PSEUDO = 'Veilleur-000-001';
 
@@ -165,22 +165,10 @@ export function generateStablePublicPseudo(userId?: string, role?: string, autho
  * Détecte si l'auteur est le Fondateur Suprême basé sur son rôle ou ses identifiants uniques.
  * Réutilise les rôles FOUNDER / SUPER_FOUNDER sans jamais comparer le texte de nom.
  */
-export function isFounderAuthor(author: {
-  authorId?: string;
-  createdBy?: string;
-  role?: string;
-  authorEmail?: string;
-  userEmail?: string;
-  isOfficial?: boolean;
-} | null | undefined): boolean {
-  if (!author) return false;
-  if (author.role === 'FOUNDER' || author.role === 'SUPER_FOUNDER') return true;
-  if (author.authorId === 'founder' || author.createdBy === 'founder') return true;
-  const email = (author.authorEmail || author.userEmail || '').toLowerCase().trim();
-  if (email && email === FOUNDER_EMAIL.toLowerCase().trim()) return true;
-  if (author.isOfficial) return true;
-  return false;
+export function isFounderAuthor(author: any): boolean {
+  return isFounderOrCofounder(author);
 }
+
 
 /**
  * Determines whether an author is an accredited Sentinel, Founder, or Official.
@@ -266,3 +254,263 @@ export function getPublicAuthorName(author: {
 
   return generateStablePublicPseudo(author.authorId, author.role, author.authorName);
 }
+
+/**
+ * Avatar public neutre par défaut (utilisé pour tout nouveau compte et comme repli).
+ */
+export const DEFAULT_NEUTRAL_PUBLIC_AVATAR =
+  'https://api.dicebear.com/7.x/bottts/svg?seed=AfriSOSCitizen&backgroundColor=111827,0f172a,1e1b4b';
+
+/**
+ * Liste canonique des identifiants Unsplash des photos simples gratuites du Profil (AVATARS_REAL).
+ */
+export const SIMPLE_PUBLIC_AVATAR_IDS = [
+  'photo-1522529599102-193c0d76b5b6',
+  'photo-1531746020798-e6953c6e8e04',
+  'photo-1506277886164-e25aa3f4ef7f',
+  'photo-1531123897727-8f129e1688ce',
+  'photo-1560250097-0b93528c311a',
+  'photo-1534528741775-53994a69daeb',
+  'photo-1507003211169-0a1dd7228f2d',
+  'photo-1573496359142-b8d87734a5a2'
+] as const;
+
+/**
+ * Détecte si une URL correspond à une vraie photo personnelle (Google, galerie téléphone base64/blob, R2, etc.).
+ */
+export function isPersonalPhotoUrl(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+
+  // Photos Google / Apple / Facebook / Gravatar
+  if (
+    lower.includes('googleusercontent.com') ||
+    lower.includes('ggpht.com') ||
+    lower.includes('lh3.google') ||
+    lower.includes('fbsbx.com') ||
+    lower.includes('fbcdn.net') ||
+    lower.includes('appleid.cdn-apple.com') ||
+    lower.includes('gravatar.com')
+  ) {
+    return true;
+  }
+
+  // Photos de galerie envoyées (base64 data:image/jpeg|png|webp, blob:, ou stockage R2/Firebase)
+  if (
+    lower.startsWith('data:image/jpeg') ||
+    lower.startsWith('data:image/jpg') ||
+    lower.startsWith('data:image/png') ||
+    lower.startsWith('data:image/webp') ||
+    lower.startsWith('data:image/gif') ||
+    lower.startsWith('data:image/heic') ||
+    lower.startsWith('blob:') ||
+    lower.includes('/api/storage/media') ||
+    lower.includes('r2.dev') ||
+    lower.includes('r2.cloudflarestorage.com') ||
+    lower.includes('firebasestorage.googleapis.com')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Vérifie si une URL est un avatar simple gratuit autorisé en public ou un avatar neutre non-personnel.
+ */
+export function isSimplePublicAvatarUrl(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed || isPersonalPhotoUrl(trimmed)) return false;
+
+  // Avatar simple gratuit de la grille Photos (Unsplash)
+  if (
+    trimmed.startsWith('https://images.unsplash.com/') &&
+    SIMPLE_PUBLIC_AVATAR_IDS.some((id) => trimmed.includes(id))
+  ) {
+    return true;
+  }
+
+  // Avatar neutre par défaut (DiceBear)
+  if (trimmed.startsWith('https://api.dicebear.com/')) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Détecte si un objet utilisateur ou auteur appartient au Fondateur Suprême ou à un Cofondateur officiel.
+ */
+export function isFounderOrCofounder(author?: any): boolean {
+  if (!author) return false;
+  if (typeof author === 'string') {
+    const trimmed = author.trim();
+    const lowerStr = trimmed.toLowerCase();
+    // Une URL (http/https/data/chemin) n'est jamais un identifiant d'auteur fondateur
+    if (
+      lowerStr.startsWith('http://') ||
+      lowerStr.startsWith('https://') ||
+      lowerStr.startsWith('data:') ||
+      lowerStr.startsWith('blob:') ||
+      lowerStr.startsWith('/')
+    ) {
+      return false;
+    }
+    return (
+      trimmed === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
+      lowerStr === 'founder' ||
+      lowerStr === '000-001' ||
+      lowerStr === 'usr_founder' ||
+      lowerStr === FOUNDER_EMAIL.toLowerCase().trim() ||
+      lowerStr === 'jhs.kmj7@gmail.com' ||
+      lowerStr.includes('afrisos officiel') ||
+      lowerStr.includes('afrik sos officiel') ||
+      lowerStr.includes('fondateur')
+    );
+  }
+
+  const authorId = String(author.authorId || author.userId || author.createdBy || author.id || author.uid || '');
+  if (
+    authorId === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
+    authorId === 'founder' ||
+    authorId === '000-001' ||
+    authorId === 'usr_founder'
+  ) return true;
+
+  if (author.isOfficial === true || author.isFounder === true || author.isCoFounder === true) return true;
+
+  const name = (author.authorName || author.name || author.displayName || author.publicPseudo || '').toLowerCase().trim();
+  if (
+    name.includes('afrisos officiel') ||
+    name.includes('afrik sos officiel') ||
+    name.includes('afrisos') ||
+    name.includes('afrik sos') ||
+    name.includes('fondateur')
+  ) return true;
+
+  const email = (author.authorEmail || author.userEmail || author.email || '').toLowerCase().trim();
+  const isBlacklisted = email && BLACKLISTED_FOUNDER_EMAILS.includes(email);
+
+  if (!isBlacklisted) {
+    const role = String(author.role || author.authorRole || author.displayRole || author.userRole || '').toUpperCase();
+    if (role === 'FOUNDER' || role === 'SUPER_FOUNDER' || role === 'COFOUNDER') return true;
+  }
+
+  if (
+    email && !isBlacklisted &&
+    (email === FOUNDER_EMAIL.toLowerCase().trim() ||
+      email === 'jhs.kmj7@gmail.com' ||
+      email.includes('afrisos') ||
+      email.includes('fondateur'))
+  ) return true;
+
+  return false;
+}
+
+/**
+ * Retourne l'avatar public sûr.
+ * - FONDATEUR & COFONDATEUR (Comptes officiels) : Leur vraie photo (galerie, Google, R2) s'affiche intégralement.
+ * - CITOYENS : Avatar simple choisi (Unsplash) ou avatar neutre (DiceBear robot). Jamais de photo Google ni galerie.
+ */
+export function getSafePublicAvatar(
+  userOrCandidate?:
+    | {
+        id?: string | null;
+        uid?: string | null;
+        authorId?: string | null;
+        publicAvatar?: string | null;
+        avatar?: string | null;
+        photoURL?: string | null;
+        authorAvatar?: string | null;
+        userAvatar?: string | null;
+        authorEmail?: string | null;
+        userEmail?: string | null;
+        role?: string | null;
+        authorRole?: string | null;
+        isOfficial?: boolean;
+        authorName?: string | null;
+        name?: string | null;
+        displayName?: string | null;
+      }
+    | string
+    | null,
+  fallbackUrl?: string | null
+): string {
+  // 1. Pour les comptes officiels FONDATEUR et COFONDATEUR uniquement : afficher directement leur vraie photo actuelle
+  const isOfficialAccount =
+    (userOrCandidate && typeof userOrCandidate === 'object' && isFounderOrCofounder(userOrCandidate)) ||
+    (typeof userOrCandidate === 'string' && isFounderOrCofounder(userOrCandidate));
+
+  if (isOfficialAccount && userOrCandidate && typeof userOrCandidate === 'object') {
+    const candidates = [
+      userOrCandidate.avatar,
+      userOrCandidate.photoURL,
+      userOrCandidate.publicAvatar,
+      userOrCandidate.authorAvatar,
+      userOrCandidate.userAvatar,
+      fallbackUrl
+    ];
+    // Prioriser d'abord une photo de profil personnalisée (data:image/ ou R2) sur une ancienne photo Google
+    for (const raw of candidates) {
+      if (
+        raw &&
+        typeof raw === 'string' &&
+        raw.trim() &&
+        !raw.includes('dicebear') &&
+        !raw.includes('googleusercontent.com')
+      ) {
+        return raw.trim();
+      }
+    }
+    // Sinon toute vraie photo personnelle non-DiceBear
+    for (const raw of candidates) {
+      if (raw && typeof raw === 'string' && raw.trim() && !raw.includes('dicebear')) {
+        return raw.trim();
+      }
+    }
+    // S'il n'y a que DiceBear ou autre candidate non vide, le retourner
+    for (const raw of candidates) {
+      if (raw && typeof raw === 'string' && raw.trim()) {
+        return raw.trim();
+      }
+    }
+  }
+
+  if (isOfficialAccount && typeof userOrCandidate === 'string' && fallbackUrl && fallbackUrl.trim()) {
+    return fallbackUrl.trim();
+  }
+
+  // 2. Pour les citoyens ordinaires : filtrage anonymat strict (JAMAIS de photo Google ni galerie)
+  const candidates: Array<string | null | undefined> = [];
+
+  if (typeof userOrCandidate === 'string') {
+    candidates.push(userOrCandidate);
+  } else if (userOrCandidate && typeof userOrCandidate === 'object') {
+    candidates.push(
+      userOrCandidate.publicAvatar,
+      userOrCandidate.authorAvatar,
+      userOrCandidate.userAvatar,
+      userOrCandidate.avatar,
+      userOrCandidate.photoURL
+    );
+  }
+
+  if (fallbackUrl) {
+    candidates.push(fallbackUrl);
+  }
+
+  for (const raw of candidates) {
+    if (!raw || typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (isSimplePublicAvatarUrl(trimmed)) {
+      return trimmed;
+    }
+  }
+
+  return DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+}
+
