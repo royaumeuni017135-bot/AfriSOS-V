@@ -47,11 +47,12 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
 
   return (
     <div 
+      data-desktop-overlay="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div 
-        className="w-full max-w-2xl bg-white dark:bg-[#0A0D14] text-[#2B2723] dark:text-slate-200 border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-2xl bg-white dark:bg-[#0A0D14] text-[#2B2723] dark:text-slate-200 border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] afrisos-desktop-modal"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

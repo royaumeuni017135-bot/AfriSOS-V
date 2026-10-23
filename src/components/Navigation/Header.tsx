@@ -48,6 +48,7 @@ interface HeaderProps {
   onOpenSettings?: () => void;
   onOpenProfile?: () => void;
   onOpenDrawer?: () => void;
+  onGoHome?: () => void;
   theme: ThemeMode;
   onToggleTheme?: () => void;
   deferredPrompt?: any;
@@ -62,6 +63,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
   onOpenProfile,
   onOpenDrawer,
+  onGoHome,
   onOpenFounderApp,
   isSuperFounder: propIsSuperFounder,
   theme,
@@ -176,9 +178,16 @@ export const Header: React.FC<HeaderProps> = ({
 
             <div className="flex flex-col min-w-0">
               <button 
-                onClick={onOpenDrawer} 
-                className="flex items-center gap-1.5 min-w-0 text-left hover:opacity-90 active:scale-[0.99]"
-                title="AfriSOS"
+                onClick={() => {
+                  const isPc = typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
+                  if (isPc) {
+                    if (onGoHome) onGoHome();
+                  } else if (onOpenDrawer) {
+                    onOpenDrawer();
+                  }
+                }} 
+                className="flex items-center gap-1.5 min-w-0 text-left hover:opacity-90 active:scale-[0.99] cursor-pointer"
+                title={typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600 ? "Accueil AfriSOS" : "AfriSOS"}
               >
                 <div className="p-1 rounded-lg bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
                   <AfriSOSLogo 
@@ -256,19 +265,15 @@ export const Header: React.FC<HeaderProps> = ({
                 title={user?.name ? `Profil de ${user.name}` : 'Mon Profil'}
                 aria-label="Mon profil"
               >
-                {!isGuest && user && user.id !== 'guest_user_id' && user?.avatar && !avatarError ? (
-                  <UserAvatar 
-                    src={user.avatar} 
-                    frameId={user.avatarFrameId} 
-                    auraId={user.avatarAuraId}
-                    accessoryId={user.avatarAccessoryId}
-                    size={28}
-                  />
-                ) : (
-                  <div className="w-7 h-7 rounded-full bg-gray-800/80 dark:bg-gray-800 light:bg-gray-200 border border-gray-700 light:border-gray-300 text-gray-400 light:text-gray-600 flex items-center justify-center shrink-0">
-                    <User className="w-4 h-4 text-gray-400 light:text-gray-600" />
-                  </div>
-                )}
+                <UserAvatar 
+                  user={user}
+                  src={user?.avatar} 
+                  name={user?.name}
+                  frameId={user?.avatarFrameId} 
+                  auraId={user?.avatarAuraId}
+                  accessoryId={user?.avatarAccessoryId}
+                  size={28}
+                />
                 {isAuthenticated && !isGuest && (
                   <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-[#050505]" />
                 )}
@@ -330,7 +335,7 @@ export const Header: React.FC<HeaderProps> = ({
             />
 
             {/* Menu Container avec scroll indépendant et marges latérales de 16px */}
-            <div className="fixed left-4 right-4 top-14 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[460px] max-w-[calc(100vw-32px)] max-h-[82vh] z-50 rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="fixed left-4 right-4 top-14 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[460px] max-w-[calc(100vw-32px)] max-h-[82vh] z-50 rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 afrisos-desktop-dropdown">
               
               {/* Header du sélecteur */}
               <div className="px-4 py-3.5 border-b border-gray-800 light:border-[#E5E0D5] flex items-center justify-between bg-white/[0.02] light:bg-black/[0.02]">

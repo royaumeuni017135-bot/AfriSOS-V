@@ -188,6 +188,7 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
   return (
     <div 
       id="location-map-picker-modal"
+      data-desktop-overlay="true"
       className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in"
     >
       <div className="w-full max-w-lg afrisos-modal-container overflow-hidden shadow-2xl flex flex-col max-h-[90vh] animate-bottom-sheet">

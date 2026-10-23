@@ -1152,7 +1152,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
 
       {/* Add Favorite Place Modal */}
       {showAddFavModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 light:bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+        <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 light:bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-150">
           <div className="w-full max-w-sm bg-[#121216] light:bg-[#FAF8F5] border border-[#D4AF37]/50 light:border-[#E5E0D5] rounded-3xl p-5 space-y-4 text-left shadow-xl">
             <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif">Ajouter un Lieu Surveillé</h3>
             

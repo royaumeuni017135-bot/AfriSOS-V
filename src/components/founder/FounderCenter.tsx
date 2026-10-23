@@ -6,6 +6,7 @@ import { isIncidentExpired } from '../../services/IncidentExpirationService';
 import { TerritoryNode } from '../../types/territory';
 import { getStoredIncidents, addNotification, voteIncident, saveIncidents } from '../../utils/storage';
 import { CITY_PRESETS } from '../../data/mockData';
+import { applyThemeSynchronously } from '../../utils/theme';
 import { auth } from '../../config/firebase';
 
 import { AccessDeniedScreen } from './screens/AccessDeniedScreen';
@@ -117,38 +118,19 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     const root = document.documentElement;
     const previousTheme = root.classList.contains('dark') ? 'dark' : 'light';
 
-    if (founderTheme === 'light') {
-      root.classList.add('light');
-      root.classList.remove('dark');
-    } else {
-      root.classList.add('dark');
-      root.classList.remove('light');
-    }
+    applyThemeSynchronously(founderTheme as any, false);
 
     return () => {
       // Restore citizen theme on leaving Founder dashboard
-      if (previousTheme === 'dark') {
-        root.classList.add('dark');
-        root.classList.remove('light');
-      } else {
-        root.classList.add('light');
-        root.classList.remove('dark');
-      }
+      applyThemeSynchronously(previousTheme as any, false);
     };
   }, [founderTheme]);
 
   const toggleFounderTheme = () => {
     const next = founderTheme === 'light' ? 'dark' : 'light';
+    applyThemeSynchronously(next as any, false);
     setFounderTheme(next);
     localStorage.setItem('afrisos_founder_theme', next);
-    const root = document.documentElement;
-    if (next === 'light') {
-      root.classList.add('light');
-      root.classList.remove('dark');
-    } else {
-      root.classList.add('dark');
-      root.classList.remove('light');
-    }
   };
 
   // Territoire ciblé pour synchronisation cartographique

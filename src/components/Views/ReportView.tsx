@@ -2121,7 +2121,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* CONFIRMATION SUMMARY MODAL */}
       {showConfirmationModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in">
+        <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in">
           <div className="w-full max-w-sm afrisos-modal-container p-6 space-y-4 shadow-2xl relative overflow-hidden">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37]" />
 
@@ -2204,7 +2204,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* Success Modal */}
       {lastReportResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in">
+        <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in">
           <div className="w-full max-w-sm afrisos-modal-container p-8 text-center space-y-4 shadow-2xl">
             <div className="w-16 h-16 mx-auto rounded-full bg-[#D4AF37]/10 dark:bg-[#D4AF37]/20 border border-[#D4AF37]/30 dark:border-[#D4AF37] flex items-center justify-center text-[#D4AF37] text-3xl animate-bounce">
               🎉
@@ -2315,7 +2315,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* Info Popup */}
       {showInfoPopup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => setShowInfoPopup(false)}>
+        <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => setShowInfoPopup(false)}>
           <div className="afrisos-modal-container p-6 max-w-sm w-full relative" onClick={e => e.stopPropagation()}>
             <button 
               onClick={() => setShowInfoPopup(false)}

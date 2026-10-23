@@ -271,6 +271,7 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
     if (typeof document === 'undefined') return null;
     return createPortal(
       <div 
+        data-desktop-overlay="true"
         className="fixed inset-0 z-[99999] bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
         onClick={handleClose}
       >

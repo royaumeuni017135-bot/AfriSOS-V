@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 
 interface AndroidPageLayoutProps {
   header?: React.ReactNode;
@@ -17,11 +17,52 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
   children,
   className = '',
 }) => {
+  const sidebarContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = sidebarContainerRef.current;
+    if (!el) {
+      document.documentElement.style.setProperty('--afrisos-sidebar-w', '0px');
+      return;
+    }
+
+    const updateWidth = () => {
+      // getBoundingClientRect reflects the real rendered pixels (288px on desktop, 320px on xl desktop, 0px on mobile)
+      const rect = el.getBoundingClientRect();
+      const realWidth = rect.width > 0 ? Math.round(rect.width) : 0;
+      document.documentElement.style.setProperty('--afrisos-sidebar-w', `${realWidth}px`);
+    };
+
+    updateWidth();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const width = entry.contentRect ? Math.round(entry.contentRect.width) : 0;
+          const rectWidth = el.getBoundingClientRect().width;
+          const finalWidth = rectWidth > 0 ? Math.round(rectWidth) : width;
+          document.documentElement.style.setProperty('--afrisos-sidebar-w', `${finalWidth}px`);
+        }
+      });
+
+      ro.observe(el);
+
+      return () => {
+        ro.disconnect();
+        document.documentElement.style.setProperty('--afrisos-sidebar-w', '0px');
+      };
+    }
+
+    return () => {
+      document.documentElement.style.setProperty('--afrisos-sidebar-w', '0px');
+    };
+  }, [sidebar]);
+
   return (
     <div className="w-full h-[100dvh] flex justify-center bg-[#050505] light:bg-[#F5F1E8] overflow-hidden">
-      {/* 1. Colonne Gauche Desktop (Menu latéral fixe, width >= 900px && height >= 600px) */}
+      {/* 1. Colonne Gauche Desktop (Menu latéral fixe, width >= 1100px && height >= 700px) */}
       {sidebar && (
-        <div className="hidden desktop:flex shrink-0 w-72 xl:w-80 h-[100dvh] z-30">
+        <div ref={sidebarContainerRef} className="hidden desktop:flex shrink-0 w-72 xl:w-80 h-[100dvh] z-30">
           {sidebar}
         </div>
       )}
@@ -37,11 +78,11 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
           {children}
         </main>
 
-        {/* Barre inférieure (affichée uniquement hors mode PC) */}
+        {/* Barre inférieure (affichée uniquement hors mode PC, width < 1100px OU height < 700px) */}
         {bottomNav && <footer className="shrink-0 z-20 relative desktop:hidden">{bottomNav}</footer>}
       </div>
 
-      {/* 3. Colonne Droite Desktop (Carte en direct, alertes & SOS fixe en bas, width >= 1280px && height >= 600px) */}
+      {/* 3. Colonne Droite Desktop (Carte en direct, alertes & SOS fixe en bas, width >= 1380px && height >= 700px) */}
       {rightPanel && (
         <div className="hidden desktop-xl:flex shrink-0 w-80 xl:w-96 h-[100dvh] z-30">
           {rightPanel}

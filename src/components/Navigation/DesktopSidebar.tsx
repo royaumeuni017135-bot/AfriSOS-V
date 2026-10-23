@@ -4,7 +4,7 @@ import { MainTab } from './BottomNav';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { SentinelleUser } from '../../types';
 import { UserAvatar } from '../shared/UserAvatar';
-import { getPublicAuthorName, getSafePublicAvatar } from '../../utils/publicIdentity';
+import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { 
   TOP_NAV_ITEMS, 
   NAV_SECTIONS, 
@@ -75,7 +75,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   isScamHunterActive = false,
   currentUser
 }) => {
-  const { isModuleVisible } = useModuleRegistry();
+  const { isModuleVisible, getModuleStatus } = useModuleRegistry();
 
   // Unified click handler map aligned strictly with LeftDrawer
   const handleItemClick = (itemId: string) => {
@@ -273,6 +273,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     const Icon = item.icon;
     const active = isItemActive(item.id);
     const badge = item.badgeType === 'unreadNotifs' ? unreadNotifsCount : null;
+    const itemStatus = item.moduleId ? getModuleStatus(item.moduleId) : 'ACTIVE';
 
     return (
       <button
@@ -293,6 +294,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <Icon className="w-4 h-4" />
           </span>
           <span className="truncate">{item.label}</span>
+          {itemStatus === 'COMING_SOON' && (
+            <span className="text-[8px] font-mono font-black px-1.5 py-0.5 rounded border uppercase bg-[#D4AF37]/20 light:bg-[#8C7322]/15 text-[#D4AF37] light:text-[#8C7322] border-[#D4AF37]/40 light:border-[#8C7322]/40 shrink-0">
+              Bientôt
+            </span>
+          )}
         </div>
         {typeof badge === 'number' && badge > 0 && (
           <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-red-600 text-white shadow-sm shrink-0">
@@ -405,7 +411,12 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           title="Accéder à mon profil"
         >
           <UserAvatar
-            src={getSafePublicAvatar(currentUser || undefined)}
+            user={currentUser}
+            src={currentUser?.avatar}
+            name={currentUser?.name}
+            frameId={currentUser?.avatarFrameId}
+            auraId={currentUser?.avatarAuraId}
+            accessoryId={currentUser?.avatarAccessoryId}
             size={36}
             className="ring-2 ring-[#D4AF37]/50 shrink-0"
           />

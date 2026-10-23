@@ -3,8 +3,17 @@
 
 @custom-variant light (&:where(.light, .light *));
 @custom-variant dark (&:where(.dark, .dark *));
-@custom-variant desktop (@media (min-width: 900px) and (min-height: 600px));
-@custom-variant desktop-xl (@media (min-width: 1280px) and (min-height: 600px));
+@custom-variant desktop (@media (min-width: 1100px) and (min-height: 700px));
+@custom-variant desktop-xl (@media (min-width: 1380px) and (min-height: 700px));
+
+/* TECHNIQUE STANDARD ANTI-FLASH : DÉSACTIVATION DE TOUTES LES TRANSITIONS ET ANIMATIONS LORS DU BASCULEMENT DE THÈME */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+  animation: none !important;
+}
 
 :root {
   /* Design Tokens — AfriSOS Official Visual Identity (Noir Premium / Ivoire Premium) */
@@ -562,7 +571,6 @@ body {
   color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
-  transition: background-color 0.2s ease, color 0.2s ease;
   overscroll-behavior-y: none;
 }
 
@@ -1025,3 +1033,40 @@ body.light .btn-delete-account:hover *,
 [data-theme="light"] .btn-delete-account:hover * {
     color: #7F1D1D !important;
 }
+
+/* ==========================================================================
+   AfriSOS PC Mode Sidebar & Overlay Adjustment (≥ 1100px && ≥ 700px)
+   ========================================================================== */
+:root {
+  --afrisos-sidebar-w: 0px;
+}
+
+@media (min-width: 1100px) and (min-height: 700px) {
+  /* Targeted desktop overlays: strictly those flagged with [data-desktop-overlay] */
+  [data-desktop-overlay] {
+    left: var(--afrisos-sidebar-w, 0px) !important;
+    width: calc(100vw - var(--afrisos-sidebar-w, 0px)) !important;
+  }
+
+  .afrisos-desktop-modal,
+  .afrisos-modal-container {
+    width: 480px !important;
+    max-width: calc(100vw - var(--afrisos-sidebar-w, 0px) - 60px) !important;
+    max-height: 85vh !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    margin-top: auto !important;
+    margin-bottom: auto !important;
+    border-radius: 28px !important;
+    overflow-y: auto !important;
+  }
+  .afrisos-desktop-dropdown {
+    min-width: 320px !important;
+    width: 460px !important;
+    max-width: calc(100vw - var(--afrisos-sidebar-w, 0px) - 60px) !important;
+    max-height: 85vh !important;
+    border-radius: 24px !important;
+    overflow-y: auto !important;
+  }
+}
+

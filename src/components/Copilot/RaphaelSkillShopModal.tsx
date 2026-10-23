@@ -135,8 +135,8 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none">
-      <div className="max-w-2xl w-full max-h-[90vh] flex flex-col rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 shadow-2xl overflow-hidden font-sans">
+    <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none">
+      <div className="max-w-2xl w-full max-h-[90vh] flex flex-col rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 shadow-2xl overflow-hidden font-sans afrisos-desktop-modal">
         
         {/* EN-TÊTE MODALE */}
         <div className="shrink-0 p-5 sm:p-6 bg-[#141414] light:bg-[#FAF8F5] border-b border-[#2A2A2A] light:border-[#E5DFD5] flex items-center justify-between gap-3">
@@ -337,7 +337,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
 
         {/* MODALE DE CONFIRMATION DE DÉPENSE */}
         {selectedSkillForConfirm && (
-          <div className="fixed inset-0 z-60 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+          <div data-desktop-overlay="true" className="fixed inset-0 z-60 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
             <div className="bg-[#141414] light:bg-white border-2 border-[#D4AF37] rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 shadow-2xl text-xs font-sans">
               <div className="flex items-center gap-3 text-[#D4AF37]">
                 <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center shrink-0">

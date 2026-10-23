@@ -42,6 +42,7 @@ import { useLiveAvatar } from '../../hooks/useLiveAvatar';
 import { PublicBadgeService, PublicBadge } from '../../services/PublicBadgeService';
 import { UserAvatar } from './UserAvatar';
 import { FounderNameBadge } from './FounderNameBadge';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 
 /**
@@ -137,6 +138,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   triggerAuthRequiredModal,
   hideShare = false
 }) => {
+  const { isModuleVisible } = useModuleRegistry();
+  const showMap = isModuleVisible('map');
   const liveAvatarData = useLiveAvatar(pub.authorId, pub.authorAvatar, pub.authorAvatarFrameId, pub.authorAvatarAuraId, pub.authorAvatarAccessoryId);
 
   // Menu Plus d'options ⋯
@@ -885,7 +888,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
         <div className="flex items-center gap-1.5 flex-shrink min-w-0">
           {/* 4. 🗺️ Voir sur la carte (ouvre MapView centré sur cet élément) */}
-          {onOpenMap && (
+          {onOpenMap && showMap && (
             <button
               type="button"
               id={`feed-map-btn-${pub.id}`}

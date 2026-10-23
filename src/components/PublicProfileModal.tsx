@@ -57,7 +57,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
     : (author.city || 'Secteur urbain AfriSOS');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
+    <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
       <div 
         className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-5 shadow-2xl relative space-y-4 animate-in zoom-in-95 duration-200 text-gray-950 dark:text-white"
         onClick={(e) => e.stopPropagation()}

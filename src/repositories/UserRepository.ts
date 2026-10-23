@@ -14,13 +14,7 @@ export class UserRepository {
   static sanitizeUser(user: SentinelleUser): SentinelleUser {
     if (!user) return user;
     
-    const userId = user.id || (user as any).uid || (user as any).authorId;
-    const hasSupremeClaim = 
-      (user as any).claims?.supremeFounder === true || 
-      (user as any).tokenClaims?.supremeFounder === true || 
-      (user as any).supremeFounder === true;
-    
-    const isStrictSupremeFounder = userId === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' || hasSupremeClaim;
+    const isStrictSupremeFounder = isSupremeFounder(user);
     
     if (isStrictSupremeFounder) {
       const isCo = user.role === 'COFOUNDER' || (user as any).displayRole === 'COFOUNDER';
@@ -44,6 +38,7 @@ export class UserRepository {
       displayRole: (user as any).displayRole === 'COFOUNDER' || (user as any).displayRole === 'FOUNDER' ? undefined : (user as any).displayRole,
       badgeTitle: cleanedBadgeTitle
     };
+    delete (cleanedUser as any).supremeFounder;
     delete (cleanedUser as any).isFounder;
     delete (cleanedUser as any).isCoFounder;
 

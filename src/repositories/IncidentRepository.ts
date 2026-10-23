@@ -7,7 +7,7 @@ import { collection, doc, setDoc, updateDoc, getDoc, deleteDoc, onSnapshot, getD
 import { NotificationRepository } from './NotificationRepository';
 import { sanitizeForFirestore } from './PublicationRepository';
 import { UserRepository } from './UserRepository';
-import { getSafePublicAvatar, isFounderOrCofounder } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo } from '../utils/publicIdentity';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
 const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
@@ -269,9 +269,18 @@ export class IncidentRepository {
     lastIncidentCreationTimes.set(authorKey, now);
 
     const nowIso = new Date().toISOString();
+    
+    // Anonymat strict : Seul le fondateur garde son nom réel.
+    // Pour tout autre citoyen, authorName est forcé à authorPseudo.
+    const isFounderUser = isFounderOrCofounder(incident.authorId || currentAuthUid || '');
+    const authorPseudo = incident.authorPseudo || generateStablePublicPseudo(effectiveAuthorId, undefined, incident.authorName);
+    const authorName = isFounderUser ? incident.authorName : authorPseudo;
+
     const finalIncident: Incident = {
       ...incident,
       authorId: effectiveAuthorId,
+      authorName: authorName,
+      authorPseudo: authorPseudo,
       authorAvatar: getSafePublicAvatar(incident as any, incident.authorAvatar),
       expiresAt: incident.expiresAt || calculateInitialExpiresAt(incident.createdAt || nowIso, incident.type)
     };

@@ -95,6 +95,7 @@ import {
   FontFamily
 } from './utils/storage';
 import { NotificationRepository } from './repositories/NotificationRepository';
+import { applyThemeSynchronously } from './utils/theme';
 import { auth } from './config/firebase';
 
 import { 
@@ -235,7 +236,7 @@ function MainAppContent() {
 
   // Auto-transfer settings modal to middle column page view on PC mode
   useEffect(() => {
-    if (isSettingsOpen && typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600) {
+    if (isSettingsOpen && typeof window !== 'undefined' && window.innerWidth >= 1100 && window.innerHeight >= 700) {
       setIsSettingsOpen(false);
       setSecondaryView('settings');
     }
@@ -283,10 +284,33 @@ function MainAppContent() {
     }
   }, [isSuperFounder, isFounderRoute, secondaryView]);
 
+  const isPcMode = () => typeof window !== 'undefined' && window.innerWidth >= 1100 && window.innerHeight >= 700;
+
   const openDrawer = () => {
+    if (isPcMode()) {
+      setSecondaryView('none');
+      setActiveTab('home');
+      return;
+    }
     window.history.pushState({ modal: 'drawer' }, '');
     setIsDrawerOpen(true);
   };
+
+  // Fermeture automatique du tiroir si l'écran passe en mode PC (largeur >= 1100 px ET hauteur >= 700 px)
+  useEffect(() => {
+    const handleResize = () => {
+      if (isPcMode()) {
+        setIsDrawerOpen((prev) => {
+          if (prev) {
+            return false;
+          }
+          return prev;
+        });
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const [reportInitialDescription, setReportInitialDescription] = useState<string>('');
 
@@ -683,7 +707,10 @@ function MainAppContent() {
       const d = e?.detail;
       if (!d) return;
       isRestoringCloudSettingsRef.current = true;
-      if (d.theme) setTheme(d.theme);
+      if (d.theme) {
+        applyThemeSynchronously(d.theme);
+        setTheme(d.theme);
+      }
       if (d.fontFamily) setFontFamily(d.fontFamily);
       if (d.textSize) setTextSize(d.textSize);
       setTimeout(() => {
@@ -694,40 +721,20 @@ function MainAppContent() {
     return () => window.removeEventListener('afrisos_cloud_settings_restored', handleCloudRestored as EventListener);
   }, []);
 
-  // Sync theme class on HTML element
+  // Sync theme class on HTML element with standard anti-flash technique
   useEffect(() => {
     if (isFounderRoute || window.location.pathname === '/The_Throne_Of_Sylvester_Founder') {
       return; // Do not overwrite Founder Sovereign theme with citizen theme!
     }
 
-    const root = document.documentElement;
-    const applyTheme = () => {
-      let isDark = false;
-      if (theme === 'system') {
-        isDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-      } else {
-        isDark = theme === 'dark';
-      }
-
-      if (isDark) {
-        root.classList.add('dark');
-        root.classList.remove('light');
-      } else {
-        root.classList.add('light');
-        root.classList.remove('dark');
-      }
-    };
-
-    applyTheme();
-    if (hasMountedThemeRef.current && !isRestoringCloudSettingsRef.current) {
-      saveTheme(theme);
-    } else {
+    applyThemeSynchronously(theme, hasMountedThemeRef.current && !isRestoringCloudSettingsRef.current);
+    if (!hasMountedThemeRef.current) {
       hasMountedThemeRef.current = true;
     }
 
     if (theme === 'system' && window.matchMedia) {
       const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      const listener = () => applyTheme();
+      const listener = () => applyThemeSynchronously('system', false);
       mediaQuery.addEventListener('change', listener);
       return () => mediaQuery.removeEventListener('change', listener);
     }
@@ -889,9 +896,16 @@ function MainAppContent() {
     }
   };
 
-  // Toggle Theme
+  // Toggle Theme with standard anti-flash technique
   const handleToggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    const nextTheme: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+    applyThemeSynchronously(nextTheme);
+    setTheme(nextTheme);
+  };
+
+  const handleSelectTheme = (mode: ThemeMode) => {
+    applyThemeSynchronously(mode);
+    setTheme(mode);
   };
 
   // PWA Install action
@@ -1266,7 +1280,7 @@ function MainAppContent() {
             onOpenFounderApp={isSuperFounder ? openFounderApp : undefined}
             isSuperFounder={isSuperFounder}
             onOpenSettings={() => {
-              if (window.innerWidth >= 900 && window.innerHeight >= 600) {
+              if (window.innerWidth >= 1100 && window.innerHeight >= 700) {
                 changeView('settings');
               } else {
                 window.history.pushState({ modal: 'settings' }, '');
@@ -1275,6 +1289,10 @@ function MainAppContent() {
             }}
             onOpenProfile={() => changeTab('profile')}
             onOpenDrawer={openDrawer}
+            onGoHome={() => {
+              setSecondaryView('none');
+              changeTab('home');
+            }}
             theme={theme}
             onToggleTheme={handleToggleTheme}
             deferredPrompt={deferredPrompt}
@@ -1506,7 +1524,7 @@ function MainAppContent() {
                 user={user}
                 selectedCity={selectedCity}
                 theme={theme}
-                onSelectTheme={setTheme}
+                onSelectTheme={handleSelectTheme}
                 textSize={textSize}
                 onSelectTextSize={setTextSize}
                 fontFamily={fontFamily}
@@ -1685,6 +1703,7 @@ function MainAppContent() {
             onOpenExpiredView={() => changeView('expired')}
             onOpenTripProtection={() => changeView('trip-protection')}
             onOpenServices={() => changeView('services')}
+            onOpenProDashboard={() => changeView('pro')}
             onOpenSentinelHub={() => changeView('sentinel')}
             onOpenIntelligence={() => changeView('intelligence')}
             onOpenInbox={() => changeView('inbox')}
@@ -1732,6 +1751,7 @@ function MainAppContent() {
               onOpenExpiredView={() => changeView('expired')}
               onOpenTripProtection={() => changeView('trip-protection')}
               onOpenServices={() => changeView('services')}
+              onOpenProDashboard={() => changeView('pro')}
               onOpenSentinelHub={() => changeView('sentinel')}
               onOpenIntelligence={() => changeView('intelligence')}
               onOpenInbox={() => changeView('inbox')}
@@ -1867,7 +1887,7 @@ function MainAppContent() {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         theme={theme}
-        onSelectTheme={(mode) => setTheme(mode)}
+        onSelectTheme={handleSelectTheme}
         textSize={textSize}
         onSelectTextSize={setTextSize}
         fontFamily={fontFamily}

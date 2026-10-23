@@ -42,7 +42,7 @@ const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
   let text = 'DÉSACTIVÉ';
   let color = 'bg-red-500/20 light:bg-red-50 text-red-300 light:text-red-800 border-red-500/40 light:border-red-300';
   if (status === 'COMING_SOON') {
-    text = 'BIENTÔT';
+    text = 'BIENTÔT DISPONIBLE';
     color = 'bg-[#D4AF37]/20 light:bg-[#8C7322]/15 text-[#D4AF37] light:text-[#8C7322] border-[#D4AF37]/40 light:border-[#8C7322]/40';
   } else if (status === 'MAINTENANCE') {
     text = 'MAINTENANCE';
@@ -248,7 +248,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
             <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
               <div className="flex items-start gap-3">
                 <UserAvatar 
+                  user={user}
                   src={user.avatar} 
+                  name={user.name}
                   frameId={user.avatarFrameId} 
                   auraId={user.avatarAuraId}
                   accessoryId={user.avatarAccessoryId}
@@ -706,7 +708,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Abonnement & Offres
                           </span>
-                          <FounderStatusBadge status={getModuleStatus('monetization')} />
+                          {(isSuperFounder || getModuleStatus('monetization') === 'COMING_SOON') && (
+                            <FounderStatusBadge status={getModuleStatus('monetization')} />
+                          )}
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Pass Sécurité & Pro
@@ -735,7 +739,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Espace Pro
                           </span>
-                          {isSuperFounder && (
+                          {(isSuperFounder || getModuleStatus('pro_dashboard') === 'COMING_SOON') && (
                             <FounderStatusBadge status={getModuleStatus('pro_dashboard')} />
                           )}
                         </div>

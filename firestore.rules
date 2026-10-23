@@ -206,7 +206,7 @@ service cloud.firestore {
       allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
         isFounder() || (
           isModuleActive('report_desc') &&
-          (!('authorName' in request.resource.data) || request.resource.data.authorName == request.resource.data.get('authorPseudo', ''))
+          request.resource.data.authorName == request.resource.data.get('authorPseudo', '')
         )
       );
 
@@ -239,7 +239,7 @@ service cloud.firestore {
       allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
         isFounder() || (
           isModuleActive('publications_feed') &&
-          (!('authorName' in request.resource.data) || request.resource.data.authorName == request.resource.data.get('authorPseudo', ''))
+          request.resource.data.authorName == request.resource.data.get('authorPseudo', '')
         )
       );
 
@@ -268,7 +268,7 @@ service cloud.firestore {
         allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
           isFounder() || (
             isModuleActive('publications_comments') &&
-            (!('authorName' in request.resource.data) || request.resource.data.authorName == request.resource.data.get('authorPseudo', '')) &&
+            request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
             get(/databases/$(database)/documents/publications/$(publicationId)).data.get('allowComments', true) != false &&
             get(/databases/$(database)/documents/publications/$(publicationId)).data.get('commentsDisabled', false) != true
           )

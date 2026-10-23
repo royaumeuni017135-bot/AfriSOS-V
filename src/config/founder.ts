@@ -44,19 +44,18 @@ async function evaluateUserClaim(user: FirebaseUser | null, forceRefresh = false
   try {
     const tokenResult = await user.getIdTokenResult(forceRefresh);
     const hasClaim = tokenResult?.claims?.supremeFounder === true;
-    const isEmailMatch = email === FOUNDER_EMAIL.toLowerCase().trim();
+    const isUidMatch = user.uid === FOUNDER_UID;
     
-    // Pour être considéré comme Fondateur Suprême, l'e-mail DOIT être Jhs.kmj7@gmail.com.
-    // Même avec le custom claim, si l'e-mail ne correspond pas, on refuse l'accès (protection contre détournement).
-    const isSupreme = isEmailMatch; 
+    // Règle demandée : UID kdeTDfUnE9PlbxzXAA4o5d4gcVw2 OU claim supremeFounder vrai.
+    const isSupreme = isUidMatch || hasClaim;
     
     cachedClaimUid = user.uid;
     notifyClaimListeners(isSupreme);
     return isSupreme;
   } catch {
-    const isEmailMatch = email === FOUNDER_EMAIL.toLowerCase().trim();
-    notifyClaimListeners(isEmailMatch);
-    return isEmailMatch;
+    const isUidMatch = user.uid === FOUNDER_UID;
+    notifyClaimListeners(isUidMatch);
+    return isUidMatch;
   }
 }
 
@@ -81,43 +80,32 @@ export async function refreshSupremeFounderClaim(): Promise<boolean> {
  * Vérifie synchrone/asynchrone si l'utilisateur courant est le Fondateur Suprême (Jhs.kmj7@gmail.com STRICTEMENT).
  */
 export function isSupremeFounder(subject?: any): boolean {
-  if (subject) {
-    if (typeof subject === 'string') {
-      const email = subject.toLowerCase().trim();
-      if (BLACKLISTED_FOUNDER_EMAILS.includes(email)) return false;
-      return email === FOUNDER_EMAIL.toLowerCase().trim();
-    }
-    if (typeof subject === 'object') {
-      const email = (subject.email || subject.authorEmail || subject.userEmail || '').toLowerCase().trim();
-      if (email && BLACKLISTED_FOUNDER_EMAILS.includes(email)) return false;
-      
-      // Strict email match is preferred
-      if (email && email === FOUNDER_EMAIL.toLowerCase().trim()) return true;
-
-      // Check for reserved Supreme Founder IDs
-      const authorId = String(subject.authorId || subject.userId || subject.createdBy || subject.id || subject.uid || '');
-      if (
-        authorId === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
-        authorId === 'founder' ||
-        authorId === 'usr_founder' ||
-        authorId === '000-001'
-      ) return true;
-      
-      // Check for Supreme Claim
-      if (subject.supremeFounder === true || subject.claims?.supremeFounder === true) return true;
-    }
-  }
-
-  const currentUserEmail = (auth?.currentUser?.email || '').toLowerCase().trim();
-  if (BLACKLISTED_FOUNDER_EMAILS.includes(currentUserEmail)) return false;
+  const currentUser = auth?.currentUser;
   
-  if (currentUserEmail === FOUNDER_EMAIL.toLowerCase().trim()) {
-    return true;
+  // 1. Check if the subject is a Firebase User or equivalent with verified claims
+  if (subject && typeof subject === 'object') {
+    // Priority to UID match for the absolute founder
+    const uid = subject.uid || subject.id || '';
+    if (uid === FOUNDER_UID) return true;
+
+    // Check for the verified custom claim supremeFounder
+    // This can come from getIdTokenResult() or a payload we trust
+    if (subject.claims?.supremeFounder === true) return true;
+    
+    // If it's the current user, we can also check our reactive cache
+    if (currentUser && uid === currentUser.uid && cachedClaimUid === uid) {
+      return cachedSupremeFounderClaim === true;
+    }
   }
 
-  if (!auth?.currentUser) return false;
-  if (cachedClaimUid && cachedClaimUid !== auth.currentUser.uid) return false;
-  return cachedSupremeFounderClaim === true;
+  // 2. Absolute fallback to the current authenticated session
+  if (!currentUser) return false;
+  if (currentUser.uid === FOUNDER_UID) return true;
+  if (cachedClaimUid === currentUser.uid) {
+    return cachedSupremeFounderClaim === true;
+  }
+  
+  return false;
 }
 
 export const isFounderEmail = isSupremeFounder;

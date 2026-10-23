@@ -39,15 +39,13 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   onOpenMonetization,
   onBack
 }) => {
-  const { isModuleCitizenVisible } = useModuleRegistry();
-  const showSentinel = isModuleCitizenVisible('sentinel');
-  const showServices = isModuleCitizenVisible('services');
-  const showPro = isModuleCitizenVisible('pro_dashboard');
-  const showMonetization = isModuleCitizenVisible('monetization');
-
-  // Sub-feature hooks
-  const districtsSub = useSubFeature('explore_districts');
-  const sentinelsSub = useSubFeature('explore_sentinels');
+  const { isModuleOperationalForCitizen } = useModuleRegistry();
+  const showSentinel = isModuleOperationalForCitizen('sentinel');
+  const showServices = isModuleOperationalForCitizen('services');
+  const showPro = isModuleOperationalForCitizen('pro_dashboard');
+  const showMonetization = isModuleOperationalForCitizen('monetization');
+  const showDistricts = isModuleOperationalForCitizen('explore_districts');
+  const showExploreSentinels = isModuleOperationalForCitizen('explore_sentinels');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'districts' | 'services' | 'hubs'>('all');
@@ -141,11 +139,11 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           {/* Quick Filter Chips */}
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 touch-pan-x">
             {[
-              { id: 'all', label: 'Tout explorer' },
-              { id: 'districts', label: `Quartiers (${selectedCity.districts.length})` },
-              { id: 'services', label: 'Services 24/7' },
-              { id: 'hubs', label: 'Lieux de secours' }
-            ].map((chip) => {
+              { id: 'all', label: 'Tout explorer', visible: true },
+              { id: 'districts', label: `Quartiers (${selectedCity.districts.length})`, visible: showDistricts },
+              { id: 'services', label: 'Services 24/7', visible: showServices },
+              { id: 'hubs', label: 'Lieux de secours', visible: true }
+            ].filter(chip => chip.visible).map((chip) => {
               const active = selectedFilter === chip.id;
               return (
                 <button
@@ -166,7 +164,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       </div>
 
       {/* 1. Quartiers Populaires & Surveillance */}
-      {districtsSub.visible && (selectedFilter === 'all' || selectedFilter === 'districts') && (
+      {showDistricts && (selectedFilter === 'all' || selectedFilter === 'districts') && (
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-xs font-black text-gray-400 light:text-[#6B6661] uppercase tracking-wider flex items-center gap-2">
@@ -178,14 +176,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             </span>
           </div>
 
-          {!districtsSub.active && (
-            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 light:text-amber-700 text-xs flex items-center gap-2">
-              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-              <span>La consultation des quartiers est temporairement suspendue.</span>
-            </div>
-          )}
-
-          <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 ${!districtsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             {filteredDistricts.slice(0, 8).map((district) => (
               <div
                 key={district}
@@ -220,7 +211,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       )}
 
       {/* 2. Sentinelles Actives du Secteur */}
-      {showSentinel && sentinelsSub.visible && (selectedFilter === 'all' || selectedFilter === 'districts') && (
+      {showSentinel && showExploreSentinels && (selectedFilter === 'all' || selectedFilter === 'districts') && (
         <div className="p-4 sm:p-6 rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs sm:text-sm font-black text-[#171513] dark:text-white uppercase tracking-wider flex items-center gap-2">
@@ -232,14 +223,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             </span>
           </div>
 
-          {!sentinelsSub.active && (
-            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 light:text-amber-700 text-xs flex items-center gap-2">
-              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-              <span>La liste des sentinelles est temporairement suspendue.</span>
-            </div>
-          )}
-
-          <div className={`flex gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar py-1 touch-pan-x scroll-smooth ${!sentinelsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+          <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar py-1 touch-pan-x scroll-smooth">
             {activeSentinelsList.length === 0 ? (
               <div className="w-full py-6 text-center text-xs text-gray-400 bg-white dark:bg-[#141414] border border-gray-200 dark:border-gray-800 rounded-2xl">
                 Aucune sentinelle active dans ce secteur pour le moment.
@@ -382,6 +366,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       {/* MODALE 1 : FICHE DU QUARTIER */}
       {activeDistrict && (
         <div 
+          data-desktop-overlay="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
           onClick={() => setActiveDistrict(null)}
         >
@@ -424,16 +409,18 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               </div>
 
               <div className="pt-2 flex flex-col gap-2">
-                <button
-                  onClick={() => {
-                    setActiveDistrict(null);
-                    onOpenMonetization();
-                  }}
-                  className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all"
-                >
-                  <Shield className="w-4 h-4" />
-                  <span>Demander une patrouille prioritaire</span>
-                </button>
+                {showMonetization && (
+                  <button
+                    onClick={() => {
+                      setActiveDistrict(null);
+                      onOpenMonetization();
+                    }}
+                    className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all"
+                  >
+                    <Shield className="w-4 h-4" />
+                    <span>Demander une patrouille prioritaire</span>
+                  </button>
+                )}
                 <button
                   onClick={() => setActiveDistrict(null)}
                   className="w-full py-2.5 rounded-xl bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] font-bold text-xs text-gray-300 light:text-[#171513]"
@@ -449,6 +436,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       {/* MODALE 2 : FICHE DU SERVICE */}
       {activeService && (
         <div 
+          data-desktop-overlay="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
           onClick={() => setActiveService(null)}
         >
@@ -483,16 +471,18 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               </div>
 
               <div className="pt-2 flex flex-col gap-2">
-                <button
-                  onClick={() => {
-                    setActiveService(null);
-                    onOpenMonetization();
-                  }}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-[#E6C65A] to-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Réserver / Voir les offres Pro</span>
-                </button>
+                {showMonetization && (
+                  <button
+                    onClick={() => {
+                      setActiveService(null);
+                      onOpenMonetization();
+                    }}
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-[#E6C65A] to-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Réserver / Voir les offres Pro</span>
+                  </button>
+                )}
                 <button
                   onClick={() => setActiveService(null)}
                   className="w-full py-2.5 rounded-xl bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] font-bold text-xs text-gray-300 light:text-[#171513]"
@@ -508,6 +498,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       {/* MODALE 3 : FICHE LIEU STRATÉGIQUE */}
       {activeHub && (
         <div 
+          data-desktop-overlay="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
           onClick={() => setActiveHub(null)}
         >
@@ -565,6 +556,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       {/* MODALE 4 : FICHE SENTINELLE */}
       {activeSentinel && (
         <div 
+          data-desktop-overlay="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
           onClick={() => setActiveSentinel(null)}
         >

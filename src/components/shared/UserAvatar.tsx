@@ -1,8 +1,11 @@
 import React from 'react';
 import { INITIAL_AVATAR_CATALOG } from '../../config/avatarShop';
+import { SentinelleUser } from '../../types';
 
 interface UserAvatarProps {
-  src: string;
+  src?: string;
+  user?: SentinelleUser | null;
+  name?: string;
   frameId?: string;
   auraId?: string;
   accessoryId?: string;
@@ -13,6 +16,8 @@ interface UserAvatarProps {
 
 export const UserAvatar: React.FC<UserAvatarProps> = ({
   src,
+  user,
+  name,
   frameId,
   auraId,
   accessoryId,
@@ -21,9 +26,13 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
 }) => {
   const [imgError, setImgError] = React.useState(false);
 
+  const effectiveSrc = src || user?.avatar || (user as any)?.photoURL || '';
+  const effectiveName = name || user?.name || user?.email || 'Citoyen';
+  const initial = effectiveName.charAt(0).toUpperCase();
+
   React.useEffect(() => {
     setImgError(false);
-  }, [src]);
+  }, [effectiveSrc]);
 
   const frame = frameId ? INITIAL_AVATAR_CATALOG.find(it => it.id === frameId) : null;
   const aura = auraId ? INITIAL_AVATAR_CATALOG.find(it => it.id === auraId) : null;
@@ -56,7 +65,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
 
       {/* Main Avatar */}
       <div 
-        className="relative z-10 overflow-hidden rounded-full border border-white/10 shadow-sm bg-gradient-to-br from-amber-600 to-[#D4AF37] flex items-center justify-center"
+        className="relative z-10 overflow-hidden rounded-full border border-white/10 shadow-sm bg-gradient-to-br from-amber-600 via-[#D4AF37] to-amber-700 flex items-center justify-center text-white"
         style={{
           width: imageSize,
           height: imageSize,
@@ -64,14 +73,14 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           left: offset,
         }}
       >
-        {imgError ? (
-          <span className="text-black font-black text-xs uppercase select-none">
-            🛡️
+        {imgError || !effectiveSrc ? (
+          <span className="font-black font-serif uppercase select-none" style={{ fontSize: `${imageSize * 0.45}px` }}>
+            {initial}
           </span>
         ) : (
           <img 
-            key={src}
-            src={src || 'https://api.dicebear.com/7.x/adventurer/svg?seed=Guest'} 
+            key={effectiveSrc}
+            src={effectiveSrc} 
             className="w-full h-full object-cover" 
             alt="Avatar"
             loading="lazy"

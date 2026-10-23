@@ -272,7 +272,7 @@ export class CopilotService {
           headers['Authorization'] = `Bearer ${idToken}`;
         }
 
-        const disabledModulesList = Object.values(ModuleRegistryRepository.getModulesFromCache())
+        const disabledModulesList = Object.values(ModuleRegistryRepository.getModulesFromCache().modules)
           .filter(m => m.status === 'INACTIVE' || m.status === 'MAINTENANCE' || m.status === 'HIDDEN' || m.isCitizenVisible === false)
           .map(m => m.name);
 
@@ -920,7 +920,7 @@ export class CopilotService {
     // --- CASE G-TER: CHECK FOR LOCKED, INACTIVE, HIDDEN OR COMING-SOON MODULES ---
     else if (
       (() => {
-        const allModulesMap = ModuleRegistryRepository.getModulesFromCache();
+        const allModulesMap = ModuleRegistryRepository.getModulesFromCache().modules;
         const isModAvailable = (mod: any): boolean => {
           if (!mod) return false;
           if (mod.status !== 'ACTIVE' || mod.isCitizenVisible === false) return false;

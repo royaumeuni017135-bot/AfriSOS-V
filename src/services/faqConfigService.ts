@@ -13,6 +13,7 @@ export interface FAQCategoryData {
   title: string;
   description: string;
   items: FAQItemData[];
+  enabled?: boolean; // true par défaut, false si désactivé par le fondateur
 }
 
 export interface AppFaqConfig {
@@ -26,6 +27,7 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
     id: 'signalement_sos',
     title: '🚨 Signalements & SOS',
     description: 'Déclenchement d’alerte, preuves photos, mode hors-ligne & suivi',
+    enabled: true,
     items: [
       {
         id: 'faq_sig_1',
@@ -368,4 +370,13 @@ export function subscribeToFaqSettings(
   );
 
   return unsubscribe;
+}
+
+/**
+ * Vérifie si un groupement de FAQ est activé (visible pour les citoyens).
+ * Par défaut, tout groupement est activé sauf si le Fondateur l'a explicitement désactivé (enabled === false).
+ */
+export function isFaqCategoryEnabled(cat?: FAQCategoryData | null): boolean {
+  if (!cat) return false;
+  return cat.enabled !== false;
 }

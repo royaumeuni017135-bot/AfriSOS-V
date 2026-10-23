@@ -18,6 +18,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { FounderCenter } from './FounderCenter';
 import { FounderEntryAnimation } from './FounderEntryAnimation';
+import { applyThemeSynchronously } from '../../utils/theme';
 import { FounderSecurityModal } from './FounderSecurityModal';
 import { FounderSecurityService } from '../../services/founderSecurityService';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
@@ -63,28 +64,14 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
 
   // Sync documentElement on mount & theme change
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'light') {
-      root.classList.add('light');
-      root.classList.remove('dark');
-    } else {
-      root.classList.add('dark');
-      root.classList.remove('light');
-    }
+    applyThemeSynchronously(theme as any, false);
   }, [theme]);
 
   const toggleTheme = () => {
     const next = theme === 'light' ? 'dark' : 'light';
+    applyThemeSynchronously(next as any, false);
     setTheme(next);
     localStorage.setItem('afrisos_founder_theme', next);
-    const root = document.documentElement;
-    if (next === 'light') {
-      root.classList.add('light');
-      root.classList.remove('dark');
-    } else {
-      root.classList.add('dark');
-      root.classList.remove('light');
-    }
   };
 
   const [stage, setStage] = useState<AuthStage>('checking');

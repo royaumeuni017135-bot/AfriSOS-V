@@ -82,6 +82,13 @@ describe('LeftDrawer - Rendu des 4 Groupes Parents et Absence Résiduelle', () =
   });
 
   it('1. TOUS ACTIFS : Affiche les 4 en-têtes et leurs entrées pour un citoyen', () => {
+    const mockMap = getMockModules();
+    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue({ modules: mockMap, hasCache: true });
+    vi.spyOn(ModuleRegistryRepository, 'subscribeModules').mockImplementation((cb) => {
+      cb(mockMap);
+      return () => {};
+    });
+
     render(
       <AuthProvider>
         <ModuleRegistryProvider>
@@ -104,7 +111,7 @@ describe('LeftDrawer - Rendu des 4 Groupes Parents et Absence Résiduelle', () =
     const mockMap = getMockModules({
       drawer_security_vigilance: { status: 'INACTIVE', isCitizenVisible: false }
     });
-    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue(mockMap);
+    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue({ modules: mockMap, hasCache: true });
     vi.spyOn(ModuleRegistryRepository, 'subscribeModules').mockImplementation((cb) => {
       cb(mockMap);
       return () => {};
@@ -136,7 +143,7 @@ describe('LeftDrawer - Rendu des 4 Groupes Parents et Absence Résiduelle', () =
     const mockMap = getMockModules({
       drawer_discovery_services: { status: 'INACTIVE', isCitizenVisible: false }
     });
-    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue(mockMap);
+    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue({ modules: mockMap, hasCache: true });
     vi.spyOn(ModuleRegistryRepository, 'subscribeModules').mockImplementation((cb) => {
       cb(mockMap);
       return () => {};
@@ -164,7 +171,7 @@ describe('LeftDrawer - Rendu des 4 Groupes Parents et Absence Résiduelle', () =
     const mockMap = getMockModules({
       drawer_my_space_offers: { status: 'INACTIVE', isCitizenVisible: false }
     });
-    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue(mockMap);
+    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue({ modules: mockMap, hasCache: true });
     vi.spyOn(ModuleRegistryRepository, 'subscribeModules').mockImplementation((cb) => {
       cb(mockMap);
       return () => {};
@@ -188,7 +195,7 @@ describe('LeftDrawer - Rendu des 4 Groupes Parents et Absence Résiduelle', () =
     const mockMap = getMockModules({
       drawer_app_support: { status: 'INACTIVE', isCitizenVisible: false }
     });
-    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue(mockMap);
+    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue({ modules: mockMap, hasCache: true });
     vi.spyOn(ModuleRegistryRepository, 'subscribeModules').mockImplementation((cb) => {
       cb(mockMap);
       return () => {};

@@ -238,44 +238,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 }) => {
   const { isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, executeSignOut, authError, setAuthError, triggerAuthRequiredModal, updateUserProfile, systemConfig } = useAuth();
   const isAppleDisabled = systemConfig && systemConfig.appleLoginEnabled === false;
-  const { 
-    isModuleActive, 
-    isModuleCitizenVisible,
-    getModule,
-    getModuleStatus
-  } = useModuleRegistry();
+  const registry = useModuleRegistry();
+  const checkVisible = (id: string) =>
+    typeof registry.isModuleVisible === 'function'
+      ? registry.isModuleVisible(id)
+      : registry.isModuleOperationalForCitizen(id);
 
-  // Gouvernance souveraine du module avatar_shop & cosmétiques
-  const avatarShopModule = getModule('avatar_shop');
-  const avatarShopStatus = getModuleStatus('avatar_shop');
-  const isAvatarShopCitizenVisible = isModuleCitizenVisible('avatar_shop') && avatarShopModule?.isCitizenVisible !== false;
-  
-  // Désactivé ou masqué : disparition totale et stricte (aucun bandeau ni mention d'indisponibilité)
-  const isAvatarShopDeactivatedOrHidden = 
-    avatarShopStatus === 'INACTIVE' || 
-    avatarShopStatus === 'HIDDEN' || 
-    avatarShopModule?.status === 'INACTIVE' || 
-    avatarShopModule?.status === 'HIDDEN' || 
-    !isAvatarShopCitizenVisible;
+  // Gouvernance souveraine via la fonction commune unique (isModuleVisible)
+  const showAvatarShop = checkVisible('avatar_shop');
+  const showWallet = checkVisible('wallet');
+  const showFamily = checkVisible('family');
+  const showSentinel = checkVisible('sentinel');
+  const showMonetization = checkVisible('monetization');
+  const showProgression = checkVisible('profile_progression');
+  const showMyPublications = checkVisible('profile_my_publications') && checkVisible('publications');
+  const showFavorites = checkVisible('profile_favorites');
+  const showAccountSettings = checkVisible('profile_account_settings');
 
-  // Bientôt disponible (uniquement si configuré expressément comme tel et non masqué)
-  const isAvatarShopComingSoon = 
-    !isAvatarShopDeactivatedOrHidden && 
-    (avatarShopStatus === 'COMING_SOON' || avatarShopModule?.status === 'COMING_SOON');
+  const isAvatarShopDeactivatedOrHidden = !showAvatarShop;
+  const isAvatarShopActiveAndVisible = showAvatarShop;
 
-  // Actif et visible
-  const isAvatarShopActiveAndVisible = 
-    !isAvatarShopDeactivatedOrHidden && 
-    !isAvatarShopComingSoon && 
-    (avatarShopStatus === 'ACTIVE' || avatarShopModule?.status === 'ACTIVE');
-
-  const progressionSub = useSubFeature('profile_progression');
-  const pubsSub = useSubFeature('profile_my_publications');
-  const favoritesSub = useSubFeature('profile_favorites');
-  const accountSub = useSubFeature('profile_account_settings');
   const sentinelPass = useSentinelPass();
   
-  const isSentinelModuleActive = isModuleActive('sentinel');
+  const isSentinelModuleActive = showSentinel;
   const userStatusLabel = getUserStatusLabel(user, {
     isSentinelModuleActive,
     authCreationTime: firebaseUser?.metadata?.creationTime
@@ -860,7 +845,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="flex flex-col items-center gap-3">
               <div className="relative group">
                 <UserAvatar 
+                  user={user}
                   src={editAvatar} 
+                  name={user.name}
                   frameId={user.avatarFrameId} 
                   auraId={user.avatarAuraId}
                   accessoryId={user.avatarAccessoryId}
@@ -967,27 +954,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
               {/* Sélection d'Avatar Officiel & Boutique */}
               {(() => {
-                // Si la boutique d'avatars est en mode 'Bientôt disponible'
-                const showComingSoonBadge = isAvatarShopComingSoon;
-                // Si le catalogue 3D/Boutique est actif et visible pour le citoyen
-                const canUseShopAnd3D = !isAvatarShopDeactivatedOrHidden && !isAvatarShopComingSoon;
+                const canUseShopAnd3D = showAvatarShop;
 
                 return (
                   <div className="w-full pt-1 space-y-2.5">
-                    {showComingSoonBadge && (
-                      <div className="w-full p-2.5 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-center text-xs text-[#D4AF37] font-bold flex items-center justify-center gap-2 mb-1">
-                        <Sparkles className="w-4 h-4 text-[#D4AF37]" />
-                        <span>Boutique d'avatars 3D bientôt disponible</span>
-                      </div>
-                    )}
-
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
                           <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
                           <span>Avatars Officiels</span>
                         </span>
-                        {/* Bouton '+' boutique réservé si avatar_shop est actif */}
+                        {/* Bouton '+' boutique réservé si avatar_shop est actif et visible */}
                         {canUseShopAnd3D && (
                           <button
                             type="button"
@@ -1461,7 +1438,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="flex items-start gap-4">
           <div className="relative shrink-0">
             <UserAvatar 
-              src={user.avatar || PRESET_AVATARS[0]} 
+              user={user}
+              src={user.avatar} 
+              name={user.name}
               frameId={user.avatarFrameId} 
               auraId={user.avatarAuraId}
               accessoryId={user.avatarAccessoryId}
@@ -1518,8 +1497,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span className="truncate">{user.district}, {user.city}</span>
             </p>
 
-            {/* Live Synced Avatar Tokens Badge - Disparaît complètement si le module avatar_shop est inactif ou masqué */}
-            {!isGuest && isAvatarShopActiveAndVisible && (
+            {/* Live Synced Avatar Tokens Badge - Disparaît complètement si avatar_shop ou wallet est non actif/visible */}
+            {!isGuest && isAvatarShopActiveAndVisible && showWallet && (
               <div className="flex items-center gap-2 mt-1.5 pt-1.5 border-t border-gray-100 dark:border-gray-800">
                 <button
                   type="button"
@@ -1711,7 +1690,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {/* Family Circle Quick Access Button */}
-        {isModuleCitizenVisible('family') && onOpenFamily && (
+        {showFamily && onOpenFamily && (
           <button
             type="button"
             onClick={onOpenFamily}
@@ -1759,14 +1738,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* Private Info Box */}
-          {accountSub.visible && (
-            <div className={`p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800/80 space-y-2 ${!accountSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-              {!accountSub.active && (
-                <div className="p-2 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
-                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-                  <span>Les paramètres de compte avancés sont suspendus.</span>
-                </div>
-              )}
+          {showAccountSettings && (
+            <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800/80 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono font-bold text-emerald-500 uppercase flex items-center gap-1">
                 <Lock className="w-3.5 h-3.5 text-emerald-500" />
@@ -1906,12 +1879,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* 3. Navigation Tabs */}
       <div className="flex p-1 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800 text-xs overflow-x-auto no-scrollbar shadow-sm">
         {[
-          { id: 'overview', label: 'Aperçu' },
-          { id: 'badges', label: 'Badges' },
-          { id: 'favorites', label: 'Favoris' },
-          { id: 'leaderboard', label: 'Classement' },
-          { id: 'official', label: 'Officiel' }
-        ].map((tab) => (
+          { id: 'overview', label: 'Aperçu', visible: true },
+          { id: 'badges', label: 'Badges', visible: showProgression },
+          { id: 'favorites', label: 'Favoris', visible: showFavorites },
+          { id: 'leaderboard', label: 'Classement', visible: showProgression },
+          { id: 'official', label: 'Officiel', visible: showSentinel }
+        ].filter(tab => tab.visible).map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id as any)}
@@ -1949,12 +1922,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* Point d'accès direct vers Mes Publications */}
-          {pubsSub.visible && onOpenMyPublications && (
+          {showMyPublications && onOpenMyPublications && (
             <button
               type="button"
               onClick={onOpenMyPublications}
-              disabled={!pubsSub.active}
-              className={`w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/30 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-98 min-h-[48px] ${!pubsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}
+              className="w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/30 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-98 min-h-[48px]"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">
@@ -1984,7 +1956,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* TAB 2: Badges Gallery */}
-      {activeTab === 'badges' && (
+      {activeTab === 'badges' && showProgression && (
         <div className="space-y-4 animate-in fade-in duration-150">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Badges & Distinctions</h2>
@@ -2020,14 +1992,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* TAB 3: Favorites Management */}
-      {activeTab === 'favorites' && favoritesSub.visible && (
-        <div className={`space-y-4 animate-in fade-in duration-150 ${!favoritesSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-          {!favoritesSub.active && (
-            <div className="p-3 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
-              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-              <span>La gestion des favoris est temporairement suspendue.</span>
-            </div>
-          )}
+      {activeTab === 'favorites' && showFavorites && (
+        <div className="space-y-4 animate-in fade-in duration-150">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Lieux Favoris & Alertes</h2>
             <button
@@ -2080,7 +2046,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* TAB 4: Leaderboard */}
-      {activeTab === 'leaderboard' && (
+      {activeTab === 'leaderboard' && showProgression && (
         <div className="space-y-4 animate-in fade-in duration-150">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Classement National</h2>
@@ -2146,7 +2112,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* TAB 5: Official Neighborhood Sentinelle (CAREER USER PATH) */}
-      {activeTab === 'official' && (
+      {activeTab === 'official' && showSentinel && (
         <div className="space-y-4 animate-in fade-in duration-150">
           
           {/* Approved Sentinel Active Profile view */}
@@ -2186,7 +2152,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
               </div>
 
-              {onOpenSentinelHub && (
+              {showSentinel && onOpenSentinelHub && (
                 <button
                   onClick={onOpenSentinelHub}
                   className="w-full py-3 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 min-h-[44px]"
@@ -2224,7 +2190,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   : "Devenez le garant de la vigilance et de la coordination de crise dans votre quartier. Consultez les détails et formulez votre demande d'accréditation sur la page Sentinelles."}
               </p>
 
-              {onOpenSentinelHub && (
+              {showSentinel && onOpenSentinelHub && (
                 <button
                   type="button"
                   onClick={onOpenSentinelHub}
@@ -2371,7 +2337,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {/* Subscription Plans Modal */}
       <SubscriptionPlansModal 
-        isOpen={showSubModal} 
+        isOpen={showSubModal && showMonetization} 
         onClose={() => setShowSubModal(false)} 
         onPlanChanged={() => setCurrentPlan(getStoredUserPlan())}
       />
