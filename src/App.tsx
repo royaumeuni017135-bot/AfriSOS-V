@@ -2033,6 +2033,7 @@ function MainAppContent() {
         onClose={() => setIsDrawerOpen(false)}
         user={user}
         selectedCity={selectedCity}
+        onCityChange={setSelectedCity}
         theme={theme}
         onOpenProfile={() => openTabFromDrawer('profile')}
         onOpenMap={() => openTabFromDrawer('map')}

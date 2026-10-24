@@ -26,6 +26,7 @@ import { TopTabBar } from '../TopTabBar';
 import { BottomNav, MainTab } from '../BottomNav';
 import { Header } from '../Header';
 import { AndroidPageLayout } from '../AndroidPageLayout';
+import { SOSModal } from '../../SOSModal';
 import {
   NavigationConfigService,
   NAV_CONFIG_STORAGE_KEY,
@@ -74,7 +75,8 @@ vi.mock('../../../context/ModuleRegistryContext', () => ({
   useModuleRegistry: () => ({
     isModuleVisible: () => true,
     getModuleState: () => 'ACTIVE'
-  })
+  }),
+  useSubFeature: () => ({ visible: true, active: true, status: 'ACTIVE' })
 }));
 
 vi.mock('../../../services/HomeStudioService', () => ({
@@ -103,7 +105,8 @@ vi.mock('../../../services/HomeStudioService', () => ({
 
 vi.mock('../../../config/firebase', () => ({
   db: {},
-  auth: null
+  auth: null,
+  isFirebaseConfigured: false
 }));
 
 vi.mock('firebase/firestore', () => ({
@@ -133,6 +136,7 @@ const NavigationHarness: React.FC<{
   onTabChange = vi.fn()
 }) => {
   const defaultCity = IVORIAN_COMMUNES_AND_CITIES[0];
+  const [isSOSOpen, setIsSOSOpen] = React.useState(false);
 
   return (
     <AndroidPageLayout
@@ -180,10 +184,16 @@ const NavigationHarness: React.FC<{
         <button
           type="button"
           data-testid="floating-sos-button"
+          onClick={() => setIsSOSOpen(true)}
           className="fixed bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] right-4 z-40"
         >
           SOS
         </button>
+        <SOSModal
+          isOpen={isSOSOpen}
+          onClose={() => setIsSOSOpen(false)}
+          selectedCity={defaultCity}
+        />
       </div>
     </AndroidPageLayout>
   );
@@ -334,5 +344,20 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
     setCachedNavBarPosition('bottom');
     expect(window.localStorage.getItem(NAV_CONFIG_STORAGE_KEY)).toBe('bottom');
     expect(NavigationConfigService.getInitialPosition()).toBe('bottom');
+  });
+
+  it('vérifie que le bouton SOS et le panneau SOS (SOSModal) fonctionnent et s’ouvrent dans les deux modes de navigation ("top" et "bottom")', () => {
+    for (const mode of ['top', 'bottom'] as const) {
+      const { unmount } = render(<NavigationHarness barPosition={mode} />);
+
+      const sosBtn = screen.getByTestId('floating-sos-button');
+      expect(sosBtn).toBeTruthy();
+
+      // Ouverture du panneau SOS au clic
+      fireEvent.click(sosBtn);
+      expect(screen.getByText(/ALERTE SOS & TYPE D'URGENCE/i)).toBeTruthy();
+
+      unmount();
+    }
   });
 });

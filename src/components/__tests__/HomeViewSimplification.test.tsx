@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { HomeView } from '../Views/HomeView';
 import { Header } from '../Navigation/Header';
+import { LeftDrawer } from '../Navigation/LeftDrawer';
 import { Alert, CityPreset, SentinelleUser } from '../../types';
 import { AlertRepository } from '../../repositories/AlertRepository';
 
@@ -33,24 +34,56 @@ vi.mock('../../config/firebase', () => ({
 }));
 
 let mockTripStatus: 'ACTIVE' | 'COMING_SOON' = 'COMING_SOON';
+let mockFamilyStatus: 'ACTIVE' | 'COMING_SOON' | 'INACTIVE' | 'HIDDEN' = 'INACTIVE';
 let mockCityAlerts: Alert[] = [];
 
 vi.mock('../../context/ModuleRegistryContext', () => ({
   useModuleRegistry: () => ({
     isModuleOperationalForCitizen: (id: string) => {
       if (id === 'trip_protection') return mockTripStatus === 'ACTIVE';
+      if (id === 'family') return mockFamilyStatus === 'ACTIVE';
       return true;
     },
-    isModuleVisible: () => true,
+    isModuleVisible: (id: string) => {
+      if (id === 'family') return mockFamilyStatus !== 'INACTIVE' && mockFamilyStatus !== 'HIDDEN';
+      return true;
+    },
     getModuleStatus: (id: string) => {
       if (id === 'trip_protection') return mockTripStatus;
+      if (id === 'family') return mockFamilyStatus;
       return 'ACTIVE';
     },
     isModuleCitizenVisible: () => true,
-    getModule: () => undefined,
+    getModule: (id: string) => {
+      if (id === 'family') {
+        return {
+          id: 'family',
+          status: mockFamilyStatus,
+          isCitizenVisible: mockFamilyStatus !== 'INACTIVE' && mockFamilyStatus !== 'HIDDEN',
+          showInDrawer: true
+        };
+      }
+      return undefined;
+    },
     getParentModule: () => undefined
   }),
   useSubFeature: () => ({ visible: true, active: true, status: 'ACTIVE' })
+}));
+
+vi.mock('../../context/CountryRegistryContext', () => ({
+  useCountryRegistry: () => ({
+    visibleCountriesList: [
+      {
+        code: 'CI',
+        name: "Côte d'Ivoire",
+        flag: '🇨🇮',
+        active: true,
+        status: 'ACTIVE',
+        availableCitiesCount: 24,
+        region: "Afrique de l'Ouest"
+      }
+    ]
+  })
 }));
 
 vi.mock('../../context/AuthContext', () => ({
@@ -133,35 +166,69 @@ const mockUser = {
 describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 1440px)', () => {
   beforeEach(() => {
     mockTripStatus = 'COMING_SOON';
+    mockFamilyStatus = 'INACTIVE';
     mockCityAlerts = [];
     localStorage.clear();
     AlertRepository.saveAll([]);
   });
 
-  it('affiche le titre AFRISOS écrit en gros style Facebook dans l’en-tête avec la zone et la ligne lieu/météo/heure', () => {
+  it('affiche le titre AFRISOS écrit en gros style Facebook dans l’en-tête (sans bouton Zone) et déplace le bouton Zone dans le menu latéral entre le profil et Sécurité & Vigilance avec son contenu', () => {
+    const onCityChange = vi.fn();
     const { container } = render(
-      <Header
-        selectedCity={mockCity}
-        onCityChange={vi.fn()}
-        activeAlertsCount={0}
-        theme="dark"
-        showReportSquareButton={true}
-        onOpenReport={vi.fn()}
-      />
+      <>
+        <Header
+          selectedCity={mockCity}
+          onCityChange={onCityChange}
+          activeAlertsCount={0}
+          theme="dark"
+          showReportSquareButton={true}
+          onOpenReport={vi.fn()}
+        />
+        <LeftDrawer
+          isOpen={true}
+          onClose={vi.fn()}
+          user={mockUser}
+          selectedCity={mockCity}
+          onCityChange={onCityChange}
+          theme="dark"
+          onOpenProfile={vi.fn()}
+          onOpenMonetization={vi.fn()}
+          onOpenPro={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onOpenMap={vi.fn()}
+          onOpenTripProtection={vi.fn()}
+        />
+      </>
     );
 
     const wordmark = screen.getByTestId('header-brand-wordmark');
     expect(wordmark).toBeTruthy();
     expect(wordmark.textContent).toBe('AFRISOS');
     expect(wordmark.className).toContain('text-xl');
-    expect(screen.getByText('Zone')).toBeTruthy();
     expect(container.textContent).toContain('0 crit.');
     expect(screen.getByTestId('nav-report-button')).toBeTruthy();
+
+    // Le bouton Zone est dans le menu latéral entre le profil et la section SÉCURITÉ & VIGILANCE
+    const drawerZoneSection = screen.getByTestId('drawer-zone-section');
+    const drawerSecuritySection = screen.getByTestId('drawer-security-section');
+    expect(
+      drawerZoneSection.compareDocumentPosition(drawerSecuritySection) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    const zoneBtn = screen.getByTestId('drawer-zone-button');
+    fireEvent.click(zoneBtn);
+
+    const zoneModal = screen.getByTestId('drawer-zone-modal');
+    expect(zoneModal).toBeTruthy();
+    expect(zoneModal.textContent).toContain("Territoire & Zone d'Opération");
+    expect(zoneModal.textContent).toContain('Communes du Grand Abidjan');
   });
 
-  it('affiche les Actions Rapides (Mon trajet aligné sur Protection de Trajet, Carte, Services & Dépannage remplaçant Signaler, Raphaël IA) à 390px, 980px et 1440px', () => {
+  it('affiche les Actions Rapides (Mon trajet, emplacement réservé Cercle familial masqué par défaut puis visible à l’activation, Carte, Services & Dépannage, Raphaël IA) à 390px, 980px et 1440px', () => {
     const onNavigateTab = vi.fn();
     const onOpenTripProtection = vi.fn();
+    const onOpenFamily = vi.fn();
     const onOpenServices = vi.fn();
     const onOpenCopilot = vi.fn();
 
@@ -170,6 +237,8 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
       window.innerHeight = 844;
       window.dispatchEvent(new Event('resize'));
 
+      // 1. Par défaut Cercle familial est désaffiché (mockFamilyStatus = 'INACTIVE')
+      mockFamilyStatus = 'INACTIVE';
       const { unmount } = render(
         <HomeView
           user={mockUser}
@@ -180,6 +249,7 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
           onOpenCopilot={onOpenCopilot}
           onOpenExplore={vi.fn()}
           onOpenTripProtection={onOpenTripProtection}
+          onOpenFamily={onOpenFamily}
           onOpenServices={onOpenServices}
           onVoteIncident={vi.fn()}
           onShareIncident={vi.fn()}
@@ -190,8 +260,9 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
       expect(screen.queryByText('Photo terrain')).toBeNull();
       expect(screen.queryByText('Vidéo terrain')).toBeNull();
       expect(screen.queryByText('Signaler')).toBeNull();
+      expect(screen.queryByText('Cercle familial')).toBeNull();
 
-      // Mon trajet partage la même source de vérité que Protection de Trajet (affiche Bientôt si COMING_SOON et ouvre onOpenTripProtection au clic)
+      // Mon trajet partage la même source de vérité que Protection de Trajet
       const monTrajetBtn = screen.getByText('Mon trajet').closest('button')!;
       expect(monTrajetBtn).toBeTruthy();
       expect(screen.getByText('Bientôt')).toBeTruthy();
@@ -215,6 +286,32 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
       expect(onOpenCopilot).toHaveBeenCalled();
 
       unmount();
+
+      // 2. Lorsque le Fondateur affiche Cercle familial (ACTIVE), sa place s'affiche dans Actions Rapides
+      mockFamilyStatus = 'ACTIVE';
+      const { unmount: unmountWithFamily } = render(
+        <HomeView
+          user={mockUser}
+          incidents={[]}
+          selectedCity={mockCity}
+          onNavigateTab={onNavigateTab}
+          onOpenSOS={vi.fn()}
+          onOpenCopilot={onOpenCopilot}
+          onOpenExplore={vi.fn()}
+          onOpenTripProtection={onOpenTripProtection}
+          onOpenFamily={onOpenFamily}
+          onOpenServices={onOpenServices}
+          onVoteIncident={vi.fn()}
+          onShareIncident={vi.fn()}
+        />
+      );
+
+      const familyBtn = screen.getByText('Cercle familial').closest('button')!;
+      expect(familyBtn).toBeTruthy();
+      fireEvent.click(familyBtn);
+      expect(onOpenFamily).toHaveBeenCalled();
+
+      unmountWithFamily();
     }
   });
 

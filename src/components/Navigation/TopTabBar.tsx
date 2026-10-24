@@ -46,7 +46,7 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
             type="button"
             data-testid="top-tab-home"
             onClick={() => onTabChange('home')}
-            className={`flex-1 flex flex-col items-center justify-center min-h-[48px] min-w-[56px] py-1.5 px-1 relative transition-all cursor-pointer ${
+            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] min-w-[56px] py-1 px-1 relative transition-all cursor-pointer ${
               activeTab === 'home' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
             }`}
           >
@@ -66,7 +66,7 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
             type="button"
             data-testid="top-tab-map"
             onClick={() => onTabChange('map')}
-            className={`flex-1 flex flex-col items-center justify-center min-h-[48px] min-w-[56px] py-1.5 px-1 relative transition-all cursor-pointer ${
+            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] min-w-[56px] py-1 px-1 relative transition-all cursor-pointer ${
               activeTab === 'map' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
             }`}
           >
@@ -86,7 +86,7 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
             type="button"
             data-testid="top-tab-sentinel"
             onClick={() => onTabChange('sentinel')}
-            className={`flex-1 flex flex-col items-center justify-center min-h-[48px] min-w-[56px] py-1.5 px-1 relative transition-all cursor-pointer ${
+            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] min-w-[56px] py-1 px-1 relative transition-all cursor-pointer ${
               activeTab === 'sentinel' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
             }`}
           >
@@ -106,7 +106,7 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
             type="button"
             data-testid="top-tab-alerts"
             onClick={() => onTabChange('alerts')}
-            className={`flex-1 flex flex-col items-center justify-center min-h-[48px] min-w-[56px] py-1.5 px-1 relative transition-all cursor-pointer ${
+            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] min-w-[56px] py-1 px-1 relative transition-all cursor-pointer ${
               activeTab === 'alerts' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
             }`}
           >

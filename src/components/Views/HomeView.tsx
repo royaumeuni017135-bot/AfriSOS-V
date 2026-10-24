@@ -175,6 +175,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const showTripProtection =
     isModuleVisible('drawer_security_vigilance', 'drawer') &&
     isModuleVisible('trip_protection', 'drawer');
+  const familyMod = getModule('family');
+  const familyStatus = getModuleStatus('family');
+  const showFamily =
+    isModuleVisible('drawer_security_vigilance', 'drawer') &&
+    isModuleVisible('family', 'drawer') &&
+    familyStatus !== 'HIDDEN' &&
+    familyStatus !== 'INACTIVE' &&
+    familyMod?.isCitizenVisible !== false;
   const showPublications = isModuleVisible('publications');
   const showServicesShortcut =
     isModuleVisible('drawer_discovery_services', 'drawer') &&
@@ -1387,11 +1395,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     const tripStatus = getModuleStatus('trip_protection');
     const isTripComingSoon = tripStatus === 'COMING_SOON';
+    const isFamilyComingSoon = familyStatus === 'COMING_SOON';
     const servicesStatus = getModuleStatus('services');
     const isServicesComingSoon = servicesStatus === 'COMING_SOON';
 
     const quickActionPills: {
-      id: 'trip_protection' | 'live_map' | 'services' | 'raphael_ia';
+      id: 'trip_protection' | 'family' | 'live_map' | 'services' | 'raphael_ia';
       label: string;
       subtitle: string;
       visible: boolean;
@@ -1403,6 +1412,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
         subtitle: 'Protection itinéraire',
         visible: showTripProtection,
         isComingSoon: isTripComingSoon
+      },
+      {
+        id: 'family',
+        label: 'Cercle familial',
+        subtitle: 'Suivi & sécurité proches',
+        visible: showFamily,
+        isComingSoon: isFamilyComingSoon
       },
       {
         id: 'live_map',
@@ -1433,6 +1449,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         case 'trip_protection':
           onOpenTripProtection();
           break;
+        case 'family':
+          onOpenFamily?.();
+          break;
         case 'live_map':
           onNavigateTab('map');
           break;
@@ -1451,6 +1470,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
           return {
             icon: <Navigation className="w-4 h-4 text-emerald-400 shrink-0" />,
             accent: 'border-emerald-500/25 hover:border-emerald-500/60'
+          };
+        case 'family':
+          return {
+            icon: <Users className="w-4 h-4 text-indigo-400 shrink-0" />,
+            accent: 'border-indigo-500/25 hover:border-indigo-500/60'
           };
         case 'live_map':
           return {
