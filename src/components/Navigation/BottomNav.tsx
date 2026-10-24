@@ -70,24 +70,18 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
-    if (isPopupBlockingNav) {
-      root.style.setProperty('--afrisos-bottom-nav-h', '0px');
-      root.style.setProperty('--bottom-nav-h', '0px');
-      return;
-    }
-    const computedH = isCollapsed
+    const targetH = isPopupBlockingNav
+      ? '0px'
+      : isCollapsed
       ? '36px'
       : navMode === 'fixed'
       ? (showCollapseToggle ? '84px' : '68px')
       : (showCollapseToggle ? '88px' : '72px');
 
-    root.style.setProperty('--afrisos-bottom-nav-h', computedH);
-    root.style.setProperty('--bottom-nav-h', computedH);
-
-    return () => {
-      root.style.setProperty('--afrisos-bottom-nav-h', '0px');
-      root.style.setProperty('--bottom-nav-h', '0px');
-    };
+    if (root.style.getPropertyValue('--afrisos-bottom-nav-h') !== targetH) {
+      root.style.setProperty('--afrisos-bottom-nav-h', targetH);
+      root.style.setProperty('--bottom-nav-h', targetH);
+    }
   }, [navMode, isCollapsed, showCollapseToggle, isPopupBlockingNav]);
 
   useEffect(() => {

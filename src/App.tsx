@@ -53,6 +53,7 @@ import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
 import { LeftDrawer } from './components/Navigation/LeftDrawer';
+import { ZoneSelectorModal } from './components/modals/ZoneSelectorModal';
 import { VersionUpdateBanner } from './components/VersionUpdateBanner';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
@@ -240,6 +241,7 @@ function MainAppContent() {
   const [sharedIncident, setSharedIncident] = useState<Incident | null>(null);
   const [isMonetizationOpen, setIsMonetizationOpen] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isZoneModalOpen, setIsZoneModalOpen] = useState(false);
   const [supportChatPrefix, setSupportChatPrefix] = useState<string | undefined>(undefined);
   const [openProfileEditRequested, setOpenProfileEditRequested] = useState(false);
   const [copilotInitialQuery, setCopilotInitialQuery] = useState<string | undefined>(undefined);
@@ -480,6 +482,10 @@ function MainAppContent() {
     }
     if (isDrawerOpen) {
       setIsDrawerOpen(false);
+      return;
+    }
+    if (isZoneModalOpen) {
+      setIsZoneModalOpen(false);
       return;
     }
     if (isSettingsOpen) {
@@ -1221,6 +1227,8 @@ function MainAppContent() {
           <DesktopSidebar
             activeTab={activeTab}
             secondaryView={secondaryView}
+            selectedCity={selectedCity}
+            onOpenCityMenu={() => setIsZoneModalOpen(true)}
             onNavigateTab={(tab) => {
               if (secondaryView !== 'none') setSecondaryView('none');
               changeTab(tab);
@@ -1302,6 +1310,7 @@ function MainAppContent() {
             <Header
               selectedCity={selectedCity}
               onCityChange={setSelectedCity}
+              onOpenCityMenu={() => setIsZoneModalOpen(true)}
               criticalAlertsCount={headerCriticalAlertsCount}
               activeAlertsCount={headerActiveAlertsCount}
               unreadNotifsCount={unreadNotifsCount}
@@ -2059,6 +2068,13 @@ function MainAppContent() {
         isSuperFounder={isSuperFounder}
         onOpenScamReport={() => openViewFromDrawer('scam-report')}
         isScamHunterActive={isScamHunterActive}
+      />
+
+      <ZoneSelectorModal
+        isOpen={isZoneModalOpen}
+        onClose={() => setIsZoneModalOpen(false)}
+        selectedCity={selectedCity}
+        onCityChange={setSelectedCity}
       />
 
       {/* Existing User Legal Consent Notice (Non-blocking) */}

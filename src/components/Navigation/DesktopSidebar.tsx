@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { MainTab } from './BottomNav';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { SentinelleUser } from '../../types';
+import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
+import { SentinelleUser, CityPreset } from '../../types';
 import { UserAvatar } from '../shared/UserAvatar';
 import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { 
@@ -10,7 +11,12 @@ import {
   NAV_SECTIONS, 
   NavItemConfig 
 } from '../../config/navigationRegistry';
-import { PlusCircle } from 'lucide-react';
+import { 
+  PlusCircle, 
+  Globe, 
+  ChevronDown, 
+  ChevronRight 
+} from 'lucide-react';
 
 interface DesktopSidebarProps {
   activeTab: MainTab;
@@ -18,6 +24,8 @@ interface DesktopSidebarProps {
   onNavigateTab: (tab: MainTab) => void;
   onNavigateSecondary: (view: string) => void;
   unreadNotifsCount?: number;
+  selectedCity?: CityPreset;
+  onOpenCityMenu?: () => void;
   onOpenReport: () => void;
   onOpenProfile: () => void;
   onOpenWallet?: () => void;
@@ -50,6 +58,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onNavigateTab,
   onNavigateSecondary,
   unreadNotifsCount = 0,
+  selectedCity,
+  onOpenCityMenu,
   onOpenReport,
   onOpenProfile,
   onOpenWallet,
@@ -369,6 +379,38 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           <PlusCircle className="w-4 h-4 stroke-[2.5]" />
           <span>+ Signaler un incident</span>
         </button>
+
+        {/* 2b. BOUTON ZONE ET SOUS-MODULE DE ZONE (Identique mode PC) */}
+        <div className="w-full space-y-2" data-testid="desktop-zone-section">
+          <button
+            type="button"
+            data-testid="desktop-zone-button"
+            onClick={onOpenCityMenu}
+            className="w-full p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 hover:border-[#D4AF37]/60 text-[#D4AF37] light:text-[#A98720] transition-all flex items-center justify-between text-left active:scale-[0.99] min-h-[44px] shadow-2xs cursor-pointer"
+            title="Sélectionner une zone d'opération manuelle"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] shrink-0">
+                <Globe className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
+                    Zone
+                  </span>
+                  <span className="text-xs font-bold text-[#171513] dark:text-white truncate">
+                    • {selectedCity?.flag || '🇨🇮'} {selectedCity?.name || 'Abidjan'}
+                  </span>
+                </div>
+                <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                  Territoire &amp; Zone d&apos;Opération
+                </span>
+              </div>
+            </div>
+            <ChevronDown className="w-4 h-4 text-[#D4AF37] shrink-0" />
+          </button>
+
+        </div>
 
         {/* 3. Navigation Sections */}
         <div className="space-y-4 pt-2">

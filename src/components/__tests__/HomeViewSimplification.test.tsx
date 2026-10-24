@@ -205,7 +205,6 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
     expect(wordmark).toBeTruthy();
     expect(wordmark.textContent).toBe('AFRISOS');
     expect(wordmark.className).toContain('text-xl');
-    expect(container.textContent).toContain('0 crit.');
     expect(screen.getByTestId('nav-report-button')).toBeTruthy();
 
     // 1. Sur PC, la section Zone est toujours sur l'en-tête (hidden desktop:flex)

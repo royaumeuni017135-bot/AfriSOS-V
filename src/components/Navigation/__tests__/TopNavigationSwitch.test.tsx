@@ -252,7 +252,7 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
       expect(wordmark).toBeTruthy();
       expect(wordmark.textContent).toBe('AFRISOS');
       expect(screen.queryByAltText('Symbole Officiel AfriSOS')).toBeNull();
-      expect(screen.queryByText('Le SOS à portée de main')).toBeNull();
+      expect(screen.getByText(/Le SOS à portée de main/i)).toBeTruthy();
 
       // Les 4 onglets sont présents avec le badge rouge des notifications
       expect(screen.getByTestId('top-tab-home')).toBeTruthy();

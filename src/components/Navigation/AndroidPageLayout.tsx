@@ -12,6 +12,14 @@ interface AndroidPageLayoutProps {
   wideContent?: boolean;
 }
 
+function setCssVarIfChanged(name: string, val: string): void {
+  if (typeof document !== 'undefined' && document.documentElement) {
+    if (document.documentElement.style.getPropertyValue(name) !== val) {
+      document.documentElement.style.setProperty(name, val);
+    }
+  }
+}
+
 export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
   header,
   bottomNav,
@@ -62,46 +70,50 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
     const updateWidths = () => {
       const el = sidebarContainerRef.current;
       if (!el) {
-        document.documentElement.style.setProperty('--afrisos-sidebar-w', '0px');
+        setCssVarIfChanged('--afrisos-sidebar-w', '0px');
       } else {
         const rect = el.getBoundingClientRect();
         const realRight = rect.width > 0 ? Math.round(rect.right) : 0;
-        document.documentElement.style.setProperty('--afrisos-sidebar-w', `${realRight}px`);
+        setCssVarIfChanged('--afrisos-sidebar-w', `${realRight}px`);
       }
 
       const rightEl = rightPanelContainerRef.current;
       if (!rightEl || !isRightPanelOpen || window.innerWidth < 1280) {
-        document.documentElement.style.setProperty('--afrisos-right-panel-w', '0px');
+        setCssVarIfChanged('--afrisos-right-panel-w', '0px');
       } else {
         const rRect = rightEl.getBoundingClientRect();
         const rWidth = rRect.width > 0 ? Math.round(window.innerWidth - rRect.left) : 0;
-        document.documentElement.style.setProperty('--afrisos-right-panel-w', `${Math.max(0, rWidth)}px`);
+        setCssVarIfChanged('--afrisos-right-panel-w', `${Math.max(0, rWidth)}px`);
       }
 
       const topEl = topChromeRef.current;
       if (!topEl) {
-        document.documentElement.style.setProperty('--afrisos-top-chrome-h', '53px');
+        setCssVarIfChanged('--afrisos-top-chrome-h', '53px');
       } else {
         const tRect = topEl.getBoundingClientRect();
         const tHeight = tRect.height > 0 ? Math.round(tRect.height) : 53;
-        document.documentElement.style.setProperty('--afrisos-top-chrome-h', `${tHeight}px`);
+        setCssVarIfChanged('--afrisos-top-chrome-h', `${tHeight}px`);
       }
+    };
 
-      // Tant que l'utilisateur n'a pas manuellement plié/déplié le tiroir, ajuster selon la configuration du Studio
+    const handleWindowResize = () => {
+      updateWidths();
+
       if (!userToggledRightRef.current) {
         if (pcRightDrawerDefault === 'open') {
-          setIsRightPanelOpen(window.innerWidth >= 900 && window.innerHeight >= 600);
+          const nextState = window.innerWidth >= 900 && window.innerHeight >= 600;
+          setIsRightPanelOpen(prev => (prev !== nextState ? nextState : prev));
         } else if (pcRightDrawerDefault === 'collapsed') {
-          setIsRightPanelOpen(false);
+          setIsRightPanelOpen(prev => (prev ? false : prev));
         } else {
-          const shouldOpenByDefault = window.innerWidth >= 1280 && window.innerHeight >= 600;
-          setIsRightPanelOpen(shouldOpenByDefault);
+          const shouldOpen = window.innerWidth >= 1280 && window.innerHeight >= 600;
+          setIsRightPanelOpen(prev => (prev !== shouldOpen ? shouldOpen : prev));
         }
       }
     };
 
     updateWidths();
-    window.addEventListener('resize', updateWidths);
+    window.addEventListener('resize', handleWindowResize);
 
     const el = sidebarContainerRef.current;
     const rightEl = rightPanelContainerRef.current;
@@ -117,14 +129,12 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
     }
 
     return () => {
-      window.removeEventListener('resize', updateWidths);
+      window.removeEventListener('resize', handleWindowResize);
       if (ro) {
         ro.disconnect();
       }
-      document.documentElement.style.setProperty('--afrisos-sidebar-w', '0px');
-      document.documentElement.style.setProperty('--afrisos-right-panel-w', '0px');
     };
-  }, [isRightPanelOpen, pcRightDrawerDefault, header]);
+  }, [isRightPanelOpen, pcRightDrawerDefault]);
 
   const enhancedRightPanel = React.isValidElement(rightPanel)
     ? React.cloneElement(rightPanel as React.ReactElement<any>, {
@@ -146,6 +156,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
       <div 
         className={`flex-1 min-w-0 w-full ${wideContent ? 'max-w-full desktop:max-w-none' : 'max-w-full md:max-w-2xl desktop:max-w-[820px]'} h-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] shadow-2xl desktop:shadow-none md:border-x desktop:border-l-0 ${wideContent ? 'desktop:border-r-0' : 'desktop:border-r'} border-gray-800/80 light:border-[#E5E0D5] ${className}`} 
         id="android-page-layout"
+        data-testid="android-page-layout"
       >
         {header && (
           <header ref={topChromeRef} id="afrisos-top-chrome" className="shrink-0 z-30 sticky top-0 relative">
