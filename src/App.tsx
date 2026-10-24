@@ -1224,55 +1224,57 @@ function MainAppContent() {
       <AndroidPageLayout
         wideContent={isFounderActiveInPc}
         sidebar={
-          <DesktopSidebar
-            activeTab={activeTab}
-            secondaryView={secondaryView}
-            selectedCity={selectedCity}
-            onOpenCityMenu={() => setIsZoneModalOpen(true)}
-            onNavigateTab={(tab) => {
-              if (secondaryView !== 'none') setSecondaryView('none');
-              changeTab(tab);
-            }}
-            onNavigateSecondary={(view) => {
-              changeView(view as any);
-            }}
-            unreadNotifsCount={unreadNotifsCount}
-            onOpenReport={() => {
-              if (secondaryView !== 'none') setSecondaryView('none');
-              changeTab('report');
-            }}
-            onOpenProfile={() => {
-              if (secondaryView !== 'none') setSecondaryView('none');
-              changeTab('profile');
-            }}
-            onOpenMap={() => changeTab('map')}
-            onOpenWallet={() => changeView('wallet')}
-            onOpenMonetization={() => {
-              window.history.pushState({ modal: 'monetization' }, '');
-              setIsMonetizationOpen(true);
-            }}
-            onOpenPro={() => changeView('pro')}
-            onOpenSentinelHub={() => changeView('sentinel')}
-            onOpenIntelligence={() => changeView('intelligence')}
-            onOpenCommunications={() => changeView('communications')}
-            onOpenExplore={() => changeView('explore')}
-            onOpenPublications={() => changeView('publications')}
-            onOpenTripProtection={() => changeView('trip-protection')}
-            onOpenFamily={() => changeView('family')}
-            onOpenServices={() => changeView('services')}
-            onOpenCopilot={() => changeView('copilot')}
-            onOpenSettings={() => changeView('settings')}
-            onOpenHelp={() => changeView('help')}
-            onOpenSupportChat={() => changeView('support-chat')}
-            onOpenPwaDiagnostic={() => {
-              window.location.href = '/pwa-diagnostic';
-            }}
-            onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-            isSuperFounder={isSuperFounder}
-            onOpenScamReport={() => changeView('scam-report')}
-            isScamHunterActive={isScamHunterActive}
-            currentUser={user}
-          />
+          isFounderActiveInPc || isFounderRoute || secondaryView === 'founder' ? undefined : (
+            <DesktopSidebar
+              activeTab={activeTab}
+              secondaryView={secondaryView}
+              selectedCity={selectedCity}
+              onOpenCityMenu={() => setIsZoneModalOpen(true)}
+              onNavigateTab={(tab) => {
+                if (secondaryView !== 'none') setSecondaryView('none');
+                changeTab(tab);
+              }}
+              onNavigateSecondary={(view) => {
+                changeView(view as any);
+              }}
+              unreadNotifsCount={unreadNotifsCount}
+              onOpenReport={() => {
+                if (secondaryView !== 'none') setSecondaryView('none');
+                changeTab('report');
+              }}
+              onOpenProfile={() => {
+                if (secondaryView !== 'none') setSecondaryView('none');
+                changeTab('profile');
+              }}
+              onOpenMap={() => changeTab('map')}
+              onOpenWallet={() => changeView('wallet')}
+              onOpenMonetization={() => {
+                window.history.pushState({ modal: 'monetization' }, '');
+                setIsMonetizationOpen(true);
+              }}
+              onOpenPro={() => changeView('pro')}
+              onOpenSentinelHub={() => changeView('sentinel')}
+              onOpenIntelligence={() => changeView('intelligence')}
+              onOpenCommunications={() => changeView('communications')}
+              onOpenExplore={() => changeView('explore')}
+              onOpenPublications={() => changeView('publications')}
+              onOpenTripProtection={() => changeView('trip-protection')}
+              onOpenFamily={() => changeView('family')}
+              onOpenServices={() => changeView('services')}
+              onOpenCopilot={() => changeView('copilot')}
+              onOpenSettings={() => changeView('settings')}
+              onOpenHelp={() => changeView('help')}
+              onOpenSupportChat={() => changeView('support-chat')}
+              onOpenPwaDiagnostic={() => {
+                window.location.href = '/pwa-diagnostic';
+              }}
+              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+              isSuperFounder={isSuperFounder}
+              onOpenScamReport={() => changeView('scam-report')}
+              isScamHunterActive={isScamHunterActive}
+              currentUser={user}
+            />
+          )
         }
         rightPanel={
           isFounderActiveInPc ? undefined : (
@@ -2038,7 +2040,7 @@ function MainAppContent() {
       />
 
       <LeftDrawer
-        isOpen={isDrawerOpen}
+        isOpen={isDrawerOpen && !isFounderActiveInPc && !isFounderRoute && secondaryView !== 'founder'}
         onClose={() => setIsDrawerOpen(false)}
         user={user}
         selectedCity={selectedCity}

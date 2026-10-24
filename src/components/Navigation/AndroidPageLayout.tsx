@@ -140,7 +140,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
         ro.disconnect();
       }
     };
-  }, [isRightPanelOpen, pcRightDrawerDefault]);
+  }, [isRightPanelOpen, pcRightDrawerDefault, Boolean(sidebar), Boolean(rightPanel)]);
 
   const enhancedRightPanel = React.isValidElement(rightPanel)
     ? React.cloneElement(rightPanel as React.ReactElement<any>, {
