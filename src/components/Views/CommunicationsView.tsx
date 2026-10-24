@@ -69,7 +69,7 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
   };
 
   return (
-    <div className="h-full w-full flex flex-col bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] font-sans">
+    <div className="h-full w-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] font-sans">
       {/* Header Partagé */}
       <PageHeader
         title="Communication & Alertes"
@@ -117,7 +117,7 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
 
         {/* État Vide Élégant */}
         {communications.length === 0 && (
-          <div className="py-12 flex flex-col items-center text-center space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="py-12 flex flex-col items-center text-center space-y-4">
             <div className="w-20 h-20 rounded-full bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] flex items-center justify-center shadow-inner">
               <Megaphone className="w-8 h-8 text-[#D4AF37] opacity-60" />
             </div>

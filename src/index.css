@@ -492,8 +492,7 @@
 /* Modals Backdrops */
 .light .fixed.inset-0[class*="bg-black"],
 .light .fixed.inset-0[class*="bg-\[\#050505\]"] {
-  background-color: rgba(23, 21, 19, 0.45) !important;
-  backdrop-filter: blur(8px) !important;
+  background-color: rgba(23, 21, 19, 0.65) !important;
 }
 
 /* Ensure Gold Buttons in Light and Dark Mode have crisp dark text */

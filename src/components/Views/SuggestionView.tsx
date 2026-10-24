@@ -99,7 +99,7 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
   const renderFormContent = () => {
     if (submittedId) {
       return (
-        <div className="p-6 rounded-3xl bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-center space-y-4 shadow-sm animate-in fade-in zoom-in-95">
+        <div className="p-6 rounded-3xl bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-center space-y-4 shadow-sm">
           <div className="w-16 h-16 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] flex items-center justify-center mx-auto border border-[#D4AF37]/30">
             <Sparkles className="w-8 h-8 text-[#D4AF37]" />
           </div>
@@ -128,7 +128,7 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
 
     if (!isUserAuthenticated) {
       return (
-        <div className="p-6 rounded-3xl bg-[#111114] light:bg-[#FFFFFF] border border-amber-500/30 text-center space-y-4 shadow-sm animate-in fade-in">
+        <div className="p-6 rounded-3xl bg-[#111114] light:bg-[#FFFFFF] border border-amber-500/30 text-center space-y-4 shadow-sm">
           <div className="w-14 h-14 rounded-full bg-amber-500/10 text-amber-400 light:text-amber-600 flex items-center justify-center mx-auto border border-amber-500/20">
             <AlertCircle className="w-7 h-7" />
           </div>
@@ -273,11 +273,11 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
     return createPortal(
       <div 
         data-desktop-overlay="true"
-        className="fixed inset-0 z-[99999] bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+        className="fixed inset-0 z-[99999] bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4"
         onClick={handleClose}
       >
         <div 
-          className="w-full max-w-lg bg-[#0E0E0E] light:bg-[#FBF9F4] text-white light:text-[#171513] border-t sm:border border-gray-800 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[85dvh] shadow-2xl animate-in slide-in-from-bottom-6 duration-300 overflow-hidden pb-[env(safe-area-inset-bottom)]"
+          className="w-full max-w-lg bg-[#0E0E0E] light:bg-[#FBF9F4] text-white light:text-[#171513] border-t sm:border border-gray-800 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[85dvh] shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Poignée tactile mobile */}
@@ -303,7 +303,7 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
           </div>
 
           {/* Corps du formulaire défilable */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 overscroll-contain">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-4 overscroll-contain">
             {renderFormContent()}
           </div>
         </div>
@@ -314,7 +314,7 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
 
   // Mode NORMAL : Écran plein standard
   return (
-    <div className="h-full w-full flex flex-col bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] font-sans">
+    <div className="h-full w-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] font-sans">
       {/* Header Partagé Officiel AfriSOS */}
       <PageHeader
         title="Faire une suggestion"
@@ -325,7 +325,7 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
       />
 
       {/* Formulaire */}
-      <div className="flex-1 overflow-y-auto p-4 max-w-xl mx-auto w-full space-y-4">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 max-w-xl mx-auto w-full space-y-4">
         {renderFormContent()}
       </div>
     </div>

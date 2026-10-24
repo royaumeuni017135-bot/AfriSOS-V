@@ -555,7 +555,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
   // Update map markers when incidents, situations, alerts, or SOS change
   useEffect(() => {
-    if (!mapInstanceRef.current || !markersGroupRef.current || displayMode !== 'map') return;
+    if (!isActive || !mapInstanceRef.current || !markersGroupRef.current || displayMode !== 'map') return;
 
     const group = markersGroupRef.current;
     group.clearLayers();
@@ -1116,7 +1116,7 @@ export const MapView: React.FC<MapViewProps> = ({
       circle.on('click', handleTerritoryClick);
     });
 
-  }, [cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords]);
+  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords]);
 
   // Recentrage GPS réel via LocationService (Aucun fallback vers Abidjan ni coordonnées inventées)
   const handleRecenter = async () => {

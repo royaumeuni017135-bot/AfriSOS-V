@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { IVORIAN_COMMUNES_AND_CITIES } from '../data/locations';
 import { OFFICIAL_COMMUNES_LIST } from '../data/officialCommunes';
 import { AlertRepository } from '../repositories/AlertRepository';
@@ -101,11 +101,12 @@ export function useHeaderSync(): HeaderSyncData {
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
-      setLocalTimeStr(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      const nextTime = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setLocalTimeStr(prev => (prev !== nextTime ? nextTime : prev));
     };
 
     updateTime();
-    const interval = setInterval(updateTime, 1000);
+    const interval = setInterval(updateTime, 10000);
 
     return () => clearInterval(interval);
   }, []);
@@ -389,7 +390,12 @@ export function useHeaderSync(): HeaderSyncData {
         return;
       }
 
-      setCoords({ latitude: lat, longitude: lng });
+      setCoords(prev => {
+        if (prev && Math.abs(prev.latitude - lat) < 0.0001 && Math.abs(prev.longitude - lng) < 0.0001) {
+          return prev;
+        }
+        return { latitude: lat, longitude: lng };
+      });
 
       // Résolution de la commune et de la météo
       resolveCommuneFromCoords(lat, lng);
@@ -444,7 +450,7 @@ export function useHeaderSync(): HeaderSyncData {
     };
   }, []);
 
-  return {
+  return useMemo(() => ({
     locationStatus,
     locationText,
     coords,
@@ -459,5 +465,20 @@ export function useHeaderSync(): HeaderSyncData {
     alertsText,
     activeAlertsCount,
     criticalAlertsCount,
-  };
+  }), [
+    locationStatus,
+    locationText,
+    coords,
+    detectedCommune,
+    detectedMetropole,
+    territoryChain,
+    weatherStatus,
+    weatherText,
+    weatherData,
+    localTimeStr,
+    alertsStatus,
+    alertsText,
+    activeAlertsCount,
+    criticalAlertsCount,
+  ]);
 }

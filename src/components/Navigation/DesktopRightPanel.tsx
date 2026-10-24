@@ -74,7 +74,6 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
           <div className="flex items-center justify-between gap-1.5 mb-2.5">
             <div className="flex items-center gap-2 min-w-0">
               <span className="relative flex h-2 w-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
               </span>
               <h2 id="section-live-map" className="text-[11px] font-black uppercase tracking-widest text-[#D4AF37] light:text-[#8C7322] truncate">
@@ -97,7 +96,7 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
                 <button
                   type="button"
                   onClick={onCollapse}
-                  className="px-2 py-1 rounded-lg bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[10px] font-black text-[#D4AF37] light:text-[#8C7322] flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
+                  className="px-2 py-1 rounded-lg bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[10px] font-black text-[#D4AF37] light:text-[#8C7322] flex items-center gap-1 transition-colors cursor-pointer"
                   title="Plier la carte vers la droite pour agrandir le fil"
                   aria-label="Plier le panneau carte vers la droite"
                 >
@@ -119,15 +118,12 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             className="relative w-full h-40 rounded-2xl overflow-hidden border border-white/10 light:border-[#E5E0D5] bg-[#05070B] light:bg-[#EAE4D7] shadow-inner group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
             title="Cliquer pour ouvrir la carte complète"
           >
-            {/* Grille cartographique géométrique & radar */}
-            <div className="absolute inset-0 opacity-20 light:opacity-30 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:16px_16px]" />
-            
-            {/* Cercles d'ondes radar */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full border border-[#D4AF37]/20 animate-ping pointer-events-none" />
+            {/* Cercles d'ondes radar statiques */}
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full border border-[#D4AF37]/20 pointer-events-none" />
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full border border-[#D4AF37]/40 pointer-events-none" />
 
             {/* Ville active */}
-            <div className="absolute top-2.5 left-2.5 z-10 px-2 py-1 rounded-lg bg-black/80 light:bg-white/90 backdrop-blur-sm border border-white/10 light:border-black/10 flex items-center gap-1.5 shadow-sm">
+            <div className="absolute top-2.5 left-2.5 z-10 px-2 py-1 rounded-lg bg-black/90 light:bg-white/95 border border-white/10 light:border-black/10 flex items-center gap-1.5 shadow-sm">
               <MapPin className="w-3 h-3 text-[#D4AF37]" />
               <span className="text-[10px] font-black text-white light:text-gray-900 tracking-wide">
                 {selectedCity?.name || 'Abidjan'}
@@ -136,7 +132,7 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
 
             {/* Pins d'incidents simulés sur la projection */}
             <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center">
-              <span className="w-3 h-3 rounded-full bg-red-600 ring-4 ring-red-500/30 shadow-lg animate-pulse" />
+              <span className="w-3 h-3 rounded-full bg-red-600 ring-4 ring-red-500/30 shadow-lg" />
             </div>
             <div className="absolute top-2/3 left-1/3 -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center">
               <span className="w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-amber-400/30" />
@@ -146,7 +142,7 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             </div>
 
             {/* Overlay au survol */}
-            <div className={`absolute inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center transition-opacity ${
+            <div className={`absolute inset-0 bg-black/60 flex items-center justify-center transition-opacity ${
               mapHovered ? 'opacity-100' : 'opacity-0'
             }`}>
               <div className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black font-black text-xs flex items-center gap-1.5 shadow-xl">
@@ -156,7 +152,7 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             </div>
 
             {/* Compteur d'incidents actifs dans le quartier */}
-            <div className="absolute bottom-2.5 right-2.5 z-10 px-2 py-0.5 rounded-md bg-black/70 light:bg-white/80 text-[10px] font-mono text-gray-300 light:text-gray-700">
+            <div className="absolute bottom-2.5 right-2.5 z-10 px-2 py-0.5 rounded-md bg-black/85 light:bg-white/90 text-[10px] font-mono text-gray-300 light:text-gray-700">
               {incidents.length} signalements
             </div>
           </div>
@@ -166,7 +162,7 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
         <section aria-labelledby="section-recent-alerts" className="space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
-              <Radio className="w-3.5 h-3.5 text-red-500 animate-pulse" />
+              <Radio className="w-3.5 h-3.5 text-red-500" />
               <h2 id="section-recent-alerts" className="text-[11px] font-black uppercase tracking-widest text-[#D4AF37] light:text-[#8C7322]">
                 Dernières alertes
               </h2>

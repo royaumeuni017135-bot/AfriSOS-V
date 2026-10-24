@@ -186,15 +186,14 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
             <button
               type="button"
               onClick={() => handleToggleRightPanel(true)}
-              className="hidden desktop:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 py-3.5 px-2 rounded-l-2xl bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-md border-l border-y border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C7322] shadow-2xl hover:px-3 transition-all cursor-pointer group"
+              className="hidden desktop:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 py-3.5 px-2 rounded-l-2xl bg-[#050505] light:bg-[#FBF9F4] border-l border-y border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C7322] shadow-2xl hover:px-3 transition-colors cursor-pointer group"
               title="Déplier le tiroir Carte & Alertes"
               aria-label="Déplier le tiroir Carte & Alertes"
             >
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
               </span>
-              <ChevronLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
+              <ChevronLeft className="w-4 h-4" />
               <MapPin className="w-4 h-4" />
               <span className="text-[9px] font-black uppercase tracking-widest [writing-mode:vertical-rl] rotate-180">
                 Carte
@@ -206,7 +205,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
           {isRightPanelOpen && (
             <div
               ref={rightPanelContainerRef}
-              className="hidden desktop:flex shrink-0 w-72 xl:w-80 2xl:w-96 h-full relative max-xl:fixed max-xl:right-0 max-xl:top-0 max-xl:bottom-0 max-xl:z-30 max-xl:shadow-[0_0_50px_rgba(0,0,0,0.85)] animate-in slide-in-from-right duration-200"
+              className="hidden desktop:flex shrink-0 w-72 xl:w-80 2xl:w-96 h-full relative max-xl:fixed max-xl:right-0 max-xl:top-0 max-xl:bottom-0 max-xl:z-30 max-xl:shadow-[0_0_50px_rgba(0,0,0,0.85)]"
             >
               {/* Languette latérale sur le bord gauche du tiroir pour le plier vers la droite en 1 clic */}
               <button
