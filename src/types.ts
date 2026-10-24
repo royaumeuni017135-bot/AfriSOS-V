@@ -87,6 +87,10 @@ export interface Incident {
   confirmerIds?: string[];
   sentinelConfirmerIds?: string[];
   contesterIds?: string[];
+  likesDisabled?: boolean;
+  commentsDisabled?: boolean;
+  allowLikes?: boolean;
+  allowComments?: boolean;
 }
 
 export type SituationStatus = 

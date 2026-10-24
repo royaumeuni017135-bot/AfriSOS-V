@@ -313,6 +313,14 @@ function MainAppContent() {
   }, []);
 
   const [reportInitialDescription, setReportInitialDescription] = useState<string>('');
+  const [reportInitialMediaFiles, setReportInitialMediaFiles] = useState<File[] | undefined>(undefined);
+
+  const handleNavigateTab = (tab: MainTab, initialFiles?: File[]) => {
+    if (initialFiles && initialFiles.length > 0) {
+      setReportInitialMediaFiles(initialFiles);
+    }
+    changeTab(tab);
+  };
 
   const openReportModal = (initialDescription?: string) => {
     if (isGuest || !user || user.id === 'guest_user_id') {
@@ -1685,7 +1693,7 @@ function MainAppContent() {
             incidents={incidents}
             selectedCity={selectedCity}
             onCityChange={setSelectedCity}
-            onNavigateTab={changeTab}
+            onNavigateTab={handleNavigateTab}
             initialFilter={homeFeedFilter}
             onOpenSOS={() => {
               window.history.pushState({ modal: 'sos' }, '');
@@ -1736,7 +1744,7 @@ function MainAppContent() {
               incidents={incidents}
               selectedCity={selectedCity}
               onCityChange={setSelectedCity}
-              onNavigateTab={changeTab}
+              onNavigateTab={handleNavigateTab}
               initialFilter={homeFeedFilter}
               onOpenSOS={() => {
                 window.history.pushState({ modal: 'sos' }, '');
@@ -1798,11 +1806,16 @@ function MainAppContent() {
           <ModuleStatusGuard moduleId="report" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
             <ReportView
               selectedCity={selectedCity}
+              initialMediaFiles={reportInitialMediaFiles}
               onReportSuccess={() => {
                 refreshAppData();
+                setReportInitialMediaFiles(undefined);
                 changeTab('home');
               }}
-              onBack={() => changeTab('home')}
+              onBack={() => {
+                setReportInitialMediaFiles(undefined);
+                changeTab('home');
+              }}
             />
           </ModuleStatusGuard>
         </ViewScrollContainer>

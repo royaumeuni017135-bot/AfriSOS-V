@@ -23,7 +23,8 @@ import {
   Layers,
   X,
   AlertCircle,
-  Info
+  Info,
+  Settings
 } from 'lucide-react';
 import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint, MediaItem } from '../../types';
 import { getExpirationDurationHours } from '../../config/expirationConfig';
@@ -48,6 +49,7 @@ interface ReportViewProps {
   onBack?: () => void;
   onClose?: () => void;
   initialDescription?: string;
+  initialMediaFiles?: File[];
 }
 
 export type SubmissionState = 'DRAFT' | 'SUBMITTING' | 'SUBMITTED' | 'QUEUED_OFFLINE' | 'FAILED';
@@ -97,13 +99,18 @@ interface SelectedMedia {
   posterUrl?: string;
 }
 
-export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose, initialDescription }) => {
+export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose, initialDescription, initialMediaFiles }) => {
   const { isGuest, firebaseUser, user, triggerAuthRequiredModal } = useAuth();
   const isFounder = isFounderOrCofounder(user || firebaseUser);
   const descSub = useSubFeature('report_desc');
   const photoSub = useSubFeature('report_photo');
   const videoSub = useSubFeature('report_video');
   const audioSub = useSubFeature('report_audio');
+
+  // Réglages d'interaction (J'aime & Commentaires)
+  const [allowLikes, setAllowLikes] = useState(true);
+  const [allowComments, setAllowComments] = useState(true);
+  const [showInteractionSettings, setShowInteractionSettings] = useState(false);
 
   // Sub-features for the 5 new fields (Request #5)
   const peopleCountSub = useSubFeature('report_field_people_count');
@@ -256,8 +263,30 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       analyzeVoiceText(initialDescription);
     }
   }, [initialDescription]);
+
   const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>('modere');
   const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>([]);
+
+  useEffect(() => {
+    if (initialMediaFiles && initialMediaFiles.length > 0) {
+      const newItems: SelectedMedia[] = initialMediaFiles.map((file) => {
+        const isVideo = file.type.startsWith('video/') || file.name.endsWith('.mp4') || file.name.endsWith('.webm') || file.name.endsWith('.mov') || file.name.endsWith('.3gp');
+        return {
+          id: `media_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          file,
+          preview: URL.createObjectURL(file),
+          type: isVideo ? 'VIDEO' : 'PHOTO',
+          status: 'PENDING',
+          progress: 0,
+        };
+      });
+      setSelectedMedia((prev) => {
+        const existingKeys = new Set(prev.map(m => `${m.file.name}_${m.file.size}`));
+        const filtered = newItems.filter(item => !existingKeys.has(`${item.file.name}_${item.file.size}`));
+        return [...prev, ...filtered];
+      });
+    }
+  }, [initialMediaFiles]);
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
   const [gpsLocation, setGpsLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [selectedCoordinates, setSelectedCoordinates] = useState<{ lat: number; lng: number } | null>(null);
@@ -1031,7 +1060,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         media: allFinalMedia,
         mediaUrl: allFinalMedia[0]?.url,
         posterUrl: allFinalMedia[0]?.posterUrl,
-        authorHasPass: sentinelPass.active
+        authorHasPass: sentinelPass.active,
+        allowLikes,
+        allowComments,
+        likesDisabled: !allowLikes,
+        commentsDisabled: !allowComments
       };
 
       if (!navigator.onLine) {
@@ -1113,13 +1146,29 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       <form onSubmit={handlePreSubmitCheck} className="space-y-4">
         
-        {/* Quick Controller (Tout replier / Tout déplier) */}
+        {/* Quick Controller (Tout replier / Tout déplier / Roue de Paramètres) */}
         <div className="flex items-center justify-between px-1 text-xs">
           <span className="text-[11px] font-mono font-bold text-gray-400 light:text-[#6B6661] uppercase tracking-wider flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C6D1F]" />
             <span>Formulaire du Signalement</span>
           </span>
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowInteractionSettings(!showInteractionSettings)}
+              className={`px-2.5 py-1 rounded-xl text-[10px] font-bold font-mono border transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 ${
+                showInteractionSettings || (!allowLikes || !allowComments)
+                  ? 'bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C6D1F] border-[#D4AF37] shadow-xs font-black'
+                  : 'bg-white/5 light:bg-black/5 text-gray-400 light:text-[#6B6661] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
+              }`}
+              title="Réglages d'interaction (Likes et Commentaires)"
+            >
+              <Settings className={`w-3.5 h-3.5 ${showInteractionSettings ? 'rotate-90 text-[#D4AF37]' : ''}`} />
+              <span>Options</span>
+              {(!allowLikes || !allowComments) && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+              )}
+            </button>
             <button
               type="button"
               onClick={handleCollapseAll}
@@ -1144,6 +1193,70 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             </button>
           </div>
         </div>
+
+        {/* Panneau de Réglages d'Interaction (Roue de Paramètres) */}
+        {showInteractionSettings && (
+          <div className="p-3.5 rounded-2xl bg-[#121214] light:bg-[#FAF7F0] border border-[#D4AF37]/50 light:border-[#D4AF37]/40 space-y-3 shadow-xl animate-in fade-in duration-200">
+            <div className="flex items-center justify-between pb-1.5 border-b border-gray-800 light:border-[#E5E0D5]">
+              <span className="text-xs font-black text-[#D4AF37] light:text-[#8C6D1F] uppercase font-mono flex items-center gap-1.5">
+                <Settings className="w-4 h-4" /> Réglages d'interaction
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowInteractionSettings(false)}
+                className="text-gray-400 hover:text-white text-xs font-bold px-2 py-0.5"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 light:bg-black/5 border border-white/10 light:border-black/10">
+                <div className="min-w-0 pr-2">
+                  <span className="font-extrabold text-gray-200 light:text-[#171513] block">
+                    👍 Autoriser les votes & réactions J'aime
+                  </span>
+                  <span className="text-[10px] text-gray-400 light:text-[#6B6661] block leading-tight">
+                    Si désactivé, les citoyens ne pourront pas voter ou aimer ce signalement.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAllowLikes(!allowLikes)}
+                  className={`w-11 h-6 rounded-full transition-all relative shrink-0 cursor-pointer ${
+                    allowLikes ? 'bg-emerald-500' : 'bg-gray-700 light:bg-gray-300'
+                  }`}
+                >
+                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all shadow-md ${
+                    allowLikes ? 'right-1' : 'left-1'
+                  }`} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 light:bg-black/5 border border-white/10 light:border-black/10">
+                <div className="min-w-0 pr-2">
+                  <span className="font-extrabold text-gray-200 light:text-[#171513] block">
+                    💬 Autoriser les commentaires citoyens
+                  </span>
+                  <span className="text-[10px] text-gray-400 light:text-[#6B6661] block leading-tight">
+                    Si désactivé, la zone de discussion sera fermée pour cette publication.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAllowComments(!allowComments)}
+                  className={`w-11 h-6 rounded-full transition-all relative shrink-0 cursor-pointer ${
+                    allowComments ? 'bg-emerald-500' : 'bg-gray-700 light:bg-gray-300'
+                  }`}
+                >
+                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all shadow-md ${
+                    allowComments ? 'right-1' : 'left-1'
+                  }`} />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Ligne 1 : Quoi ? (Type d'incident) */}
         <div className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors">

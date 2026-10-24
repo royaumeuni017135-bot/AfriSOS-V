@@ -97,7 +97,7 @@ interface HomeViewProps {
   incidents: Incident[];
   selectedCity: CityPreset;
   onCityChange?: (city: CityPreset) => void;
-  onNavigateTab: (tab: 'map' | 'report' | 'alerts' | 'profile') => void;
+  onNavigateTab: (tab: 'map' | 'report' | 'alerts' | 'profile', initialMediaFiles?: File[]) => void;
   onOpenSOS: () => void;
   onOpenCopilot: (query?: string) => void;
   onOpenExplore: () => void;
@@ -928,19 +928,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return unifiedFeedItems.slice(0, 8);
   }, [unifiedFeedItems]);
 
-  // Gestion des fichiers photo/vidéo pour la publication rapide
+  // Gestion des fichiers photo/vidéo redirigeant directement vers le formulaire de signalement unique (source de vérité)
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      setQuickMediaFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setQuickMediaPreview(reader.result as string);
-        setQuickMediaType('PHOTO');
-        setIsPublishModalOpen(true);
-      };
-      reader.readAsDataURL(file);
+      onNavigateTab('report', [file]);
     }
+    e.target.value = '';
   };
 
   const handleVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -951,26 +945,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         e.target.value = '';
         return;
       }
-
-      // Validation de la durée max 60,5 secondes
-      const video = document.createElement('video');
-      video.preload = 'metadata';
-      video.onloadedmetadata = () => {
-        window.URL.revokeObjectURL(video.src);
-        if (video.duration > 60.5) {
-          setQuickError("Cette vidéo dépasse 1 minute. Choisis-en une plus courte.");
-          e.target.value = '';
-          return;
-        }
-
-        setQuickError(null);
-        setQuickMediaType('VIDEO');
-        setIsPublishModalOpen(true);
-        const objUrl = URL.createObjectURL(file);
-        setQuickMediaPreview(objUrl);
-        setQuickMediaFile(file);
-      };
-      video.src = URL.createObjectURL(file);
+      onNavigateTab('report', [file]);
     }
     e.target.value = '';
   };
@@ -1429,7 +1404,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
         case 'publish_video':
           return { icon: <Video className="w-4 h-4 text-cyan-400 shrink-0" />, accent: 'border-cyan-500/25 hover:border-cyan-500/60' };
         case 'report_incident':
-          return { icon: <PlusCircle className="w-4 h-4 text-[var(--afrisos-gold)] shrink-0" />, accent: 'border-[var(--afrisos-gold)]/30 hover:border-[var(--afrisos-gold)]' };
+          return { 
+            icon: <PlusCircle className="w-4 h-4 text-red-500 shrink-0" />, 
+            accent: 'border-red-500/60 bg-red-500/15 hover:border-red-500 hover:bg-red-500/25 text-red-400 light:text-red-700' 
+          };
         case 'live_map':
           return { icon: <MapIcon className="w-4 h-4 text-amber-400 shrink-0" />, accent: 'border-amber-500/25 hover:border-amber-500/60' };
         case 'raphael_ia':
@@ -1452,6 +1430,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
             {enabledItems.map((item) => {
               const vis = getActionVisual(item.id);
+              const isReport = item.id === 'report_incident';
               return (
                 <button
                   key={item.id}
@@ -1459,15 +1438,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   onClick={() => triggerAction(item.id)}
                   className={`shrink-0 ${
                     isCompact ? 'py-2 px-3 rounded-2xl' : 'py-2.5 px-3.5 rounded-2xl'
-                  } bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${vis.accent} shadow-xs flex items-center gap-2 cursor-pointer active:scale-95 transition-all`}
+                  } ${isReport ? 'bg-red-500/15 light:bg-red-50' : 'bg-[var(--afrisos-surface)] light:bg-[#FFFFFF]'} border ${vis.accent} shadow-xs flex items-center gap-2 cursor-pointer active:scale-95 transition-all`}
                 >
                   {vis.icon}
                   <div className="text-left min-w-0">
-                    <span className="text-xs font-bold text-[#171513] dark:text-white block whitespace-nowrap leading-tight">
+                    <span className={`text-xs font-bold block whitespace-nowrap leading-tight ${isReport ? 'text-red-400 light:text-red-600 font-black' : 'text-[#171513] dark:text-white'}`}>
                       {item.label}
                     </span>
                     {!isCompact && (
-                      <span className="text-[9px] text-gray-400 light:text-[#6B6661] block whitespace-nowrap leading-tight">
+                      <span className={`text-[9px] block whitespace-nowrap leading-tight ${isReport ? 'text-red-300/80 light:text-red-700/80' : 'text-gray-400 light:text-[#6B6661]'}`}>
                         {item.subtitle}
                       </span>
                     )}
@@ -1480,6 +1459,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className={`grid ${gridColsClass} gap-2`}>
             {enabledItems.map((item) => {
               const vis = getActionVisual(item.id);
+              const isReport = item.id === 'report_incident';
               return (
                 <button
                   key={item.id}
@@ -1487,16 +1467,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   onClick={() => triggerAction(item.id)}
                   className={`${
                     isCompact ? 'p-2.5 rounded-2xl' : 'p-3 rounded-2xl'
-                  } bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${vis.accent} shadow-xs flex items-center gap-2.5 text-left cursor-pointer active:scale-98 transition-all min-w-0`}
+                  } ${isReport ? 'bg-red-500/15 light:bg-red-50' : 'bg-[var(--afrisos-surface)] light:bg-[#FFFFFF]'} border ${vis.accent} shadow-xs flex items-center gap-2.5 text-left cursor-pointer active:scale-98 transition-all min-w-0`}
                 >
-                  <div className="w-8 h-8 rounded-xl bg-white/5 light:bg-[#FAF7F0] flex items-center justify-center shrink-0">
+                  <div className={`w-8 h-8 rounded-xl ${isReport ? 'bg-red-500/20 light:bg-red-100' : 'bg-white/5 light:bg-[#FAF7F0]'} flex items-center justify-center shrink-0`}>
                     {vis.icon}
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-bold text-[#171513] dark:text-white block truncate leading-tight">
+                    <span className={`text-xs font-bold block truncate leading-tight ${isReport ? 'text-red-400 light:text-red-600 font-black' : 'text-[#171513] dark:text-white'}`}>
                       {item.label}
                     </span>
-                    <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate leading-tight mt-0.5">
+                    <span className={`text-[9px] block truncate leading-tight mt-0.5 ${isReport ? 'text-red-300/80 light:text-red-700/80' : 'text-gray-400 light:text-[#6B6661]'}`}>
                       {item.subtitle}
                     </span>
                   </div>
@@ -2463,244 +2443,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {activeSectionsList.map((sec) => renderSectionById(sec.id))}
 
 
-      {/* ================================================== */}
-      {/* 5. MODALE DE PUBLICATION CITOYENNE RAPIDE          */}
-      {/* ================================================== */}
-      {isPublishModalOpen && (
-        <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-[var(--afrisos-gold)]/40 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto animate-bottom-sheet">
-            <div className="flex items-center justify-between pb-2 border-b border-gray-800 light:border-[#E5E0D5]">
-              <div className="flex items-center gap-2">
-                <span className="text-base">📝</span>
-                <h3 className="text-sm font-serif font-black uppercase text-[#171513] dark:text-white tracking-wide">
-                  Nouvelle Publication Citoyenne
-                </h3>
-              </div>
-              <button
-                onClick={() => {
-                  setIsPublishModalOpen(false);
-                  setQuickCaption('');
-                  setQuickMediaPreview(null);
-                  setQuickMediaType('PHOTO');
-                  setQuickError(null);
-                }}
-                className="p-1 rounded-xl text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
 
-            {/* Avertissement sécurité & civisme */}
-            <div className="p-3 rounded-2xl bg-[var(--afrisos-gold)]/10 border border-[var(--afrisos-gold)]/30 text-[11px] text-[var(--afrisos-gold)] leading-relaxed">
-              ℹ️ Les publications partagent les informations du terrain avec votre quartier. Pour une urgence vitale immédiate, utilisez le bouton SOS rouge en bas d'écran.
-            </div>
-
-            {quickError && (
-              <div className="p-3 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 text-xs font-bold">
-                {quickError}
-              </div>
-            )}
-
-            <form onSubmit={handlePublishSubmit} className="space-y-3.5">
-              {/* Aperçu Média si sélectionné */}
-              {quickMediaPreview ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between px-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--afrisos-gold)]">
-                      {quickMediaType === 'PHOTO' ? '📷 Aperçu Photo' : '🎥 Aperçu Vidéo'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuickMediaPreview(null);
-                        setQuickMediaFile(null);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-400 hover:bg-red-600 hover:text-white border border-red-500/30 text-[10px] font-bold cursor-pointer"
-                    >
-                      Retirer le média
-                    </button>
-                  </div>
-                  <div className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-gray-100/40 dark:bg-white/5 max-h-56 flex items-center justify-center">
-                    {quickMediaType === 'PHOTO' ? (
-                      <img 
-                        src={quickMediaPreview} 
-                        alt="Aperçu du média" 
-                        draggable={false}
-                        onContextMenu={(e) => e.preventDefault()}
-                        style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                        className="w-full max-h-52 object-contain mx-auto select-none"
-                      />
-                    ) : (
-                      <video 
-                        src={quickMediaPreview} 
-                        controls 
-                        controlsList="nodownload noremoteplayback"
-                        disablePictureInPicture
-                        onContextMenu={(e) => e.preventDefault()}
-                        className="w-full max-h-52 object-contain mx-auto"
-                      />
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <span className="text-[11px] font-bold text-gray-300 light:text-[#171513] block">
-                    Sélectionner un média obligatoire :
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuickMediaType('PHOTO');
-                        photoInputRef.current?.click();
-                      }}
-                      className="py-3 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Camera className="w-4 h-4 text-emerald-400" />
-                      <span>📷 Photo</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuickMediaType('VIDEO');
-                        videoInputRef.current?.click();
-                      }}
-                      className="py-3 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Video className="w-4 h-4 text-cyan-400" />
-                      <span>🎥 Vidéo</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Zone de texte facultative */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-mono font-bold uppercase text-gray-400 light:text-[#6B6661]">
-                    Description (facultative)
-                  </label>
-                  <span className="text-[10px] text-gray-500 font-mono">
-                    {quickCaption.length}/600
-                  </span>
-                </div>
-                <textarea
-                  value={quickCaption}
-                  onChange={(e) => setQuickCaption(e.target.value)}
-                  placeholder="Écrire une description... (facultatif)"
-                  rows={3}
-                  maxLength={600}
-                  className="w-full p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[var(--afrisos-gold)] outline-none resize-none leading-relaxed"
-                />
-              </div>
-
-              {/* Sélection du quartier/secteur */}
-              {selectedCity.districts && selectedCity.districts.length > 0 && (
-                <div className="space-y-1">
-                  <label className="text-[10px] font-mono font-bold uppercase text-gray-400 light:text-[#6B6661]">
-                    Secteur / Quartier ({selectedCity.name})
-                  </label>
-                  <select
-                    value={quickDistrict}
-                    onChange={(e) => setQuickDistrict(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[var(--afrisos-gold)] outline-none"
-                  >
-                    {selectedCity.districts.map(d => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {/* Section Paramètres avancés */}
-              <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#6B6661] block">
-                  Paramètres avancés
-                </span>
-                <div className="space-y-2.5 bg-black/20 light:bg-[#FAF7F0] p-3 rounded-2xl border border-gray-800 light:border-[#E5E0D5]">
-                  {/* Interrupteur 1: Autoriser les likes */}
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#171513] dark:text-white">
-                      Autoriser les likes
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setQuickAllowLikes(!quickAllowLikes)}
-                      className={`w-11 h-6 rounded-full transition-all relative cursor-pointer ${
-                        quickAllowLikes ? 'bg-emerald-500' : 'bg-gray-400 dark:bg-gray-700'
-                      }`}
-                    >
-                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${
-                        quickAllowLikes ? 'left-6' : 'left-1'
-                      }`} />
-                    </button>
-                  </div>
-
-                  {/* Interrupteur 2: Autoriser les commentaires */}
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#171513] dark:text-white">
-                      Autoriser les commentaires
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setQuickAllowComments(!quickAllowComments)}
-                      className={`w-11 h-6 rounded-full transition-all relative cursor-pointer ${
-                        quickAllowComments ? 'bg-emerald-500' : 'bg-gray-400 dark:bg-gray-700'
-                      }`}
-                    >
-                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${
-                        quickAllowComments ? 'left-6' : 'left-1'
-                      }`} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Boutons d'action */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPublishModalOpen(false);
-                    setQuickCaption('');
-                    setQuickMediaPreview(null);
-                    setQuickError(null);
-                  }}
-                  disabled={isSubmittingQuick}
-                  className="py-3 px-4 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] font-bold text-xs flex items-center justify-center min-h-[44px] cursor-pointer disabled:opacity-40"
-                >
-                  Annuler
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={!quickReportSub.active || !quickMediaPreview || isSubmittingQuick}
-                  className="py-3 px-4 rounded-2xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-light)] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg disabled:opacity-40 disabled:pointer-events-none active:scale-98 transition-all min-h-[44px] cursor-pointer"
-                  title={!quickReportSub.active ? 'Publication rapide désactivée par le Fondateur' : undefined}
-                >
-                  {isSubmittingQuick ? (
-                    <span className="flex items-center justify-center gap-2 whitespace-nowrap">
-                      <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin shrink-0"></span>
-                      <span>Envoi en cours…</span>
-                    </span>
-                  ) : (
-                    <span className="flex items-center justify-center gap-2 whitespace-nowrap">
-                      <Send className="w-4 h-4 shrink-0" />
-                      <span>{!quickReportSub.active ? 'Désactivé' : 'Publier'}</span>
-                    </span>
-                  )}
-                </button>
-              </div>
-              {isSubmittingQuick && (
-                <p className="text-center text-xs text-neutral-400 light:text-neutral-500 font-medium pt-1">
-                  Ne ferme pas l'application
-                </p>
-              )}
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* ================================================== */}
       {/* 6. MODALE DE SIGNALEMENT CITOYEN                   */}
