@@ -219,16 +219,6 @@ export const Header: React.FC<HeaderProps> = ({
               />
             )}
 
-            {/* Badge Heure Locale — Placé juste à côté du bouton Signaler */}
-            <div 
-              data-testid="header-time-badge"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs font-mono font-bold text-amber-300 light:text-[#A98720] shadow-2xs shrink-0 min-h-[36px]"
-              title="Heure locale"
-            >
-              <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span>{localTimeStr}</span>
-            </div>
-
             {deferredPrompt && onInstallPwa && (
               <button
                 onClick={onInstallPwa}
@@ -240,23 +230,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Si Fondateur connecté : Remplacement visuel strict de la roue ⚙️ par le bouton APP */}
-            {isFounderUser && onOpenFounderApp ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (isFounderUser && onOpenFounderApp) {
-                    onOpenFounderApp();
-                  }
-                }}
-                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#B38F26] text-black font-mono font-black text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-md hover:brightness-110 active:scale-95 transition-all shrink-0 min-h-[36px] border border-[#F5D061]/50 cursor-pointer"
-                title="APP — Aperçu & Contrôle Souverain"
-                aria-label="APP — Aperçu & Contrôle"
-              >
-                <Smartphone className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>APP</span>
-              </button>
-            ) : showSettings && onOpenSettings ? (
+            {showSettings && onOpenSettings ? (
               <button
                 onClick={onOpenSettings}
                 className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[36px] min-h-[36px] shadow-2xs"

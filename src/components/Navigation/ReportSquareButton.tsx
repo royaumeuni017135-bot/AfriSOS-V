@@ -54,12 +54,12 @@ export const ReportSquareButton: React.FC<ReportSquareButtonProps> = ({
             onOpenReport();
           }
         }}
-        className="min-w-[44px] min-h-[44px] px-2.5 py-1 rounded-xl bg-red-600 hover:bg-red-500 text-white border border-red-400/50 shadow-md shadow-red-950/40 flex flex-col items-center justify-center transition-all active:scale-95 cursor-pointer"
+        className="min-w-[44px] min-h-[44px] px-2.5 py-1 rounded-xl bg-gradient-to-br from-[#D4AF37] to-[#E2B83C] light:from-[#B8902B] light:to-[#C69C31] hover:from-[#E2B83C] hover:to-[#F5D061] light:hover:from-[#C69C31] light:hover:to-[#D4AF37] text-[#1B1712] border border-[#F5D061]/60 light:border-[#8C7322]/40 shadow-md shadow-[#D4AF37]/20 light:shadow-amber-900/10 flex flex-col items-center justify-center transition-all active:scale-95 cursor-pointer"
         title="Signaler un incident"
         aria-label="Signaler"
       >
-        <ReportIcon className="w-5 h-5 stroke-[2.2] text-white" />
-        <span className="text-[9px] font-black leading-none mt-0.5 tracking-tight text-white">
+        <ReportIcon className="w-5 h-5 stroke-[2.2] text-[#1B1712]" />
+        <span className="text-[9px] font-black leading-none mt-0.5 tracking-tight text-[#1B1712]">
           Signaler
         </span>
       </button>

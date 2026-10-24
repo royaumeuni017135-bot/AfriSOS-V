@@ -449,7 +449,7 @@ export class MediaUploadService {
 
 
 
-  private static async compressImage(file: File, maxDimension = 1920, quality = 0.8): Promise<File> {
+  static async compressImage(file: File, maxDimension = 1920, quality = 0.8): Promise<File> {
     return new Promise((resolve) => {
       const img = new Image();
       const objectUrl = URL.createObjectURL(file);

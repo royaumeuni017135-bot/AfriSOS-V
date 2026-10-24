@@ -69,7 +69,7 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
   };
 
   return (
-    <div className="h-full w-full flex flex-col bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] font-sans transition-colors duration-300">
+    <div className="h-full w-full flex flex-col bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] font-sans">
       {/* Header Partagé */}
       <PageHeader
         title="Communication & Alertes"

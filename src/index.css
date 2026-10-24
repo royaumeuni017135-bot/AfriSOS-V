@@ -1044,8 +1044,7 @@ body.light .btn-delete-account:hover *,
 
 @media (min-width: 900px) and (min-height: 600px) {
   /* Overlays & popups : le floutage/fond sombre couvre TOUTE l'application de bord à bord (menu latéral, carte, header, etc.) */
-  [data-desktop-overlay],
-  #android-page-layout .fixed.inset-0 {
+  [data-desktop-overlay] {
     left: 0px !important;
     right: 0px !important;
     top: 0px !important;

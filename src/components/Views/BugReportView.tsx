@@ -403,7 +403,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
 
   // Mode NORMAL : Écran plein standard
   return (
-    <div className="h-full w-full flex flex-col bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] font-sans transition-colors duration-300">
+    <div className="h-full w-full flex flex-col bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] font-sans">
       {/* Header Partagé Officiel AfriSOS */}
       <PageHeader
         title="Signaler un bug"

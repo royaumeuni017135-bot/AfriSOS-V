@@ -14,7 +14,8 @@ interface AndroidPageLayoutProps {
 
 function setCssVarIfChanged(name: string, val: string): void {
   if (typeof document !== 'undefined' && document.documentElement) {
-    if (document.documentElement.style.getPropertyValue(name) !== val) {
+    const current = document.documentElement.style.getPropertyValue(name);
+    if (current.trim() !== val.trim()) {
       document.documentElement.style.setProperty(name, val);
     }
   }
@@ -118,10 +119,14 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
     const el = sidebarContainerRef.current;
     const rightEl = rightPanelContainerRef.current;
     const topEl = topChromeRef.current;
+    let rafId: number | null = null;
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(() => {
-        updateWidths();
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          updateWidths();
+        });
       });
       if (el) ro.observe(el);
       if (rightEl) ro.observe(rightEl);
@@ -130,6 +135,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
 
     return () => {
       window.removeEventListener('resize', handleWindowResize);
+      if (rafId) cancelAnimationFrame(rafId);
       if (ro) {
         ro.disconnect();
       }
