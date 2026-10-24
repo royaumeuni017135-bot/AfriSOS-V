@@ -217,7 +217,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
         
         {/* Drawer Header */}
         <div className="p-4 border-b border-gray-800/80 light:border-[#3A3A3A] flex items-center justify-between bg-[#050505] light:bg-[#1E1E1E]">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <div className="p-1 rounded-lg bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
               <AfriSOSLogo 
                 variant="symbol" 
@@ -226,9 +226,14 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                 animated={false} 
               />
             </div>
-            <span className="font-serif font-black tracking-wider text-sm text-white">
-              <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
-            </span>
+            <div className="flex flex-col">
+              <span className="font-serif font-black tracking-wider text-sm text-white leading-none">
+                <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
+              </span>
+              <span className="text-[10px] text-gray-400 font-medium mt-0.5 leading-none">
+                Le SOS à portée de main
+              </span>
+            </div>
           </div>
 
           <button
@@ -376,7 +381,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Protection de Trajet
                           </span>
-                          {isSuperFounder && (
+                          {(isSuperFounder || getModuleStatus('trip_protection') === 'COMING_SOON') && (
                             <FounderStatusBadge status={getModuleStatus('trip_protection')} />
                           )}
                         </div>

@@ -264,7 +264,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
 
   // Top Bar Helper for Theme & Back navigation
   const renderTopControls = () => (
-    <div className="fixed top-3 left-3 right-3 sm:top-5 sm:left-6 sm:right-6 z-30 flex items-center justify-between pointer-events-none">
+    <div className="fixed desktop:absolute top-3 left-3 right-3 sm:top-5 sm:left-6 sm:right-6 z-30 flex items-center justify-between pointer-events-none">
       <div className="pointer-events-auto">
         {onBack && (
           <button
@@ -313,7 +313,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // Écran d'attente initial
   if (stage === 'checking' || (authLoading && stage === 'dashboard')) {
     return (
-      <div className={`fixed inset-0 flex flex-col items-center justify-center space-y-4 transition-colors select-none ${
+      <div className={`fixed inset-0 desktop:static desktop:w-full desktop:h-full flex flex-col items-center justify-center space-y-4 transition-colors select-none ${
         isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
       }`}>
         <Loader2 className={`w-12 h-12 animate-spin ${isDark ? 'text-[#D4AF37]' : 'text-[#8A6A12]'}`} />
@@ -329,7 +329,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // ÉTAPE 1 : PREMIER ACCÈS — CRÉATION DU CODE PAR LE FONDATEUR
   if (stage === 'create_passcode') {
     return (
-      <div className={`fixed inset-0 flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto transition-colors select-none ${
+      <div className={`fixed inset-0 desktop:static desktop:w-full desktop:h-full flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto transition-colors select-none ${
         isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
       }`}>
         {renderTopControls()}
@@ -478,7 +478,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // PROPOSITION WEBAUTHN APRÈS CRÉATION DU CODE
   if (stage === 'biometric_prompt_after_create') {
     return (
-      <div className={`fixed inset-0 flex flex-col items-center justify-center p-4 sm:p-6 transition-colors select-none ${
+      <div className={`fixed inset-0 desktop:static desktop:w-full desktop:h-full flex flex-col items-center justify-center p-4 sm:p-6 transition-colors select-none ${
         isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
       }`}>
         {renderTopControls()}
@@ -537,7 +537,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // ÉTAPE 1 & 2 : PAGE DE LA CLÉ (SAISIE DU CODE D'ACCÈS OU FACE ID)
   if (stage === 'enter_passcode') {
     return (
-      <div className={`fixed inset-0 flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto transition-colors select-none ${
+      <div className={`fixed inset-0 desktop:static desktop:w-full desktop:h-full flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto transition-colors select-none ${
         isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
       }`}>
         {renderTopControls()}
@@ -664,7 +664,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // ÉCRAN ACCÈS REFUSÉ (Email non conforme)
   if (stage === 'access_denied') {
     return (
-      <div className={`fixed inset-0 flex flex-col items-center justify-center p-6 text-center transition-colors select-none ${
+      <div className={`fixed inset-0 desktop:static desktop:w-full desktop:h-full flex flex-col items-center justify-center p-6 text-center transition-colors select-none ${
         isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
       }`}>
         <div className="w-20 h-20 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-500 mb-6">
@@ -693,7 +693,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // ÉTAPE 3 : VÉRIFICATION STRICTE DE L'EMAIL GOOGLE (SUPREME_FOUNDER)
   if (stage === 'google_auth') {
     return (
-      <div className={`fixed inset-0 flex flex-col items-center justify-center p-4 sm:p-6 transition-colors select-none ${
+      <div className={`fixed inset-0 desktop:static desktop:w-full desktop:h-full flex flex-col items-center justify-center p-4 sm:p-6 transition-colors select-none ${
         isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
       }`}>
         {renderTopControls()}
@@ -771,7 +771,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
 
   // ÉTAPE 5 : TABLEAU DE BORD FONDATEUR
   return (
-    <div className={`fixed inset-0 z-50 ${theme === 'dark' ? 'dark bg-[#050505] text-white' : 'light bg-[#FAF7F0] text-[#171513]'} overflow-hidden transition-colors`}>
+    <div className={`fixed inset-0 z-50 desktop:static desktop:z-auto desktop:w-full desktop:h-full ${theme === 'dark' ? 'dark bg-[#050505] text-white' : 'light bg-[#FAF7F0] text-[#171513]'} overflow-hidden transition-colors`}>
       <FounderCenter 
         onBack={onBack || (() => {
           window.location.href = '/';

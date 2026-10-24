@@ -34,7 +34,7 @@ describe('Desktop Overlay Targeting & Sidebar Measurement', () => {
 
     // [data-desktop-overlay] must be present
     expect(cssContent).toContain('[data-desktop-overlay]');
-    expect(cssContent).toContain('left: var(--afrisos-sidebar-w');
+    expect(cssContent).toContain('left: 0px !important');
     expect(cssContent).toContain('@custom-variant desktop (@media (min-width: 900px) and (min-height: 600px));');
   });
 

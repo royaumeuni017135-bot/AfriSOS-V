@@ -1,0 +1,363 @@
+import React from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { HomeView } from '../Views/HomeView';
+import { Header } from '../Navigation/Header';
+import { Alert, CityPreset, SentinelleUser } from '../../types';
+import { AlertRepository } from '../../repositories/AlertRepository';
+
+vi.mock('firebase/auth', () => ({
+  getAuth: () => ({}),
+  onIdTokenChanged: () => () => {},
+  onAuthStateChanged: () => () => {}
+}));
+
+vi.mock('firebase/firestore', () => ({
+  collection: () => ({}),
+  doc: () => ({}),
+  query: () => ({}),
+  where: () => ({}),
+  orderBy: () => ({}),
+  onSnapshot: () => () => {},
+  getDoc: vi.fn(async () => ({ exists: () => false })),
+  getDocs: vi.fn(async () => ({ docs: [] })),
+  setDoc: vi.fn(async () => {}),
+  addDoc: vi.fn(async () => ({ id: 'mock' })),
+  deleteDoc: vi.fn(async () => {})
+}));
+
+vi.mock('../../config/firebase', () => ({
+  isFirebaseConfigured: false,
+  auth: { currentUser: { uid: 'citizen_123', email: 'citizen@afrisos.org' } },
+  db: {}
+}));
+
+let mockTripStatus: 'ACTIVE' | 'COMING_SOON' = 'COMING_SOON';
+let mockCityAlerts: Alert[] = [];
+
+vi.mock('../../context/ModuleRegistryContext', () => ({
+  useModuleRegistry: () => ({
+    isModuleOperationalForCitizen: (id: string) => {
+      if (id === 'trip_protection') return mockTripStatus === 'ACTIVE';
+      return true;
+    },
+    isModuleVisible: () => true,
+    getModuleStatus: (id: string) => {
+      if (id === 'trip_protection') return mockTripStatus;
+      return 'ACTIVE';
+    },
+    isModuleCitizenVisible: () => true,
+    getModule: () => undefined,
+    getParentModule: () => undefined
+  }),
+  useSubFeature: () => ({ visible: true, active: true, status: 'ACTIVE' })
+}));
+
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({
+    isGuest: false,
+    user: {
+      id: 'citizen_123',
+      name: 'Citoyen Test',
+      email: 'citizen@afrisos.org'
+    },
+    firebaseUser: { uid: 'citizen_123', email: 'citizen@afrisos.org' },
+    triggerAuthRequiredModal: vi.fn(),
+    systemConfig: {}
+  })
+}));
+
+vi.mock('../../hooks/useUnifiedFeed', () => ({
+  useUnifiedFeed: () => ({
+    feedItems: [
+      {
+        id: 'pub-video-1',
+        itemType: 'PUBLICATION',
+        title: 'Circulation dense sur le boulevard',
+        content: 'Ralentissement observé',
+        locationName: 'Cocody, Abidjan',
+        timeAgo: 'Il y a 10 min',
+        badgeLabel: '🎥 Vidéo citoyenne',
+        badgeType: 'info',
+        isCritical: false,
+        isNearby: true,
+        status: 'ACTIVE',
+        mediaType: 'VIDEO',
+        mediaUrl: 'https://example.com/traffic.mp4',
+        publicationData: {
+          id: 'pub-video-1',
+          authorId: 'user_2',
+          authorName: 'Koffi',
+          caption: 'Circulation dense sur le boulevard',
+          mediaType: 'VIDEO',
+          mediaUrl: 'https://example.com/traffic.mp4',
+          createdAt: new Date().toISOString(),
+          status: 'PUBLISHED',
+          visibility: 'PUBLIC',
+          likesCount: 3,
+          likedBy: [],
+          commentsCount: 1,
+          comments: [],
+          reportCount: 0,
+          reportedBy: []
+        }
+      }
+    ],
+    criticalIncidents: []
+  })
+}));
+
+const mockCity: CityPreset = {
+  id: 'abidjan',
+  name: 'Abidjan',
+  country: 'CI',
+  flag: '🇨🇮',
+  lat: 5.36,
+  lng: -4.008,
+  zoom: 12,
+  districts: ['Cocody', 'Plateau']
+};
+
+const mockUser = {
+  id: 'citizen_123',
+  name: 'Citoyen Test',
+  email: 'citizen@afrisos.org',
+  city: 'Abidjan',
+  district: 'Cocody',
+  reputationScore: 100,
+  badges: [],
+  emergencyContacts: [],
+  joinedAt: new Date().toISOString()
+} as unknown as SentinelleUser;
+
+describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 1440px)', () => {
+  beforeEach(() => {
+    mockTripStatus = 'COMING_SOON';
+    mockCityAlerts = [];
+    localStorage.clear();
+    AlertRepository.saveAll([]);
+  });
+
+  it('affiche le titre AFRISOS écrit en gros style Facebook dans l’en-tête avec la zone et la ligne lieu/météo/heure', () => {
+    const { container } = render(
+      <Header
+        selectedCity={mockCity}
+        onCityChange={vi.fn()}
+        activeAlertsCount={0}
+        theme="dark"
+        showReportSquareButton={true}
+        onOpenReport={vi.fn()}
+      />
+    );
+
+    const wordmark = screen.getByTestId('header-brand-wordmark');
+    expect(wordmark).toBeTruthy();
+    expect(wordmark.textContent).toBe('AFRISOS');
+    expect(wordmark.className).toContain('text-xl');
+    expect(screen.getByText('Zone')).toBeTruthy();
+    expect(container.textContent).toContain('0 crit.');
+    expect(screen.getByTestId('nav-report-button')).toBeTruthy();
+  });
+
+  it('affiche les Actions Rapides (Mon trajet aligné sur Protection de Trajet, Carte, Services & Dépannage remplaçant Signaler, Raphaël IA) à 390px, 980px et 1440px', () => {
+    const onNavigateTab = vi.fn();
+    const onOpenTripProtection = vi.fn();
+    const onOpenServices = vi.fn();
+    const onOpenCopilot = vi.fn();
+
+    for (const width of [390, 980, 1440]) {
+      window.innerWidth = width;
+      window.innerHeight = 844;
+      window.dispatchEvent(new Event('resize'));
+
+      const { unmount } = render(
+        <HomeView
+          user={mockUser}
+          incidents={[]}
+          selectedCity={mockCity}
+          onNavigateTab={onNavigateTab}
+          onOpenSOS={vi.fn()}
+          onOpenCopilot={onOpenCopilot}
+          onOpenExplore={vi.fn()}
+          onOpenTripProtection={onOpenTripProtection}
+          onOpenServices={onOpenServices}
+          onVoteIncident={vi.fn()}
+          onShareIncident={vi.fn()}
+        />
+      );
+
+      // Pas de Photo terrain, Vidéo terrain, ni Signaler dans les actions rapides
+      expect(screen.queryByText('Photo terrain')).toBeNull();
+      expect(screen.queryByText('Vidéo terrain')).toBeNull();
+      expect(screen.queryByText('Signaler')).toBeNull();
+
+      // Mon trajet partage la même source de vérité que Protection de Trajet (affiche Bientôt si COMING_SOON et ouvre onOpenTripProtection au clic)
+      const monTrajetBtn = screen.getByText('Mon trajet').closest('button')!;
+      expect(monTrajetBtn).toBeTruthy();
+      expect(screen.getByText('Bientôt')).toBeTruthy();
+      fireEvent.click(monTrajetBtn);
+      expect(onOpenTripProtection).toHaveBeenCalled();
+
+      // Carte ouvre la carte
+      const carteButtons = screen.getAllByText('Carte');
+      fireEvent.click(carteButtons[0].closest('button')!);
+      expect(onNavigateTab).toHaveBeenCalledWith('map');
+
+      // Services & Dépannage remplace Signaler dans Actions Rapides
+      const servicesBtn = screen.getByText('Services & Dépannage').closest('button')!;
+      expect(servicesBtn).toBeTruthy();
+      fireEvent.click(servicesBtn);
+      expect(onOpenServices).toHaveBeenCalled();
+
+      // Raphaël IA intact
+      const raphaelBtn = screen.getByText('Raphaël IA').closest('button')!;
+      fireEvent.click(raphaelBtn);
+      expect(onOpenCopilot).toHaveBeenCalled();
+
+      unmount();
+    }
+  });
+
+  it('affiche une alerte officielle en haut de l’accueil uniquement si elle date de moins de 48 h', () => {
+    const recentIso = new Date(Date.now() - 2 * 3600 * 1000).toISOString(); // 2h
+    const oldIso = new Date(Date.now() - 60 * 3600 * 1000).toISOString(); // 60h (> 48h)
+
+    AlertRepository.saveAll([
+      {
+        alertId: 'official_old',
+        title: 'Ancienne alerte municipale',
+        description: 'Plus de 48h',
+        type: 'inondation',
+        severity: 'critique',
+        status: 'ACTIVE',
+        location: { lat: 5.36, lng: -4.008, city: 'Abidjan', district: 'Cocody', addressName: 'Cocody' },
+        radius: 1000,
+        createdAt: oldIso,
+        updatedAt: oldIso,
+        expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+        createdBy: 'official_municipality',
+        sourceEventIds: [],
+        sourceClusterIds: [],
+        engineVersion: '1.0',
+        simulation: false,
+        confidenceScore: 95,
+        riskScore: 90,
+        acknowledgedCount: 4
+      }
+    ]);
+
+    const { unmount } = render(
+      <HomeView
+        user={mockUser}
+        incidents={[]}
+        selectedCity={mockCity}
+        onNavigateTab={vi.fn()}
+        onOpenSOS={vi.fn()}
+        onOpenCopilot={vi.fn()}
+        onOpenExplore={vi.fn()}
+        onOpenTripProtection={vi.fn()}
+        onVoteIncident={vi.fn()}
+        onShareIncident={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByTestId('home-official-alert-banner')).toBeNull();
+    expect(screen.queryByText('Ancienne alerte municipale')).toBeNull();
+    unmount();
+
+    // Maintenant avec une alerte officielle de moins de 48h
+    AlertRepository.saveAll([
+      {
+        alertId: 'official_recent',
+        title: 'Alerte météo officielle récente',
+        description: 'Moins de 48h',
+        type: 'inondation',
+        severity: 'critique',
+        status: 'ACTIVE',
+        location: { lat: 5.36, lng: -4.008, city: 'Abidjan', district: 'Cocody', addressName: 'Cocody' },
+        radius: 1000,
+        createdAt: recentIso,
+        updatedAt: recentIso,
+        expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+        createdBy: 'official_municipality',
+        sourceEventIds: [],
+        sourceClusterIds: [],
+        engineVersion: '1.0',
+        simulation: false,
+        confidenceScore: 95,
+        riskScore: 90,
+        acknowledgedCount: 4
+      }
+    ]);
+
+    render(
+      <HomeView
+        user={mockUser}
+        incidents={[]}
+        selectedCity={mockCity}
+        onNavigateTab={vi.fn()}
+        onOpenSOS={vi.fn()}
+        onOpenCopilot={vi.fn()}
+        onOpenExplore={vi.fn()}
+        onOpenTripProtection={vi.fn()}
+        onVoteIncident={vi.fn()}
+        onShareIncident={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('home-official-alert-banner')).toBeTruthy();
+    expect(screen.getByText('Alerte météo officielle récente')).toBeTruthy();
+  });
+
+  it('remplace Tendances, Vigilance détaillé et Modules complémentaires par « ● Situation calme » qui ouvre le détail au clic, et affiche « Dans ton quartier » en colonne verticale avec « Le lancement » épinglé et vidéos sans autoplay', () => {
+    const { container } = render(
+      <HomeView
+        user={mockUser}
+        incidents={[]}
+        selectedCity={mockCity}
+        onNavigateTab={vi.fn()}
+        onOpenSOS={vi.fn()}
+        onOpenCopilot={vi.fn()}
+        onOpenExplore={vi.fn()}
+        onOpenTripProtection={vi.fn()}
+        onVoteIncident={vi.fn()}
+        onShareIncident={vi.fn()}
+      />
+    );
+
+    // Retrait de Tendances et Modules complémentaires
+    expect(screen.queryByText(/MODULES COMPLÉMENTAIRES/i)).toBeNull();
+    expect(screen.queryByText(/TENDANCES •/i)).toBeNull();
+
+    // Ligne unique « ● Situation calme »
+    const statusLine = screen.getByTestId('vigilance-status-line');
+    expect(statusLine.textContent).toContain('● Situation calme');
+
+    // Les compteurs ne sont pas affichés avant le clic
+    expect(screen.queryByTestId('vigilance-detail-modal')).toBeNull();
+
+    // Un clic ouvre le détail de la vigilance avec Incidents / Perturbations / Critiques
+    fireEvent.click(statusLine);
+    const modal = screen.getByTestId('vigilance-detail-modal');
+    expect(modal).toBeTruthy();
+    expect(screen.getByText('Incidents')).toBeTruthy();
+    expect(screen.getByText('Perturbations')).toBeTruthy();
+    expect(screen.getByText('Critiques')).toBeTruthy();
+
+    // Fil « Dans ton quartier » en colonne verticale avec « Le lancement » épinglé en premier
+    expect(screen.getByText('Dans ton quartier')).toBeTruthy();
+    const pinnedLaunch = screen.getByTestId('pinned-launch-announcement');
+    expect(pinnedLaunch.textContent).toContain('Le lancement');
+
+    // Vidéo sans autoplay avant clic utilisateur
+    const videosBeforeClick = container.querySelectorAll('video');
+    expect(videosBeforeClick.length).toBe(1);
+    expect(videosBeforeClick[0].hasAttribute('autoplay')).toBe(false);
+
+    // Appui sur le bouton de lecture lance la vidéo
+    const playBtn = screen.getByLabelText('Lire la vidéo');
+    fireEvent.click(playBtn);
+    const videoAfterClick = container.querySelector('video')!;
+    expect(videoAfterClick.hasAttribute('controls')).toBe(true);
+  });
+});

@@ -50,6 +50,7 @@ import {
   DEFAULT_HOME_STUDIO_CONFIG,
   normalizeHomeStudioConfig
 } from '../../services/HomeStudioService';
+import { NavigationConfigService, NavBarPosition } from '../../services/NavigationConfigService';
 
 export const HomeStudioCenter: React.FC = () => {
   const { user, firebaseUser } = useAuth();
@@ -78,6 +79,41 @@ export const HomeStudioCenter: React.FC = () => {
   const [isRestoring, setIsRestoring] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [previewRightDrawerOpen, setPreviewRightDrawerOpen] = useState(true);
+  const [navBarPosition, setNavBarPosition] = useState<NavBarPosition>(() =>
+    NavigationConfigService.getInitialPosition()
+  );
+  const [isSavingNavBarPos, setIsSavingNavBarPos] = useState(false);
+
+  useEffect(() => {
+    const unsubNavPos = NavigationConfigService.subscribeBarPosition((pos) => {
+      setNavBarPosition(pos);
+    });
+    return () => unsubNavPos();
+  }, []);
+
+  const handleToggleNavBarPosition = async (nextPos: NavBarPosition) => {
+    if (isSavingNavBarPos || navBarPosition === nextPos) return;
+    setIsSavingNavBarPos(true);
+    try {
+      await NavigationConfigService.saveBarPosition(nextPos, founderEmail);
+      setNavBarPosition(nextPos);
+      setFeedback({
+        type: 'success',
+        message:
+          nextPos === 'top'
+            ? "Barre d'onglets en haut activée (BottomNav endormie, carré rouge Signaler dans l'en-tête)."
+            : 'Barre du bas (BottomNav) réactivée.'
+      });
+    } catch (error) {
+      console.error('[HomeStudioCenter] Erreur sauvegarde appConfig/navigation:', error);
+      setFeedback({
+        type: 'error',
+        message: "Erreur lors de l'enregistrement de appConfig/navigation."
+      });
+    } finally {
+      setIsSavingNavBarPos(false);
+    }
+  };
 
   useEffect(() => {
     const unsub = HomeStudioService.subscribeConfig((cfg) => {
@@ -1190,6 +1226,77 @@ export const HomeStudioCenter: React.FC = () => {
           {/* PANNEAU 3 : CONTRÔLE DE LA BARRE DE NAVIGATION & DISPOSITION PC */}
           {activeSubPanel === 'navigation' && (
             <div className="p-4 sm:p-5 rounded-3xl bg-[#080B12] light:bg-white border border-gray-800/80 light:border-[#E5E0D5] space-y-5">
+              {/* Interrupteur Souverain appConfig/navigation : "top" (défaut) vs "bottom" */}
+              <div className="p-4 rounded-2xl bg-[#111520] light:bg-[#FAF7F0] border border-[#D4AF37]/30 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <h4 className="text-xs font-black uppercase tracking-wider text-[#D4AF37] font-mono">
+                      Interrupteur Navigation Mobile (appConfig/navigation)
+                    </h4>
+                    <p className="text-[11px] text-gray-400 light:text-[#6B6661] mt-0.5">
+                      Choisit entre la barre d&apos;onglets en haut (style Facebook + carré rouge Signaler dans l&apos;en-tête) et la barre du bas (BottomNav).
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-[10px] font-mono font-black uppercase">
+                    Actif : {navBarPosition === 'top' ? 'TOP (Barre en haut)' : 'BOTTOM (Barre en bas)'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    disabled={isSavingNavBarPos}
+                    onClick={() => handleToggleNavBarPosition('top')}
+                    data-testid="founder-nav-switch-top"
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      navBarPosition === 'top'
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] shadow-md'
+                        : 'bg-black/40 light:bg-white border-gray-800 light:border-[#E5E0D5]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black uppercase font-mono text-[#171513] dark:text-white">
+                        Barre en haut (&quot;top&quot; — Défaut)
+                      </span>
+                      {navBarPosition === 'top' && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#D4AF37] text-black text-[9px] font-mono font-black">
+                          ACTIF
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-gray-400 light:text-[#57524D] mt-1 leading-relaxed">
+                      4 onglets sous l&apos;en-tête (Accueil, Carte, Sentinelles, Notifications), carré rouge Signaler en haut, barre du bas endormie (--afrisos-bottom-nav-h: 0px).
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isSavingNavBarPos}
+                    onClick={() => handleToggleNavBarPosition('bottom')}
+                    data-testid="founder-nav-switch-bottom"
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      navBarPosition === 'bottom'
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] shadow-md'
+                        : 'bg-black/40 light:bg-white border-gray-800 light:border-[#E5E0D5]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black uppercase font-mono text-[#171513] dark:text-white">
+                        Barre en bas (&quot;bottom&quot; — BottomNav)
+                      </span>
+                      {navBarPosition === 'bottom' && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#D4AF37] text-black text-[9px] font-mono font-black">
+                          ACTIF
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-gray-400 light:text-[#57524D] mt-1 leading-relaxed">
+                      Réactive la barre du bas (BottomNav) avec le bouton central &quot;+&quot; et recale automatiquement la hauteur --afrisos-bottom-nav-h.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
               <div className="border-b border-gray-800/60 light:border-[#E5E0D5] pb-3">
                 <h4 className="text-sm font-black uppercase tracking-wider text-[#171513] dark:text-white flex items-center gap-2">
                   <Navigation className="w-4 h-4 text-[#D4AF37]" />

@@ -16,6 +16,7 @@ import { ErrorBoundary } from '../ErrorBoundary';
 import { FounderTab, AuditLog, SentinelItem, CityStatusMap } from './founderTypes';
 import { FounderHeader } from './FounderHeader';
 import { FounderModulesNav } from './FounderModules';
+import { FounderDesktopSidebarNav } from './FounderDesktopSidebarNav';
 import { FOUNDER_EMAIL } from '../../config/founder';
 
 import { FounderOverview } from './FounderOverview';
@@ -356,7 +357,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   }
 
   return (
-    <div className={`w-full max-w-full md:max-w-6xl mx-auto h-full max-h-full md:h-[94vh] md:my-auto md:rounded-3xl md:border md:border-[#D4AF37]/30 md:shadow-2xl ${founderTheme === 'dark' ? 'dark bg-[#050505] text-white' : 'light bg-[#FAF6F0] text-[#171513]'} flex flex-col relative overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300`}>
+    <div className={`w-full max-w-full h-full max-h-full desktop:max-w-none desktop:mx-0 desktop:my-0 desktop:rounded-none desktop:border-0 desktop:shadow-none md:max-w-6xl mx-auto md:h-[94vh] md:my-auto md:rounded-3xl md:border md:border-[#D4AF37]/30 md:shadow-2xl ${founderTheme === 'dark' ? 'dark bg-[#050505] text-white' : 'light bg-[#FAF6F0] text-[#171513]'} flex flex-col relative overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300`}>
       
       {/* Background Decorative Aura */}
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-2xl h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />
@@ -389,20 +390,35 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         </div>
       )}
 
-      {/* CATEGORIZED MODULES NAVIGATION BAR */}
-      <FounderModulesNav
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        criticalIncidentsCount={criticalIncidentsCount}
-        pendingModerationCount={pendingModerationCount}
-        pendingSentinelsCount={pendingSentinelsCount}
-        onBack={onBack}
-      />
+      {/* MOBILE CATEGORIZED MODULES NAVIGATION BAR (< 900px ou < 600px) */}
+      <div className="desktop:hidden shrink-0">
+        <FounderModulesNav
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          criticalIncidentsCount={criticalIncidentsCount}
+          pendingModerationCount={pendingModerationCount}
+          pendingSentinelsCount={pendingSentinelsCount}
+          onBack={onBack}
+        />
+      </div>
 
-      {/* MAIN WORKSPACE VIEW AREA WITH INDEPENDENT ANDROID-FIRST SCROLL CONTAINERS */}
-      <div className="flex-1 w-full min-h-0 relative overflow-hidden">
+      {/* MAIN WORKSPACE: SPLIT DESKTOP 2-COLUMN (INTERNAL SIDEBAR LEFT + WIDE WORKSPACE RIGHT) / MOBILE SINGLE COLUMN */}
+      <div className="flex-1 w-full min-h-0 flex flex-col desktop:flex-row overflow-hidden relative">
         
-        <ViewScrollContainer viewKey="founder-overview" isActive={activeTab === 'overview'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        {/* Navigation interne latérale à gauche (mode PC uniquement) */}
+        <FounderDesktopSidebarNav
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          criticalIncidentsCount={criticalIncidentsCount}
+          pendingModerationCount={pendingModerationCount}
+          pendingSentinelsCount={pendingSentinelsCount}
+          className="hidden desktop:flex"
+        />
+
+        {/* Zone de contenu à droite (largeur étendue, grilles et tableaux élargis) */}
+        <div className="flex-1 min-w-0 h-full overflow-hidden relative bg-[#FAF7F0] dark:bg-[#050505]">
+        
+        <ViewScrollContainer viewKey="founder-overview" isActive={activeTab === 'overview'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FounderOverview 
             incidents={incidents}
             cityStatus={cityStatus}
@@ -414,7 +430,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-command" isActive={activeTab === 'command'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-command" isActive={activeTab === 'command'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <LiveCommandCenter 
             incidents={incidents}
             globalCrisisMode={globalCrisisMode}
@@ -426,7 +442,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           viewKey="founder-engine" 
           isActive={activeTab === 'engine' && raphaelSubTab === 'engine'} 
           padding={false} 
-          className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8 relative"
+          className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8 relative"
         >
           {/* Sous-onglets Raphaël AI (Android-first min-h-[44px] / min-h-[48px]) - Sticky top for permanent visibility */}
           <div className="sticky top-2 z-30 mb-6 p-1.5 rounded-2xl bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-xl border-2 border-[#D4AF37]/50 shadow-xl flex items-center gap-2">
@@ -476,7 +492,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           viewKey="founder-engine-dev" 
           isActive={activeTab === 'engine' && raphaelSubTab === 'dev'} 
           padding={false} 
-          className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8 relative"
+          className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8 relative"
         >
           {/* Sous-onglets Raphaël AI (Android-first min-h-[44px] / min-h-[48px]) - Sticky top for permanent visibility */}
           <div className="sticky top-2 z-30 mb-6 p-1.5 rounded-2xl bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-xl border-2 border-[#D4AF37]/50 shadow-xl flex items-center gap-2">
@@ -526,7 +542,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           viewKey="founder-engine-ussd" 
           isActive={activeTab === 'engine' && raphaelSubTab === 'ussd'} 
           padding={false} 
-          className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8 relative"
+          className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8 relative"
         >
           {/* Sous-onglets Raphaël AI (Android-first min-h-[44px] / min-h-[48px]) - Sticky top for permanent visibility */}
           <div className="sticky top-2 z-30 mb-6 p-1.5 rounded-2xl bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-xl border-2 border-[#D4AF37]/50 shadow-xl flex items-center gap-2">
@@ -571,25 +587,25 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           <RaphaelUssdSimulator />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-services" isActive={activeTab === 'services'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-services" isActive={activeTab === 'services'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FounderServicesCenter 
             currentUserEmail={currentUserEmail}
             triggerQuickAction={triggerQuickAction}
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-deployment" isActive={activeTab === 'deployment'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-deployment" isActive={activeTab === 'deployment'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FounderDeploymentCenter 
             initialCenterTab={initialDeploymentTab} 
             onBack={onBack}
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-maintenance" isActive={activeTab === 'maintenance'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-maintenance" isActive={activeTab === 'maintenance'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FounderMaintenanceCenter />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-territory" isActive={activeTab === 'territory'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-territory" isActive={activeTab === 'territory'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FounderTerritoryCenter 
             user={user}
             onOpenMap={(node) => {
@@ -599,7 +615,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-emergency" isActive={activeTab === 'emergency'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-emergency" isActive={activeTab === 'emergency'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <EmergencyCenter 
             incidents={incidents}
             setIncidents={setIncidents}
@@ -608,7 +624,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-sentinels" isActive={activeTab === 'sentinels'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-sentinels" isActive={activeTab === 'sentinels'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <SentinelCenter 
             sentinelsList={sentinelsList}
             grantFounderBadgeToSentinel={grantFounderBadgeToSentinel}
@@ -616,19 +632,19 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-users" isActive={activeTab === 'users'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-users" isActive={activeTab === 'users'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <UsersCenter triggerQuickAction={triggerQuickAction} />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-account-trash" isActive={activeTab === 'account-trash'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-account-trash" isActive={activeTab === 'account-trash'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <AccountTrashCenter />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-family" isActive={activeTab === 'family'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-family" isActive={activeTab === 'family'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FamilyCenter />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-administrators" isActive={activeTab === 'administrators'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-administrators" isActive={activeTab === 'administrators'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <AdminManagementCenter 
             currentUser={{ 
               id: user.id || 'founder_primary', 
@@ -640,7 +656,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-moderation" isActive={activeTab === 'moderation'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-moderation" isActive={activeTab === 'moderation'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <ModerationCenter 
             incidents={incidents}
             onCertifyIncident={handleCertifyIncident}
@@ -649,7 +665,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-intelligence" isActive={activeTab === 'intelligence'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-intelligence" isActive={activeTab === 'intelligence'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <ErrorBoundary fallbackTitle="Intelligence Center Fondateur">
             <IntelligenceCenter />
           </ErrorBoundary>
@@ -665,15 +681,15 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-business" isActive={activeTab === 'business'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-business" isActive={activeTab === 'business'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <BusinessCenter triggerQuickAction={triggerQuickAction} />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-gods-eye" isActive={activeTab === 'gods-eye'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-gods-eye" isActive={activeTab === 'gods-eye'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <GodsEyeCenter />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-system" isActive={activeTab === 'system'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-system" isActive={activeTab === 'system'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <SystemCenter 
             auditLogs={auditLogs}
             addAuditLog={addAuditLog}
@@ -681,14 +697,14 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-alerts" isActive={activeTab === 'alerts'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-alerts" isActive={activeTab === 'alerts'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FounderAlertsCenter 
             incidents={incidents}
             globalCrisisMode={globalCrisisMode}
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-broadcast" isActive={activeTab === 'broadcast'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-broadcast" isActive={activeTab === 'broadcast'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <BroadcastCenter
             onSendBroadcast={(title, message, targetCity, type) => {
               addNotification({
@@ -709,37 +725,37 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-mobility" isActive={activeTab === 'mobility'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-mobility" isActive={activeTab === 'mobility'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <MobilityCenter incidents={incidents} />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-support" isActive={activeTab === 'support'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-support" isActive={activeTab === 'support'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <SupportCenter 
             currentUser={user} 
             triggerQuickAction={triggerQuickAction} 
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-feedback" isActive={activeTab === 'feedback'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-feedback" isActive={activeTab === 'feedback'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FeedbackCenter 
             currentUser={user} 
             triggerQuickAction={triggerQuickAction} 
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-finance" isActive={activeTab === 'finance'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-finance" isActive={activeTab === 'finance'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FinanceCenter 
             onAddAuditLog={addAuditLog} 
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-raphael-logs" isActive={activeTab === 'raphael-logs'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-raphael-logs" isActive={activeTab === 'raphael-logs'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <RaphaelLogsCenter 
             triggerQuickAction={triggerQuickAction} 
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-poles" isActive={activeTab === 'poles'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-poles" isActive={activeTab === 'poles'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FounderPolesView 
             incidents={incidents}
             sentinelsList={sentinelsList}
@@ -748,25 +764,26 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           />
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-trends" isActive={activeTab === 'trends'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-trends" isActive={activeTab === 'trends'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <TrendsCenter 
             incidents={incidents}
             onAddAuditLog={addAuditLog}
           />
         </ViewScrollContainer>
-        <ViewScrollContainer viewKey="founder-faq-questions" isActive={activeTab === 'faq-questions'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-faq-questions" isActive={activeTab === 'faq-questions'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FaqQuestionsManager onNotify={(msg) => triggerQuickAction(msg)} />
         </ViewScrollContainer>
-        <ViewScrollContainer viewKey="founder-legal-texts" isActive={activeTab === 'legal-texts'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-legal-texts" isActive={activeTab === 'legal-texts'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <LegalTextsManager onNotify={(msg) => triggerQuickAction(msg)} />
         </ViewScrollContainer>
-        <ViewScrollContainer viewKey="founder-languages" isActive={activeTab === 'languages'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-languages" isActive={activeTab === 'languages'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <LanguageManagerCenter />
         </ViewScrollContainer>
-        <ViewScrollContainer viewKey="founder-home-studio" isActive={activeTab === 'home-studio'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+        <ViewScrollContainer viewKey="founder-home-studio" isActive={activeTab === 'home-studio'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <HomeStudioCenter />
         </ViewScrollContainer>
 
+        </div>
       </div>
 
       {/* Security Modal (Passcode change & Biometrics) */}

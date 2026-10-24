@@ -42,6 +42,7 @@ import { OfflineReportQueue, QueuedReportPayload } from '../../services/OfflineR
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 import { LocationSearchModal } from '../Publications/LocationSearchModal';
 import { isFounderOrCofounder } from '../../utils/publicIdentity';
+import { IncidentRepository } from '../../repositories/IncidentRepository';
 
 interface ReportViewProps {
   selectedCity: CityPreset;
@@ -921,32 +922,86 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setIsSubmitting(true);
     setSubmissionState('SUBMITTING');
     setSubmissionError(null);
-    setUploadStatusText('Préparation des fichiers (Ne ferme pas l\'application)...');
+    setUploadStatusText('Préparation des fichiers...');
+
+    // 1. Initialisation dans MediaJobQueue pour afficher le carré indicateur sous l'en-tête (MediaJobIndicator)
+    // et sauvegarder immédiatement les fichiers dans IndexedDB (on peut fermer la fenêtre sans perdre l'envoi).
+    const filesMap = new Map<string, File>();
+    const photosToUploadForJob = mediaToUpload.filter(m => m.type === 'PHOTO').map(m => {
+      const storageKey = `photo_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+      if (m.file) filesMap.set(storageKey, m.file);
+      return {
+        id: m.id,
+        storageKey,
+        name: m.file?.name || 'photo.jpg',
+        size: m.file?.size || 0
+      };
+    });
+
+    let activeJobId: string | null = null;
+    const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} · ${district}`;
+    const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
+    const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? selectedCity.lng;
+
+    const enrichedDetails = [
+      subtype || null,
+      currentStatus === 'en_cours' ? 'En cours' : currentStatus === 'en_amelioration' ? 'En amélioration' : currentStatus === 'termine' ? 'Terminé' : null,
+      hasCasualties === 'oui' ? 'Blessés' : hasCasualties === 'non' ? 'Aucun blessé' : null,
+      servicesNeeded.length > 0 ? servicesNeeded.join(', ') : null,
+      ongoingDanger === 'oui' ? 'Danger présent' : null,
+      (peopleCountSub.active && peopleCount) ? (peopleCount === '1' ? '1 personne' : peopleCount === '2_5' ? '2-5 personnes' : peopleCount === '6_10' ? '6-10 personnes' : 'Plus de 10 personnes') : null,
+      (accessibilitySub.active && accessibility) ? (accessibility === 'voiture' ? 'Accessible 🚗' : accessibility === 'pied' ? 'À pied 🚶' : 'Inaccessible 🚧') : null,
+      (witnessTypeSub.active && witnessType) ? (witnessType === 'direct' ? 'Vu directement' : 'Rapporté') : null,
+      (incidentTimeSub.active && incidentTime) ? (incidentTime === 'maintenant' ? 'Maintenant' : incidentTime === '15min' ? 'Il y a 15 min' : incidentTime === '1h' ? 'Il y a 1h' : 'Plusieurs heures') : null,
+      (proximityHelpSub.active && proximityHelp) ? 'Aide requise 🚨' : null
+    ].filter(Boolean).join(' • ');
 
     try {
-      const finalMediaItems: MediaItem[] = [];
-      
-      // Process existing successful uploads
-      selectedMedia.forEach(m => {
-        if (m.status === 'SUCCESS' && m.url) {
-          finalMediaItems.push({
-            type: m.type,
-            url: m.url,
-            posterUrl: m.posterUrl
-          });
-        }
-      });
+      activeJobId = await MediaJobQueue.enqueue({
+        sourceForm: 'REPORT',
+        type,
+        subtype,
+        title,
+        details: enrichedDetails || undefined,
+        description: description.trim() || undefined,
+        location: {
+          lat,
+          lng,
+          addressName: addressName || `${district}, ${selectedCity.name}`,
+          city: selectedCity.name,
+          district: district
+        },
+        city: selectedCity.name,
+        district,
+        severity,
+        authorHasPass: sentinelPass.active,
+        photos: selectedMedia.filter(m => m.status === 'SUCCESS' && m.url).map(m => ({ type: 'PHOTO', url: m.url!, posterUrl: m.posterUrl })),
+        photosToUpload: photosToUploadForJob,
+        videos: [],
+        allowLikes,
+        allowComments,
+        likesDisabled: !allowLikes,
+        commentsDisabled: !allowComments
+      }, filesMap);
+    } catch (jobErr) {
+      console.warn('[ReportView] Job enqueue warning:', jobErr);
+    }
 
-      // Upload function for a single file
-      const uploadSingle = async (mediaItem: SelectedMedia) => {
-        setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { ...m, status: 'UPLOADING', progress: 0 } : m));
-        
+    try {
+      setUploadStatusText('Envoi des fichiers en cours...');
+
+      // Résultats de téléversement traqués directement sans dépendre d'un state React asynchrone
+      const uploadResults: { id: string; success: boolean; url?: string; posterUrl?: string; error?: string; technicalDetail?: string }[] = [];
+
+      for (const item of mediaToUpload) {
+        setSelectedMedia(prev => prev.map(m => m.id === item.id ? { ...m, status: 'UPLOADING', progress: 0 } : m));
+
         try {
           const result = await MediaUploadService.uploadFile(
-            mediaItem.file,
-            mediaItem.type === 'VIDEO' ? 'reports/videos' : 'reports/images',
+            item.file,
+            item.type === 'VIDEO' ? 'reports/videos' : 'reports/images',
             (status, percent) => {
-              setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { 
+              setSelectedMedia(prev => prev.map(m => m.id === item.id ? { 
                 ...m, 
                 progress: percent,
                 statusText: status
@@ -955,94 +1010,72 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           );
 
           if (result.success && result.mediaUrl) {
-            setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { 
+            setSelectedMedia(prev => prev.map(m => m.id === item.id ? { 
               ...m, 
               status: 'SUCCESS', 
               url: result.mediaUrl, 
               posterUrl: result.posterUrl,
               progress: 100 
             } : m));
-            return { success: true, url: result.mediaUrl, posterUrl: result.posterUrl, type: mediaItem.type };
+            uploadResults.push({ id: item.id, success: true, url: result.mediaUrl, posterUrl: result.posterUrl });
           } else {
             const errorMsg = result.error || 'Échec de l\'envoi';
             const techDetail = result.technicalDetail || errorMsg;
-            setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { 
+            setSelectedMedia(prev => prev.map(m => m.id === item.id ? { 
               ...m, 
               status: 'ERROR', 
               error: errorMsg,
               technicalDetail: techDetail
             } : m));
-            return { success: false, error: errorMsg, technicalDetail: techDetail };
+            uploadResults.push({ id: item.id, success: false, error: errorMsg, technicalDetail: techDetail });
           }
         } catch (err: any) {
           const errorMsg = err?.message || 'Échec de l\'envoi';
-          console.error('[ReportView] ❌ Échec de téléversement photo/média:', {
-            id: mediaItem.id,
-            name: mediaItem.file?.name,
-            sizeBytes: mediaItem.file?.size,
-            mimeType: mediaItem.file?.type,
-            error: errorMsg
-          });
-          setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { 
+          setSelectedMedia(prev => prev.map(m => m.id === item.id ? { 
             ...m, 
             status: 'ERROR', 
             error: errorMsg,
             technicalDetail: `Exception: ${errorMsg}`
           } : m));
-          return { success: false, error: errorMsg, technicalDetail: `Exception: ${errorMsg}` };
+          uploadResults.push({ id: item.id, success: false, error: errorMsg, technicalDetail: `Exception: ${errorMsg}` });
         }
-      };
-
-      // Handle sequential uploads (one by one to prevent rate limits or race conditions)
-      for (const item of mediaToUpload) {
-        await uploadSingle(item);
       }
 
-      // Check if all files in selectedMedia are now SUCCESS
-      const currentMedia = mediaRef.current; // Use ref to get latest state
-      const hasErrors = currentMedia.some(m => m.status === 'ERROR');
-      const isStillPending = currentMedia.some(m => m.status === 'PENDING' || m.status === 'UPLOADING');
-
-      if (hasErrors) {
-        const firstErr = currentMedia.find(m => m.status === 'ERROR')?.error;
+      // Vérification des résultats
+      const failedUpload = uploadResults.find(r => !r.success);
+      if (failedUpload) {
         setIsSubmitting(false);
         setSubmissionState('DRAFT');
-        setUploadStatusText(`Échec de l'envoi : ${firstErr || 'Certains fichiers ont échoué'}. Veuillez réessayer ou les retirer.`);
+        setUploadStatusText(`Échec de l'envoi : ${failedUpload.error || 'Certains fichiers ont échoué'}. Veuillez réessayer ou les retirer.`);
         submissionLockRef.current = false;
         return;
       }
 
-      if (isStillPending) {
-         // Should not happen with current logic but for safety
-         submissionLockRef.current = false;
-         return;
-      }
+      // Assemblage complet et garanti de tous les médias finaux
+      const allFinalMedia: MediaItem[] = [];
 
-      // Final collection of all media
-      const allFinalMedia: MediaItem[] = currentMedia.map(m => ({
-        type: m.type,
-        url: m.url!,
-        posterUrl: m.posterUrl
-      }));
+      selectedMedia.forEach(m => {
+        if (m.status === 'SUCCESS' && m.url && !uploadResults.some(r => r.id === m.id)) {
+          allFinalMedia.push({
+            type: m.type,
+            url: m.url,
+            posterUrl: m.posterUrl
+          });
+        }
+      });
+
+      uploadResults.forEach(r => {
+        if (r.success && r.url) {
+          const orig = selectedMedia.find(m => m.id === r.id);
+          allFinalMedia.push({
+            type: orig?.type || 'PHOTO',
+            url: r.url,
+            posterUrl: r.posterUrl
+          });
+        }
+      });
 
       setUploadStatusText('Enregistrement du signalement...');
-      
-      const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} · ${district}`;
-      const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
-      const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? selectedCity.lng;
-
-      const enrichedDetails = [
-        subtype || null,
-        currentStatus === 'en_cours' ? 'En cours' : currentStatus === 'en_amelioration' ? 'En amélioration' : currentStatus === 'termine' ? 'Terminé' : null,
-        hasCasualties === 'oui' ? 'Blessés' : hasCasualties === 'non' ? 'Aucun blessé' : null,
-        servicesNeeded.length > 0 ? servicesNeeded.join(', ') : null,
-        ongoingDanger === 'oui' ? 'Danger présent' : null,
-        (peopleCountSub.active && peopleCount) ? (peopleCount === '1' ? '1 personne' : peopleCount === '2_5' ? '2-5 personnes' : peopleCount === '6_10' ? '6-10 personnes' : 'Plus de 10 personnes') : null,
-        (accessibilitySub.active && accessibility) ? (accessibility === 'voiture' ? 'Accessible 🚗' : accessibility === 'pied' ? 'À pied 🚶' : 'Inaccessible 🚧') : null,
-        (witnessTypeSub.active && witnessType) ? (witnessType === 'direct' ? 'Vu directement' : 'Rapporté') : null,
-        (incidentTimeSub.active && incidentTime) ? (incidentTime === 'maintenant' ? 'Maintenant' : incidentTime === '15min' ? 'Il y a 15 min' : incidentTime === '1h' ? 'Il y a 1h' : 'Plusieurs heures') : null,
-        (proximityHelpSub.active && proximityHelp) ? 'Aide requise 🚨' : null
-      ].filter(Boolean).join(' • ');
 
       const reportPayload = {
         type,
@@ -1069,37 +1102,62 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       if (!navigator.onLine) {
         const reportKey = `rep_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
-        // Note: OfflineReportQueue needs to be updated to handle multi-media if we wanted full offline support for multiple files.
-        // For now, we use single media for offline fallback compatibility.
         await OfflineReportQueue.enqueueReport({
           reportKey,
           itemType: 'INCIDENT',
           ...reportPayload,
           mediaType: allFinalMedia[0]?.type || 'PHOTO',
-          mediaUrl: allFinalMedia[0]?.url, // In offline mode, this might be a local path
+          mediaUrl: allFinalMedia[0]?.url,
           queuedAt: new Date().toISOString()
         }, mediaToUpload[0]?.file);
 
         setIsSubmitting(false);
         setSubmissionState('QUEUED_OFFLINE');
+        setUploadStatusText("Envoi lent : ton signalement sera envoyé dès que la connexion le permet");
         submissionLockRef.current = false;
         return;
       }
 
+      // Écriture locale immédiate
       const result = addIncident(reportPayload);
-      
+
+      // Synchronisation réseau avec délai maximal strict de 45 secondes (connexion lente ~40 Ko/s)
+      let writeTimedOut = false;
+      if (result.newIncident) {
+        try {
+          const syncRes = await IncidentRepository.syncToFirestoreWithTimeout(result.newIncident, 45000);
+          if (syncRes.timedOut) {
+            writeTimedOut = true;
+          }
+        } catch (syncErr) {
+          console.warn('[ReportView] Sync Firestore exception, repli local:', syncErr);
+        }
+      }
+
       setIsSubmitting(false);
-      setSubmissionState('SUBMITTED');
-      setLastReportResult(result);
       submissionLockRef.current = false;
 
-      NotificationService.dispatchNotification({
-        title: `📢 Signalement enregistré : ${title}`,
-        message: `Votre signalement avec ${allFinalMedia.length} média(s) a été enregistré avec succès.`,
-        type: 'community',
-        severity: 'faible',
-        incidentId: result.newIncident?.id
-      });
+      if (writeTimedOut) {
+        setSubmissionState('QUEUED_OFFLINE');
+        setUploadStatusText("Envoi lent : ton signalement sera envoyé dès que la connexion le permet");
+        NotificationService.dispatchNotification({
+          title: `📶 Signalement conservé en file d'attente`,
+          message: `Envoi lent : ton signalement "${title}" sera envoyé dès que la connexion le permet.`,
+          type: 'system',
+          severity: 'faible',
+          incidentId: result.newIncident?.id
+        });
+      } else {
+        setSubmissionState('SUBMITTED');
+        setLastReportResult(result);
+        NotificationService.dispatchNotification({
+          title: `📢 Signalement enregistré : ${title}`,
+          message: `Votre signalement avec ${allFinalMedia.length} média(s) a été enregistré avec succès.`,
+          type: 'community',
+          severity: 'faible',
+          incidentId: result.newIncident?.id
+        });
+      }
 
     } catch (err: any) {
       setIsSubmitting(false);
@@ -2367,10 +2425,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-500/50 text-amber-800 dark:text-amber-200 text-xs space-y-2 shadow-lg">
           <div className="flex items-center gap-2 font-bold font-mono">
             <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 animate-pulse" />
-            <span>Signalement conservé hors-ligne</span>
+            <span>Envoi lent : signalement en file d'attente</span>
           </div>
-          <p className="text-[11px] text-amber-900/80 dark:text-amber-300/90">
-            Votre connexion réseau est temporairement indisponible. Le signalement a été mis en attente de synchronisation et sera expédié automatiquement dès le rétablissement de la connexion.
+          <p className="text-[11px] text-amber-900/80 dark:text-amber-300/90 font-medium">
+            Envoi lent : ton signalement sera envoyé dès que la connexion le permet.
           </p>
           <button
             type="button"
@@ -2379,7 +2437,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               onReportSuccess();
               if (onClose) onClose();
             }}
-            className="w-full py-2 rounded-xl bg-amber-500 light:bg-amber-600 text-black light:text-white font-extrabold text-xs"
+            className="w-full py-2.5 rounded-xl bg-amber-500 light:bg-amber-600 text-black light:text-white font-extrabold text-xs cursor-pointer hover:opacity-90 transition-opacity"
           >
             Fermer
           </button>

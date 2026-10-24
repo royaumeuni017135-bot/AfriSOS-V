@@ -639,7 +639,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     const eligibility = checkSentinelEligibility(user);
 
     return (
-      <div className="w-full max-w-2xl mx-auto pb-36 space-y-5 text-gray-950 dark:text-white animate-in fade-in duration-200">
+      <div className="w-full max-w-2xl mx-auto pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-5 text-gray-950 dark:text-white animate-in fade-in duration-200">
         {actionSuccessToast && (
           <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[#D4AF37] text-black font-extrabold text-xs px-4 py-2.5 rounded-2xl shadow-2xl border border-black flex items-center gap-2 animate-bounce">
             <Zap className="w-4 h-4 fill-current" />
@@ -888,7 +888,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     const isFounder = isFounderUser || FounderSandboxService.isFounder(user, firebaseUser);
 
     return (
-      <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
+      <div className="w-full max-w-2xl mx-auto pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
         {actionSuccessToast && (
           <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[#D4AF37] text-black font-extrabold text-xs px-4 py-2.5 rounded-2xl shadow-2xl border border-black flex items-center gap-2 animate-bounce">
             <Zap className="w-4 h-4 fill-current" />
@@ -1346,7 +1346,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     });
 
     return (
-      <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
+      <div className="w-full max-w-2xl mx-auto pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
         {actionSuccessToast && (
           <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[#D4AF37] text-black font-extrabold text-xs px-4 py-2.5 rounded-2xl shadow-2xl border border-black flex items-center gap-2 animate-bounce">
             <Zap className="w-4 h-4 fill-current" />
@@ -1620,7 +1620,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   // --------------------------------------------------------------------------
 
   return (
-    <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
+    <div className="w-full max-w-2xl mx-auto pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
       
       {/* Toast Notification */}
       {actionSuccessToast && (

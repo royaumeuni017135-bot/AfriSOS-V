@@ -312,6 +312,47 @@ export class IncidentRepository {
   }
 
   /**
+   * Synchronise un incident vers Firestore avec un délai maximal (45 secondes par défaut).
+   * Sur réseau lent (~40 Ko/s) ou sans acquittement, bascule en file d'attente locale sans bloquer l'interface.
+   */
+  static async syncToFirestoreWithTimeout(
+    incident: Incident,
+    timeoutMs = 45000
+  ): Promise<{ synced: boolean; timedOut: boolean; error?: string }> {
+    if (!db) return { synced: false, timedOut: false };
+    const currentAuthUid = auth?.currentUser?.uid;
+    const effectiveAuthorId = currentAuthUid || incident.authorId || 'sentinel_guest';
+    const incidentRef = doc(db, 'incidents', incident.id);
+    const cleanPayload = sanitizeForFirestore({
+      ...incident,
+      authorId: effectiveAuthorId
+    });
+
+    let timer: any;
+    const timeoutPromise = new Promise<{ synced: boolean; timedOut: boolean; error?: string }>((resolve) => {
+      timer = setTimeout(() => {
+        console.warn(`[IncidentRepository] Firestore sync a dépassé le délai maximal de ${timeoutMs}ms pour ${incident.id}`);
+        this.handleSyncFailure(incident);
+        resolve({ synced: false, timedOut: true });
+      }, timeoutMs);
+    });
+
+    const writePromise = setDoc(incidentRef, cleanPayload, { merge: true })
+      .then(() => {
+        clearTimeout(timer);
+        return { synced: true, timedOut: false };
+      })
+      .catch((err: any) => {
+        clearTimeout(timer);
+        console.warn(`[IncidentRepository] Erreur écriture Firestore pour ${incident.id}:`, err);
+        this.handleSyncFailure(incident);
+        return { synced: false, timedOut: false, error: err?.message };
+      });
+
+    return Promise.race([writePromise, timeoutPromise]);
+  }
+
+  /**
    * Traite l'échec d'écriture Firestore de façon visible (jamais de faux succès silencieux)
    * et programme un réessai automatique dès le retour du réseau.
    */

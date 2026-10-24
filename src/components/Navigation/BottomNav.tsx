@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Home, Map, PlusCircle, SatelliteDish, Bell, MapPin, ChevronDown, ChevronUp, ShieldCheck, X } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -7,6 +6,15 @@ import {
   DEFAULT_HOME_STUDIO_CONFIG,
   HomeNavigationConfig
 } from '../../services/HomeStudioService';
+import {
+  NAV_TAB_ICONS,
+  NAV_FOUNDER_MENU_ICONS,
+  NAV_COLLAPSE_ICONS,
+  NAV_TAB_ACTIVE_CLASS,
+  NAV_TAB_INACTIVE_CLASS,
+  getNavTabIconClass,
+  NAV_UNREAD_BADGE_CLASS
+} from './navSharedIcons';
 
 export type MainTab = 'home' | 'map' | 'report' | 'sentinel' | 'alerts' | 'profile';
 
@@ -58,18 +66,29 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     }
   }, [showCollapseToggle, isCollapsed]);
 
-  // Synchroniser les variables CSS --bottom-nav-total et --sos-bottom pour éviter tout chevauchement avec SOS et le contenu
+  // Synchroniser les variables CSS --afrisos-bottom-nav-h et --bottom-nav-h pour éviter tout chevauchement avec SOS et le contenu
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
-    if (isCollapsed) {
-      root.style.setProperty('--bottom-nav-h', '36px');
-    } else if (navMode === 'fixed') {
-      root.style.setProperty('--bottom-nav-h', showCollapseToggle ? '84px' : '68px');
-    } else {
-      root.style.setProperty('--bottom-nav-h', showCollapseToggle ? '88px' : '72px');
+    if (isPopupBlockingNav) {
+      root.style.setProperty('--afrisos-bottom-nav-h', '0px');
+      root.style.setProperty('--bottom-nav-h', '0px');
+      return;
     }
-  }, [navMode, isCollapsed, showCollapseToggle]);
+    const computedH = isCollapsed
+      ? '36px'
+      : navMode === 'fixed'
+      ? (showCollapseToggle ? '84px' : '68px')
+      : (showCollapseToggle ? '88px' : '72px');
+
+    root.style.setProperty('--afrisos-bottom-nav-h', computedH);
+    root.style.setProperty('--bottom-nav-h', computedH);
+
+    return () => {
+      root.style.setProperty('--afrisos-bottom-nav-h', '0px');
+      root.style.setProperty('--bottom-nav-h', '0px');
+    };
+  }, [navMode, isCollapsed, showCollapseToggle, isPopupBlockingNav]);
 
   useEffect(() => {
     const handlePopupToggle = (e: Event) => {
@@ -101,8 +120,23 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
   const isFixedMode = navMode === 'fixed';
 
+  const HomeIcon = NAV_TAB_ICONS.home;
+  const MapIcon = NAV_TAB_ICONS.map;
+  const ReportIcon = NAV_TAB_ICONS.report;
+  const SentinelIcon = NAV_TAB_ICONS.sentinel;
+  const AlertsIcon = NAV_TAB_ICONS.alerts;
+
+  const FounderReportIcon = NAV_FOUNDER_MENU_ICONS.report;
+  const FounderSovereignIcon = NAV_FOUNDER_MENU_ICONS.sovereign;
+  const FounderTerritoryIcon = NAV_FOUNDER_MENU_ICONS.territory;
+  const FounderCloseIcon = NAV_FOUNDER_MENU_ICONS.close;
+
+  const CollapseDownIcon = NAV_COLLAPSE_ICONS.down;
+  const CollapseUpIcon = NAV_COLLAPSE_ICONS.up;
+
   return (
     <div
+      data-testid="bottom-nav"
       className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col items-center transition-all duration-300 desktop:hidden ${
         isCollapsed
           ? 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]'
@@ -124,32 +158,32 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               className="p-1 rounded-full hover:bg-white/10 light:hover:bg-black/5 transition-colors"
               style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
             >
-              <X className="w-4 h-4 text-gray-400" />
+              <FounderCloseIcon className="w-4 h-4 text-gray-400" />
             </button>
           </div>
 
           <button onClick={() => { setShowFounderMenu(false); onTabChange('report'); }} className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-white light:text-gray-900 hover:bg-gray-800 light:hover:bg-gray-100 flex items-center gap-2 transition-colors">
-            <PlusCircle className="w-4 h-4 text-[#D4AF37]" />
+            <FounderReportIcon className="w-4 h-4 text-[#D4AF37]" />
             <span>Publier un signalement</span>
           </button>
 
           {systemConfig.sovereignSignalEnabled ? (
             <div className="space-y-1 pt-1 border-t border-gray-800/50 light:border-gray-200/50">
               <button onClick={() => { setShowFounderMenu(false); if (onOpenSovereignSignal) onOpenSovereignSignal(); }} className="w-full text-left px-3 py-2 rounded-xl text-xs font-black text-[#D4AF37] hover:bg-[#D4AF37]/10 flex items-center gap-2 transition-colors">
-                <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+                <FounderSovereignIcon className="w-4 h-4 text-[#D4AF37]" />
                 <span>Signal Souverain</span>
               </button>
               <button 
                 onClick={handleDeactivateSovereign}
                 className="w-full text-left px-3 py-1.5 rounded-lg text-[10px] font-bold text-red-400 hover:bg-red-500/10 flex items-center gap-2 transition-colors mt-1 opacity-70 hover:opacity-100"
               >
-                <X className="w-3 h-3" />
+                <FounderCloseIcon className="w-3 h-3" />
                 <span>Désactiver Signal Souverain</span>
               </button>
             </div>
           ) : (
             <button onClick={() => { setShowFounderMenu(false); if (onOpenFounderTerritory) onOpenFounderTerritory(); }} className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-white light:text-gray-900 hover:bg-gray-800 light:hover:bg-gray-100 flex items-center gap-2 transition-colors">
-              <MapPin className="w-4 h-4 text-[#D4AF37]" />
+              <FounderTerritoryIcon className="w-4 h-4 text-[#D4AF37]" />
               <span>Territoires & Carte</span>
             </button>
           )}
@@ -164,7 +198,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           title="Réduire la barre"
           aria-label="Réduire la barre de navigation"
         >
-          <ChevronDown className="w-3.5 h-3.5" />
+          <CollapseDownIcon className="w-3.5 h-3.5" />
         </button>
       )}
 
@@ -183,15 +217,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <div className="flex items-center justify-between w-full max-w-md mx-auto relative h-12 px-1">
           {/* 1. Accueil */}
           {showHome && (
-            <button onClick={() => onTabChange('home')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 transition-all ${activeTab === 'home' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
-              <Home className={`w-5 h-5 ${activeTab === 'home' ? 'stroke-[2.5]' : 'stroke-2'}`} />
+            <button onClick={() => onTabChange('home')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 transition-all ${activeTab === 'home' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS}`}>
+              <HomeIcon className={getNavTabIconClass(activeTab === 'home')} />
               <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[56px] text-center">Accueil</span>
             </button>
           )}
           {/* 2. Carte */}
           {showMap && (
-            <button onClick={() => onTabChange('map')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 transition-all ${activeTab === 'map' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
-              <Map className={`w-5 h-5 ${activeTab === 'map' ? 'stroke-[2.5]' : 'stroke-2'}`} />
+            <button onClick={() => onTabChange('map')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 transition-all ${activeTab === 'map' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS}`}>
+              <MapIcon className={getNavTabIconClass(activeTab === 'map')} />
               <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[56px] text-center">Carte</span>
             </button>
           )}
@@ -199,6 +233,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           {showReport && (
             <div className="relative -top-5 flex flex-col items-center">
               <button
+                data-testid="nav-report-button"
                 onClick={() => {
                   if (isSuperFounder) setShowFounderMenu(prev => !prev);
                   else onTabChange('report');
@@ -206,7 +241,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 className={`flex items-center justify-center w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-[#D4AF37] text-black shadow-lg shadow-black/40 border-4 border-[#050505] light:border-[#FBF9F4] transform transition-all active:scale-95 hover:bg-[#E6C65A] ${activeTab === 'report' ? 'ring-2 ring-[#D4AF37] scale-105' : ''}`}
                 title="Publier un signalement"
               >
-                <PlusCircle className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.2]" />
+                <ReportIcon className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.2]" />
               </button>
               <span className={`text-[9.5px] sm:text-[10px] font-bold -mt-0.5 ${activeTab === 'report' ? 'text-[#D4AF37] light:text-[#A98720]' : 'text-gray-300 light:text-[#171513]'}`}>
                 Signaler
@@ -215,16 +250,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           )}
           {/* 4. Sentinelles */}
           {showSentinel && (
-            <button onClick={() => onTabChange('sentinel')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 transition-all ${activeTab === 'sentinel' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
-              <SatelliteDish className={`w-5 h-5 ${activeTab === 'sentinel' ? 'stroke-[2.5]' : 'stroke-2'}`} />
+            <button onClick={() => onTabChange('sentinel')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 transition-all ${activeTab === 'sentinel' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS}`}>
+              <SentinelIcon className={getNavTabIconClass(activeTab === 'sentinel')} />
               <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[60px] text-center">Sentinelles</span>
             </button>
           )}
           {/* 5. Notifications */}
           {showAlerts && (
-            <button onClick={() => onTabChange('alerts')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 relative transition-all ${activeTab === 'alerts' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
-              <Bell className={`w-5 h-5 ${activeTab === 'alerts' ? 'stroke-[2.5]' : 'stroke-2'}`} />
-              {unreadAlertsCount > 0 && <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#050505] light:ring-[#FBF9F4]" />}
+            <button onClick={() => onTabChange('alerts')} className={`flex flex-col items-center justify-center min-w-[50px] py-1 relative transition-all ${activeTab === 'alerts' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS}`}>
+              <AlertsIcon className={getNavTabIconClass(activeTab === 'alerts')} />
+              {unreadAlertsCount > 0 && <span className={NAV_UNREAD_BADGE_CLASS} />}
               <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[62px] text-center">Notifications</span>
             </button>
           )}
@@ -239,7 +274,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           title={isCollapsed ? "Ouvrir la barre de navigation" : "Réduire la barre de navigation"}
           aria-label={isCollapsed ? "Ouvrir la barre de navigation" : "Réduire la barre de navigation"}
         >
-          {isCollapsed ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          {isCollapsed ? <CollapseUpIcon className="w-4 h-4" /> : <CollapseDownIcon className="w-4 h-4" />}
         </button>
       )}
     </div>

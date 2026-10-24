@@ -72,10 +72,12 @@
   --text-primary: var(--afrisos-text);
   --text-secondary: var(--afrisos-text-secondary);
 
-  /* Navigation Bar Shared Height & Floating Bottom Metric */
-  --bottom-nav-height: 64px;
-  --bottom-nav-total: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 16px);
-  --sos-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 48px);
+  /* Navigation Bar Shared Height & Floating Bottom Metric (--afrisos-bottom-nav-h = 0px when dormant) */
+  --afrisos-bottom-nav-h: 0px;
+  --afrisos-top-chrome-h: 53px;
+  --bottom-nav-height: var(--afrisos-bottom-nav-h, 0px);
+  --bottom-nav-total: calc(var(--afrisos-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px));
+  --sos-bottom: calc(var(--afrisos-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px) + 16px);
 }
 
 /* THÈME 1: 🌑 NOIR PREMIUM */

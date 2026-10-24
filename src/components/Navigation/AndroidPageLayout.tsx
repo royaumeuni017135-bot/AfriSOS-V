@@ -9,6 +9,7 @@ interface AndroidPageLayoutProps {
   rightPanel?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  wideContent?: boolean;
 }
 
 export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
@@ -18,9 +19,11 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
   rightPanel,
   children,
   className = '',
+  wideContent = false,
 }) => {
   const sidebarContainerRef = useRef<HTMLDivElement>(null);
   const rightPanelContainerRef = useRef<HTMLDivElement>(null);
+  const topChromeRef = useRef<HTMLElement>(null);
   const userToggledRightRef = useRef<boolean>(false);
   const [pcRightDrawerDefault, setPcRightDrawerDefault] = useState<PcRightDrawerDefaultMode>('auto');
 
@@ -75,6 +78,15 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
         document.documentElement.style.setProperty('--afrisos-right-panel-w', `${Math.max(0, rWidth)}px`);
       }
 
+      const topEl = topChromeRef.current;
+      if (!topEl) {
+        document.documentElement.style.setProperty('--afrisos-top-chrome-h', '53px');
+      } else {
+        const tRect = topEl.getBoundingClientRect();
+        const tHeight = tRect.height > 0 ? Math.round(tRect.height) : 53;
+        document.documentElement.style.setProperty('--afrisos-top-chrome-h', `${tHeight}px`);
+      }
+
       // Tant que l'utilisateur n'a pas manuellement plié/déplié le tiroir, ajuster selon la configuration du Studio
       if (!userToggledRightRef.current) {
         if (pcRightDrawerDefault === 'open') {
@@ -93,6 +105,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
 
     const el = sidebarContainerRef.current;
     const rightEl = rightPanelContainerRef.current;
+    const topEl = topChromeRef.current;
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(() => {
@@ -100,6 +113,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
       });
       if (el) ro.observe(el);
       if (rightEl) ro.observe(rightEl);
+      if (topEl) ro.observe(topEl);
     }
 
     return () => {
@@ -110,7 +124,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
       document.documentElement.style.setProperty('--afrisos-sidebar-w', '0px');
       document.documentElement.style.setProperty('--afrisos-right-panel-w', '0px');
     };
-  }, [isRightPanelOpen, pcRightDrawerDefault]);
+  }, [isRightPanelOpen, pcRightDrawerDefault, header]);
 
   const enhancedRightPanel = React.isValidElement(rightPanel)
     ? React.cloneElement(rightPanel as React.ReactElement<any>, {
@@ -127,13 +141,17 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
         </div>
       )}
 
-      {/* 2. Colonne Centrale (Vue actuelle, défile seule, max 820px sur desktop)
+      {/* 2. Colonne Centrale (Vue actuelle, défile seule, max 820px sur desktop, ou pleine largeur si wideContent)
           IMPORTANT : Aucun z-index ni shadow sur desktop pour rester exactement sur le même plan que le menu latéral */}
       <div 
-        className={`flex-1 min-w-0 w-full max-w-full md:max-w-2xl desktop:max-w-[820px] h-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] shadow-2xl desktop:shadow-none md:border-x desktop:border-l-0 desktop:border-r border-gray-800/80 light:border-[#E5E0D5] ${className}`} 
+        className={`flex-1 min-w-0 w-full ${wideContent ? 'max-w-full desktop:max-w-none' : 'max-w-full md:max-w-2xl desktop:max-w-[820px]'} h-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] shadow-2xl desktop:shadow-none md:border-x desktop:border-l-0 ${wideContent ? 'desktop:border-r-0' : 'desktop:border-r'} border-gray-800/80 light:border-[#E5E0D5] ${className}`} 
         id="android-page-layout"
       >
-        {header && <header className="shrink-0 z-20 relative">{header}</header>}
+        {header && (
+          <header ref={topChromeRef} id="afrisos-top-chrome" className="shrink-0 z-30 sticky top-0 relative">
+            {header}
+          </header>
+        )}
         
         <main className="flex-1 w-full overflow-hidden flex flex-col">
           {children}

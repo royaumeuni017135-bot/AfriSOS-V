@@ -262,7 +262,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       case 'pwa_diagnostic':
         return secondaryView === 'pwa_diagnostic';
       case 'founder_throne':
-        return secondaryView === 'founder';
+        return secondaryView === 'founder' || (typeof window !== 'undefined' && window.location.pathname === '/The_Throne_Of_Sylvester_Founder');
       default:
         return false;
     }
@@ -350,8 +350,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <AfriSOSLogo variant="symbol" size="sm" showTagline={false} />
           </div>
           <div>
-            <h1 className="text-base font-black tracking-wider text-white light:text-gray-900 leading-none">
-              AFRISOS
+            <h1 className="font-serif text-base font-black tracking-wider leading-none">
+              <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
             </h1>
             <p className="text-[11px] text-gray-400 light:text-gray-600 font-medium mt-1 leading-none">
               Le SOS à portée de main

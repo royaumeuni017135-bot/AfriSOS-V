@@ -22,7 +22,6 @@ import {
   IVORIAN_COMMUNES_AND_CITIES, 
   SupportedCountry
 } from '../../data/locations';
-import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { PublicationService } from '../../services/PublicationService';
 import { ThemeMode } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
@@ -31,6 +30,7 @@ import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { APP_VERSION } from '../../config/appVersion';
 import { UserAvatar } from '../shared/UserAvatar';
+import { ReportSquareButton } from './ReportSquareButton';
 
 interface HeaderProps {
   selectedCity: CityPreset;
@@ -53,6 +53,10 @@ interface HeaderProps {
   onToggleTheme?: () => void;
   deferredPrompt?: any;
   onInstallPwa?: () => void;
+  showReportSquareButton?: boolean;
+  onOpenReport?: () => void;
+  onOpenFounderTerritory?: () => void;
+  onOpenSovereignSignal?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -66,9 +70,12 @@ export const Header: React.FC<HeaderProps> = ({
   onGoHome,
   onOpenFounderApp,
   isSuperFounder: propIsSuperFounder,
-  theme,
   deferredPrompt,
-  onInstallPwa
+  onInstallPwa,
+  showReportSquareButton = false,
+  onOpenReport,
+  onOpenFounderTerritory,
+  onOpenSovereignSignal
 }) => {
   const [showCityMenu, setShowCityMenu] = useState(false);
   const [expandedCountry, setExpandedCountry] = useState<string>('CI'); // Côte d'Ivoire par défaut
@@ -157,63 +164,53 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#050505] light:bg-[#FBF9F4] border-b border-gray-800/80 light:border-[#E5E0D5] px-3.5 sm:px-6 py-3 transition-colors rounded-b-2xl desktop:rounded-none shadow-sm desktop:shadow-none">
+    <div
+      data-testid="app-header"
+      className="w-full bg-[#050505] light:bg-[#FBF9F4] border-b border-gray-800/80 light:border-[#E5E0D5] px-3.5 sm:px-6 pt-[max(0.65rem,env(safe-area-inset-top,0px))] pb-2.5 transition-colors shadow-sm desktop:shadow-none"
+    >
       <div className="flex flex-col w-full max-w-4xl mx-auto gap-2">
         
-        {/* LIGNE 1 : AFRISOS + SLOGAN ------- ACTIONS (Zone, PWA, Settings, Profil) */}
-        <div className="flex items-center justify-between w-full gap-2 min-h-[38px]">
+        {/* LIGNE 1 : MENU LATÉRAL + MARQUE AFRISOS EN GROS (style Facebook) ------- ACTIONS (Signaler, Zone, PWA, Settings, Profil) */}
+        <div className="flex items-center justify-between w-full gap-2 min-h-[44px]">
           
-          {/* Gauche : Drawer, Logo, App Name, Slogan */}
-          <div className="flex items-center gap-2 min-w-0">
+          {/* Gauche : Menu Latéral (Mobile) + Titre AFRISOS écrit en gros style Facebook */}
+          <div className="flex items-center gap-2.5 min-w-0">
             {onOpenDrawer && (
               <button
                 onClick={onOpenDrawer}
-                className="p-2 rounded-xl bg-[#101010] light:bg-[#202020] border border-gray-800 light:border-[#3A3A3A] text-gray-300 light:text-gray-200 hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[36px] min-h-[36px] shadow-2xs desktop:hidden"
+                className="p-2 rounded-xl bg-[#101010] light:bg-[#202020] border border-gray-800 light:border-[#3A3A3A] text-gray-300 light:text-gray-200 hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[44px] min-h-[44px] shadow-2xs desktop:hidden cursor-pointer"
                 title="Ouvrir le menu principal"
                 aria-label="Menu"
               >
-                <Menu className="w-4 h-4" />
+                <Menu className="w-5 h-5" />
               </button>
             )}
-
-            <div className="flex flex-col min-w-0">
-              <button 
-                onClick={() => {
-                  const isPc = typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
-                  if (isPc) {
-                    if (onGoHome) onGoHome();
-                  } else if (onOpenDrawer) {
-                    onOpenDrawer();
-                  }
-                }} 
-                className="flex items-center gap-1.5 min-w-0 text-left hover:opacity-90 active:scale-[0.99] cursor-pointer"
-                title={typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600 ? "Accueil AfriSOS" : "AfriSOS"}
-              >
-                <div className="p-1 rounded-lg bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
-                  <AfriSOSLogo 
-                    variant="symbol" 
-                    theme={theme} 
-                    size="sm" 
-                    animated={false} 
-                  />
-                </div>
-
-                <span className="font-black text-base sm:text-lg tracking-wider font-serif shrink-0">
-                  <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
-                </span>
-              </button>
-
-              <span className="text-[10px] sm:text-[10.5px] font-medium text-gray-400 light:text-[#6B6661] truncate -mt-0.5">
-                Le SOS à portée de main
-              </span>
-            </div>
+            <span
+              onClick={onGoHome}
+              data-testid="header-brand-wordmark"
+              className={`font-serif font-black tracking-wider text-xl sm:text-2xl leading-none select-none truncate ${
+                onGoHome ? 'cursor-pointer active:opacity-80' : ''
+              }`}
+            >
+              <span className="text-[#D4AF37]">AFRI</span>
+              <span className="text-[#FF3B30]">SOS</span>
+            </span>
           </div>
 
-          {/* Droite : Zone Button, PWA, Settings, Profil Avatar */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Droite : Carré rouge Signaler (si barre du bas dormante), Zone Button, PWA, Settings, Profil Avatar */}
+          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+            {showReportSquareButton && onOpenReport && (
+              <ReportSquareButton
+                onOpenReport={onOpenReport}
+                isSuperFounder={isFounderUser}
+                onOpenFounderTerritory={onOpenFounderTerritory}
+                onOpenSovereignSignal={onOpenSovereignSignal}
+              />
+            )}
+
             <button
               onClick={() => setShowCityMenu(true)}
-              className="text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] hover:underline px-2 py-1 rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/25 flex items-center gap-1 active:scale-95 shadow-2xs"
+              className="text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] hover:underline px-2.5 py-1.5 min-h-[36px] rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/25 flex items-center gap-1 active:scale-95 shadow-2xs"
               title="Sélectionner une zone d'opération manuelle"
             >
               <span>Zone</span>
@@ -261,7 +258,7 @@ export const Header: React.FC<HeaderProps> = ({
             {(showProfile || !!onOpenProfile) && onOpenProfile && (
               <button
                 onClick={onOpenProfile}
-                className="p-0.5 rounded-full transition-all shrink-0 relative group min-w-[34px] min-h-[34px] flex items-center justify-center active:scale-95 cursor-pointer shadow-2xs"
+                className="p-0.5 rounded-full transition-all shrink-0 relative group min-w-[36px] min-h-[36px] flex items-center justify-center active:scale-95 cursor-pointer shadow-2xs"
                 title={user?.name ? `Profil de ${user.name}` : 'Mon Profil'}
                 aria-label="Mon profil"
               >
@@ -603,6 +600,6 @@ export const Header: React.FC<HeaderProps> = ({
           </>
         )}
 
-    </header>
+    </div>
   );
 };

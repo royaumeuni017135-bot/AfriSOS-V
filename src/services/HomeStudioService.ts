@@ -18,6 +18,7 @@ export interface HomeSectionItemConfig {
 }
 
 export type QuickActionId =
+  | 'trip_protection'
   | 'publish_photo'
   | 'publish_video'
   | 'report_incident'
@@ -89,61 +90,61 @@ export interface HomeStudioConfig extends HomeStudioSnapshotData {
 
 export const DEFAULT_HOME_SECTIONS: HomeSectionItemConfig[] = [
   {
-    id: 'zone_header',
-    label: 'En-tête & Informations de zone',
-    description: 'Bandeau territorial compact avec statut de la ville et raccourcis photo/vidéo.',
-    enabled: false,
+    id: 'quick_actions',
+    label: 'Actions rapides',
+    description: 'Accès direct aux actions clés : Mon trajet, Carte, Signaler, Raphaël IA.',
+    enabled: true,
     order: 0
+  },
+  {
+    id: 'vigilance',
+    label: 'Situation Vigilance',
+    description: 'Ligne d\'état unique avec accès au détail de la vigilance (Incidents, Perturbations, Critiques).',
+    enabled: true,
+    order: 1
+  },
+  {
+    id: 'community_feed',
+    label: 'Dans ton quartier',
+    description: 'Fil vertical à une colonne des publications citoyennes et annonces épinglées.',
+    enabled: true,
+    order: 2
   },
   {
     id: 'trends',
     label: 'Tendances & Annonces',
     description: 'Carrousel horizontal des alertes prioritaires, annonces du Fondateur et publications épinglées.',
-    enabled: true,
-    order: 1
-  },
-  {
-    id: 'vigilance',
-    label: 'Situation Vigilance',
-    description: 'Indice de risque territorial en temps réel et compteurs (Incidents, Perturbations, Critiques).',
-    enabled: true,
-    order: 2
-  },
-  {
-    id: 'quick_actions',
-    label: 'Actions rapides',
-    description: 'Accès direct aux actions clés : Photo, Vidéo, Signaler, Carte, Raphaël IA, Explorer.',
-    enabled: true,
+    enabled: false,
     order: 3
-  },
-  {
-    id: 'community_feed',
-    label: 'Fil communautaire en direct',
-    description: 'Carrousel temps réel des signalements et publications citoyennes vérifiées (format 16:9 préservé).',
-    enabled: true,
-    order: 4
   },
   {
     id: 'complementary_modules',
     label: 'Modules complémentaires',
     description: 'Cartes d\'accès aux modules Mon Trajet, Publications, Services Pro et Expirés.',
-    enabled: true,
+    enabled: false,
+    order: 4
+  },
+  {
+    id: 'zone_header',
+    label: 'En-tête & Informations de zone',
+    description: 'Bandeau territorial compact avec statut de la ville et raccourcis photo/vidéo.',
+    enabled: false,
     order: 5
   }
 ];
 
 export const DEFAULT_QUICK_ACTIONS_ITEMS: QuickActionItemConfig[] = [
   {
-    id: 'publish_photo',
-    label: 'Photo terrain',
-    subtitle: 'Publier une photo',
+    id: 'trip_protection',
+    label: 'Mon trajet',
+    subtitle: 'Protection itinéraire',
     enabled: true,
     order: 0
   },
   {
-    id: 'publish_video',
-    label: 'Vidéo terrain',
-    subtitle: 'Publier une vidéo',
+    id: 'live_map',
+    label: 'Carte',
+    subtitle: 'Radar géolocalisé',
     enabled: true,
     order: 1
   },
@@ -155,25 +156,32 @@ export const DEFAULT_QUICK_ACTIONS_ITEMS: QuickActionItemConfig[] = [
     order: 2
   },
   {
-    id: 'live_map',
-    label: 'Carte live',
-    subtitle: 'Radar géolocalisé',
-    enabled: true,
-    order: 3
-  },
-  {
     id: 'raphael_ia',
     label: 'Raphaël IA',
     subtitle: 'Copilote de sécurité',
     enabled: true,
+    order: 3
+  },
+  {
+    id: 'publish_photo',
+    label: 'Photo terrain',
+    subtitle: 'Publier une photo',
+    enabled: false,
     order: 4
+  },
+  {
+    id: 'publish_video',
+    label: 'Vidéo terrain',
+    subtitle: 'Publier une vidéo',
+    enabled: false,
+    order: 5
   },
   {
     id: 'explore_zone',
     label: 'Explorer',
     subtitle: 'Numéros & lieux utiles',
     enabled: false,
-    order: 5
+    order: 6
   }
 ];
 
@@ -211,7 +219,7 @@ export const DEFAULT_COMPLEMENTARY_MODULES_ITEMS: ComplementaryModuleItemConfig[
 export const DEFAULT_HOME_STUDIO_CONFIG: HomeStudioConfig = {
   syncAndroidAndPc: true,
   androidSections: DEFAULT_HOME_SECTIONS.map(s => ({ ...s })),
-  pcSections: DEFAULT_HOME_SECTIONS.map(s => ({ ...s, enabled: s.id === 'quick_actions' ? false : s.enabled })),
+  pcSections: DEFAULT_HOME_SECTIONS.map(s => ({ ...s })),
   quickActions: {
     layout: 'horizontal',
     columns: 3,
