@@ -43,13 +43,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   return (
     <div 
       data-desktop-overlay="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 desktop:pl-6 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
-      style={{ paddingLeft: '24px' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div 
         className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFFFF] text-[#171513] dark:text-white border border-gray-800 light:border-[#E5E0D5] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-bottom-sheet afrisos-desktop-modal"
-        style={{ marginLeft: 'max(24px, auto)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex-1 overflow-y-auto overscroll-contain">

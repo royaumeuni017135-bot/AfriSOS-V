@@ -3,8 +3,7 @@
 
 @custom-variant light (&:where(.light, .light *));
 @custom-variant dark (&:where(.dark, .dark *));
-@custom-variant desktop (@media (min-width: 1100px) and (min-height: 700px));
-@custom-variant desktop-xl (@media (min-width: 1380px) and (min-height: 700px));
+@custom-variant desktop (@media (min-width: 900px) and (min-height: 600px));
 
 /* TECHNIQUE STANDARD ANTI-FLASH : DÉSACTIVATION DE TOUTES LES TRANSITIONS ET ANIMATIONS LORS DU BASCULEMENT DE THÈME */
 .theme-switching,
@@ -312,7 +311,7 @@
     opacity: 0.95;
   }
   100% {
-    transform: translateY(0);
+    transform: none;
     opacity: 1;
   }
 }
@@ -1035,23 +1034,32 @@ body.light .btn-delete-account:hover *,
 }
 
 /* ==========================================================================
-   AfriSOS PC Mode Sidebar & Overlay Adjustment (≥ 1100px && ≥ 700px)
+   AfriSOS PC Mode Sidebar & Overlay Adjustment (≥ 900px && ≥ 600px)
    ========================================================================== */
 :root {
   --afrisos-sidebar-w: 0px;
 }
 
-@media (min-width: 1100px) and (min-height: 700px) {
-  /* Targeted desktop overlays: strictly those flagged with [data-desktop-overlay] */
-  [data-desktop-overlay] {
-    left: var(--afrisos-sidebar-w, 0px) !important;
-    width: calc(100vw - var(--afrisos-sidebar-w, 0px)) !important;
+@media (min-width: 900px) and (min-height: 600px) {
+  /* Overlays & popups : le floutage/fond sombre couvre TOUTE l'application de bord à bord (menu latéral, carte, header, etc.) */
+  [data-desktop-overlay],
+  #android-page-layout .fixed.inset-0 {
+    left: 0px !important;
+    right: 0px !important;
+    top: 0px !important;
+    bottom: 0px !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    z-index: 100 !important;
+    padding-left: 0px !important;
+    padding-right: 0px !important;
+    box-sizing: border-box !important;
   }
 
   .afrisos-desktop-modal,
   .afrisos-modal-container {
     width: 480px !important;
-    max-width: calc(100vw - var(--afrisos-sidebar-w, 0px) - 60px) !important;
+    max-width: calc(100vw - var(--afrisos-sidebar-w, 0px) - 48px) !important;
     max-height: 85vh !important;
     margin-left: auto !important;
     margin-right: auto !important;
@@ -1061,12 +1069,15 @@ body.light .btn-delete-account:hover *,
     overflow-y: auto !important;
   }
   .afrisos-desktop-dropdown {
+    left: calc(var(--afrisos-sidebar-w, 0px) + (100vw - var(--afrisos-sidebar-w, 0px)) / 2) !important;
+    transform: translateX(-50%) !important;
     min-width: 320px !important;
     width: 460px !important;
-    max-width: calc(100vw - var(--afrisos-sidebar-w, 0px) - 60px) !important;
+    max-width: calc(100vw - var(--afrisos-sidebar-w, 0px) - 48px) !important;
     max-height: 85vh !important;
     border-radius: 24px !important;
     overflow-y: auto !important;
+    z-index: 95 !important;
   }
 }
 

@@ -1,4 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
+import { HomeStudioService, PcRightDrawerDefaultMode } from '../../services/HomeStudioService';
 
 interface AndroidPageLayoutProps {
   header?: React.ReactNode;
@@ -18,75 +20,174 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
   className = '',
 }) => {
   const sidebarContainerRef = useRef<HTMLDivElement>(null);
+  const rightPanelContainerRef = useRef<HTMLDivElement>(null);
+  const userToggledRightRef = useRef<boolean>(false);
+  const [pcRightDrawerDefault, setPcRightDrawerDefault] = useState<PcRightDrawerDefaultMode>('auto');
+
+  // Sur téléphone en "Mode PC" (largeur ~980px < 1280px), le tiroir carte de droite démarre plié
+  // pour ne jamais écraser le fil central. Sur grand écran PC (>= 1280px), il démarre déplié.
+  const [isRightPanelOpen, setIsRightPanelOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return window.innerWidth >= 1280 && window.innerHeight >= 600;
+    }
+    return false;
+  });
 
   useEffect(() => {
-    const el = sidebarContainerRef.current;
-    if (!el) {
-      document.documentElement.style.setProperty('--afrisos-sidebar-w', '0px');
-      return;
-    }
+    const unsub = HomeStudioService.subscribeConfig((cfg) => {
+      const mode = cfg?.navigation?.pcRightDrawerDefault || 'auto';
+      setPcRightDrawerDefault(mode);
+      if (!userToggledRightRef.current && typeof window !== 'undefined') {
+        if (mode === 'open') {
+          setIsRightPanelOpen(window.innerWidth >= 900 && window.innerHeight >= 600);
+        } else if (mode === 'collapsed') {
+          setIsRightPanelOpen(false);
+        } else {
+          setIsRightPanelOpen(window.innerWidth >= 1280 && window.innerHeight >= 600);
+        }
+      }
+    });
+    return () => unsub();
+  }, []);
 
-    const updateWidth = () => {
-      // getBoundingClientRect reflects the real rendered pixels (288px on desktop, 320px on xl desktop, 0px on mobile)
-      const rect = el.getBoundingClientRect();
-      const realWidth = rect.width > 0 ? Math.round(rect.width) : 0;
-      document.documentElement.style.setProperty('--afrisos-sidebar-w', `${realWidth}px`);
+  const handleToggleRightPanel = (nextState?: boolean) => {
+    userToggledRightRef.current = true;
+    setIsRightPanelOpen(prev => (typeof nextState === 'boolean' ? nextState : !prev));
+  };
+
+  useEffect(() => {
+    const updateWidths = () => {
+      const el = sidebarContainerRef.current;
+      if (!el) {
+        document.documentElement.style.setProperty('--afrisos-sidebar-w', '0px');
+      } else {
+        const rect = el.getBoundingClientRect();
+        const realRight = rect.width > 0 ? Math.round(rect.right) : 0;
+        document.documentElement.style.setProperty('--afrisos-sidebar-w', `${realRight}px`);
+      }
+
+      const rightEl = rightPanelContainerRef.current;
+      if (!rightEl || !isRightPanelOpen || window.innerWidth < 1280) {
+        document.documentElement.style.setProperty('--afrisos-right-panel-w', '0px');
+      } else {
+        const rRect = rightEl.getBoundingClientRect();
+        const rWidth = rRect.width > 0 ? Math.round(window.innerWidth - rRect.left) : 0;
+        document.documentElement.style.setProperty('--afrisos-right-panel-w', `${Math.max(0, rWidth)}px`);
+      }
+
+      // Tant que l'utilisateur n'a pas manuellement plié/déplié le tiroir, ajuster selon la configuration du Studio
+      if (!userToggledRightRef.current) {
+        if (pcRightDrawerDefault === 'open') {
+          setIsRightPanelOpen(window.innerWidth >= 900 && window.innerHeight >= 600);
+        } else if (pcRightDrawerDefault === 'collapsed') {
+          setIsRightPanelOpen(false);
+        } else {
+          const shouldOpenByDefault = window.innerWidth >= 1280 && window.innerHeight >= 600;
+          setIsRightPanelOpen(shouldOpenByDefault);
+        }
+      }
     };
 
-    updateWidth();
+    updateWidths();
+    window.addEventListener('resize', updateWidths);
 
+    const el = sidebarContainerRef.current;
+    const rightEl = rightPanelContainerRef.current;
+    let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          const width = entry.contentRect ? Math.round(entry.contentRect.width) : 0;
-          const rectWidth = el.getBoundingClientRect().width;
-          const finalWidth = rectWidth > 0 ? Math.round(rectWidth) : width;
-          document.documentElement.style.setProperty('--afrisos-sidebar-w', `${finalWidth}px`);
-        }
+      ro = new ResizeObserver(() => {
+        updateWidths();
       });
-
-      ro.observe(el);
-
-      return () => {
-        ro.disconnect();
-        document.documentElement.style.setProperty('--afrisos-sidebar-w', '0px');
-      };
+      if (el) ro.observe(el);
+      if (rightEl) ro.observe(rightEl);
     }
 
     return () => {
+      window.removeEventListener('resize', updateWidths);
+      if (ro) {
+        ro.disconnect();
+      }
       document.documentElement.style.setProperty('--afrisos-sidebar-w', '0px');
+      document.documentElement.style.setProperty('--afrisos-right-panel-w', '0px');
     };
-  }, [sidebar]);
+  }, [isRightPanelOpen, pcRightDrawerDefault]);
+
+  const enhancedRightPanel = React.isValidElement(rightPanel)
+    ? React.cloneElement(rightPanel as React.ReactElement<any>, {
+        onCollapse: () => handleToggleRightPanel(false),
+      })
+    : rightPanel;
 
   return (
-    <div className="w-full h-[100dvh] flex justify-center bg-[#050505] light:bg-[#F5F1E8] overflow-hidden">
-      {/* 1. Colonne Gauche Desktop (Menu latéral fixe, width >= 1100px && height >= 700px) */}
+    <div className="w-full h-[100dvh] flex items-stretch justify-center bg-[#050505] light:bg-[#FBF9F4] overflow-hidden relative">
+      {/* 1. Colonne Gauche Desktop (Menu latéral fixe) - Même plan et même hauteur exacte que le fil central */}
       {sidebar && (
-        <div ref={sidebarContainerRef} className="hidden desktop:flex shrink-0 w-72 xl:w-80 h-[100dvh] z-30">
+        <div ref={sidebarContainerRef} className="hidden desktop:flex shrink-0 w-64 lg:w-72 xl:w-80 h-full">
           {sidebar}
         </div>
       )}
 
-      {/* 2. Colonne Centrale (Vue actuelle, défile seule, max 820px sur desktop) */}
+      {/* 2. Colonne Centrale (Vue actuelle, défile seule, max 820px sur desktop)
+          IMPORTANT : Aucun z-index ni shadow sur desktop pour rester exactement sur le même plan que le menu latéral */}
       <div 
-        className={`w-full max-w-full md:max-w-2xl desktop:max-w-[820px] h-[100dvh] flex flex-col relative overflow-hidden bg-[#050505] light:bg-[#FBF9F4] shadow-2xl md:border-x md:border-white/10 light:md:border-[#E5E0D5] ${className}`} 
+        className={`flex-1 min-w-0 w-full max-w-full md:max-w-2xl desktop:max-w-[820px] h-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] shadow-2xl desktop:shadow-none md:border-x desktop:border-l-0 desktop:border-r border-gray-800/80 light:border-[#E5E0D5] ${className}`} 
         id="android-page-layout"
       >
-        {header && <header className="shrink-0 z-40 relative">{header}</header>}
+        {header && <header className="shrink-0 z-20 relative">{header}</header>}
         
-        <main className="flex-1 w-full relative overflow-hidden flex flex-col z-0">
+        <main className="flex-1 w-full overflow-hidden flex flex-col">
           {children}
         </main>
 
-        {/* Barre inférieure (affichée uniquement hors mode PC, width < 1100px OU height < 700px) */}
+        {/* Barre inférieure (affichée uniquement hors mode PC) */}
         {bottomNav && <footer className="shrink-0 z-20 relative desktop:hidden">{bottomNav}</footer>}
       </div>
 
-      {/* 3. Colonne Droite Desktop (Carte en direct, alertes & SOS fixe en bas, width >= 1380px && height >= 700px) */}
+      {/* 3. Tiroir Droite Desktop (Carte en direct & alertes — pliable et dépliable à droite) */}
       {rightPanel && (
-        <div className="hidden desktop-xl:flex shrink-0 w-80 xl:w-96 h-[100dvh] z-30">
-          {rightPanel}
-        </div>
+        <>
+          {/* Poignée flottante à droite quand le tiroir carte est plié */}
+          {!isRightPanelOpen && (
+            <button
+              type="button"
+              onClick={() => handleToggleRightPanel(true)}
+              className="hidden desktop:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 py-3.5 px-2 rounded-l-2xl bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-md border-l border-y border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C7322] shadow-2xl hover:px-3 transition-all cursor-pointer group"
+              title="Déplier le tiroir Carte & Alertes"
+              aria-label="Déplier le tiroir Carte & Alertes"
+            >
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+              </span>
+              <ChevronLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
+              <MapPin className="w-4 h-4" />
+              <span className="text-[9px] font-black uppercase tracking-widest [writing-mode:vertical-rl] rotate-180">
+                Carte
+              </span>
+            </button>
+          )}
+
+          {/* Conteneur du tiroir carte lorsqu'il est déplié */}
+          {isRightPanelOpen && (
+            <div
+              ref={rightPanelContainerRef}
+              className="hidden desktop:flex shrink-0 w-72 xl:w-80 2xl:w-96 h-full relative max-xl:fixed max-xl:right-0 max-xl:top-0 max-xl:bottom-0 max-xl:z-30 max-xl:shadow-[0_0_50px_rgba(0,0,0,0.85)] animate-in slide-in-from-right duration-200"
+            >
+              {/* Languette latérale sur le bord gauche du tiroir pour le plier vers la droite en 1 clic */}
+              <button
+                type="button"
+                onClick={() => handleToggleRightPanel(false)}
+                className="absolute -left-3.5 top-1/2 -translate-y-1/2 z-20 w-7 h-14 rounded-l-xl bg-[#050505] light:bg-[#FBF9F4] border border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C7322] shadow-lg flex items-center justify-center hover:bg-[#D4AF37] hover:text-black transition-all cursor-pointer"
+                title="Plier la carte vers la droite"
+                aria-label="Plier la carte vers la droite"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+
+              {enhancedRightPanel}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

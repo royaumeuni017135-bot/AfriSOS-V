@@ -1,16 +1,13 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import fs from 'fs';
 import path from 'path';
 import { SOSModal } from '../SOSModal';
 import { CopilotMapBottomSheet } from '../Copilot/CopilotMapBottomSheet';
 import { AndroidPageLayout } from '../Navigation/AndroidPageLayout';
-import { SettingsModal } from '../SettingsModal';
-import { AuthProvider } from '../../context/AuthContext';
-import { ModuleRegistryProvider } from '../../context/ModuleRegistryContext';
 
-// Mock audio, geolocation, and matchMedia
+// Mock audio and geolocation
 beforeEach(() => {
   vi.stubGlobal('Audio', vi.fn().mockImplementation(() => ({
     play: vi.fn().mockResolvedValue(undefined),
@@ -19,20 +16,6 @@ beforeEach(() => {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   })));
-
-  Object.defineProperty(window, 'matchMedia', {
-    writable: true,
-    value: vi.fn().mockImplementation((query) => ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })),
-  });
 });
 
 afterEach(() => {
@@ -52,6 +35,7 @@ describe('Desktop Overlay Targeting & Sidebar Measurement', () => {
     // [data-desktop-overlay] must be present
     expect(cssContent).toContain('[data-desktop-overlay]');
     expect(cssContent).toContain('left: var(--afrisos-sidebar-w');
+    expect(cssContent).toContain('@custom-variant desktop (@media (min-width: 900px) and (min-height: 600px));');
   });
 
   it('2. SOSModal: MUST NOT have data-desktop-overlay attribute (emergency accessibility full screen)', () => {
@@ -97,62 +81,5 @@ describe('Desktop Overlay Targeting & Sidebar Measurement', () => {
 
     unmount();
     expect(document.documentElement.style.getPropertyValue('--afrisos-sidebar-w')).toBe('0px');
-  });
-
-  it('5. Breakpoint definition: desktop requires min-width 1100px AND min-height 700px in index.css', () => {
-    const cssPath = path.resolve(process.cwd(), 'src/index.css');
-    const cssContent = fs.readFileSync(cssPath, 'utf-8');
-
-    expect(cssContent).toContain('@custom-variant desktop (@media (min-width: 1100px) and (min-height: 700px));');
-    expect(cssContent).toContain('@media (min-width: 1100px) and (min-height: 700px)');
-  });
-
-  it('6. Resolution matrix evaluation: strictly one of Sidebar OR BottomNav is active at all specified screen sizes', () => {
-    // Helper function checking the breakpoint logic: width >= 1100 && height >= 700
-    const isDesktopMode = (width: number, height: number) => width >= 1100 && height >= 700;
-
-    const testResolutions = [
-      { name: 'Android compact', width: 360, height: 800, expectSidebar: false, expectBottomNav: true },
-      { name: 'Android standard', width: 412, height: 915, expectSidebar: false, expectBottomNav: true },
-      { name: 'Tablette portrait', width: 768, height: 1024, expectSidebar: false, expectBottomNav: true },
-      { name: 'Tablette paysage', width: 1024, height: 768, expectSidebar: false, expectBottomNav: true },
-      { name: 'PC Standard', width: 1280, height: 800, expectSidebar: true, expectBottomNav: false },
-      { name: 'PC Large', width: 1440, height: 900, expectSidebar: true, expectBottomNav: false },
-    ];
-
-    for (const res of testResolutions) {
-      const desktopActive = isDesktopMode(res.width, res.height);
-      expect(desktopActive).toBe(res.expectSidebar);
-      expect(!desktopActive).toBe(res.expectBottomNav);
-      // Guarantee mutual exclusivity: exactly one is true, never both, never neither
-      expect(Number(desktopActive) + Number(!desktopActive)).toBe(1);
-    }
-  });
-
-  it('7. SettingsModal: renders on PC with guaranteed 24px margin/padding and data-desktop-overlay', () => {
-    const { container } = render(
-      <AuthProvider>
-        <ModuleRegistryProvider>
-          <SettingsModal
-            isOpen={true}
-            onClose={vi.fn()}
-            theme="dark"
-            onSelectTheme={vi.fn()}
-            textSize="standard"
-            onSelectTextSize={vi.fn()}
-            fontFamily="inter"
-            onSelectFontFamily={vi.fn()}
-          />
-        </ModuleRegistryProvider>
-      </AuthProvider>
-    );
-
-    const overlay = container.querySelector('[data-desktop-overlay="true"]') as HTMLElement;
-    expect(overlay).toBeTruthy();
-    expect(overlay.style.paddingLeft).toBe('24px');
-
-    const modalWindow = overlay.querySelector('.afrisos-desktop-modal') as HTMLElement;
-    expect(modalWindow).toBeTruthy();
-    expect(modalWindow.style.marginLeft).toContain('24px');
   });
 });

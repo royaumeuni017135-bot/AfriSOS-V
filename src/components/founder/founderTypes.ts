@@ -31,7 +31,8 @@ export type FounderTab =
   | 'family'
   | 'faq-questions'
   | 'legal-texts'
-  | 'account-trash';
+  | 'account-trash'
+  | 'home-studio';
 
 export interface AuditLog {
   id: string;

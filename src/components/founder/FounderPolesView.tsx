@@ -91,6 +91,16 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
       statusLabel: 'Actif'
     },
     {
+      id: 'home-studio',
+      title: 'Studio de l’Accueil',
+      description: 'Organisation des sections de l’accueil, aperçu Mobile/PC et position de la barre inférieure',
+      icon: Rocket,
+      cluster: 'governance',
+      badge: 'Studio',
+      badgeVariant: 'gold',
+      statusLabel: 'Accueil'
+    },
+    {
       id: 'command',
       title: 'Commandement Direct',
       description: 'Météo réseau temps réel, flux des déclarations et supervision directe',

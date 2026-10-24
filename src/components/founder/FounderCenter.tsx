@@ -54,6 +54,7 @@ import { FamilyCenter } from './FamilyCenter';
 import { FaqQuestionsManager } from './FaqQuestionsManager';
 import { LegalTextsManager } from './LegalTextsManager';
 import { LanguageManagerCenter } from './LanguageManagerCenter';
+import { HomeStudioCenter } from './HomeStudioCenter';
 import { PublicationService } from '../../services/PublicationService';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 import { FounderLiveAlerts } from './FounderLiveAlerts';
@@ -761,6 +762,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         </ViewScrollContainer>
         <ViewScrollContainer viewKey="founder-languages" isActive={activeTab === 'languages'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <LanguageManagerCenter />
+        </ViewScrollContainer>
+        <ViewScrollContainer viewKey="founder-home-studio" isActive={activeTab === 'home-studio'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+          <HomeStudioCenter />
         </ViewScrollContainer>
 
       </div>

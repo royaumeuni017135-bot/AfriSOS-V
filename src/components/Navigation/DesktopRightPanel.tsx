@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
 import { 
-  ShieldAlert, 
   MapPin, 
   Maximize2, 
-  AlertTriangle, 
   Radio, 
   Clock, 
-  Flame, 
-  Activity
+  Activity,
+  PanelRightClose
 } from 'lucide-react';
 import { Alert, Incident, CityPreset } from '../../types';
 import { formatTimeAgo } from '../../utils/storage';
@@ -17,8 +15,9 @@ interface DesktopRightPanelProps {
   incidents: Incident[];
   selectedCity: CityPreset;
   onOpenMap: () => void;
-  onOpenSOS: () => void;
+  onOpenSOS?: () => void;
   onSelectIncident?: (incident: Incident) => void;
+  onCollapse?: () => void;
 }
 
 export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
@@ -26,8 +25,8 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
   incidents,
   selectedCity,
   onOpenMap,
-  onOpenSOS,
-  onSelectIncident
+  onSelectIncident,
+  onCollapse
 }) => {
   const [mapHovered, setMapHovered] = useState(false);
 
@@ -66,31 +65,47 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
   return (
     <aside 
       aria-label="Panneau latéral d'alerte et de carte"
-      className="w-full h-full flex flex-col justify-between bg-[#0C101A] light:bg-[#FBF9F4] border-l border-white/10 light:border-[#E5E0D5] p-4 select-none overflow-hidden"
+      className="w-full h-full flex flex-col bg-[#050505] light:bg-[#FBF9F4] max-xl:border-l xl:border-l-0 border-r border-gray-800/80 light:border-[#E5E0D5] p-4 select-none overflow-hidden"
     >
-      <div className="space-y-5 overflow-y-auto pr-1">
+      <div className="space-y-5 overflow-y-auto pr-1 flex-1">
         
         {/* 1. SECTION : CARTE EN DIRECT */}
         <section aria-labelledby="section-live-map">
-          <div className="flex items-center justify-between mb-2.5">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-2 w-2">
+          <div className="flex items-center justify-between gap-1.5 mb-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="relative flex h-2 w-2 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
               </span>
-              <h2 id="section-live-map" className="text-[11px] font-black uppercase tracking-widest text-[#D4AF37] light:text-[#8C7322]">
+              <h2 id="section-live-map" className="text-[11px] font-black uppercase tracking-widest text-[#D4AF37] light:text-[#8C7322] truncate">
                 Carte en direct
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={onOpenMap}
-              className="text-[10px] font-bold text-gray-400 light:text-gray-600 hover:text-[#D4AF37] light:hover:text-[#8C7322] flex items-center gap-1 transition-colors cursor-pointer"
-              title="Agrandir la carte en plein écran"
-            >
-              <span>Agrandir</span>
-              <Maximize2 className="w-3 h-3" />
-            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenMap}
+                className="px-2 py-1 rounded-lg bg-white/5 light:bg-black/5 hover:bg-white/10 light:hover:bg-black/10 text-[10px] font-bold text-gray-300 light:text-gray-700 hover:text-[#D4AF37] light:hover:text-[#8C7322] flex items-center gap-1 transition-colors cursor-pointer"
+                title="Agrandir la carte en plein écran"
+              >
+                <span>Agrandir</span>
+                <Maximize2 className="w-3 h-3" />
+              </button>
+
+              {onCollapse && (
+                <button
+                  type="button"
+                  onClick={onCollapse}
+                  className="px-2 py-1 rounded-lg bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[10px] font-black text-[#D4AF37] light:text-[#8C7322] flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
+                  title="Plier la carte vers la droite pour agrandir le fil"
+                  aria-label="Plier le panneau carte vers la droite"
+                >
+                  <span>Plier</span>
+                  <PanelRightClose className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Mini-carte stylisée interactive cliquable */}
@@ -238,23 +253,6 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
           )}
         </section>
 
-      </div>
-
-      {/* 3. SECTION : BOUTON SOS FIXE (TOUJOURS EN BAS DU PANNEAU) */}
-      <div className="pt-4 mt-2 border-t border-white/10 light:border-[#E5E0D5] shrink-0">
-        <button
-          type="button"
-          onClick={onOpenSOS}
-          className="relative w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-red-700 via-red-600 to-amber-600 hover:from-red-600 hover:to-red-500 text-white font-black text-sm tracking-widest uppercase shadow-2xl shadow-red-950/60 border-2 border-red-400/50 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-3 group cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-500"
-          title="Déclencher SOS Urgence Vitale"
-        >
-          <span className="absolute -inset-1 rounded-2xl bg-red-600/30 animate-pulse pointer-events-none" />
-          <ShieldAlert className="w-5 h-5 text-white drop-shadow group-hover:scale-110 transition-transform" />
-          <span className="drop-shadow-md">SOS URGENCE</span>
-        </button>
-        <p className="text-[11px] text-center text-gray-400 light:text-gray-600 mt-2 font-medium">
-          Toujours visible, en bas du panneau
-        </p>
       </div>
     </aside>
   );

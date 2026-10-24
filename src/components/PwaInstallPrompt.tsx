@@ -136,6 +136,7 @@ export const PwaInstallPrompt: React.FC<PwaInstallPromptProps> = ({
 
   return (
     <div 
+      data-desktop-overlay="true"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in duration-200"
       onClick={handleDismissLater}
     >

@@ -236,7 +236,7 @@ function MainAppContent() {
 
   // Auto-transfer settings modal to middle column page view on PC mode
   useEffect(() => {
-    if (isSettingsOpen && typeof window !== 'undefined' && window.innerWidth >= 1100 && window.innerHeight >= 700) {
+    if (isSettingsOpen && typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600) {
       setIsSettingsOpen(false);
       setSecondaryView('settings');
     }
@@ -284,7 +284,7 @@ function MainAppContent() {
     }
   }, [isSuperFounder, isFounderRoute, secondaryView]);
 
-  const isPcMode = () => typeof window !== 'undefined' && window.innerWidth >= 1100 && window.innerHeight >= 700;
+  const isPcMode = () => typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
 
   const openDrawer = () => {
     if (isPcMode()) {
@@ -296,7 +296,7 @@ function MainAppContent() {
     setIsDrawerOpen(true);
   };
 
-  // Fermeture automatique du tiroir si l'écran passe en mode PC (largeur >= 1100 px ET hauteur >= 700 px)
+  // Fermeture automatique du tiroir si l'écran passe en mode PC (largeur >= 900 px ET hauteur >= 600 px)
   useEffect(() => {
     const handleResize = () => {
       if (isPcMode()) {
@@ -1160,7 +1160,7 @@ function MainAppContent() {
 
       {/* SOVEREIGN REPORT MODAL */}
       {isSovereignReportOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-md">
+        <div data-desktop-overlay="true" className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-md">
           <div className="w-full max-w-2xl h-full sm:h-[90vh] bg-[#FAF7F0] dark:bg-[#050505] rounded-3xl overflow-hidden shadow-2xl relative">
             <button 
               onClick={() => setIsSovereignReportOpen(false)}
@@ -1280,7 +1280,7 @@ function MainAppContent() {
             onOpenFounderApp={isSuperFounder ? openFounderApp : undefined}
             isSuperFounder={isSuperFounder}
             onOpenSettings={() => {
-              if (window.innerWidth >= 1100 && window.innerHeight >= 700) {
+              if (window.innerWidth >= 900 && window.innerHeight >= 600) {
                 changeView('settings');
               } else {
                 window.history.pushState({ modal: 'settings' }, '');

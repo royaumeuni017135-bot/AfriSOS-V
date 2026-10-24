@@ -157,7 +157,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#050505] light:bg-[#FBF9F4] border-b border-gray-800/80 light:border-[#E5E0D5] px-3.5 sm:px-6 py-3 transition-colors rounded-b-2xl shadow-sm">
+    <header className="sticky top-0 z-40 w-full bg-[#050505] light:bg-[#FBF9F4] border-b border-gray-800/80 light:border-[#E5E0D5] px-3.5 sm:px-6 py-3 transition-colors rounded-b-2xl desktop:rounded-none shadow-sm desktop:shadow-none">
       <div className="flex flex-col w-full max-w-4xl mx-auto gap-2">
         
         {/* LIGNE 1 : AFRISOS + SLOGAN ------- ACTIONS (Zone, PWA, Settings, Profil) */}

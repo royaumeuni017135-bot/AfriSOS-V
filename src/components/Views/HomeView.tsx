@@ -71,6 +71,12 @@ import { PublicationService } from '../../services/PublicationService';
 import { TrendsService, DEFAULT_TRENDS_CONFIG } from '../../services/TrendsService';
 import { FounderAnnouncementService } from '../../services/FounderAnnouncementService';
 import { TrendsConfig, FounderAnnouncement } from '../../types';
+import {
+  HomeStudioService,
+  DEFAULT_HOME_STUDIO_CONFIG,
+  HomeStudioConfig,
+  HomeSectionId
+} from '../../services/HomeStudioService';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
@@ -210,13 +216,30 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // BottomSheet de commentaires en direct
   const [selectedCommentPub, setSelectedCommentPub] = useState<CitizenPublication | null>(null);
 
-  // Configuration dynamique du module Tendances (publicConfig/trends)
+  // Configuration dynamique du module Tendances (publicConfig/trends) et du Studio de l'Accueil (publicConfig/homeStudio)
   const [trendsConfig, setTrendsConfig] = useState<TrendsConfig>(DEFAULT_TRENDS_CONFIG);
+  const [homeStudioConfig, setHomeStudioConfig] = useState<HomeStudioConfig>(DEFAULT_HOME_STUDIO_CONFIG);
   const [publishedAnnouncements, setPublishedAnnouncements] = useState<FounderAnnouncement[]>([]);
+  const [isPcViewport, setIsPcViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth >= 900 && window.innerHeight >= 600;
+  });
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsPcViewport(window.innerWidth >= 900 && window.innerHeight >= 600);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   useEffect(() => {
     const unsubConfig = TrendsService.subscribeConfig((cfg) => {
       setTrendsConfig(cfg);
+    });
+
+    const unsubStudio = HomeStudioService.subscribeConfig((cfg) => {
+      setHomeStudioConfig(cfg);
     });
 
     const unsubAnnouncements = FounderAnnouncementService.subscribeAnnouncements((items) => {
@@ -225,6 +248,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     return () => {
       unsubConfig();
+      unsubStudio();
       unsubAnnouncements();
     };
   }, []);
@@ -1274,41 +1298,224 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
-  return (
-    <div className="w-full pb-[calc(var(--bottom-nav-total,72px)+36px)] space-y-5 animate-in fade-in duration-200">
-      
-      {/* TOAST FLOTTANT */}
-      {toastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/60 text-[#171513] dark:text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
-          <span>{toastMessage}</span>
+  // Détermination des sections actives selon le format (Android vs PC)
+  const activeSectionsList = useMemo(() => {
+    const rawList =
+      isPcViewport && !homeStudioConfig.syncAndroidAndPc
+        ? homeStudioConfig.pcSections
+        : homeStudioConfig.androidSections;
+    return [...(rawList || DEFAULT_HOME_STUDIO_CONFIG.androidSections)]
+      .filter((sec) => {
+        if (!sec.enabled) return false;
+        // Le module d'action rapide n'est pas visible en mode PC
+        if (isPcViewport && sec.id === 'quick_actions') return false;
+        return true;
+      })
+      .sort((a, b) => a.order - b.order);
+  }, [isPcViewport, homeStudioConfig]);
+
+  // 0. Section En-tête & Informations de zone (zone_header)
+  const renderZoneHeaderSection = () => (
+    <section
+      key="section-zone-header"
+      className="p-3 sm:p-3.5 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm flex flex-wrap items-center justify-between gap-2.5"
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-9 h-9 rounded-2xl bg-[var(--afrisos-gold)]/15 border border-[var(--afrisos-gold)]/35 flex items-center justify-center text-[var(--afrisos-gold)] shrink-0">
+          <MapPin className="w-4 h-4" />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-xs font-black text-[#171513] dark:text-white truncate">
+              {selectedCity.name}
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase bg-emerald-500/15 text-emerald-400 light:text-emerald-700 border border-emerald-500/30">
+              {hasInsufficientData ? 'Calme' : generalRisk.label}
+            </span>
+          </div>
+          <p className="text-[10px] text-gray-400 light:text-[#6B6661] truncate">
+            {activeCityIncidents.length} incident(s) • {counts.publications} publication(s) terrain
+          </p>
+        </div>
+      </div>
+
+      {quickReportSub.active && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setQuickMediaType('PHOTO');
+              photoInputRef.current?.click();
+            }}
+            className="px-2.5 py-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-[11px] font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+          >
+            <Camera className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Photo</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setQuickMediaType('VIDEO');
+              videoInputRef.current?.click();
+            }}
+            className="px-2.5 py-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-[11px] font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+          >
+            <Video className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Vidéo</span>
+          </button>
         </div>
       )}
+    </section>
+  );
 
-      {/* INPUTS FICHIERS CACHÉS POUR PHOTO ET VIDÉO */}
-      <input 
-        ref={photoInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={handlePhotoSelect}
-      />
-      <input 
-        ref={videoInputRef}
-        type="file"
-        accept="video/*"
-        className="hidden"
-        onChange={handleVideoSelect}
-      />
+  // Section Actions Rapides (quick_actions) — Horizontale compacte ou Grille configurable (masquée en mode PC)
+  const renderQuickActionsSection = () => {
+    // Masquage strict en mode PC : le mode PC dispose déjà du panneau latéral et des raccourcis
+    if (isPcViewport) {
+      return null;
+    }
 
-      {/* ================================================== */}
-      {/* 1. TENDANCES : CARROUSEL HORIZONTAL DE GRANDES CARTES */}
-      {/* ================================================== */}
-      {(!trendsConfig.enabled && !isFounderUser) ? null : (
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-base">🔥</span>
+    const qaCfg = homeStudioConfig.quickActions || DEFAULT_HOME_STUDIO_CONFIG.quickActions;
+    const enabledItems = [...(qaCfg.items || [])]
+      .filter((item) => {
+        if (!item.enabled) return false;
+        if ((item.id === 'publish_photo' || item.id === 'publish_video') && !quickReportSub.active) return false;
+        if (item.id === 'live_map' && !showMap) return false;
+        if (item.id === 'raphael_ia' && !showCopilot) return false;
+        return true;
+      })
+      .sort((a, b) => a.order - b.order);
+
+    if (enabledItems.length === 0) return null;
+
+    const isCompact = qaCfg.density !== 'comfortable';
+    const isHorizontal = qaCfg.layout === 'horizontal';
+    const gridColsClass =
+      qaCfg.columns === 4
+        ? 'grid-cols-2 sm:grid-cols-4'
+        : qaCfg.columns === 2
+        ? 'grid-cols-2'
+        : 'grid-cols-3';
+
+    const triggerAction = (id: string) => {
+      switch (id) {
+        case 'publish_photo':
+          setQuickMediaType('PHOTO');
+          photoInputRef.current?.click();
+          break;
+        case 'publish_video':
+          setQuickMediaType('VIDEO');
+          videoInputRef.current?.click();
+          break;
+        case 'report_incident':
+          onNavigateTab('report');
+          break;
+        case 'live_map':
+          onNavigateTab('map');
+          break;
+        case 'raphael_ia':
+          onOpenCopilot();
+          break;
+        case 'explore_zone':
+          onOpenExplore();
+          break;
+      }
+    };
+
+    const getActionVisual = (id: string) => {
+      switch (id) {
+        case 'publish_photo':
+          return { icon: <Camera className="w-4 h-4 text-emerald-400 shrink-0" />, accent: 'border-emerald-500/25 hover:border-emerald-500/60' };
+        case 'publish_video':
+          return { icon: <Video className="w-4 h-4 text-cyan-400 shrink-0" />, accent: 'border-cyan-500/25 hover:border-cyan-500/60' };
+        case 'report_incident':
+          return { icon: <PlusCircle className="w-4 h-4 text-[var(--afrisos-gold)] shrink-0" />, accent: 'border-[var(--afrisos-gold)]/30 hover:border-[var(--afrisos-gold)]' };
+        case 'live_map':
+          return { icon: <MapIcon className="w-4 h-4 text-amber-400 shrink-0" />, accent: 'border-amber-500/25 hover:border-amber-500/60' };
+        case 'raphael_ia':
+          return { icon: <Sparkles className="w-4 h-4 text-[var(--afrisos-gold)] shrink-0" />, accent: 'border-[var(--afrisos-gold)]/30 hover:border-[var(--afrisos-gold)]' };
+        case 'explore_zone':
+        default:
+          return { icon: <Compass className="w-4 h-4 text-blue-400 shrink-0" />, accent: 'border-blue-500/25 hover:border-blue-500/60' };
+      }
+    };
+
+    return (
+      <section key="section-quick-actions" className="desktop:hidden space-y-2">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#8C867E]">
+            ACTIONS RAPIDES
+          </span>
+        </div>
+
+        {isHorizontal ? (
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
+            {enabledItems.map((item) => {
+              const vis = getActionVisual(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => triggerAction(item.id)}
+                  className={`shrink-0 ${
+                    isCompact ? 'py-2 px-3 rounded-2xl' : 'py-2.5 px-3.5 rounded-2xl'
+                  } bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${vis.accent} shadow-xs flex items-center gap-2 cursor-pointer active:scale-95 transition-all`}
+                >
+                  {vis.icon}
+                  <div className="text-left min-w-0">
+                    <span className="text-xs font-bold text-[#171513] dark:text-white block whitespace-nowrap leading-tight">
+                      {item.label}
+                    </span>
+                    {!isCompact && (
+                      <span className="text-[9px] text-gray-400 light:text-[#6B6661] block whitespace-nowrap leading-tight">
+                        {item.subtitle}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className={`grid ${gridColsClass} gap-2`}>
+            {enabledItems.map((item) => {
+              const vis = getActionVisual(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => triggerAction(item.id)}
+                  className={`${
+                    isCompact ? 'p-2.5 rounded-2xl' : 'p-3 rounded-2xl'
+                  } bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${vis.accent} shadow-xs flex items-center gap-2.5 text-left cursor-pointer active:scale-98 transition-all min-w-0`}
+                >
+                  <div className="w-8 h-8 rounded-xl bg-white/5 light:bg-[#FAF7F0] flex items-center justify-center shrink-0">
+                    {vis.icon}
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-xs font-bold text-[#171513] dark:text-white block truncate leading-tight">
+                      {item.label}
+                    </span>
+                    <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate leading-tight mt-0.5">
+                      {item.subtitle}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  // 1. Section Tendances (trends)
+  const renderTrendsSection = () =>
+    !trendsConfig.enabled && !isFounderUser ? null : (
+      <section key="section-trends" className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-base">🔥</span>
               <h2 className="text-xs font-mono font-black uppercase tracking-wider text-gray-300 light:text-[#4A453F]">
                 TENDANCES • {selectedCity.name.toUpperCase()}
               </h2>
@@ -1492,14 +1699,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         )}
       </section>
-      )}
+    );
 
-      {/* ================================================== */}
-      {/* 2. SITUATION VIGILANCE : VERSION COMPACTE           */}
-      {/* ================================================== */}
-      {showRiskBanner && (
-        <section className="p-3.5 sm:p-4 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-2.5">
-          {/* Ligne En-tête : Titre & Liens Carte / Synthèse IA */}
+  // 2. Section Situation Vigilance (vigilance)
+  const renderVigilanceSection = () =>
+    !showRiskBanner ? null : (
+      <section key="section-vigilance" className="p-3.5 sm:p-4 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-2.5">
+        {/* Ligne En-tête : Titre & Liens Carte / Synthèse IA */}
           <div className="flex items-center justify-between gap-2 min-w-0">
             <span className="text-[10px] font-mono font-black uppercase tracking-wider text-gray-400 light:text-[#8C867E] truncate min-w-0" title={`Vigilance • ${selectedCity.name}`}>
               Vigilance • {selectedCity.name}
@@ -1590,15 +1796,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
               : generalRisk.advice
             }
           </p>
-        </section>
-      )}
+      </section>
+    );
 
-      {/* ================================================== */}
-      {/* 3. FIL COMMUNAUTAIRE EN DIRECT : CARROUSEL HORIZONTAL */}
-      {/* ================================================== */}
-      {showVigilanceFeed && (
-        <section className="space-y-2.5 pt-1" id="community-feed-section">
-          {/* En-tête du fil et bouton Voir tout */}
+  // 3. Section Fil Communautaire en Direct (community_feed)
+  const renderCommunityFeedSection = () =>
+    !showVigilanceFeed ? null : (
+      <section key="section-community-feed" className="space-y-2.5 pt-1" id="community-feed-section">
+        {/* En-tête du fil et bouton Voir tout */}
           <div className="flex items-center justify-between px-1 gap-2 min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
@@ -2020,144 +2225,243 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {(carouselFeedItems.length > 0 || (showPublications && onOpenPublications)) && <div className="w-4 shrink-0 h-1" />}
             </div>
           )}
-        </section>
-      )}
+      </section>
+    );
 
-      {/* ================================================== */}
-      {/* 4. MODULES COMPLÉMENTAIRES                          */}
-      {/* ================================================== */}
-      {(showTripProtection || showPublications || showServicesShortcut || onOpenExpiredView) && (
-        <section className="pt-3 border-t border-gray-800/80 light:border-[#E5E0D5] space-y-2">
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#8C867E] px-1 block">
-            MODULES COMPLÉMENTAIRES
-          </span>
+  // 4. Section Modules Complémentaires (complementary_modules)
+  const renderComplementaryModulesSection = () => {
+    if (!showTripProtection && !showPublications && !showServicesShortcut && !onOpenExpiredView) {
+      return null;
+    }
 
-          <div className="grid grid-cols-2 gap-2">
-            {/* Mon Trajet */}
-            {showTripProtection && (() => {
-              const status = getModuleStatus('trip_protection');
-              const isComingSoon = status === 'COMING_SOON' || status === 'MAINTENANCE';
-              return (
-                <button
-                  onClick={() => {
-                    onOpenTripProtection();
-                  }}
-                  className={`p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${isComingSoon ? 'border-amber-500/40 opacity-75' : 'border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50'} text-left transition-all active:scale-98 flex items-center justify-between cursor-pointer`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-lg">🧭</span>
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
-                        Mon Trajet
-                      </span>
-                      <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
-                        {isComingSoon ? '⏳ Bientôt disponible' : 'Protection itinéraire'}
-                      </span>
-                    </div>
-                  </div>
-                  {isComingSoon && (
-                    <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">
-                      Bientôt
-                    </span>
-                  )}
-                </button>
-              );
-            })()}
+    const cmCfg = homeStudioConfig.complementaryModules || DEFAULT_HOME_STUDIO_CONFIG.complementaryModules;
+    const isCompact = cmCfg.density !== 'comfortable';
+    const gridColsClass =
+      cmCfg.columns === 1
+        ? 'grid-cols-1'
+        : cmCfg.columns === 3
+        ? 'grid-cols-2 sm:grid-cols-3'
+        : 'grid-cols-2';
 
-            {/* Publications Citoyennes */}
-            {showPublications && (() => {
-              const status = getModuleStatus('publications');
-              const isComingSoon = status === 'COMING_SOON' || status === 'MAINTENANCE';
-              return (
-                <button
-                  onClick={() => {
-                    if (onOpenPublications) {
-                      onOpenPublications();
-                    } else {
-                      setActiveFilter('PUBLICATIONS');
-                      document.getElementById('community-feed-section')?.scrollIntoView({ behavior: 'smooth' });
-                    }
-                  }}
-                  className={`p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${isComingSoon ? 'border-amber-500/40 opacity-75' : 'border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50'} text-left transition-all active:scale-98 flex items-center justify-between cursor-pointer`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-lg">📰</span>
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
-                        Publications
-                      </span>
-                      <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
-                        {isComingSoon ? '⏳ Bientôt disponible' : `Photos & vidéos (${counts.publications})`}
-                      </span>
-                    </div>
-                  </div>
-                  {isComingSoon && (
-                    <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">
-                      Bientôt
-                    </span>
-                  )}
-                </button>
-              );
-            })()}
+    const orderedItems = [...(cmCfg.items || DEFAULT_HOME_STUDIO_CONFIG.complementaryModules.items)]
+      .filter((item) => item.enabled)
+      .sort((a, b) => a.order - b.order);
 
-            {/* Services Pro (raccourci de l'accueil lié au module `services`) */}
-            {showServicesShortcut && (() => {
-              const status = getModuleStatus('services');
-              const parentMod = getParentModule('services');
-              const parentStatus = parentMod ? parentMod.status : 'ACTIVE';
-              const isComingSoon = status === 'COMING_SOON' || status === 'MAINTENANCE' || parentStatus === 'COMING_SOON' || parentStatus === 'MAINTENANCE';
-              return (
-                <button
-                  onClick={() => {
-                    if (onOpenServices) {
-                      onOpenServices();
-                    } else {
-                      window.history.pushState({}, '', '/?route=services');
-                      window.dispatchEvent(new Event('popstate'));
-                    }
-                  }}
-                  className={`p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${isComingSoon ? 'border-amber-500/40 opacity-75' : 'border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50'} text-left transition-all active:scale-98 flex items-center justify-between cursor-pointer`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-lg">💼</span>
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
-                        Services Pro
-                      </span>
-                      <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
-                        {isComingSoon ? '⏳ Bientôt disponible' : 'Dépannage & Sécurité'}
-                      </span>
-                    </div>
-                  </div>
-                  {isComingSoon && (
-                    <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">
-                      Bientôt
-                    </span>
-                  )}
-                </button>
-              );
-            })()}
-
-            {/* Expirés / Alertes terminées */}
-            {onOpenExpiredView && (
-              <button
-                onClick={onOpenExpiredView}
-                className="p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-left transition-all active:scale-98 flex items-center gap-2.5 cursor-pointer"
-              >
-                <span className="text-lg">🕒</span>
+    const renderedCards = orderedItems
+      .map((item) => {
+        if (item.id === 'trip_protection' && showTripProtection) {
+          const status = getModuleStatus('trip_protection');
+          const isComingSoon = status === 'COMING_SOON' || status === 'MAINTENANCE';
+          return (
+            <button
+              key="cm-trip"
+              onClick={() => onOpenTripProtection()}
+              className={`${
+                isCompact ? 'p-2.5 sm:p-3' : 'p-3.5 sm:p-4'
+              } rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${
+                isComingSoon
+                  ? 'border-amber-500/40 opacity-75'
+                  : 'border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50'
+              } text-left transition-all active:scale-98 flex items-center justify-between cursor-pointer min-w-0`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="text-lg shrink-0">🧭</span>
                 <div className="min-w-0">
                   <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
-                    Expirés
+                    {item.label || 'Mon Trajet'}
                   </span>
                   <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
-                    Alertes terminées
+                    {isComingSoon ? '⏳ Bientôt disponible' : item.subtitle || 'Protection itinéraire'}
                   </span>
                 </div>
-              </button>
-            )}
-          </div>
-        </section>
+              </div>
+              {isComingSoon && (
+                <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">
+                  Bientôt
+                </span>
+              )}
+            </button>
+          );
+        }
+
+        if (item.id === 'publications' && showPublications) {
+          const status = getModuleStatus('publications');
+          const isComingSoon = status === 'COMING_SOON' || status === 'MAINTENANCE';
+          return (
+            <button
+              key="cm-publications"
+              onClick={() => {
+                if (onOpenPublications) {
+                  onOpenPublications();
+                } else {
+                  setActiveFilter('PUBLICATIONS');
+                  document.getElementById('community-feed-section')?.scrollIntoView({ behavior: 'smooth' });
+                }
+              }}
+              className={`${
+                isCompact ? 'p-2.5 sm:p-3' : 'p-3.5 sm:p-4'
+              } rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${
+                isComingSoon
+                  ? 'border-amber-500/40 opacity-75'
+                  : 'border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50'
+              } text-left transition-all active:scale-98 flex items-center justify-between cursor-pointer min-w-0`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="text-lg shrink-0">📰</span>
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
+                    {item.label || 'Publications'}
+                  </span>
+                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
+                    {isComingSoon ? '⏳ Bientôt disponible' : `Photos & vidéos (${counts.publications})`}
+                  </span>
+                </div>
+              </div>
+              {isComingSoon && (
+                <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">
+                  Bientôt
+                </span>
+              )}
+            </button>
+          );
+        }
+
+        if (item.id === 'services' && showServicesShortcut) {
+          const status = getModuleStatus('services');
+          const parentMod = getParentModule('services');
+          const parentStatus = parentMod ? parentMod.status : 'ACTIVE';
+          const isComingSoon =
+            status === 'COMING_SOON' ||
+            status === 'MAINTENANCE' ||
+            parentStatus === 'COMING_SOON' ||
+            parentStatus === 'MAINTENANCE';
+          return (
+            <button
+              key="cm-services"
+              onClick={() => {
+                if (onOpenServices) {
+                  onOpenServices();
+                } else {
+                  window.history.pushState({}, '', '/?route=services');
+                  window.dispatchEvent(new Event('popstate'));
+                }
+              }}
+              className={`${
+                isCompact ? 'p-2.5 sm:p-3' : 'p-3.5 sm:p-4'
+              } rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${
+                isComingSoon
+                  ? 'border-amber-500/40 opacity-75'
+                  : 'border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50'
+              } text-left transition-all active:scale-98 flex items-center justify-between cursor-pointer min-w-0`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="text-lg shrink-0">💼</span>
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
+                    {item.label || 'Services Pro'}
+                  </span>
+                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
+                    {isComingSoon ? '⏳ Bientôt disponible' : item.subtitle || 'Dépannage & Sécurité'}
+                  </span>
+                </div>
+              </div>
+              {isComingSoon && (
+                <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">
+                  Bientôt
+                </span>
+              )}
+            </button>
+          );
+        }
+
+        if (item.id === 'expired' && onOpenExpiredView) {
+          return (
+            <button
+              key="cm-expired"
+              onClick={onOpenExpiredView}
+              className={`${
+                isCompact ? 'p-2.5 sm:p-3' : 'p-3.5 sm:p-4'
+              } rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-left transition-all active:scale-98 flex items-center gap-2.5 cursor-pointer min-w-0`}
+            >
+              <span className="text-lg shrink-0">🕒</span>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
+                  {item.label || 'Expirés'}
+                </span>
+                <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
+                  {item.subtitle || 'Alertes terminées'}
+                </span>
+              </div>
+            </button>
+          );
+        }
+
+        return null;
+      })
+      .filter(Boolean);
+
+    if (renderedCards.length === 0) return null;
+
+    return (
+      <section key="section-complementary-modules" className="pt-3 border-t border-gray-800/80 light:border-[#E5E0D5] space-y-2">
+        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#8C867E] px-1 block">
+          MODULES COMPLÉMENTAIRES
+        </span>
+        <div className={`grid ${gridColsClass} gap-2`}>
+          {renderedCards}
+        </div>
+      </section>
+    );
+  };
+
+  const renderSectionById = (sectionId: HomeSectionId) => {
+    switch (sectionId) {
+      case 'zone_header':
+        return renderZoneHeaderSection();
+      case 'quick_actions':
+        return renderQuickActionsSection();
+      case 'trends':
+        return renderTrendsSection();
+      case 'vigilance':
+        return renderVigilanceSection();
+      case 'community_feed':
+        return renderCommunityFeedSection();
+      case 'complementary_modules':
+        return renderComplementaryModulesSection();
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="w-full pb-[calc(var(--bottom-nav-total,72px)+36px)] space-y-5 animate-in fade-in duration-200">
+      {/* TOAST FLOTTANT */}
+      {toastMessage && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/60 text-[#171513] dark:text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
+          <span>{toastMessage}</span>
+        </div>
       )}
+
+      {/* INPUTS FICHIERS CACHÉS POUR PHOTO ET VIDÉO */}
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={handlePhotoSelect}
+      />
+      <input
+        ref={videoInputRef}
+        type="file"
+        accept="video/*"
+        className="hidden"
+        onChange={handleVideoSelect}
+      />
+
+      {/* RENDU DYNAMIQUE DES SECTIONS SELON LA CONFIGURATION DU STUDIO DE L'ACCUEIL */}
+      {activeSectionsList.map((sec) => renderSectionById(sec.id))}
+
 
       {/* ================================================== */}
       {/* 5. MODALE DE PUBLICATION CITOYENNE RAPIDE          */}
@@ -2527,14 +2831,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
       />
 
       {/* ================================================== */}
-      {/* 9. BOUTON SOS FLOTTANT (Masqué à partir de 1280px quand la colonne droite avec SOS est affichée) */}
+      {/* 9. BOUTON SOS ROND FLOTTANT (Toujours rond et flottant sur le fil central) */}
       {/* ================================================== */}
       {onOpenSOS && (
-        <div className="fixed bottom-0 pointer-events-none z-[60] desktop-xl:hidden" style={{ left: 'var(--afrisos-sidebar-w, 0px)', right: 0 }}>
+        <div
+          className="fixed bottom-0 pointer-events-none z-30"
+          style={{ left: 'var(--afrisos-sidebar-w, 0px)', right: 'var(--afrisos-right-panel-w, 0px)' }}
+        >
           <div className="w-full max-w-full md:max-w-2xl desktop:max-w-[820px] mx-auto relative h-0">
             <div 
-              className="absolute pointer-events-auto animate-in fade-in zoom-in duration-300"
-              style={{ bottom: 'calc(var(--sos-bottom) + 8px)', right: '24px' }}
+              className="absolute pointer-events-auto animate-in fade-in zoom-in duration-300 bottom-[calc(var(--sos-bottom)+8px)] desktop:bottom-6 right-6"
             >
               <button
                 onClick={onOpenSOS}

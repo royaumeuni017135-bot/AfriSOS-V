@@ -334,7 +334,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   return (
     <nav 
       aria-label="Navigation principale"
-      className="w-full h-full flex flex-col justify-between bg-[#0C101A] light:bg-[#FBF9F4] border-r border-white/10 light:border-[#E5E0D5] p-4 select-none overflow-y-auto"
+      className="w-full h-full flex flex-col justify-between bg-[#050505] light:bg-[#FBF9F4] border-r border-gray-800/80 light:border-[#E5E0D5] p-4 select-none overflow-y-auto no-scrollbar"
     >
       {/* 1. Header: Logo + Title + Tagline */}
       <div className="space-y-4">

@@ -42,6 +42,7 @@ import {
 import { useModuleRegistry } from '../../../context/ModuleRegistryContext';
 import { ModuleStatus, SystemModuleConfig, ModuleCategory } from '../../../types/moduleRegistry';
 import { CANONICAL_DEFAULT_MODULES } from '../../../config/defaultModules';
+import { HomeStudioCenter } from '../HomeStudioCenter';
 
 // Real page definitions in AfriSOS
 interface RealPageInfo {
@@ -98,6 +99,7 @@ export const AppPreviewControl: React.FC = () => {
   const [selectedPageId, setSelectedPageId] = useState<string>('report');
   const [selectedElementId, setSelectedElementId] = useState<string>('report');
   const [isInspectorModalOpen, setIsInspectorModalOpen] = useState<boolean>(false);
+  const [studioMode, setStudioMode] = useState<'home_studio' | 'modules_mirror'>('home_studio');
   const [viewMode, setViewMode] = useState<'founder' | 'citizen'>('founder');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [isSaving, setIsSaving] = useState(false);
@@ -418,7 +420,39 @@ export const AppPreviewControl: React.FC = () => {
 
   return (
     <div className="space-y-6 text-[#171513] dark:text-white max-w-7xl mx-auto select-none">
-      
+      {/* Sélecteur Principal : Studio de l'Accueil vs Miroir des Modules */}
+      <div className="p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-[#080B12] border-2 border-[#D4AF37]/40 flex flex-wrap items-center gap-2 shadow-md">
+        <button
+          type="button"
+          onClick={() => setStudioMode('home_studio')}
+          className={`flex-1 py-3 px-4 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer min-h-[44px] ${
+            studioMode === 'home_studio'
+              ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black shadow-md'
+              : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
+          }`}
+        >
+          <Sliders className="w-4 h-4" />
+          <span>1. Studio de l'Accueil (Sections, Cartes & Navigation)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStudioMode('modules_mirror')}
+          className={`flex-1 py-3 px-4 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer min-h-[44px] ${
+            studioMode === 'modules_mirror'
+              ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black shadow-md'
+              : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>2. Miroir des Pages & Statuts des Modules</span>
+        </button>
+      </div>
+
+      {studioMode === 'home_studio' ? (
+        <HomeStudioCenter />
+      ) : (
+        <>
       {/* 1. Header & Live Indicator */}
       <div className="bg-[#FAF7F0] dark:bg-gradient-to-r dark:from-gray-900 dark:via-gray-900/90 dark:to-black border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-5 shadow-sm dark:shadow-2xl">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -1227,6 +1261,8 @@ export const AppPreviewControl: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
 
     </div>

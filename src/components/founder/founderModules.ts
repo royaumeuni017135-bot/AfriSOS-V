@@ -22,6 +22,7 @@ import { HelpCircle,
   Bot,
   FileText,
   Trash2,
+  LayoutTemplate,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -62,6 +63,16 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     label: '👑 Vue Souveraine', 
     icon: BarChart3, 
     desc: 'Tableau de bord central',
+    category: 'governance',
+    categoryLabel: 'Gouvernance',
+    colorHex: '#D4AF37',
+    badgeClass: 'text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10'
+  },
+  { 
+    id: 'home-studio', 
+    label: 'Studio de l’Accueil', 
+    icon: LayoutTemplate, 
+    desc: 'Configuration des sections de l’accueil, ordre, aperçu Mobile/PC & barre inférieure',
     category: 'governance',
     categoryLabel: 'Gouvernance',
     colorHex: '#D4AF37',
