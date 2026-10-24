@@ -563,7 +563,7 @@ export const FamilyCenter: React.FC = () => {
     <div className="space-y-6 pb-12">
       {/* Header Banner */}
       <div className="bg-white dark:bg-[#0C0F17] border border-[#E5E0D5] dark:border-[#D4AF37]/30 rounded-3xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-pink-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-pink-500/10 to-transparent rounded-full pointer-events-none" />
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative z-10">
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-pink-500 to-rose-600 p-0.5 flex items-center justify-center text-white shadow-lg shrink-0">
@@ -947,7 +947,7 @@ export const FamilyCenter: React.FC = () => {
 
       {/* CONFIRMATION MODAL 1: BLOCK / UNBLOCK */}
       {blockModalTarget && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/80 light:bg-black/50 flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-white dark:bg-[#0C0F17] border border-rose-500/50 rounded-3xl p-6 w-full max-w-md space-y-5 shadow-2xl relative">
             <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
               <div className="w-10 h-10 rounded-2xl bg-rose-500/20 border border-rose-500 flex items-center justify-center shrink-0">
@@ -1012,7 +1012,7 @@ export const FamilyCenter: React.FC = () => {
 
       {/* CONFIRMATION MODAL 2: SEND MESSAGE */}
       {messageModalTarget && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/80 light:bg-black/50 flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-white dark:bg-[#0C0F17] border border-sky-500/50 rounded-3xl p-6 w-full max-w-md space-y-5 shadow-2xl relative">
             <div className="flex items-center gap-3 text-sky-600 dark:text-sky-400">
               <div className="w-10 h-10 rounded-2xl bg-sky-500/20 border border-sky-500 flex items-center justify-center shrink-0">
@@ -1065,7 +1065,7 @@ export const FamilyCenter: React.FC = () => {
 
       {/* CONFIRMATION MODAL 3: CHANGE PLAN */}
       {planModalTarget && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/80 light:bg-black/50 flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-white dark:bg-[#0C0F17] border border-amber-500/50 rounded-3xl p-6 w-full max-w-md space-y-5 shadow-2xl relative">
             <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
               <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500 flex items-center justify-center shrink-0">
@@ -1127,7 +1127,7 @@ export const FamilyCenter: React.FC = () => {
 
       {/* CONFIRMATION MODAL 4: REINFORCED DELETE */}
       {deleteModalTarget && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/85 light:bg-black/60 flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-white dark:bg-[#0C0F17] border border-red-600 rounded-3xl p-6 w-full max-w-md space-y-5 shadow-2xl relative">
             <div className="flex items-center gap-3 text-red-600">
               <div className="w-10 h-10 rounded-2xl bg-red-600/20 border border-red-600 flex items-center justify-center shrink-0">
