@@ -18,6 +18,7 @@ export interface UploadResult {
   posterUrl?: string;
   objectKey?: string;
   error?: string;
+  technicalDetail?: string;
 }
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -148,8 +149,9 @@ export class MediaUploadService {
         processedFile = file;
       }
 
-      // Re-détection stricte du type MIME exact du fichier traité (notamment pour les vidéos WebM/MP4 ré-encodées)
-      const finalContentType = this.detectContentType(processedFile);
+      // Re-détection stricte du type MIME exact du fichier traité
+      let finalContentType = this.detectContentType(processedFile);
+      if (finalContentType === 'image/jpg') finalContentType = 'image/jpeg';
 
       // 4. Détermination du dossier cible
       const folder: R2Folder = targetFolder || (isVideo ? 'reports/videos' : 'reports/images');
@@ -163,7 +165,8 @@ export class MediaUploadService {
         console.log('[MEDIA] AUTH_NOT_READY');
         return { 
           success: false, 
-          error: authErr.message || 'Authentification requise : Vous devez être connecté avec votre compte Google.' 
+          error: authErr.message || 'Authentification requise : Vous devez être connecté avec votre compte Google.',
+          technicalDetail: `waitForAuthenticatedUser failed: ${authErr?.message}`
         };
       }
 
@@ -171,7 +174,8 @@ export class MediaUploadService {
         console.log('[MEDIA] AUTH_NOT_READY');
         return { 
           success: false, 
-          error: 'Authentification requise : Aucun utilisateur Firebase valide.' 
+          error: 'Authentification requise : Aucun utilisateur Firebase valide.',
+          technicalDetail: 'No valid authUser or authUser.uid found'
         };
       }
 
@@ -188,54 +192,108 @@ export class MediaUploadService {
           console.log('[MEDIA] AUTH_NOT_READY');
           return { 
             success: false, 
-            error: 'Échec de l\'authentification: Token Firebase introuvable ou expiré.' 
+            error: 'Échec de l\'authentification: Token Firebase introuvable ou expiré.',
+            technicalDetail: 'Empty or invalid Firebase ID token'
           };
         }
       } catch (tokErr: any) {
         console.log('[MEDIA] AUTH_NOT_READY');
         return { 
           success: false, 
-          error: `Impossible de récupérer le token Firebase: ${tokErr?.message || 'Erreur inconnue'}` 
+          error: `Impossible de récupérer le token Firebase: ${tokErr?.message || 'Erreur inconnue'}`,
+          technicalDetail: `getIdToken exception: ${tokErr?.message}`
         };
       }
 
-      // Timeout controller for presigned url request
-      const controller = new AbortController();
-      const fetchTimeout = setTimeout(() => controller.abort(), 30000);
+      // Demande de signature avec boucle de réessai automatique en cas de limite 429
+      let presignedResponse: Response | null = null;
+      let presignedAttempts = 0;
+      const maxPresignedAttempts = 3;
 
-      onProgress?.('Génération du lien sécurisé...', 60);
+      while (presignedAttempts < maxPresignedAttempts) {
+        presignedAttempts++;
+        const controller = new AbortController();
+        const fetchTimeout = setTimeout(() => controller.abort(), 30000);
 
-      const presignedResponse = await fetch('/api/storage/presigned-url', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          fileName: processedFile.name || `media_${Date.now()}.${isVideo ? 'webm' : 'jpg'}`,
-          contentType: finalContentType,
-          folder: folder,
-          fileSize: processedFile.size
-        })
-      });
+        onProgress?.(presignedAttempts > 1 ? `Réessai signature (${presignedAttempts}/${maxPresignedAttempts})...` : 'Génération du lien sécurisé...', 60);
 
-      clearTimeout(fetchTimeout);
+        try {
+          presignedResponse = await fetch('/api/storage/presigned-url', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            signal: controller.signal,
+            body: JSON.stringify({
+              fileName: processedFile.name || `media_${Date.now()}.${isVideo ? 'webm' : 'jpg'}`,
+              contentType: finalContentType,
+              folder: folder,
+              fileSize: processedFile.size
+            })
+          });
+        } catch (fetchErr: any) {
+          clearTimeout(fetchTimeout);
+          if (presignedAttempts >= maxPresignedAttempts) {
+            return {
+              success: false,
+              error: 'réseau',
+              technicalDetail: `Fetch presigned-url network exception: ${fetchErr?.message}`
+            };
+          }
+          await new Promise(r => setTimeout(r, 2000));
+          continue;
+        }
 
-      if (!presignedResponse.ok) {
-        const errJson = await presignedResponse.json().catch(() => ({}));
-        console.error('[MEDIA] PRESIGNED_FAIL:', presignedResponse.status, errJson);
+        clearTimeout(fetchTimeout);
+
+        if (presignedResponse && presignedResponse.status === 429) {
+          const retryAfterHeader = presignedResponse.headers.get('Retry-After');
+          const errJson = await presignedResponse.json().catch(() => ({}));
+          const waitSec = parseInt(retryAfterHeader || '5', 10) || errJson.retryAfterSec || 5;
+
+          if (presignedAttempts < maxPresignedAttempts) {
+            onProgress?.(`limite atteinte, nouvel essai dans ${waitSec}s...`, 60);
+            await new Promise(res => setTimeout(res, Math.min(waitSec, 10) * 1000));
+            continue;
+          } else {
+            return {
+              success: false,
+              error: 'limite atteinte, nouvel essai',
+              technicalDetail: `HTTP 429 Too Many Requests (limite de 30/min atteinte, attente ${waitSec}s)`
+            };
+          }
+        } else {
+          break;
+        }
+      }
+
+      if (!presignedResponse || !presignedResponse.ok) {
+        const status = presignedResponse ? presignedResponse.status : 0;
+        const errJson = presignedResponse ? await presignedResponse.json().catch(() => ({})) : {};
+        console.error('[MEDIA] PRESIGNED_FAIL:', status, errJson);
+
+        let userError = `erreur signature (${status})`;
+        if (status === 403) userError = 'refus de signature R2 (403)';
+        else if (status === 401) userError = 'non autorisé (401)';
+        else if (status === 400) userError = errJson.error || 'paramètres invalides (400)';
+
         return { 
           success: false, 
-          error: errJson.error || `Erreur serveur (${presignedResponse.status}) lors de la signature.` 
+          error: userError,
+          technicalDetail: `Presigned URL HTTP ${status}: ${errJson.error || 'Aucun détail fourni par le serveur'}`
         };
       }
 
-      const { uploadUrl, objectKey, publicUrl } = await presignedResponse.json();
+      const presignedData = await presignedResponse.json();
+      const { uploadUrl, objectKey, publicUrl } = presignedData;
+      // Le serveur renvoie le type exactement signé et le client l'utilise strictement
+      const signedContentType = presignedData.signedContentType || presignedData.contentType || finalContentType;
+
       if (isVideo) {
         console.log('[VIDEO] PRESIGNED_OK');
       } else {
-        console.log('[MEDIA] PRESIGNED_OK');
+        console.log('[MEDIA] PRESIGNED_OK, signedContentType:', signedContentType);
       }
 
       // 6. Upload binaire direct vers R2 via XMLHttpRequest (XHR) avec correspondance MIME garantie
@@ -248,7 +306,6 @@ export class MediaUploadService {
         xhr.upload.onprogress = (event) => {
           if (event.lengthComputable) {
             const rawPercent = Math.round((event.loaded / event.total) * 100);
-            // On ajuste le pourcentage global : compression (0-30%) + upload (30-100%)
             const globalPercent = Math.round(30 + (rawPercent * 0.7)); 
             if (isVideo) {
               console.log(`[VIDEO_PROGRESS] ${rawPercent}% (Global: ${globalPercent}%)`);
@@ -273,7 +330,6 @@ export class MediaUploadService {
             
             let finalPosterUrl: string | undefined = undefined;
             
-            // Si c'est une vidéo, on tente de générer et d'uploader une miniature réelle vers R2
             if (isVideo) {
               try {
                 const posterBlob = await this.generateVideoPosterBlob(processedFile);
@@ -281,7 +337,6 @@ export class MediaUploadService {
                   const posterFileName = (processedFile.name || 'video').replace(/\.[^/.]+$/, '') + '_poster.jpg';
                   const posterFile = new File([posterBlob], posterFileName, { type: 'image/jpeg' });
                   
-                  // Récupération d'un lien présigné pour la miniature
                   const pResponse = await fetch('/api/storage/presigned-url', {
                     method: 'POST',
                     headers: {
@@ -291,7 +346,7 @@ export class MediaUploadService {
                     body: JSON.stringify({
                       fileName: posterFile.name,
                       contentType: 'image/jpeg',
-                      folder: folder, // Même dossier que la vidéo
+                      folder: folder,
                       fileSize: posterFile.size
                     })
                   });
@@ -299,7 +354,6 @@ export class MediaUploadService {
                   if (pResponse.ok) {
                     const { uploadUrl: pUploadUrl, publicUrl: pPublicUrl, objectKey: pObjectKey } = await pResponse.json();
                     
-                    // Upload ASYNCHRONE de la miniature via fetch (évite le blocage des XHR synchrones)
                     const pUploadRes = await fetch(pUploadUrl, {
                       method: 'PUT',
                       headers: {
@@ -329,9 +383,14 @@ export class MediaUploadService {
             });
           } else {
             console.error(`[MEDIA] R2_PUT_FAIL Status: ${xhr.status}`);
+            let statusText = 'refus de signature R2 (403)';
+            if (xhr.status !== 403) {
+              statusText = xhr.status === 429 ? 'limite atteinte, nouvel essai' : `erreur R2 (${xhr.status})`;
+            }
             resolve({
               success: false,
-              error: `Échec R2 (HTTP ${xhr.status}) : ${xhr.statusText || 'Erreur lors du transfert.'}`
+              error: statusText,
+              technicalDetail: `R2 PUT Response HTTP ${xhr.status} ${xhr.statusText || ''}`
             });
           }
         };
@@ -348,12 +407,13 @@ export class MediaUploadService {
           const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
           const fileSizeFormatted = `${(processedFile.size / 1024).toFixed(1)} Ko`;
 
-          const debugInfo = `(readyState: ${xhr.readyState}, status: ${xhr.status || 0}, enLigne: ${isOnline}, hôte: ${hostname}, type: ${finalContentType}, taille: ${fileSizeFormatted}, durée: ${elapsedMs}ms)`;
+          const debugInfo = `readyState: ${xhr.readyState}, status: ${xhr.status || 0}, enLigne: ${isOnline}, hôte: ${hostname}, signedContentType: ${signedContentType}, taille: ${fileSizeFormatted}, durée: ${elapsedMs}ms`;
           console.error('[MEDIA] R2_PUT_ERROR (Network/CORS)', debugInfo);
 
           resolve({
             success: false,
-            error: `Erreur réseau ou CORS : Le transfert direct vers R2 a été bloqué par le navigateur ou la connexion a été interrompue.\n${debugInfo}`
+            error: 'réseau',
+            technicalDetail: `Erreur réseau ou CORS R2 / Signature bloquée. Details: ${debugInfo}`
           });
         };
 
@@ -361,18 +421,19 @@ export class MediaUploadService {
           console.error('[MEDIA] R2_PUT_TIMEOUT');
           resolve({
             success: false,
-            error: "Le délai d'attente pour le transfert a été dépassé. Veuillez réessayer."
+            error: 'réseau',
+            technicalDetail: "Timeout du transfert R2 (délai dépassé)"
           });
         };
 
         xhr.open('PUT', uploadUrl, true);
-        // Garantit la correspondance parfaite du Content-Type avec l'URL pré-signée
-        xhr.setRequestHeader('Content-Type', finalContentType);
+        // Garantit l'utilisation stricte du type MIME renvoyé par le serveur
+        xhr.setRequestHeader('Content-Type', signedContentType);
         
         if (isVideo) {
-          console.log(`[VIDEO] UPLOAD_START via XHR with Content-Type: ${finalContentType}`);
+          console.log(`[VIDEO] UPLOAD_START via XHR with Content-Type: ${signedContentType}`);
         } else {
-          console.log(`[MEDIA] R2_PUT_START via XHR with Content-Type: ${finalContentType}`);
+          console.log(`[MEDIA] R2_PUT_START via XHR with Content-Type: ${signedContentType}`);
         }
         
         xhr.send(processedFile);

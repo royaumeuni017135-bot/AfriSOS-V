@@ -4809,19 +4809,27 @@ const copilotRateLimiter = rateLimit({
 
 const uploadRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 5, // Maximum 5 uploads par minute
+  max: 30, // Maximum 30 uploads par minute par utilisateur
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => {
     const authHeader = req.headers.authorization;
-    if (authHeader) return `upload_${authHeader}`;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const token = authHeader.substring(7).trim();
+      if (token && token !== "undefined" && token !== "null") {
+        const tokenHash = crypto.createHash("sha256").update(token).digest("hex").substring(0, 16);
+        return `upload_uid_${tokenHash}`;
+      }
+    }
     const ip = ipKeyGenerator(req.ip || "");
-    return `upload_${ip}`;
+    return `upload_ip_${ip}`;
   },
   handler: (_req, res) => {
+    res.setHeader("Retry-After", "60");
     res.status(429).json({
       success: false,
-      error: "Limite de téléversements atteinte (5 par minute). Merci de patienter 60 secondes avant d'envoyer un nouveau fichier."
+      error: "Limite de téléversements atteinte (30 par minute). Merci de patienter 60 secondes avant d'envoyer un nouveau fichier.",
+      retryAfterSec: 60
     });
   }
 });
@@ -6164,7 +6172,10 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       return res.status(400).json({ error: "Le paramètre 'fileName' est requis." });
     }
 
-    const cleanContentType = (contentType || "").toString().toLowerCase().split(";")[0].trim();
+    let cleanContentType = (contentType || "").toString().toLowerCase().split(";")[0].trim();
+    if (cleanContentType === "image/jpg") {
+      cleanContentType = "image/jpeg";
+    }
 
     if (!cleanContentType || !ALLOWED_R2_MIME_TYPES.has(cleanContentType)) {
       return res.status(400).json({ 
@@ -6279,6 +6290,8 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
         success: true,
         uploadUrl,
         objectKey,
+        signedContentType: cleanContentType,
+        contentType: cleanContentType,
         expiresIn,
       });
     }
@@ -6298,6 +6311,8 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       uploadUrl,
       objectKey,
       publicUrl,
+      signedContentType: cleanContentType,
+      contentType: cleanContentType,
       expiresIn,
     });
   } catch (error: any) {

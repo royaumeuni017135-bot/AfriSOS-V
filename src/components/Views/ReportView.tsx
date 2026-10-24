@@ -40,6 +40,7 @@ import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistr
 import { OfflineReportQueue, QueuedReportPayload } from '../../services/OfflineReportQueue';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 import { LocationSearchModal } from '../Publications/LocationSearchModal';
+import { isFounderOrCofounder } from '../../utils/publicIdentity';
 
 interface ReportViewProps {
   selectedCity: CityPreset;
@@ -91,12 +92,14 @@ interface SelectedMedia {
   progress: number;
   statusText?: string;
   error?: string;
+  technicalDetail?: string;
   url?: string;
   posterUrl?: string;
 }
 
 export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose, initialDescription }) => {
-  const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
+  const { isGuest, firebaseUser, user, triggerAuthRequiredModal } = useAuth();
+  const isFounder = isFounderOrCofounder(user || firebaseUser);
   const descSub = useSubFeature('report_desc');
   const photoSub = useSubFeature('report_photo');
   const videoSub = useSubFeature('report_video');
@@ -932,7 +935,15 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             } : m));
             return { success: true, url: result.mediaUrl, posterUrl: result.posterUrl, type: mediaItem.type };
           } else {
-            throw new Error(result.error || 'Erreur inconnue');
+            const errorMsg = result.error || 'Échec de l\'envoi';
+            const techDetail = result.technicalDetail || errorMsg;
+            setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { 
+              ...m, 
+              status: 'ERROR', 
+              error: errorMsg,
+              technicalDetail: techDetail
+            } : m));
+            return { success: false, error: errorMsg, technicalDetail: techDetail };
           }
         } catch (err: any) {
           const errorMsg = err?.message || 'Échec de l\'envoi';
@@ -946,29 +957,16 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { 
             ...m, 
             status: 'ERROR', 
-            error: errorMsg 
+            error: errorMsg,
+            technicalDetail: `Exception: ${errorMsg}`
           } : m));
-          return { success: false, error: errorMsg };
+          return { success: false, error: errorMsg, technicalDetail: `Exception: ${errorMsg}` };
         }
       };
 
-      // Handle parallel uploads (Limit 2)
-      const queue = [...mediaToUpload];
-      const activeUploads: Promise<any>[] = [];
-      const results: any[] = [];
-
-      while (queue.length > 0 || activeUploads.length > 0) {
-        while (activeUploads.length < 2 && queue.length > 0) {
-          const item = queue.shift()!;
-          const uploadPromise = uploadSingle(item).then(res => {
-            activeUploads.splice(activeUploads.indexOf(uploadPromise), 1);
-            results.push(res);
-          });
-          activeUploads.push(uploadPromise);
-        }
-        if (activeUploads.length > 0) {
-          await Promise.race(activeUploads);
-        }
+      // Handle sequential uploads (one by one to prevent rate limits or race conditions)
+      for (const item of mediaToUpload) {
+        await uploadSingle(item);
       }
 
       // Check if all files in selectedMedia are now SUCCESS
@@ -1598,13 +1596,18 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
                       {m.status === 'ERROR' && (
                         <div 
-                          className="absolute inset-0 bg-red-950/85 flex flex-col items-center justify-center p-1 z-10 text-center"
-                          title={m.error || "Échec de l'envoi"}
+                          className="absolute inset-0 bg-red-950/90 flex flex-col items-center justify-center p-1 z-10 text-center"
+                          title={m.technicalDetail || m.error || "Échec de l'envoi"}
                         >
                           <AlertCircle className="w-3.5 h-3.5 text-rose-300 mb-0.5 shrink-0" />
                           <span className="text-[7.5px] font-mono font-bold text-rose-200 line-clamp-2 px-0.5 leading-tight select-none">
                             {m.error || 'Échec'}
                           </span>
+                          {isFounder && m.technicalDetail && (
+                            <span className="text-[6.5px] font-mono text-amber-300/90 line-clamp-2 px-0.5 leading-none mt-0.5 select-all" title={m.technicalDetail}>
+                              {m.technicalDetail}
+                            </span>
+                          )}
                           <button 
                             type="button"
                             onClick={() => handleRetryMedia(m.id)} 
@@ -1801,15 +1804,20 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                           )}
 
                           {v.status === 'ERROR' && (
-                            <div className="absolute inset-0 bg-red-950/85 flex flex-col items-center justify-center p-4 z-10 text-center">
-                              <AlertCircle className="w-6 h-6 text-red-400 mb-2" />
-                              <span className="text-xs font-bold text-red-200 mb-2">
+                            <div className="absolute inset-0 bg-red-950/90 flex flex-col items-center justify-center p-3 z-10 text-center">
+                              <AlertCircle className="w-5 h-5 text-rose-300 mb-1 shrink-0" />
+                              <span className="text-xs font-bold text-rose-200 line-clamp-2 px-1 leading-tight">
                                 {v.error || 'Erreur lors du traitement'}
                               </span>
+                              {isFounder && v.technicalDetail && (
+                                <span className="text-[9px] font-mono text-amber-300/90 line-clamp-2 px-1 leading-tight mt-1 select-all" title={v.technicalDetail}>
+                                  {v.technicalDetail}
+                                </span>
+                              )}
                               <button 
                                 type="button"
                                 onClick={() => handleRetryMedia(v.id)} 
-                                className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold text-xs uppercase tracking-wider cursor-pointer"
+                                className="mt-2 px-3 py-1 rounded-lg bg-red-600 text-white font-bold text-xs uppercase tracking-wider cursor-pointer hover:bg-red-500"
                               >
                                 Réessayer
                               </button>
