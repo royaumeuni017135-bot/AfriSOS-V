@@ -19,6 +19,8 @@ export interface HomeSectionItemConfig {
 
 export type QuickActionId =
   | 'trip_protection'
+  | 'family'
+  | 'services'
   | 'publish_photo'
   | 'publish_video'
   | 'report_incident'
@@ -92,7 +94,7 @@ export const DEFAULT_HOME_SECTIONS: HomeSectionItemConfig[] = [
   {
     id: 'quick_actions',
     label: 'Actions rapides',
-    description: 'Accès direct aux actions clés : Mon trajet, Carte, Signaler, Raphaël IA.',
+    description: 'Accès direct aux actions clés : Mon trajet, Cercle familial (masqué en bêta), Services & Dépannage, Raphaël IA.',
     enabled: true,
     order: 0
   },
@@ -142,16 +144,16 @@ export const DEFAULT_QUICK_ACTIONS_ITEMS: QuickActionItemConfig[] = [
     order: 0
   },
   {
-    id: 'live_map',
-    label: 'Carte',
-    subtitle: 'Radar géolocalisé',
-    enabled: true,
+    id: 'family',
+    label: 'Cercle familial',
+    subtitle: 'Suivi & sécurité proches',
+    enabled: false,
     order: 1
   },
   {
-    id: 'report_incident',
-    label: 'Signaler',
-    subtitle: 'Alerter le quartier',
+    id: 'services',
+    label: 'Services & Dépannage',
+    subtitle: "Numéros d'urgence & secours 24/7",
     enabled: true,
     order: 2
   },

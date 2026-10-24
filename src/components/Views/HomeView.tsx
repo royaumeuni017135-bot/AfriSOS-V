@@ -1400,7 +1400,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const isServicesComingSoon = servicesStatus === 'COMING_SOON';
 
     const quickActionPills: {
-      id: 'trip_protection' | 'family' | 'live_map' | 'services' | 'raphael_ia';
+      id: 'trip_protection' | 'family' | 'services' | 'raphael_ia';
       label: string;
       subtitle: string;
       visible: boolean;
@@ -1419,12 +1419,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         subtitle: 'Suivi & sécurité proches',
         visible: showFamily,
         isComingSoon: isFamilyComingSoon
-      },
-      {
-        id: 'live_map',
-        label: 'Carte',
-        subtitle: 'Radar géolocalisé',
-        visible: showMap
       },
       {
         id: 'services',
@@ -1452,9 +1446,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         case 'family':
           onOpenFamily?.();
           break;
-        case 'live_map':
-          onNavigateTab('map');
-          break;
         case 'services':
           onOpenServices?.();
           break;
@@ -1475,11 +1466,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
           return {
             icon: <Users className="w-4 h-4 text-indigo-400 shrink-0" />,
             accent: 'border-indigo-500/25 hover:border-indigo-500/60'
-          };
-        case 'live_map':
-          return {
-            icon: <MapIcon className="w-4 h-4 text-amber-400 shrink-0" />,
-            accent: 'border-amber-500/25 hover:border-amber-500/60'
           };
         case 'services':
           return {
@@ -1503,7 +1489,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
+        <div data-testid="home-quick-actions-row" className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
           {enabledItems.map((item) => {
             const vis = getActionVisual(item.id);
             return (

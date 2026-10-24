@@ -166,13 +166,13 @@ const mockUser = {
 describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 1440px)', () => {
   beforeEach(() => {
     mockTripStatus = 'COMING_SOON';
-    mockFamilyStatus = 'INACTIVE';
+    mockFamilyStatus = 'HIDDEN';
     mockCityAlerts = [];
     localStorage.clear();
     AlertRepository.saveAll([]);
   });
 
-  it('affiche le titre AFRISOS écrit en gros style Facebook dans l’en-tête (sans bouton Zone) et déplace le bouton Zone dans le menu latéral entre le profil et Sécurité & Vigilance avec son contenu', () => {
+  it('affiche le titre AFRISOS écrit en gros style Facebook dans l’en-tête, garde la section Zone sur l’en-tête pour l’affichage PC (hidden desktop:flex) et dans le menu latéral sur mobile entre le profil et Sécurité & Vigilance', () => {
     const onCityChange = vi.fn();
     const { container } = render(
       <>
@@ -208,7 +208,20 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
     expect(container.textContent).toContain('0 crit.');
     expect(screen.getByTestId('nav-report-button')).toBeTruthy();
 
-    // Le bouton Zone est dans le menu latéral entre le profil et la section SÉCURITÉ & VIGILANCE
+    // 1. Sur PC, la section Zone est toujours sur l'en-tête (hidden desktop:flex)
+    const headerZoneSection = screen.getByTestId('header-zone-section');
+    expect(headerZoneSection).toBeTruthy();
+    expect(headerZoneSection.className).toContain('hidden');
+    expect(headerZoneSection.className).toContain('desktop:flex');
+
+    const headerZoneBtn = screen.getByTestId('header-zone-button');
+    fireEvent.click(headerZoneBtn);
+    const headerZoneModal = screen.getByTestId('header-zone-modal');
+    expect(headerZoneModal).toBeTruthy();
+    expect(headerZoneModal.textContent).toContain("Territoire & Zone d'Opération");
+    fireEvent.click(screen.getByLabelText('Fermer'));
+
+    // 2. Sur mobile, le bouton Zone est dans le menu latéral entre le profil et la section SÉCURITÉ & VIGILANCE
     const drawerZoneSection = screen.getByTestId('drawer-zone-section');
     const drawerSecuritySection = screen.getByTestId('drawer-security-section');
     expect(
@@ -225,7 +238,7 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
     expect(zoneModal.textContent).toContain('Communes du Grand Abidjan');
   });
 
-  it('affiche les Actions Rapides (Mon trajet, emplacement réservé Cercle familial masqué par défaut puis visible à l’activation, Carte, Services & Dépannage, Raphaël IA) à 390px, 980px et 1440px', () => {
+  it('affiche les Actions Rapides sans Carte (remplacée par Cercle familial qui reste en HIDDEN pour la bêta sans laisser d’espace vide, puis visible à l’activation) à 390px, 980px et 1440px', () => {
     const onNavigateTab = vi.fn();
     const onOpenTripProtection = vi.fn();
     const onOpenFamily = vi.fn();
@@ -237,8 +250,8 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
       window.innerHeight = 844;
       window.dispatchEvent(new Event('resize'));
 
-      // 1. Par défaut Cercle familial est désaffiché (mockFamilyStatus = 'INACTIVE')
-      mockFamilyStatus = 'INACTIVE';
+      // 1. Pour la bêta, Cercle familial est en HIDDEN : pas d'espace vide ni de bouton Carte dans Actions Rapides
+      mockFamilyStatus = 'HIDDEN';
       const { unmount } = render(
         <HomeView
           user={mockUser}
@@ -256,11 +269,18 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
         />
       );
 
-      // Pas de Photo terrain, Vidéo terrain, ni Signaler dans les actions rapides
+      const quickActionsRow = screen.getByTestId('home-quick-actions-row');
+      expect(quickActionsRow).toBeTruthy();
+
+      // Aucun bouton Carte, Photo terrain, Vidéo terrain, Signaler ni Cercle familial dans Actions Rapides en bêta
+      expect(quickActionsRow.textContent).not.toContain('Carte');
       expect(screen.queryByText('Photo terrain')).toBeNull();
       expect(screen.queryByText('Vidéo terrain')).toBeNull();
       expect(screen.queryByText('Signaler')).toBeNull();
       expect(screen.queryByText('Cercle familial')).toBeNull();
+
+      // Aucun espace vide : exactement 3 boutons enfants dans la rangée (Mon trajet, Services & Dépannage, Raphaël IA)
+      expect(quickActionsRow.children).toHaveLength(3);
 
       // Mon trajet partage la même source de vérité que Protection de Trajet
       const monTrajetBtn = screen.getByText('Mon trajet').closest('button')!;
@@ -269,12 +289,7 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
       fireEvent.click(monTrajetBtn);
       expect(onOpenTripProtection).toHaveBeenCalled();
 
-      // Carte ouvre la carte
-      const carteButtons = screen.getAllByText('Carte');
-      fireEvent.click(carteButtons[0].closest('button')!);
-      expect(onNavigateTab).toHaveBeenCalledWith('map');
-
-      // Services & Dépannage remplace Signaler dans Actions Rapides
+      // Services & Dépannage
       const servicesBtn = screen.getByText('Services & Dépannage').closest('button')!;
       expect(servicesBtn).toBeTruthy();
       fireEvent.click(servicesBtn);
@@ -287,7 +302,7 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
 
       unmount();
 
-      // 2. Lorsque le Fondateur affiche Cercle familial (ACTIVE), sa place s'affiche dans Actions Rapides
+      // 2. Lorsque le Fondateur passe Cercle familial en ACTIVE, il apparaît à la place de Carte (4 boutons)
       mockFamilyStatus = 'ACTIVE';
       const { unmount: unmountWithFamily } = render(
         <HomeView
@@ -305,6 +320,10 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
           onShareIncident={vi.fn()}
         />
       );
+
+      const quickActionsRowActive = screen.getByTestId('home-quick-actions-row');
+      expect(quickActionsRowActive.children).toHaveLength(4);
+      expect(quickActionsRowActive.textContent).not.toContain('Carte');
 
       const familyBtn = screen.getByText('Cercle familial').closest('button')!;
       expect(familyBtn).toBeTruthy();

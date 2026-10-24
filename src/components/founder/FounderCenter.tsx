@@ -317,17 +317,18 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     return (
       <div className="w-full max-w-full h-full max-h-full bg-[#FAF7F0] dark:bg-[#050505] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300">
         {/* Minimal Regal Header Bar for App Only Mode (Back button moved to bottom of page) */}
-        <header className="px-4 py-3 bg-white dark:bg-[#0C101A] border-b border-[#E5E0D5] dark:border-gray-800/80 flex items-center justify-between shrink-0 shadow-xs z-10">
-          <div className="flex items-center gap-3">
-            <div className="p-1.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#8A6A12] dark:text-[#D4AF37]">
+        <header className="px-3.5 sm:px-5 py-2 bg-gradient-to-r from-[#06080E] via-[#0B101B] to-[#06080E] text-white border-b border-[#D4AF37]/45 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.5)] relative z-10">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[#D4AF37]/80 to-transparent" />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#0F1523] border border-[#D4AF37]/45 text-[#D4AF37] flex items-center justify-center shrink-0">
               <Zap className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37] font-mono font-bold tracking-widest uppercase">ESPACE FONDATEUR</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[10px] text-[#D4AF37] font-mono font-bold tracking-widest uppercase">AfriSOS · Centre Fondateur</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               </div>
-              <h1 className="text-sm font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white -mt-0.5">
+              <h1 className="text-xs sm:text-sm font-black font-serif tracking-wide text-white leading-tight">
                 Aperçu & Contrôle de l'Application
               </h1>
             </div>

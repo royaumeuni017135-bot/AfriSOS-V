@@ -368,7 +368,7 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     shortDescription: 'Protection et localisation partagée des proches.',
     description: 'Tableau de bord de sécurité familiale, statut de connexion en direct, alertes d\'arrivée et forfaits d\'assistance.',
     category: 'community',
-    status: 'INACTIVE',
+    status: 'HIDDEN',
     isCitizenVisible: false,
     route: 'family',
     componentName: 'FamilyDashboardView',
