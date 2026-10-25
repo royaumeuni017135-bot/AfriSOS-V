@@ -63,7 +63,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
 
   return (
     <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 light:bg-black/50">
-      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-2xl bg-[#121215] light:bg-[#FFFDF8] border border-amber-500/20 light:border-[#E5E0D5] shadow-2xl p-6 text-[#171513] dark:text-white max-h-[90vh] overflow-y-auto animate-bottom-sheet">
+      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-2xl bg-[#121215] light:bg-[#FFFDF8] border border-amber-500/20 light:border-[#E5E0D5] shadow-2xl p-6 text-[#171513] dark:text-white max-h-[90vh] overflow-y-auto animate-bottom-sheet afrisos-keyboard-scroll-pad">
         <div className="flex items-center justify-between pb-4 border-b border-white/10 light:border-[#E5E0D5]">
           <div className="flex items-center space-x-3">
             <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 light:text-[#A98720]">

@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   MapPin, 
-  Share2, 
+  Forward, 
   Bookmark, 
   Clock, 
   Maximize2, 
@@ -23,7 +23,9 @@ import {
   Camera,
   Sliders,
   ShieldCheck,
-  Pin
+  Pin,
+  ThumbsUp,
+  ThumbsDown
 } from 'lucide-react';
 import { isPublicationExpired } from '../../services/IncidentExpirationService';
 import { isOfficialPinnedPublication } from '../../config/founder';
@@ -34,7 +36,7 @@ import {
   SentinelleUser,
   Incident 
 } from '../../types';
-import { formatTimeAgo, updateIncidentSituationStatus } from '../../utils/storage';
+import { formatTimeAgo, updateIncidentSituationStatus, voteIncident } from '../../utils/storage';
 import { VoteButtons } from '../VoteButtons';
 import { PublicationService } from '../../services/PublicationService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
@@ -46,6 +48,45 @@ import { UserAvatar } from './UserAvatar';
 import { FounderNameBadge } from './FounderNameBadge';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
+// Cache en mémoire des ratios médias déjà connus pour éviter tout décalage de mise en page (CLS) dans le Flux
+const KNOWN_MEDIA_RATIOS = new Map<string, number>();
+
+function resolveKnownMediaAspectRatio(firstMedia: any, pub: CitizenPublication): number | null {
+  if (!firstMedia) return null;
+  const url = firstMedia.url;
+  if (url && KNOWN_MEDIA_RATIOS.has(url)) {
+    return KNOWN_MEDIA_RATIOS.get(url) || null;
+  }
+  if (typeof firstMedia.aspectRatio === 'number' && Number.isFinite(firstMedia.aspectRatio) && firstMedia.aspectRatio > 0) {
+    if (url) KNOWN_MEDIA_RATIOS.set(url, firstMedia.aspectRatio);
+    return firstMedia.aspectRatio;
+  }
+  if (typeof firstMedia.width === 'number' && typeof firstMedia.height === 'number' && firstMedia.width > 0 && firstMedia.height > 0) {
+    const r = firstMedia.width / firstMedia.height;
+    if (url) KNOWN_MEDIA_RATIOS.set(url, r);
+    return r;
+  }
+  const pubAny = pub as any;
+  if (typeof pubAny?.mediaAspectRatio === 'number' && Number.isFinite(pubAny.mediaAspectRatio) && pubAny.mediaAspectRatio > 0) {
+    if (url) KNOWN_MEDIA_RATIOS.set(url, pubAny.mediaAspectRatio);
+    return pubAny.mediaAspectRatio;
+  }
+  if (typeof pubAny?.mediaWidth === 'number' && typeof pubAny?.mediaHeight === 'number' && pubAny.mediaWidth > 0 && pubAny.mediaHeight > 0) {
+    const r = pubAny.mediaWidth / pubAny.mediaHeight;
+    if (url) KNOWN_MEDIA_RATIOS.set(url, r);
+    return r;
+  }
+  return null;
+}
+
+function formatFeedAdaptiveAspectRatio(ratio: number | null): string {
+  if (ratio === null || !Number.isFinite(ratio) || ratio <= 0) {
+    return '16/9';
+  }
+  if (ratio > 1.5) return '16/9';
+  if (ratio < 0.8) return '4/5';
+  return `${ratio}`;
+}
 
 /**
  * Nettoie le titre et extrait les pastilles de précision.
@@ -113,6 +154,7 @@ export interface FeedCardProps {
   onRetryPublish?: (pubId: string) => void;
   triggerAuthRequiredModal?: (msg?: string) => void;
   hideShare?: boolean;
+  density?: 'home' | 'feed';
 }
 
 export const FeedCard: React.FC<FeedCardProps> = ({
@@ -124,6 +166,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   isSuperFounder = false,
   isRetrying = false,
   isVotePending = false,
+  density = 'feed',
   onToggleLike,
   onToggleDislike,
   onVoteChange,
@@ -181,10 +224,10 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   }, [pub.authorId, (pub as any).userId, (pub as any).createdBy]);
 
 
-  // Détection du ratio naturel du média (style adaptatif plein écran / TikTok)
-
-  const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
+  // Lecture vidéo locale et ratio adaptatif sans décalage (mémorisé avant le chargement si disponible)
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
+  const initialFirstMedia = (pub.media && pub.media[0]) || (pub.mediaUrl ? { type: pub.mediaType, url: pub.mediaUrl, posterUrl: pub.posterUrl } : null);
+  const [mediaAspectRatio] = useState<number | null>(() => resolveKnownMediaAspectRatio(initialFirstMedia, pub));
 
   // Identifiants et permissions
   const currentUid = firebaseUser?.uid || currentUser?.id || '';
@@ -251,15 +294,25 @@ export const FeedCard: React.FC<FeedCardProps> = ({
     )
   );
 
+  const isDerivedFromIncident = Boolean(pub.isDerivedFromIncident || pub.incidentId || (pub.id && pub.id.startsWith('inc_')));
+
   const commentsCount = pub.comments?.length || pub.commentsCount || 0;
-  const likesCount = typeof pub.confirmationsCount === 'number' 
-    ? pub.confirmationsCount 
-    : (typeof pub.likesCount === 'number' ? pub.likesCount : (pub.likedBy?.length || 0));
-  const likedBy = pub.likedBy || [];
-  const dislikesCount = typeof pub.contestationsCount === 'number' 
-    ? pub.contestationsCount 
-    : (typeof pub.dislikesCount === 'number' ? pub.dislikesCount : (pub.dislikedBy?.length || 0));
-  const dislikedBy = pub.dislikedBy || [];
+  const likesCount = isDerivedFromIncident && typeof pub.confirmationsCount === 'number'
+    ? pub.confirmationsCount
+    : typeof pub.likesCount === 'number'
+      ? pub.likesCount
+      : (typeof pub.confirmationsCount === 'number' ? pub.confirmationsCount : (pub.likedBy?.length || 0));
+  const likedBy = isDerivedFromIncident && Array.isArray((pub as any).confirmerIds)
+    ? (pub as any).confirmerIds
+    : (pub.likedBy || []);
+  const dislikesCount = isDerivedFromIncident && typeof pub.contestationsCount === 'number'
+    ? pub.contestationsCount
+    : typeof pub.dislikesCount === 'number'
+      ? pub.dislikesCount
+      : (typeof pub.contestationsCount === 'number' ? pub.contestationsCount : (pub.dislikedBy?.length || 0));
+  const dislikedBy = isDerivedFromIncident && Array.isArray((pub as any).contesterIds)
+    ? (pub as any).contesterIds
+    : (pub.dislikedBy || []);
 
   const pubLat = pub.location?.lat ?? pub.location?.latitude;
   const pubLng = pub.location?.lng ?? pub.location?.longitude;
@@ -302,25 +355,31 @@ export const FeedCard: React.FC<FeedCardProps> = ({
     onOpenMap(loc, pub.id);
   };
 
-  // Actions de Vote unifiées
-  const isDerivedFromIncident = Boolean(pub.isDerivedFromIncident || (pub.id && pub.id.startsWith('inc_')));
-
+  // Actions de Vote unifiées (Publications & Reconnaissance des incidents)
   const handleServiceToggleLike = async (itemId: string, uid: string) => {
-    if (isDerivedFromIncident) return;
     if (onToggleLike) {
-      onToggleLike(itemId);
-    } else {
-      await PublicationService.toggleLike(itemId, uid, currentUser.id);
+      await onToggleLike(itemId);
+      return;
     }
+    if (isDerivedFromIncident) {
+      const targetIncidentId = pub.incidentId || itemId.replace(/^inc_/, '');
+      await voteIncident(targetIncidentId, 'confirm', uid);
+      return;
+    }
+    await PublicationService.toggleLike(itemId, uid, currentUser.id);
   };
 
   const handleServiceToggleDislike = async (itemId: string, uid: string) => {
-    if (isDerivedFromIncident) return;
     if (onToggleDislike) {
-      onToggleDislike(itemId);
-    } else {
-      await PublicationService.toggleDislike(itemId, uid, currentUser.id);
+      await onToggleDislike(itemId);
+      return;
     }
+    if (isDerivedFromIncident) {
+      const targetIncidentId = pub.incidentId || itemId.replace(/^inc_/, '');
+      await voteIncident(targetIncidentId, 'contest', uid);
+      return;
+    }
+    await PublicationService.toggleDislike(itemId, uid, currentUser.id);
   };
 
   const handleVoteChange = (
@@ -429,11 +488,16 @@ export const FeedCard: React.FC<FeedCardProps> = ({
     }
   };
 
+  const isPinned = isOfficialPinnedPublication(pub);
+
   return (
     <article
       id={`feed-card-${pub.id}`}
-      className={`relative p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 transition-all ${
-        pub.deliveryStatus === 'failed'
+      data-testid={isPinned ? "pinned-official-announcement" : `feed-card-${pub.id}`}
+      className={`relative p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 transition-colors mb-3.5 last:mb-24 ${
+        isPinned
+          ? 'border-[var(--afrisos-gold)]/70 shadow-md ring-1 ring-[var(--afrisos-gold)]/30'
+          : pub.deliveryStatus === 'failed'
           ? 'border-red-400 dark:border-red-800/80 bg-red-500/[0.03]'
           : 'border-gray-200 dark:border-gray-800/85 hover:border-[#D4AF37]/40'
       } ${pub.deliveryStatus === 'sending' ? 'opacity-85' : ''}`}
@@ -467,7 +531,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
         </div>
       )}
 
-      {/* 2. En-tête de la publication : Auteur, Niveau, Heure, Badge Média */}
+      {/* 2. En-tête de la publication : Auteur, Niveau, Heure, Badge Média, Menu ⋯ */}
       <div className="flex items-start justify-between gap-2.5">
         <div 
           onClick={() => setIsPublicProfileOpen(true)}
@@ -488,21 +552,9 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               {isFounderAuthor(pub) ? (
                 <FounderNameBadge />
               ) : (
-                <>
-                  <span className={`text-xs font-black truncate transition-colors ${
-                    pub.isOfficial 
-                      ? 'text-[#D4AF37]' 
-                      : 'text-gray-900 dark:text-white group-hover:text-[#D4AF37]'
-                  }`}>
-                    {getPublicAuthorName(pub)}
-                  </span>
-                  {pub.isOfficial && (
-                    <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-[#D4AF37] text-black font-black flex items-center gap-1 shadow-xs">
-                      <span>👑</span>
-                      <span>OFFICIEL</span>
-                    </span>
-                  )}
-                </>
+                <span className="text-xs font-black truncate text-gray-900 dark:text-white group-hover:text-[#D4AF37] transition-colors">
+                  {pub.authorPseudo?.trim() || 'Citoyen'}
+                </span>
               )}
               {isOfficialPinnedPublication(pub) && (
                 <span className="text-[9px] px-2 py-0.5 rounded-full bg-[var(--afrisos-gold)] text-black font-black uppercase tracking-wider flex items-center gap-1 shadow-xs border border-[var(--afrisos-gold)]">
@@ -510,7 +562,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   <span>Annonce officielle</span>
                 </span>
               )}
-              {authorBadge && authorBadge.verified && (
+              {authorBadge && authorBadge.verified && !isFounderAuthor(pub) && (
                 <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 font-black flex items-center gap-1 shadow-xs" title="Entreprise Pro Vérifiée RCCM">
                   <ShieldCheck className="w-3 h-3 text-[#D4AF37]" />
                   <span>VÉRIFIÉ PRO</span>
@@ -538,29 +590,35 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   </span>
                 </span>
               )}
-              {pub.authorLevel && !pub.isOfficial && (
+              {pub.authorLevel && !isFounderAuthor(pub) && (
                 <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-[#D4AF37] font-bold truncate">
                   {pub.authorLevel}
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 text-[10px] text-gray-600 dark:text-gray-400 mt-0.5">
-              <span className="flex items-center gap-1">
-                <Clock className="w-3 h-3" />
+            <div className="flex items-center gap-1.5 text-[10px] text-gray-600 dark:text-gray-400 mt-0.5 min-w-0">
+              <span className="flex items-center gap-1 whitespace-nowrap shrink-0">
+                <Clock className="w-3 h-3 shrink-0" />
                 <span>{pub.createdAt ? formatTimeAgo(pub.createdAt) : "À l'instant"}</span>
               </span>
-              {pub.location?.city && (
-                <>
-                  <span>•</span>
-                  <span className="truncate">{pub.location.city}</span>
-                </>
-              )}
+              {(() => {
+                const zoneText = pub.location?.district
+                  ? (pub.location.city ? `${pub.location.district}, ${pub.location.city}` : pub.location.district)
+                  : (pub.location?.city || pub.location?.zone || '');
+                if (!zoneText) return null;
+                return (
+                  <>
+                    <span className="shrink-0">•</span>
+                    <span className="truncate min-w-0">{zoneText}</span>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>
 
-        {/* Badges Média & Modération Fondateur */}
+        {/* Badges Média, Modération Fondateur & Menu ⋯ */}
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-gray-100 dark:bg-white/5 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-white/10">
             {pub.mediaType === 'PHOTO' ? '📷 Photo' : '🎥 Vidéo'}
@@ -601,6 +659,169 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               )}
             </div>
           )}
+
+          {/* Menu « ⋯ » déplacé dans l'en-tête (en haut à droite) */}
+          <div className="relative shrink-0 z-30" ref={menuRef} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              id={`feed-more-btn-${pub.id}`}
+              data-testid={`feed-more-btn-${pub.id}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                setIsMenuOpen(prev => !prev);
+              }}
+              className={`p-1.5 rounded-xl border transition-colors inline-flex items-center justify-center cursor-pointer min-w-[36px] min-h-[36px] relative before:absolute before:-inset-1 before:content-[''] ${
+                isMenuOpen
+                  ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-amber-900 dark:text-[#D4AF37]'
+                  : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300'
+              }`}
+              title="Plus d'options"
+              aria-label="Plus d'options"
+              aria-expanded={isMenuOpen}
+            >
+              <MoreHorizontal className="w-4 h-4 shrink-0" />
+            </button>
+
+            {/* Menu Pop-up contextuel aligné en haut à droite, s'ouvre vers le bas */}
+            {isMenuOpen && (
+              <div 
+                className="absolute right-0 top-full mt-1.5 w-56 max-w-[calc(100vw-2.5rem)] p-1.5 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-gray-200 dark:border-gray-800 shadow-2xl z-[100] animate-in fade-in zoom-in-95 duration-100 space-y-1"
+                role="menu"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* 🔖 Enregistrer / Retirer des favoris */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setIsMenuOpen(false);
+                    if (onToggleSave) {
+                      try { onToggleSave(pub.id); } catch (err) { console.warn('Save error:', err); }
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                  role="menuitem"
+                >
+                  <Bookmark className={`w-4 h-4 ${isSaved ? 'text-[#D4AF37] fill-current' : 'text-amber-500'}`} />
+                  <span>{isSaved ? 'Retirer des favoris' : 'Enregistrer dans les favoris'}</span>
+                </button>
+
+                {/* 🔗 Copier le lien */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    handleCopyLink();
+                  }}
+                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                  role="menuitem"
+                >
+                  {isCopied ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-500" />
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">Lien copié !</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4 text-gray-500" />
+                      <span>Copier le lien</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="h-px bg-gray-200 dark:bg-gray-800 my-1" />
+
+                {/* Options Auteur / Fondateur : Modifier & Supprimer */}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      handleOpenEditDialog();
+                    }}
+                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                    role="menuitem"
+                  >
+                    <Edit3 className="w-4 h-4 text-amber-500" />
+                    <span>Modifier</span>
+                  </button>
+                )}
+
+                {canDelete && onDelete && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      setIsMenuOpen(false);
+                      try { onDelete(pub.id); } catch (err) { console.warn('Delete error:', err); }
+                    }}
+                    className="w-full px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                    role="menuitem"
+                  >
+                    <Trash2 className="w-4 h-4 text-red-500" />
+                    <span>Supprimer</span>
+                  </button>
+                )}
+
+                {/* 📌 Action Fondateur : Épingler / Désépingler comme Annonce Officielle */}
+                {isFounder && isFounderAuthor(pub.authorId) && (
+                  <button
+                    type="button"
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      setIsMenuOpen(false);
+                      try {
+                        const actor = {
+                          userId: currentUser?.id || '',
+                          firebaseUid: firebaseUser?.uid,
+                          email: currentUser?.email || firebaseUser?.email || ''
+                        };
+                        const res = await PublicationRepository.togglePinPublication(pub.id, actor);
+                        if (!res.success && res.error) {
+                          alert(res.error);
+                        }
+                      } catch (err) {
+                        console.warn('Error togglePinPublication:', err);
+                      }
+                    }}
+                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                    role="menuitem"
+                  >
+                    <Pin className={`w-4 h-4 ${isOfficialPinnedPublication(pub) ? 'text-[var(--afrisos-gold)] fill-current' : 'text-amber-500'}`} />
+                    <span>{isOfficialPinnedPublication(pub) ? "Désépingler l'annonce officielle" : "Épingler comme annonce officielle"}</span>
+                  </button>
+                )}
+
+                {/* Option Non-Auteur : Signaler ce contenu */}
+                {!isAuthor && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      handleOpenReportDialog();
+                    }}
+                    disabled={hasReported}
+                    className={`w-full px-3 py-2 text-xs font-semibold rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left ${
+                      hasReported
+                        ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
+                        : 'text-amber-700 dark:text-amber-400 hover:bg-amber-500/10'
+                    }`}
+                    role="menuitem"
+                  >
+                    <Flag className="w-4 h-4 text-amber-600" />
+                    <span>{hasReported ? 'Contenu déjà signalé' : 'Signaler ce contenu'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -702,15 +923,21 @@ export const FeedCard: React.FC<FeedCardProps> = ({
         if (!firstMedia || !firstMedia.url) return null;
 
         const isVideo = firstMedia.type === 'VIDEO';
+        const knownRatio = mediaAspectRatio ?? resolveKnownMediaAspectRatio(firstMedia, pub);
+        const computedAspectRatio = density === 'home'
+          ? '16/9'
+          : formatFeedAdaptiveAspectRatio(knownRatio);
 
         return (
           <div 
             onClick={() => onZoomMedia && onZoomMedia(firstMedia.url!, isVideo ? 'VIDEO' : 'PHOTO')}
-            className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-zinc-950 cursor-pointer group w-full flex items-center justify-center transition-all mx-auto"
+            className={`relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-zinc-950 cursor-pointer group w-full flex items-center justify-center transition-colors mx-auto ${
+              density === 'home' ? 'min-h-[190px]' : 'min-h-[220px]'
+            }`}
             style={{
               backgroundColor: '#09090b',
-              aspectRatio: mediaAspectRatio ? (mediaAspectRatio > 1.5 ? '16/9' : (mediaAspectRatio < 0.8 ? '4/5' : `${mediaAspectRatio}`)) : '16/9',
-              maxHeight: '450px',
+              aspectRatio: computedAspectRatio,
+              maxHeight: density === 'home' ? undefined : '450px',
             }}
           >
             {isVideo ? (
@@ -722,6 +949,12 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   playsInline
                   controlsList="nodownload noremoteplayback"
                   disablePictureInPicture
+                  onLoadedMetadata={(e) => {
+                    const v = e.currentTarget;
+                    if (v.videoWidth > 0 && v.videoHeight > 0 && firstMedia.url) {
+                      KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
+                    }
+                  }}
                   className="w-full h-full object-cover bg-zinc-950 rounded-2xl"
                   style={{ backgroundColor: '#09090b' }}
                 />
@@ -733,6 +966,12 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                       alt="Aperçu vidéo" 
                       draggable={false}
                       onContextMenu={(e) => e.preventDefault()}
+                      onLoad={(e) => {
+                        const img = e.currentTarget;
+                        if (img.naturalWidth > 0 && img.naturalHeight > 0 && firstMedia.url) {
+                          KNOWN_MEDIA_RATIOS.set(firstMedia.url, img.naturalWidth / img.naturalHeight);
+                        }
+                      }}
                       style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
                       className="w-full h-full object-cover select-none" 
                     />
@@ -742,6 +981,12 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                       preload="metadata"
                       playsInline
                       muted
+                      onLoadedMetadata={(e) => {
+                        const v = e.currentTarget;
+                        if (v.videoWidth > 0 && v.videoHeight > 0 && firstMedia.url) {
+                          KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
+                        }
+                      }}
                       className="w-full h-full object-cover bg-zinc-950 rounded-2xl pointer-events-none"
                       style={{ backgroundColor: '#09090b' }}
                     />
@@ -768,13 +1013,13 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 loading="lazy"
                 draggable={false}
                 onContextMenu={(e) => e.preventDefault()}
-                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
                 onLoad={(e) => {
                   const img = e.currentTarget;
-                  if (img.naturalWidth && img.naturalHeight) {
-                    setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
+                  if (img.naturalWidth > 0 && img.naturalHeight > 0 && firstMedia.url) {
+                    KNOWN_MEDIA_RATIOS.set(firstMedia.url, img.naturalWidth / img.naturalHeight);
                   }
                 }}
+                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
                 className="w-full h-full object-cover select-none group-hover:scale-[1.01] transition-transform duration-200"
                 onError={(e) => {
                   console.warn('Image loading error:', firstMedia.url);
@@ -830,266 +1075,111 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       )}
 
       {/* ------------------------------------------------------------------ */}
-      {/* 7. DISPOSITION EXACTE DES BOUTONS EN UNE SEULE LIGNE EN BAS       */}
-      {/* 1. 👍 (Pouce haut) + 2. 👎 (Pouce bas) — Composant VoteButtons     */}
-      {/* 3. 💬 Commenter (avec compteur)                                   */}
-      {/* 4. 🗺️ Voir sur la carte                                           */}
-      {/* 5. ⋯ (Plus d'options pop-up : Partager, Favoris, Modifier, etc.)   */}
+      {/* 7. RANGÉE D'ACTIONS DE LA CARTE (density="home" ET Flux)           */}
+      {/* Gauche : 👍 (+ compteur), 💬 (+ compteur), Partager (36px visuel)   */}
+      {/* Droite : « Voir sur la carte » complet aligné à droite (36px visuel) */}
       {/* ------------------------------------------------------------------ */}
-      <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-1 overflow-visible">
-        <div className="flex items-center gap-1.5 min-w-0 flex-shrink">
-          {/* 1. 👍 et 2. 👎 — Composant VoteButtons unifié (masqué si likesDisabled / allowLikes===false ou si incident de terrain) */}
-          {pub.allowLikes !== false && !pub.likesDisabled && (
-            isDerivedFromIncident ? (
-              <div 
-                className="flex-shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[11px] font-bold select-none min-h-[38px]"
-                title="Signalement issu d'un incident de terrain"
-              >
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                <span>Signalement de terrain</span>
-              </div>
-            ) : (
-              <div className="flex-shrink-0">
-                <VoteButtons
-                  itemId={pub.id}
-                  itemType="publication"
-                  likesCount={likesCount}
-                  likedBy={likedBy}
-                  dislikesCount={dislikesCount}
-                  dislikedBy={dislikedBy}
-                  firebaseUser={firebaseUser}
-                  isGuest={isGuest}
-                  isDerivedFromIncident={false}
-                  isVotePending={isVotePending || PublicationRepository.isVotePending(pub.id)}
-                  triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
-                  onVoteChange={handleVoteChange}
-                  serviceToggleLike={handleServiceToggleLike}
-                  serviceToggleDislike={handleServiceToggleDislike}
-                />
-              </div>
-            )
+      <div
+        data-testid={`feed-actions-row-${pub.id}`}
+        className="pt-2 border-t border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-1.5 overflow-visible"
+      >
+        <div
+          data-testid={`feed-actions-icons-${pub.id}`}
+          className="flex flex-wrap items-center gap-1.5 min-w-0 shrink-0"
+        >
+          {/* 1. 👍 Pouce unique : appui court = J'aime/Confirmer, appui long / menu = Je n'aime pas/Contester */}
+          {pub.allowLikes === false || pub.likesDisabled ? (
+            <div
+              data-testid={`feed-likes-disabled-${pub.id}`}
+              className="px-2.5 rounded-xl bg-gray-100/60 dark:bg-white/5 border border-gray-200 dark:border-white/5 text-gray-400 text-[10px] font-bold select-none h-9 min-h-[36px] inline-flex items-center shrink-0 whitespace-nowrap"
+              title="Votes désactivés sur cette publication"
+            >
+              <span>Votes désactivés</span>
+            </div>
+          ) : (
+            <VoteButtons
+              itemId={pub.id}
+              itemType="publication"
+              likesCount={likesCount}
+              likedBy={likedBy}
+              dislikesCount={dislikesCount}
+              dislikedBy={dislikedBy}
+              firebaseUser={firebaseUser}
+              currentUserId={currentUid}
+              isGuest={isGuest}
+              isDerivedFromIncident={isDerivedFromIncident}
+              isVotePending={isVotePending || PublicationRepository.isVotePending(pub.id)}
+              triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
+              onVoteChange={handleVoteChange}
+              serviceToggleLike={handleServiceToggleLike}
+              serviceToggleDislike={handleServiceToggleDislike}
+            />
           )}
 
-          {/* 3. 💬 Commenter (masqué ou grisé avec mention « Commentaires désactivés » si commentsDisabled ou allowComments===false) */}
+          {/* 2. 💬 Commenter (icône + compteur, sans texte « Commenter ») */}
           {(pub.allowComments === false || pub.commentsDisabled) ? (
             <div
-              className="h-[44px] px-2.5 flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/5 bg-gray-100/70 dark:bg-white/5 text-gray-500 dark:text-gray-400 text-[10px] font-semibold gap-1.5 cursor-not-allowed select-none"
+              data-testid={`feed-comments-disabled-${pub.id}`}
+              className="h-9 min-h-[36px] min-w-[36px] px-2.5 shrink-0 inline-flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/5 bg-gray-100/70 dark:bg-white/5 text-gray-500 dark:text-gray-400 text-[10px] font-semibold gap-1 cursor-not-allowed select-none whitespace-nowrap"
               title="Commentaires désactivés sur cette publication"
+              aria-label="Commentaires désactivés"
             >
               <MessageCircle className="w-4 h-4 opacity-40 shrink-0" />
-              <span className="truncate">Commentaires désactivés</span>
+              <span>Off</span>
             </div>
           ) : (
             <button
               type="button"
               id={`feed-comment-btn-${pub.id}`}
-              onClick={() => onOpenComments(pub)}
-              className="w-[44px] h-[44px] flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold gap-1 transition-all active:scale-95 cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenComments(pub);
+              }}
+              className="h-9 min-h-[36px] min-w-[36px] px-2.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors shrink-0 active:scale-95 cursor-pointer relative before:absolute before:-inset-1 before:content-['']"
               title="Commenter cette publication"
               aria-label="Commenter"
             >
-              <MessageCircle className="w-5 h-5 text-amber-600 dark:text-[#D4AF37]" />
-              <span className="text-[11px]">{commentsCount}</span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 flex-shrink min-w-0">
-          {/* 4. 🗺️ Voir sur la carte (ouvre MapView centré sur cet élément) */}
-          {onOpenMap && showMap && (
-            <button
-              type="button"
-              id={`feed-map-btn-${pub.id}`}
-              disabled={isMapDisabled}
-              onClick={handleMapClick}
-              className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-bold flex items-center gap-1 min-h-[40px] flex-shrink min-w-0 transition-all ${
-                isMapDisabled
-                  ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-50 cursor-not-allowed pointer-events-none'
-                  : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-[#D4AF37] border-amber-500/30 cursor-pointer active:scale-95'
-              }`}
-              title={isMapDisabled ? (isExpiredOrDone ? 'Publication expirée ou terminée' : 'Position GPS non disponible') : 'Voir sur la carte'}
-            >
-              <Navigation className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate">Carte</span>
+              <MessageCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-[#D4AF37]" />
+              <span className="text-[11px] font-mono tabular-nums min-w-[1rem] text-center inline-block">{commentsCount}</span>
             </button>
           )}
 
-          {/* 5. ⋯ Bouton 'Plus d'options' avec pop-up */}
-          <div className="relative flex-shrink-0 z-30" ref={menuRef} onClick={(e) => e.stopPropagation()}>
+          {/* 3. Partager (icône flèche courbe Forward, 36px visuel) */}
+          {!hideShare && (
             <button
               type="button"
-              id={`feed-more-btn-${pub.id}`}
+              id={`feed-share-btn-${pub.id}`}
               onClick={(e) => {
                 e.stopPropagation();
-                e.preventDefault();
-                setIsMenuOpen(prev => !prev);
+                if (onShare) onShare(pub);
               }}
-              className={`w-[40px] h-[40px] rounded-xl border transition-all flex items-center justify-center cursor-pointer ${
-                isMenuOpen
-                  ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-amber-900 dark:text-[#D4AF37]'
-                  : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300'
-              }`}
-              title="Plus d'options"
-              aria-expanded={isMenuOpen}
+              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer active:scale-95 relative before:absolute before:-inset-1 before:content-['']"
+              title="Partager"
+              aria-label="Partager"
             >
-              <MoreHorizontal className="w-4 h-4" />
+              <Forward className="w-4 h-4 shrink-0 text-blue-500" />
             </button>
-
-            {/* Menu Pop-up contextuel */}
-            {isMenuOpen && (
-              <div 
-                className="absolute right-0 bottom-full mb-2 w-56 p-1.5 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-gray-200 dark:border-gray-800 shadow-2xl z-[100] animate-in fade-in zoom-in-95 duration-100 space-y-1"
-                role="menu"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* ↗️ Partager */}
-                {!hideShare && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      setIsMenuOpen(false);
-                      if (onShare) {
-                        try { onShare(pub); } catch (err) { console.warn('Share error:', err); }
-                      }
-                    }}
-                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                    role="menuitem"
-                  >
-                    <Share2 className="w-4 h-4 text-blue-500" />
-                    <span>Partager</span>
-                  </button>
-                )}
-
-                {/* 🔖 Enregistrer / Retirer des favoris */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    setIsMenuOpen(false);
-                    if (onToggleSave) {
-                      try { onToggleSave(pub.id); } catch (err) { console.warn('Save error:', err); }
-                    }
-                  }}
-                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                  role="menuitem"
-                >
-                  <Bookmark className={`w-4 h-4 ${isSaved ? 'text-[#D4AF37] fill-current' : 'text-amber-500'}`} />
-                  <span>{isSaved ? 'Retirer des favoris' : 'Enregistrer dans les favoris'}</span>
-                </button>
-
-                {/* 🔗 Copier le lien */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    handleCopyLink();
-                  }}
-                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                  role="menuitem"
-                >
-                  {isCopied ? (
-                    <>
-                      <Check className="w-4 h-4 text-emerald-500" />
-                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">Lien copié !</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4 text-gray-500" />
-                      <span>Copier le lien</span>
-                    </>
-                  )}
-                </button>
-
-                <div className="h-px bg-gray-200 dark:bg-gray-800 my-1" />
-
-                {/* Options Auteur / Fondateur : Modifier & Supprimer */}
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      handleOpenEditDialog();
-                    }}
-                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                    role="menuitem"
-                  >
-                    <Edit3 className="w-4 h-4 text-amber-500" />
-                    <span>Modifier</span>
-                  </button>
-                )}
-
-                {canDelete && onDelete && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      setIsMenuOpen(false);
-                      try { onDelete(pub.id); } catch (err) { console.warn('Delete error:', err); }
-                    }}
-                    className="w-full px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                    role="menuitem"
-                  >
-                    <Trash2 className="w-4 h-4 text-red-500" />
-                    <span>Supprimer</span>
-                  </button>
-                )}
-
-                {/* 📌 Action Fondateur : Épingler / Désépingler comme Annonce Officielle */}
-                {isFounder && isFounderAuthor(pub.authorId) && (
-                  <button
-                    type="button"
-                    onClick={async (e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      setIsMenuOpen(false);
-                      try {
-                        const res = await PublicationRepository.togglePinPublication(pub.id, currentUser || firebaseUser);
-                        if (!res.success && res.error) {
-                          alert(res.error);
-                        }
-                      } catch (err) {
-                        console.warn('Error togglePinPublication:', err);
-                      }
-                    }}
-                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                    role="menuitem"
-                  >
-                    <Pin className={`w-4 h-4 ${isOfficialPinnedPublication(pub) ? 'text-[var(--afrisos-gold)] fill-current' : 'text-amber-500'}`} />
-                    <span>{isOfficialPinnedPublication(pub) ? "Désépingler l'annonce officielle" : "Épingler comme annonce officielle"}</span>
-                  </button>
-                )}
-
-                {/* Option Non-Auteur : Signaler ce contenu */}
-                {!isAuthor && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      handleOpenReportDialog();
-                    }}
-                    disabled={hasReported}
-                    className={`w-full px-3 py-2 text-xs font-semibold rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left ${
-                      hasReported
-                        ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
-                        : 'text-amber-700 dark:text-amber-400 hover:bg-amber-500/10'
-                    }`}
-                    role="menuitem"
-                  >
-                    <Flag className="w-4 h-4 text-amber-600" />
-                    <span>{hasReported ? 'Contenu déjà signalé' : 'Signaler ce contenu'}</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+          )}
         </div>
+
+        {/* 4. Un seul bouton « Voir sur la carte » avec icône de repère, texte complet, aligné à droite (36px visuel) */}
+        {onOpenMap && showMap && (
+          <button
+            type="button"
+            id={`feed-map-btn-${pub.id}`}
+            disabled={isMapDisabled}
+            onClick={handleMapClick}
+            className={`ml-auto px-3 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1.5 h-9 min-h-[36px] shrink-0 whitespace-nowrap transition-colors relative before:absolute before:-inset-1 before:content-[''] ${
+              isMapDisabled
+                ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-50 cursor-not-allowed pointer-events-none'
+                : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-[#D4AF37] border-amber-500/30 cursor-pointer active:scale-95'
+            }`}
+            title={isMapDisabled ? (isExpiredOrDone ? 'Publication expirée ou terminée' : 'Position GPS non disponible') : 'Voir sur la carte'}
+          >
+            <MapPin className="w-3.5 h-3.5 shrink-0" />
+            <span>Voir sur la carte</span>
+          </button>
+        )}
       </div>
 
       {/* ------------------------------------------------------------------ */}

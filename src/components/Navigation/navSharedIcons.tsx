@@ -37,13 +37,13 @@ export const NAV_COLLAPSE_ICONS = {
 } as const;
 
 export const NAV_TAB_ACTIVE_CLASS =
-  'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold';
+  'text-[#D4AF37] light:text-[#A98720]';
 
 export const NAV_TAB_INACTIVE_CLASS =
   'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]';
 
 export const getNavTabIconClass = (isActive: boolean): string =>
-  `w-5 h-5 ${isActive ? 'stroke-[2.5]' : 'stroke-2'}`;
+  `w-5 h-5 shrink-0 ${isActive ? 'stroke-[2.5]' : 'stroke-2'}`;
 
 export const NAV_UNREAD_BADGE_CLASS =
   'absolute top-1 right-2 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#050505] light:ring-[#FBF9F4]';

@@ -161,7 +161,7 @@ export const LocationSearchModal: React.FC<LocationSearchModalProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-2 space-y-1.5 max-h-[45vh] divide-y divide-gray-100 dark:divide-gray-800/40">
+        <div className="flex-1 overflow-y-auto p-2 space-y-1.5 max-h-[45vh] divide-y divide-gray-100 dark:divide-gray-800/40 afrisos-keyboard-scroll-pad">
           {results.length === 0 ? (
             <div className="p-8 text-center space-y-2 text-gray-500 dark:text-gray-400">
               <MapPin className="w-8 h-8 mx-auto text-gray-400 dark:text-gray-600" />

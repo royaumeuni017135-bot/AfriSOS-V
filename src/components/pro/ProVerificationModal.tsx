@@ -224,7 +224,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="relative w-full max-w-lg bg-[#FAF8F5] dark:bg-[#121620] border border-[#E5DFD5] dark:border-[#2A303C] rounded-3xl shadow-2xl p-6 text-[#171513] dark:text-white max-h-[90vh] overflow-y-auto">
+      <div className="relative w-full max-w-lg bg-[#FAF8F5] dark:bg-[#121620] border border-[#E5DFD5] dark:border-[#2A303C] rounded-3xl shadow-2xl p-6 text-[#171513] dark:text-white max-h-[90vh] overflow-y-auto afrisos-keyboard-scroll-pad">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-[#E5DFD5] dark:border-[#2A303C]">
           <div className="flex items-center gap-3">

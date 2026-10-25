@@ -142,7 +142,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [pendingSignOutCallback, setPendingSignOutCallback] = useState<(() => void) | null>(null);
 
   const updateSystemConfig = async (updatedData: Partial<SystemConfig>) => {
-    const isAuthorized = isFounderEmail(firebaseUser?.email) || 
+    const isSovereignFounder = isSupremeFounder(firebaseUser) || isSupremeFounder(user);
+    if ('sovereignSignalEnabled' in updatedData && !isSovereignFounder) {
+      console.warn('[AuthContext] Only the verified Supreme Founder can update sovereignSignalEnabled.');
+      return;
+    }
+    const isAuthorized = isSovereignFounder || 
       user?.role === 'FOUNDER' || 
       (user as any)?.displayRole === 'COFOUNDER' || 
       (user as any)?.isCoFounder === true || 
@@ -152,6 +157,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('[AuthContext] Only Founder or Cofounder can update system config.');
       return;
     }
+    setSystemConfig((prev) => ({ ...prev, ...updatedData }));
     if (isFirestore(db)) {
       const systemRef = doc(db, 'publicConfig', 'system');
       await setDoc(systemRef, {
@@ -163,7 +169,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateRaphaelConfig = async (updatedData: Partial<RaphaelConfig>) => {
-    const isAuthorized = isFounderEmail(firebaseUser?.email) || 
+    const isAuthorized = isSupremeFounder(firebaseUser) || 
+      isSupremeFounder(user) || 
       user?.role === 'FOUNDER' || 
       (user as any)?.displayRole === 'COFOUNDER' || 
       (user as any)?.isCoFounder === true || 
@@ -173,6 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('[AuthContext] Only Founder or Cofounder can update Raphael config.');
       return;
     }
+    setRaphaelConfig((prev) => ({ ...prev, ...updatedData }));
     if (isFirestore(db)) {
       const raphaelRef = doc(db, 'publicConfig', 'raphael');
       await setDoc(raphaelRef, {
@@ -389,7 +397,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Reactive Security Guard for disabled providers or blocked signups (real-time eviction)
   useEffect(() => {
     if (firebaseUser && systemConfig) {
-      const isFounder = isFounderEmail(firebaseUser.email);
+      const isFounder = isSupremeFounder(firebaseUser);
       if (!isFounder) {
         const providerId = firebaseUser.providerData[0]?.providerId || '';
         const isGoogle = providerId.includes('google');
@@ -431,7 +439,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const unsubscribe = onAuthStateChanged(auth, async (fUser) => {
         if (fUser) {
           // Verification of signup enabled for new users
-          const isFounder = isFounderEmail(fUser.email);
+          const isFounder = isSupremeFounder(fUser);
           if (!isFounder && !systemConfig.signupEnabled && isFirestore(db)) {
             try {
               const userRef = doc(db, 'users', fUser.uid);

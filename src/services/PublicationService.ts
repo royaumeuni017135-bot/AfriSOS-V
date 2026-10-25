@@ -46,8 +46,8 @@ export class PublicationService {
   static isFounder(email?: string, userObj?: any): boolean {
     const targetEmail = email || userObj?.email || userObj?.authorEmail || userObj?.userEmail;
     
-    // Strict check for Supreme Founder
-    if (isSupremeFounder(targetEmail || userObj)) return true;
+    // Strict check for Supreme Founder (by UID or custom claim, never email string)
+    if (isSupremeFounder(userObj)) return true;
 
     if (!targetEmail) return false;
     const cleanEmail = targetEmail.toLowerCase().trim();
@@ -139,10 +139,15 @@ export class PublicationService {
         visibility: 'PUBLIC' as const,
         reportCount: 0,
         reportedBy: [],
-        likesCount: 0,
-        likedBy: [],
+        likesCount: inc.confirmationsCount || 0,
+        likedBy: inc.confirmerIds || [],
+        dislikesCount: inc.contestationsCount || 0,
+        dislikedBy: inc.contesterIds || [],
+        confirmationsCount: inc.confirmationsCount || 0,
+        contestationsCount: inc.contestationsCount || 0,
         commentsCount: 0,
         comments: [],
+        incidentId: inc.id,
         emergencyEventId: inc.id,
         emergencyTitle: inc.title,
         isDerivedFromIncident: true

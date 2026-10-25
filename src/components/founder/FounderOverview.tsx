@@ -38,7 +38,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { FounderTab } from './founderTypes';
-import { useSupremeFounderClaim } from '../../config/founder';
+import { useSupremeFounderClaim, isSupremeFounder } from '../../config/founder';
 
 interface FounderOverviewProps {
   incidents: Incident[];
@@ -83,7 +83,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
   onNavigateTab,
   sentinelsList = []
 }) => {
-  const { user, firebaseUser } = useAuth();
+  const { user, firebaseUser, systemConfig, updateSystemConfig } = useAuth();
   const { stats, modulesList, loading: modulesLoading } = useModuleRegistry();
   const { countriesList } = useCountryRegistry();
 
@@ -92,6 +92,12 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
 
   // Sovereign Founder display name is Sylvester
   const isFounderAccount = useSupremeFounderClaim();
+  const isSovereignFounder = Boolean(
+    isFounderAccount ||
+    isSupremeFounder(firebaseUser) ||
+    isSupremeFounder(user)
+  );
+  const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
   const rawDisplayName = firebaseUser?.displayName || user?.name || '';
   const founderDisplayName = (isFounderAccount || rawDisplayName.includes('KMJ') || rawDisplayName === 'JHS KMJ' || !rawDisplayName)
     ? 'Sylvester'
@@ -721,6 +727,55 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
             <span>{globalCrisisMode ? 'DÉSACTIVER ALERTE' : 'ACTIVER ALERTE'}</span>
           </button>
         </div>
+
+        {/* CONTRÔLE SOUVERAIN DU CANAL « SIGNAL SOUVERAIN » (FONDATEUR UNIQUEMENT) */}
+        {isSovereignFounder && (
+          <div
+            data-testid="founder-overview-sovereign-signal-card"
+            className="md:col-span-2 p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-sm transition-colors"
+          >
+            <div className="space-y-1 text-center sm:text-left">
+              <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                <Crown className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+                <h4 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">
+                  Canal « Signal Souverain » (Menu Signaler)
+                </h4>
+                <span
+                  className={`text-[10px] font-mono font-black px-2 py-0.5 rounded-full border ${
+                    isSovereignSignalEnabled
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                      : 'bg-gray-500/15 text-gray-600 dark:text-gray-400 border-gray-500/30'
+                  }`}
+                >
+                  {isSovereignSignalEnabled ? 'ACTIF' : 'DÉSACTIVÉ'}
+                </span>
+              </div>
+              <p className="text-[11px] text-[#57524D] dark:text-gray-400">
+                {isSovereignSignalEnabled
+                  ? 'Le menu de choix (« Signaler un incident » / « Signal souverain ») s’ouvre sur tous les boutons « Signaler ».'
+                  : 'Désactivé : « Signaler » ouvre directement la voie normale. Vous pouvez réactiver le Signal souverain ici à tout moment.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              data-testid="founder-overview-toggle-sovereign-signal"
+              onClick={() => updateSystemConfig({ sovereignSignalEnabled: !isSovereignSignalEnabled })}
+              className={`w-full sm:w-auto px-5 py-2.5 rounded-2xl font-mono font-extrabold text-xs transition-all flex items-center justify-center gap-2 shadow-md min-h-[44px] shrink-0 cursor-pointer ${
+                isSovereignSignalEnabled
+                  ? 'bg-emerald-500 text-stone-950 hover:bg-emerald-400'
+                  : 'bg-[#D4AF37] text-black hover:bg-[#F5D061]'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>
+                {isSovereignSignalEnabled
+                  ? 'DÉSACTIVER SIGNAL SOUVERAIN'
+                  : 'RÉACTIVER SIGNAL SOUVERAIN'}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
 
     </div>

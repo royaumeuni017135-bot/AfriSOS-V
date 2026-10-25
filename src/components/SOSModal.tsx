@@ -537,7 +537,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
   return (
     <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/75 light:bg-black/45 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-lg md:max-w-xl bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-red-500/40 light:border-red-400/50 rounded-t-3xl sm:rounded-3xl px-4 pb-4 pt-0 sm:px-5 sm:pb-5 sm:pt-0 shadow-2xl relative overflow-x-hidden max-h-[100dvh] sm:max-h-[88vh] overflow-y-auto font-sans animate-bottom-sheet"
+        className="w-full max-w-lg md:max-w-xl bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-red-500/40 light:border-red-400/50 rounded-t-3xl sm:rounded-3xl px-4 pb-4 pt-0 sm:px-5 sm:pb-5 sm:pt-0 shadow-2xl relative overflow-x-hidden max-h-[100dvh] sm:max-h-[88vh] overflow-y-auto font-sans animate-bottom-sheet afrisos-keyboard-scroll-pad"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 1. EN-TÊTE COMPACT STICKY (Bouton de fermeture toujours visible au défilement) */}

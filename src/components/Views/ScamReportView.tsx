@@ -115,7 +115,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
         </div>
       </div>
 
-      <div className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6 space-y-6">
+      <div className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6 space-y-6 afrisos-keyboard-scroll-pad">
         {successReportId ? (
           <div className="bg-white dark:bg-[#0A0D14] p-6 sm:p-8 rounded-3xl border-2 border-emerald-500/40 text-center space-y-4 shadow-sm animate-in fade-in">
             <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">

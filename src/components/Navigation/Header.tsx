@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { CityPreset } from '../../types';
 import { IVORIAN_COMMUNES_AND_CITIES, SupportedCountry } from '../../data/locations';
-import { PublicationService } from '../../services/PublicationService';
+import { isSupremeFounder } from '../../config/founder';
 import { ThemeMode } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -115,18 +115,11 @@ export const Header: React.FC<HeaderProps> = ({
     setSearchQuery('');
   };
 
-  // Contrôle d'accès souverain Fondateur et Cofondateur
-  const userEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+  // Contrôle d'accès souverain Fondateur (strictement par identifiant UID ou custom claim)
   const isFounderUser = Boolean(
     propIsSuperFounder ||
     isRegistrySuperFounder ||
-    ((firebaseUser || (user && user?.email)) && (
-      user?.role === 'FOUNDER' ||
-      (user as any)?.displayRole === 'COFOUNDER' ||
-      (user as any)?.isFounder === true ||
-      (user as any)?.isCoFounder === true ||
-      PublicationService.isFounder(userEmail, user)
-    ))
+    isSupremeFounder(firebaseUser || user)
   );
 
   // Synchronisation dynamique partagée : GPS réel, météo réelle, heure réelle, alertes réelles
@@ -163,7 +156,7 @@ export const Header: React.FC<HeaderProps> = ({
             {onOpenDrawer && (
               <button
                 onClick={onOpenDrawer}
-                className="p-1.5 rounded-xl bg-[#101010] light:bg-[#202020] border border-gray-800 light:border-[#3A3A3A] text-gray-300 light:text-gray-200 hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[38px] min-h-[38px] shadow-2xs desktop:hidden cursor-pointer"
+                className="p-1.5 rounded-xl bg-[#101010] light:bg-[#202020] border border-gray-800 light:border-[#3A3A3A] text-gray-300 light:text-gray-200 hover:text-[#D4AF37] transition-colors shrink-0 flex items-center justify-center w-[38px] h-[38px] shadow-2xs desktop:hidden cursor-pointer"
                 title="Ouvrir le menu principal"
                 aria-label="Menu"
               >
@@ -196,7 +189,7 @@ export const Header: React.FC<HeaderProps> = ({
                     setShowCityMenu(true);
                   }
                 }}
-                className="px-2.5 py-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 hover:border-[#D4AF37]/60 text-[#D4AF37] light:text-[#A98720] transition-all flex items-center gap-2 text-left active:scale-[0.99] min-h-[36px] shadow-2xs cursor-pointer"
+                className="px-2.5 py-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 hover:border-[#D4AF37]/60 text-[#D4AF37] light:text-[#A98720] transition-colors flex items-center gap-2 text-left active:scale-[0.99] h-[36px] shadow-2xs cursor-pointer"
                 title="Sélectionner une zone d'opération manuelle"
               >
                 <Globe className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
@@ -222,10 +215,10 @@ export const Header: React.FC<HeaderProps> = ({
             {deferredPrompt && onInstallPwa && (
               <button
                 onClick={onInstallPwa}
-                className="p-1.5 rounded-lg bg-gray-800 light:bg-[#EFECE3] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-all text-[10px] font-bold border border-gray-700 light:border-[#E5E0D5] flex items-center gap-1 px-2"
+                className="p-1.5 rounded-lg bg-gray-800 light:bg-[#EFECE3] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-colors text-[10px] font-bold border border-gray-700 light:border-[#E5E0D5] flex items-center justify-center gap-1 px-2 h-[36px]"
                 title="PWA"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">PWA</span>
               </button>
             )}
@@ -233,7 +226,7 @@ export const Header: React.FC<HeaderProps> = ({
             {showSettings && onOpenSettings ? (
               <button
                 onClick={onOpenSettings}
-                className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[36px] min-h-[36px] shadow-2xs"
+                className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-colors shrink-0 flex items-center justify-center w-[36px] h-[36px] shadow-2xs"
                 title="Paramètres"
                 aria-label="Paramètres"
               >
@@ -244,7 +237,7 @@ export const Header: React.FC<HeaderProps> = ({
             {(showProfile || !!onOpenProfile) && onOpenProfile && (
               <button
                 onClick={onOpenProfile}
-                className="p-0.5 rounded-full transition-all shrink-0 relative group min-w-[36px] min-h-[36px] flex items-center justify-center active:scale-95 cursor-pointer shadow-2xs"
+                className="p-0.5 rounded-full transition-colors shrink-0 relative group w-[36px] h-[36px] flex items-center justify-center active:scale-95 cursor-pointer shadow-2xs"
                 title={user?.name ? `Profil de ${user.name}` : 'Mon Profil'}
                 aria-label="Mon profil"
               >

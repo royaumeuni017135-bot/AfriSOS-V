@@ -221,8 +221,8 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
     expect(NAV_COLLAPSE_ICONS.down).toBe(ChevronDown);
     expect(NAV_COLLAPSE_ICONS.up).toBe(ChevronUp);
 
-    expect(getNavTabIconClass(true)).toBe('w-5 h-5 stroke-[2.5]');
-    expect(getNavTabIconClass(false)).toBe('w-5 h-5 stroke-2');
+    expect(getNavTabIconClass(true)).toBe('w-5 h-5 shrink-0 stroke-[2.5]');
+    expect(getNavTabIconClass(false)).toBe('w-5 h-5 shrink-0 stroke-2');
     expect(NAV_TAB_ACTIVE_CLASS).toContain('text-[#D4AF37]');
     expect(NAV_TAB_INACTIVE_CLASS).toContain('text-gray-400');
     expect(NAV_UNREAD_BADGE_CLASS).toContain('bg-red-500');
@@ -306,7 +306,7 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
     expect(onReportClick).toHaveBeenCalledTimes(1);
     unmount();
 
-    // 2. Fondateur : clic sur Signaler ouvre le menu rapide (Publier un signalement / Signal Souverain)
+    // 2. Fondateur : clic sur Signaler ouvre le menu commun unique (Signaler un incident / Signal souverain)
     mockIsSuperFounder = true;
     mockSovereignSignalEnabled = true;
     const { unmount: unmountFounder1 } = render(
@@ -320,12 +320,13 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
 
     fireEvent.click(screen.getByTestId('nav-report-button'));
     expect(screen.getByTestId('report-founder-menu')).toBeTruthy();
-    expect(screen.getByText('Publier un signalement')).toBeTruthy();
-    expect(screen.getByText('Signal Souverain')).toBeTruthy();
+    expect(screen.getByText('Signaler un incident')).toBeTruthy();
+    expect(screen.getByText('Signal souverain')).toBeTruthy();
     unmountFounder1();
 
-    // 3. Fondateur avec sovereignSignalEnabled=false : affiche Territoires & Carte
+    // 3. Fondateur si sovereignSignalEnabled=false : le menu de choix ne s'affiche pas et Signaler ouvre directement la voie normale
     mockSovereignSignalEnabled = false;
+    onReportClick.mockClear();
     render(
       <NavigationHarness
         barPosition="top"
@@ -335,7 +336,8 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
       />
     );
     fireEvent.click(screen.getByTestId('nav-report-button'));
-    expect(screen.getByText('Territoires & Carte')).toBeTruthy();
+    expect(screen.queryByTestId('report-founder-menu')).toBeNull();
+    expect(onReportClick).toHaveBeenCalledTimes(1);
   });
 
   it('mémorise la position dans localStorage (clé versionnée) avec "top" par défaut', () => {

@@ -79,7 +79,7 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
       </div>
 
       {/* Tabs */}
-      <div className="max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-6">
+      <div className="max-w-4xl w-full mx-auto p-3.5 sm:p-6 space-y-4 sm:space-y-6">
         <div className="flex items-center justify-center bg-white dark:bg-[#0A0D14] p-1.5 rounded-2xl border border-[#D4AF37]/30 dark:border-gray-800 shadow-md">
           <button
             onClick={() => setActiveTab('privacy')}
@@ -104,7 +104,7 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
         </div>
 
         {/* Content Box */}
-        <div className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl p-6 sm:p-10 shadow-xl space-y-6">
+        <div className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl p-4 sm:p-10 shadow-xl space-y-6">
           {loading ? (
             <div className="text-center py-16 text-[#57524D] dark:text-slate-400 text-sm animate-pulse">
               Chargement des textes légaux en temps réel...

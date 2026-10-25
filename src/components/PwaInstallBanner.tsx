@@ -1,28 +1,82 @@
 import React, { useState, useEffect } from 'react';
 import { Download, ExternalLink, Smartphone, X, CheckCircle2, ChevronDown, ChevronUp, Sparkles, Monitor } from 'lucide-react';
+import {
+  isStandaloneModeSync,
+  isPwaInstallDismissedSync,
+  dismissPwaInstallPermanently,
+  PWA_DISMISS_SYNC_EVENT
+} from '../utils/pwa';
 
 interface PwaInstallBannerProps {
   deferredPrompt: any;
   onInstall: () => void;
+  isReady?: boolean;
 }
 
-export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ deferredPrompt, onInstall }) => {
-  const [dismissed, setDismissed] = useState(false);
+const BANNER_DISPLAY_DELAY_MS = 2500;
+
+export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({
+  deferredPrompt,
+  onInstall,
+  isReady = false
+}) => {
+  const [dismissed, setDismissed] = useState<boolean>(() => isPwaInstallDismissedSync());
   const [showInstructions, setShowInstructions] = useState(false);
-  const [isIframe, setIsIframe] = useState(false);
-  const [isStandalone, setIsStandalone] = useState(false);
+  const [isIframe, setIsIframe] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  });
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => isStandaloneModeSync());
+  const [isDelayElapsed, setIsDelayElapsed] = useState(false);
 
   useEffect(() => {
-    // Check if running inside iframe
-    setIsIframe(window.self !== window.top);
+    try {
+      setIsIframe(window.self !== window.top);
+    } catch {
+      setIsIframe(true);
+    }
 
-    // Check if already installed / standalone
-    const isStandaloneMode = window.matchMedia('(display-mode: standalone)').matches || 
-                             (navigator as any).standalone === true;
-    setIsStandalone(isStandaloneMode);
+    const standalone = isStandaloneModeSync();
+    setIsStandalone(standalone);
+    if (standalone || isPwaInstallDismissedSync()) {
+      setDismissed(true);
+    }
+
+    const handleDismissSync = () => {
+      setDismissed(true);
+    };
+
+    window.addEventListener(PWA_DISMISS_SYNC_EVENT, handleDismissSync);
+    return () => {
+      window.removeEventListener(PWA_DISMISS_SYNC_EVENT, handleDismissSync);
+    };
   }, []);
 
-  if (dismissed || isStandalone) return null;
+  useEffect(() => {
+    if (!isReady || dismissed || isStandalone) {
+      setIsDelayElapsed(false);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (!isPwaInstallDismissedSync() && !isStandaloneModeSync()) {
+        setIsDelayElapsed(true);
+      }
+    }, BANNER_DISPLAY_DELAY_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [isReady, dismissed, isStandalone]);
+
+  const handleDismiss = () => {
+    dismissPwaInstallPermanently();
+    setDismissed(true);
+  };
+
+  if (dismissed || isStandalone || !isReady || !isDelayElapsed) return null;
 
   const handleOpenNewTab = () => {
     window.open(window.location.href, '_blank');
@@ -83,7 +137,7 @@ export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ deferredProm
           )}
 
           <button
-            onClick={() => setDismissed(true)}
+            onClick={handleDismiss}
             className="p-1.5 rounded-lg text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black hover:bg-gray-800 light:hover:bg-[#E5E0D5]"
             title="Masquer"
           >

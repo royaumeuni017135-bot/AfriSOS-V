@@ -551,7 +551,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       </div>
 
       {/* ZONE CONTENU DÉFILANT */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-4 afrisos-keyboard-scroll-pad">
         {/* 2. IDENTITÉ DU SIGNALEUR & PASTILLES (CATÉGORIE, LIEU, GRAVITÉ) */}
         <div className="space-y-2.5">
           <div className="flex items-center gap-3">
@@ -881,7 +881,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       </div>
 
       {/* 7. BARRE COLLÉE EN BAS ("AJOUTER À VOTRE SIGNALEMENT") */}
-      <div className="p-3 bg-[#0E0E10] light:bg-[#FFFFFF] border-t border-gray-800 light:border-[#E5E0D5] shrink-0 z-20 safe-pb">
+      <div className="p-3 bg-[#0E0E10] light:bg-[#FFFFFF] border-t border-gray-800 light:border-[#E5E0D5] shrink-0 z-20 safe-pb afrisos-composer">
         <div className="p-2.5 rounded-2xl bg-white/5 light:bg-black/5 border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-gray-300 light:text-[#171513] truncate px-1">
             Ajouter à votre signalement :

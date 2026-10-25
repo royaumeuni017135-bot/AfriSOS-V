@@ -1138,15 +1138,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
 
     const pubToLike = publications.find(p => p.id === pubId);
-    if (!pubToLike) return;
-    if (pubToLike.isDerivedFromIncident || pubId.startsWith('inc_')) {
-      return; // Désactivé sur dérivés d'incidents
+    if (pubToLike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
+      const targetIncId = pubToLike?.incidentId || pubToLike?.emergencyEventId || pubId.replace(/^inc_/, '');
+      onVoteIncident(targetIncId, 'confirm');
+      return;
     }
+    if (!pubToLike) return;
 
     const originalPublications = [...publications];
 
-    // Verrouiller la publication
-    setPendingVoteIds(prev => new Set(prev).add(pubId));
+    // Verrouiller la publication via ref sans provoquer un re-rendu supplémentaire
     pendingVotesRef.current.add(pubId);
 
     const currentLikedBy = Array.isArray(pubToLike.likedBy) ? [...pubToLike.likedBy] : [];
@@ -1176,24 +1177,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
     try {
       const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
       if (res && res.success) {
-        setPublications(prev => prev.map(p => p.id === pubId ? {
-          ...p,
-          likedBy: res.likedBy || updatedLikedBy,
-          likesCount: typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length,
-          dislikedBy: res.dislikedBy || updatedDislikedBy,
-          dislikesCount: typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length
-        } : p));
+        const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;
+        const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
+        if (finalLikesCount !== updatedLikedBy.length || finalDislikesCount !== updatedDislikedBy.length) {
+          setPublications(prev => prev.map(p => p.id === pubId ? {
+            ...p,
+            likedBy: res.likedBy || updatedLikedBy,
+            likesCount: finalLikesCount,
+            dislikedBy: res.dislikedBy || updatedDislikedBy,
+            dislikesCount: finalDislikesCount
+          } : p));
+        }
       }
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
       showToast("Le vote n'a pas pu être enregistré, réessayez.");
     } finally {
-      setPendingVoteIds(prev => {
-        const next = new Set(prev);
-        next.delete(pubId);
-        return next;
-      });
       pendingVotesRef.current.delete(pubId);
     }
   };
@@ -1210,15 +1210,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
 
     const pubToDislike = publications.find(p => p.id === pubId);
-    if (!pubToDislike) return;
-    if (pubToDislike.isDerivedFromIncident || pubId.startsWith('inc_')) {
-      return; // Désactivé sur dérivés d'incidents
+    if (pubToDislike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
+      const targetIncId = pubToDislike?.incidentId || pubToDislike?.emergencyEventId || pubId.replace(/^inc_/, '');
+      onVoteIncident(targetIncId, 'contest');
+      return;
     }
+    if (!pubToDislike) return;
 
     const originalPublications = [...publications];
 
-    // Verrouiller la publication
-    setPendingVoteIds(prev => new Set(prev).add(pubId));
+    // Verrouiller la publication via ref sans provoquer un re-rendu supplémentaire
     pendingVotesRef.current.add(pubId);
 
     const currentDislikedBy = Array.isArray(pubToDislike.dislikedBy) ? [...pubToDislike.dislikedBy] : [];
@@ -1248,24 +1249,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
     try {
       const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id);
       if (res && res.success) {
-        setPublications(prev => prev.map(p => p.id === pubId ? {
-          ...p,
-          dislikedBy: res.dislikedBy || updatedDislikedBy,
-          dislikesCount: typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length,
-          likedBy: res.likedBy || updatedLikedBy,
-          likesCount: typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length
-        } : p));
+        const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
+        const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;
+        if (finalDislikesCount !== updatedDislikedBy.length || finalLikesCount !== updatedLikedBy.length) {
+          setPublications(prev => prev.map(p => p.id === pubId ? {
+            ...p,
+            dislikedBy: res.dislikedBy || updatedDislikedBy,
+            dislikesCount: finalDislikesCount,
+            likedBy: res.likedBy || updatedLikedBy,
+            likesCount: finalLikesCount
+          } : p));
+        }
       }
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
       showToast("Le vote n'a pas pu être enregistré, réessayez.");
     } finally {
-      setPendingVoteIds(prev => {
-        const next = new Set(prev);
-        next.delete(pubId);
-        return next;
-      });
       pendingVotesRef.current.delete(pubId);
     }
   };
@@ -1832,444 +1832,80 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="flex flex-col space-y-4">
           {/* Publications et signalements du quartier en colonne verticale (l'annonce officielle épinglée est toujours en tête si active) */}
           {unifiedFeedItems.map((item) => {
-            const isIncident = item.itemType === 'INCIDENT';
-            const isPub = item.itemType === 'PUBLICATION';
-            const isResolved = item.status === 'RESOLVED';
-            const mediaUrl = item.mediaUrl;
-            const isVideo = item.mediaType === 'VIDEO';
-            const isVideoPlaying = Boolean(playingVideoIds[item.id]);
-            const isItemPinned = Boolean(item.isPinned);
+            const inc = item.incidentData;
+            const pubToRender: CitizenPublication = item.publicationData ? {
+              ...item.publicationData,
+              isPinned: Boolean(item.isPinned) || Boolean(item.publicationData.isPinned)
+            } : {
+              id: inc?.id || item.id,
+              authorId: inc?.authorId || user.id,
+              authorName: inc?.authorName || 'Citoyen Sentinelle',
+              authorPseudo: inc?.authorPseudo || 'Citoyen',
+              authorAvatar: inc ? getSafePublicAvatar(inc as any, inc.authorAvatar) : undefined,
+              authorLevel: inc?.authorLevel || 'Sentinelle Citoyenne',
+              caption: item.content || inc?.title || 'Signalement terrain',
+              title: inc?.title || item.title,
+              mediaType: item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
+              mediaUrl: item.mediaUrl,
+              createdAt: inc?.createdAt || item.timestamp,
+              location: inc?.location ? {
+                city: inc.location.city || '',
+                district: inc.location.district || '',
+                zone: (inc.location as any).zone || inc.location.city || '',
+                addressName: inc.location.addressName || item.locationName || '',
+                lat: inc.location.lat,
+                lng: inc.location.lng,
+                latitude: inc.location.lat,
+                longitude: inc.location.lng,
+                isGpsConfirmed: true
+              } : undefined,
+              status: 'PUBLISHED',
+              deliveryStatus: 'sent',
+              visibility: 'PUBLIC',
+              reportCount: 0,
+              reportedBy: [],
+              likesCount: inc?.confirmationsCount ?? item.likesCount ?? 0,
+              likedBy: inc?.confirmerIds || [],
+              dislikesCount: inc?.contestationsCount ?? 0,
+              dislikedBy: inc?.contesterIds || [],
+              confirmationsCount: inc?.confirmationsCount ?? item.likesCount ?? 0,
+              contestationsCount: inc?.contestationsCount ?? 0,
+              commentsCount: item.commentsCount || 0,
+              comments: [],
+              incidentId: inc?.id || item.id,
+              isDerivedFromIncident: true,
+              isPinned: Boolean(item.isPinned),
+              emergencyEventId: inc?.id || item.id,
+              emergencyTitle: inc?.title || item.title
+            };
 
             return (
-              <article
+              <FeedCard
                 key={item.id}
-                data-testid={isItemPinned ? "pinned-official-announcement" : `feed-item-${item.id}`}
-                className={`w-full p-4 rounded-3xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${
-                  isItemPinned
-                    ? 'border-[var(--afrisos-gold)]/70 shadow-md ring-1 ring-[var(--afrisos-gold)]/30'
-                    : 'border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/40 shadow-sm'
-                } space-y-3 flex flex-col justify-between transition-all`}
-              >
-                {/* En-tête de la carte : Badges & Heure */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 truncate">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider truncate ${
-                        isItemPinned
-                          ? 'bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] border border-[var(--afrisos-gold)]/50'
-                          : item.isCritical && !isResolved
-                          ? 'bg-red-600 text-white animate-pulse'
-                          : item.badgeType === 'gold'
-                          ? 'bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] border border-[var(--afrisos-gold)]/40'
-                          : item.badgeType === 'critical'
-                          ? 'bg-red-500/20 text-red-400 border border-red-500/30'
-                          : item.badgeType === 'warning'
-                          ? 'bg-amber-500/20 text-amber-400 light:text-amber-900 border border-amber-500/30'
-                          : 'bg-white/10 light:bg-[#F5F5F0] text-gray-300 light:text-[#171513] border border-white/5 light:border-[#D5CEBF]'
-                      }`}
-                    >
-                      {item.badgeLabel}
-                    </span>
-
-                    {isResolved && (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-900 shrink-0">
-                        RÉSOLU
-                      </span>
-                    )}
-
-                    {isPub &&
-                      item.publicationData &&
-                      isFounderUser &&
-                      (item.publicationData.authorId === firebaseUser?.uid || item.publicationData.isOfficial) &&
-                      (item.publicationData.likesDisabled || item.publicationData.commentsDisabled) && (
-                        <span
-                          className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold bg-zinc-800 text-zinc-300 border border-zinc-700 flex items-center gap-1 shrink-0"
-                          title={`Réglages publication : ${item.publicationData.likesDisabled ? "J'aime désactivés" : ''} ${item.publicationData.likesDisabled && item.publicationData.commentsDisabled ? '• ' : ''}${item.publicationData.commentsDisabled ? 'Commentaires désactivés' : ''}`}
-                        >
-                          <Sliders className="w-2.5 h-2.5 text-[#D4AF37]" />
-                          <span>
-                            {item.publicationData.likesDisabled && item.publicationData.commentsDisabled
-                              ? 'Votes & Comm. off'
-                              : item.publicationData.likesDisabled
-                              ? 'Votes off'
-                              : 'Comm. off'}
-                          </span>
-                        </span>
-                      )}
-
-                    {/* Action Fondateur : Épingler / Désépingler comme Annonce Officielle */}
-                    {isFounderUser && item.publicationData && isFounderAuthor(item.publicationData.authorId) && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleTogglePinPub(item.publicationData!.id);
-                        }}
-                        className={`px-2 py-0.5 rounded-md text-[9px] font-mono font-bold flex items-center gap-1 border transition-all cursor-pointer ${
-                          isItemPinned
-                            ? 'bg-[var(--afrisos-gold)] text-black border-[var(--afrisos-gold)]'
-                            : 'bg-zinc-800/80 text-zinc-300 border-zinc-700 hover:border-[var(--afrisos-gold)]'
-                        }`}
-                        title={isItemPinned ? "Désépingler l'annonce officielle" : "Épingler comme annonce officielle"}
-                      >
-                        <Pin className="w-2.5 h-2.5" />
-                        <span>{isItemPinned ? 'Désépingler' : 'Épingler'}</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <span className="text-[10px] font-mono text-gray-400 font-bold flex items-center gap-1 shrink-0">
-                    <Clock className="w-3 h-3 text-gray-400" />
-                    <span>{item.timeAgo}</span>
-                  </span>
-                </div>
-
-                {/* Média : Photo ou Vidéo (Vidéos : AUCUNE lecture automatique, on appuie pour lire) */}
-                {mediaUrl && (
-                  <div
-                    className="aspect-video w-full rounded-2xl overflow-hidden bg-black relative border border-gray-800/60 light:border-[#E5E0D5] group shrink-0"
-                    style={{ backgroundColor: '#09090b' }}
-                  >
-                    {isVideo ? (
-                      isVideoPlaying ? (
-                        <video
-                          src={mediaUrl}
-                          controls
-                          autoPlay
-                          playsInline
-                          controlsList="nodownload noremoteplayback"
-                          disablePictureInPicture
-                          onContextMenu={(e) => e.preventDefault()}
-                          className="w-full h-full object-cover bg-zinc-950"
-                          style={{ backgroundColor: '#09090b' }}
-                        />
-                      ) : (
-                        <div
-                          className="relative w-full h-full flex items-center justify-center bg-zinc-950"
-                          style={{ backgroundColor: '#09090b' }}
-                        >
-                          {item.posterUrl ? (
-                            <img
-                              src={item.posterUrl}
-                              alt={item.title}
-                              draggable={false}
-                              onContextMenu={(e) => e.preventDefault()}
-                              style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                              className="w-full h-full object-cover select-none"
-                            />
-                          ) : (
-                            <video
-                              src={mediaUrl}
-                              preload="metadata"
-                              muted
-                              playsInline
-                              controlsList="nodownload noremoteplayback"
-                              disablePictureInPicture
-                              onContextMenu={(e) => e.preventDefault()}
-                              className="w-full h-full object-cover bg-zinc-950 pointer-events-none"
-                              style={{ backgroundColor: '#09090b' }}
-                            />
-                          )}
-                          <button
-                            type="button"
-                            aria-label="Lire la vidéo"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPlayingVideoIds((prev) => ({ ...prev, [item.id]: true }));
-                            }}
-                            className="absolute inset-0 flex items-center justify-center bg-black/35 hover:bg-black/45 transition-colors cursor-pointer"
-                          >
-                            <div className="w-12 h-12 rounded-full bg-black/80 border-2 border-[var(--afrisos-gold)] text-white flex items-center justify-center shadow-lg hover:scale-105 transition-transform">
-                              <Play className="w-5 h-5 ml-0.5 fill-white text-white" />
-                            </div>
-                          </button>
-                        </div>
-                      )
-                    ) : (
-                      <img
-                        src={mediaUrl}
-                        alt={item.title}
-                        loading="lazy"
-                        draggable={false}
-                        onClick={() => {
-                          setZoomImageUrl(mediaUrl);
-                          setZoomMediaType('PHOTO');
-                        }}
-                        onContextMenu={(e) => e.preventDefault()}
-                        style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                        className="w-full h-full object-cover select-none cursor-pointer"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setZoomImageUrl(mediaUrl);
-                        setZoomMediaType(isVideo ? 'VIDEO' : 'PHOTO');
-                      }}
-                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/70 text-white backdrop-blur-sm opacity-90 hover:opacity-100 transition-opacity cursor-pointer"
-                      title="Agrandir"
-                    >
-                      <Maximize2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-
-                {/* Titre propre & Pastilles */}
-                {(() => {
-                  const parsed = parseCardText(item.title, item.content);
-                  const displayTitle = parsed.cleanTitle || item.title || 'Signalement';
-                  const hasDuplicateCaption =
-                    item.content &&
-                    (item.content.trim() === displayTitle.trim() ||
-                      displayTitle.includes(item.content.trim()) ||
-                      item.content.startsWith('📋 Précisions'));
-                  return (
-                    <div className="space-y-1.5">
-                      <h3 className="text-xs font-black text-[#171513] dark:text-white leading-snug">
-                        {displayTitle}
-                      </h3>
-                      {parsed.pastilles.length > 0 && (
-                        <div className="flex flex-wrap gap-1 items-center pt-0.5">
-                          {parsed.pastilles.slice(0, 3).map((p, idx) => (
-                            <span
-                              key={idx}
-                              className="px-2 py-0.5 rounded-lg bg-black/30 light:bg-[#F0ECE1] border border-white/10 light:border-[#E5E0D5] text-[10px] font-semibold text-gray-300 light:text-gray-700"
-                            >
-                              {p}
-                            </span>
-                          ))}
-                          {parsed.pastilles.length > 3 && (
-                            <span className="px-1.5 py-0.5 rounded-lg bg-[var(--afrisos-gold)]/15 text-[var(--afrisos-gold)] text-[10px] font-black">
-                              +{parsed.pastilles.length - 3}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      {item.content && !hasDuplicateCaption && (
-                        <p className="text-[11px] text-gray-300 dark:text-gray-300 light:text-[#4A453F] leading-relaxed">
-                          {item.content}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {/* Localisation */}
-                <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#171513] font-bold truncate">
-                  <MapPin className="w-3.5 h-3.5 text-[var(--afrisos-gold)] shrink-0" />
-                  <span className="truncate">{item.locationName}</span>
-                </div>
-
-                {/* Barre d'actions */}
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]">
-                  {isIncident && item.incidentData && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onVoteIncident(item.incidentData!.id, 'confirm')}
-                        className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
-                          item.incidentData.userVoted === 'confirm'
-                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 light:text-emerald-800'
-                            : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:border-emerald-500/50'
-                        }`}
-                      >
-                        <ThumbsUp className="w-3 h-3" />
-                        <span>{item.incidentData.confirmationsCount || 0}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onVoteIncident(item.incidentData!.id, 'contest')}
-                        className={`px-2 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
-                          item.incidentData.userVoted === 'contest'
-                            ? 'bg-red-500/20 border-red-500 text-red-400 light:text-red-800'
-                            : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513] hover:border-red-500/50'
-                        }`}
-                      >
-                        <ThumbsDown className="w-3 h-3" />
-                        <span>{item.incidentData.contestationsCount || 0}</span>
-                      </button>
-
-                      <CommentButton
-                        pubId={item.incidentData.id}
-                        onClick={() => openIncidentCommentModal(item.incidentData!)}
-                        initialCount={0}
-                        id={`inc-comment-btn-${item.incidentData.id}`}
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => onShareIncident(item.incidentData!)}
-                        className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:text-[var(--afrisos-gold)] transition-all active:scale-95 cursor-pointer"
-                        title="Partager"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-
-                  {isPub &&
-                    item.publicationData &&
-                    (() => {
-                      const isDerived = Boolean(
-                        item.publicationData.isDerivedFromIncident || item.publicationData.id.startsWith('inc_')
-                      );
-                      const isPending = pendingVoteIds.has(item.publicationData.id);
-                      const isDisabled = isDerived || isPending;
-                      return (
-                        <div className="flex items-center gap-1.5">
-                          {!item.publicationData.likesDisabled && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={isDisabled}
-                                onClick={() => handleToggleLike(item.publicationData!.id)}
-                                className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all ${
-                                  isDerived
-                                    ? 'bg-white/[0.02] border-white/5 text-gray-500 opacity-60 cursor-not-allowed'
-                                    : item.publicationData.likedBy?.includes(firebaseUser?.uid || '')
-                                    ? 'bg-[var(--afrisos-gold)]/20 border-[var(--afrisos-gold)] text-[var(--afrisos-gold)] active:scale-95 cursor-pointer'
-                                    : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] active:scale-95 cursor-pointer'
-                                }`}
-                              >
-                                <ThumbsUp className="w-3 h-3" />
-                                <span>
-                                  {item.publicationData.likesCount || item.publicationData.likedBy?.length || 0}
-                                </span>
-                              </button>
-
-                              <button
-                                type="button"
-                                disabled={isDisabled}
-                                onClick={() => handleToggleDislike(item.publicationData!.id)}
-                                className={`px-2 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all ${
-                                  isDerived
-                                    ? 'bg-white/[0.02] border-white/5 text-gray-500 opacity-60 cursor-not-allowed'
-                                    : item.publicationData.dislikedBy?.includes(firebaseUser?.uid || '')
-                                    ? 'bg-red-500/20 border-red-500 text-red-400 active:scale-95 cursor-pointer'
-                                    : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513] active:scale-95 cursor-pointer'
-                                }`}
-                              >
-                                <ThumbsDown className="w-3 h-3" />
-                                <span>
-                                  {item.publicationData.dislikesCount || item.publicationData.dislikedBy?.length || 0}
-                                </span>
-                              </button>
-                            </>
-                          )}
-
-                          {item.publicationData.commentsDisabled ? (
-                            <div
-                              className="px-2 py-1 rounded-xl border border-white/5 light:border-[#D5CEBF] bg-white/[0.02] light:bg-[#F5F5F0]/60 text-gray-400 light:text-gray-500 text-[10px] font-semibold flex items-center gap-1 cursor-not-allowed select-none"
-                              title="Commentaires désactivés sur cette publication"
-                            >
-                              <MessageCircle className="w-3 h-3 opacity-40" />
-                              <span>Commentaires désactivés</span>
-                            </div>
-                          ) : (
-                            <CommentButton
-                              pubId={item.publicationData.id}
-                              onClick={() => setSelectedCommentPub(item.publicationData!)}
-                              initialCount={
-                                item.publicationData.commentsCount || item.publicationData.comments?.length || 0
-                              }
-                              id={`pub-comment-btn-${item.publicationData.id}`}
-                            />
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => handleSharePublication(item.publicationData!)}
-                            className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:text-[var(--afrisos-gold)] transition-all active:scale-95 cursor-pointer"
-                            title="Partager"
-                          >
-                            <Share2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      );
-                    })()}
-
-                  {showMap &&
-                    (() => {
-                      const pub = item.publicationData;
-                      const inc = item.incidentData;
-
-                      const isPubExpired = pub
-                        ? pub.isIndefinite
-                          ? false
-                          : isPublicationExpired(pub, incidents) ||
-                            pub.currentStatus === 'termine' ||
-                            pub.status === 'REMOVED'
-                        : false;
-                      const isIncExpired = inc
-                        ? isIncidentExpired(inc) ||
-                          inc.currentStatus === 'termine' ||
-                          inc.intelligenceStatus === 'EXPIRED'
-                        : false;
-                      const isExpiredOrDone = isPub ? isPubExpired : isIncident ? isIncExpired : false;
-
-                      const targetLat = pub
-                        ? pub.location?.lat ?? pub.location?.latitude
-                        : inc
-                        ? inc.location?.lat
-                        : undefined;
-                      const targetLng = pub
-                        ? pub.location?.lng ?? pub.location?.longitude
-                        : inc
-                        ? inc.location?.lng
-                        : undefined;
-                      const hasValidCoords =
-                        typeof targetLat === 'number' &&
-                        typeof targetLng === 'number' &&
-                        !isNaN(targetLat) &&
-                        !isNaN(targetLng) &&
-                        (targetLat !== 0 || targetLng !== 0);
-
-                      const isMapDisabled = isExpiredOrDone || !hasValidCoords;
-
-                      const handleFeedMapClick = (e: React.MouseEvent) => {
-                        e.stopPropagation();
-                        if (isMapDisabled) return;
-                        if (onOpenMap && (pub || inc)) {
-                          const loc: CitizenPublicationLocation = {
-                            lat: targetLat || 0,
-                            lng: targetLng || 0,
-                            latitude: targetLat || 0,
-                            longitude: targetLng || 0,
-                            addressName:
-                              (pub
-                                ? pub.location?.addressName || pub.location?.district || pub.location?.city
-                                : inc
-                                ? inc.location?.addressName || item.locationName
-                                : '') || 'Localisation',
-                            city: (pub ? pub.location?.city : inc?.location?.city) || '',
-                            district: (pub ? pub.location?.district : '') || ''
-                          };
-                          onOpenMap(loc, pub?.id || inc?.id);
-                        } else {
-                          onNavigateTab('map');
-                        }
-                      };
-
-                      return (
-                        <button
-                          type="button"
-                          disabled={isMapDisabled}
-                          onClick={handleFeedMapClick}
-                          className={`px-2.5 py-1 rounded-xl border text-[11px] font-black flex items-center gap-0.5 transition-all ${
-                            isMapDisabled
-                              ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-50 cursor-not-allowed pointer-events-none'
-                              : 'bg-[var(--afrisos-gold)]/10 hover:bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] light:text-[#171513] border border-[var(--afrisos-gold)]/30 cursor-pointer active:scale-95'
-                          }`}
-                        >
-                          <span>Carte</span>
-                          <ChevronRight className="w-3 h-3" />
-                        </button>
-                      );
-                    })()}
-                </div>
-              </article>
+                publication={pubToRender}
+                currentUser={user}
+                firebaseUser={firebaseUser}
+                isGuest={isGuest}
+                isSaved={savedPubIds.includes(pubToRender.id)}
+                isSuperFounder={isSuperFounder}
+                isVotePending={pendingVoteIds.has(pubToRender.id)}
+                density="home"
+                onToggleLike={handleToggleLike}
+                onToggleDislike={handleToggleDislike}
+                triggerAuthRequiredModal={triggerAuthRequiredModal}
+                onOpenComments={(p) => setSelectedCommentPub(p)}
+                onShare={handleSharePublication}
+                onToggleSave={handleToggleSavePublication}
+                onOpenMap={onOpenMap}
+                onOpenReport={(pubId) => setReportingPubId(pubId)}
+                onDelete={handleDeletePublication}
+                onFounderStatusChange={handleFounderStatusChange}
+                onZoomMedia={(url, type) => {
+                  setZoomImageUrl(url);
+                  setZoomMediaType(type);
+                }}
+                hideShare={false}
+              />
             );
           })}
         </div>

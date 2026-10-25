@@ -700,7 +700,7 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
         {/* Messages Scroll Area */}
         <div 
           ref={chatScrollRef}
-          className={`flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-3.5 transition-all duration-300 ${
+          className={`flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-3.5 transition-all duration-300 afrisos-keyboard-scroll-pad ${
             isExpanded ? 'max-h-[50vh] sm:max-h-[44vh] min-h-[220px]' : 'max-h-[210px] sm:max-h-[190px] min-h-[130px]'
           }`}
         >
@@ -763,7 +763,7 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
         </div>
 
         {/* Input Bar */}
-        <div className="p-3 border-t border-gray-800 light:border-[#E5E0D5] bg-black/60 light:bg-[#FAF8F5]/90">
+        <div className="p-3 border-t border-gray-800 light:border-[#E5E0D5] bg-black/60 light:bg-[#FAF8F5]/90 afrisos-composer">
           <form 
             onSubmit={(e) => {
               e.preventDefault();
