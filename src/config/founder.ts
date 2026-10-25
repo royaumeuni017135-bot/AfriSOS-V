@@ -111,6 +111,32 @@ export function isSupremeFounder(subject?: any): boolean {
 export const isFounderEmail = isSupremeFounder;
 
 /**
+ * Vérifie avec rigueur si un authorId correspond au Fondateur Suprême.
+ * Règle de sécurité : un citoyen ne peut pas se faire passer pour le fondateur en modifiant ses documents.
+ */
+export function isFounderAuthor(authorId?: string | null): boolean {
+  if (!authorId || typeof authorId !== 'string') return false;
+  const cleanId = authorId.trim();
+  if (!cleanId) return false;
+  if (cleanId === FOUNDER_UID) return true;
+  if (isSupremeFounder({ uid: cleanId, id: cleanId })) return true;
+  if (auth?.currentUser && auth.currentUser.uid === cleanId && isSupremeFounder(auth.currentUser)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Valide si une publication est une annonce officielle épinglée légitime.
+ * SÉCURITÉ : authorId doit obligatoirement être celui du Fondateur, jamais sur le seul champ isPinned.
+ */
+export function isOfficialPinnedPublication(pub?: { isPinned?: boolean; authorId?: string } | null): boolean {
+  if (!pub) return false;
+  if (pub.isPinned !== true) return false;
+  return isFounderAuthor(pub.authorId);
+}
+
+/**
  * Hook React réactif qui retourne `true` uniquement si l'utilisateur courant est Jhs.kmj7@gmail.com.
  */
 export function useSupremeFounderClaim(): boolean {

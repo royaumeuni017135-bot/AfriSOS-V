@@ -23,6 +23,7 @@ import { HelpCircle,
   FileText,
   Trash2,
   LayoutTemplate,
+  Megaphone,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -111,13 +112,13 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
   },
   { 
     id: 'trends', 
-    label: '🔥 Module Tendances', 
-    icon: Sparkles, 
-    desc: 'Épinglage, règles automatiques et carrousel d\'accueil',
+    label: '📢 Annonce officielle', 
+    icon: Megaphone, 
+    desc: 'Publication officielle du Fondateur épinglée en tête du fil d\'accueil',
     category: 'governance',
     categoryLabel: 'Gouvernance',
-    colorHex: '#F59E0B',
-    badgeClass: 'text-amber-500 border-amber-500/30 bg-amber-500/10'
+    colorHex: '#D4AF37',
+    badgeClass: 'text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10'
   },
   { 
     id: 'deployment', 

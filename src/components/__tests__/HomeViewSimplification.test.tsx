@@ -459,10 +459,9 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
     expect(screen.getByText('Perturbations')).toBeTruthy();
     expect(screen.getByText('Critiques')).toBeTruthy();
 
-    // Fil « Dans ton quartier » en colonne verticale avec « Le lancement » épinglé en premier
+    // Fil « Dans ton quartier » en colonne verticale sans bloc vide d'annonce épinglée si aucune annonce
     expect(screen.getByText('Dans ton quartier')).toBeTruthy();
-    const pinnedLaunch = screen.getByTestId('pinned-launch-announcement');
-    expect(pinnedLaunch.textContent).toContain('Le lancement');
+    expect(screen.queryByTestId('pinned-launch-announcement')).toBeNull();
 
     // Vidéo sans autoplay avant clic utilisateur
     const videosBeforeClick = container.querySelectorAll('video');

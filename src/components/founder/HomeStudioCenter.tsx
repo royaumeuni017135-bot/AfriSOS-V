@@ -429,20 +429,20 @@ export const HomeStudioCenter: React.FC = () => {
           <div key="prev-trends" className="space-y-1.5">
             <div className="flex items-center justify-between px-0.5">
               <span className="text-[9px] font-mono font-black uppercase text-gray-400 light:text-[#57524D] flex items-center gap-1">
-                <span>🔥</span>
-                <span>TENDANCES • ABIDJAN</span>
+                <span>📢</span>
+                <span>ANNONCE OFFICIELLE</span>
               </span>
-              <span className="text-[9px] font-mono font-bold text-[#D4AF37]">1/3</span>
+              <span className="text-[9px] font-mono font-bold text-[#D4AF37]">Épinglée</span>
             </div>
             <div className="p-3 rounded-2xl bg-gradient-to-br from-[#141928] to-[#0B0E17] light:from-white light:to-[#FAF7F0] border border-[#D4AF37]/30 space-y-1.5">
               <span className="inline-block px-2 py-0.5 rounded-full text-[8px] font-mono font-black bg-[#D4AF37]/20 text-[#D4AF37]">
-                📌 TENDANCE ÉPINGLÉE
+                📌 ANNONCE OFFICIELLE
               </span>
               <div className="text-[11px] font-black text-white light:text-[#171513] line-clamp-1">
-                Vigilance citoyenne et circulation fluide
+                Message prioritaire du Fondateur
               </div>
               <div className="text-[9px] text-gray-400 light:text-[#6B6661] line-clamp-1">
-                Carrousel 16:9 préservé • Défilement horizontal
+                Publication épinglée en tête du fil citoyen
               </div>
             </div>
           </div>

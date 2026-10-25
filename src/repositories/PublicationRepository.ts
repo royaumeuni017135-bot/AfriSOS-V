@@ -2,6 +2,7 @@ import { CitizenPublication, CitizenPublicationComment, PublicationDeliveryStatu
 import { auth, db } from '../config/firebase';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
 import { getSafePublicAvatar, isFounderOrCofounder } from '../utils/publicIdentity';
+import { isSupremeFounder, isFounderAuthor } from '../config/founder';
 import { UserRepository } from './UserRepository';
 import { 
   collection, 
@@ -939,6 +940,79 @@ export class PublicationRepository {
         console.warn('[PublicationRepository] Firestore setDoc error:', err);
       }
     }
+  }
+
+  /**
+   * Épingle ou désépingle une publication comme annonce officielle.
+   * RÈGLES STRICTES :
+   * 1. Seul le fondateur a le droit d'épingler ou désépingler.
+   * 2. Une seule annonce épinglée à la fois : épingler une nouvelle désépingle automatiquement l'ancienne.
+   * 3. SÉCURITÉ : La publication doit obligatoirement avoir été émise par le Fondateur.
+   */
+  static async togglePinPublication(
+    publicationId: string,
+    actor?: any
+  ): Promise<{ success: boolean; isPinned?: boolean; error?: string }> {
+    const isActorFounder = isSupremeFounder(actor || auth?.currentUser);
+    if (!isActorFounder) {
+      return { success: false, error: "Action non autorisée. Seul le Fondateur peut épingler une annonce officielle." };
+    }
+
+    const list = this.getAll();
+    const target = list.find(p => p.id === publicationId);
+    if (!target) {
+      return { success: false, error: "Publication introuvable." };
+    }
+
+    const isTargetFounder = isFounderAuthor(target.authorId);
+    if (!isTargetFounder) {
+      return { success: false, error: "Sécurité : Seule une publication émise par le Fondateur peut être épinglée comme annonce officielle." };
+    }
+
+    const nextPinnedState = !target.isPinned;
+    const nowIso = new Date().toISOString();
+
+    // 1. Si on épingle cette publication, on désépingle TOUTES les autres annonces d'abord
+    if (nextPinnedState) {
+      for (const p of list) {
+        if (p.id !== publicationId && p.isPinned) {
+          p.isPinned = false;
+          p.pinnedAt = undefined;
+          p.updatedAt = nowIso;
+          if (db) {
+            try {
+              const otherRef = doc(db, 'publications', p.id);
+              setDoc(otherRef, { isPinned: false, pinnedAt: null, updatedAt: nowIso }, { merge: true }).catch(console.warn);
+            } catch (err) {
+              console.warn('[PublicationRepository] Unpin other error:', err);
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Mettre à jour la publication ciblée
+    target.isPinned = nextPinnedState;
+    target.pinnedAt = nextPinnedState ? nowIso : undefined;
+    target.updatedAt = nowIso;
+
+    this.saveAll(list);
+
+    if (db) {
+      try {
+        const targetRef = doc(db, 'publications', target.id);
+        await setDoc(targetRef, {
+          isPinned: nextPinnedState,
+          pinnedAt: nextPinnedState ? nowIso : null,
+          updatedAt: nowIso
+        }, { merge: true });
+      } catch (err: any) {
+        console.warn('[PublicationRepository] Firestore togglePin failed:', err);
+      }
+    }
+
+    notifyListeners(list);
+    return { success: true, isPinned: nextPinnedState };
   }
 
   /**

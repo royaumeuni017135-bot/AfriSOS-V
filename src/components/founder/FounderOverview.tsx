@@ -30,6 +30,7 @@ import {
   Star,
   BarChart3,
   Shield,
+  Megaphone,
   HelpCircle
 } from 'lucide-react';
 import { Incident } from '../../types';
@@ -189,12 +190,12 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     },
     {
       id: 'trends',
-      title: 'Module Tendances',
-      description: 'Épinglage, règles automatiques et carrousel d\'accueil',
-      icon: Sparkles,
+      title: 'Annonce officielle',
+      description: 'Publication officielle du Fondateur épinglée en tête du fil citoyen',
+      icon: Megaphone,
       cluster: 'governance',
       badgeVariant: 'gold',
-      statusLabel: 'Tendances'
+      statusLabel: 'Annonce officielle'
     },
     {
       id: 'legal-texts',

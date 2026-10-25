@@ -114,9 +114,9 @@ export const DEFAULT_HOME_SECTIONS: HomeSectionItemConfig[] = [
   },
   {
     id: 'trends',
-    label: 'Tendances & Annonces',
-    description: 'Carrousel horizontal des alertes prioritaires, annonces du Fondateur et publications épinglées.',
-    enabled: false,
+    label: 'Annonce officielle',
+    description: 'Publication officielle du Fondateur épinglée en premier dans le fil de l\'accueil.',
+    enabled: true,
     order: 3
   },
   {

@@ -610,7 +610,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-mono font-black uppercase tracking-wider text-[#171513] dark:text-white flex items-center gap-2 flex-wrap">
-                <span>MODULE TENDANCES & ANNONCES</span>
+                <span>MODULE ANNONCE OFFICIELLE</span>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold uppercase border ${
                   config.enabled 
                     ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' 
@@ -620,7 +620,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-[#57524D] dark:text-gray-400 font-sans">
-                Créez, modifiez l'écrit, changez l'image ou la vidéo et publiez toutes vos tendances en temps réel.
+                Publiez ou épinglez une annonce officielle en tête du fil citoyen de l'accueil.
               </p>
             </div>
           </div>
@@ -632,7 +632,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
               className="px-3.5 py-2 rounded-xl bg-[var(--gold)] text-black font-mono text-xs font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-md hover:brightness-110 active:scale-95 transition-all"
             >
               <Plus className="w-4 h-4" />
-              <span>Publier une Tendance</span>
+              <span>Publier une Annonce</span>
             </button>
 
             <button
@@ -646,7 +646,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
               }`}
             >
               <span className={`w-2.5 h-2.5 rounded-full ${config.enabled ? 'bg-white' : 'bg-gray-400'}`} />
-              <span>{config.enabled ? 'Section Active' : 'Section Désactivée'}</span>
+              <span>{config.enabled ? 'Module Actif' : 'Module Désactivé'}</span>
             </button>
           </div>
         </div>
@@ -663,7 +663,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
             }`}
           >
             <Sliders className="w-3.5 h-3.5" />
-            <span>🔥 Toutes les Tendances & Épinglage</span>
+            <span>📢 Annonce Officielle & Épinglage</span>
           </button>
 
           <button
@@ -676,7 +676,7 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
             }`}
           >
             <Megaphone className="w-3.5 h-3.5" />
-            <span>📢 Annonces & Tendances Fondateur ({announcements.length})</span>
+            <span>📜 Annonces Fondateur ({announcements.length})</span>
           </button>
         </div>
       </div>
@@ -1163,10 +1163,10 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
             </div>
             <div>
               <h3 className="text-base font-black font-mono text-[#171513] dark:text-white uppercase">
-                Désactiver la Section Tendances ?
+                Désactiver l'Annonce Officielle ?
               </h3>
               <p className="text-xs text-[#57524D] dark:text-gray-400 mt-1 leading-relaxed">
-                La section "TENDANCES" sera immédiatement masquée pour tous les citoyens sur l'accueil. En tant que Fondateur, vous seul continuerez de la voir avec un badge d'avertissement.
+                Le module d'annonce officielle sera désactivé sur l'accueil. Aucune annonce ne sera épinglée en tête du fil citoyen.
               </p>
             </div>
             <div className="flex gap-3 pt-2">
@@ -1198,10 +1198,10 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
             </div>
             <div>
               <h3 className="text-base font-black font-mono text-[#171513] dark:text-white uppercase">
-                Supprimer cette Tendance / Annonce ?
+                Supprimer cette Annonce Officielle ?
               </h3>
               <p className="text-xs text-[#57524D] dark:text-gray-400 mt-1 leading-relaxed">
-                Cette annonce sera définitivement retirée du carrousel des tendances et de l'application.
+                Cette annonce sera définitivement retirée de l'accueil et de l'application.
               </p>
             </div>
             <div className="flex gap-3 pt-2">

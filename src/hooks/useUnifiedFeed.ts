@@ -4,6 +4,7 @@ import { filterIncidentsForCity } from '../data/locations';
 import { isIncidentExpired, isPublicationExpired } from '../services/IncidentExpirationService';
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
 import { auth } from '../config/firebase';
+import { isOfficialPinnedPublication } from '../config/founder';
 
 export type VigilanceItemType = 'INCIDENT' | 'PUBLICATION' | 'ALERT';
 
@@ -15,8 +16,9 @@ export interface VigilanceFeedItem {
   title: string;
   content: string;
   badgeLabel: string;
-  badgeType: 'critical' | 'warning' | 'community' | 'info';
+  badgeType: 'critical' | 'warning' | 'community' | 'info' | 'gold';
   status: 'ACTIVE' | 'RECENT' | 'RESOLVED';
+  isPinned?: boolean;
   isCritical: boolean;
   isNearby: boolean;
   locationName: string;
@@ -96,6 +98,12 @@ export function safeTimeAgo(isoString: string): string {
 }
 
 export function sortFeedItems(a: VigilanceFeedItem, b: VigilanceFeedItem): number {
+  // 0. Annonce officielle épinglée par le Fondateur : TOUJOURS en premier absolu dans le fil
+  const isPinnedA = Boolean(a.isPinned);
+  const isPinnedB = Boolean(b.isPinned);
+  if (isPinnedA && !isPinnedB) return -1;
+  if (!isPinnedA && isPinnedB) return 1;
+
   // 1. Terminé / Résolu à la fin
   const isResolvedA = a.status === 'RESOLVED' || a.incidentData?.confidenceStatus === 'resolu' || a.publicationData?.currentStatus === 'termine';
   const isResolvedB = b.status === 'RESOLVED' || b.incidentData?.confidenceStatus === 'resolu' || b.publicationData?.currentStatus === 'termine';
@@ -123,7 +131,7 @@ export const useUnifiedFeed = (
   publications: CitizenPublication[],
   selectedCity: CityPreset,
   currentUserId?: string,
-  options?: { excludeMine?: boolean; includeHidden?: boolean }
+  options?: { excludeMine?: boolean; includeHidden?: boolean; isOfficialAnnouncementEnabled?: boolean }
 ): UnifiedFeedResult => {
   return useMemo(() => {
     const demoMode = IncidentRepository.isDemoMode();
@@ -145,6 +153,7 @@ export const useUnifiedFeed = (
     const feedItems: VigilanceFeedItem[] = [];
     const seenIncidentIds = new Set<string>();
     const seenFeedIds = new Set<string>();
+    const allowPinnedOfficial = options?.isOfficialAnnouncementEnabled !== false;
 
     // A. D'abord les publications citoyennes (qui contiennent les médias terrain vérifiés)
     publications.forEach((pub) => {
@@ -173,15 +182,26 @@ export const useUnifiedFeed = (
 
       const isCritical = Boolean(pub.emergencyEventId || pub.incidentId);
 
+      const isPinnedOfficial = allowPinnedOfficial && isOfficialPinnedPublication(pub);
+      const badgeLabel = isPinnedOfficial 
+        ? '📌 Annonce officielle' 
+        : isExpired 
+        ? '✅ TERMINÉ / RÉSOLU' 
+        : (pub.mediaType === 'PHOTO' ? '📷 PHOTO CITOYENNE' : '🎥 VIDÉO CITOYENNE');
+      const badgeType: 'critical' | 'warning' | 'community' | 'info' | 'gold' = isPinnedOfficial
+        ? 'gold'
+        : 'info';
+
       feedItems.push({
         id: pub.id,
         itemType: 'PUBLICATION',
+        isPinned: isPinnedOfficial,
         timestamp: validDate,
         timeAgo: safeTimeAgo(validDate),
         title: pub.title || pub.caption || (pub.mediaType === 'PHOTO' ? 'Photo citoyenne' : 'Vidéo citoyenne'),
         content: pub.details || pub.caption || '',
-        badgeLabel: isExpired ? '✅ TERMINÉ / RÉSOLU' : (pub.mediaType === 'PHOTO' ? '📷 PHOTO CITOYENNE' : '🎥 VIDÉO CITOYENNE'),
-        badgeType: isExpired ? 'info' : 'info',
+        badgeLabel,
+        badgeType,
         status: isExpired ? 'RESOLVED' : 'ACTIVE',
         isCritical: isExpired ? false : isCritical,
         isNearby: true,

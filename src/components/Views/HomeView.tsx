@@ -45,8 +45,10 @@ import {
   Volume2,
   Map as MapIcon,
   Brain,
-  PhoneCall
+  PhoneCall,
+  Pin
 } from 'lucide-react';
+import { isFounderAuthor } from '../../config/founder';
 import { MediaJobQueue } from '../../services/MediaJobQueue';
 import { 
   Incident, 
@@ -344,6 +346,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
     showToast(`Statut mis à jour : ${status}`);
   };
 
+  const handleTogglePinPub = async (pubId: string) => {
+    const actor = {
+      userId: user.id,
+      firebaseUid: firebaseUser?.uid,
+      email: user.email || firebaseUser?.email || ''
+    };
+    const res = await PublicationRepository.togglePinPublication(pubId, actor);
+    if (res.success) {
+      showToast(res.isPinned ? "📌 Publication épinglée comme Annonce officielle." : "Annonce officielle désépinglée.");
+    } else {
+      showToast(res.error || "Action impossible.");
+    }
+  };
+
   const handleToggleSavePublication = (pubId: string) => {
     const isSaved = PublicationService.toggleSavePublication(pubId, user.id);
     setSavedPubIds(PublicationService.getSavedPublicationIds(user.id));
@@ -453,13 +469,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // 4. Flux unifié (utilisant le hook partagé - Source unique de données)
   const currentUid = firebaseUser?.uid || user.id;
+  const isOfficialAnnouncementEnabled =
+    trendsConfig.enabled !== false &&
+    isModuleOperationalForCitizen('trends');
+
   const { feedItems: unifiedFeedItems, criticalIncidents } = useUnifiedFeed(
     alerts, 
     cityIncidents, 
     publications, 
     selectedCity, 
     currentUid, 
-    { excludeMine: false }
+    { excludeMine: false, isOfficialAnnouncementEnabled }
   );
 
   const criticalCityAlertsCount = useMemo(() => {
@@ -1327,39 +1347,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     );
   }, [cityAlerts]);
 
-  // Annonce épinglée en premier dans « Dans ton quartier » (« Le lancement »)
-  const pinnedLaunchAnnouncement = useMemo<FounderAnnouncement>(() => {
-    const existingLaunch = (publishedAnnouncements || []).find((a) =>
-      (a.title || '').toLowerCase().includes('lancement')
-    );
-    if (existingLaunch) return existingLaunch;
-    if (publishedAnnouncements && publishedAnnouncements.length > 0) {
-      return publishedAnnouncements[0];
-    }
-    return {
-      id: 'founder_launch_announcement',
-      type: 'INFO',
-      title: 'Le lancement',
-      summary:
-        'Bienvenue sur AfriSOS — Le SOS à portée de main. Signalez les incidents de votre quartier et veillez ensemble sur la communauté.',
-      body:
-        'Bienvenue sur AfriSOS — Le SOS à portée de main. Signalez les incidents de votre quartier et veillez ensemble sur la communauté.',
-      mediaUrl: null,
-      ctaLabel: null,
-      ctaRoute: null,
-      priority: true,
-      status: 'published',
-      startAt: new Date().toISOString(),
-      endAt: null,
-      versionTag: null,
-      plannedDate: null,
-      notified: false,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      updatedBy: 'founder',
-      features: []
-    };
-  }, [publishedAnnouncements]);
 
   // 0. Section En-tête & Informations de zone (zone_header)
   const renderZoneHeaderSection = () => (
@@ -1843,56 +1830,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         {/* Colonne verticale unique (style Instagram) */}
         <div className="flex flex-col space-y-4">
-          {/* 1. Annonce « Le lancement » épinglée en premier */}
-          {pinnedLaunchAnnouncement && (
-            <article
-              data-testid="pinned-launch-announcement"
-              className="w-full p-4 rounded-3xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-[var(--afrisos-gold)]/45 shadow-sm space-y-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] light:text-[#8C6D14] border border-[var(--afrisos-gold)]/40">
-                  📌 Épinglé • Annonce officielle
-                </span>
-                <span className="text-[10px] font-mono text-gray-400 light:text-[#6B6661]">
-                  {formatTimeAgo(pinnedLaunchAnnouncement.startAt || pinnedLaunchAnnouncement.createdAt)}
-                </span>
-              </div>
-
-              <h3 className="text-sm font-black text-[#171513] dark:text-white leading-snug">
-                {pinnedLaunchAnnouncement.title}
-              </h3>
-
-              <p className="text-xs text-gray-300 light:text-[#4A453F] leading-relaxed">
-                {pinnedLaunchAnnouncement.summary}
-              </p>
-
-              {pinnedLaunchAnnouncement.mediaUrl && (
-                <div className="aspect-video w-full rounded-2xl overflow-hidden bg-black border border-gray-800/60 light:border-[#E5E0D5]">
-                  <img
-                    src={pinnedLaunchAnnouncement.mediaUrl}
-                    alt={pinnedLaunchAnnouncement.title}
-                    loading="lazy"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )}
-
-              {onSelectAnnouncement && pinnedLaunchAnnouncement.id !== 'founder_launch_announcement' && (
-                <div className="pt-1 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => onSelectAnnouncement(pinnedLaunchAnnouncement.id)}
-                    className="text-[11px] font-bold text-[var(--afrisos-gold)] hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Lire l&apos;annonce complète</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-            </article>
-          )}
-
-          {/* 2. Publications et signalements du quartier en colonne verticale */}
+          {/* Publications et signalements du quartier en colonne verticale (l'annonce officielle épinglée est toujours en tête si active) */}
           {unifiedFeedItems.map((item) => {
             const isIncident = item.itemType === 'INCIDENT';
             const isPub = item.itemType === 'PUBLICATION';
@@ -1900,19 +1838,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
             const mediaUrl = item.mediaUrl;
             const isVideo = item.mediaType === 'VIDEO';
             const isVideoPlaying = Boolean(playingVideoIds[item.id]);
+            const isItemPinned = Boolean(item.isPinned);
 
             return (
               <article
                 key={item.id}
-                className="w-full p-4 rounded-3xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/40 shadow-sm space-y-3 flex flex-col justify-between transition-all"
+                data-testid={isItemPinned ? "pinned-official-announcement" : `feed-item-${item.id}`}
+                className={`w-full p-4 rounded-3xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${
+                  isItemPinned
+                    ? 'border-[var(--afrisos-gold)]/70 shadow-md ring-1 ring-[var(--afrisos-gold)]/30'
+                    : 'border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/40 shadow-sm'
+                } space-y-3 flex flex-col justify-between transition-all`}
               >
                 {/* En-tête de la carte : Badges & Heure */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 truncate">
                     <span
                       className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider truncate ${
-                        item.isCritical && !isResolved
+                        isItemPinned
+                          ? 'bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] border border-[var(--afrisos-gold)]/50'
+                          : item.isCritical && !isResolved
                           ? 'bg-red-600 text-white animate-pulse'
+                          : item.badgeType === 'gold'
+                          ? 'bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] border border-[var(--afrisos-gold)]/40'
                           : item.badgeType === 'critical'
                           ? 'bg-red-500/20 text-red-400 border border-red-500/30'
                           : item.badgeType === 'warning'
@@ -1948,6 +1896,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           </span>
                         </span>
                       )}
+
+                    {/* Action Fondateur : Épingler / Désépingler comme Annonce Officielle */}
+                    {isFounderUser && item.publicationData && isFounderAuthor(item.publicationData.authorId) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleTogglePinPub(item.publicationData!.id);
+                        }}
+                        className={`px-2 py-0.5 rounded-md text-[9px] font-mono font-bold flex items-center gap-1 border transition-all cursor-pointer ${
+                          isItemPinned
+                            ? 'bg-[var(--afrisos-gold)] text-black border-[var(--afrisos-gold)]'
+                            : 'bg-zinc-800/80 text-zinc-300 border-zinc-700 hover:border-[var(--afrisos-gold)]'
+                        }`}
+                        title={isItemPinned ? "Désépingler l'annonce officielle" : "Épingler comme annonce officielle"}
+                      >
+                        <Pin className="w-2.5 h-2.5" />
+                        <span>{isItemPinned ? 'Désépingler' : 'Épingler'}</span>
+                      </button>
+                    )}
                   </div>
 
                   <span className="text-[10px] font-mono text-gray-400 font-bold flex items-center gap-1 shrink-0">
