@@ -233,7 +233,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
         aria-label={isIncidentItem ? 'Confirmer' : "J'aime"}
         aria-haspopup={Boolean(serviceToggleDislike)}
         aria-expanded={isReactionMenuOpen}
-        className={`h-[44px] min-h-[44px] min-w-[44px] px-2.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors select-none shrink-0 ${
+        className={`h-9 min-h-[36px] px-2.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors select-none shrink-0 relative before:absolute before:-inset-1.5 before:content-[''] ${
           isLiked
             ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-400 shadow-xs active:scale-95 cursor-pointer'
             : isDisliked
@@ -253,7 +253,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
         />
         <span
           data-testid={`like-count-${itemId}`}
-          className="text-[11px] font-mono font-bold tabular-nums min-w-[1.25rem] text-center inline-block"
+          className="text-[11px] font-mono font-bold tabular-nums min-w-[1rem] text-center inline-block"
         >
           {likesCount}
         </span>
@@ -262,7 +262,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
         {serviceToggleDislike && (
           <span
             data-testid={`dislike-count-${itemId}`}
-            className={`inline-flex items-center gap-0.5 pl-1.5 ml-0.5 border-l border-gray-300/60 dark:border-white/10 text-[10px] font-mono font-medium tabular-nums min-w-[1.6rem] justify-center ${
+            className={`inline-flex items-center gap-0.5 pl-1.5 ml-0.5 border-l border-gray-300/60 dark:border-white/10 text-[10px] font-mono font-medium tabular-nums min-w-[1.4rem] justify-center ${
               isDisliked
                 ? 'text-rose-600 dark:text-rose-400 font-bold'
                 : 'text-gray-400 dark:text-gray-500'
@@ -270,11 +270,11 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
             title={`${isIncidentItem ? 'Contestations' : "Je n'aime pas"} : ${dislikesCount}`}
           >
             <ThumbsDown
-              className={`w-2.5 h-2.5 shrink-0 ${
+              className={`w-3 h-3 shrink-0 ${
                 isDisliked ? 'fill-current text-rose-500' : ''
               }`}
             />
-            <span className="tabular-nums min-w-[0.75rem] text-center inline-block">{dislikesCount}</span>
+            <span className="tabular-nums min-w-[0.6rem] text-center inline-block">{dislikesCount}</span>
           </span>
         )}
       </button>

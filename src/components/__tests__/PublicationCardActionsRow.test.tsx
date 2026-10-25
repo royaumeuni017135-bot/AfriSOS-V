@@ -76,14 +76,14 @@ function computeFlexRowGeometry(
   const cardPaddingHorizontal = 24; // p-3 (12px * 2)
   const rowWidth = Math.max(0, viewportWidth - cardPaddingHorizontal);
   const gap = 6; // gap-1.5 = 6px
-  const buttonHeight = 44;
+  const buttonHeight = 36;
 
   const iconItems = Array.from(iconsGroup.children) as HTMLElement[];
   const iconWidths = iconItems.map((el) => {
     const id = el.id || el.querySelector('button')?.id || '';
-    if (id.includes('feed-like-btn')) return 84; // 👍 + compteur likes + compteur dislikes discret
-    if (id.includes('feed-comment-btn')) return 58; // 💬 + compteur
-    return 44; // Partager (44px) et ⋯ (44px)
+    if (id.includes('feed-like-btn')) return 80; // 👍 + compteur likes + compteur dislikes discret
+    if (id.includes('feed-comment-btn')) return 52; // 💬 + compteur
+    return 36; // Partager (36px)
   });
 
   const iconsGroupWidth =
@@ -182,12 +182,16 @@ describe('PublicationCardActionsRow — density="home" et Flux (density="feed")'
       expect(shareBtn.textContent).not.toContain('Partager');
       expect(shareBtn.textContent?.trim()).toBe('');
 
-      // Hauteur fixe ~44 px et largeur minimale ~44 px sur les 4 boutons d'icônes
-      for (const btn of [likeBtn, commentBtn, shareBtn, moreBtn]) {
-        expect(btn.className).toContain('h-[44px]');
-        expect(btn.className).toContain('min-h-[44px]');
-        expect(btn.className).toContain('min-w-[44px]');
+      // Hauteur visuelle de 36 px (h-9 min-h-[36px]) et zone tactile étendue à >= 44 px via pseudo-élément / wrapper
+      for (const btn of [likeBtn, commentBtn, shareBtn]) {
+        expect(btn.className).toContain('h-9');
+        expect(btn.className).toContain('min-h-[36px]');
       }
+
+      // Le bouton Menu "⋯" est positionné en haut à droite dans l'en-tête de la carte (et plus dans le bas)
+      expect(moreBtn).toBeTruthy();
+      const actionRow = container.querySelector(`[data-testid="feed-actions-row-${basePublication.id}"]`);
+      expect(actionRow?.contains(moreBtn)).toBe(false);
 
       // Chiffres à largeur constante (tabular-nums)
       const likeCountSpan = container.querySelector(`[data-testid="like-count-${basePublication.id}"]`);
@@ -288,7 +292,8 @@ describe('PublicationCardActionsRow — density="home" et Flux (density="feed")'
     expect(mapBtn.textContent).toBe('Voir sur la carte');
     expect(mapBtn.className).toContain('ml-auto');
     expect(mapBtn.className).toContain('whitespace-nowrap');
-    expect(mapBtn.className).toContain('h-[44px]');
+    expect(mapBtn.className).toContain('h-9');
+    expect(mapBtn.className).toContain('min-h-[36px]');
     const labelSpan = mapBtn.querySelector('span');
     expect(labelSpan?.className || '').not.toContain('truncate');
 
@@ -349,7 +354,7 @@ describe('PublicationCardActionsRow — density="home" et Flux (density="feed")'
         for (const rect of allRects) {
           expect(rect.left).toBeGreaterThanOrEqual(0);
           expect(rect.right).toBeLessThanOrEqual(rowWidth);
-          expect(rect.height).toBe(44);
+          expect(rect.height).toBe(36);
         }
 
         // Aucun bouton ne chevauche un autre bouton

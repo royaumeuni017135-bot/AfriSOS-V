@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   MapPin, 
-  Share2, 
+  Forward, 
   Bookmark, 
   Clock, 
   Maximize2, 
@@ -494,7 +494,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
     <article
       id={`feed-card-${pub.id}`}
       data-testid={isPinned ? "pinned-official-announcement" : `feed-card-${pub.id}`}
-      className={`relative p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 transition-colors ${
+      className={`relative p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 transition-colors mb-3.5 last:mb-24 ${
         isPinned
           ? 'border-[var(--afrisos-gold)]/70 shadow-md ring-1 ring-[var(--afrisos-gold)]/30'
           : pub.deliveryStatus === 'failed'
@@ -531,7 +531,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
         </div>
       )}
 
-      {/* 2. En-tête de la publication : Auteur, Niveau, Heure, Badge Média */}
+      {/* 2. En-tête de la publication : Auteur, Niveau, Heure, Badge Média, Menu ⋯ */}
       <div className="flex items-start justify-between gap-2.5">
         <div 
           onClick={() => setIsPublicProfileOpen(true)}
@@ -597,9 +597,9 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 text-[10px] text-gray-600 dark:text-gray-400 mt-0.5">
-              <span className="flex items-center gap-1">
-                <Clock className="w-3 h-3" />
+            <div className="flex items-center gap-1.5 text-[10px] text-gray-600 dark:text-gray-400 mt-0.5 min-w-0">
+              <span className="flex items-center gap-1 whitespace-nowrap shrink-0">
+                <Clock className="w-3 h-3 shrink-0" />
                 <span>{pub.createdAt ? formatTimeAgo(pub.createdAt) : "À l'instant"}</span>
               </span>
               {(() => {
@@ -609,8 +609,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 if (!zoneText) return null;
                 return (
                   <>
-                    <span>•</span>
-                    <span className="truncate">{zoneText}</span>
+                    <span className="shrink-0">•</span>
+                    <span className="truncate min-w-0">{zoneText}</span>
                   </>
                 );
               })()}
@@ -618,7 +618,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
           </div>
         </div>
 
-        {/* Badges Média & Modération Fondateur */}
+        {/* Badges Média, Modération Fondateur & Menu ⋯ */}
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-gray-100 dark:bg-white/5 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-white/10">
             {pub.mediaType === 'PHOTO' ? '📷 Photo' : '🎥 Vidéo'}
@@ -659,6 +659,169 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               )}
             </div>
           )}
+
+          {/* Menu « ⋯ » déplacé dans l'en-tête (en haut à droite) */}
+          <div className="relative shrink-0 z-30" ref={menuRef} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              id={`feed-more-btn-${pub.id}`}
+              data-testid={`feed-more-btn-${pub.id}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                setIsMenuOpen(prev => !prev);
+              }}
+              className={`p-1.5 rounded-xl border transition-colors inline-flex items-center justify-center cursor-pointer min-w-[36px] min-h-[36px] relative before:absolute before:-inset-1 before:content-[''] ${
+                isMenuOpen
+                  ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-amber-900 dark:text-[#D4AF37]'
+                  : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300'
+              }`}
+              title="Plus d'options"
+              aria-label="Plus d'options"
+              aria-expanded={isMenuOpen}
+            >
+              <MoreHorizontal className="w-4 h-4 shrink-0" />
+            </button>
+
+            {/* Menu Pop-up contextuel aligné en haut à droite, s'ouvre vers le bas */}
+            {isMenuOpen && (
+              <div 
+                className="absolute right-0 top-full mt-1.5 w-56 max-w-[calc(100vw-2.5rem)] p-1.5 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-gray-200 dark:border-gray-800 shadow-2xl z-[100] animate-in fade-in zoom-in-95 duration-100 space-y-1"
+                role="menu"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* 🔖 Enregistrer / Retirer des favoris */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setIsMenuOpen(false);
+                    if (onToggleSave) {
+                      try { onToggleSave(pub.id); } catch (err) { console.warn('Save error:', err); }
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                  role="menuitem"
+                >
+                  <Bookmark className={`w-4 h-4 ${isSaved ? 'text-[#D4AF37] fill-current' : 'text-amber-500'}`} />
+                  <span>{isSaved ? 'Retirer des favoris' : 'Enregistrer dans les favoris'}</span>
+                </button>
+
+                {/* 🔗 Copier le lien */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    handleCopyLink();
+                  }}
+                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                  role="menuitem"
+                >
+                  {isCopied ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-500" />
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">Lien copié !</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4 text-gray-500" />
+                      <span>Copier le lien</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="h-px bg-gray-200 dark:bg-gray-800 my-1" />
+
+                {/* Options Auteur / Fondateur : Modifier & Supprimer */}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      handleOpenEditDialog();
+                    }}
+                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                    role="menuitem"
+                  >
+                    <Edit3 className="w-4 h-4 text-amber-500" />
+                    <span>Modifier</span>
+                  </button>
+                )}
+
+                {canDelete && onDelete && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      setIsMenuOpen(false);
+                      try { onDelete(pub.id); } catch (err) { console.warn('Delete error:', err); }
+                    }}
+                    className="w-full px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                    role="menuitem"
+                  >
+                    <Trash2 className="w-4 h-4 text-red-500" />
+                    <span>Supprimer</span>
+                  </button>
+                )}
+
+                {/* 📌 Action Fondateur : Épingler / Désépingler comme Annonce Officielle */}
+                {isFounder && isFounderAuthor(pub.authorId) && (
+                  <button
+                    type="button"
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      setIsMenuOpen(false);
+                      try {
+                        const actor = {
+                          userId: currentUser?.id || '',
+                          firebaseUid: firebaseUser?.uid,
+                          email: currentUser?.email || firebaseUser?.email || ''
+                        };
+                        const res = await PublicationRepository.togglePinPublication(pub.id, actor);
+                        if (!res.success && res.error) {
+                          alert(res.error);
+                        }
+                      } catch (err) {
+                        console.warn('Error togglePinPublication:', err);
+                      }
+                    }}
+                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                    role="menuitem"
+                  >
+                    <Pin className={`w-4 h-4 ${isOfficialPinnedPublication(pub) ? 'text-[var(--afrisos-gold)] fill-current' : 'text-amber-500'}`} />
+                    <span>{isOfficialPinnedPublication(pub) ? "Désépingler l'annonce officielle" : "Épingler comme annonce officielle"}</span>
+                  </button>
+                )}
+
+                {/* Option Non-Auteur : Signaler ce contenu */}
+                {!isAuthor && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      handleOpenReportDialog();
+                    }}
+                    disabled={hasReported}
+                    className={`w-full px-3 py-2 text-xs font-semibold rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left ${
+                      hasReported
+                        ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
+                        : 'text-amber-700 dark:text-amber-400 hover:bg-amber-500/10'
+                    }`}
+                    role="menuitem"
+                  >
+                    <Flag className="w-4 h-4 text-amber-600" />
+                    <span>{hasReported ? 'Contenu déjà signalé' : 'Signaler ce contenu'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -913,8 +1076,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
       {/* ------------------------------------------------------------------ */}
       {/* 7. RANGÉE D'ACTIONS DE LA CARTE (density="home" ET Flux)           */}
-      {/* Gauche : 👍 (+ compteur), 💬 (+ compteur), Partager, ⋯ (~44 px)    */}
-      {/* Droite : « Voir sur la carte » complet aligné à droite             */}
+      {/* Gauche : 👍 (+ compteur), 💬 (+ compteur), Partager (36px visuel)   */}
+      {/* Droite : « Voir sur la carte » complet aligné à droite (36px visuel) */}
       {/* ------------------------------------------------------------------ */}
       <div
         data-testid={`feed-actions-row-${pub.id}`}
@@ -928,7 +1091,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
           {pub.allowLikes === false || pub.likesDisabled ? (
             <div
               data-testid={`feed-likes-disabled-${pub.id}`}
-              className="px-2.5 rounded-xl bg-gray-100/60 dark:bg-white/5 border border-gray-200 dark:border-white/5 text-gray-400 text-[10px] font-bold select-none h-[44px] min-h-[44px] inline-flex items-center shrink-0 whitespace-nowrap"
+              className="px-2.5 rounded-xl bg-gray-100/60 dark:bg-white/5 border border-gray-200 dark:border-white/5 text-gray-400 text-[10px] font-bold select-none h-9 min-h-[36px] inline-flex items-center shrink-0 whitespace-nowrap"
               title="Votes désactivés sur cette publication"
             >
               <span>Votes désactivés</span>
@@ -953,11 +1116,11 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             />
           )}
 
-          {/* 2. 💬 Commenter (icône + compteur largeur constante, sans texte « Commenter ») */}
+          {/* 2. 💬 Commenter (icône + compteur, sans texte « Commenter ») */}
           {(pub.allowComments === false || pub.commentsDisabled) ? (
             <div
               data-testid={`feed-comments-disabled-${pub.id}`}
-              className="h-[44px] min-h-[44px] min-w-[44px] px-2.5 shrink-0 inline-flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/5 bg-gray-100/70 dark:bg-white/5 text-gray-500 dark:text-gray-400 text-[10px] font-semibold gap-1 cursor-not-allowed select-none whitespace-nowrap"
+              className="h-9 min-h-[36px] min-w-[36px] px-2.5 shrink-0 inline-flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/5 bg-gray-100/70 dark:bg-white/5 text-gray-500 dark:text-gray-400 text-[10px] font-semibold gap-1 cursor-not-allowed select-none whitespace-nowrap"
               title="Commentaires désactivés sur cette publication"
               aria-label="Commentaires désactivés"
             >
@@ -972,16 +1135,16 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 e.stopPropagation();
                 onOpenComments(pub);
               }}
-              className="h-[44px] min-h-[44px] min-w-[44px] px-2.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors shrink-0 active:scale-95 cursor-pointer"
+              className="h-9 min-h-[36px] min-w-[36px] px-2.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors shrink-0 active:scale-95 cursor-pointer relative before:absolute before:-inset-1 before:content-['']"
               title="Commenter cette publication"
               aria-label="Commenter"
             >
               <MessageCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-[#D4AF37]" />
-              <span className="text-[11px] font-mono tabular-nums min-w-[1.25rem] text-center inline-block">{commentsCount}</span>
+              <span className="text-[11px] font-mono tabular-nums min-w-[1rem] text-center inline-block">{commentsCount}</span>
             </button>
           )}
 
-          {/* 3. Partager (icône seule, ~44 px, visible sur l'accueil ET dans le Flux) */}
+          {/* 3. Partager (icône flèche courbe Forward, 36px visuel) */}
           {!hideShare && (
             <button
               type="button"
@@ -990,186 +1153,23 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 e.stopPropagation();
                 if (onShare) onShare(pub);
               }}
-              className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer active:scale-95"
+              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer active:scale-95 relative before:absolute before:-inset-1 before:content-['']"
               title="Partager"
               aria-label="Partager"
             >
-              <Share2 className="w-4 h-4 shrink-0 text-blue-500" />
+              <Forward className="w-4 h-4 shrink-0 text-blue-500" />
             </button>
           )}
-
-          {/* 4. Menu « ⋯ » (icône seule, ~44 px) */}
-          <div className="relative shrink-0 z-30" ref={menuRef} onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              id={`feed-more-btn-${pub.id}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                setIsMenuOpen(prev => !prev);
-              }}
-              className={`w-[44px] h-[44px] min-w-[44px] min-h-[44px] rounded-xl border transition-colors inline-flex items-center justify-center cursor-pointer ${
-                isMenuOpen
-                  ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-amber-900 dark:text-[#D4AF37]'
-                  : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300'
-              }`}
-              title="Plus d'options"
-              aria-label="Plus d'options"
-              aria-expanded={isMenuOpen}
-            >
-              <MoreHorizontal className="w-4 h-4 shrink-0" />
-            </button>
-
-            {/* Menu Pop-up contextuel */}
-            {isMenuOpen && (
-              <div 
-                className="absolute left-0 sm:left-auto sm:right-0 bottom-full mb-2 w-56 max-w-[calc(100vw-2.5rem)] p-1.5 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-gray-200 dark:border-gray-800 shadow-2xl z-[100] animate-in fade-in zoom-in-95 duration-100 space-y-1"
-                role="menu"
-                onClick={(e) => e.stopPropagation()}
-              >
-
-                {/* 🔖 Enregistrer / Retirer des favoris */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    setIsMenuOpen(false);
-                    if (onToggleSave) {
-                      try { onToggleSave(pub.id); } catch (err) { console.warn('Save error:', err); }
-                    }
-                  }}
-                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                  role="menuitem"
-                >
-                  <Bookmark className={`w-4 h-4 ${isSaved ? 'text-[#D4AF37] fill-current' : 'text-amber-500'}`} />
-                  <span>{isSaved ? 'Retirer des favoris' : 'Enregistrer dans les favoris'}</span>
-                </button>
-
-                {/* 🔗 Copier le lien */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    handleCopyLink();
-                  }}
-                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                  role="menuitem"
-                >
-                  {isCopied ? (
-                    <>
-                      <Check className="w-4 h-4 text-emerald-500" />
-                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">Lien copié !</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4 text-gray-500" />
-                      <span>Copier le lien</span>
-                    </>
-                  )}
-                </button>
-
-                <div className="h-px bg-gray-200 dark:bg-gray-800 my-1" />
-
-                {/* Options Auteur / Fondateur : Modifier & Supprimer */}
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      handleOpenEditDialog();
-                    }}
-                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                    role="menuitem"
-                  >
-                    <Edit3 className="w-4 h-4 text-amber-500" />
-                    <span>Modifier</span>
-                  </button>
-                )}
-
-                {canDelete && onDelete && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      setIsMenuOpen(false);
-                      try { onDelete(pub.id); } catch (err) { console.warn('Delete error:', err); }
-                    }}
-                    className="w-full px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                    role="menuitem"
-                  >
-                    <Trash2 className="w-4 h-4 text-red-500" />
-                    <span>Supprimer</span>
-                  </button>
-                )}
-
-                {/* 📌 Action Fondateur : Épingler / Désépingler comme Annonce Officielle */}
-                {isFounder && isFounderAuthor(pub.authorId) && (
-                  <button
-                    type="button"
-                    onClick={async (e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      setIsMenuOpen(false);
-                      try {
-                        const actor = {
-                          userId: currentUser?.id || '',
-                          firebaseUid: firebaseUser?.uid,
-                          email: currentUser?.email || firebaseUser?.email || ''
-                        };
-                        const res = await PublicationRepository.togglePinPublication(pub.id, actor);
-                        if (!res.success && res.error) {
-                          alert(res.error);
-                        }
-                      } catch (err) {
-                        console.warn('Error togglePinPublication:', err);
-                      }
-                    }}
-                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                    role="menuitem"
-                  >
-                    <Pin className={`w-4 h-4 ${isOfficialPinnedPublication(pub) ? 'text-[var(--afrisos-gold)] fill-current' : 'text-amber-500'}`} />
-                    <span>{isOfficialPinnedPublication(pub) ? "Désépingler l'annonce officielle" : "Épingler comme annonce officielle"}</span>
-                  </button>
-                )}
-
-                {/* Option Non-Auteur : Signaler ce contenu */}
-                {!isAuthor && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      handleOpenReportDialog();
-                    }}
-                    disabled={hasReported}
-                    className={`w-full px-3 py-2 text-xs font-semibold rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left ${
-                      hasReported
-                        ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
-                        : 'text-amber-700 dark:text-amber-400 hover:bg-amber-500/10'
-                    }`}
-                    role="menuitem"
-                  >
-                    <Flag className="w-4 h-4 text-amber-600" />
-                    <span>{hasReported ? 'Contenu déjà signalé' : 'Signaler ce contenu'}</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
         </div>
 
-        {/* 5. Un seul bouton « Voir sur la carte » avec icône de repère, texte complet, aligné à droite */}
+        {/* 4. Un seul bouton « Voir sur la carte » avec icône de repère, texte complet, aligné à droite (36px visuel) */}
         {onOpenMap && showMap && (
           <button
             type="button"
             id={`feed-map-btn-${pub.id}`}
             disabled={isMapDisabled}
             onClick={handleMapClick}
-            className={`ml-auto px-3 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1.5 h-[44px] min-h-[44px] shrink-0 whitespace-nowrap transition-colors ${
+            className={`ml-auto px-3 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1.5 h-9 min-h-[36px] shrink-0 whitespace-nowrap transition-colors relative before:absolute before:-inset-1 before:content-[''] ${
               isMapDisabled
                 ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-50 cursor-not-allowed pointer-events-none'
                 : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-[#D4AF37] border-amber-500/30 cursor-pointer active:scale-95'
