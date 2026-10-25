@@ -11,6 +11,7 @@ import { collection, onSnapshot, query, orderBy, doc, deleteDoc } from 'firebase
 import { X, Send, MessageSquare, Heart, Trash2, RefreshCw } from 'lucide-react';
 import { UserAvatar } from '../shared/UserAvatar';
 import { FounderNameBadge } from '../shared/FounderNameBadge';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 
 interface CommentsBottomSheetProps {
   isOpen: boolean;
@@ -31,7 +32,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
   const [newCommentText, setNewCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [keyboardHeight, setKeyboardHeight] = useState<number>(0);
+  const { keyboardInset } = useKeyboardInset();
 
   // Geste de glissement tactile vers le bas pour fermer (Swipe-down to close)
   const [dragStartY, setDragStartY] = useState<number | null>(null);
@@ -91,41 +92,14 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
     }
   }, [isOpen, publication?.id]);
 
-  // Ajustement dynamique avec le clavier virtuel mobile (visualViewport)
+  // Défilement automatique vers le dernier commentaire lorsque le clavier s'ouvre
   useEffect(() => {
-    if (!isOpen) {
-      setKeyboardHeight(0);
-      return;
+    if (keyboardInset > 0) {
+      setTimeout(() => {
+        commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 80);
     }
-
-    const handleViewportChange = () => {
-      if (typeof window !== 'undefined' && window.visualViewport) {
-        const vv = window.visualViewport;
-        const windowHeight = window.innerHeight;
-        // Différence entre la hauteur de fenêtre et le viewport visuel actif
-        const diff = windowHeight - vv.height - vv.offsetTop;
-        if (diff > 80) {
-          setKeyboardHeight(Math.max(0, Math.round(diff)));
-        } else {
-          setKeyboardHeight(0);
-        }
-      }
-    };
-
-    if (typeof window !== 'undefined' && window.visualViewport) {
-      window.visualViewport.addEventListener('resize', handleViewportChange);
-      window.visualViewport.addEventListener('scroll', handleViewportChange);
-    }
-    window.addEventListener('resize', handleViewportChange);
-
-    return () => {
-      if (typeof window !== 'undefined' && window.visualViewport) {
-        window.visualViewport.removeEventListener('resize', handleViewportChange);
-        window.visualViewport.removeEventListener('scroll', handleViewportChange);
-      }
-      window.removeEventListener('resize', handleViewportChange);
-    };
-  }, [isOpen]);
+  }, [keyboardInset]);
 
   // Gestion du glissement tactile
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -221,14 +195,13 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
       className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-sm flex flex-col justify-end items-center animate-in fade-in duration-200"
       onClick={onClose}
     >
-      {/* Conteneur Bottom Sheet ancré en bas (Style TikTok) */}
+      {/* Conteneur Bottom Sheet ancré en bas (Style TikTok - Hauteur 3/4 d'écran figée à 75dvh) */}
       <div 
         className="w-full max-w-lg bg-white dark:bg-[#121214] border-t sm:border border-gray-200/80 dark:border-gray-800 rounded-t-[28px] sm:rounded-t-[32px] flex flex-col shadow-[0_-12px_45px_rgba(0,0,0,0.5)] overflow-hidden transition-transform duration-200 ease-out"
         style={{
           transform: dragOffsetY > 0 ? `translateY(${dragOffsetY}px)` : 'none',
-          marginBottom: `${keyboardHeight}px`,
-          height: keyboardHeight > 0 ? `calc(100dvh - ${keyboardHeight}px - 30px)` : '65dvh',
-          maxHeight: keyboardHeight > 0 ? `calc(100dvh - ${keyboardHeight}px - 30px)` : '72dvh'
+          height: '75dvh',
+          maxHeight: '75dvh'
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -385,12 +358,19 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
             })
           )}
           <div ref={commentsEndRef} />
+          {/* Espace dynamique pour que la liste défilante reste accessible au-dessus de la barre surélevée */}
+          {keyboardInset > 0 && (
+            <div style={{ height: `${keyboardInset}px` }} className="shrink-0 transition-all duration-200" />
+          )}
         </div>
 
-        {/* Barre de saisie fixée en bas de la Bottom Sheet */}
+        {/* Barre de saisie fixée en bas : se place juste au-dessus du clavier sans redimensionner ni soulever le panneau */}
         <form 
           onSubmit={handlePostComment}
-          className="p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-[#161616] flex items-center gap-2 shrink-0 shadow-lg"
+          className="p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-[#161616] flex items-center gap-2 shrink-0 shadow-lg z-10 transition-transform duration-200 ease-out"
+          style={{
+            transform: keyboardInset > 0 ? `translateY(-${keyboardInset}px)` : 'none'
+          }}
         >
           <input
             ref={inputRef}

@@ -1,105 +1,138 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Download, X, Zap, WifiOff, Bell, Sparkles, Share, PlusSquare, Smartphone } from 'lucide-react';
 import { AfriSOSLogo } from './branding/AfriSOSLogo';
+import {
+  isStandaloneModeSync,
+  isPwaInstallDismissedSync,
+  dismissPwaInstallPermanently,
+  markPwaInstalledPermanently,
+  PWA_DISMISS_SYNC_EVENT
+} from '../utils/pwa';
 
 export interface PwaInstallPromptProps {
   /** Délai en secondes avant affichage intelligent (défaut: 15s) */
   delaySeconds?: number;
   /** Déclenchement manuel si l'utilisateur consulte la carte ou effectue une action */
   forceTrigger?: boolean;
+  /** Indique si l'application a terminé son chargement initial et affiche l'accueil */
+  isReady?: boolean;
   /** Callback lors de l'installation effective */
   onInstalled?: () => void;
 }
 
-const DISMISS_KEY = 'afrisos_pwa_dismissed_until';
-const DISMISS_DURATION_MS = 24 * 60 * 60 * 1000; // 24 heures de répit pour ne pas spammer
-
 export const PwaInstallPrompt: React.FC<PwaInstallPromptProps> = ({
   delaySeconds = 15,
   forceTrigger = false,
+  isReady = false,
   onInstalled
 }) => {
+  const [isDismissed, setIsDismissed] = useState<boolean>(() => isPwaInstallDismissedSync());
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => isStandaloneModeSync());
   const [isVisible, setIsVisible] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const [isStandalone, setIsStandalone] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [showIosSteps, setShowIosSteps] = useState(false);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    // 1. Détection du mode autonome (PWA déjà installée)
     const inStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as any).standalone === true ||
-      document.referrer.includes('android-app://');
+      isStandaloneModeSync() ||
+      (typeof document !== 'undefined' && document.referrer.includes('android-app://'));
 
     setIsStandalone(inStandalone);
-    if (inStandalone) return;
+    if (inStandalone || isPwaInstallDismissedSync()) {
+      setIsDismissed(true);
+      setIsVisible(false);
+    }
 
-    // 2. Détection iOS Safari
     const userAgent = window.navigator.userAgent.toLowerCase();
     const isAppleDevice = /iphone|ipad|ipod/.test(userAgent) && !(window as any).MSStream;
     setIsIos(isAppleDevice);
 
-    // 3. Récupération de l'événement natif avant-montage (capturé dans main.tsx s'il existe)
     if ((window as any).deferredPWAInstallPrompt) {
       setDeferredPrompt((window as any).deferredPWAInstallPrompt);
     }
 
-    // 4. Écouteurs de l'événement natif Chrome/Android
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
+      if (isPwaInstallDismissedSync() || isStandaloneModeSync()) {
+        setIsDismissed(true);
+        return;
+      }
       setDeferredPrompt(e);
       (window as any).deferredPWAInstallPrompt = e;
     };
 
     const handlePromptCaptured = () => {
+      if (isPwaInstallDismissedSync() || isStandaloneModeSync()) {
+        setIsDismissed(true);
+        return;
+      }
       if ((window as any).deferredPWAInstallPrompt) {
         setDeferredPrompt((window as any).deferredPWAInstallPrompt);
       }
     };
 
     const handleAppInstalled = () => {
+      markPwaInstalledPermanently();
+      setIsStandalone(true);
+      setIsDismissed(true);
       setIsVisible(false);
       setDeferredPrompt(null);
       (window as any).deferredPWAInstallPrompt = null;
       if (onInstalled) onInstalled();
     };
 
+    const handleDismissSync = () => {
+      setIsDismissed(true);
+      setIsVisible(false);
+    };
+
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('pwa-prompt-captured', handlePromptCaptured);
     window.addEventListener('appinstalled', handleAppInstalled);
-
-    // 5. Déclenchement intelligent : vérification du délai et du répit 24h
-    const dismissedUntil = localStorage.getItem(DISMISS_KEY);
-    const now = Date.now();
-    const isCooldownActive = dismissedUntil && Number(dismissedUntil) > now;
-
-    if (!isCooldownActive) {
-      timerRef.current = window.setTimeout(() => {
-        setIsVisible(true);
-      }, delaySeconds * 1000);
-    }
+    window.addEventListener(PWA_DISMISS_SYNC_EVENT, handleDismissSync);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('pwa-prompt-captured', handlePromptCaptured);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener(PWA_DISMISS_SYNC_EVENT, handleDismissSync);
+    };
+  }, [onInstalled]);
+
+  useEffect(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+
+    if (!isReady || isStandalone || isDismissed) {
+      setIsVisible(false);
+      return;
+    }
+
+    timerRef.current = window.setTimeout(() => {
+      if (!isPwaInstallDismissedSync() && !isStandaloneModeSync()) {
+        setIsVisible(true);
+      }
+    }, delaySeconds * 1000);
+
+    return () => {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
+        timerRef.current = null;
       }
     };
-  }, [delaySeconds, onInstalled]);
+  }, [delaySeconds, isReady, isStandalone, isDismissed]);
 
-  // Déclenchement forcé (ex: suite à consultation de la carte ou clic menu)
   useEffect(() => {
-    if (forceTrigger && !isStandalone) {
+    if (forceTrigger && isReady && !isStandalone && !isDismissed && !isPwaInstallDismissedSync()) {
       setIsVisible(true);
     }
-  }, [forceTrigger, isStandalone]);
+  }, [forceTrigger, isReady, isStandalone, isDismissed]);
 
-  // Si l'application est déjà lancée en mode autonome PWA, ne rien afficher
-  if (isStandalone || !isVisible) {
+  if (isStandalone || isDismissed || !isReady || !isVisible) {
     return null;
   }
 
@@ -109,10 +142,16 @@ export const PwaInstallPrompt: React.FC<PwaInstallPromptProps> = ({
         await deferredPrompt.prompt();
         const choice = await deferredPrompt.userChoice;
         if (choice && choice.outcome === 'accepted') {
+          markPwaInstalledPermanently();
+          setIsDismissed(true);
           setIsVisible(false);
           setDeferredPrompt(null);
           (window as any).deferredPWAInstallPrompt = null;
           if (onInstalled) onInstalled();
+        } else {
+          dismissPwaInstallPermanently();
+          setIsDismissed(true);
+          setIsVisible(false);
         }
       } catch (err) {
         console.warn('[PwaInstallPrompt] Erreur lors du déclenchement du prompt PWA:', err);
@@ -120,18 +159,16 @@ export const PwaInstallPrompt: React.FC<PwaInstallPromptProps> = ({
     } else if (isIos) {
       setShowIosSteps(true);
     } else {
-      // Navigateur sans beforeinstallprompt disponible (ex: Firefox ou Chrome dans iframe)
-      // On guide l'utilisateur
+      dismissPwaInstallPermanently();
+      setIsDismissed(true);
       setIsVisible(false);
     }
   };
 
   const handleDismissLater = () => {
+    dismissPwaInstallPermanently();
+    setIsDismissed(true);
     setIsVisible(false);
-    // Enregistrement d'un répit de 24h pour respecter le confort du citoyen
-    try {
-      localStorage.setItem(DISMISS_KEY, String(Date.now() + DISMISS_DURATION_MS));
-    } catch (_) {}
   };
 
   return (

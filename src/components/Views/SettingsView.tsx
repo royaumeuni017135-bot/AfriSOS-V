@@ -563,25 +563,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // État PWA
   const isStandalone = typeof window !== 'undefined' && (
-    window.matchMedia('(display-mode: standalone)').matches ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) ||
     (window.navigator as any).standalone === true
   );
 
   return (
-    <div className={`w-full max-w-2xl mx-auto space-y-5 animate-in fade-in duration-200 ${isModal ? 'p-3 sm:p-5' : 'px-3 sm:px-0 pb-28'}`}>
-
-      {/* Entête Paramètres Partagé */}
+    <div
+      data-testid="settings-view-root"
+      className={
+        isModal
+          ? 'w-full max-w-2xl mx-auto space-y-4 animate-in fade-in duration-200 p-3.5 sm:p-5'
+          : 'h-full w-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FBF9F4] light:text-[#171513] overflow-hidden animate-in fade-in duration-200'
+      }
+    >
+      {/* Entête Paramètres Partagé (pleine largeur bord à bord sur Android, modèle Services & Dépannage) */}
       <PageHeader
         title="Paramètres"
         subtitle="Configuration, sécurité et accessibilité"
         icon={Settings}
         onBack={onBack}
+        className={isModal ? '' : 'mx-0 mt-0 rounded-none mb-0 shrink-0'}
         rightAction={
           <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-[var(--gold)]/15 text-[var(--gold)] border border-[var(--gold)]/30 font-bold whitespace-nowrap">
             v{APP_VERSION} PROD
           </span>
         }
       />
+
+      <div
+        data-testid="settings-scroll-body"
+        className={
+          isModal
+            ? 'w-full space-y-4'
+            : 'flex-1 overflow-y-auto p-3.5 sm:p-4 pb-36 space-y-4 w-full desktop:max-w-2xl desktop:mx-auto desktop:px-6'
+        }
+      >
 
       {/* ==========================================
           ① COMPTE ET IDENTITÉ
@@ -1597,6 +1613,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }
           })()}
         </p>
+      </div>
       </div>
 
       {/* ==========================================

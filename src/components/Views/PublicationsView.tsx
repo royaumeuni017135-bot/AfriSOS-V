@@ -332,8 +332,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
     const originalPublications = [...publications];
 
-    // Verrouiller la publication contre tout écrasement
-    setPendingVoteIds(prev => new Set(prev).add(pubId));
+    // Verrouiller la publication contre tout écrasement sans re-rendu supplémentaire
     pendingVotesRef.current.add(pubId);
 
     const currentLikedBy = Array.isArray(pubToLike.likedBy) ? [...pubToLike.likedBy] : [];
@@ -363,25 +362,23 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     try {
       const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
       if (res && res.success) {
-        // Applique la valeur confirmée par le serveur une seule fois
-        setPublications(prev => prev.map(p => p.id === pubId ? {
-          ...p,
-          likedBy: res.likedBy || updatedLikedBy,
-          likesCount: typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length,
-          dislikedBy: res.dislikedBy || updatedDislikedBy,
-          dislikesCount: typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length
-        } : p));
+        const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;
+        const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
+        if (finalLikesCount !== updatedLikedBy.length || finalDislikesCount !== updatedDislikedBy.length) {
+          setPublications(prev => prev.map(p => p.id === pubId ? {
+            ...p,
+            likedBy: res.likedBy || updatedLikedBy,
+            likesCount: finalLikesCount,
+            dislikedBy: res.dislikedBy || updatedDislikedBy,
+            dislikesCount: finalDislikesCount
+          } : p));
+        }
       }
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
       showToast("Le vote n'a pas pu être enregistré, réessayez.");
     } finally {
-      setPendingVoteIds(prev => {
-        const next = new Set(prev);
-        next.delete(pubId);
-        return next;
-      });
       pendingVotesRef.current.delete(pubId);
     }
   };
@@ -405,8 +402,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
     const originalPublications = [...publications];
 
-    // Verrouiller la publication contre tout écrasement
-    setPendingVoteIds(prev => new Set(prev).add(pubId));
+    // Verrouiller la publication contre tout écrasement sans re-rendu supplémentaire
     pendingVotesRef.current.add(pubId);
 
     const currentDislikedBy = Array.isArray(pubToDislike.dislikedBy) ? [...pubToDislike.dislikedBy] : [];
@@ -436,24 +432,23 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     try {
       const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id);
       if (res && res.success) {
-        setPublications(prev => prev.map(p => p.id === pubId ? {
-          ...p,
-          dislikedBy: res.dislikedBy || updatedDislikedBy,
-          dislikesCount: typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length,
-          likedBy: res.likedBy || updatedLikedBy,
-          likesCount: typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length
-        } : p));
+        const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
+        const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;
+        if (finalDislikesCount !== updatedDislikedBy.length || finalLikesCount !== updatedLikedBy.length) {
+          setPublications(prev => prev.map(p => p.id === pubId ? {
+            ...p,
+            dislikedBy: res.dislikedBy || updatedDislikedBy,
+            dislikesCount: finalDislikesCount,
+            likedBy: res.likedBy || updatedLikedBy,
+            likesCount: finalLikesCount
+          } : p));
+        }
       }
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
       showToast("Le vote n'a pas pu être enregistré, réessayez.");
     } finally {
-      setPendingVoteIds(prev => {
-        const next = new Set(prev);
-        next.delete(pubId);
-        return next;
-      });
       pendingVotesRef.current.delete(pubId);
     }
   };

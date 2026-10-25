@@ -27,6 +27,13 @@ export const ALWAYS_VISIBLE_MODULE_IDS = new Set([
   'home'
 ]);
 
+export const BASE_NAV_TAB_IDS = new Set([
+  'home',
+  'map',
+  'sentinel',
+  'alerts'
+]);
+
 interface ModuleRegistryContextType {
   modules: Record<string, SystemModuleConfig>;
   modulesList: SystemModuleConfig[];
@@ -63,14 +70,13 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   
   // Super founder verification basée sur isSupremeFounder (centralisé et sécurisé)
   const isSuperFounder = useMemo(() => {
-    // Whitelist stricte centralisée
-    if (isSupremeFounder(firebaseUser || user)) return true;
+    if (hasSupremeClaim || isSupremeFounder(firebaseUser || user)) return true;
     
     // Whitelist cofondateurs via PublicationService
-    if (PublicationService.isFounder(firebaseUser?.email || user?.email, user)) return true;
+    if (PublicationService.isFounder(firebaseUser?.email || user?.email, firebaseUser || user)) return true;
     
     return false;
-  }, [firebaseUser, user]);
+  }, [firebaseUser, user, hasSupremeClaim]);
 
   // Initial state from versioned localStorage cache
   const cacheInit = useMemo(() => {
@@ -274,9 +280,13 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
    * - Le Fondateur (isSuperFounder) conserve la visibilité complète d'inspection.
    */
   const isModuleVisible = (id: string, surface?: AppSurface): boolean => {
-    // Si en chargement initial sans cache local préalable : seuls les modules d'exception (SOS, Header, Signaler, etc.) sont visibles
+    // Si en chargement initial sans cache local préalable : seuls les modules d'exception (SOS, Header, Signaler, etc.)
+    // et les 4 onglets de navigation de base (Accueil, Carte, Sentinelles, Notifications) ont une valeur par défaut
     if (loading && !hasCache) {
       if (ALWAYS_VISIBLE_MODULE_IDS.has(id)) {
+        return true;
+      }
+      if (surface === 'nav' && BASE_NAV_TAB_IDS.has(id)) {
         return true;
       }
       return false;

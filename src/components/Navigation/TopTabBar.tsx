@@ -39,19 +39,19 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
       aria-label="Barre d'onglets principale"
       className="w-full bg-[#050505]/98 light:bg-[#FBF9F4]/98 backdrop-blur-md border-b border-gray-800/80 light:border-[#E5E0D5] px-2 sm:px-4 desktop:hidden select-none"
     >
-      <div className="flex items-stretch justify-around w-full max-w-2xl mx-auto">
+      <div className="flex items-stretch justify-around w-full max-w-2xl mx-auto h-[48px]">
         {/* 1. Accueil */}
         {showHome && (
           <button
             type="button"
             data-testid="top-tab-home"
             onClick={() => onTabChange('home')}
-            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] min-w-[56px] py-1 px-1 relative transition-all cursor-pointer ${
+            className={`flex-1 flex flex-col items-center justify-center h-[48px] min-w-[56px] py-1 px-1 relative transition-colors cursor-pointer ${
               activeTab === 'home' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
             }`}
           >
             <HomeIcon className={getNavTabIconClass(activeTab === 'home')} />
-            <span className="text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[72px] text-center">
+            <span className="text-[10px] mt-0.5 font-semibold tracking-tighter truncate max-w-[72px] text-center">
               Accueil
             </span>
             {activeTab === 'home' && (
@@ -66,12 +66,12 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
             type="button"
             data-testid="top-tab-map"
             onClick={() => onTabChange('map')}
-            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] min-w-[56px] py-1 px-1 relative transition-all cursor-pointer ${
+            className={`flex-1 flex flex-col items-center justify-center h-[48px] min-w-[56px] py-1 px-1 relative transition-colors cursor-pointer ${
               activeTab === 'map' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
             }`}
           >
             <MapIcon className={getNavTabIconClass(activeTab === 'map')} />
-            <span className="text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[72px] text-center">
+            <span className="text-[10px] mt-0.5 font-semibold tracking-tighter truncate max-w-[72px] text-center">
               Carte
             </span>
             {activeTab === 'map' && (
@@ -86,12 +86,12 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
             type="button"
             data-testid="top-tab-sentinel"
             onClick={() => onTabChange('sentinel')}
-            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] min-w-[56px] py-1 px-1 relative transition-all cursor-pointer ${
+            className={`flex-1 flex flex-col items-center justify-center h-[48px] min-w-[56px] py-1 px-1 relative transition-colors cursor-pointer ${
               activeTab === 'sentinel' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
             }`}
           >
             <SentinelIcon className={getNavTabIconClass(activeTab === 'sentinel')} />
-            <span className="text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[76px] text-center">
+            <span className="text-[10px] mt-0.5 font-semibold tracking-tighter truncate max-w-[76px] text-center">
               Sentinelles
             </span>
             {activeTab === 'sentinel' && (
@@ -106,7 +106,7 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
             type="button"
             data-testid="top-tab-alerts"
             onClick={() => onTabChange('alerts')}
-            className={`flex-1 flex flex-col items-center justify-center min-h-[44px] min-w-[56px] py-1 px-1 relative transition-all cursor-pointer ${
+            className={`flex-1 flex flex-col items-center justify-center h-[48px] min-w-[56px] py-1 px-1 relative transition-colors cursor-pointer ${
               activeTab === 'alerts' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
             }`}
           >
@@ -119,7 +119,7 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
                 />
               )}
             </div>
-            <span className="text-[10px] mt-0.5 font-medium tracking-tighter truncate max-w-[80px] text-center">
+            <span className="text-[10px] mt-0.5 font-semibold tracking-tighter truncate max-w-[80px] text-center">
               Notifications
             </span>
             {activeTab === 'alerts' && (

@@ -155,4 +155,33 @@ describe('ModuleRegistry Cache & Anti-Flash Behavior', () => {
     const savedInStorage = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
     expect(savedInStorage.modules.services.status).toBe('HIDDEN');
   });
+
+  it('(iv) Base navigation tabs (home, map, sentinel, alerts) have default value on nav surface during loading, while non-base modules remain hidden', () => {
+    const NavTestConsumer: React.FC = () => {
+      const { isModuleVisible } = useModuleRegistry();
+      return (
+        <div>
+          <div data-testid="nav-home">{isModuleVisible('home', 'nav') ? 'VISIBLE' : 'HIDDEN'}</div>
+          <div data-testid="nav-map">{isModuleVisible('map', 'nav') ? 'VISIBLE' : 'HIDDEN'}</div>
+          <div data-testid="nav-sentinel">{isModuleVisible('sentinel', 'nav') ? 'VISIBLE' : 'HIDDEN'}</div>
+          <div data-testid="nav-alerts">{isModuleVisible('alerts', 'nav') ? 'VISIBLE' : 'HIDDEN'}</div>
+          <div data-testid="drawer-services">{isModuleVisible('services', 'drawer') ? 'VISIBLE' : 'HIDDEN'}</div>
+        </div>
+      );
+    };
+
+    render(
+      <AuthProvider>
+        <ModuleRegistryProvider>
+          <NavTestConsumer />
+        </ModuleRegistryProvider>
+      </AuthProvider>
+    );
+
+    expect(screen.getByTestId('nav-home').textContent).toBe('VISIBLE');
+    expect(screen.getByTestId('nav-map').textContent).toBe('VISIBLE');
+    expect(screen.getByTestId('nav-sentinel').textContent).toBe('VISIBLE');
+    expect(screen.getByTestId('nav-alerts').textContent).toBe('VISIBLE');
+    expect(screen.getByTestId('drawer-services').textContent).toBe('HIDDEN');
+  });
 });

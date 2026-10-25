@@ -5,6 +5,7 @@ import { SentinelPassVerificationView } from './components/Views/SentinelPassVer
 import { Header } from './components/Navigation/Header';
 import { BottomNav, MainTab } from './components/Navigation/BottomNav';
 import { TopTabBar } from './components/Navigation/TopTabBar';
+import { FounderReportChoiceMenu } from './components/Navigation/FounderReportChoiceMenu';
 import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
 import { NavigationConfigService, NavBarPosition } from './services/NavigationConfigService';
 import { DesktopSidebar } from './components/Navigation/DesktopSidebar';
@@ -82,6 +83,7 @@ import { Alert } from './types';
 import { PublicationRepository } from './repositories/PublicationRepository';
 import { PublicationService } from './services/PublicationService';
 import { FOUNDER_EMAIL, isSupremeFounder } from './services/SentinelService';
+import { useSupremeFounderClaim } from './config/founder';
 import { 
   getStoredIncidents, 
   getStoredNotifications, 
@@ -105,7 +107,9 @@ import {
   registerServiceWorker, 
   fetchLatestVersionData, 
   applyVersionUpdate, 
-  VersionData 
+  VersionData,
+  dismissPwaInstallPermanently,
+  markPwaInstalledPermanently
 } from './utils/pwa';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -115,7 +119,7 @@ import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
 function MainAppContent() {
   const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig, refreshUserProfile } = useAuth();
-  const { isModuleCitizenVisible } = useModuleRegistry();
+  const { isModuleCitizenVisible, loading: modulesLoading } = useModuleRegistry();
 
   // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage et nettoyer le cache résiduel
   useEffect(() => {
@@ -175,15 +179,41 @@ function MainAppContent() {
     PublicationRepository.initFirestoreSync();
   }, []);
 
-  // Écran d'accueil synchronisé : reste actif tant que la progression n'a pas atteint 100%
+  // Écran d'accueil synchronisé : attend l'authentification ET le registre des modules (avec délai maximum court pour le mode hors ligne)
   const [splashDone, setSplashDone] = useState(false);
+  const [modulesOfflineTimeout, setModulesOfflineTimeout] = useState(false);
+
+  useEffect(() => {
+    if (!modulesLoading) {
+      setModulesOfflineTimeout(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setModulesOfflineTimeout(true);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [modulesLoading]);
+
+  const isAppBootReady = !loading && (!modulesLoading || modulesOfflineTimeout);
+
+  const hasSupremeFounderClaim = useSupremeFounderClaim();
+
+  // Reconnaissance stricte du Fondateur Suprême uniquement par identifiant (UID) ou custom claim (jamais par nom ou e-mail seul)
+  const isSovereignFounder = Boolean(
+    !isGuest &&
+    (firebaseUser || user) &&
+    (hasSupremeFounderClaim ||
+     isSupremeFounder(firebaseUser) ||
+     isSupremeFounder(user))
+  );
 
   // Check if current authenticated user is the Super Founder or accredited Co-Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
   const isSuperFounder = Boolean(
+    !isGuest &&
     (firebaseUser || (user && user.email)) &&
-    (isSupremeFounder(currentUserEmail || user) ||
-     PublicationService.isFounder(currentUserEmail, user))
+    (isSovereignFounder ||
+     PublicationService.isFounder(currentUserEmail, firebaseUser || user))
   );
 
   // Theme & Layout state
@@ -234,6 +264,7 @@ function MainAppContent() {
 
   // Modals state
   const [isReportOpen, setIsReportOpen] = useState(false);
+  const [isFounderReportChoiceOpen, setIsFounderReportChoiceOpen] = useState(false);
   const [isSovereignReportOpen, setIsSovereignReportOpen] = useState(false);
   const [isSOSOpen, setIsSOSOpen] = useState(false);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
@@ -346,7 +377,7 @@ function MainAppContent() {
     changeTab(tab);
   };
 
-  const openReportModal = (initialDescription?: string) => {
+  const openReportNormalModal = (initialDescription?: string) => {
     if (isGuest || !user || user.id === 'guest_user_id') {
       triggerAuthRequiredModal("Pour publier un signalement d'incident, vous devez vous connecter.");
       return;
@@ -357,9 +388,29 @@ function MainAppContent() {
   };
 
   const openSovereignReport = () => {
-    if (!isSuperFounder) return;
+    if (!isSovereignFounder) return;
     window.history.pushState({ modal: 'sovereign_report' }, '');
     setIsSovereignReportOpen(true);
+  };
+
+  // Mécanisme commun unique pour TOUS les points d'entrée de « Signaler »
+  const triggerReportEntry = (initialDescription?: string, initialFiles?: File[]) => {
+    if (initialFiles && initialFiles.length > 0) {
+      setReportInitialMediaFiles(initialFiles);
+    }
+    if (initialDescription !== undefined) {
+      setReportInitialDescription(initialDescription);
+    }
+    if (isSovereignFounder) {
+      window.history.pushState({ modal: 'founder_report_choice' }, '');
+      setIsFounderReportChoiceOpen(true);
+      return;
+    }
+    openReportNormalModal(initialDescription);
+  };
+
+  const openReportModal = (initialDescription?: string) => {
+    triggerReportEntry(initialDescription);
   };
 
   // Data state
@@ -472,6 +523,10 @@ function MainAppContent() {
 
   // Logical Back Navigation Handler
   const navigateBack = () => {
+    if (isFounderReportChoiceOpen) {
+      setIsFounderReportChoiceOpen(false);
+      return;
+    }
     if (isReportOpen) {
       setIsReportOpen(false);
       return;
@@ -616,7 +671,7 @@ function MainAppContent() {
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [navStack, isDrawerOpen, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, isReportOpen, isSovereignReportOpen, secondaryView, activeTab]);
+  }, [navStack, isDrawerOpen, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, isFounderReportChoiceOpen, isReportOpen, isSovereignReportOpen, secondaryView, activeTab]);
 
   // Support Deep-linking & Clic Notifications Système (Phase 13.1)
   useEffect(() => {
@@ -948,7 +1003,14 @@ function MainAppContent() {
   const handleInstallPwa = () => {
     if (deferredPrompt) {
       deferredPrompt.prompt();
-      deferredPrompt.userChoice.then(() => setDeferredPrompt(null));
+      deferredPrompt.userChoice.then((choice: any) => {
+        if (choice?.outcome === 'accepted') {
+          markPwaInstalledPermanently();
+        } else {
+          dismissPwaInstallPermanently();
+        }
+        setDeferredPrompt(null);
+      });
     }
   };
 
@@ -1017,10 +1079,12 @@ function MainAppContent() {
     );
   }
 
-  // Écran d'accueil de marque synchronisé : affiché jusqu'à 100% de progression réelle
+  // Écran d'accueil de marque synchronisé : attend l'authentification ET le registre des modules
   if (!splashDone) {
-    return <SplashScreen ready={!loading} onDone={() => setSplashDone(true)} />;
+    return <SplashScreen ready={isAppBootReady} onDone={() => setSplashDone(true)} />;
   }
+
+  const isHomeDisplayedAndReady = splashDone && isAppBootReady && activeTab === 'home' && secondaryView === 'none';
 
   // Real-time Maintenance Mode Lock (applies to all users except the Founder)
   if (systemConfig?.maintenanceMode && !isSuperFounder) {
@@ -1168,7 +1232,8 @@ function MainAppContent() {
       {/* PWA Direct Installation Banner */}
       <PwaInstallBanner 
         deferredPrompt={deferredPrompt} 
-        onInstall={handleInstallPwa} 
+        onInstall={handleInstallPwa}
+        isReady={isHomeDisplayedAndReady}
       />
 
       {/* PWA Version Update Banner */}
@@ -1194,8 +1259,18 @@ function MainAppContent() {
         </div>
       )}
 
-      {/* SOVEREIGN REPORT MODAL */}
-      {isSovereignReportOpen && (
+      {/* MÉCANISME COMMUN UNIQUE DE CHOIX DE SIGNALEMENT (FONDATEUR UNIQUEMENT) */}
+      <FounderReportChoiceMenu
+        isOpen={isFounderReportChoiceOpen}
+        isSuperFounder={isSovereignFounder}
+        onClose={() => setIsFounderReportChoiceOpen(false)}
+        onSelectIncidentReport={() => openReportNormalModal(reportInitialDescription)}
+        onSelectSovereignSignal={openSovereignReport}
+        mode="modal"
+      />
+
+      {/* SOVEREIGN REPORT MODAL (FONDATEUR UNIQUEMENT) */}
+      {isSovereignFounder && isSovereignReportOpen && (
         <div data-desktop-overlay="true" className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-md">
           <div className="w-full max-w-2xl h-full sm:h-[90vh] bg-[#FAF7F0] dark:bg-[#050505] rounded-3xl overflow-hidden shadow-2xl relative">
             <button 
@@ -1326,12 +1401,7 @@ function MainAppContent() {
               onOpenFounderApp={isSuperFounder ? openFounderApp : undefined}
               isSuperFounder={isSuperFounder}
               onOpenSettings={() => {
-                if (window.innerWidth >= 900 && window.innerHeight >= 600) {
-                  changeView('settings');
-                } else {
-                  window.history.pushState({ modal: 'settings' }, '');
-                  setIsSettingsOpen(true);
-                }
+                changeView('settings');
               }}
               onOpenProfile={() => changeTab('profile')}
               onOpenDrawer={openDrawer}
@@ -1346,12 +1416,11 @@ function MainAppContent() {
               showReportSquareButton={navBarPosition === 'top'}
               onOpenReport={() => {
                 if (secondaryView === 'sentinel') setSecondaryView('none');
-                changeTab('report');
+                triggerReportEntry();
               }}
               onOpenFounderTerritory={() => {
                 setSecondaryView('founder');
               }}
-              onOpenSovereignSignal={openSovereignReport}
             />
             {navBarPosition === 'top' && (
               <TopTabBar
@@ -1381,11 +1450,10 @@ function MainAppContent() {
                 changeTab(tab);
               }}
               unreadAlertsCount={unreadNotifsCount}
-              isSuperFounder={isSuperFounder}
+              isSuperFounder={isSovereignFounder}
               onOpenFounderTerritory={() => {
                 setSecondaryView('founder');
               }}
-              onOpenSovereignSignal={openSovereignReport}
             />
           ) : undefined
         }
@@ -1597,9 +1665,9 @@ function MainAppContent() {
           </ViewScrollContainer>
         )}
 
-        {/* Secondary View: Paramètres (Full Page) */}
+        {/* Secondary View: Paramètres (Full Page Android-first) */}
         {secondaryView === 'settings' && (
-          <ViewScrollContainer viewKey="sec_settings" isActive={true} scrollable={true} padding={true} className="">
+          <ViewScrollContainer viewKey="sec_settings" isActive={true} scrollable={false} padding={false} className="">
             <ModuleStatusGuard moduleId="settings" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <SettingsView
                 user={user}
@@ -1641,7 +1709,7 @@ function MainAppContent() {
 
         {/* Secondary View: Aide & Assistance */}
         {secondaryView === 'help' && (
-          <ViewScrollContainer viewKey="sec_help" isActive={true} scrollable={true} padding={true} className="">
+          <ViewScrollContainer viewKey="sec_help" isActive={true} scrollable={false} padding={false} className="">
             <ModuleStatusGuard moduleId="support" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <HelpSupportView
                 user={user}
@@ -2048,6 +2116,7 @@ function MainAppContent() {
         theme={theme}
         onOpenProfile={() => openTabFromDrawer('profile')}
         onOpenMap={() => openTabFromDrawer('map')}
+        onOpenReport={() => openTabFromDrawer('report')}
         onOpenWallet={() => openViewFromDrawer('wallet')}
         onOpenMonetization={openMonetizationFromDrawer}
         onOpenPro={() => openViewFromDrawer('pro')}
@@ -2090,7 +2159,7 @@ function MainAppContent() {
       />
 
       {/* PWA Bottom Sheet intelligente d'invitation à l'installation */}
-      <PwaInstallPrompt />
+      <PwaInstallPrompt isReady={isHomeDisplayedAndReady} />
     </div>
   );
 }

@@ -81,30 +81,38 @@ export async function refreshSupremeFounderClaim(): Promise<boolean> {
  */
 export function isSupremeFounder(subject?: any): boolean {
   const currentUser = auth?.currentUser;
-  
-  // 1. Check if the subject is a Firebase User or equivalent with verified claims
+
+  // If a string is passed (e.g., an UID or accidentally an email/name),
+  // ONLY match if the string is strictly FOUNDER_UID. Never match by email or name.
+  if (typeof subject === 'string') {
+    const clean = subject.trim();
+    if (!clean) return false;
+    return clean === FOUNDER_UID;
+  }
+
+  // 1. Check if the subject is a Firebase User or user object with UID / verified claims
   if (subject && typeof subject === 'object') {
-    // Priority to UID match for the absolute founder
-    const uid = subject.uid || subject.id || '';
+    const uid = String(subject.uid || subject.id || '').trim();
     if (uid === FOUNDER_UID) return true;
 
     // Check for the verified custom claim supremeFounder
-    // This can come from getIdTokenResult() or a payload we trust
-    if (subject.claims?.supremeFounder === true) return true;
-    
-    // If it's the current user, we can also check our reactive cache
-    if (currentUser && uid === currentUser.uid && cachedClaimUid === uid) {
+    if (subject.claims?.supremeFounder === true || subject.supremeFounder === true) return true;
+
+    // If it's the current authenticated user, also check the reactive token claim cache
+    if (currentUser && uid && uid === currentUser.uid && cachedClaimUid === uid) {
       return cachedSupremeFounderClaim === true;
     }
+
+    return false;
   }
 
-  // 2. Absolute fallback to the current authenticated session
+  // 2. Fallback when called with no arguments: check current authenticated session
   if (!currentUser) return false;
   if (currentUser.uid === FOUNDER_UID) return true;
   if (cachedClaimUid === currentUser.uid) {
     return cachedSupremeFounderClaim === true;
   }
-  
+
   return false;
 }
 

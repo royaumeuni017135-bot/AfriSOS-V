@@ -10,6 +10,76 @@ let waitingWorker: ServiceWorker | null = null;
 let isRefreshing = false;
 let isRegistered = false;
 
+export const PWA_DISMISSED_STORAGE_KEY = 'afrisos_pwa_install_dismissed_permanently_v1';
+export const PWA_LEGACY_BANNER_DISMISSED_KEY = 'afrisos_pwa_banner_dismissed';
+export const PWA_INSTALLED_STORAGE_KEY = 'afrisos_pwa_installed_v2';
+export const PWA_LEGACY_DISMISS_DATA_KEY = 'afrisos_pwa_dismiss_data_v2';
+export const PWA_DISMISS_SYNC_EVENT = 'afrisos:pwa-install-dismissed';
+
+export function isStandaloneModeSync(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const isStandaloneMedia = window.matchMedia('(display-mode: standalone)').matches;
+    const isFullscreenMedia = window.matchMedia('(display-mode: fullscreen)').matches;
+    const isMinimalUiMedia = window.matchMedia('(display-mode: minimal-ui)').matches;
+    const isIosStandalone = (window.navigator as any).standalone === true;
+    return Boolean(isStandaloneMedia || isFullscreenMedia || isMinimalUiMedia || isIosStandalone);
+  } catch {
+    return false;
+  }
+}
+
+export function isPwaInstallDismissedSync(): boolean {
+  if (typeof window === 'undefined') return true;
+  if (isStandaloneModeSync()) return true;
+  try {
+    if (localStorage.getItem(PWA_DISMISSED_STORAGE_KEY) === 'true') return true;
+    if (localStorage.getItem(PWA_LEGACY_BANNER_DISMISSED_KEY) === 'true') return true;
+    if (localStorage.getItem(PWA_INSTALLED_STORAGE_KEY) === 'true') return true;
+    const legacyRaw = localStorage.getItem(PWA_LEGACY_DISMISS_DATA_KEY);
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw);
+      if (parsed && (parsed.count >= 1 || parsed.lastDismissed > 0)) {
+        return true;
+      }
+    }
+  } catch {
+    return true;
+  }
+  return false;
+}
+
+export function dismissPwaInstallPermanently(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(PWA_DISMISSED_STORAGE_KEY, 'true');
+    localStorage.setItem(PWA_LEGACY_BANNER_DISMISSED_KEY, 'true');
+  } catch {
+    // Ignore storage quota / privacy errors
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(PWA_DISMISS_SYNC_EVENT));
+  } catch {
+    // Ignore
+  }
+}
+
+export function markPwaInstalledPermanently(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(PWA_INSTALLED_STORAGE_KEY, 'true');
+    localStorage.setItem(PWA_DISMISSED_STORAGE_KEY, 'true');
+    localStorage.setItem(PWA_LEGACY_BANNER_DISMISSED_KEY, 'true');
+  } catch {
+    // Ignore storage quota / privacy errors
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(PWA_DISMISS_SYNC_EVENT));
+  } catch {
+    // Ignore
+  }
+}
+
 export function registerServiceWorker(): void {
   if (isRegistered) return;
   isRegistered = true;
@@ -34,6 +104,8 @@ export function registerServiceWorker(): void {
   }
 
   if ('serviceWorker' in navigator) {
+    const hadControllerBeforeRegister = Boolean(navigator.serviceWorker.controller);
+
     const doRegister = async () => {
       try {
         const isFounderRoute = window.location.pathname === '/The_Throne_Of_Sylvester_Founder';
@@ -83,6 +155,9 @@ export function registerServiceWorker(): void {
     }
     
     navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadControllerBeforeRegister) {
+        return;
+      }
       if (!isRefreshing) {
         isRefreshing = true;
         window.location.reload();

@@ -46,8 +46,8 @@ export class PublicationService {
   static isFounder(email?: string, userObj?: any): boolean {
     const targetEmail = email || userObj?.email || userObj?.authorEmail || userObj?.userEmail;
     
-    // Strict check for Supreme Founder
-    if (isSupremeFounder(targetEmail || userObj)) return true;
+    // Strict check for Supreme Founder (by UID or custom claim, never email string)
+    if (isSupremeFounder(userObj)) return true;
 
     if (!targetEmail) return false;
     const cleanEmail = targetEmail.toLowerCase().trim();

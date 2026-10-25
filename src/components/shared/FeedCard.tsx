@@ -23,7 +23,9 @@ import {
   Camera,
   Sliders,
   ShieldCheck,
-  Pin
+  Pin,
+  ThumbsUp,
+  ThumbsDown
 } from 'lucide-react';
 import { isPublicationExpired } from '../../services/IncidentExpirationService';
 import { isOfficialPinnedPublication } from '../../config/founder';
@@ -46,6 +48,45 @@ import { UserAvatar } from './UserAvatar';
 import { FounderNameBadge } from './FounderNameBadge';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
+// Cache en mémoire des ratios médias déjà connus pour éviter tout décalage de mise en page (CLS) dans le Flux
+const KNOWN_MEDIA_RATIOS = new Map<string, number>();
+
+function resolveKnownMediaAspectRatio(firstMedia: any, pub: CitizenPublication): number | null {
+  if (!firstMedia) return null;
+  const url = firstMedia.url;
+  if (url && KNOWN_MEDIA_RATIOS.has(url)) {
+    return KNOWN_MEDIA_RATIOS.get(url) || null;
+  }
+  if (typeof firstMedia.aspectRatio === 'number' && Number.isFinite(firstMedia.aspectRatio) && firstMedia.aspectRatio > 0) {
+    if (url) KNOWN_MEDIA_RATIOS.set(url, firstMedia.aspectRatio);
+    return firstMedia.aspectRatio;
+  }
+  if (typeof firstMedia.width === 'number' && typeof firstMedia.height === 'number' && firstMedia.width > 0 && firstMedia.height > 0) {
+    const r = firstMedia.width / firstMedia.height;
+    if (url) KNOWN_MEDIA_RATIOS.set(url, r);
+    return r;
+  }
+  const pubAny = pub as any;
+  if (typeof pubAny?.mediaAspectRatio === 'number' && Number.isFinite(pubAny.mediaAspectRatio) && pubAny.mediaAspectRatio > 0) {
+    if (url) KNOWN_MEDIA_RATIOS.set(url, pubAny.mediaAspectRatio);
+    return pubAny.mediaAspectRatio;
+  }
+  if (typeof pubAny?.mediaWidth === 'number' && typeof pubAny?.mediaHeight === 'number' && pubAny.mediaWidth > 0 && pubAny.mediaHeight > 0) {
+    const r = pubAny.mediaWidth / pubAny.mediaHeight;
+    if (url) KNOWN_MEDIA_RATIOS.set(url, r);
+    return r;
+  }
+  return null;
+}
+
+function formatFeedAdaptiveAspectRatio(ratio: number | null): string {
+  if (ratio === null || !Number.isFinite(ratio) || ratio <= 0) {
+    return '16/9';
+  }
+  if (ratio > 1.5) return '16/9';
+  if (ratio < 0.8) return '4/5';
+  return `${ratio}`;
+}
 
 /**
  * Nettoie le titre et extrait les pastilles de précision.
@@ -113,6 +154,7 @@ export interface FeedCardProps {
   onRetryPublish?: (pubId: string) => void;
   triggerAuthRequiredModal?: (msg?: string) => void;
   hideShare?: boolean;
+  density?: 'home' | 'feed';
 }
 
 export const FeedCard: React.FC<FeedCardProps> = ({
@@ -124,6 +166,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   isSuperFounder = false,
   isRetrying = false,
   isVotePending = false,
+  density = 'feed',
   onToggleLike,
   onToggleDislike,
   onVoteChange,
@@ -181,10 +224,10 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   }, [pub.authorId, (pub as any).userId, (pub as any).createdBy]);
 
 
-  // Détection du ratio naturel du média (style adaptatif plein écran / TikTok)
-
-  const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
+  // Lecture vidéo locale et ratio adaptatif sans décalage (mémorisé avant le chargement si disponible)
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
+  const initialFirstMedia = (pub.media && pub.media[0]) || (pub.mediaUrl ? { type: pub.mediaType, url: pub.mediaUrl, posterUrl: pub.posterUrl } : null);
+  const [mediaAspectRatio] = useState<number | null>(() => resolveKnownMediaAspectRatio(initialFirstMedia, pub));
 
   // Identifiants et permissions
   const currentUid = firebaseUser?.uid || currentUser?.id || '';
@@ -252,13 +295,13 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   );
 
   const commentsCount = pub.comments?.length || pub.commentsCount || 0;
-  const likesCount = typeof pub.confirmationsCount === 'number' 
-    ? pub.confirmationsCount 
-    : (typeof pub.likesCount === 'number' ? pub.likesCount : (pub.likedBy?.length || 0));
+  const likesCount = typeof pub.likesCount === 'number' 
+    ? pub.likesCount 
+    : (typeof pub.confirmationsCount === 'number' ? pub.confirmationsCount : (pub.likedBy?.length || 0));
   const likedBy = pub.likedBy || [];
-  const dislikesCount = typeof pub.contestationsCount === 'number' 
-    ? pub.contestationsCount 
-    : (typeof pub.dislikesCount === 'number' ? pub.dislikesCount : (pub.dislikedBy?.length || 0));
+  const dislikesCount = typeof pub.dislikesCount === 'number' 
+    ? pub.dislikesCount 
+    : (typeof pub.contestationsCount === 'number' ? pub.contestationsCount : (pub.dislikedBy?.length || 0));
   const dislikedBy = pub.dislikedBy || [];
 
   const pubLat = pub.location?.lat ?? pub.location?.latitude;
@@ -429,11 +472,16 @@ export const FeedCard: React.FC<FeedCardProps> = ({
     }
   };
 
+  const isPinned = isOfficialPinnedPublication(pub);
+
   return (
     <article
       id={`feed-card-${pub.id}`}
-      className={`relative p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 transition-all ${
-        pub.deliveryStatus === 'failed'
+      data-testid={isPinned ? "pinned-official-announcement" : `feed-card-${pub.id}`}
+      className={`relative p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 transition-colors ${
+        isPinned
+          ? 'border-[var(--afrisos-gold)]/70 shadow-md ring-1 ring-[var(--afrisos-gold)]/30'
+          : pub.deliveryStatus === 'failed'
           ? 'border-red-400 dark:border-red-800/80 bg-red-500/[0.03]'
           : 'border-gray-200 dark:border-gray-800/85 hover:border-[#D4AF37]/40'
       } ${pub.deliveryStatus === 'sending' ? 'opacity-85' : ''}`}
@@ -488,21 +536,9 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               {isFounderAuthor(pub) ? (
                 <FounderNameBadge />
               ) : (
-                <>
-                  <span className={`text-xs font-black truncate transition-colors ${
-                    pub.isOfficial 
-                      ? 'text-[#D4AF37]' 
-                      : 'text-gray-900 dark:text-white group-hover:text-[#D4AF37]'
-                  }`}>
-                    {getPublicAuthorName(pub)}
-                  </span>
-                  {pub.isOfficial && (
-                    <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-[#D4AF37] text-black font-black flex items-center gap-1 shadow-xs">
-                      <span>👑</span>
-                      <span>OFFICIEL</span>
-                    </span>
-                  )}
-                </>
+                <span className="text-xs font-black truncate text-gray-900 dark:text-white group-hover:text-[#D4AF37] transition-colors">
+                  {pub.authorPseudo?.trim() || 'Citoyen'}
+                </span>
               )}
               {isOfficialPinnedPublication(pub) && (
                 <span className="text-[9px] px-2 py-0.5 rounded-full bg-[var(--afrisos-gold)] text-black font-black uppercase tracking-wider flex items-center gap-1 shadow-xs border border-[var(--afrisos-gold)]">
@@ -510,7 +546,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   <span>Annonce officielle</span>
                 </span>
               )}
-              {authorBadge && authorBadge.verified && (
+              {authorBadge && authorBadge.verified && !isFounderAuthor(pub) && (
                 <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 font-black flex items-center gap-1 shadow-xs" title="Entreprise Pro Vérifiée RCCM">
                   <ShieldCheck className="w-3 h-3 text-[#D4AF37]" />
                   <span>VÉRIFIÉ PRO</span>
@@ -538,7 +574,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   </span>
                 </span>
               )}
-              {pub.authorLevel && !pub.isOfficial && (
+              {pub.authorLevel && !isFounderAuthor(pub) && (
                 <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-[#D4AF37] font-bold truncate">
                   {pub.authorLevel}
                 </span>
@@ -550,12 +586,18 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 <Clock className="w-3 h-3" />
                 <span>{pub.createdAt ? formatTimeAgo(pub.createdAt) : "À l'instant"}</span>
               </span>
-              {pub.location?.city && (
-                <>
-                  <span>•</span>
-                  <span className="truncate">{pub.location.city}</span>
-                </>
-              )}
+              {(() => {
+                const zoneText = pub.location?.district
+                  ? (pub.location.city ? `${pub.location.district}, ${pub.location.city}` : pub.location.district)
+                  : (pub.location?.city || pub.location?.zone || '');
+                if (!zoneText) return null;
+                return (
+                  <>
+                    <span>•</span>
+                    <span className="truncate">{zoneText}</span>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -702,15 +744,21 @@ export const FeedCard: React.FC<FeedCardProps> = ({
         if (!firstMedia || !firstMedia.url) return null;
 
         const isVideo = firstMedia.type === 'VIDEO';
+        const knownRatio = mediaAspectRatio ?? resolveKnownMediaAspectRatio(firstMedia, pub);
+        const computedAspectRatio = density === 'home'
+          ? '16/9'
+          : formatFeedAdaptiveAspectRatio(knownRatio);
 
         return (
           <div 
             onClick={() => onZoomMedia && onZoomMedia(firstMedia.url!, isVideo ? 'VIDEO' : 'PHOTO')}
-            className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-zinc-950 cursor-pointer group w-full flex items-center justify-center transition-all mx-auto"
+            className={`relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-zinc-950 cursor-pointer group w-full flex items-center justify-center transition-colors mx-auto ${
+              density === 'home' ? 'min-h-[190px]' : 'min-h-[220px]'
+            }`}
             style={{
               backgroundColor: '#09090b',
-              aspectRatio: mediaAspectRatio ? (mediaAspectRatio > 1.5 ? '16/9' : (mediaAspectRatio < 0.8 ? '4/5' : `${mediaAspectRatio}`)) : '16/9',
-              maxHeight: '450px',
+              aspectRatio: computedAspectRatio,
+              maxHeight: density === 'home' ? undefined : '450px',
             }}
           >
             {isVideo ? (
@@ -722,6 +770,12 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   playsInline
                   controlsList="nodownload noremoteplayback"
                   disablePictureInPicture
+                  onLoadedMetadata={(e) => {
+                    const v = e.currentTarget;
+                    if (v.videoWidth > 0 && v.videoHeight > 0 && firstMedia.url) {
+                      KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
+                    }
+                  }}
                   className="w-full h-full object-cover bg-zinc-950 rounded-2xl"
                   style={{ backgroundColor: '#09090b' }}
                 />
@@ -733,6 +787,12 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                       alt="Aperçu vidéo" 
                       draggable={false}
                       onContextMenu={(e) => e.preventDefault()}
+                      onLoad={(e) => {
+                        const img = e.currentTarget;
+                        if (img.naturalWidth > 0 && img.naturalHeight > 0 && firstMedia.url) {
+                          KNOWN_MEDIA_RATIOS.set(firstMedia.url, img.naturalWidth / img.naturalHeight);
+                        }
+                      }}
                       style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
                       className="w-full h-full object-cover select-none" 
                     />
@@ -742,6 +802,12 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                       preload="metadata"
                       playsInline
                       muted
+                      onLoadedMetadata={(e) => {
+                        const v = e.currentTarget;
+                        if (v.videoWidth > 0 && v.videoHeight > 0 && firstMedia.url) {
+                          KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
+                        }
+                      }}
                       className="w-full h-full object-cover bg-zinc-950 rounded-2xl pointer-events-none"
                       style={{ backgroundColor: '#09090b' }}
                     />
@@ -768,13 +834,13 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 loading="lazy"
                 draggable={false}
                 onContextMenu={(e) => e.preventDefault()}
-                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
                 onLoad={(e) => {
                   const img = e.currentTarget;
-                  if (img.naturalWidth && img.naturalHeight) {
-                    setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
+                  if (img.naturalWidth > 0 && img.naturalHeight > 0 && firstMedia.url) {
+                    KNOWN_MEDIA_RATIOS.set(firstMedia.url, img.naturalWidth / img.naturalHeight);
                   }
                 }}
+                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
                 className="w-full h-full object-cover select-none group-hover:scale-[1.01] transition-transform duration-200"
                 onError={(e) => {
                   console.warn('Image loading error:', firstMedia.url);
@@ -830,91 +896,112 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       )}
 
       {/* ------------------------------------------------------------------ */}
-      {/* 7. DISPOSITION EXACTE DES BOUTONS EN UNE SEULE LIGNE EN BAS       */}
-      {/* 1. 👍 (Pouce haut) + 2. 👎 (Pouce bas) — Composant VoteButtons     */}
-      {/* 3. 💬 Commenter (avec compteur)                                   */}
-      {/* 4. 🗺️ Voir sur la carte                                           */}
-      {/* 5. ⋯ (Plus d'options pop-up : Partager, Favoris, Modifier, etc.)   */}
+      {/* 7. DISPOSITION DES BOUTONS SELON LA DENSITÉ                        */}
+      {/* Sur l'accueil : J'aime, Commenter, Partager, Voir sur la carte + ⋯  */}
+      {/* Dans le Flux : J'aime, Commenter, Voir sur la carte + ⋯            */}
       {/* ------------------------------------------------------------------ */}
       <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-1 overflow-visible">
         <div className="flex items-center gap-1.5 min-w-0 flex-shrink">
-          {/* 1. 👍 et 2. 👎 — Composant VoteButtons unifié (masqué si likesDisabled / allowLikes===false ou si incident de terrain) */}
-          {pub.allowLikes !== false && !pub.likesDisabled && (
-            isDerivedFromIncident ? (
-              <div 
-                className="flex-shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[11px] font-bold select-none min-h-[38px]"
-                title="Signalement issu d'un incident de terrain"
-              >
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                <span>Signalement de terrain</span>
-              </div>
-            ) : (
-              <div className="flex-shrink-0">
-                <VoteButtons
-                  itemId={pub.id}
-                  itemType="publication"
-                  likesCount={likesCount}
-                  likedBy={likedBy}
-                  dislikesCount={dislikesCount}
-                  dislikedBy={dislikedBy}
-                  firebaseUser={firebaseUser}
-                  isGuest={isGuest}
-                  isDerivedFromIncident={false}
-                  isVotePending={isVotePending || PublicationRepository.isVotePending(pub.id)}
-                  triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
-                  onVoteChange={handleVoteChange}
-                  serviceToggleLike={handleServiceToggleLike}
-                  serviceToggleDislike={handleServiceToggleDislike}
-                />
-              </div>
-            )
+          {/* 1. J'aime (appui court = J'aime, appui long / menu flottant = Je n'aime pas) */}
+          {pub.allowLikes === false || pub.likesDisabled ? (
+            <div className="px-2.5 py-1.5 rounded-xl bg-gray-100/60 dark:bg-white/5 border border-gray-200 dark:border-white/5 text-gray-400 text-[10px] font-bold select-none h-[40px] flex items-center flex-shrink-0">
+              <span>Votes désactivés</span>
+            </div>
+          ) : density === 'feed' && isDerivedFromIncident ? (
+            <div 
+              className="flex-shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[11px] font-bold select-none h-[40px]"
+              title="Signalement issu d'un incident de terrain"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+              <span>Signalement de terrain</span>
+            </div>
+          ) : (
+            <VoteButtons
+              itemId={pub.id}
+              itemType="publication"
+              likesCount={likesCount}
+              likedBy={likedBy}
+              dislikesCount={dislikesCount}
+              dislikedBy={dislikedBy}
+              firebaseUser={firebaseUser}
+              currentUserId={currentUid}
+              isGuest={isGuest}
+              isDerivedFromIncident={isDerivedFromIncident}
+              isVotePending={isVotePending || PublicationRepository.isVotePending(pub.id)}
+              triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
+              onVoteChange={handleVoteChange}
+              serviceToggleLike={handleServiceToggleLike}
+              serviceToggleDislike={handleServiceToggleDislike}
+            />
           )}
 
-          {/* 3. 💬 Commenter (masqué ou grisé avec mention « Commentaires désactivés » si commentsDisabled ou allowComments===false) */}
+          {/* 2. Commenter */}
           {(pub.allowComments === false || pub.commentsDisabled) ? (
             <div
-              className="h-[44px] px-2.5 flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/5 bg-gray-100/70 dark:bg-white/5 text-gray-500 dark:text-gray-400 text-[10px] font-semibold gap-1.5 cursor-not-allowed select-none"
+              className="h-[40px] px-2.5 flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/5 bg-gray-100/70 dark:bg-white/5 text-gray-500 dark:text-gray-400 text-[10px] font-semibold gap-1.5 cursor-not-allowed select-none"
               title="Commentaires désactivés sur cette publication"
             >
               <MessageCircle className="w-4 h-4 opacity-40 shrink-0" />
-              <span className="truncate">Commentaires désactivés</span>
+              <span className="truncate">{density === 'home' ? 'Comm. off' : 'Commentaires désactivés'}</span>
             </div>
           ) : (
             <button
               type="button"
               id={`feed-comment-btn-${pub.id}`}
-              onClick={() => onOpenComments(pub)}
-              className="w-[44px] h-[44px] flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold gap-1 transition-all active:scale-95 cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenComments(pub);
+              }}
+              className="px-2.5 py-1.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors h-[40px] min-w-[60px] flex-shrink-0 active:scale-95 cursor-pointer"
               title="Commenter cette publication"
               aria-label="Commenter"
             >
-              <MessageCircle className="w-5 h-5 text-amber-600 dark:text-[#D4AF37]" />
-              <span className="text-[11px]">{commentsCount}</span>
+              <MessageCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-[#D4AF37]" />
+              <span className="hidden sm:inline">Commenter</span>
+              <span className="text-[11px] tabular-nums min-w-[1.25rem] text-center inline-block">{commentsCount}</span>
+            </button>
+          )}
+
+          {/* 3. Partager (visible directement sur l'accueil) */}
+          {density === 'home' && !hideShare && (
+            <button
+              type="button"
+              id={`feed-share-btn-${pub.id}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onShare) onShare(pub);
+              }}
+              className="px-2.5 py-1.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors h-[40px] flex-shrink-0 cursor-pointer active:scale-95"
+              title="Partager"
+              aria-label="Partager"
+            >
+              <Share2 className="w-4 h-4 shrink-0 text-blue-500" />
+              <span className="hidden sm:inline">Partager</span>
             </button>
           )}
         </div>
 
         <div className="flex items-center gap-1.5 flex-shrink min-w-0">
-          {/* 4. 🗺️ Voir sur la carte (ouvre MapView centré sur cet élément) */}
+          {/* 4. « Voir sur la carte » (icône de repère, visible sur l'accueil et dans le Flux, même action) */}
           {onOpenMap && showMap && (
             <button
               type="button"
               id={`feed-map-btn-${pub.id}`}
               disabled={isMapDisabled}
               onClick={handleMapClick}
-              className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-bold flex items-center gap-1 min-h-[40px] flex-shrink min-w-0 transition-all ${
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 h-[40px] flex-shrink min-w-[64px] transition-colors ${
                 isMapDisabled
                   ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-50 cursor-not-allowed pointer-events-none'
                   : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-[#D4AF37] border-amber-500/30 cursor-pointer active:scale-95'
               }`}
               title={isMapDisabled ? (isExpiredOrDone ? 'Publication expirée ou terminée' : 'Position GPS non disponible') : 'Voir sur la carte'}
             >
-              <Navigation className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate">Carte</span>
+              <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="truncate">Voir sur la carte</span>
             </button>
           )}
 
-          {/* 5. ⋯ Bouton 'Plus d'options' avec pop-up */}
+          {/* Menu « ⋯ » (Plus d'options) */}
           <div className="relative flex-shrink-0 z-30" ref={menuRef} onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
@@ -924,7 +1011,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 e.preventDefault();
                 setIsMenuOpen(prev => !prev);
               }}
-              className={`w-[40px] h-[40px] rounded-xl border transition-all flex items-center justify-center cursor-pointer ${
+              className={`w-[40px] h-[40px] rounded-xl border transition-colors flex items-center justify-center cursor-pointer ${
                 isMenuOpen
                   ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-amber-900 dark:text-[#D4AF37]'
                   : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300'
@@ -942,8 +1029,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 role="menu"
                 onClick={(e) => e.stopPropagation()}
               >
-                {/* ↗️ Partager */}
-                {!hideShare && (
+                {/* ↗️ Partager (dans le menu pour le Flux si non masqué) */}
+                {density === 'feed' && !hideShare && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1049,7 +1136,12 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                       e.preventDefault();
                       setIsMenuOpen(false);
                       try {
-                        const res = await PublicationRepository.togglePinPublication(pub.id, currentUser || firebaseUser);
+                        const actor = {
+                          userId: currentUser?.id || '',
+                          firebaseUid: firebaseUser?.uid,
+                          email: currentUser?.email || firebaseUser?.email || ''
+                        };
+                        const res = await PublicationRepository.togglePinPublication(pub.id, actor);
                         if (!res.success && res.error) {
                           alert(res.error);
                         }

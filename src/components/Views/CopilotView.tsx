@@ -58,6 +58,7 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
 import { RaphaelSkillShopModal } from '../Copilot/RaphaelSkillShopModal';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { BugReportView } from './BugReportView';
 import { SuggestionView } from './SuggestionView';
 
@@ -151,6 +152,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   initialQuery
 }) => {
   const { user, firebaseUser, raphaelConfig } = useAuth();
+  const { keyboardInset } = useKeyboardInset();
   const { getModule, isSuperFounder } = useModuleRegistry();
   const raphaelSkillsMod = getModule('raphael_skills');
   const skillsMode: 'ACTIVE' | 'COMING_SOON' | 'MAINTENANCE' | 'HIDDEN' =
@@ -1192,6 +1194,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   useEffect(() => {
     scrollToBottom();
   }, [messages, isTyping]);
+
+  useEffect(() => {
+    if (keyboardInset > 0) {
+      scrollToBottom(true);
+    }
+  }, [keyboardInset]);
 
   // Auto-resize textarea dynamiquement au fur et à mesure de la saisie ou de la dictée
   useEffect(() => {
@@ -2287,10 +2295,16 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             )}
 
             <div ref={messagesEndRef} />
+            <div style={{ height: `${keyboardInset}px` }} className="shrink-0 transition-all duration-200" />
           </div>
 
           {/* FIXED BOTTOM COMPOSER */}
-          <footer className="shrink-0 px-3 py-2 sm:py-2.5 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border-t border-[#2A2A2A] light:border-[#E5DFD5] backdrop-blur-md z-20 font-sans">
+          <footer
+            style={{
+              transform: keyboardInset > 0 ? `translateY(-${keyboardInset}px)` : 'none'
+            }}
+            className="shrink-0 px-3 py-2 sm:py-2.5 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border-t border-[#2A2A2A] light:border-[#E5DFD5] backdrop-blur-md z-20 font-sans transition-transform duration-200 ease-out"
+          >
             {!chatSub.active ? (
               <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-center text-xs text-amber-400 max-w-4xl mx-auto flex items-center justify-center gap-2 select-text">
                 <Lock className="w-4 h-4 shrink-0" />

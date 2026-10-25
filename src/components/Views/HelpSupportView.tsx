@@ -371,14 +371,17 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto pb-28 space-y-5 animate-in fade-in duration-200 text-[#171513] dark:text-[#F5F1E6]">
-      
-      {/* 1. Top Bar Partagée */}
+    <div
+      data-testid="help-support-view-root"
+      className="h-full w-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FBF9F4] light:text-[#171513] overflow-hidden animate-in fade-in duration-200"
+    >
+      {/* 1. Top Bar Partagée (pleine largeur bord à bord sur Android) */}
       <PageHeader
         title="Aide & Assistance (FAQ)"
         subtitle="Base de connaissances & réponses certifiées AfriSOS"
         icon={HelpCircle}
         onBack={onBack}
+        className="mx-0 mt-0 rounded-none mb-0 shrink-0"
         rightAction={
           showSupportChat ? (
             <button
@@ -391,6 +394,8 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
           ) : undefined
         }
       />
+
+      <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 pb-36 space-y-4 w-full desktop:max-w-2xl desktop:mx-auto desktop:px-6">
 
       {/* 2. Primary CTA Banner for Human Support Chat */}
       {(() => {
@@ -701,6 +706,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
           </button>
         </div>
       )}
+      </div>
     </div>
   );
 };
