@@ -380,37 +380,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           <span>+ Signaler un incident</span>
         </button>
 
-        {/* 2b. BOUTON ZONE ET SOUS-MODULE DE ZONE (Identique mode PC) */}
-        <div className="w-full space-y-2" data-testid="desktop-zone-section">
-          <button
-            type="button"
-            data-testid="desktop-zone-button"
-            onClick={onOpenCityMenu}
-            className="w-full p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 hover:border-[#D4AF37]/60 text-[#D4AF37] light:text-[#A98720] transition-all flex items-center justify-between text-left active:scale-[0.99] min-h-[44px] shadow-2xs cursor-pointer"
-            title="Sélectionner une zone d'opération manuelle"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="p-2 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] shrink-0">
-                <Globe className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
-                    Zone
-                  </span>
-                  <span className="text-xs font-bold text-[#171513] dark:text-white truncate">
-                    • {selectedCity?.flag || '🇨🇮'} {selectedCity?.name || 'Abidjan'}
-                  </span>
-                </div>
-                <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
-                  Territoire &amp; Zone d&apos;Opération
-                </span>
-              </div>
-            </div>
-            <ChevronDown className="w-4 h-4 text-[#D4AF37] shrink-0" />
-          </button>
-
-        </div>
 
         {/* 3. Navigation Sections */}
         <div className="space-y-4 pt-2">
