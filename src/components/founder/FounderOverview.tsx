@@ -30,6 +30,7 @@ import {
   Star,
   BarChart3,
   Shield,
+  Megaphone,
   HelpCircle
 } from 'lucide-react';
 import { Incident } from '../../types';
@@ -132,6 +133,16 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       statusLabel: 'Actif'
     },
     {
+      id: 'home-studio',
+      title: 'Studio de l’Accueil',
+      description: 'Organisation des sections de l’accueil, aperçu Mobile/PC et position de la barre inférieure',
+      icon: Layers,
+      cluster: 'governance',
+      badge: 'Studio',
+      badgeVariant: 'gold',
+      statusLabel: 'Accueil'
+    },
+    {
       id: 'command',
       title: 'Commandement Direct',
       description: 'Météo réseau temps réel, flux des déclarations et supervision directe',
@@ -179,12 +190,12 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     },
     {
       id: 'trends',
-      title: 'Module Tendances',
-      description: 'Épinglage, règles automatiques et carrousel d\'accueil',
-      icon: Sparkles,
+      title: 'Annonce officielle',
+      description: 'Publication officielle du Fondateur épinglée en tête du fil citoyen',
+      icon: Megaphone,
       cluster: 'governance',
       badgeVariant: 'gold',
-      statusLabel: 'Tendances'
+      statusLabel: 'Annonce officielle'
     },
     {
       id: 'legal-texts',

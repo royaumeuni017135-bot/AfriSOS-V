@@ -246,7 +246,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   const isShopDisabledForCitizen = !isFounder && (avatarModuleStatus !== 'ACTIVE' || !isShopCitizenVisible);
   if (isShopDisabledForCitizen) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200 select-none" role="dialog">
+      <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200 select-none" role="dialog">
         <div className="w-full max-w-md bg-[#121212] text-white rounded-3xl border-2 border-[#D4AF37]/50 p-6 shadow-2xl text-center space-y-4">
           <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-[#D4AF37] border border-amber-500/30 flex items-center justify-center mx-auto">
             <Lock className="w-7 h-7" />
@@ -273,8 +273,8 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md transition-opacity duration-200" role="dialog">
-      <div className="w-full max-w-md sm:max-w-xl bg-[#0E0E0E] text-white rounded-t-[2.5rem] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] border-2 border-[#D4AF37]/40">
+    <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md transition-opacity duration-200" role="dialog">
+      <div className="w-full max-w-md sm:max-w-xl bg-[#0E0E0E] text-white rounded-t-[2.5rem] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] border-2 border-[#D4AF37]/40 afrisos-desktop-modal">
         
         {/* Header */}
         <div className="p-4 border-b border-[#2A2A2A] bg-[#141414] flex items-center justify-between sticky top-0 z-20">
@@ -482,7 +482,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
 
         {/* Item Detail Overlay */}
         {selectedItem && (
-          <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-3">
+          <div data-desktop-overlay="true" className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-3">
             <div className="w-full max-w-sm bg-[#141414] rounded-[2.5rem] p-6 shadow-2xl animate-in slide-in-from-bottom-8 duration-300 border-2 border-[#D4AF37]/50 text-white">
               <div className="flex justify-between items-start mb-6">
                 <div className={`px-3 py-1 rounded-full ${RARITY_CONFIG[selectedItem.rarity].bg} ${RARITY_CONFIG[selectedItem.rarity].color} text-[9px] font-black uppercase tracking-widest border ${RARITY_CONFIG[selectedItem.rarity].border}`}>

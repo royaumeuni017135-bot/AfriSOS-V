@@ -5,6 +5,7 @@ import { PublicationService } from './PublicationService';
 import { addIncident } from '../utils/storage';
 import { NotificationService } from './NotificationService';
 import { MediaItem } from '../types';
+import { IncidentRepository } from '../repositories/IncidentRepository';
 
 export type MediaJobState = 'en_attente' | 'compression' | 'envoi' | 'publié' | 'échec';
 
@@ -36,6 +37,15 @@ export interface MediaJobPayload {
   allowComments?: boolean;
   // Médias photos déjà prêts
   photos?: { type: 'PHOTO'; url: string; posterUrl?: string }[];
+  // Photos à téléverser
+  photosToUpload?: {
+    id: string;
+    storageKey: string;
+    name: string;
+    size: number;
+    finalUrl?: string;
+    finalPosterUrl?: string;
+  }[];
   // Vidéos à traiter
   videos: {
     id: string;
@@ -202,6 +212,14 @@ export class MediaJobQueueService {
           await deleteOfflineMediaFile(v.storageKey);
         }
       }
+      if (job.payload.photosToUpload) {
+        for (const p of job.payload.photosToUpload) {
+          if (p.storageKey) {
+            this.memoryFiles.delete(p.storageKey);
+            await deleteOfflineMediaFile(p.storageKey);
+          }
+        }
+      }
     }
     this.jobs = this.jobs.filter(j => j.id !== id);
     this.saveToStorage();
@@ -240,7 +258,60 @@ export class MediaJobQueueService {
 
   private async processJob(job: MediaJob) {
     try {
-      // 1. PHASE DE COMPRESSION
+      // 0. PHASE DE TÉLÉVERSEMENT DES PHOTOS (SI PRÉSENTES)
+      if (job.payload.photosToUpload && job.payload.photosToUpload.length > 0) {
+        job.state = 'envoi';
+        this.saveToStorage();
+
+        for (let i = 0; i < job.payload.photosToUpload.length; i++) {
+          const p = job.payload.photosToUpload[i];
+          if (p.finalUrl) continue;
+
+          const photoFile = await this.getFile(p.storageKey);
+          if (!photoFile) {
+            console.warn('[MediaJobQueue] Photo introuvable dans le stockage local:', p.storageKey);
+            continue;
+          }
+
+          const folder = job.payload.sourceForm === 'REPORT' ? 'reports/images' : 'publications/images';
+          try {
+            const uploadRes = await MediaUploadService.uploadFile(
+              photoFile,
+              folder,
+              (_status, pct) => {
+                const totalPhotos = job.payload.photosToUpload!.length;
+                const basePct = Math.round((i / totalPhotos) * 45);
+                const stepPct = Math.round((pct / totalPhotos) * 0.45);
+                job.progress = Math.min(45, basePct + stepPct);
+                this.notifySubscribers();
+              }
+            );
+
+            if (!uploadRes.success || !uploadRes.mediaUrl) {
+              throw new Error(uploadRes.error || 'Erreur téléversement photo');
+            }
+
+            p.finalUrl = uploadRes.mediaUrl;
+            p.finalPosterUrl = uploadRes.posterUrl;
+            if (!job.payload.photos) job.payload.photos = [];
+            job.payload.photos.push({
+              type: 'PHOTO',
+              url: uploadRes.mediaUrl,
+              posterUrl: uploadRes.posterUrl
+            });
+            this.saveToStorage();
+          } catch (uploadErr: any) {
+            console.error('[MediaJobQueue] Échec téléversement photo:', uploadErr);
+            job.state = 'échec';
+            job.errorMessage = uploadErr?.message || 'Erreur lors du téléversement de la photo.';
+            job.updatedAt = Date.now();
+            this.saveToStorage();
+            return;
+          }
+        }
+      }
+
+      // 1. PHASE DE COMPRESSION DES VIDÉOS
       for (let i = 0; i < job.payload.videos.length; i++) {
         const v = job.payload.videos[i];
         if (v.finalUrl) continue; // déjà envoyé
@@ -414,9 +485,22 @@ export class MediaJobQueueService {
 
       const result = addIncident(reportPayload as any);
 
+      // Timeout maximal de 45s sur la synchronisation Firestore
+      if (result.newIncident) {
+        try {
+          const syncRes = await IncidentRepository.syncToFirestoreWithTimeout(result.newIncident, 45000);
+          if (syncRes.timedOut) {
+            console.warn('[MediaJobQueue] Envoi lent : synchronisation Firestore différée pour', result.newIncident.id);
+            job.errorMessage = 'Envoi lent : ton signalement sera envoyé dès que la connexion le permet';
+          }
+        } catch (syncErr) {
+          console.warn('[MediaJobQueue] Avertissement synchronisation Firestore:', syncErr);
+        }
+      }
+
       NotificationService.dispatchNotification({
         title: `📢 Signalement publié : ${job.payload.title}`,
-        message: 'Votre vidéo a été optimisée et votre signalement est maintenant en ligne !',
+        message: 'Votre signalement a été enregistré avec succès et sera validé par la communauté.',
         type: 'community',
         severity: 'faible',
         incidentId: result.newIncident?.id
@@ -500,6 +584,15 @@ export class MediaJobQueueService {
       if (v.storageKey) {
         this.memoryFiles.delete(v.storageKey);
         await deleteOfflineMediaFile(v.storageKey);
+      }
+    }
+
+    if (job.payload.photosToUpload) {
+      for (const p of job.payload.photosToUpload) {
+        if (p.storageKey) {
+          this.memoryFiles.delete(p.storageKey);
+          await deleteOfflineMediaFile(p.storageKey);
+        }
       }
     }
 

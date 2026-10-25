@@ -14,6 +14,13 @@ import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
 import { AuditLogRepository } from './AuditLogRepository';
 
 const COLLECTION_NAME = 'systemModules';
+const CACHE_KEY = 'afrisos_module_registry_cache_v1';
+
+interface ModuleRegistryCachePayload {
+  version: number;
+  timestamp: string;
+  modules: Record<string, SystemModuleConfig>;
+}
 
 // Memory cache for synchronous lookups
 let inMemoryModules: Record<string, SystemModuleConfig> = {};
@@ -25,10 +32,58 @@ CANONICAL_DEFAULT_MODULES.forEach(mod => {
 
 export class ModuleRegistryRepository {
   /**
-   * Get all modules from memory cache
+   * Save modules record to localStorage under versioned key
    */
-  static getModulesFromCache(): Record<string, SystemModuleConfig> {
-    return { ...inMemoryModules };
+  static saveModulesToCache(modules: Record<string, SystemModuleConfig>): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const payload: ModuleRegistryCachePayload = {
+        version: 1,
+        timestamp: new Date().toISOString(),
+        modules
+      };
+      localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
+    } catch (e) {
+      console.warn('[ModuleRegistry] Failed to write cache to localStorage:', e);
+    }
+  }
+
+  /**
+   * Get all modules from versioned localStorage cache or memory cache
+   */
+  static getModulesFromCache(): { modules: Record<string, SystemModuleConfig>; hasCache: boolean } {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (raw) {
+          const parsed: ModuleRegistryCachePayload = JSON.parse(raw);
+          if (parsed && parsed.version === 1 && parsed.modules && typeof parsed.modules === 'object') {
+            const merged: Record<string, SystemModuleConfig> = {};
+            CANONICAL_DEFAULT_MODULES.forEach(defMod => {
+              if (parsed.modules[defMod.id]) {
+                merged[defMod.id] = {
+                  ...defMod,
+                  ...parsed.modules[defMod.id],
+                  id: defMod.id
+                };
+              } else {
+                merged[defMod.id] = { ...defMod };
+              }
+            });
+            Object.keys(parsed.modules).forEach(id => {
+              if (!merged[id]) {
+                merged[id] = parsed.modules[id];
+              }
+            });
+            inMemoryModules = merged;
+            return { modules: merged, hasCache: true };
+          }
+        }
+      } catch (e) {
+        console.warn('[ModuleRegistry] Failed to read cache from localStorage:', e);
+      }
+    }
+    return { modules: { ...inMemoryModules }, hasCache: false };
   }
 
   /**
@@ -116,6 +171,7 @@ export class ModuleRegistryRepository {
           });
 
           inMemoryModules = merged;
+          ModuleRegistryRepository.saveModulesToCache(merged);
           onUpdate(merged);
         },
         (error) => {
@@ -158,6 +214,7 @@ export class ModuleRegistryRepository {
     const prevStatus = existing.status;
     const newStatus = updatedConfig.status;
     inMemoryModules[moduleId] = updatedConfig;
+    ModuleRegistryRepository.saveModulesToCache(inMemoryModules);
 
     // Log to Audit trail
     try {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   X, 
   User, 
@@ -11,6 +11,7 @@ import {
   Smartphone, 
   Sparkles, 
   ChevronRight,
+  ChevronDown,
   Shield,
   MapPin,
   HelpCircle,
@@ -22,27 +23,39 @@ import {
   Newspaper,
   LogOut,
   Map as MapIcon,
-  ShieldAlert
+  ShieldAlert,
+  Globe,
+  Search,
+  Lock,
+  Check,
+  Building2,
+  Clock,
+  CloudSun,
+  Activity
 } from 'lucide-react';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { SentinelleUser, CityPreset } from '../../types';
+import { IVORIAN_COMMUNES_AND_CITIES, SupportedCountry } from '../../data/locations';
 import { ThemeMode } from '../../utils/storage';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { useAuth } from '../../context/AuthContext';
+import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
 import { APP_VERSION } from '../../config/appVersion';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 import { UserAvatar } from '../shared/UserAvatar';
 import { getUserStatusLabel } from '../../utils/userStatus';
+import { ZoneSelectorModal } from '../modals/ZoneSelectorModal';
 
 const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
   if (status === 'ACTIVE') return null;
   let text = 'DÉSACTIVÉ';
   let color = 'bg-red-500/20 light:bg-red-50 text-red-300 light:text-red-800 border-red-500/40 light:border-red-300';
   if (status === 'COMING_SOON') {
-    text = 'BIENTÔT';
+    text = 'BIENTÔT DISPONIBLE';
     color = 'bg-[#D4AF37]/20 light:bg-[#8C7322]/15 text-[#D4AF37] light:text-[#8C7322] border-[#D4AF37]/40 light:border-[#8C7322]/40';
   } else if (status === 'MAINTENANCE') {
     text = 'MAINTENANCE';
@@ -63,6 +76,7 @@ interface LeftDrawerProps {
   onClose: () => void;
   user: SentinelleUser;
   selectedCity: CityPreset;
+  onCityChange?: (city: CityPreset) => void;
   theme: ThemeMode;
   onOpenProfile: () => void;
   onOpenWallet?: () => void;
@@ -93,6 +107,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onClose,
   user,
   selectedCity,
+  onCityChange,
   theme,
   onOpenProfile,
   onOpenWallet,
@@ -119,9 +134,54 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 }) => {
 
   const { isModuleVisible, getModuleStatus } = useModuleRegistry();
+  const { visibleCountriesList } = useCountryRegistry();
   const { isGuest, isAuthenticated, signOutUser, triggerAuthRequiredModal, user: authUser, firebaseUser } = useAuth();
+  const {
+    locationStatus,
+    locationText,
+    weatherStatus,
+    weatherData,
+    localTimeStr,
+    criticalAlertsCount,
+    activeAlertsCount
+  } = useHeaderSyncContext();
   const { totalPendingCount, formatBadge } = useFounderPendingCounts();
   const [supportUnreadCount, setSupportUnreadCount] = useState<number>(0);
+
+  const [showCityMenu, setShowCityMenu] = useState(false);
+  const [isZoneMetricsExpanded, setIsZoneMetricsExpanded] = useState(false);
+  const [expandedCountry, setExpandedCountry] = useState<string>('CI');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [inactiveNotice, setInactiveNotice] = useState<string | null>(null);
+
+  const filteredIvorianCities = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return IVORIAN_COMMUNES_AND_CITIES;
+    return IVORIAN_COMMUNES_AND_CITIES.filter(c => 
+      c.name.toLowerCase().includes(q) ||
+      (c.regionName && c.regionName.toLowerCase().includes(q)) ||
+      (c.districts && c.districts.some(d => d.toLowerCase().includes(q)))
+    );
+  }, [searchQuery]);
+
+  const metroCities = useMemo(() => filteredIvorianCities.filter(c => c.category === 'metro'), [filteredIvorianCities]);
+  const abidjanCommunes = useMemo(() => filteredIvorianCities.filter(c => c.category === 'commune'), [filteredIvorianCities]);
+  const interiorCities = useMemo(() => filteredIvorianCities.filter(c => c.category === 'interior'), [filteredIvorianCities]);
+
+  const handleCountryToggle = (country: SupportedCountry) => {
+    if (!country.active) {
+      setInactiveNotice(`Le réseau opérationnel AfriSOS pour ${country.name} est actuellement en cours de déploiement.`);
+      setTimeout(() => setInactiveNotice(null), 3500);
+      return;
+    }
+    setExpandedCountry(prev => prev === country.code ? '' : country.code);
+  };
+
+  const handleSelectCity = (city: CityPreset) => {
+    onCityChange?.(city);
+    setShowCityMenu(false);
+    setSearchQuery('');
+  };
 
   const isSentinelModuleActive = getModuleStatus('sentinel') === 'ACTIVE';
   const effectiveUser = (!isGuest && user && user.id !== 'guest_user_id') ? (authUser || user) : null;
@@ -217,7 +277,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
         
         {/* Drawer Header */}
         <div className="p-4 border-b border-gray-800/80 light:border-[#3A3A3A] flex items-center justify-between bg-[#050505] light:bg-[#1E1E1E]">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <div className="p-1 rounded-lg bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
               <AfriSOSLogo 
                 variant="symbol" 
@@ -226,9 +286,14 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                 animated={false} 
               />
             </div>
-            <span className="font-serif font-black tracking-wider text-sm text-white">
-              <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
-            </span>
+            <div className="flex flex-col">
+              <span className="font-serif font-black tracking-wider text-sm text-white leading-none">
+                <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
+              </span>
+              <span className="text-[10px] text-gray-400 font-medium mt-0.5 leading-none">
+                Le SOS à portée de main
+              </span>
+            </div>
           </div>
 
           <button
@@ -248,7 +313,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
             <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
               <div className="flex items-start gap-3">
                 <UserAvatar 
+                  user={user}
                   src={user.avatar} 
+                  name={user.name}
                   frameId={user.avatarFrameId} 
                   auraId={user.avatarAuraId}
                   accessoryId={user.avatarAccessoryId}
@@ -315,11 +382,41 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
             </div>
           )}
 
+          {/* BOUTON ZONE ET SOUS-MODULE DE ZONE (Localisation, Météo, Heure, Vigilance) */}
+          <div className="w-full space-y-2" data-testid="drawer-zone-section">
+            <button
+              type="button"
+              data-testid="drawer-zone-button"
+              onClick={() => setShowCityMenu(true)}
+              className="w-full p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 hover:border-[#D4AF37]/60 text-[#D4AF37] light:text-[#A98720] transition-all flex items-center justify-between text-left active:scale-[0.99] min-h-[44px] shadow-2xs cursor-pointer"
+              title="Sélectionner une zone d'opération manuelle"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] shrink-0">
+                  <Globe className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
+                      Zone
+                    </span>
+                    <span className="text-xs font-bold text-[#171513] dark:text-white truncate">
+                      • {selectedCity.flag} {selectedCity.name}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                    Territoire &amp; Zone d&apos;Opération
+                  </span>
+                </div>
+              </div>
+              <ChevronDown className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            </button>
 
+          </div>
 
           {/* B. SECTION 1: SÉCURITÉ & VIGILANCE */}
           {showSectionSecurity && (showMap || showTripProtection || showFamily || showCopilot) && (
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" data-testid="drawer-security-section">
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
                 SÉCURITÉ & VIGILANCE
               </span>
@@ -374,7 +471,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Protection de Trajet
                           </span>
-                          {isSuperFounder && (
+                          {(isSuperFounder || getModuleStatus('trip_protection') === 'COMING_SOON') && (
                             <FounderStatusBadge status={getModuleStatus('trip_protection')} />
                           )}
                         </div>
@@ -706,7 +803,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Abonnement & Offres
                           </span>
-                          <FounderStatusBadge status={getModuleStatus('monetization')} />
+                          {(isSuperFounder || getModuleStatus('monetization') === 'COMING_SOON') && (
+                            <FounderStatusBadge status={getModuleStatus('monetization')} />
+                          )}
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Pass Sécurité & Pro
@@ -735,7 +834,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Espace Pro
                           </span>
-                          {isSuperFounder && (
+                          {(isSuperFounder || getModuleStatus('pro_dashboard') === 'COMING_SOON') && (
                             <FounderStatusBadge status={getModuleStatus('pro_dashboard')} />
                           )}
                         </div>
@@ -966,6 +1065,18 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
         </div>
 
       </aside>
+
+      {/* MODAL SÉLECTEUR DE PAYS & VILLES MANUEL */}
+      <ZoneSelectorModal
+        isOpen={showCityMenu}
+        onClose={() => setShowCityMenu(false)}
+        selectedCity={selectedCity}
+        testId="drawer-zone-modal"
+        onCityChange={(city) => {
+          onCityChange?.(city);
+          setShowCityMenu(false);
+        }}
+      />
     </div>
   );
 };

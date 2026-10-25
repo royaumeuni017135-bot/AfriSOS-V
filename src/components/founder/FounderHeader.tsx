@@ -144,102 +144,129 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   const badgeTotal = visibleSources.reduce((acc, curr) => acc + curr.count, 0);
 
   return (
-    <header className="w-full bg-white dark:bg-[#0C0F17] border-b border-[#E5E0D5] dark:border-[#D4AF37]/40 px-3.5 sm:px-6 py-3 flex items-center justify-between shrink-0 shadow-sm dark:shadow-md z-30 transition-colors">
-      {/* Brand & Identity (No decorative crown, title naturally adjacent to logo) */}
-      <div className="flex items-center gap-3 sm:gap-4 min-w-0 mr-3">
-        <div className="p-1.5 sm:p-2 rounded-lg bg-[#FAF7F0] dark:bg-[#3A3A3A] border border-[#E5E0D5] dark:border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
+    <header
+      data-testid="founder-header"
+      className="w-full bg-gradient-to-r from-[#06080E] via-[#0B101B] to-[#06080E] text-white border-b border-[#D4AF37]/45 px-3 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-2 shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.5)] relative z-30 transition-colors"
+    >
+      {/* Fine gold Wakanda accent line along the bottom edge */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[#D4AF37]/80 to-transparent" />
+
+      {/* Brand & Identity — Net logo, full non-truncated title, discreet aligned Vérifié badge */}
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#0F1523] border border-[#D4AF37]/45 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(212,175,55,0.15)]">
           <AfriSOSLogo variant="symbol" size="sm" />
         </div>
 
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0">
-            <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-[#171513] dark:text-white uppercase truncate min-w-0">
-              AfriSOS — Centre Fondateur
+        <div className="min-w-0 flex-1 flex flex-col justify-center">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            <h1
+              data-testid="founder-header-title"
+              className="text-[12px] sm:text-sm md:text-base font-black font-serif tracking-wide text-white leading-tight"
+            >
+              <span className="text-[#D4AF37]">AfriSOS</span>
+              <span className="mx-1 text-[#D4AF37]/70">·</span>
+              <span>Centre Fondateur</span>
             </h1>
-            <span className="px-1.5 sm:px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 dark:bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] text-[8px] sm:text-[9px] font-mono font-extrabold uppercase shrink-0 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 inline-block" />
-              <span className="hidden min-[380px]:inline">ACCÈS SOUVERAIN VÉRIFIÉ</span>
-              <span className="inline min-[380px]:hidden">VÉRIFIÉ</span>
+            <span
+              data-testid="founder-verified-badge"
+              className="px-1.5 py-0.5 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F5D061] text-[8px] sm:text-[9px] font-mono font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 leading-none"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 inline-block" />
+              <span>Vérifié</span>
             </span>
           </div>
-          <p className="hidden sm:block text-[9px] sm:text-[10px] text-[#57524D] dark:text-gray-400 font-mono font-medium whitespace-nowrap mt-0.5">
+          <p className="hidden lg:block text-[10px] text-gray-400 font-mono font-medium leading-tight mt-0.5">
             Centre de pilotage opérationnel & déploiement
           </p>
         </div>
       </div>
 
-      {/* Action Controls (All strictly functional, >=44px touch targets on Android) */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      {/* Action Controls — Visual 36px (w-9 h-9), Touch Target 44px (min-w-[44px] min-h-[44px]), right-aligned */}
+      <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0 ml-auto">
 
         {/* Global Crisis (Code Rouge) - Large screens */}
         <button
           type="button"
           onClick={toggleGlobalCrisis}
-          className={`hidden lg:flex items-center gap-1.5 px-3 py-2 rounded-xl border font-mono font-extrabold text-xs transition-all min-h-[44px] ${
+          className={`hidden lg:flex items-center gap-1.5 px-2.5 h-9 min-h-[44px] rounded-lg border font-mono font-extrabold text-[11px] transition-all cursor-pointer ${
             globalCrisisMode 
               ? 'bg-red-600 text-white border-red-400 shadow-[0_0_20px_rgba(220,38,38,0.6)] animate-pulse' 
-              : 'bg-red-500/10 text-red-600 dark:text-red-500 border-red-500/30 hover:bg-red-500/20'
+              : 'bg-red-500/10 text-red-400 border-red-500/35 hover:bg-red-500/20'
           }`}
         >
-          <AlertOctagon className="w-4 h-4" />
+          <AlertOctagon className="w-3.5 h-3.5" />
           <span>{globalCrisisMode ? 'CODE ROUGE ACTIF' : 'CODE ROUGE'}</span>
         </button>
 
-        {/* Theme Toggle Button */}
+        {/* Theme Toggle Button (36px visual box inside 44px touch target) */}
         <button
           type="button"
           onClick={toggleFounderTheme}
-          className="p-2 rounded-xl bg-[#FAF7F0] dark:bg-gray-800 border border-[#E5E0D5] dark:border-gray-700 text-[#171513] dark:text-[#D4AF37] hover:border-[#D4AF37] transition-all flex items-center gap-1.5 min-h-[44px] min-w-[44px] justify-center cursor-pointer shadow-2xs"
+          data-testid="founder-theme-btn"
+          className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center cursor-pointer group focus:outline-none"
           title={founderTheme === 'light' ? 'Passer au thème sombre' : 'Passer au thème clair (officiel)'}
           aria-label="Basculer le thème"
         >
-          {founderTheme === 'light' ? (
-            <Moon className="w-4 h-4 text-[#8A6A12]" />
-          ) : (
-            <Sun className="w-4 h-4 text-[#D4AF37]" />
-          )}
-          <span className="hidden xl:inline text-[10px] font-mono font-bold">
-            {founderTheme === 'light' ? 'Sombre' : 'Clair'}
+          <span
+            data-testid="founder-theme-btn-box"
+            className="w-9 h-9 rounded-lg bg-[#101624] border border-[#D4AF37]/35 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center text-[#D4AF37] shadow-inner"
+          >
+            {founderTheme === 'light' ? (
+              <Moon className="w-4 h-4 text-[#D4AF37]" />
+            ) : (
+              <Sun className="w-4 h-4 text-[#F5D061]" />
+            )}
           </span>
         </button>
 
-        {/* Security & 2FA Passcode Button */}
+        {/* Security & 2FA Passcode Button (36px visual box inside 44px touch target) */}
         {onOpenSecurity && (
           <button
             type="button"
             onClick={onOpenSecurity}
-            className="p-2 rounded-xl bg-[#FAF7F0] dark:bg-gray-800 border border-[#E5E0D5] dark:border-gray-700 text-[#171513] dark:text-[#D4AF37] hover:border-[#D4AF37] transition-all flex items-center gap-1.5 min-h-[44px] min-w-[44px] justify-center cursor-pointer shadow-2xs"
+            data-testid="founder-security-btn"
+            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center cursor-pointer group focus:outline-none"
             title="Sécurité & Code d'Accès Fondateur (2FA / Face ID)"
             aria-label="Sécurité et Code d'Accès"
           >
-            <KeyRound className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
-            <span className="hidden xl:inline text-[10px] font-mono font-bold">
-              Sécurité 2FA
+            <span
+              data-testid="founder-security-btn-box"
+              className="w-9 h-9 rounded-lg bg-[#101624] border border-[#D4AF37]/35 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center text-[#D4AF37] shadow-inner"
+            >
+              <KeyRound className="w-4 h-4 text-[#D4AF37]" />
             </span>
           </button>
         )}
 
-        {/* Notifications / Alerts Button (Cloche interactive avec panneau) */}
+        {/* Notifications / Alerts Button (36px visual box inside 44px touch target, with same badge) */}
         <div className="relative" ref={panelRef}>
           <button
             type="button"
             onClick={() => setIsPanelOpen(prev => !prev)}
-            className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs flex items-center gap-1.5 transition-all relative min-h-[44px] min-w-[44px] justify-center cursor-pointer ${
-              isPanelOpen || activeTab === 'alerts'
-                ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black shadow-sm'
-                : 'bg-[#FAF7F0] dark:bg-white/5 text-[#171513] dark:text-gray-300 border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50'
-            }`}
+            data-testid="founder-notifications-btn"
+            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center cursor-pointer group relative focus:outline-none"
             title="Alertes & Notifications Fondateur"
             aria-label="Alertes et notifications en attente"
             aria-expanded={isPanelOpen}
           >
-            <Bell className={`w-3.5 h-3.5 ${isPanelOpen ? 'text-black' : 'text-[#8A6A12] dark:text-[#D4AF37]'}`} />
-            <span className="hidden md:inline font-bold text-[10px]">Alertes</span>
-            {badgeTotal > 0 && (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white font-mono font-black text-[9px] flex items-center justify-center absolute -top-1.5 -right-1.5 ring-2 ring-white dark:ring-[#0C0F17] shadow-sm animate-pulse">
-                {formatPendingBadge(badgeTotal)}
-              </span>
-            )}
+            <span
+              data-testid="founder-notifications-btn-box"
+              className={`w-9 h-9 rounded-lg border transition-all flex items-center justify-center relative shadow-inner group-active:scale-95 ${
+                isPanelOpen || activeTab === 'alerts'
+                  ? 'bg-gradient-to-br from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] font-black shadow-[0_0_12px_rgba(212,175,55,0.4)]'
+                  : 'bg-[#101624] text-[#D4AF37] border-[#D4AF37]/35 group-hover:border-[#D4AF37]'
+              }`}
+            >
+              <Bell className={`w-4 h-4 ${isPanelOpen || activeTab === 'alerts' ? 'text-black' : 'text-[#D4AF37]'}`} />
+              {badgeTotal > 0 && (
+                <span
+                  data-testid="founder-notifications-badge"
+                  className="min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white font-mono font-black text-[9px] flex items-center justify-center absolute -top-1.5 -right-1.5 ring-2 ring-[#06080E] shadow-sm animate-pulse"
+                >
+                  {formatPendingBadge(badgeTotal)}
+                </span>
+              )}
+            </span>
           </button>
 
           {/* Panneau contextuel des notifications */}

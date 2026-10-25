@@ -250,8 +250,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         invitedEmail: 'aya.kouassi_at_afrisos.org',
         invitedBy: currentUser.name || 'Fondateur Suprême',
         status: 'PENDING',
-        createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 5 * 86400000).toISOString()
+        createdAt: '2026-01-01T00:00:00.000Z',
+        expiresAt: '2026-01-06T00:00:00.000Z'
       }
     ] : [];
 
@@ -265,10 +265,10 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       memberIds: members.map(m => m.userId),
       members,
       invitations,
-      createdAt: new Date(Date.now() - 3600000).toISOString(),
-      updatedAt: new Date().toISOString()
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z'
     };
-  }, [familyTestMode, currentUser, userId]);
+  }, [familyTestMode.active, familyTestMode.step, currentUser.name, currentUser.email, userId]);
 
   // Simulated SOS for Step 5
   const simulatedSOSAlert: SOSAlertData = useMemo(() => ({
@@ -286,16 +286,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       addressName: 'Cocody Riviera Palmeraie (près du carrefour Guiraud), Abidjan'
     },
     locationAvailable: true,
-    timestamp: new Date().toISOString(),
+    timestamp: '2026-01-01T00:00:00.000Z',
     batteryLevel: 82,
     batteryCharging: false,
     batteryAvailable: true,
     networkStatus: 'online',
     syncedToCloud: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
     emergencyContactsNotified: [currentUser.name || 'Fondateur Suprême', 'Aya Kouassi']
-  }), [currentUser]);
+  }), [currentUser.name]);
 
   // Effective state bindings (Priority given to Test Mode when active)
   const circle = (isTestMode && familyTestMode.active) ? simulatedFamilyCircle : realCircle;
@@ -333,22 +333,27 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
           ])
     : [];
 
-  // Load active states
+  const circleId = circle?.id;
+
+  // Load active states safely without re-render loop
   useEffect(() => {
     if (!userId) return;
 
     const sos = SOSRepository.getActiveSOS();
-    setRealMyActiveSOS(sos);
+    setRealMyActiveSOS(prev => (prev?.id === sos?.id && prev?.status === sos?.status ? prev : sos));
 
     const trip = ProtectedTripRepository.getActiveTrip();
-    setMyActiveTrip(trip);
-  }, [userId, circle, activePanel]);
+    setMyActiveTrip(prev => (prev?.id === trip?.id && prev?.status === trip?.status ? prev : trip));
+  }, [userId, circleId, activePanel]);
 
-  // Periodic polling to keep states fresh
+  // Periodic polling to keep states fresh safely
   useEffect(() => {
     const interval = setInterval(() => {
-      setRealMyActiveSOS(SOSRepository.getActiveSOS());
-      setMyActiveTrip(ProtectedTripRepository.getActiveTrip());
+      const sos = SOSRepository.getActiveSOS();
+      setRealMyActiveSOS(prev => (prev?.id === sos?.id && prev?.status === sos?.status ? prev : sos));
+
+      const trip = ProtectedTripRepository.getActiveTrip();
+      setMyActiveTrip(prev => (prev?.id === trip?.id && prev?.status === trip?.status ? prev : trip));
     }, 3000);
     return () => clearInterval(interval);
   }, []);
@@ -875,10 +880,10 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                     <button
                       type="button"
                       onClick={() => handleAdvanceFamilyTestStep(2)}
-                      className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer"
+                      className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer"
                     >
-                      <Zap className="w-4 h-4 fill-current animate-bounce" />
-                      <span>⚡ Simuler création de famille "Famille Kouassi" (Passer à l'État 2)</span>
+                      <Zap className="w-4 h-4 fill-current" />
+                      <span>🧪 [Bac à sable] Remplir &amp; Simuler l'État 2 (Famille Kouassi)</span>
                     </button>
                   </div>
                 )}

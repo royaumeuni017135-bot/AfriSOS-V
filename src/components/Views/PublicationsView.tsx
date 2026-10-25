@@ -29,7 +29,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { FeedCard } from '../shared/FeedCard';
 import { useAuth } from '../../context/AuthContext';
-import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { auth } from '../../config/firebase';
 import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
@@ -141,7 +141,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   onOpenMap
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
-  const feedSub = useSubFeature('publications_feed');
+  const { isModuleVisible } = useModuleRegistry();
+  const showFeed = isModuleVisible('publications_feed');
 
   const isSuperFounder = useMemo(() => {
     return PublicationService.isFounder(user.email);
@@ -923,19 +924,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       {/* -------------------------------------------------- */}
       {/* 5. FLUX PRINCIPAL DES PUBLICATIONS                 */}
       {/* -------------------------------------------------- */}
-      {!feedSub.visible ? (
-        <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 space-y-2">
-          <span className="text-3xl block">🚫</span>
-          <h3 className="text-sm font-bold text-gray-900 dark:text-white">Fil de publications désactivé</h3>
-          <p className="text-xs text-gray-500">Cette fonctionnalité est masquée par le Fondateur.</p>
-        </div>
-      ) : (
-        <div className={`space-y-4 ${!feedSub.active ? 'opacity-85' : ''}`} id="publications-list">
-          {!feedSub.active && (
-            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-xs font-bold text-center">
-              ⚠️ Le fil des publications est actuellement désactivé.
-            </div>
-          )}
+      {!showFeed && !isSuperFounder ? null : (
+        <div className="space-y-4" id="publications-list">
 
         {filteredFeedItems.length === 0 ? (
           <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 space-y-3">
@@ -1101,7 +1091,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         onLikeToggle={handleToggleLike}
       />
       {reportingPubId && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+        <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
           <div className="w-full max-w-sm bg-white dark:bg-[#0A0A0A] border border-gray-300 dark:border-gray-800 rounded-3xl p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between pb-2 border-b border-gray-200 dark:border-gray-800">
               <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
@@ -1179,6 +1169,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       {/* -------------------------------------------------- */}
       {zoomImageUrl && (
         <div 
+          data-desktop-overlay="true"
           onClick={() => setZoomImageUrl(null)}
           className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200 cursor-zoom-out"
         >

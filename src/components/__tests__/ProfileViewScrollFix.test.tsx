@@ -35,7 +35,10 @@ vi.mock('../../context/ModuleRegistryContext', () => ({
   useModuleRegistry: () => ({
     getModule: () => null,
     getModuleStatus: () => 'ACTIVE',
-    isModuleCitizenVisible: () => true, isModuleActive: () => true
+    isModuleCitizenVisible: () => true, 
+    isModuleActive: () => true,
+    isModuleVisible: () => true,
+    isModuleOperationalForCitizen: () => true
   }),
   useSubFeature: () => ({ active: true })
 }));

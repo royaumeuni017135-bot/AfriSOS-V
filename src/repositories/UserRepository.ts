@@ -14,7 +14,9 @@ export class UserRepository {
   static sanitizeUser(user: SentinelleUser): SentinelleUser {
     if (!user) return user;
     
-    if (isSupremeFounder(user) || isFounderOrCofounder(user)) {
+    const isStrictSupremeFounder = isSupremeFounder(user);
+    
+    if (isStrictSupremeFounder) {
       const isCo = user.role === 'COFOUNDER' || (user as any).displayRole === 'COFOUNDER';
       return {
         ...user,
@@ -25,13 +27,18 @@ export class UserRepository {
       };
     }
 
-    // Pour tout autre compte : ignorer les prétentions de rôle fondateur/cofondateur venant du cache local
-    const cleanedRole = user.role === 'FOUNDER' ? 'USER' : user.role;
+    // Pour tout autre compte : ignorer et purger les prétentions de rôle ou badge fondateur venant du cache local
+    const cleanedRole = (user.role === 'FOUNDER' || user.role === 'COFOUNDER') ? 'USER' : user.role;
+    const rawBadge = (user as any).badgeTitle || '';
+    const cleanedBadgeTitle = (rawBadge.includes('Fondateur') || rawBadge.includes('👑')) ? 'Membre AfriSOS' : (user as any).badgeTitle;
+
     const cleanedUser: SentinelleUser = {
       ...user,
       role: cleanedRole as any,
-      displayRole: (user as any).displayRole === 'COFOUNDER' ? undefined : (user as any).displayRole
+      displayRole: (user as any).displayRole === 'COFOUNDER' || (user as any).displayRole === 'FOUNDER' ? undefined : (user as any).displayRole,
+      badgeTitle: cleanedBadgeTitle
     };
+    delete (cleanedUser as any).supremeFounder;
     delete (cleanedUser as any).isFounder;
     delete (cleanedUser as any).isCoFounder;
 

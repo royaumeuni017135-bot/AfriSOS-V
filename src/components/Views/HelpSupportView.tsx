@@ -30,7 +30,7 @@ import { SentinelleUser } from '../../types';
 import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { PageHeader } from '../Navigation/PageHeader';
 import { subscribeToContactSettings, AppContactSettings, getWhatsAppLink } from '../../services/contactConfigService';
-import { subscribeToFaqSettings, FAQCategoryData, INITIAL_FAQ_DATA } from '../../services/faqConfigService';
+import { subscribeToFaqSettings, FAQCategoryData, INITIAL_FAQ_DATA, isFaqCategoryEnabled } from '../../services/faqConfigService';
 
 interface HelpSupportViewProps {
   onBack: () => void;
@@ -89,10 +89,9 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   onOpenSupportChat,
   onOpenLegalTexts
 }) => {
-  const faqSub = useSubFeature('support_faq');
-  const ticketSub = useSubFeature('support_ticket');
-  const chatLinkSub = useSubFeature('support_chat');
-  const { modules, getModule } = useModuleRegistry();
+  const { modules, getModule, isModuleVisible, isModuleOperationalForCitizen } = useModuleRegistry();
+  const showSupportFaq = isModuleVisible('support_faq');
+  const showSupportChat = isModuleVisible('support_chat');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [openItemKey, setOpenItemKey] = useState<string | null>('signalement_sos-0');
@@ -226,17 +225,32 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
     }
   };
 
-  // Filtrage citoyen : actives + non masquées par leur module lié (systemModules.status === 'ACTIVE')
+  // Filtrage citoyen via la fonction commune unique isModuleVisible et statut désactivé par le fondateur
   const activeAndVisibleEntries = useMemo(() => {
+    const isCategoryModuleVisible = (catId?: string): boolean => {
+      if (!catId) return true;
+      // 1. Désactivation directe par le Fondateur (bouton désactiver sur le groupement)
+      const targetCat = appSettingsCategories.find(c => c.id === catId);
+      if (targetCat && !isFaqCategoryEnabled(targetCat)) {
+        return false;
+      }
+      // 2. Synchronisation avec le registre des modules
+      if (catId === 'wallet') return isModuleVisible('wallet');
+      if (catId === 'business' || catId === 'pro') return isModuleVisible('monetization') || isModuleVisible('pro_dashboard');
+      if (catId === 'sentinelle') return isModuleVisible('sentinel');
+      if (catId === 'trajet') return isModuleVisible('trip_protection');
+      if (catId === 'carte') return isModuleVisible('map');
+      return true;
+    };
+
     // Si la collection faqEntries contient des articles, on l'utilise en priorité
     if (faqEntries.length > 0) {
       return faqEntries.filter((entry) => {
         if (!entry.active) return false;
+        if (!isCategoryModuleVisible(entry.categoryId)) return false;
         if (entry.moduleKey && entry.moduleKey.trim()) {
           const key = entry.moduleKey.trim();
-          const mod = getModule(key) || modules[key];
-          // Si le module n'est pas ACTIVE dans systemModules, la question est masquée aux citoyens
-          if (mod && mod.status !== 'ACTIVE') {
+          if (!isModuleVisible(key)) {
             return false;
           }
         }
@@ -244,9 +258,12 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
       });
     }
 
-    // Sinon, repli transparent et immédiat sur appSettings/faq et INITIAL_FAQ_DATA (garantit que la FAQ n'est jamais vide)
+    // Sinon, repli transparent et immédiat sur appSettings/faq et INITIAL_FAQ_DATA
     const fallbackEntries: FaqEntryDoc[] = [];
     appSettingsCategories.forEach((cat, catIdx) => {
+      // Ignorer immédiatement tout groupement désactivé par le fondateur
+      if (!isFaqCategoryEnabled(cat)) return;
+      if (!isCategoryModuleVisible(cat.id)) return;
       (cat.items || []).forEach((item, itemIdx) => {
         fallbackEntries.push({
           id: item.id || `faq_${cat.id}_${itemIdx}`,
@@ -261,7 +278,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
     });
 
     return fallbackEntries;
-  }, [faqEntries, appSettingsCategories, modules, getModule]);
+  }, [faqEntries, appSettingsCategories, modules, getModule, isModuleVisible]);
 
   // Construction des catégories groupées, triées et avec catégories vides cachées
   const faqCategories: FAQCategory[] = useMemo(() => {
@@ -363,7 +380,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
         icon={HelpCircle}
         onBack={onBack}
         rightAction={
-          chatLinkSub.visible ? (
+          showSupportChat ? (
             <button
               onClick={onOpenSupportChat}
               className="px-3 py-1.5 rounded-xl bg-[var(--gold)] text-black font-extrabold text-xs flex items-center gap-1.5 hover:brightness-110 transition-all shadow-xs shrink-0 cursor-pointer"
@@ -376,81 +393,69 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
       />
 
       {/* 2. Primary CTA Banner for Human Support Chat */}
-      {chatLinkSub.visible && (
-        (() => {
-          const isComingSoon = chatLinkSub.module?.status === 'COMING_SOON' || !chatLinkSub.active;
-          const waLink = getWhatsAppLink(contactSettings?.whatsapp, contactSettings?.whatsappMessage);
-          const hasWhatsApp = Boolean(waLink);
+      {(() => {
+        const waLink = getWhatsAppLink(contactSettings?.whatsapp, contactSettings?.whatsappMessage);
+        const hasWhatsApp = Boolean(waLink);
+        if (!showSupportChat && !hasWhatsApp) return null;
 
-          return (
-            <div className="p-4 rounded-3xl bg-gradient-to-br from-[#FAF7F0] via-white to-[#F5F1E6] dark:from-[#1C160B] dark:via-[#0F0D09] dark:to-[#0A0A0A] border border-[#D4AF37]/40 shadow-xs space-y-3">
-              {isComingSoon && (
-                <div className="p-2 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
-                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-                  <span>Le chat d'assistance arrive bientôt. En attendant, écrivez-nous sur WhatsApp.</span>
+        return (
+          <div className="p-4 rounded-3xl bg-gradient-to-br from-[#FAF7F0] via-white to-[#F5F1E6] dark:from-[#1C160B] dark:via-[#0F0D09] dark:to-[#0A0A0A] border border-[#D4AF37]/40 shadow-xs space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5 text-[#D4AF37]" />
                 </div>
-              )}
-
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
-                    <Sparkles className="w-5 h-5 text-[#D4AF37]" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-black text-[#171513] dark:text-white flex items-center gap-2">
-                      <span>Assistance Citoyenne</span>
-                    </h2>
-                    <p className="text-xs text-[#6B6661] dark:text-gray-400">
-                      Une équipe humaine à votre écoute pour vous orienter et résoudre vos blocages.
-                    </p>
-                  </div>
+                <div>
+                  <h2 className="text-sm font-black text-[#171513] dark:text-white flex items-center gap-2">
+                    <span>Assistance Citoyenne</span>
+                  </h2>
+                  <p className="text-xs text-[#6B6661] dark:text-gray-400">
+                    Une équipe humaine à votre écoute pour vous orienter et résoudre vos blocages.
+                  </p>
                 </div>
-
-                {/* Badge disponibilité dynamique */}
-                {(() => {
-                  const badge = getAvailabilityBadge();
-                  return (
-                    <div className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold border flex items-center gap-1.5 shrink-0 ${badge.classes}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
-                      <span>{badge.label}</span>
-                    </div>
-                  );
-                })()}
               </div>
 
-              {/* Action Buttons */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                {/* Bouton Chat In-App */}
+              {/* Badge disponibilité dynamique */}
+              {(() => {
+                const badge = getAvailabilityBadge();
+                return (
+                  <div className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold border flex items-center gap-1.5 shrink-0 ${badge.classes}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                    <span>{badge.label}</span>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Action Buttons */}
+            <div className={`grid grid-cols-1 ${showSupportChat && hasWhatsApp ? 'sm:grid-cols-2' : ''} gap-2 pt-1`}>
+              {/* Bouton Chat In-App */}
+              {showSupportChat && (
                 <button
                   onClick={onOpenSupportChat}
-                  disabled={isComingSoon}
-                  className={`w-full py-2.5 px-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                    isComingSoon
-                      ? 'bg-gray-100 dark:bg-gray-800 text-gray-400 cursor-not-allowed border border-gray-200 dark:border-gray-700'
-                      : 'bg-[#D4AF37] hover:bg-[#b8952b] text-black shadow-xs'
-                  }`}
+                  className="w-full py-2.5 px-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer bg-[#D4AF37] hover:bg-[#b8952b] text-black shadow-xs"
                 >
                   <MessageSquare className="w-4 h-4" />
-                  <span>{isComingSoon ? 'Chat Bientôt Disponible' : 'Démarrer une conversation'}</span>
+                  <span>Démarrer une conversation</span>
                 </button>
+              )}
 
-                {/* Bouton WhatsApp Officiel */}
-                {hasWhatsApp && (
-                  <a
-                    href={waLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-2.5 px-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C7E] dark:text-[#25D366] border border-[#25D366]/30 transition-all cursor-pointer"
-                  >
-                    <Share2 className="w-4 h-4" />
-                    <span>Écrire sur WhatsApp</span>
-                  </a>
-                )}
-              </div>
+              {/* Bouton WhatsApp Officiel */}
+              {hasWhatsApp && (
+                <a
+                  href={waLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 px-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C7E] dark:text-[#25D366] border border-[#25D366]/30 transition-all cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Écrire sur WhatsApp</span>
+                </a>
+              )}
             </div>
-          );
-        })()
-      )}
+          </div>
+        );
+      })()}
 
       {/* Official Contact Details Card */}
       {hasAnyContact && contactSettings && (
@@ -546,17 +551,18 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
       {totalQuestionsCount === 0 && !loadingFaq ? (
         <div className="p-8 text-center bg-white dark:bg-[#0A0A0A] rounded-3xl border border-[#E5E0D5] dark:border-gray-800 text-gray-400 space-y-3">
           <HelpCircle className="w-8 h-8 text-[#D4AF37] mx-auto opacity-60" />
-          <p className="text-sm font-bold text-[#171513] dark:text-white">FAQ bientôt disponible</p>
           <p className="text-xs text-[#6B6661] dark:text-gray-400">
-            Les questions fréquentes sont en cours de préparation par l’équipe AfriSOS.
+            Aucune question fréquente disponible pour le moment.
           </p>
-          <button
-            onClick={onOpenSupportChat}
-            className="mt-2 px-4 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span>Contacter l'Assistance</span>
-          </button>
+          {showSupportChat && (
+            <button
+              onClick={onOpenSupportChat}
+              className="mt-2 px-4 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Contacter l'Assistance</span>
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -610,27 +616,22 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
           </div>
 
           {/* 5. FAQ Accordion Sections */}
-          {faqSub.visible && (
-            <div className={`space-y-4 ${!faqSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-              {!faqSub.active && (
-                <div className="p-3 mb-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
-                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-                  <span>La FAQ interactive est temporairement suspendue.</span>
-                </div>
-              )}
-
+          {showSupportFaq && (
+            <div className="space-y-4">
               {filteredCategories.length === 0 ? (
                 <div className="p-8 text-center bg-white dark:bg-[#0A0A0A] rounded-3xl border border-[#E5E0D5] dark:border-gray-800 text-gray-400 space-y-2">
                   <HelpCircle className="w-8 h-8 text-[#D4AF37] mx-auto opacity-60" />
                   <p className="text-xs font-bold text-[#171513] dark:text-white">Aucun article ne correspond à votre recherche.</p>
-                  <p className="text-[11px] text-[#6B6661] dark:text-gray-400">Essayez d'autres mots-clés ou posez directement votre question à notre équipe.</p>
-                  <button
-                    onClick={onOpenSupportChat}
-                    className="mt-2 px-4 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>Contacter l'Assistance</span>
-                  </button>
+                  <p className="text-[11px] text-[#6B6661] dark:text-gray-400">Essayez d'autres mots-clés.</p>
+                  {showSupportChat && (
+                    <button
+                      onClick={onOpenSupportChat}
+                      className="mt-2 px-4 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Contacter l'Assistance</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 filteredCategories.map(category => (

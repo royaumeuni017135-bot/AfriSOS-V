@@ -15,10 +15,23 @@ import { FOUNDER_EMAIL } from '../services/SentinelService';
 import { PublicationService } from '../services/PublicationService';
 import { useSupremeFounderClaim, isSupremeFounder } from '../config/founder';
 
+export const ALWAYS_VISIBLE_MODULE_IDS = new Set([
+  'sos',
+  'sos_button',
+  'sos_panel',
+  'header',
+  'login',
+  'auth',
+  'report',
+  'quick_report',
+  'home'
+]);
+
 interface ModuleRegistryContextType {
   modules: Record<string, SystemModuleConfig>;
   modulesList: SystemModuleConfig[];
   loading: boolean;
+  hasCache: boolean;
   isSuperFounder: boolean;
   stats: ModuleRegistryStats;
   getModule: (id: string) => SystemModuleConfig | undefined;
@@ -29,6 +42,7 @@ interface ModuleRegistryContextType {
   isModuleVisible: (id: string, surface?: AppSurface) => boolean;
   isModuleCitizenVisible: (id: string) => boolean;
   isModuleEnabled: (id: string) => boolean;
+  isModuleOperationalForCitizen: (id: string) => boolean;
   canAccessModule: (id: string) => { allowed: boolean; status: ModuleStatus; reason?: string };
   validateStatusChange: (moduleId: string, newStatus: ModuleStatus) => { allowed: boolean; reason?: string };
   updateModule: (moduleId: string, partialConfig: Partial<SystemModuleConfig>) => Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }>;
@@ -58,10 +72,16 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     return false;
   }, [firebaseUser, user]);
 
-  // Initial state from cache
-  const [modules, setModules] = useState<Record<string, SystemModuleConfig>>(
-    ModuleRegistryRepository.getModulesFromCache()
-  );
+  // Initial state from versioned localStorage cache
+  const cacheInit = useMemo(() => {
+    const raw = ModuleRegistryRepository.getModulesFromCache();
+    if (raw && typeof raw === 'object' && 'modules' in raw) {
+      return raw as { modules: Record<string, SystemModuleConfig>; hasCache: boolean };
+    }
+    return { modules: (raw || {}) as Record<string, SystemModuleConfig>, hasCache: true };
+  }, []);
+  const [modules, setModules] = useState<Record<string, SystemModuleConfig>>(cacheInit.modules);
+  const [hasCache, setHasCache] = useState<boolean>(cacheInit.hasCache);
   const [loading, setLoading] = useState(true);
 
   // Subscribe to real-time updates avec relance sur changement d'authentification et jusqu'à 3 réessais espacés
@@ -82,7 +102,9 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
           (updatedModules) => {
             attempts = 0; // Succès : reset des tentatives
             setModules(updatedModules);
+            setHasCache(true);
             setLoading(false);
+            ModuleRegistryRepository.saveModulesToCache(updatedModules);
           },
           (err) => {
             console.warn(`[ModuleRegistry] Listener warning (tentative ${attempts + 1}/${maxAttempts}):`, err?.message || err);
@@ -229,6 +251,9 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   ]);
 
   const isDrawerSectionEnabled = (sectionId: string): boolean => {
+    if (loading && !hasCache) {
+      return false;
+    }
     const rootMod = getModule('drawer_menu_content');
     if (rootMod && (rootMod.status !== 'ACTIVE' || rootMod.isCitizenVisible === false)) {
       return false;
@@ -241,97 +266,24 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     return sectionMod.status === 'ACTIVE' && sectionMod.isCitizenVisible !== false;
   };
 
-  const isModuleEnabled = (id: string): boolean => {
-    if (DRAWER_GROUP_IDS.has(id)) {
-      return isDrawerSectionEnabled(id);
-    }
-    const drawerParentId = DRAWER_SECTION_BY_CHILD[id];
-    if (drawerParentId === 'drawer_my_space_offers' && !isDrawerSectionEnabled(drawerParentId)) {
-      return false;
-    }
-
-    if (isSuperFounder) return true;
-    const mod = getModule(id);
-    if (!mod) return true;
-
-    // Règle Parent / Enfant : Si le parent existe, lui ET l'enfant doivent être actifs ET visibles
-    if (mod.parentId) {
-      const parent = getModule(mod.parentId);
-      if (parent) {
-        if (parent.status !== 'ACTIVE' || parent.isCitizenVisible === false) {
-          return false;
-        }
-      }
-    }
-
-    return mod.status === 'ACTIVE' && mod.isCitizenVisible !== false;
-  };
-
-  const isModuleActive = (id: string): boolean => {
-    if (DRAWER_GROUP_IDS.has(id)) {
-      return isDrawerSectionEnabled(id);
-    }
-    const drawerParentId = DRAWER_SECTION_BY_CHILD[id];
-    if (drawerParentId === 'drawer_my_space_offers' && !isDrawerSectionEnabled(drawerParentId)) {
-      return false;
-    }
-
-    if (isSuperFounder) return true;
-    const mod = getModule(id);
-    if (!mod) return true;
-
-    // Règle Parent / Enfant : Si le parent est inactif, l'enfant hérite automatiquement
-    if (mod.parentId) {
-      const parent = getModule(mod.parentId);
-      if (parent && (parent.status !== 'ACTIVE' || parent.isCitizenVisible === false)) {
-        return false;
-      }
-    }
-
-    return mod.status === 'ACTIVE';
-  };
-
   /**
-   * Check if a module or sub-feature is visible to regular citizens regardless of operational status
-   * Règle Parent / Enfant : Si le parent est INACTIF ou MASQUÉ, les enfants ne sont pas accessibles
-   */
-  const isModuleCitizenVisible = (id: string): boolean => {
-    if (DRAWER_GROUP_IDS.has(id)) {
-      return isDrawerSectionEnabled(id);
-    }
-    const drawerParentId = DRAWER_SECTION_BY_CHILD[id];
-    if (drawerParentId === 'drawer_my_space_offers' && !isDrawerSectionEnabled(drawerParentId)) {
-      return false;
-    }
-
-    if (isSuperFounder) return true;
-    const mod = getModule(id);
-    if (!mod) return true;
-
-    // Si c'est un enfant, vérifier l'état du parent en premier
-    if (mod.parentId) {
-      const parent = getModule(mod.parentId);
-      if (parent) {
-        if (parent.status === 'HIDDEN' || parent.status === 'INACTIVE' || parent.isCitizenVisible === false) {
-          return false;
-        }
-      }
-    }
-
-    if (mod.status === 'HIDDEN') return false;
-    if (mod.isCitizenVisible === false) return false;
-    return true;
-  };
-
-  /**
-   * Determine if a module should be displayed on a specific surface
+   * Fonction de visibilité pour les MENUS (tiroir mobile, menu latéral PC, barre du bas).
+   * Comportement rétabli strictement comme avant :
+   * - Un module « bientôt disponible » (COMING_SOON) ou en maintenance reste affiché dans le menu.
+   * - Seuls HIDDEN, INACTIVE ou isCitizenVisible === false le masquent.
+   * - Le Fondateur (isSuperFounder) conserve la visibilité complète d'inspection.
    */
   const isModuleVisible = (id: string, surface?: AppSurface): boolean => {
-    const mod = getModule(id);
-    if (!mod) return true;
+    // Si en chargement initial sans cache local préalable : seuls les modules d'exception (SOS, Header, Signaler, etc.) sont visibles
+    if (loading && !hasCache) {
+      if (ALWAYS_VISIBLE_MODULE_IDS.has(id)) {
+        return true;
+      }
+      return false;
+    }
 
     // Règle Souveraine "Contenu du menu latéral" :
-    // Si l'un des 4 modules parents du menu latéral est désactivé, lui et tout son contenu disparaissent chez TOUS les utilisateurs (sans exception ni espace vide).
+    // Si l'un des 4 modules parents du menu latéral est désactivé, lui et tout son contenu disparaissent chez TOUS les utilisateurs.
     if (DRAWER_GROUP_IDS.has(id)) {
       return isDrawerSectionEnabled(id);
     }
@@ -345,23 +297,35 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
       }
     }
 
-    // Super founder has full visibility of other modules across all surfaces
+    const mod = getModule(id);
+    if (!mod) return !loading || hasCache;
+
+    // Le Fondateur garde ce qu'il voit sur toutes les surfaces
     if (isSuperFounder) {
       return true;
     }
 
-    // A hidden module is never visible in user-facing surfaces
-    if (mod.status === 'HIDDEN' || mod.status === 'INACTIVE') return false;
+    // Seuls HIDDEN ou INACTIVE le masquent dans les menus
+    if (mod.status === 'HIDDEN' || mod.status === 'INACTIVE') {
+      return false;
+    }
 
-    // If citizen visibility is explicitly set to false (MASQUÉ), module is hidden for citizens on all surfaces
-    if (mod.isCitizenVisible === false) return false;
+    // Masqué si explicitement retiré de la visibilité citoyenne
+    if (mod.isCitizenVisible === false) {
+      return false;
+    }
 
-    // Parent / Enfant check for surface visibility
+    // Règle Parent / Enfant : le parent ne doit pas être HIDDEN ou INACTIVE
     if (mod.parentId) {
       const parent = getModule(mod.parentId);
       if (parent && (parent.status === 'HIDDEN' || parent.status === 'INACTIVE' || parent.isCitizenVisible === false)) {
         return false;
       }
+    }
+
+    // Si le module dépend d'une section du tiroir désactivée, il disparaît
+    if (drawerParentId && !isDrawerSectionEnabled(drawerParentId)) {
+      return false;
     }
 
     if (!surface) return true;
@@ -380,6 +344,65 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
       default:
         return true;
     }
+  };
+
+  /**
+   * Fonction SÉPARÉE pour les CONTENUS des pages (Explorer, Accueil, Profil, Paramètres, Aide, Services, Fil).
+   * Règle stricte : un bouton, carte, raccourci ou bandeau menant à un module non actif
+   * (COMING_SOON, MAINTENANCE, INACTIVE, HIDDEN, ERROR) ne s'affiche PAS pour un citoyen normal.
+   * Le Fondateur (isSuperFounder) conserve sa visibilité complète d'inspection.
+   */
+  const isModuleOperationalForCitizen = (id: string): boolean => {
+    if (!id) return false;
+    if (loading && !hasCache) {
+      if (ALWAYS_VISIBLE_MODULE_IDS.has(id)) return true;
+      return false;
+    }
+    if (isSuperFounder) return true;
+
+    const mod = getModule(id);
+    if (!mod) return false;
+
+    // Strictement ACTIVE et visible citoyen
+    if (mod.status !== 'ACTIVE' || mod.isCitizenVisible === false) {
+      return false;
+    }
+
+    // Le parent éventuel doit être également ACTIVE et visible citoyen
+    if (mod.parentId) {
+      const parent = getModule(mod.parentId);
+      if (parent && (parent.status !== 'ACTIVE' || parent.isCitizenVisible === false)) {
+        return false;
+      }
+    }
+
+    const drawerParentId = DRAWER_SECTION_BY_CHILD[id];
+    if (drawerParentId && !isDrawerSectionEnabled(drawerParentId)) {
+      return false;
+    }
+
+    return true;
+  };
+
+  const isModuleEnabled = (id: string): boolean => {
+    const mod = getModule(id);
+    return mod ? mod.status === 'ACTIVE' : true;
+  };
+
+  const isModuleActive = (id: string): boolean => {
+    const mod = getModule(id);
+    return mod ? mod.status === 'ACTIVE' : true;
+  };
+
+  const isModuleCitizenVisible = (id: string): boolean => {
+    if (loading && !hasCache) {
+      if (ALWAYS_VISIBLE_MODULE_IDS.has(id)) return true;
+      return false;
+    }
+    const mod = getModule(id);
+    if (!mod) return true;
+    if (isSuperFounder) return true;
+    return mod.status !== 'HIDDEN' && mod.status !== 'INACTIVE' && mod.isCitizenVisible !== false;
   };
 
   /**
@@ -554,6 +577,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
         modules,
         modulesList,
         loading,
+        hasCache,
         isSuperFounder,
         stats,
         getModule,
@@ -564,6 +588,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
         isModuleVisible,
         isModuleCitizenVisible,
         isModuleEnabled,
+        isModuleOperationalForCitizen,
         canAccessModule,
         validateStatusChange,
         updateModule,
@@ -591,6 +616,7 @@ const defaultFallbackContext: ModuleRegistryContextType = {
   modules: fallbackModulesRecord,
   modulesList: CANONICAL_DEFAULT_MODULES,
   loading: false,
+  hasCache: false,
   isSuperFounder: false,
   stats: {
     total: CANONICAL_DEFAULT_MODULES.length,
@@ -601,7 +627,9 @@ const defaultFallbackContext: ModuleRegistryContextType = {
     hidden: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'HIDDEN').length,
     error: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'ERROR').length
   },
-  getModule: (id: string) => fallbackModulesRecord[id],
+  getModule: (id: string) => {
+    return fallbackModulesRecord[id];
+  },
   getParentModule: (childId: string) => {
     const mod = fallbackModulesRecord[childId];
     return mod?.parentId ? fallbackModulesRecord[mod.parentId] : undefined;
@@ -614,29 +642,25 @@ const defaultFallbackContext: ModuleRegistryContextType = {
   getModuleStatus: (id: string) => fallbackModulesRecord[id]?.status || 'ACTIVE',
   isModuleActive: (id: string) => {
     const mod = fallbackModulesRecord[id];
-    return !mod || mod.status === 'ACTIVE';
+    return mod ? mod.status === 'ACTIVE' : true;
   },
   isModuleCitizenVisible: (id: string) => {
     const mod = fallbackModulesRecord[id];
     if (!mod) return true;
-    if (mod.status === 'HIDDEN') return false;
-    if (mod.isCitizenVisible === false) return false;
-    return true;
+    return mod.status !== 'HIDDEN' && mod.status !== 'INACTIVE' && mod.isCitizenVisible !== false;
   },
   isModuleEnabled: (id: string) => {
     const mod = fallbackModulesRecord[id];
-    if (!mod) return true;
-    if (mod.parentId) {
-      const parent = fallbackModulesRecord[mod.parentId];
-      if (parent && (parent.status !== 'ACTIVE' || parent.isCitizenVisible === false)) return false;
-    }
-    return mod.status === 'ACTIVE' && mod.isCitizenVisible !== false;
+    return mod ? mod.status === 'ACTIVE' : true;
   },
   isModuleVisible: (id: string, surface?: AppSurface) => {
     const mod = fallbackModulesRecord[id];
     if (!mod) return true;
-    if (mod.status === 'HIDDEN') return false;
-    if (mod.isCitizenVisible === false) return false;
+    if (mod.status === 'HIDDEN' || mod.status === 'INACTIVE' || mod.isCitizenVisible === false) return false;
+    if (mod.parentId) {
+      const parent = fallbackModulesRecord[mod.parentId];
+      if (parent && (parent.status === 'HIDDEN' || parent.status === 'INACTIVE' || parent.isCitizenVisible === false)) return false;
+    }
     if (!surface) return true;
     switch (surface) {
       case 'nav': return Boolean(mod.showInNav);
@@ -646,6 +670,16 @@ const defaultFallbackContext: ModuleRegistryContextType = {
       case 'home': return Boolean(mod.showInHome);
       default: return true;
     }
+  },
+  isModuleOperationalForCitizen: (id: string) => {
+    const mod = fallbackModulesRecord[id];
+    if (!mod) return false;
+    if (mod.status !== 'ACTIVE' || mod.isCitizenVisible === false) return false;
+    if (mod.parentId) {
+      const parent = fallbackModulesRecord[mod.parentId];
+      if (parent && (parent.status !== 'ACTIVE' || parent.isCitizenVisible === false)) return false;
+    }
+    return true;
   },
   canAccessModule: (id: string) => {
     const mod = fallbackModulesRecord[id];
@@ -683,9 +717,15 @@ export interface SubFeatureStatus {
 }
 
 export const useSubFeature = (id: string): SubFeatureStatus => {
-  const { getModule, isModuleActive, isModuleCitizenVisible, loading } = useModuleRegistry();
-  if (loading || !id) {
+  const { getModule, isModuleCitizenVisible, isModuleActive, loading, hasCache } = useModuleRegistry();
+  if (!id) {
     return { active: true, visible: true, module: undefined };
+  }
+  if (loading && !hasCache) {
+    if (ALWAYS_VISIBLE_MODULE_IDS.has(id)) {
+      return { active: true, visible: true, module: undefined };
+    }
+    return { active: false, visible: false, module: undefined };
   }
   try {
     const mod = getModule(id);

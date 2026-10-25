@@ -7,7 +7,7 @@ import { collection, doc, setDoc, updateDoc, getDoc, deleteDoc, onSnapshot, getD
 import { NotificationRepository } from './NotificationRepository';
 import { sanitizeForFirestore } from './PublicationRepository';
 import { UserRepository } from './UserRepository';
-import { getSafePublicAvatar, isFounderOrCofounder } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo } from '../utils/publicIdentity';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
 const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
@@ -269,9 +269,18 @@ export class IncidentRepository {
     lastIncidentCreationTimes.set(authorKey, now);
 
     const nowIso = new Date().toISOString();
+    
+    // Anonymat strict : Seul le fondateur garde son nom réel.
+    // Pour tout autre citoyen, authorName est forcé à authorPseudo.
+    const isFounderUser = isFounderOrCofounder(incident.authorId || currentAuthUid || '');
+    const authorPseudo = incident.authorPseudo || generateStablePublicPseudo(effectiveAuthorId, undefined, incident.authorName);
+    const authorName = isFounderUser ? incident.authorName : authorPseudo;
+
     const finalIncident: Incident = {
       ...incident,
       authorId: effectiveAuthorId,
+      authorName: authorName,
+      authorPseudo: authorPseudo,
       authorAvatar: getSafePublicAvatar(incident as any, incident.authorAvatar),
       expiresAt: incident.expiresAt || calculateInitialExpiresAt(incident.createdAt || nowIso, incident.type)
     };
@@ -300,6 +309,47 @@ export class IncidentRepository {
     }
 
     return updated;
+  }
+
+  /**
+   * Synchronise un incident vers Firestore avec un délai maximal (45 secondes par défaut).
+   * Sur réseau lent (~40 Ko/s) ou sans acquittement, bascule en file d'attente locale sans bloquer l'interface.
+   */
+  static async syncToFirestoreWithTimeout(
+    incident: Incident,
+    timeoutMs = 45000
+  ): Promise<{ synced: boolean; timedOut: boolean; error?: string }> {
+    if (!db) return { synced: false, timedOut: false };
+    const currentAuthUid = auth?.currentUser?.uid;
+    const effectiveAuthorId = currentAuthUid || incident.authorId || 'sentinel_guest';
+    const incidentRef = doc(db, 'incidents', incident.id);
+    const cleanPayload = sanitizeForFirestore({
+      ...incident,
+      authorId: effectiveAuthorId
+    });
+
+    let timer: any;
+    const timeoutPromise = new Promise<{ synced: boolean; timedOut: boolean; error?: string }>((resolve) => {
+      timer = setTimeout(() => {
+        console.warn(`[IncidentRepository] Firestore sync a dépassé le délai maximal de ${timeoutMs}ms pour ${incident.id}`);
+        this.handleSyncFailure(incident);
+        resolve({ synced: false, timedOut: true });
+      }, timeoutMs);
+    });
+
+    const writePromise = setDoc(incidentRef, cleanPayload, { merge: true })
+      .then(() => {
+        clearTimeout(timer);
+        return { synced: true, timedOut: false };
+      })
+      .catch((err: any) => {
+        clearTimeout(timer);
+        console.warn(`[IncidentRepository] Erreur écriture Firestore pour ${incident.id}:`, err);
+        this.handleSyncFailure(incident);
+        return { synced: false, timedOut: false, error: err?.message };
+      });
+
+    return Promise.race([writePromise, timeoutPromise]);
   }
 
   /**

@@ -553,7 +553,7 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[600] pointer-events-none flex flex-col justify-end">
+    <div data-desktop-overlay="true" className="fixed inset-0 z-[600] pointer-events-none flex flex-col justify-end">
       {/* Light translucent backdrop overlay WITHOUT backdrop-blur, keeping map behind 100% visible */}
       <div 
         onClick={onClose}

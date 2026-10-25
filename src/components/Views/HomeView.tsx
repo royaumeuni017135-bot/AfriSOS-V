@@ -44,8 +44,11 @@ import {
   Play,
   Volume2,
   Map as MapIcon,
-  Brain
+  Brain,
+  PhoneCall,
+  Pin
 } from 'lucide-react';
+import { isFounderAuthor } from '../../config/founder';
 import { MediaJobQueue } from '../../services/MediaJobQueue';
 import { 
   Incident, 
@@ -71,6 +74,12 @@ import { PublicationService } from '../../services/PublicationService';
 import { TrendsService, DEFAULT_TRENDS_CONFIG } from '../../services/TrendsService';
 import { FounderAnnouncementService } from '../../services/FounderAnnouncementService';
 import { TrendsConfig, FounderAnnouncement } from '../../types';
+import {
+  HomeStudioService,
+  DEFAULT_HOME_STUDIO_CONFIG,
+  HomeStudioConfig,
+  HomeSectionId
+} from '../../services/HomeStudioService';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
@@ -91,7 +100,7 @@ interface HomeViewProps {
   incidents: Incident[];
   selectedCity: CityPreset;
   onCityChange?: (city: CityPreset) => void;
-  onNavigateTab: (tab: 'map' | 'report' | 'alerts' | 'profile') => void;
+  onNavigateTab: (tab: 'map' | 'report' | 'alerts' | 'profile', initialMediaFiles?: File[]) => void;
   onOpenSOS: () => void;
   onOpenCopilot: (query?: string) => void;
   onOpenExplore: () => void;
@@ -103,6 +112,7 @@ interface HomeViewProps {
   onOpenFounderDashboard?: () => void;
   onOpenFamily?: () => void;
   onOpenPublications?: () => void;
+  onOpenProDashboard?: () => void;
   onOpenExpiredView?: () => void;
   onSelectAnnouncement?: (announcementId: string) => void;
   onOpenUpdates?: () => void;
@@ -142,6 +152,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenExplore,
   onOpenTripProtection,
   onOpenServices,
+  onOpenProDashboard,
   onOpenSentinelHub,
   onOpenIntelligence,
   onOpenInbox,
@@ -156,13 +167,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onShareIncident,
   onOpenMap
 }) => {
-  const { isModuleCitizenVisible } = useModuleRegistry();
+  const { isModuleOperationalForCitizen, isModuleVisible, getModuleStatus, isModuleCitizenVisible, getModule, getParentModule } = useModuleRegistry();
   const { isGuest, firebaseUser, triggerAuthRequiredModal, systemConfig } = useAuth();
-  const quickReportSub = useSubFeature('home_quick_report');
-  const riskBannerSub = useSubFeature('home_risk_banner');
-  const activeAlertsSub = useSubFeature('home_active_alerts');
-  const vigilanceFeedSub = useSubFeature('home_vigilance_feed');
-  const showMap = isModuleCitizenVisible('map');
+  const showRiskBanner = isModuleOperationalForCitizen('home_risk_banner');
+  const showVigilanceFeed = isModuleOperationalForCitizen('home_vigilance_feed');
+  const showMap = isModuleOperationalForCitizen('map');
+  const showIntelligence = isModuleOperationalForCitizen('intelligence');
+  const showCopilot = isModuleOperationalForCitizen('copilot');
+  const showTripProtection =
+    isModuleVisible('drawer_security_vigilance', 'drawer') &&
+    isModuleVisible('trip_protection', 'drawer');
+  const familyMod = getModule('family');
+  const familyStatus = getModuleStatus('family');
+  const showFamily =
+    isModuleVisible('drawer_security_vigilance', 'drawer') &&
+    isModuleVisible('family', 'drawer') &&
+    familyStatus !== 'HIDDEN' &&
+    familyStatus !== 'INACTIVE' &&
+    familyMod?.isCitizenVisible !== false;
+  const showPublications = isModuleVisible('publications');
+  const showServicesShortcut =
+    isModuleVisible('drawer_discovery_services', 'drawer') &&
+    isModuleVisible('services', 'drawer');
+  const quickReportSub = useSubFeature('quick_report');
 
   // États du fil et des données réelles
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
@@ -204,13 +231,30 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // BottomSheet de commentaires en direct
   const [selectedCommentPub, setSelectedCommentPub] = useState<CitizenPublication | null>(null);
 
-  // Configuration dynamique du module Tendances (publicConfig/trends)
+  // Configuration dynamique du module Tendances (publicConfig/trends) et du Studio de l'Accueil (publicConfig/homeStudio)
   const [trendsConfig, setTrendsConfig] = useState<TrendsConfig>(DEFAULT_TRENDS_CONFIG);
+  const [homeStudioConfig, setHomeStudioConfig] = useState<HomeStudioConfig>(DEFAULT_HOME_STUDIO_CONFIG);
   const [publishedAnnouncements, setPublishedAnnouncements] = useState<FounderAnnouncement[]>([]);
+  const [isPcViewport, setIsPcViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth >= 900 && window.innerHeight >= 600;
+  });
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsPcViewport(window.innerWidth >= 900 && window.innerHeight >= 600);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   useEffect(() => {
     const unsubConfig = TrendsService.subscribeConfig((cfg) => {
       setTrendsConfig(cfg);
+    });
+
+    const unsubStudio = HomeStudioService.subscribeConfig((cfg) => {
+      setHomeStudioConfig(cfg);
     });
 
     const unsubAnnouncements = FounderAnnouncementService.subscribeAnnouncements((items) => {
@@ -219,6 +263,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     return () => {
       unsubConfig();
+      unsubStudio();
       unsubAnnouncements();
     };
   }, []);
@@ -299,6 +344,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const handleFounderStatusChange = (pubId: string, status: CitizenPublicationStatus) => {
     PublicationService.setPublicationStatus(pubId, status, user.email);
     showToast(`Statut mis à jour : ${status}`);
+  };
+
+  const handleTogglePinPub = async (pubId: string) => {
+    const actor = {
+      userId: user.id,
+      firebaseUid: firebaseUser?.uid,
+      email: user.email || firebaseUser?.email || ''
+    };
+    const res = await PublicationRepository.togglePinPublication(pubId, actor);
+    if (res.success) {
+      showToast(res.isPinned ? "📌 Publication épinglée comme Annonce officielle." : "Annonce officielle désépinglée.");
+    } else {
+      showToast(res.error || "Action impossible.");
+    }
   };
 
   const handleToggleSavePublication = (pubId: string) => {
@@ -410,13 +469,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // 4. Flux unifié (utilisant le hook partagé - Source unique de données)
   const currentUid = firebaseUser?.uid || user.id;
+  const isOfficialAnnouncementEnabled =
+    trendsConfig.enabled !== false &&
+    isModuleOperationalForCitizen('trends');
+
   const { feedItems: unifiedFeedItems, criticalIncidents } = useUnifiedFeed(
     alerts, 
     cityIncidents, 
     publications, 
     selectedCity, 
     currentUid, 
-    { excludeMine: false }
+    { excludeMine: false, isOfficialAnnouncementEnabled }
   );
 
   const criticalCityAlertsCount = useMemo(() => {
@@ -736,9 +799,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
       }
     }
 
-    // 4. Sommaire Raphaël si activé dans publicConfig/trends ET dans les préférences utilisateur
+    // 4. Sommaire Raphaël si activé dans publicConfig/trends ET dans les préférences utilisateur ET module copilot visible
     const userPrefs = getStoredPreferences();
-    if (trendsConfig.includeRaphaelSummary && userPrefs.raphaelSummary !== false && cards.length < maxCards) {
+    if (showCopilot && trendsConfig.includeRaphaelSummary && userPrefs.raphaelSummary !== false && cards.length < maxCards) {
       const summaryRaw = raphaelSummaryText || `Bonjour ! Voici votre point de situation pour ${selectedCity.name}. La vigilance reste optimale sur les axes majeurs.`;
       const summaryCleanExcerpt = summaryRaw.replace(/\*\*/g, '').slice(0, 130).trim() + '...';
       cards.push({
@@ -780,8 +843,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
           ? "Trafic et conditions sécuritaires fluides. Signalez tout fait inhabituel pour renseigner la communauté."
           : generalRisk.advice,
         locationName: selectedCity.name,
-        ctaText: 'Consulter la carte',
-        onClick: () => onNavigateTab('map')
+        ctaText: showMap ? 'Consulter la carte' : 'Vigilance active',
+        onClick: () => {
+          if (showMap) onNavigateTab('map');
+        }
       });
     }
 
@@ -799,7 +864,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     onNavigateTab,
     onOpenCopilot,
     publishedAnnouncements,
-    onSelectAnnouncement
+    onSelectAnnouncement,
+    showCopilot,
+    showMap
   ]);
 
   // -------------------------------------------------------------
@@ -894,19 +961,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return unifiedFeedItems.slice(0, 8);
   }, [unifiedFeedItems]);
 
-  // Gestion des fichiers photo/vidéo pour la publication rapide
+  // Gestion des fichiers photo/vidéo redirigeant directement vers le formulaire de signalement unique (source de vérité)
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      setQuickMediaFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setQuickMediaPreview(reader.result as string);
-        setQuickMediaType('PHOTO');
-        setIsPublishModalOpen(true);
-      };
-      reader.readAsDataURL(file);
+      onNavigateTab('report', [file]);
     }
+    e.target.value = '';
   };
 
   const handleVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -917,26 +978,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         e.target.value = '';
         return;
       }
-
-      // Validation de la durée max 60,5 secondes
-      const video = document.createElement('video');
-      video.preload = 'metadata';
-      video.onloadedmetadata = () => {
-        window.URL.revokeObjectURL(video.src);
-        if (video.duration > 60.5) {
-          setQuickError("Cette vidéo dépasse 1 minute. Choisis-en une plus courte.");
-          e.target.value = '';
-          return;
-        }
-
-        setQuickError(null);
-        setQuickMediaType('VIDEO');
-        setIsPublishModalOpen(true);
-        const objUrl = URL.createObjectURL(file);
-        setQuickMediaPreview(objUrl);
-        setQuickMediaFile(file);
-      };
-      video.src = URL.createObjectURL(file);
+      onNavigateTab('report', [file]);
     }
     e.target.value = '';
   };
@@ -1264,41 +1306,221 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
-  return (
-    <div className="w-full pb-[calc(var(--bottom-nav-total,72px)+36px)] space-y-5 animate-in fade-in duration-200">
-      
-      {/* TOAST FLOTTANT */}
-      {toastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/60 text-[#171513] dark:text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
-          <span>{toastMessage}</span>
+  // Modale Détail de la vigilance & lecture manuelle des vidéos du fil
+  const [isVigilanceDetailOpen, setIsVigilanceDetailOpen] = useState(false);
+  const [playingVideoIds, setPlayingVideoIds] = useState<Record<string, boolean>>({});
+
+  // Alertes officielles actives datant de moins de 48 h pour le haut de l'accueil
+  // (Les plus anciennes ou terminées restent dans Alertes › Terminées)
+  const recentOfficialAlerts = useMemo(() => {
+    const nowMs = Date.now();
+    const maxAgeMs = 48 * 3600 * 1000;
+
+    const isAlertOfficial = (alert: Alert) => {
+      const creator = (alert.createdBy || '').toLowerCase();
+      return (
+        creator.includes('official') ||
+        creator.includes('municipal') ||
+        creator.includes('admin') ||
+        creator.includes('pref') ||
+        creator.includes('government') ||
+        creator.includes('founder') ||
+        Boolean((alert as any).isOfficial)
+      );
+    };
+
+    const fromAlerts = (cityAlerts || []).filter((a) => {
+      if (a.simulation) return false;
+      if (a.status === 'RESOLVED' || a.status === 'EXPIRED' || a.status === 'CANCELLED') return false;
+      if (!isAlertOfficial(a)) return false;
+      const createdMs = new Date(a.createdAt).getTime();
+      if (!Number.isFinite(createdMs) || nowMs - createdMs >= maxAgeMs) return false;
+      if (a.expiresAt) {
+        const expMs = new Date(a.expiresAt).getTime();
+        if (Number.isFinite(expMs) && expMs <= nowMs) return false;
+      }
+      return a.status === 'ACTIVE' || a.status === 'ACKNOWLEDGED' || a.status === 'UPDATED';
+    });
+
+    return fromAlerts.sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }, [cityAlerts]);
+
+
+  // 0. Section En-tête & Informations de zone (zone_header)
+  const renderZoneHeaderSection = () => (
+    <section
+      key="section-zone-header"
+      className="p-3 sm:p-3.5 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm flex flex-wrap items-center justify-between gap-2.5"
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-9 h-9 rounded-2xl bg-[var(--afrisos-gold)]/15 border border-[var(--afrisos-gold)]/35 flex items-center justify-center text-[var(--afrisos-gold)] shrink-0">
+          <MapPin className="w-4 h-4" />
         </div>
-      )}
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-xs font-black text-[#171513] dark:text-white truncate">
+              {selectedCity.name}
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase bg-emerald-500/15 text-emerald-400 light:text-emerald-700 border border-emerald-500/30">
+              {hasInsufficientData ? 'Calme' : generalRisk.label}
+            </span>
+          </div>
+          <p className="text-[10px] text-gray-400 light:text-[#6B6661] truncate">
+            {activeCityIncidents.length} incident(s) • {counts.publications} publication(s) terrain
+          </p>
+        </div>
+      </div>
+    </section>
+  );
 
-      {/* INPUTS FICHIERS CACHÉS POUR PHOTO ET VIDÉO */}
-      <input 
-        ref={photoInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={handlePhotoSelect}
-      />
-      <input 
-        ref={videoInputRef}
-        type="file"
-        accept="video/*"
-        className="hidden"
-        onChange={handleVideoSelect}
-      />
+  // 3. ACTIONS RAPIDES (même composant, MÊMES dimensions, même forme de pastilles, même défilement sur mobile et PC)
+  const renderQuickActionsSection = () => {
+    const qaCfg = homeStudioConfig.quickActions || DEFAULT_HOME_STUDIO_CONFIG.quickActions;
+    const isCompact = qaCfg.density !== 'comfortable';
 
-      {/* ================================================== */}
-      {/* 1. TENDANCES : CARROUSEL HORIZONTAL DE GRANDES CARTES */}
-      {/* ================================================== */}
-      {(!trendsConfig.enabled && !isFounderUser) ? null : (
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-base">🔥</span>
+    const tripStatus = getModuleStatus('trip_protection');
+    const isTripComingSoon = tripStatus === 'COMING_SOON';
+    const isFamilyComingSoon = familyStatus === 'COMING_SOON';
+    const servicesStatus = getModuleStatus('services');
+    const isServicesComingSoon = servicesStatus === 'COMING_SOON';
+
+    const quickActionPills: {
+      id: 'trip_protection' | 'family' | 'services' | 'raphael_ia';
+      label: string;
+      subtitle: string;
+      visible: boolean;
+      isComingSoon?: boolean;
+    }[] = [
+      {
+        id: 'trip_protection',
+        label: 'Mon trajet',
+        subtitle: 'Protection itinéraire',
+        visible: showTripProtection,
+        isComingSoon: isTripComingSoon
+      },
+      {
+        id: 'family',
+        label: 'Cercle familial',
+        subtitle: 'Suivi & sécurité proches',
+        visible: showFamily,
+        isComingSoon: isFamilyComingSoon
+      },
+      {
+        id: 'services',
+        label: 'Services & Dépannage',
+        subtitle: "Numéros d'urgence & secours 24/7",
+        visible: showServicesShortcut,
+        isComingSoon: isServicesComingSoon
+      },
+      {
+        id: 'raphael_ia',
+        label: 'Raphaël IA',
+        subtitle: 'Copilote de sécurité',
+        visible: showCopilot
+      }
+    ];
+
+    const enabledItems = quickActionPills.filter((item) => item.visible);
+    if (enabledItems.length === 0) return null;
+
+    const triggerAction = (item: (typeof quickActionPills)[number]) => {
+      switch (item.id) {
+        case 'trip_protection':
+          onOpenTripProtection();
+          break;
+        case 'family':
+          onOpenFamily?.();
+          break;
+        case 'services':
+          onOpenServices?.();
+          break;
+        case 'raphael_ia':
+          onOpenCopilot();
+          break;
+      }
+    };
+
+    const getActionVisual = (id: string) => {
+      switch (id) {
+        case 'trip_protection':
+          return {
+            icon: <Navigation className="w-4 h-4 text-emerald-400 shrink-0" />,
+            accent: 'border-emerald-500/25 hover:border-emerald-500/60'
+          };
+        case 'family':
+          return {
+            icon: <Users className="w-4 h-4 text-indigo-400 shrink-0" />,
+            accent: 'border-indigo-500/25 hover:border-indigo-500/60'
+          };
+        case 'services':
+          return {
+            icon: <PhoneCall className="w-4 h-4 text-orange-400 shrink-0" />,
+            accent: 'border-orange-500/25 hover:border-orange-500/60'
+          };
+        case 'raphael_ia':
+        default:
+          return {
+            icon: <Sparkles className="w-4 h-4 text-[var(--afrisos-gold)] shrink-0" />,
+            accent: 'border-[var(--afrisos-gold)]/30 hover:border-[var(--afrisos-gold)]'
+          };
+      }
+    };
+
+    return (
+      <section key="section-quick-actions" data-testid="home-quick-actions" className="space-y-2">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#8C867E]">
+            ACTIONS RAPIDES
+          </span>
+        </div>
+
+        <div data-testid="home-quick-actions-row" className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
+          {enabledItems.map((item) => {
+            const vis = getActionVisual(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => triggerAction(item)}
+                className={`shrink-0 ${
+                  isCompact ? 'py-2 px-3 rounded-2xl' : 'py-2.5 px-3.5 rounded-2xl'
+                } bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${vis.accent} shadow-xs flex items-center gap-2 cursor-pointer active:scale-95 transition-all`}
+              >
+                {vis.icon}
+                <div className="text-left min-w-0 flex items-center gap-1.5">
+                  <div>
+                    <span className="text-xs font-bold block whitespace-nowrap leading-tight text-[#171513] dark:text-white">
+                      {item.label}
+                    </span>
+                    {!isCompact && (
+                      <span className="text-[9px] block whitespace-nowrap leading-tight text-gray-400 light:text-[#6B6661]">
+                        {item.subtitle}
+                      </span>
+                    )}
+                  </div>
+                  {item.isComingSoon && (
+                    <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 border border-amber-500/30 shrink-0">
+                      Bientôt
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
+  // 1. Section Tendances (trends)
+  const renderTrendsSection = () =>
+    !trendsConfig.enabled && !isFounderUser ? null : (
+      <section key="section-trends" className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-base">🔥</span>
               <h2 className="text-xs font-mono font-black uppercase tracking-wider text-gray-300 light:text-[#4A453F]">
                 TENDANCES • {selectedCity.name.toUpperCase()}
               </h2>
@@ -1482,394 +1704,421 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         )}
       </section>
-      )}
+    );
 
-      {/* ================================================== */}
-      {/* 2. SITUATION VIGILANCE : VERSION COMPACTE           */}
-      {/* ================================================== */}
-      {riskBannerSub.visible && (
-        <section className={`p-3.5 sm:p-4 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-2.5 ${!riskBannerSub.active ? 'opacity-60' : ''}`}>
-          {!riskBannerSub.active && (
-            <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-[10px] font-bold text-center">
-              ⚠️ Synthèse de situation désactivée par le Fondateur.
-            </div>
-          )}
+  // 4. ALERTE OFFICIELLE EN HAUT DE L'ACCUEIL (uniquement si elle date de moins de 48 h)
+  const renderRecentOfficialAlertSection = () => {
+    if (recentOfficialAlerts.length === 0) return null;
+    const topAlert = recentOfficialAlerts[0];
+    const alertLoc =
+      formatAlertTerritory(topAlert) || topAlert.location?.addressName || selectedCity.name;
 
-          {/* Ligne En-tête : Titre & Liens Carte / Synthèse IA */}
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="text-[10px] font-mono font-black uppercase tracking-wider text-gray-400 light:text-[#8C867E] truncate min-w-0" title={`Vigilance • ${selectedCity.name}`}>
-              Vigilance • {selectedCity.name}
-            </span>
+    return (
+      <section
+        key="section-official-alert-48h"
+        data-testid="home-official-alert-banner"
+        className="p-3.5 rounded-3xl bg-red-950/35 light:bg-red-50 border border-red-500/50 light:border-red-300 shadow-sm space-y-2"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-red-600 text-white flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping shrink-0" />
+            <span>ALERTE OFFICIELLE (&lt; 48H)</span>
+          </span>
+          <span className="text-[10px] font-mono font-bold text-red-300 light:text-red-700">
+            {formatTimeAgo(topAlert.createdAt)}
+          </span>
+        </div>
 
-            <div className="flex items-center gap-1 shrink-0">
-              {showMap && (
-                <button
-                  onClick={() => onNavigateTab('map')}
-                  className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-[var(--afrisos-gold)] border border-white/5 active:scale-95 transition-all cursor-pointer"
-                  title="Carte"
-                  aria-label="Carte"
-                >
-                  <MapIcon className="w-4 h-4" />
-                </button>
-              )}
-
-              {isModuleCitizenVisible('intelligence') && onOpenIntelligence && (
-                <button
-                  onClick={onOpenIntelligence}
-                  className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-gray-400 light:text-[#6B6661] hover:text-[var(--afrisos-gold)] border border-white/5 active:scale-95 transition-all cursor-pointer"
-                  title="Synthèse IA"
-                  aria-label="Synthèse IA"
-                >
-                  <Brain className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Ligne Statut */}
-          <div className="flex justify-start">
-            {hasInsufficientData ? (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 light:text-emerald-700 font-black text-[10px]">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                <span>SITUATION CALME</span>
-              </div>
-            ) : (
-              <div 
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-black text-[10px]"
-                style={{ 
-                  backgroundColor: `${generalRisk.color}18`, 
-                  borderColor: `${generalRisk.color}40`, 
-                  color: generalRisk.color 
-                }}
-              >
-                <span className="w-1.5 h-1.5 rounded-full animate-pulse shrink-0" style={{ backgroundColor: generalRisk.color }} />
-                <span>{generalRisk.label.toUpperCase()}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Grille de 3 compteurs sur 3 colonnes égales, pleine largeur */}
-          <div className="grid grid-cols-3 gap-2 w-full">
-            <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-center justify-center text-center">
-              <span className="text-sm font-black font-mono text-[#171513] dark:text-white leading-none">
-                {activeCityIncidents.length + activeSovereignSignals.length}
-              </span>
-              <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] truncate w-full mt-1">
-                Incidents
-              </span>
-            </div>
-
-            <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-center justify-center text-center">
-              <span className="text-sm font-black font-mono text-[#171513] dark:text-white leading-none">
-                {activeCityPerturbationsCount}
-              </span>
-              <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] truncate w-full mt-1">
-                Perturbations
-              </span>
-            </div>
-
-            <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-center justify-center text-center">
-              <span className="text-sm font-black font-mono text-[#171513] dark:text-white leading-none">
-                {totalCriticalCount}
-              </span>
-              <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] truncate w-full mt-1">
-                Critiques
-              </span>
-            </div>
-          </div>
-
-          {/* Phrase d'explication réduite à une seule ligne avec ellipsis */}
-          <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-tight truncate pt-0.5" title={`${selectedCity.name} : ${hasInsufficientData ? "Trafic et conditions sécuritaires fluides." : generalRisk.advice}`}>
-            💡 <strong className="text-gray-200 light:text-[#171513]">{selectedCity.name} :</strong>{' '}
-            {hasInsufficientData
-              ? "Trafic et conditions sécuritaires fluides. Signalez tout fait inhabituel pour renseigner le réseau."
-              : generalRisk.advice
-            }
+        <div className="space-y-1">
+          <h3 className="text-xs font-black text-white light:text-red-950 leading-snug">
+            {topAlert.title}
+          </h3>
+          <p className="text-[11px] text-red-100/90 light:text-red-900 line-clamp-2 leading-relaxed">
+            {topAlert.description}
           </p>
-        </section>
-      )}
+        </div>
 
-      {/* ================================================== */}
-      {/* 3. FIL COMMUNAUTAIRE EN DIRECT : CARROUSEL HORIZONTAL */}
-      {/* ================================================== */}
-      {vigilanceFeedSub.visible && (
-        <section className={`space-y-2.5 pt-1 ${!vigilanceFeedSub.active ? 'opacity-80' : ''}`} id="community-feed-section">
-          {!vigilanceFeedSub.active && (
-            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-xs font-bold text-center">
-              ⚠️ Fil de vigilance communautaire désactivé par le Fondateur.
-            </div>
-          )}
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <span className="text-[10px] font-bold text-red-200 light:text-red-800 flex items-center gap-1 truncate">
+            <MapPin className="w-3 h-3 shrink-0" />
+            <span className="truncate">{alertLoc}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('alerts')}
+            className="px-2.5 py-1 rounded-xl bg-red-600 hover:bg-red-700 text-white text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
+          >
+            Voir l&apos;alerte
+          </button>
+        </div>
+      </section>
+    );
+  };
 
-          {/* En-tête du fil et bouton Voir tout */}
-          <div className="flex items-center justify-between px-1 gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
-              <h2 className="text-xs font-black uppercase text-gray-200 light:text-[#171513] tracking-wider truncate" title="Fil communautaire en direct">
-                Fil communautaire en direct
-              </h2>
-            </div>
-            
-            {onOpenPublications && (
-              <button
-                onClick={onOpenPublications}
-                className="text-xs font-bold text-[var(--afrisos-gold)] hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
-              >
-                <span>Voir tout ({unifiedFeedItems.length})</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            )}
+  // 5. LIGNE D'ÉTAT UNIQUE « ● Situation calme » (un clic ouvre le détail de la vigilance avec les 3 compteurs)
+  const renderVigilanceStatusLineSection = () => {
+    if (!showRiskBanner) return null;
+    const isCalm =
+      hasInsufficientData ||
+      generalRisk.label.toLowerCase() === 'normal' ||
+      generalRisk.label.toLowerCase() === 'calme';
+    const statusText = isCalm ? '● Situation calme' : `● ${generalRisk.label}`;
+
+    return (
+      <section key="section-vigilance-line" className="w-full">
+        <button
+          type="button"
+          data-testid="vigilance-status-line"
+          onClick={() => setIsVigilanceDetailOpen(true)}
+          className="w-full py-2.5 px-3.5 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 shadow-xs flex items-center justify-between gap-2 transition-all active:scale-[0.99] cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`text-xs font-black tracking-wide truncate ${
+                isCalm ? 'text-emerald-400 light:text-emerald-700' : 'text-amber-400 light:text-amber-700'
+              }`}
+              style={!isCalm && generalRisk.color ? { color: generalRisk.color } : undefined}
+            >
+              {statusText}
+            </span>
+            <span className="text-[11px] text-gray-400 light:text-[#6B6661] truncate">
+              • {selectedCity.name}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 text-[10px] font-mono font-bold text-gray-400 light:text-[#6B6661] shrink-0">
+            <span>Détail vigilance</span>
+            <ChevronRight className="w-3.5 h-3.5 text-[var(--afrisos-gold)]" />
+          </div>
+        </button>
+      </section>
+    );
+  };
+
+  // 6. LE FIL « Dans ton quartier » : une seule colonne verticale (comme Instagram),
+  //    l'annonce « Le lancement » épinglée en premier, vidéos sans lecture automatique.
+  const renderCommunityFeedSection = () =>
+    !showVigilanceFeed ? null : (
+      <section
+        key="section-community-feed"
+        className="space-y-3 pt-1"
+        id="community-feed-section"
+        data-testid="neighborhood-vertical-feed"
+      >
+        {/* En-tête du fil */}
+        <div className="flex items-center justify-between px-1 gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
+            <h2
+              className="text-xs font-black uppercase text-gray-200 light:text-[#171513] tracking-wider truncate"
+              title="Dans ton quartier"
+            >
+              Dans ton quartier
+            </h2>
           </div>
 
-          {/* Carrousel horizontal du fil communautaire */}
-          {unifiedFeedItems.length === 0 ? (
-            <div className="w-[85%] sm:w-[360px] p-6 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] text-center space-y-2 shadow-sm">
-              <span className="text-2xl block">🟢</span>
-              <h4 className="text-xs font-black text-[#171513] dark:text-white">
-                Aucun événement signalé en ce moment
-              </h4>
-              <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
-                La situation est calme sur {selectedCity.name}. Utilisez le bouton de signalement pour partager toute observation.
-              </p>
-            </div>
-          ) : (
-            <div 
-              ref={feedScrollRef}
-              className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0 cursor-grab active:cursor-grabbing"
-              style={{ touchAction: 'pan-x pan-y' }}
+          {showPublications && onOpenPublications && (
+            <button
+              type="button"
+              onClick={onOpenPublications}
+              className="text-xs font-bold text-[var(--afrisos-gold)] hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
             >
-              {carouselFeedItems.map((item) => {
-                const isAlert = item.itemType === 'ALERT';
-                const isIncident = item.itemType === 'INCIDENT';
-                const isPub = item.itemType === 'PUBLICATION';
-                const isResolved = item.status === 'RESOLVED';
-                const mediaUrl = item.mediaUrl;
-                const isVideo = item.mediaType === 'VIDEO';
+              <span>Voir tout ({unifiedFeedItems.length})</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
 
-                const isSingleFeedCard = (carouselFeedItems.length === 1) && !onOpenPublications;
-                const feedCardWidthClass = isSingleFeedCard ? 'w-full' : 'w-[calc(100%-48px)] sm:w-[360px]';
+        {/* Colonne verticale unique (style Instagram) */}
+        <div className="flex flex-col space-y-4">
+          {/* Publications et signalements du quartier en colonne verticale (l'annonce officielle épinglée est toujours en tête si active) */}
+          {unifiedFeedItems.map((item) => {
+            const isIncident = item.itemType === 'INCIDENT';
+            const isPub = item.itemType === 'PUBLICATION';
+            const isResolved = item.status === 'RESOLVED';
+            const mediaUrl = item.mediaUrl;
+            const isVideo = item.mediaType === 'VIDEO';
+            const isVideoPlaying = Boolean(playingVideoIds[item.id]);
+            const isItemPinned = Boolean(item.isPinned);
 
-                return (
-                  <div
-                    key={item.id}
-                    className={`${feedCardWidthClass} shrink-0 snap-start p-3.5 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/40 shadow-sm space-y-2.5 flex flex-col justify-between transition-all`}
-                  >
-                    {/* 1. Média au ratio fixe 16/9 (object-fit: cover, aucune bande vide) */}
-                    {mediaUrl ? (
-                      <div 
-                        onClick={() => {
-                          setZoomImageUrl(mediaUrl);
-                          setZoomMediaType(isVideo ? 'VIDEO' : 'PHOTO');
-                        }}
-                        className="aspect-video w-full rounded-2xl overflow-hidden bg-black relative border border-gray-800/60 light:border-[#E5E0D5] cursor-pointer group shrink-0"
-                        style={{ backgroundColor: '#09090b' }}
-                      >
-                        {isVideo ? (
-                          <div className="relative w-full h-full flex items-center justify-center bg-zinc-950" style={{ backgroundColor: '#09090b' }}>
-                            {item.posterUrl ? (
-                              <img 
-                                src={item.posterUrl} 
-                                alt={item.title} 
-                                draggable={false}
-                                onContextMenu={(e) => e.preventDefault()}
-                                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                                className="w-full h-full object-cover select-none group-hover:scale-105 transition-transform duration-300" 
-                              />
-                            ) : (
-                              <video 
-                                src={mediaUrl} 
-                                preload="metadata"
-                                muted 
-                                playsInline 
-                                controlsList="nodownload noremoteplayback"
-                                disablePictureInPicture
-                                onContextMenu={(e) => e.preventDefault()}
-                                onLoadedMetadata={(e) => {
-                                  try { e.currentTarget.currentTime = 0.5; } catch {}
-                                }}
-                                className="w-full h-full object-cover bg-zinc-950 group-hover:scale-105 transition-transform duration-300"
-                                style={{ backgroundColor: '#09090b' }}
-                                onError={(e) => {
-                                  e.currentTarget.style.display = 'none';
-                                  const parent = e.currentTarget.parentElement;
-                                  if (parent) {
-                                    const placeholder = document.createElement('div');
-                                    placeholder.className = "flex flex-col items-center justify-center gap-2 text-gray-400 bg-[#09090b] w-full h-full";
-                                    placeholder.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-[var(--afrisos-gold)]"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg><span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Vidéo citoyenne</span>';
-                                    parent.appendChild(placeholder);
-                                  }
-                                }}
-                              />
-                            )}
-                            <div className="absolute inset-0 flex items-center justify-center group-hover:bg-black/15 transition-colors" style={{ backgroundColor: 'rgba(0, 0, 0, 0.25)' }}>
-                              <div className="w-10 h-10 rounded-full bg-black/75 border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                                <Play className="w-5 h-5 ml-0.5 fill-white text-white" />
-                              </div>
-                            </div>
-                          </div>
-                        ) : (
-                          <img 
-                            src={mediaUrl} 
-                            alt={item.title}
-                            loading="lazy"
-                            draggable={false}
-                            onContextMenu={(e) => e.preventDefault()}
-                            style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                            className="w-full h-full object-cover select-none group-hover:scale-105 transition-transform duration-300"
-                          />
-                        )}
-                        <div className="absolute top-2 right-2 p-1 rounded-lg bg-black/70 text-white backdrop-blur-sm opacity-90 group-hover:opacity-100 transition-opacity">
-                          <Maximize2 className="w-3 h-3" />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="aspect-video w-full rounded-2xl overflow-hidden bg-gradient-to-br from-black/40 to-white/5 light:from-[#FAF7F0] light:to-[#E5E0D5] border border-gray-800/40 light:border-[#E5E0D5] flex items-center justify-center relative shrink-0">
-                        <div className="text-center space-y-1">
-                          <span className="text-2xl block">
-                            {isAlert ? '🚨' : isIncident ? '⚠️' : '📸'}
-                          </span>
-                          <span className="text-[10px] font-mono font-bold text-gray-400 light:text-[#6B6661] uppercase tracking-wider block">
-                            {item.badgeLabel}
-                          </span>
-                        </div>
-                      </div>
+            return (
+              <article
+                key={item.id}
+                data-testid={isItemPinned ? "pinned-official-announcement" : `feed-item-${item.id}`}
+                className={`w-full p-4 rounded-3xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border ${
+                  isItemPinned
+                    ? 'border-[var(--afrisos-gold)]/70 shadow-md ring-1 ring-[var(--afrisos-gold)]/30'
+                    : 'border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/40 shadow-sm'
+                } space-y-3 flex flex-col justify-between transition-all`}
+              >
+                {/* En-tête de la carte : Badges & Heure */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 truncate">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider truncate ${
+                        isItemPinned
+                          ? 'bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] border border-[var(--afrisos-gold)]/50'
+                          : item.isCritical && !isResolved
+                          ? 'bg-red-600 text-white animate-pulse'
+                          : item.badgeType === 'gold'
+                          ? 'bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] border border-[var(--afrisos-gold)]/40'
+                          : item.badgeType === 'critical'
+                          ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+                          : item.badgeType === 'warning'
+                          ? 'bg-amber-500/20 text-amber-400 light:text-amber-900 border border-amber-500/30'
+                          : 'bg-white/10 light:bg-[#F5F5F0] text-gray-300 light:text-[#171513] border border-white/5 light:border-[#D5CEBF]'
+                      }`}
+                    >
+                      {item.badgeLabel}
+                    </span>
+
+                    {isResolved && (
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-900 shrink-0">
+                        RÉSOLU
+                      </span>
                     )}
 
-                    {/* 2. Badges & Heure */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 truncate">
-                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider truncate ${
-                          item.isCritical && !isResolved
-                            ? 'bg-red-600 text-white animate-pulse'
-                            : item.badgeType === 'critical'
-                            ? 'bg-red-500/20 text-red-400 border border-red-500/30'
-                            : item.badgeType === 'warning'
-                            ? 'bg-amber-500/20 text-amber-400 light:text-amber-900 border border-amber-500/30'
-                            : 'bg-white/10 light:bg-[#F5F5F0] text-gray-300 light:text-[#171513] border border-white/5 light:border-[#D5CEBF]'
-                        }`}>
-                          {item.badgeLabel}
+                    {isPub &&
+                      item.publicationData &&
+                      isFounderUser &&
+                      (item.publicationData.authorId === firebaseUser?.uid || item.publicationData.isOfficial) &&
+                      (item.publicationData.likesDisabled || item.publicationData.commentsDisabled) && (
+                        <span
+                          className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold bg-zinc-800 text-zinc-300 border border-zinc-700 flex items-center gap-1 shrink-0"
+                          title={`Réglages publication : ${item.publicationData.likesDisabled ? "J'aime désactivés" : ''} ${item.publicationData.likesDisabled && item.publicationData.commentsDisabled ? '• ' : ''}${item.publicationData.commentsDisabled ? 'Commentaires désactivés' : ''}`}
+                        >
+                          <Sliders className="w-2.5 h-2.5 text-[#D4AF37]" />
+                          <span>
+                            {item.publicationData.likesDisabled && item.publicationData.commentsDisabled
+                              ? 'Votes & Comm. off'
+                              : item.publicationData.likesDisabled
+                              ? 'Votes off'
+                              : 'Comm. off'}
+                          </span>
                         </span>
-
-                        {isResolved && (
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-900 shrink-0">
-                            RÉSOLU
-                          </span>
-                        )}
-
-                        {/* Indicateur Fondateur sur sa propre publication */}
-                        {isPub && item.publicationData && isFounderUser && (item.publicationData.authorId === firebaseUser?.uid || item.publicationData.isOfficial) && (item.publicationData.likesDisabled || item.publicationData.commentsDisabled) && (
-                          <span 
-                            className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold bg-zinc-800 text-zinc-300 border border-zinc-700 flex items-center gap-1 shrink-0"
-                            title={`Réglages publication : ${item.publicationData.likesDisabled ? "J'aime désactivés" : ""} ${item.publicationData.likesDisabled && item.publicationData.commentsDisabled ? "• " : ""}${item.publicationData.commentsDisabled ? "Commentaires désactivés" : ""}`}
-                          >
-                            <Sliders className="w-2.5 h-2.5 text-[#D4AF37]" />
-                            <span>
-                              {item.publicationData.likesDisabled && item.publicationData.commentsDisabled
-                                ? 'Votes & Comm. off'
-                                : item.publicationData.likesDisabled
-                                ? 'Votes off'
-                                : 'Comm. off'}
-                            </span>
-                          </span>
-                        )}
-                      </div>
-
-                      <span className="text-[10px] font-mono text-gray-400 font-bold flex items-center gap-1 shrink-0">
-                        <Clock className="w-3 h-3 text-gray-400" />
-                        <span>{item.timeAgo}</span>
-                      </span>
-                    </div>
-
-                    {/* 3. Titre propre & Pastilles */}
-                    {(() => {
-                      const parsed = parseCardText(item.title, item.content);
-                      const displayTitle = parsed.cleanTitle || item.title || 'Signalement';
-                      const hasDuplicateCaption = item.content && (item.content.trim() === displayTitle.trim() || displayTitle.includes(item.content.trim()) || item.content.startsWith('📋 Précisions'));
-                      return (
-                        <div className="space-y-1.5">
-                          <h3 className="text-xs font-black text-[#171513] dark:text-white line-clamp-2 leading-snug">
-                            {displayTitle}
-                          </h3>
-                          {parsed.pastilles.length > 0 && (
-                            <div className="flex flex-wrap gap-1 items-center pt-0.5">
-                              {parsed.pastilles.slice(0, 3).map((p, idx) => (
-                                <span key={idx} className="px-2 py-0.5 rounded-lg bg-black/30 light:bg-[#F0ECE1] border border-white/10 light:border-[#E5E0D5] text-[10px] font-semibold text-gray-300 light:text-gray-700">
-                                  {p}
-                                </span>
-                              ))}
-                              {parsed.pastilles.length > 3 && (
-                                <span className="px-1.5 py-0.5 rounded-lg bg-[var(--afrisos-gold)]/15 text-[var(--afrisos-gold)] text-[10px] font-black">
-                                  +{parsed.pastilles.length - 3}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                          {item.content && !hasDuplicateCaption && (
-                            <p className="text-[11px] text-gray-300 dark:text-gray-300 light:text-[#4A453F] line-clamp-2 leading-tight">
-                              {item.content}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })()}
-
-                    {/* 4. Localisation */}
-                    <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#171513] font-bold truncate">
-                      <MapPin className="w-3.5 h-3.5 text-[var(--afrisos-gold)] shrink-0" />
-                      <span className="truncate">{item.locationName}</span>
-                    </div>
-
-                    {/* 5. Barre d'actions */}
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]">
-                      {isIncident && item.incidentData && (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() => onVoteIncident(item.incidentData!.id, 'confirm')}
-                            className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
-                              item.incidentData.userVoted === 'confirm'
-                                ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 light:text-emerald-800'
-                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:border-emerald-500/50'
-                            }`}
-                          >
-                            <ThumbsUp className="w-3 h-3" />
-                            <span>{item.incidentData.confirmationsCount || 0}</span>
-                          </button>
-
-                          <button
-                            onClick={() => onVoteIncident(item.incidentData!.id, 'contest')}
-                            className={`px-2 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
-                              item.incidentData.userVoted === 'contest'
-                                ? 'bg-red-500/20 border-red-500 text-red-400 light:text-red-800'
-                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513] hover:border-red-500/50'
-                            }`}
-                          >
-                            <ThumbsDown className="w-3 h-3" />
-                            <span>{item.incidentData.contestationsCount || 0}</span>
-                          </button>
-
-                          <CommentButton
-                            pubId={item.incidentData.id}
-                            onClick={() => openIncidentCommentModal(item.incidentData!)}
-                            initialCount={0}
-                            id={`inc-comment-btn-${item.incidentData.id}`}
-                          />
-
-                          <button
-                            onClick={() => onShareIncident(item.incidentData!)}
-                            className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:text-[var(--afrisos-gold)] transition-all active:scale-95 cursor-pointer"
-                            title="Partager"
-                          >
-                            <Share2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
                       )}
 
-                      {isPub && item.publicationData && (() => {
-                        const isDerived = Boolean(item.publicationData.isDerivedFromIncident || item.publicationData.id.startsWith('inc_'));
-                        const isPending = pendingVoteIds.has(item.publicationData.id);
-                        const isDisabled = isDerived || isPending;
-                        return (
+                    {/* Action Fondateur : Épingler / Désépingler comme Annonce Officielle */}
+                    {isFounderUser && item.publicationData && isFounderAuthor(item.publicationData.authorId) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleTogglePinPub(item.publicationData!.id);
+                        }}
+                        className={`px-2 py-0.5 rounded-md text-[9px] font-mono font-bold flex items-center gap-1 border transition-all cursor-pointer ${
+                          isItemPinned
+                            ? 'bg-[var(--afrisos-gold)] text-black border-[var(--afrisos-gold)]'
+                            : 'bg-zinc-800/80 text-zinc-300 border-zinc-700 hover:border-[var(--afrisos-gold)]'
+                        }`}
+                        title={isItemPinned ? "Désépingler l'annonce officielle" : "Épingler comme annonce officielle"}
+                      >
+                        <Pin className="w-2.5 h-2.5" />
+                        <span>{isItemPinned ? 'Désépingler' : 'Épingler'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <span className="text-[10px] font-mono text-gray-400 font-bold flex items-center gap-1 shrink-0">
+                    <Clock className="w-3 h-3 text-gray-400" />
+                    <span>{item.timeAgo}</span>
+                  </span>
+                </div>
+
+                {/* Média : Photo ou Vidéo (Vidéos : AUCUNE lecture automatique, on appuie pour lire) */}
+                {mediaUrl && (
+                  <div
+                    className="aspect-video w-full rounded-2xl overflow-hidden bg-black relative border border-gray-800/60 light:border-[#E5E0D5] group shrink-0"
+                    style={{ backgroundColor: '#09090b' }}
+                  >
+                    {isVideo ? (
+                      isVideoPlaying ? (
+                        <video
+                          src={mediaUrl}
+                          controls
+                          autoPlay
+                          playsInline
+                          controlsList="nodownload noremoteplayback"
+                          disablePictureInPicture
+                          onContextMenu={(e) => e.preventDefault()}
+                          className="w-full h-full object-cover bg-zinc-950"
+                          style={{ backgroundColor: '#09090b' }}
+                        />
+                      ) : (
+                        <div
+                          className="relative w-full h-full flex items-center justify-center bg-zinc-950"
+                          style={{ backgroundColor: '#09090b' }}
+                        >
+                          {item.posterUrl ? (
+                            <img
+                              src={item.posterUrl}
+                              alt={item.title}
+                              draggable={false}
+                              onContextMenu={(e) => e.preventDefault()}
+                              style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                              className="w-full h-full object-cover select-none"
+                            />
+                          ) : (
+                            <video
+                              src={mediaUrl}
+                              preload="metadata"
+                              muted
+                              playsInline
+                              controlsList="nodownload noremoteplayback"
+                              disablePictureInPicture
+                              onContextMenu={(e) => e.preventDefault()}
+                              className="w-full h-full object-cover bg-zinc-950 pointer-events-none"
+                              style={{ backgroundColor: '#09090b' }}
+                            />
+                          )}
+                          <button
+                            type="button"
+                            aria-label="Lire la vidéo"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPlayingVideoIds((prev) => ({ ...prev, [item.id]: true }));
+                            }}
+                            className="absolute inset-0 flex items-center justify-center bg-black/35 hover:bg-black/45 transition-colors cursor-pointer"
+                          >
+                            <div className="w-12 h-12 rounded-full bg-black/80 border-2 border-[var(--afrisos-gold)] text-white flex items-center justify-center shadow-lg hover:scale-105 transition-transform">
+                              <Play className="w-5 h-5 ml-0.5 fill-white text-white" />
+                            </div>
+                          </button>
+                        </div>
+                      )
+                    ) : (
+                      <img
+                        src={mediaUrl}
+                        alt={item.title}
+                        loading="lazy"
+                        draggable={false}
+                        onClick={() => {
+                          setZoomImageUrl(mediaUrl);
+                          setZoomMediaType('PHOTO');
+                        }}
+                        onContextMenu={(e) => e.preventDefault()}
+                        style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                        className="w-full h-full object-cover select-none cursor-pointer"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setZoomImageUrl(mediaUrl);
+                        setZoomMediaType(isVideo ? 'VIDEO' : 'PHOTO');
+                      }}
+                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/70 text-white backdrop-blur-sm opacity-90 hover:opacity-100 transition-opacity cursor-pointer"
+                      title="Agrandir"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Titre propre & Pastilles */}
+                {(() => {
+                  const parsed = parseCardText(item.title, item.content);
+                  const displayTitle = parsed.cleanTitle || item.title || 'Signalement';
+                  const hasDuplicateCaption =
+                    item.content &&
+                    (item.content.trim() === displayTitle.trim() ||
+                      displayTitle.includes(item.content.trim()) ||
+                      item.content.startsWith('📋 Précisions'));
+                  return (
+                    <div className="space-y-1.5">
+                      <h3 className="text-xs font-black text-[#171513] dark:text-white leading-snug">
+                        {displayTitle}
+                      </h3>
+                      {parsed.pastilles.length > 0 && (
+                        <div className="flex flex-wrap gap-1 items-center pt-0.5">
+                          {parsed.pastilles.slice(0, 3).map((p, idx) => (
+                            <span
+                              key={idx}
+                              className="px-2 py-0.5 rounded-lg bg-black/30 light:bg-[#F0ECE1] border border-white/10 light:border-[#E5E0D5] text-[10px] font-semibold text-gray-300 light:text-gray-700"
+                            >
+                              {p}
+                            </span>
+                          ))}
+                          {parsed.pastilles.length > 3 && (
+                            <span className="px-1.5 py-0.5 rounded-lg bg-[var(--afrisos-gold)]/15 text-[var(--afrisos-gold)] text-[10px] font-black">
+                              +{parsed.pastilles.length - 3}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {item.content && !hasDuplicateCaption && (
+                        <p className="text-[11px] text-gray-300 dark:text-gray-300 light:text-[#4A453F] leading-relaxed">
+                          {item.content}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Localisation */}
+                <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#171513] font-bold truncate">
+                  <MapPin className="w-3.5 h-3.5 text-[var(--afrisos-gold)] shrink-0" />
+                  <span className="truncate">{item.locationName}</span>
+                </div>
+
+                {/* Barre d'actions */}
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]">
+                  {isIncident && item.incidentData && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onVoteIncident(item.incidentData!.id, 'confirm')}
+                        className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
+                          item.incidentData.userVoted === 'confirm'
+                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 light:text-emerald-800'
+                            : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:border-emerald-500/50'
+                        }`}
+                      >
+                        <ThumbsUp className="w-3 h-3" />
+                        <span>{item.incidentData.confirmationsCount || 0}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onVoteIncident(item.incidentData!.id, 'contest')}
+                        className={`px-2 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
+                          item.incidentData.userVoted === 'contest'
+                            ? 'bg-red-500/20 border-red-500 text-red-400 light:text-red-800'
+                            : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513] hover:border-red-500/50'
+                        }`}
+                      >
+                        <ThumbsDown className="w-3 h-3" />
+                        <span>{item.incidentData.contestationsCount || 0}</span>
+                      </button>
+
+                      <CommentButton
+                        pubId={item.incidentData.id}
+                        onClick={() => openIncidentCommentModal(item.incidentData!)}
+                        initialCount={0}
+                        id={`inc-comment-btn-${item.incidentData.id}`}
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => onShareIncident(item.incidentData!)}
+                        className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:text-[var(--afrisos-gold)] transition-all active:scale-95 cursor-pointer"
+                        title="Partager"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {isPub &&
+                    item.publicationData &&
+                    (() => {
+                      const isDerived = Boolean(
+                        item.publicationData.isDerivedFromIncident || item.publicationData.id.startsWith('inc_')
+                      );
+                      const isPending = pendingVoteIds.has(item.publicationData.id);
+                      const isDisabled = isDerived || isPending;
+                      return (
                         <div className="flex items-center gap-1.5">
-                          {/* 1. 👍 et 2. 👎 — Masqués si likesDisabled */}
                           {!item.publicationData.likesDisabled && (
                             <>
                               <button
@@ -1883,10 +2132,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                     ? 'bg-[var(--afrisos-gold)]/20 border-[var(--afrisos-gold)] text-[var(--afrisos-gold)] active:scale-95 cursor-pointer'
                                     : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] active:scale-95 cursor-pointer'
                                 }`}
-                                title={isDerived ? "Signalement issu d'un incident de terrain (vote non applicable)" : "Soutenir avec un pouce 👍"}
                               >
                                 <ThumbsUp className="w-3 h-3" />
-                                <span>{item.publicationData.likesCount || item.publicationData.likedBy?.length || 0}</span>
+                                <span>
+                                  {item.publicationData.likesCount || item.publicationData.likedBy?.length || 0}
+                                </span>
                               </button>
 
                               <button
@@ -1900,15 +2150,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                     ? 'bg-red-500/20 border-red-500 text-red-400 active:scale-95 cursor-pointer'
                                     : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513] active:scale-95 cursor-pointer'
                                 }`}
-                                title={isDerived ? "Signalement issu d'un incident de terrain (vote non applicable)" : "Contester avec un pouce bas 👎"}
                               >
                                 <ThumbsDown className="w-3 h-3" />
-                                <span>{item.publicationData.dislikesCount || item.publicationData.dislikedBy?.length || 0}</span>
+                                <span>
+                                  {item.publicationData.dislikesCount || item.publicationData.dislikedBy?.length || 0}
+                                </span>
                               </button>
                             </>
                           )}
 
-                          {/* 3. 💬 Commentaire — Grisé si commentsDisabled */}
                           {item.publicationData.commentsDisabled ? (
                             <div
                               className="px-2 py-1 rounded-xl border border-white/5 light:border-[#D5CEBF] bg-white/[0.02] light:bg-[#F5F5F0]/60 text-gray-400 light:text-gray-500 text-[10px] font-semibold flex items-center gap-1 cursor-not-allowed select-none"
@@ -1921,12 +2171,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             <CommentButton
                               pubId={item.publicationData.id}
                               onClick={() => setSelectedCommentPub(item.publicationData!)}
-                              initialCount={item.publicationData.commentsCount || item.publicationData.comments?.length || 0}
+                              initialCount={
+                                item.publicationData.commentsCount || item.publicationData.comments?.length || 0
+                              }
                               id={`pub-comment-btn-${item.publicationData.id}`}
                             />
                           )}
 
                           <button
+                            type="button"
                             onClick={() => handleSharePublication(item.publicationData!)}
                             className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:text-[var(--afrisos-gold)] transition-all active:scale-95 cursor-pointer"
                             title="Partager"
@@ -1934,427 +2187,252 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             <Share2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        );
-                      })()}
+                      );
+                    })()}
 
-                      {showMap && (() => {
-                        const pub = item.publicationData;
-                        const inc = item.incidentData;
-                        
-                        const isPubExpired = pub 
-                          ? (pub.isIndefinite ? false : (isPublicationExpired(pub, incidents) || pub.currentStatus === 'termine' || pub.status === 'REMOVED')) 
-                          : false;
-                        const isIncExpired = inc 
-                          ? (isIncidentExpired(inc) || inc.currentStatus === 'termine' || inc.intelligenceStatus === 'EXPIRED') 
-                          : false;
-                        const isExpiredOrDone = isPub ? isPubExpired : (isIncident ? isIncExpired : false);
+                  {showMap &&
+                    (() => {
+                      const pub = item.publicationData;
+                      const inc = item.incidentData;
 
-                        const targetLat = pub ? (pub.location?.lat ?? pub.location?.latitude) : (inc ? inc.location?.lat : undefined);
-                        const targetLng = pub ? (pub.location?.lng ?? pub.location?.longitude) : (inc ? inc.location?.lng : undefined);
-                        const hasValidCoords = typeof targetLat === 'number' && typeof targetLng === 'number' && !isNaN(targetLat) && !isNaN(targetLng) && (targetLat !== 0 || targetLng !== 0);
+                      const isPubExpired = pub
+                        ? pub.isIndefinite
+                          ? false
+                          : isPublicationExpired(pub, incidents) ||
+                            pub.currentStatus === 'termine' ||
+                            pub.status === 'REMOVED'
+                        : false;
+                      const isIncExpired = inc
+                        ? isIncidentExpired(inc) ||
+                          inc.currentStatus === 'termine' ||
+                          inc.intelligenceStatus === 'EXPIRED'
+                        : false;
+                      const isExpiredOrDone = isPub ? isPubExpired : isIncident ? isIncExpired : false;
 
-                        const isMapDisabled = isExpiredOrDone || !hasValidCoords;
+                      const targetLat = pub
+                        ? pub.location?.lat ?? pub.location?.latitude
+                        : inc
+                        ? inc.location?.lat
+                        : undefined;
+                      const targetLng = pub
+                        ? pub.location?.lng ?? pub.location?.longitude
+                        : inc
+                        ? inc.location?.lng
+                        : undefined;
+                      const hasValidCoords =
+                        typeof targetLat === 'number' &&
+                        typeof targetLng === 'number' &&
+                        !isNaN(targetLat) &&
+                        !isNaN(targetLng) &&
+                        (targetLat !== 0 || targetLng !== 0);
 
-                        const handleCarouselMapClick = (e: React.MouseEvent) => {
-                          e.stopPropagation();
-                          if (isMapDisabled) return;
-                          if (onOpenMap && (pub || inc)) {
-                            const loc: CitizenPublicationLocation = {
-                              lat: targetLat || 0,
-                              lng: targetLng || 0,
-                              latitude: targetLat || 0,
-                              longitude: targetLng || 0,
-                              addressName: (pub ? (pub.location?.addressName || pub.location?.district || pub.location?.city) : (inc ? (inc.location?.addressName || item.locationName) : '')) || 'Localisation',
-                              city: (pub ? pub.location?.city : inc?.location?.city) || '',
-                              district: (pub ? pub.location?.district : '') || ''
-                            };
-                            onOpenMap(loc, pub?.id || inc?.id);
-                          } else {
-                            onNavigateTab('map');
-                          }
-                        };
+                      const isMapDisabled = isExpiredOrDone || !hasValidCoords;
 
-                        return (
-                          <button
-                            type="button"
-                            disabled={isMapDisabled}
-                            onClick={handleCarouselMapClick}
-                            className={`px-2.5 py-1 rounded-xl border text-[11px] font-black flex items-center gap-0.5 transition-all ${
-                              isMapDisabled
-                                ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-50 cursor-not-allowed pointer-events-none'
-                                : 'bg-[var(--afrisos-gold)]/10 hover:bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] light:text-[#171513] border border-[var(--afrisos-gold)]/30 cursor-pointer active:scale-95'
-                            }`}
-                            title={isMapDisabled ? (isExpiredOrDone ? 'Événement expiré ou terminé' : 'Position GPS non disponible') : 'Voir sur la carte'}
-                          >
-                            <span>Carte</span>
-                            <ChevronRight className="w-3 h-3" />
-                          </button>
-                        );
-                      })()}
-                    </div>
-                  </div>
-                );
-              })}
+                      const handleFeedMapClick = (e: React.MouseEvent) => {
+                        e.stopPropagation();
+                        if (isMapDisabled) return;
+                        if (onOpenMap && (pub || inc)) {
+                          const loc: CitizenPublicationLocation = {
+                            lat: targetLat || 0,
+                            lng: targetLng || 0,
+                            latitude: targetLat || 0,
+                            longitude: targetLng || 0,
+                            addressName:
+                              (pub
+                                ? pub.location?.addressName || pub.location?.district || pub.location?.city
+                                : inc
+                                ? inc.location?.addressName || item.locationName
+                                : '') || 'Localisation',
+                            city: (pub ? pub.location?.city : inc?.location?.city) || '',
+                            district: (pub ? pub.location?.district : '') || ''
+                          };
+                          onOpenMap(loc, pub?.id || inc?.id);
+                        } else {
+                          onNavigateTab('map');
+                        }
+                      };
 
-              {/* Dernière carte du carrousel : "Voir tout" */}
-              {onOpenPublications && (
-                <div
-                  onClick={onOpenPublications}
-                  className="w-[calc(100%-48px)] sm:w-[360px] shrink-0 snap-start p-6 rounded-3xl bg-gradient-to-br from-[var(--afrisos-surface)] to-[var(--afrisos-surface-secondary)] border border-[var(--afrisos-gold)]/40 hover:border-[var(--afrisos-gold)] shadow-md flex flex-col items-center justify-center text-center space-y-3 cursor-pointer group active:scale-[0.99] transition-all"
-                >
-                  <div className="w-12 h-12 rounded-2xl bg-[var(--afrisos-gold)]/10 flex items-center justify-center border border-[var(--afrisos-gold)]/30 group-hover:scale-110 transition-transform">
-                    <Newspaper className="w-6 h-6 text-[var(--afrisos-gold)]" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-black text-[#171513] dark:text-white">
-                      Voir tout le fil en direct
-                    </h3>
-                    <p className="text-[11px] text-gray-400 light:text-[#6B6661] mt-1">
-                      {unifiedFeedItems.length} publications et alertes sur {selectedCity.name}
-                    </p>
-                  </div>
-                  <button className="px-4 py-2 rounded-xl bg-[var(--afrisos-gold)] text-black text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md group-hover:bg-[var(--afrisos-gold-light)] transition-colors">
-                    <span>Explorer le fil</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
+                      return (
+                        <button
+                          type="button"
+                          disabled={isMapDisabled}
+                          onClick={handleFeedMapClick}
+                          className={`px-2.5 py-1 rounded-xl border text-[11px] font-black flex items-center gap-0.5 transition-all ${
+                            isMapDisabled
+                              ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-50 cursor-not-allowed pointer-events-none'
+                              : 'bg-[var(--afrisos-gold)]/10 hover:bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] light:text-[#171513] border border-[var(--afrisos-gold)]/30 cursor-pointer active:scale-95'
+                          }`}
+                        >
+                          <span>Carte</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      );
+                    })()}
                 </div>
-              )}
-              {(carouselFeedItems.length > 0 || onOpenPublications) && <div className="w-4 shrink-0 h-1" />}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* ================================================== */}
-      {/* 4. MODULES COMPLÉMENTAIRES (STRICTEMENT INCHANGÉS)  */}
-      {/* ================================================== */}
-      <section className="pt-3 border-t border-gray-800/80 light:border-[#E5E0D5] space-y-2">
-        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#8C867E] px-1 block">
-          MODULES COMPLÉMENTAIRES
-        </span>
-
-        <div className="grid grid-cols-2 gap-2">
-          {/* Mon Trajet */}
-          <button
-            onClick={onOpenTripProtection}
-            className="p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-left transition-all active:scale-98 flex items-center gap-2.5 cursor-pointer"
-          >
-            <span className="text-lg">🧭</span>
-            <div className="min-w-0">
-              <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
-                Mon Trajet
-              </span>
-              <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
-                Protection itinéraire
-              </span>
-            </div>
-          </button>
-
-          {/* Publications Citoyennes */}
-          <button
-            onClick={() => {
-              if (onOpenPublications) {
-                onOpenPublications();
-              } else {
-                setActiveFilter('PUBLICATIONS');
-                document.getElementById('community-feed-section')?.scrollIntoView({ behavior: 'smooth' });
-              }
-            }}
-            className="p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-left transition-all active:scale-98 flex items-center gap-2.5 cursor-pointer"
-          >
-            <span className="text-lg">📰</span>
-            <div className="min-w-0">
-              <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
-                Publications
-              </span>
-              <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
-                Photos & vidéos ({counts.publications})
-              </span>
-            </div>
-          </button>
-
-          {/* Services Pro */}
-          {onOpenServices && (
-            <button
-              onClick={onOpenServices}
-              className="p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-left transition-all active:scale-98 flex items-center gap-2.5 cursor-pointer"
-            >
-              <span className="text-lg">💼</span>
-              <div className="min-w-0">
-                <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
-                  Services Pro
-                </span>
-                <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
-                  Dépannage & Sécurité
-                </span>
-              </div>
-            </button>
-          )}
-
-          {/* Expirés / Alertes terminées */}
-          {onOpenExpiredView && (
-            <button
-              onClick={onOpenExpiredView}
-              className="p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-left transition-all active:scale-98 flex items-center gap-2.5 cursor-pointer"
-            >
-              <span className="text-lg">🕒</span>
-              <div className="min-w-0">
-                <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
-                  Expirés
-                </span>
-                <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
-                  Alertes terminées
-                </span>
-              </div>
-            </button>
-          )}
+              </article>
+            );
+          })}
         </div>
       </section>
+    );
 
-      {/* ================================================== */}
-      {/* 5. MODALE DE PUBLICATION CITOYENNE RAPIDE          */}
-      {/* ================================================== */}
-      {isPublishModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-[var(--afrisos-gold)]/40 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto animate-bottom-sheet">
-            <div className="flex items-center justify-between pb-2 border-b border-gray-800 light:border-[#E5E0D5]">
-              <div className="flex items-center gap-2">
-                <span className="text-base">📝</span>
-                <h3 className="text-sm font-serif font-black uppercase text-[#171513] dark:text-white tracking-wide">
-                  Nouvelle Publication Citoyenne
+  return (
+    <div className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-4 animate-in fade-in duration-200">
+      {/* TOAST FLOTTANT */}
+      {toastMessage && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/60 text-[#171513] dark:text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* INPUTS FICHIERS CACHÉS POUR PHOTO ET VIDÉO */}
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={handlePhotoSelect}
+      />
+      <input
+        ref={videoInputRef}
+        type="file"
+        accept="video/*"
+        className="hidden"
+        onChange={handleVideoSelect}
+      />
+
+      {/* NOUVEL ORDRE DE L'ACCUEIL (MOBILE ET PC) :
+          3. Actions rapides
+          4. Alerte officielle (< 48 h uniquement)
+          5. Ligne d'état unique « ● Situation calme » (clic -> détail de la vigilance)
+          6. Fil vertical « Dans ton quartier » (annonce « Le lancement » épinglée en premier) */}
+      {renderQuickActionsSection()}
+      {renderRecentOfficialAlertSection()}
+      {renderVigilanceStatusLineSection()}
+      {renderCommunityFeedSection()}
+
+      {/* MODALE / ÉCRAN DÉTAIL DE LA VIGILANCE (ouvert au clic sur « ● Situation calme ») */}
+      {isVigilanceDetailOpen && (
+        <div
+          data-desktop-overlay="true"
+          data-testid="vigilance-detail-modal"
+          onClick={() => setIsVigilanceDetailOpen(false)}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-3xl p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3">
+              <div>
+                <span className="text-[10px] font-mono font-black uppercase tracking-wider text-[var(--afrisos-gold)] block">
+                  DÉTAIL DE LA VIGILANCE
+                </span>
+                <h3 className="text-sm font-black text-[#171513] dark:text-white">
+                  {selectedCity.name} • {hasInsufficientData ? 'Situation calme' : generalRisk.label}
                 </h3>
               </div>
               <button
-                onClick={() => {
-                  setIsPublishModalOpen(false);
-                  setQuickCaption('');
-                  setQuickMediaPreview(null);
-                  setQuickMediaType('PHOTO');
-                  setQuickError(null);
-                }}
-                className="p-1 rounded-xl text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513] cursor-pointer"
+                type="button"
+                aria-label="Fermer le détail de la vigilance"
+                onClick={() => setIsVigilanceDetailOpen(false)}
+                className="p-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513] cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Avertissement sécurité & civisme */}
-            <div className="p-3 rounded-2xl bg-[var(--afrisos-gold)]/10 border border-[var(--afrisos-gold)]/30 text-[11px] text-[var(--afrisos-gold)] leading-relaxed">
-              ℹ️ Les publications partagent les informations du terrain avec votre quartier. Pour une urgence vitale immédiate, utilisez le bouton SOS rouge en bas d'écran.
+            {/* Grille des 3 compteurs : Incidents / Perturbations / Critiques */}
+            <div className="grid grid-cols-3 gap-2.5 w-full">
+              <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-center justify-center text-center">
+                <span className="text-base font-black font-mono text-[#171513] dark:text-white leading-none">
+                  {activeCityIncidents.length + activeSovereignSignals.length}
+                </span>
+                <span className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] mt-1">
+                  Incidents
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-center justify-center text-center">
+                <span className="text-base font-black font-mono text-[#171513] dark:text-white leading-none">
+                  {activeCityPerturbationsCount}
+                </span>
+                <span className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] mt-1">
+                  Perturbations
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-center justify-center text-center">
+                <span className="text-base font-black font-mono text-[#171513] dark:text-white leading-none">
+                  {totalCriticalCount}
+                </span>
+                <span className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] mt-1">
+                  Critiques
+                </span>
+              </div>
             </div>
 
-            {quickError && (
-              <div className="p-3 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 text-xs font-bold">
-                {quickError}
-              </div>
-            )}
+            <p className="text-xs text-gray-300 light:text-[#4A453F] leading-relaxed">
+              💡 <strong className="text-[#171513] dark:text-white">{selectedCity.name} :</strong>{' '}
+              {hasInsufficientData
+                ? 'Trafic et conditions sécuritaires fluides. Signalez tout fait inhabituel pour renseigner le réseau.'
+                : generalRisk.advice}
+            </p>
 
-            <form onSubmit={handlePublishSubmit} className="space-y-3.5">
-              {/* Aperçu Média si sélectionné */}
-              {quickMediaPreview ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between px-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--afrisos-gold)]">
-                      {quickMediaType === 'PHOTO' ? '📷 Aperçu Photo' : '🎥 Aperçu Vidéo'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuickMediaPreview(null);
-                        setQuickMediaFile(null);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-400 hover:bg-red-600 hover:text-white border border-red-500/30 text-[10px] font-bold cursor-pointer"
-                    >
-                      Retirer le média
-                    </button>
-                  </div>
-                  <div className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-gray-100/40 dark:bg-white/5 max-h-56 flex items-center justify-center">
-                    {quickMediaType === 'PHOTO' ? (
-                      <img 
-                        src={quickMediaPreview} 
-                        alt="Aperçu du média" 
-                        draggable={false}
-                        onContextMenu={(e) => e.preventDefault()}
-                        style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                        className="w-full max-h-52 object-contain mx-auto select-none"
-                      />
-                    ) : (
-                      <video 
-                        src={quickMediaPreview} 
-                        controls 
-                        controlsList="nodownload noremoteplayback"
-                        disablePictureInPicture
-                        onContextMenu={(e) => e.preventDefault()}
-                        className="w-full max-h-52 object-contain mx-auto"
-                      />
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <span className="text-[11px] font-bold text-gray-300 light:text-[#171513] block">
-                    Sélectionner un média obligatoire :
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuickMediaType('PHOTO');
-                        photoInputRef.current?.click();
-                      }}
-                      className="py-3 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Camera className="w-4 h-4 text-emerald-400" />
-                      <span>📷 Photo</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuickMediaType('VIDEO');
-                        videoInputRef.current?.click();
-                      }}
-                      className="py-3 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Video className="w-4 h-4 text-cyan-400" />
-                      <span>🎥 Vidéo</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Zone de texte facultative */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-mono font-bold uppercase text-gray-400 light:text-[#6B6661]">
-                    Description (facultative)
-                  </label>
-                  <span className="text-[10px] text-gray-500 font-mono">
-                    {quickCaption.length}/600
-                  </span>
-                </div>
-                <textarea
-                  value={quickCaption}
-                  onChange={(e) => setQuickCaption(e.target.value)}
-                  placeholder="Écrire une description... (facultatif)"
-                  rows={3}
-                  maxLength={600}
-                  className="w-full p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[var(--afrisos-gold)] outline-none resize-none leading-relaxed"
-                />
-              </div>
-
-              {/* Sélection du quartier/secteur */}
-              {selectedCity.districts && selectedCity.districts.length > 0 && (
-                <div className="space-y-1">
-                  <label className="text-[10px] font-mono font-bold uppercase text-gray-400 light:text-[#6B6661]">
-                    Secteur / Quartier ({selectedCity.name})
-                  </label>
-                  <select
-                    value={quickDistrict}
-                    onChange={(e) => setQuickDistrict(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[var(--afrisos-gold)] outline-none"
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-800 light:border-[#E5E0D5]">
+              <div className="flex items-center gap-2">
+                {showMap && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsVigilanceDetailOpen(false);
+                      onNavigateTab('map');
+                    }}
+                    className="px-3 py-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs font-bold text-[#171513] dark:text-white flex items-center gap-1.5 cursor-pointer"
                   >
-                    {selectedCity.districts.map(d => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {/* Section Paramètres avancés */}
-              <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#6B6661] block">
-                  Paramètres avancés
-                </span>
-                <div className="space-y-2.5 bg-black/20 light:bg-[#FAF7F0] p-3 rounded-2xl border border-gray-800 light:border-[#E5E0D5]">
-                  {/* Interrupteur 1: Autoriser les likes */}
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#171513] dark:text-white">
-                      Autoriser les likes
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setQuickAllowLikes(!quickAllowLikes)}
-                      className={`w-11 h-6 rounded-full transition-all relative cursor-pointer ${
-                        quickAllowLikes ? 'bg-emerald-500' : 'bg-gray-400 dark:bg-gray-700'
-                      }`}
-                    >
-                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${
-                        quickAllowLikes ? 'left-6' : 'left-1'
-                      }`} />
-                    </button>
-                  </div>
-
-                  {/* Interrupteur 2: Autoriser les commentaires */}
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#171513] dark:text-white">
-                      Autoriser les commentaires
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setQuickAllowComments(!quickAllowComments)}
-                      className={`w-11 h-6 rounded-full transition-all relative cursor-pointer ${
-                        quickAllowComments ? 'bg-emerald-500' : 'bg-gray-400 dark:bg-gray-700'
-                      }`}
-                    >
-                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${
-                        quickAllowComments ? 'left-6' : 'left-1'
-                      }`} />
-                    </button>
-                  </div>
-                </div>
+                    <MapIcon className="w-3.5 h-3.5 text-[var(--afrisos-gold)]" />
+                    <span>Carte</span>
+                  </button>
+                )}
+                {showIntelligence && onOpenIntelligence && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsVigilanceDetailOpen(false);
+                      onOpenIntelligence();
+                    }}
+                    className="px-3 py-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs font-bold text-[#171513] dark:text-white flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Brain className="w-3.5 h-3.5 text-[var(--afrisos-gold)]" />
+                    <span>Synthèse IA</span>
+                  </button>
+                )}
               </div>
 
-              {/* Boutons d'action */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPublishModalOpen(false);
-                    setQuickCaption('');
-                    setQuickMediaPreview(null);
-                    setQuickError(null);
-                  }}
-                  disabled={isSubmittingQuick}
-                  className="py-3 px-4 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] font-bold text-xs flex items-center justify-center min-h-[44px] cursor-pointer disabled:opacity-40"
-                >
-                  Annuler
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={!quickReportSub.active || !quickMediaPreview || isSubmittingQuick}
-                  className="py-3 px-4 rounded-2xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-light)] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg disabled:opacity-40 disabled:pointer-events-none active:scale-98 transition-all min-h-[44px] cursor-pointer"
-                  title={!quickReportSub.active ? 'Publication rapide désactivée par le Fondateur' : undefined}
-                >
-                  {isSubmittingQuick ? (
-                    <span className="flex items-center justify-center gap-2 whitespace-nowrap">
-                      <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin shrink-0"></span>
-                      <span>Envoi en cours…</span>
-                    </span>
-                  ) : (
-                    <span className="flex items-center justify-center gap-2 whitespace-nowrap">
-                      <Send className="w-4 h-4 shrink-0" />
-                      <span>{!quickReportSub.active ? 'Désactivé' : 'Publier'}</span>
-                    </span>
-                  )}
-                </button>
-              </div>
-              {isSubmittingQuick && (
-                <p className="text-center text-xs text-neutral-400 light:text-neutral-500 font-medium pt-1">
-                  Ne ferme pas l'application
-                </p>
-              )}
-            </form>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsVigilanceDetailOpen(false);
+                  onNavigateTab('alerts');
+                }}
+                className="px-3 py-2 rounded-xl bg-[var(--afrisos-gold)]/15 border border-[var(--afrisos-gold)]/40 text-xs font-bold text-[var(--afrisos-gold)] light:text-[#8C6D14] cursor-pointer"
+              >
+                Alertes &amp; Terminées
+              </button>
+            </div>
           </div>
         </div>
       )}
+
+
+
 
       {/* ================================================== */}
       {/* 6. MODALE DE SIGNALEMENT CITOYEN                   */}
       {/* ================================================== */}
       {reportingPubId && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="w-full max-w-sm bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-red-500/40 rounded-3xl p-5 space-y-4 shadow-2xl animate-bottom-sheet">
             <div className="flex items-center justify-between pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
               <span className="text-xs font-black uppercase text-red-500 tracking-wider">
@@ -2416,6 +2494,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* ================================================== */}
       {zoomImageUrl && (
         <div 
+          data-desktop-overlay="true"
           onClick={() => setZoomImageUrl(null)}
           className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
         >
@@ -2478,29 +2557,35 @@ export const HomeView: React.FC<HomeViewProps> = ({
       />
 
       {/* ================================================== */}
-      {/* 9. BOUTON SOS FLOTTANT (Aligné sur la colonne centrale sur grand écran) */}
+      {/* 9. BOUTON SOS ROND FLOTTANT (Toujours rond et flottant sur le fil central) */}
       {/* ================================================== */}
-      <div className="fixed inset-x-0 bottom-0 pointer-events-none z-[60]">
-        <div className="w-full max-w-full md:max-w-2xl mx-auto relative h-0">
-          <div 
-            className="absolute right-4 pointer-events-auto animate-in fade-in zoom-in duration-300"
-            style={{ bottom: 'calc(var(--sos-bottom) + 8px)' }}
-          >
-            <button
-              onClick={onOpenSOS}
-              className="relative flex flex-col items-center justify-center w-14 h-14 rounded-full bg-gradient-to-tr from-red-700 via-red-600 to-amber-600 text-white shadow-2xl shadow-red-950/60 border-2 border-red-400/50 hover:scale-105 active:scale-95 transition-all group focus:outline-none cursor-pointer"
-              title="Déclencher SOS Urgence Vitale"
-              aria-label="Déclencher SOS Urgence Vitale"
+      {onOpenSOS && (
+        <div
+          className="fixed bottom-0 pointer-events-none z-30"
+          style={{ left: 'var(--afrisos-sidebar-w, 0px)', right: 'var(--afrisos-right-panel-w, 0px)' }}
+        >
+          <div className="w-full max-w-full md:max-w-2xl desktop:max-w-[820px] mx-auto relative h-0">
+            <div 
+              data-testid="floating-sos-container"
+              className="absolute pointer-events-auto animate-in fade-in zoom-in duration-300 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] right-4 desktop:bottom-6 desktop:right-6"
             >
-              <span className="absolute -inset-1 rounded-full bg-red-600/30 animate-ping pointer-events-none" />
-              <ShieldAlert className="w-6 h-6 text-white drop-shadow group-hover:scale-110 transition-transform" />
-              <span className="absolute -bottom-1 px-1.5 py-0.5 rounded-full bg-black/95 border border-red-500/60 text-[8px] font-black tracking-wider text-red-400 uppercase shadow-md">
-                SOS
-              </span>
-            </button>
+              <button
+                data-testid="floating-sos-button"
+                onClick={onOpenSOS}
+                className="relative flex flex-col items-center justify-center w-14 h-14 rounded-full bg-gradient-to-tr from-red-700 via-red-600 to-amber-600 text-white shadow-2xl shadow-red-950/60 border-2 border-red-400/50 hover:scale-105 active:scale-95 transition-all group focus:outline-none cursor-pointer"
+                title="Déclencher SOS Urgence Vitale"
+                aria-label="Déclencher SOS Urgence Vitale"
+              >
+                <span className="absolute -inset-1 rounded-full bg-red-600/30 animate-ping pointer-events-none" />
+                <ShieldAlert className="w-6 h-6 text-white drop-shadow group-hover:scale-110 transition-transform" />
+                <span className="absolute -bottom-1 px-1.5 py-0.5 rounded-full bg-black/95 border border-red-500/60 text-[8px] font-black tracking-wider text-red-400 uppercase shadow-md">
+                  SOS
+                </span>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
     </div>
   );

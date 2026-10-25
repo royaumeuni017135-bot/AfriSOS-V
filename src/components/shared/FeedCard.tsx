@@ -22,9 +22,11 @@ import {
   Play,
   Camera,
   Sliders,
-  ShieldCheck
+  ShieldCheck,
+  Pin
 } from 'lucide-react';
 import { isPublicationExpired } from '../../services/IncidentExpirationService';
+import { isOfficialPinnedPublication } from '../../config/founder';
 import { 
   CitizenPublication, 
   CitizenPublicationLocation, 
@@ -42,6 +44,7 @@ import { useLiveAvatar } from '../../hooks/useLiveAvatar';
 import { PublicBadgeService, PublicBadge } from '../../services/PublicBadgeService';
 import { UserAvatar } from './UserAvatar';
 import { FounderNameBadge } from './FounderNameBadge';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 
 /**
@@ -137,6 +140,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   triggerAuthRequiredModal,
   hideShare = false
 }) => {
+  const { isModuleVisible } = useModuleRegistry();
+  const showMap = isModuleVisible('map');
   const liveAvatarData = useLiveAvatar(pub.authorId, pub.authorAvatar, pub.authorAvatarFrameId, pub.authorAvatarAuraId, pub.authorAvatarAccessoryId);
 
   // Menu Plus d'options ⋯
@@ -498,6 +503,12 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                     </span>
                   )}
                 </>
+              )}
+              {isOfficialPinnedPublication(pub) && (
+                <span className="text-[9px] px-2 py-0.5 rounded-full bg-[var(--afrisos-gold)] text-black font-black uppercase tracking-wider flex items-center gap-1 shadow-xs border border-[var(--afrisos-gold)]">
+                  <Pin className="w-2.5 h-2.5 fill-current" />
+                  <span>Annonce officielle</span>
+                </span>
               )}
               {authorBadge && authorBadge.verified && (
                 <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 font-black flex items-center gap-1 shadow-xs" title="Entreprise Pro Vérifiée RCCM">
@@ -885,7 +896,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
         <div className="flex items-center gap-1.5 flex-shrink min-w-0">
           {/* 4. 🗺️ Voir sur la carte (ouvre MapView centré sur cet élément) */}
-          {onOpenMap && (
+          {onOpenMap && showMap && (
             <button
               type="button"
               id={`feed-map-btn-${pub.id}`}
@@ -1026,6 +1037,31 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   >
                     <Trash2 className="w-4 h-4 text-red-500" />
                     <span>Supprimer</span>
+                  </button>
+                )}
+
+                {/* 📌 Action Fondateur : Épingler / Désépingler comme Annonce Officielle */}
+                {isFounder && isFounderAuthor(pub.authorId) && (
+                  <button
+                    type="button"
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      setIsMenuOpen(false);
+                      try {
+                        const res = await PublicationRepository.togglePinPublication(pub.id, currentUser || firebaseUser);
+                        if (!res.success && res.error) {
+                          alert(res.error);
+                        }
+                      } catch (err) {
+                        console.warn('Error togglePinPublication:', err);
+                      }
+                    }}
+                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                    role="menuitem"
+                  >
+                    <Pin className={`w-4 h-4 ${isOfficialPinnedPublication(pub) ? 'text-[var(--afrisos-gold)] fill-current' : 'text-amber-500'}`} />
+                    <span>{isOfficialPinnedPublication(pub) ? "Désépingler l'annonce officielle" : "Épingler comme annonce officielle"}</span>
                   </button>
                 )}
 

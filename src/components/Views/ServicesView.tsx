@@ -53,7 +53,7 @@ import { ServiceCatalogService } from '../../services/ServiceCatalogService';
 import { PartnerService } from '../../services/PartnerService';
 import { purchaseWithWallet } from '../../services/walletService';
 import { useWalletBalance } from '../../hooks/useWalletBalance';
-import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
@@ -94,6 +94,8 @@ const ESTIMATED_PRICES: Record<string, number> = {
 };
 
 export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpenWallet }) => {
+  const { isModuleVisible } = useModuleRegistry();
+  const showWallet = isModuleVisible('wallet');
   // Sub-feature hooks
   const catalogSub = useSubFeature('services_catalog');
   const matchingSub = useSubFeature('services_matching');
@@ -497,119 +499,93 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             </div>
 
             {/* Wallet Quick Balance Card */}
-            <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
-                  <WalletIcon className="w-4 h-4 text-[#D4AF37]" />
+            {showWallet && (
+              <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
+                    <WalletIcon className="w-4 h-4 text-[#D4AF37]" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66] block font-mono">Solde Wallet AfriSOS</span>
+                    <span className="text-xs font-black text-[#D4AF37]">{userWalletBalance.toLocaleString()} XOF</span>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66] block font-mono">Solde Wallet AfriSOS</span>
-                  <span className="text-xs font-black text-[#D4AF37]">{userWalletBalance.toLocaleString()} XOF</span>
-                </div>
+                {onOpenWallet && (
+                  <button
+                    onClick={onOpenWallet}
+                    className="py-1.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-[11px] active:scale-95 transition-transform"
+                  >
+                    Recharger
+                  </button>
+                )}
               </div>
-              {onOpenWallet && (
-                <button
-                  onClick={onOpenWallet}
-                  className="py-1.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-[11px] active:scale-95 transition-transform"
-                >
-                  Recharger
-                </button>
-              )}
-            </div>
+            )}
 
             {/* Services List */}
-            <div className="space-y-2">
-              <h2 className="text-xs font-extrabold text-[#B8B3A5] light:text-[#756F66] uppercase tracking-wider px-1">
-                Catalogue de Services Disponibles
-              </h2>
+            {catalogSub.active && (
+              <div className="space-y-2">
+                <h2 className="text-xs font-extrabold text-[#B8B3A5] light:text-[#756F66] uppercase tracking-wider px-1">
+                  Catalogue de Services Disponibles
+                </h2>
 
-              {!catalogSub.visible ? (
-                <div className="p-6 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2]">
-                  ⚠️ Le catalogue des services de dépannage est temporairement masqué.
-                </div>
-              ) : (
-                <>
-                  {!catalogSub.active && (
-                    <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
-                      <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-                      <span>Le catalogue des prestataires est temporairement suspendu par la municipalité.</span>
-                    </div>
-                  )}
+                {isLoading ? (
+                  <div className="p-8 text-center"><Activity className="w-6 h-6 animate-spin text-[#D4AF37] mx-auto" /></div>
+                ) : filteredServices.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2]">
+                    Aucun service ne correspond à votre recherche.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2.5">
+                    {filteredServices
+                      .filter(s => s.status !== 'HIDDEN' && s.statut !== 'HIDDEN')
+                      .filter(s => {
+                        const isFounder = user?.role === 'FOUNDER' || user?.isCoFounder || user?.displayRole === 'COFOUNDER';
+                        if (isFounder) return true;
+                        if (!quoteSub.active) return false;
 
-                  {isLoading ? (
-                    <div className="p-8 text-center"><Activity className="w-6 h-6 animate-spin text-[#D4AF37] mx-auto" /></div>
-                  ) : filteredServices.length === 0 ? (
-                    <div className="p-8 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2]">
-                      Aucun service ne correspond à votre recherche.
-                    </div>
-                  ) : (
-                    <div className={`grid grid-cols-1 gap-2.5 ${!catalogSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-                      {filteredServices
-                        .filter(s => s.status !== 'HIDDEN' && s.statut !== 'HIDDEN')
-                        .map((service) => {
-                          const catUpper = (service.category || '').toUpperCase();
-                          const activeRealPartnersCount = realPartners.filter(p => 
-                            !p.isDemo && 
-                            p.status === 'ACTIVE' && 
-                            p.serviceCategories?.some(c => c.toUpperCase() === catUpper)
-                          ).length;
+                        const rawStatus = s.status || s.statut || 'ACTIVE';
+                        if (rawStatus !== 'ACTIVE') return false;
 
-                          const isComingSoon = service.status === 'COMING_SOON' || service.statut === 'COMING_SOON' || activeRealPartnersCount === 0;
+                        const catUpper = (s.category || '').toUpperCase();
+                        const activeRealPartnersCount = realPartners.filter(p => 
+                          !p.isDemo && 
+                          p.status === 'ACTIVE' && 
+                          p.serviceCategories?.some(c => c.toUpperCase() === catUpper)
+                        ).length;
 
-                          return (
-                            <button
-                              key={service.serviceId}
-                              disabled={!catalogSub.active}
-                              onClick={() => {
-                                if (!quoteSub.visible) {
-                                  alert("⚠️ Le service de demande de devis est désactivé.");
-                                  return;
-                                }
-                                if (isComingSoon) {
-                                  alert(`⏳ Le service "${service.name}" sera disponible dès qu'un prestataire agréé sera actif dans votre zone.`);
-                                  return;
-                                }
-                                handleCategorySelect(service);
-                              }}
-                              className={`w-full p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border transition-all text-left flex items-center gap-3.5 group active:scale-[0.99] shadow-sm min-h-[56px] ${
-                                isComingSoon
-                                  ? 'border-[#181818] light:border-[#D8D0C2] opacity-60 grayscale-[35%]'
-                                  : 'border-[#181818] light:border-[#D8D0C2] hover:border-[#D4AF37] light:hover:border-[#D4AF37]'
-                              }`}
-                            >
-                              <div className="w-11 h-11 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
-                                {getServiceIcon(service.icon)}
+                        return activeRealPartnersCount > 0;
+                      })
+                      .map((service) => {
+                        return (
+                          <button
+                            key={service.serviceId}
+                            disabled={!catalogSub.active}
+                            onClick={() => {
+                              if (!quoteSub.active) return;
+                              handleCategorySelect(service);
+                            }}
+                            className="w-full p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] hover:border-[#D4AF37] light:hover:border-[#D4AF37] transition-all text-left flex items-center gap-3.5 group active:scale-[0.99] shadow-sm min-h-[56px]"
+                          >
+                            <div className="w-11 h-11 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
+                              {getServiceIcon(service.icon)}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="font-extrabold text-xs text-[#F5F1E6] light:text-[#2D2821] truncate">{service.name}</h3>
+                                <span className="text-[10px] font-medium text-[#D4AF37] bg-[#000000] light:bg-[#EDE7DA] px-2 py-0.5 rounded-md border border-[#D4AF37]/30 shrink-0">
+                                  Prix estimatif, confirmé par le prestataire
+                                </span>
                               </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center justify-between gap-2">
-                                  <h3 className="font-extrabold text-xs text-[#F5F1E6] light:text-[#2D2821] truncate">{service.name}</h3>
-                                  {isComingSoon ? (
-                                    <span className="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded-md border border-amber-800 shrink-0">
-                                      Bientôt disponible
-                                    </span>
-                                  ) : (
-                                    <span className="text-[10px] font-medium text-[#D4AF37] bg-[#000000] light:bg-[#EDE7DA] px-2 py-0.5 rounded-md border border-[#D4AF37]/30 shrink-0">
-                                      Prix estimatif, confirmé par le prestataire
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] line-clamp-1 mt-0.5">{service.description}</p>
-                              </div>
-                              {!quoteSub.visible ? (
-                                <Lock className="w-4 h-4 text-amber-500 shrink-0" />
-                              ) : isComingSoon ? (
-                                <Clock className="w-4 h-4 text-amber-500/70 shrink-0" />
-                              ) : (
-                                <ChevronRight className="w-4 h-4 text-[#B8B3A5] light:text-[#756F66] group-hover:text-[#D4AF37] transition-colors shrink-0" />
-                              )}
-                            </button>
-                          );
-                        })}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+                              <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] line-clamp-1 mt-0.5">{service.description}</p>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-[#B8B3A5] light:text-[#756F66] group-hover:text-[#D4AF37] transition-colors shrink-0" />
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -628,12 +604,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               </div>
             </div>
 
-            {!quoteSub.active && (
-              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
-                <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-                <span>Le service de demande de devis et d'intervention d'urgence est temporairement indisponible.</span>
-              </div>
-            )}
+
 
             <div className={!quoteSub.active ? 'opacity-50 pointer-events-none select-none' : ''}>
               {/* Description Form */}
@@ -731,12 +702,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         {/* ------------------- STATE 3: MATCHES (C7.2 CANDIDATES) ------------------- */}
         {viewState === 'MATCHES' && (
           <div className="space-y-4 animate-in fade-in duration-200">
-            {!matchingSub.active && (
-              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
-                <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-                <span>Le calcul de proximité en temps réel des dépanneurs AfriSOS est momentanément suspendu par l'administration.</span>
-              </div>
-            )}
             
             {/* Overview Header */}
             {matchingResult && !isLoading && (
@@ -840,8 +805,8 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                       </div>
 
                       {/* Explanations Accordion */}
-                      {matchingSub.visible && (
-                        <div className={`mt-3 pt-3 border-t border-[#181818] light:border-[#D8D0C2] ${!matchingSub.active ? 'opacity-50 pointer-events-none' : ''}`}>
+                      {matchingSub.active && (
+                        <div className={`mt-3 pt-3 border-t border-[#181818] light:border-[#D8D0C2]`}>
                           <button
                             type="button"
                             disabled={!matchingSub.active}
@@ -950,7 +915,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                       </div>
                     </div>
 
-                    {onOpenWallet && (
+                    {onOpenWallet && showWallet && (
                       <button
                         onClick={onOpenWallet}
                         className="w-full py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-transform active:scale-95 shadow-md"

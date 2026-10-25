@@ -24,7 +24,7 @@ export type ModuleCategory =
 
 export type ModuleAccessRole = 'GUEST' | 'USER' | 'SENTINEL' | 'ADMIN' | 'FOUNDER';
 
-export type AppSurface = 'nav' | 'drawer' | 'explore' | 'profile' | 'home';
+export type AppSurface = 'nav' | 'drawer' | 'explore' | 'profile' | 'home' | 'settings';
 
 export interface SystemModuleConfig {
   id: string;

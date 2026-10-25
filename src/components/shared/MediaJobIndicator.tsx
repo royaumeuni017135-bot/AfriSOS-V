@@ -10,14 +10,25 @@ export const MediaJobIndicator: React.FC = () => {
 
   useEffect(() => {
     const updatePosition = () => {
-      const headerEl = document.querySelector('header');
-      if (headerEl) {
-        const rect = headerEl.getBoundingClientRect();
-        if (rect.bottom > 0) {
-          setIndicatorTop(Math.round(rect.bottom + 8));
-        } else {
-          setIndicatorTop(16);
+      const topChromeEl = document.getElementById('afrisos-top-chrome') || document.querySelector('header');
+      const topTabBarEl = document.querySelector('[data-top-tab-bar="true"]');
+      let maxBottom = 0;
+
+      if (topChromeEl) {
+        const rect = topChromeEl.getBoundingClientRect();
+        if (rect.bottom > maxBottom) {
+          maxBottom = rect.bottom;
         }
+      }
+      if (topTabBarEl) {
+        const tabRect = topTabBarEl.getBoundingClientRect();
+        if (tabRect.bottom > maxBottom) {
+          maxBottom = tabRect.bottom;
+        }
+      }
+
+      if (maxBottom > 0) {
+        setIndicatorTop(Math.round(maxBottom + 8));
       } else {
         setIndicatorTop(16);
       }
@@ -332,7 +343,7 @@ export const MediaJobIndicator: React.FC = () => {
                   </div>
                   <div>
                     <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800' }}>
-                      {justFinished ? 'Vidéo publiée !' : 'Optimisation en cours'}
+                      {justFinished ? 'Signalement publié !' : inProgressJob?.state === 'en_attente' ? 'En file d\'attente' : 'Envoi en cours...'}
                     </h3>
                     <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)' }}>
                       {inProgressJob?.payload.title || inProgressJob?.payload.caption || 'Envoi en arrière-plan'}
@@ -351,7 +362,9 @@ export const MediaJobIndicator: React.FC = () => {
                     lineHeight: '1.6'
                   }}
                 >
-                  Ta vidéo est optimisée pour charger plus vite. Tu peux continuer à naviguer.
+                  {inProgressJob?.errorMessage?.includes('Envoi lent') || inProgressJob?.state === 'en_attente'
+                    ? "Envoi lent : ton signalement sera envoyé dès que la connexion le permet."
+                    : "Ton signalement est envoyé en arrière-plan. Tu peux fermer cette fenêtre et continuer à naviguer sans perdre ton envoi."}
                 </div>
 
                 <div

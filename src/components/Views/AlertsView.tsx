@@ -390,12 +390,14 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
         const matchesSeverity = severityFilter === 'all' || alert.severity === severityFilter;
         
         let matchesStatus = true;
+        const ageMs = Date.now() - new Date(alert.createdAt).getTime();
+        const isOlderThan48h = Number.isFinite(ageMs) && ageMs >= 48 * 3600 * 1000;
         if (statusFilter === 'ACTIVE') {
-          matchesStatus = alert.status === 'ACTIVE' || alert.status === 'ACKNOWLEDGED' || alert.status === 'UPDATED';
+          matchesStatus = (alert.status === 'ACTIVE' || alert.status === 'ACKNOWLEDGED' || alert.status === 'UPDATED') && !isOlderThan48h;
         } else if (statusFilter === 'RESOLVED') {
-          matchesStatus = alert.status === 'RESOLVED';
+          matchesStatus = alert.status === 'RESOLVED' || alert.status === 'EXPIRED' || isOlderThan48h;
         } else if (statusFilter === 'EXPIRED') {
-          matchesStatus = alert.status === 'EXPIRED';
+          matchesStatus = alert.status === 'EXPIRED' || isOlderThan48h;
         }
 
         // Category filter from user preferences
@@ -488,7 +490,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   };
 
   return (
-    <div className="w-full pb-28 space-y-4 animate-in fade-in duration-200 font-sans">
+    <div className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-4 animate-in fade-in duration-200 font-sans">
       
       {/* Alert Detail View Overlay (Modal / Fullsheet) */}
       {selectedAlert && (
@@ -836,7 +838,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
               {[
                 { id: 'all', label: 'Tous' },
                 { id: 'ACTIVE', label: 'En cours' },
-                { id: 'RESOLVED', label: 'Résolues' },
+                { id: 'RESOLVED', label: 'Terminées' },
                 { id: 'EXPIRED', label: 'Expirées' }
               ].map((st) => (
                 <button
@@ -1152,7 +1154,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
 
       {/* Add Favorite Place Modal */}
       {showAddFavModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 light:bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+        <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 light:bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-150">
           <div className="w-full max-w-sm bg-[#121216] light:bg-[#FAF8F5] border border-[#D4AF37]/50 light:border-[#E5E0D5] rounded-3xl p-5 space-y-4 text-left shadow-xl">
             <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif">Ajouter un Lieu Surveillé</h3>
             

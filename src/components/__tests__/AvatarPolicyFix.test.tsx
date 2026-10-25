@@ -1,5 +1,10 @@
 import { describe, test, expect } from 'vitest';
-import { getSafePublicAvatar, DEFAULT_NEUTRAL_PUBLIC_AVATAR } from '../../utils/publicIdentity';
+import { 
+  getSafePublicAvatar, 
+  DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+  isReservedPseudo,
+  isReservedTextTitle
+} from '../../utils/publicIdentity';
 
 describe('Politique d\'Affichage des Avatars - Fondateur, Cofondateur & Citoyens', () => {
 
@@ -15,16 +20,29 @@ describe('Politique d\'Affichage des Avatars - Fondateur, Cofondateur & Citoyens
     expect(avatar).toBe('https://lh3.googleusercontent.com/a/ACg8ocKgWZUh88ICX_L_founder_photo');
   });
 
-  test('2. COFONDATEUR (avec photo de Galerie base64) -> Doit afficher sa VRAIE PHOTO', () => {
-    const cofounderUser = {
-      authorId: 'cofounder_uid_999',
-      authorEmail: 'cofondateur.officiel@afrisos.org',
-      role: 'COFOUNDER',
+  test('2. FONDATEUR avec Custom Claim supremeFounder sur session -> Doit afficher sa VRAIE PHOTO', () => {
+    const founderWithClaim = {
+      authorId: 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2',
+      tokenClaims: { supremeFounder: true },
       authorAvatar: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHY...'
     };
 
-    const avatar = getSafePublicAvatar(cofounderUser, cofounderUser.authorAvatar);
+    const avatar = getSafePublicAvatar(founderWithClaim, founderWithClaim.authorAvatar);
     expect(avatar).toBe('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHY...');
+  });
+
+  test('2b. TENTATIVE D\'USURPATION (citoyen avec role COFOUNDER, email ou nom Fondateur) -> Doit être MASQUÉ par l\'AVATAR NEUTRE', () => {
+    const imposterUser = {
+      authorId: 'citizen_attacker_999',
+      authorEmail: 'Jhs.kmj7@gmail.com',
+      role: 'COFOUNDER',
+      authorName: 'Fondateur AfriSOS Officiel',
+      authorPseudo: 'Veilleur-000-001',
+      authorAvatar: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHY_private_stolen'
+    };
+
+    const avatar = getSafePublicAvatar(imposterUser, imposterUser.authorAvatar);
+    expect(avatar).toBe(DEFAULT_NEUTRAL_PUBLIC_AVATAR);
   });
 
   test('3. CITOYEN avec photo Google -> Doit être masquée par l\'AVATAR NEUTRE', () => {
@@ -59,6 +77,32 @@ describe('Politique d\'Affichage des Avatars - Fondateur, Cofondateur & Citoyens
 
     const avatar = getSafePublicAvatar(citizenSimpleUser, citizenSimpleUser.authorAvatar);
     expect(avatar).toBe(simpleAvatarUrl);
+  });
+
+  test('6. Pseudos et Titres Réservés -> Doivent être systématiquement rejetés pour un citoyen', () => {
+    // Titres réservés interdits
+    expect(isReservedPseudo('fondateur')).toBe(true);
+    expect(isReservedPseudo('Fondateur AfriSOS')).toBe(true);
+    expect(isReservedPseudo('admin')).toBe(true);
+    expect(isReservedPseudo('AfriSOS officiel')).toBe(true);
+    expect(isReservedPseudo('Veilleur-000-001')).toBe(true);
+    expect(isReservedPseudo('Veilleur-000-050')).toBe(true);
+    expect(isReservedTextTitle('super_founder')).toBe(true);
+    expect(isReservedTextTitle('moderateur')).toBe(true);
+    expect(isReservedTextTitle('Fondateur')).toBe(true);
+    expect(isReservedTextTitle('fondateur')).toBe(true);
+
+    // Noms réels ordinaires autorisés (un citoyen peut s'appeler Raphaël Koffi)
+    expect(isReservedTextTitle('Raphaël Koffi')).toBe(false);
+    expect(isReservedTextTitle('moussa_diallo')).toBe(false);
+    expect(isReservedTextTitle('Support Client')).toBe(false);
+
+    // Pseudo checks (supportive ne contient pas de marque officielle, exact support est bloqué)
+    expect(isReservedPseudo('Veilleur-457-587')).toBe(false);
+    expect(isReservedPseudo('Raphaël Koffi')).toBe(false);
+    expect(isReservedPseudo('supportive')).toBe(false);
+    expect(isReservedPseudo('support')).toBe(true);
+    expect(isReservedPseudo('raphael')).toBe(true);
   });
 
 });

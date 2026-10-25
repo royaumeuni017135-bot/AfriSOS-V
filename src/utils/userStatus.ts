@@ -1,4 +1,5 @@
 import { SentinelleUser } from '../types';
+import { isSupremeFounder } from '../config/founder';
 
 export interface UserStatusOptions {
   isSentinelModuleActive?: boolean;
@@ -32,15 +33,14 @@ export function getUserStatusLabel(
     ? options.authCreationTime
     : null;
 
-  // 1. Fondateur & Cofondateur (Priorité absolue, jamais "Nouveau")
-  const isFounder = user.role === 'FOUNDER' || (user as any).isFounder === true || user.displayRole === 'FOUNDER';
-  if (isFounder) {
-    return '👑 Fondateur Suprême';
-  }
+  // 1. Fondateur & Cofondateur (Priorité absolue, exige UID kdeTDfUnE9PlbxzXAA4o5d4gcVw2 ou custom claim supremeFounder)
+  // On utilise la fonction centralisée isSupremeFounder qui vérifie l'UID, le Claim et l'E-mail blacklisté.
+  const isStrictSupremeFounder = isSupremeFounder(user);
 
-  const isCoFounder = (user as any).isCoFounder === true || user.displayRole === 'COFOUNDER';
-  if (isCoFounder) {
-    return '👑 Cofondateur';
+  if (isStrictSupremeFounder) {
+    const isCo = user.displayRole === 'COFOUNDER' || (user as any).isCoFounder === true;
+    if (isCo) return '👑 Cofondateur';
+    return '👑 Fondateur Suprême';
   }
 
   // 2. Administrateur délégué

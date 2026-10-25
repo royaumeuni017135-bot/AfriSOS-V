@@ -217,6 +217,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
 
   return createPortal(
     <div 
+      data-desktop-overlay="true"
       className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-sm flex flex-col justify-end items-center animate-in fade-in duration-200"
       onClick={onClose}
     >

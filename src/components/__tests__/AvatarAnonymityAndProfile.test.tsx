@@ -97,7 +97,7 @@ describe('Audit Anonymat et Profil Citoyen', () => {
     const mockMap = getMockModules({
       avatar_shop: { status: 'INACTIVE', isCitizenVisible: false }
     });
-    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue(mockMap);
+    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue({ modules: mockMap, hasCache: true });
     vi.spyOn(ModuleRegistryRepository, 'subscribeModules').mockImplementation((cb) => {
       cb(mockMap);
       return () => {};

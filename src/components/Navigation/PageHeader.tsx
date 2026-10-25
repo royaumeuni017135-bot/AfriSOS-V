@@ -20,9 +20,12 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   rightAction,
   className = ""
 }) => {
+  const isFlush = className.includes('mx-0');
+  const spacingClasses = isFlush ? 'px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-4' : '-mx-4 -mt-4 px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-4 mb-6 rounded-b-3xl';
+
   return (
     <header 
-      className={`-mx-4 -mt-4 px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-4 mb-6 rounded-b-3xl bg-[var(--card)] border-b-2 border-[var(--gold)]/30 light:border-[var(--card-border)] shadow-lg shadow-black/5 dark:shadow-black/40 transition-colors ${className}`}
+      className={`${spacingClasses} bg-[var(--card)] border-b-2 border-[var(--gold)]/30 light:border-[var(--card-border)] shadow-lg shadow-black/5 dark:shadow-black/40 transition-colors ${className}`}
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -35,7 +38,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
                   <Icon className="w-4 h-4 text-[var(--gold)]" />
                 </div>
               )}
-              <h1 className="text-xl sm:text-2xl font-serif font-black tracking-tight text-[var(--gold)] drop-shadow-xs truncate">
+              <h1 className="text-xl sm:text-2xl font-serif font-black tracking-tight text-[var(--gold)] truncate">
                 {title}
               </h1>
             </div>

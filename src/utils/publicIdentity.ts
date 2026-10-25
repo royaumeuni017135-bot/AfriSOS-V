@@ -2,17 +2,125 @@ import { SentinelleUser, SentinelProfile, Incident, CitizenPublication } from '.
 import { FOUNDER_EMAIL, BLACKLISTED_FOUNDER_EMAILS } from '../services/SentinelService';
 
 export const FOUNDER_FIXED_CITIZEN_PSEUDO = 'Veilleur-000-001';
+export const FOUNDER_UID = 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2';
+export const FOUNDER_RESERVED_UIDS: readonly string[] = [
+  'kdeTDfUnE9PlbxzXAA4o5d4gcVw2',
+  'founder',
+  '000-001',
+  'usr_founder'
+];
+
+export const RESERVED_EXACT_NAMES: readonly string[] = [
+  'fondateur',
+  'founder',
+  'super_founder',
+  'superfounder',
+  'cofounder',
+  'co-fondateur',
+  'cofondateur',
+  'afrisos',
+  'afrik sos',
+  'afri sos',
+  'afrisos officiel',
+  'afrik sos officiel',
+  'afri sos officiel',
+  'afrisos_officiel',
+  'officiel',
+  'admin',
+  'administrateur',
+  'moderateur',
+  'moderation',
+  'sentinelle_lead',
+  'lead_sentinel',
+  'veilleur-000-001',
+  'veilleur-000-000'
+];
+
+export const RESERVED_EXACT_PSEUDOS: readonly string[] = [
+  ...RESERVED_EXACT_NAMES,
+  'raphael',
+  'raphaël',
+  'support',
+  'system',
+  'systeme'
+];
+
+export const RESERVED_CONTAINS_PSEUDOS: readonly string[] = [
+  'fondateur',
+  'founder',
+  'superfounder',
+  'cofounder',
+  'afrisos',
+  'afriksos',
+  'afrisosofficiel',
+  'afriksosofficiel',
+  'admin',
+  'administrateur',
+  'veilleur000001',
+  'veilleur000000'
+];
+
+function normalizeForReservedCheck(text: string): string {
+  if (!text) return '';
+  return text
+    .toLowerCase()
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
 
 /**
- * Vérifie si un numéro ou pseudo fait partie des plages et combinaisons réservées :
- * - Tout le premier groupe « 000 » (000-000 à 000-999), dont 000-001 réservé Fondateur
- * - Groupes identiques (XXX-XXX avec le même nombre, ex: 482-482, 111-111)
- * - Miroirs (ex: 123-321, 456-654, 852-258)
- * - Chiffres répétés (111-111, 777-777, 999-999...)
- * - Suites croissantes ou décroissantes (123-456, 654-321, 234-567, 765-432, 321-654...)
+ * Vérifie si le NOM réel (editName) correspond exactement à un terme réservé de l'administration.
+ * Seules les correspondances EXACTES après normalisation sont bloquées.
+ * Les noms ordinaires comme "Raphaël Koffi" ou "Moussa Diallo" NE SONT PAS bloqués.
+ */
+export function isReservedTextTitle(text: string): boolean {
+  if (!text) return false;
+  const norm = normalizeForReservedCheck(text).replace(/^@/, '').trim();
+  const cleanSpaced = norm.replace(/\s+/g, ' ');
+  const cleanCompact = norm.replace(/[\s\-_]+/g, '');
+
+  if (/^veilleur000\d{3}$/.test(cleanCompact)) return true;
+
+  return RESERVED_EXACT_NAMES.some((term) => {
+    const normTerm = normalizeForReservedCheck(term);
+    const termSpaced = normTerm.replace(/\s+/g, ' ');
+    const termCompact = normTerm.replace(/[\s\-_]+/g, '');
+    return cleanSpaced === termSpaced || cleanCompact === termCompact;
+  });
+}
+
+/**
+ * Vérifie si un PSEUDO ou un numéro est réservé :
+ * - Correspondance exacte avec la liste des pseudos réservés (y compris raphael, support, system)
+ * - Contient un terme de marque/titre officiel strict (afrisos, fondateur, admin, etc.) SANS raphael, support, system
+ * - Numéros réservés Veilleur-XXX-XXX (000-xxx, miroirs, suites...)
  */
 export function isReservedPseudo(pseudoOrNumbers: string): boolean {
   if (!pseudoOrNumbers) return true;
+
+  const norm = normalizeForReservedCheck(pseudoOrNumbers).replace(/^@/, '').trim();
+  const cleanSpaced = norm.replace(/\s+/g, ' ');
+  const cleanCompact = norm.replace(/[\s\-_]+/g, '');
+
+  // 1. Détection des numéros Veilleur-000-xxx
+  if (/^veilleur000\d{3}$/.test(cleanCompact)) return true;
+
+  // 2. Correspondance EXACTE pour les pseudos réservés (y compris raphael, support, system)
+  const isExactReserved = RESERVED_EXACT_PSEUDOS.some((term) => {
+    const normTerm = normalizeForReservedCheck(term);
+    return cleanSpaced === normTerm || cleanCompact === normTerm.replace(/[\s\-_]+/g, '');
+  });
+  if (isExactReserved) return true;
+
+  // 3. Correspondance par sous-chaîne/contient SEULEMENT pour les marques/titres stricts (sans raphael, support, system)
+  const isContainsReserved = RESERVED_CONTAINS_PSEUDOS.some((term) => {
+    const termCompact = normalizeForReservedCheck(term).replace(/[\s\-_]+/g, '');
+    return cleanCompact.includes(termCompact);
+  });
+  if (isContainsReserved) return true;
+
+  // 4. Numéros Veilleur-XXX-XXX réservés (miroirs, suites, 000-xxx...)
   const clean = pseudoOrNumbers.replace(/^(Veilleur-|Sentinelle-)/i, '').trim();
   const match = clean.match(/^(\d{3})-(\d{3})$/);
   if (!match) return false;
@@ -20,19 +128,11 @@ export function isReservedPseudo(pseudoOrNumbers: string): boolean {
   const [, p1, p2] = match;
   const full = `${p1}${p2}`;
 
-  // 1. Tout le premier groupe "000" (000-000 à 000-999) est strictement réservé (dont 000-001 réservé Fondateur)
   if (p1 === '000') return true;
-
-  // 2. Groupes identiques (XXX-XXX avec le même nombre, ex: 482-482, 905-905)
   if (p1 === p2) return true;
-
-  // 3. Miroirs (ex: 123-321, 456-654, 852-258)
   if (p1 === p2.split('').reverse().join('')) return true;
-
-  // 4. Chiffres tous identiques (ex: 111-111, 222-222, 777-777, 999-999)
   if (/^(\d)\1{5}$/.test(full)) return true;
 
-  // 5. Suites croissantes ou décroissantes globales (ex: 123-456, 654-321, 234-567, 765-432)
   const digits = full.split('').map(Number);
   let isAscending = true;
   let isDescending = true;
@@ -42,14 +142,12 @@ export function isReservedPseudo(pseudoOrNumbers: string): boolean {
   }
   if (isAscending || isDescending) return true;
 
-  // Suites courantes par bloc (ex: 123-456, 321-654, 123-789)
   const isP1Asc = digits[1] === digits[0] + 1 && digits[2] === digits[1] + 1;
   const isP2Asc = digits[4] === digits[3] + 1 && digits[5] === digits[4] + 1;
   const isP1Desc = digits[1] === digits[0] - 1 && digits[2] === digits[1] - 1;
   const isP2Desc = digits[4] === digits[3] - 1 && digits[5] === digits[4] - 1;
   if ((isP1Asc && isP2Asc) || (isP1Desc && isP2Desc)) return true;
 
-  // 6. Triples répétés (ex: 111-222, 777-888, 333-999)
   if (p1[0] === p1[1] && p1[1] === p1[2] && p2[0] === p2[1] && p2[1] === p2[2]) return true;
 
   return false;
@@ -342,71 +440,52 @@ export function isSimplePublicAvatarUrl(url?: string | null): boolean {
 }
 
 /**
- * Détecte si un objet utilisateur ou auteur appartient au Fondateur Suprême ou à un Cofondateur officiel.
+ * Détecte si un utilisateur ou auteur est le Fondateur Officiel.
+ * RÈGLE DE SÉCURITÉ ABSOLUE :
+ * Ne se fie JAMAIS à un champ textuel d'un document public (authorEmail, authorName, role, isFounder, etc.).
+ * La vérification repose EXCLUSIVEMENT sur :
+ * 1. L'UID immuable vérifié du fondateur ('kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ou UID réservé).
+ * 2. OU le custom claim 'supremeFounder' provenant du jeton d'authentification Firebase (token.claims).
  */
 export function isFounderOrCofounder(author?: any): boolean {
   if (!author) return false;
+
+  // Si c'est un identifiant string (UID d'auteur)
   if (typeof author === 'string') {
     const trimmed = author.trim();
-    const lowerStr = trimmed.toLowerCase();
-    // Une URL (http/https/data/chemin) n'est jamais un identifiant d'auteur fondateur
     if (
-      lowerStr.startsWith('http://') ||
-      lowerStr.startsWith('https://') ||
-      lowerStr.startsWith('data:') ||
-      lowerStr.startsWith('blob:') ||
-      lowerStr.startsWith('/')
+      trimmed.startsWith('http://') ||
+      trimmed.startsWith('https://') ||
+      trimmed.startsWith('data:') ||
+      trimmed.startsWith('blob:') ||
+      trimmed.startsWith('/')
     ) {
       return false;
     }
-    return (
-      trimmed === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
-      lowerStr === 'founder' ||
-      lowerStr === '000-001' ||
-      lowerStr === 'usr_founder' ||
-      lowerStr === FOUNDER_EMAIL.toLowerCase().trim() ||
-      lowerStr === 'jhs.kmj7@gmail.com' ||
-      lowerStr.includes('afrisos officiel') ||
-      lowerStr.includes('afrik sos officiel') ||
-      lowerStr.includes('fondateur')
-    );
+    return trimmed === FOUNDER_UID || FOUNDER_RESERVED_UIDS.includes(trimmed);
   }
 
-  const authorId = String(author.authorId || author.userId || author.createdBy || author.id || author.uid || '');
-  if (
-    authorId === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
-    authorId === 'founder' ||
-    authorId === '000-001' ||
-    authorId === 'usr_founder'
-  ) return true;
+  // Si c'est un objet (Document Firestore, profil ou session utilisateur)
+  const authorId = String(
+    author.authorId || author.userId || author.createdBy || author.id || author.uid || ''
+  ).trim();
 
-  if (author.isOfficial === true || author.isFounder === true || author.isCoFounder === true) return true;
-
-  const name = (author.authorName || author.name || author.displayName || author.publicPseudo || '').toLowerCase().trim();
-  if (
-    name.includes('afrisos officiel') ||
-    name.includes('afrik sos officiel') ||
-    name.includes('afrisos') ||
-    name.includes('afrik sos') ||
-    name.includes('fondateur')
-  ) return true;
-
-  const email = (author.authorEmail || author.userEmail || author.email || '').toLowerCase().trim();
-  const isBlacklisted = email && BLACKLISTED_FOUNDER_EMAILS.includes(email);
-
-  if (!isBlacklisted) {
-    const role = String(author.role || author.authorRole || author.displayRole || author.userRole || '').toUpperCase();
-    if (role === 'FOUNDER' || role === 'SUPER_FOUNDER' || role === 'COFOUNDER') return true;
+  // 1. Vérification stricte par UID
+  if (authorId && (authorId === FOUNDER_UID || FOUNDER_RESERVED_UIDS.includes(authorId))) {
+    return true;
   }
 
+  // 2. Vérification par Custom Claim du jeton d'authentification (si objet session/token Firebase)
   if (
-    email && !isBlacklisted &&
-    (email === FOUNDER_EMAIL.toLowerCase().trim() ||
-      email === 'jhs.kmj7@gmail.com' ||
-      email.includes('afrisos') ||
-      email.includes('fondateur'))
-  ) return true;
+    author.tokenClaims?.supremeFounder === true ||
+    author.claims?.supremeFounder === true ||
+    author.authClaims?.supremeFounder === true ||
+    author.customClaims?.supremeFounder === true
+  ) {
+    return true;
+  }
 
+  // Strictement aucun privilège accordé sur la base de : role, isFounder, isCoFounder, email, authorName, authorPseudo
   return false;
 }
 

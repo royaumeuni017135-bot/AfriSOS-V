@@ -67,6 +67,7 @@ import {
 } from '../../types/moduleRegistry';
 import { CountryConfig, CountryStatus } from '../../types/countryRegistry';
 import { AppPreviewControl } from './preview/AppPreviewControl';
+import { HomeStudioCenter } from './HomeStudioCenter';
 import { FounderVersionsCenter } from './FounderVersionsCenter';
 import { AccountTrashCenter } from './AccountTrashCenter';
 
@@ -261,7 +262,7 @@ interface ConfirmationDialogState {
 }
 
 interface FounderDeploymentCenterProps {
-  initialCenterTab?: 'preview' | 'sidebar_menu' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit' | 'trash';
+  initialCenterTab?: 'home_studio' | 'preview' | 'sidebar_menu' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit' | 'trash';
   onBack?: () => void;
 }
 
@@ -320,7 +321,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
   const currentEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
 
   // Tabs
-  const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'sidebar_menu' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit' | 'trash'>(initialCenterTab);
+  const [activeCenterTab, setActiveCenterTab] = useState<'home_studio' | 'preview' | 'sidebar_menu' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit' | 'trash'>(initialCenterTab);
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
 
   useEffect(() => {
@@ -1144,6 +1145,19 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
       <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-[#0A0D18] border border-[#E5E0D5] dark:border-gray-800/80 pb-1 sm:pb-1.5 shadow-2xs transition-colors">
         <button
           type="button"
+          onClick={() => setActiveCenterTab('home_studio')}
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
+            activeCenterTab === 'home_studio'
+              ? 'bg-[#D4AF37] text-black shadow-md'
+              : 'text-[#57524D] hover:text-[#171513] dark:text-gray-400 dark:hover:text-white'
+          }`}
+        >
+          <Sliders className="w-4 h-4" />
+          <span>Studio de l'Accueil</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveCenterTab('preview')}
           className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
             activeCenterTab === 'preview'
@@ -1246,6 +1260,13 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
           <span>Corbeille Comptes</span>
         </button>
       </div>
+
+      {/* ========================================================================= */}
+      {/* SECTION : STUDIO DE L'ACCUEIL (RÉFORME GLOBALE DE L'ACCUEIL PUBLIC)       */}
+      {/* ========================================================================= */}
+      {activeCenterTab === 'home_studio' && (
+        <HomeStudioCenter />
+      )}
 
       {/* ========================================================================= */}
       {/* SECTION : APP — APERÇU MINIATURE & CONTRÔLE SOUVERAIN                    */}

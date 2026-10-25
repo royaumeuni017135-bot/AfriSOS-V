@@ -107,7 +107,7 @@ const UserProofImage: React.FC<{ topupId: string; proofMediaUrl?: string }> = ({
       </div>
 
       {isOpenModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in">
+        <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in">
           <div className="relative max-w-xl w-full bg-[var(--afrisos-surface)] border border-[var(--gold)] rounded-3xl p-4 space-y-3">
             <div className="flex justify-between items-center pb-2 border-b border-gray-800">
               <span className="text-xs font-black uppercase text-[var(--gold)] font-mono">Reçu de transfert</span>
@@ -561,6 +561,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       {/* POP-UP 1 : INFORMATION BÊTA TEST */}
       {isBetaInfoOpen && (
         <div 
+          data-desktop-overlay="true"
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in" 
           onClick={() => setIsBetaInfoOpen(false)}
         >
@@ -625,6 +626,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       {/* POP-UP 2 : NUMÉROS DE DÉPÔT OFFICIELS (REFONTE PREMIUM - 4 OPÉRATEURS TOUJOURS VISIBLES) */}
       {isDepositNumbersOpen && (
         <div 
+          data-desktop-overlay="true"
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in" 
           onClick={() => setIsDepositNumbersOpen(false)}
         >
@@ -836,7 +838,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-extrabold text-xs flex items-center gap-1.5 active:scale-95 transition-all shadow-md cursor-pointer shrink-0"
             >
               <ShoppingBag className="w-4 h-4" />
-              <span>{satchelStatus === 'COMING_SOON' && !userIsFounder ? 'Bientôt disponible' : 'Ouvrir la Sacoche'}</span>
+              <span>Ouvrir la Sacoche</span>
             </button>
           </div>
         </div>

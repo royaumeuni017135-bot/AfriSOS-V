@@ -29,6 +29,8 @@ import {
   ExternalLink,
   MessageSquare,
   Clock,
+  CloudSun,
+  Activity,
   Radio,
   Phone,
   Crown,
@@ -321,12 +323,17 @@ export const MapView: React.FC<MapViewProps> = ({
     }
   }, [isAnyMapPopupOpen]);
 
-  // Synchronisation dynamique partagée de la position GPS et de la hiérarchie officielle
   const syncData = useHeaderSyncContext();
   const {
     detectedCommune,
     detectedMetropole,
     locationStatus,
+    locationText,
+    weatherStatus,
+    weatherData,
+    localTimeStr,
+    criticalAlertsCount,
+    activeAlertsCount,
     coords
   } = syncData;
 
@@ -548,7 +555,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
   // Update map markers when incidents, situations, alerts, or SOS change
   useEffect(() => {
-    if (!mapInstanceRef.current || !markersGroupRef.current || displayMode !== 'map') return;
+    if (!isActive || !mapInstanceRef.current || !markersGroupRef.current || displayMode !== 'map') return;
 
     const group = markersGroupRef.current;
     group.clearLayers();
@@ -1109,7 +1116,7 @@ export const MapView: React.FC<MapViewProps> = ({
       circle.on('click', handleTerritoryClick);
     });
 
-  }, [cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords]);
+  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords]);
 
   // Recentrage GPS réel via LocationService (Aucun fallback vers Abidjan ni coordonnées inventées)
   const handleRecenter = async () => {
@@ -1542,7 +1549,7 @@ export const MapView: React.FC<MapViewProps> = ({
           {!hasSelectedItem && (
             <>
               {/* Pill de territoire compact en bas à gauche */}
-              <div className="absolute bottom-[100px] left-3 z-[400] max-w-[200px] xs:max-w-[240px] sm:max-w-[280px]">
+              <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 z-[400] max-w-[200px] xs:max-w-[240px] sm:max-w-[280px]">
                 <button
                   onClick={() => setShowTerritoryDetails(!showTerritoryDetails)}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] font-mono font-bold shadow-xl backdrop-blur-md hover:border-[#D4AF37]/50 transition-all min-h-[40px] cursor-pointer"
@@ -1556,7 +1563,7 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
 
               {/* BOUTON FLOTTANT DE SIGNALEMENT VOCAL RAPIDE (Micro-interaction citoyenne en marchant) */}
-              <div className="absolute bottom-[160px] right-3 z-[400] animate-in fade-in">
+              <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+76px)] right-3 z-[400] animate-in fade-in">
                 <VoiceReportButton
                   onTranscriptionComplete={(transcription) => {
                     onOpenReport(transcription);
@@ -1566,7 +1573,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
               {/* BOUTON FLOTTANT D'ACCÈS RAPIDE À RAPHAËL (En bas à droite, au-dessus de la barre de navigation, sans conflit avec les contrôles ni les fiches) */}
               {isModuleCitizenVisible('copilot') && (
-                <div className="absolute bottom-[100px] right-3 z-[400] animate-in fade-in">
+                <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] right-3 z-[400] animate-in fade-in">
                   <button
                     onClick={() => {
                       const access = canAccessModule('copilot');
@@ -1586,22 +1593,81 @@ export const MapView: React.FC<MapViewProps> = ({
                 </div>
               )}
 
-              {/* Panneau d'informations territoriales complètes (Affiché uniquement au clic) */}
+              {/* Panneau d'informations territoriales complètes & métriques de zone (Affiché au clic sur "Détails") */}
               {showTerritoryDetails && (
-                <div className="absolute bottom-[148px] left-3 z-[450] max-w-[280px] xs:max-w-xs p-3 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] shadow-2xl backdrop-blur-md space-y-2 animate-in fade-in">
-                  <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1.5 font-bold text-[10.5px] text-[#D4AF37] light:text-[#A98720] font-mono">
-                    <div className="flex items-center gap-1 min-w-0">
-                      <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
-                      <span className="truncate">📍 Hiérarchie Territoriale</span>
+                <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+64px)] left-3 z-[450] max-w-[290px] xs:max-w-xs p-3.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] shadow-2xl backdrop-blur-md space-y-2.5 animate-in fade-in">
+                  <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2 font-bold text-[11px] text-[#D4AF37] light:text-[#A98720] font-mono">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <MapPin className="w-4 h-4 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                      <span className="truncate">📍 Détails &amp; Métriques Territoriales</span>
                     </div>
                     <button
                       onClick={() => setShowTerritoryDetails(false)}
                       className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[32px] min-w-[32px] flex items-center justify-center cursor-pointer"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                     </button>
                   </div>
 
+                  {/* Section Métriques de Zone en direct */}
+                  <div className="p-2 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/10 light:border-[#E5E0D5] space-y-2 font-mono text-[10px]">
+                    <div className="flex items-center justify-between font-bold text-[#D4AF37] light:text-[#8C7322] border-b border-white/10 light:border-[#E5E0D5] pb-1">
+                      <span>MÉTRIQUES DE ZONE EN DIRECT</span>
+                      <span className="flex items-center gap-1 text-[9px] text-emerald-400 light:text-emerald-700">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        DIRECT
+                      </span>
+                    </div>
+
+                    {/* Localisation réelle */}
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-gray-400 light:text-[#7A746E] shrink-0">Localisation :</span>
+                      <span className="font-bold text-[#171513] dark:text-white truncate" title={locationText}>
+                        {locationText}
+                      </span>
+                    </div>
+
+                    {/* Météo & Température */}
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-gray-400 light:text-[#7A746E] flex items-center gap-1 shrink-0">
+                        <CloudSun className="w-3 h-3 text-amber-400 shrink-0" />
+                        <span>Météo :</span>
+                      </span>
+                      <span className="font-bold text-[#171513] dark:text-white truncate">
+                        {weatherData ? `${weatherData.icon} ${weatherData.temp}°C · ${weatherData.label}` : (weatherStatus === 'LOADING' ? '🌤️ Chargement…' : '🌤️ --°C')}
+                      </span>
+                    </div>
+
+                    {/* Heure locale */}
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-gray-400 light:text-[#7A746E] flex items-center gap-1 shrink-0">
+                        <Clock className="w-3 h-3 text-amber-400 shrink-0" />
+                        <span>Heure locale :</span>
+                      </span>
+                      <span className="font-bold text-amber-400 light:text-[#A98720] truncate">
+                        {localTimeStr || '--:--'}
+                      </span>
+                    </div>
+
+                    {/* Statut Vigilance */}
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-gray-400 light:text-[#7A746E] flex items-center gap-1 shrink-0">
+                        <Activity className="w-3 h-3 text-emerald-400 shrink-0" />
+                        <span>Niveau Vigilance :</span>
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0 font-bold">
+                        <span className={`w-2 h-2 rounded-full ${
+                          criticalAlertsCount > 0 ? 'bg-red-500 animate-ping' :
+                          activeAlertsCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'
+                        }`} />
+                        <span className="text-[#171513] dark:text-white">
+                          {criticalAlertsCount > 0 ? `${criticalAlertsCount} crit.` : (activeAlertsCount > 0 ? `${activeAlertsCount} al.` : 'Normale')}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section Hiérarchie Administrative */}
                   <div className="space-y-1 font-mono text-[10px] text-gray-300 light:text-[#57524D]">
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-gray-400 light:text-[#7A746E] shrink-0">Signal GPS :</span>
@@ -1676,7 +1742,7 @@ export const MapView: React.FC<MapViewProps> = ({
         </>
       ) : (
         /* VIEW MODE: LIST OF INCIDENTS PROXIMITY */
-        <div className="w-full h-full bg-[#08080A] light:bg-[#FAF8F5] pt-16 px-4 overflow-y-auto space-y-3 pb-28">
+        <div className="w-full h-full bg-[#08080A] light:bg-[#FAF8F5] pt-16 px-4 overflow-y-auto space-y-3 pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)]">
           <div className="flex items-center justify-between pb-2 border-b border-gray-800 light:border-[#E5E0D5]">
             <h2 className="text-xs font-black uppercase text-[#D4AF37] light:text-[#A98720] font-mono tracking-wider">
               📋 Incidents & Alertes ({filteredIncidentsForList.length})
@@ -1755,7 +1821,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedIncident && (
         <div 
           id="map-selected-incident-sheet"
-          className="absolute bottom-[100px] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet max-h-[70vh] overflow-y-auto overscroll-contain"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet max-h-[70vh] overflow-y-auto overscroll-contain"
         >
           {/* Header Bar */}
           <div className="flex items-start justify-between gap-2 mb-2">
@@ -1947,7 +2013,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedAlert && (
         <div 
           id="map-selected-alert-sheet"
-          className="absolute bottom-[100px] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -2023,7 +2089,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedSOS && (
         <div 
           id="map-selected-sos-sheet"
-          className="absolute bottom-[100px] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border-2 border-red-500 text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border-2 border-red-500 text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -2116,7 +2182,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedPublication && (
         <div 
           id="map-selected-publication-sheet"
-          className="absolute bottom-[100px] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -2241,7 +2307,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* 5. FICHE DÉTAILLÉE DU TERRITOIRE SÉLECTIONNÉ (OPEN / LOCKED) */}
       {selectedTerritoryNode && (
-        <div className="absolute bottom-[100px] left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-[420] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border-2 border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom-3 duration-200 space-y-3">
+        <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-[420] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border-2 border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom-3 duration-200 space-y-3">
           <div className="flex items-start justify-between gap-2 border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">

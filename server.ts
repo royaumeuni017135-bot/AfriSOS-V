@@ -4809,19 +4809,27 @@ const copilotRateLimiter = rateLimit({
 
 const uploadRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 5, // Maximum 5 uploads par minute
+  max: 30, // Maximum 30 uploads par minute par utilisateur
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => {
     const authHeader = req.headers.authorization;
-    if (authHeader) return `upload_${authHeader}`;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const token = authHeader.substring(7).trim();
+      if (token && token !== "undefined" && token !== "null") {
+        const tokenHash = crypto.createHash("sha256").update(token).digest("hex").substring(0, 16);
+        return `upload_uid_${tokenHash}`;
+      }
+    }
     const ip = ipKeyGenerator(req.ip || "");
-    return `upload_${ip}`;
+    return `upload_ip_${ip}`;
   },
   handler: (_req, res) => {
+    res.setHeader("Retry-After", "60");
     res.status(429).json({
       success: false,
-      error: "Limite de téléversements atteinte (5 par minute). Merci de patienter 60 secondes avant d'envoyer un nouveau fichier."
+      error: "Limite de téléversements atteinte (30 par minute). Merci de patienter 60 secondes avant d'envoyer un nouveau fichier.",
+      retryAfterSec: 60
     });
   }
 });
@@ -6164,7 +6172,10 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       return res.status(400).json({ error: "Le paramètre 'fileName' est requis." });
     }
 
-    const cleanContentType = (contentType || "").toString().toLowerCase().split(";")[0].trim();
+    let cleanContentType = (contentType || "").toString().toLowerCase().split(";")[0].trim();
+    if (cleanContentType === "image/jpg") {
+      cleanContentType = "image/jpeg";
+    }
 
     if (!cleanContentType || !ALLOWED_R2_MIME_TYPES.has(cleanContentType)) {
       return res.status(400).json({ 
@@ -6279,6 +6290,8 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
         success: true,
         uploadUrl,
         objectKey,
+        signedContentType: cleanContentType,
+        contentType: cleanContentType,
         expiresIn,
       });
     }
@@ -6298,6 +6311,8 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       uploadUrl,
       objectKey,
       publicUrl,
+      signedContentType: cleanContentType,
+      contentType: cleanContentType,
       expiresIn,
     });
   } catch (error: any) {
@@ -6731,13 +6746,13 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     // OPTIMISATION A & B : PARALLELISME PROMISE.ALL, CACHE & ISOLATION DES MODULES
     // ----------------------------------------------------------------------------
     const tReadsStart = Date.now();
-    const userProfileEmail = String(req.body?.userProfile?.email || '').toLowerCase().trim();
     const isUserFounder = Boolean(
-      (authUser && (
-        authUser.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com' || 
-        (authUser as any).supremeFounder === true
-      )) ||
-      (userProfileEmail === 'jhs.kmj7@gmail.com')
+      authUser && (
+        (authUser as any).supremeFounder === true ||
+        (authUser.email_verified === true &&
+          authUser.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' &&
+          authUser.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com')
+      )
     );
 
     const disabledModulesList: string[] = Array.isArray(req.body?.disabledModules) ? req.body.disabledModules : [];
@@ -9109,8 +9124,12 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
     // Verify token using Admin SDK with checkRevoked = true
     const decodedToken = await adminAuth.verifyIdToken(token, true);
     if (decodedToken) {
-      const superEnv = (process.env.SUPER_FOUNDER_EMAIL || 'Jhs.kmj7@gmail.com').toLowerCase();
-      const isFounder = decodedToken.supremeFounder === true || (decodedToken.email && (decodedToken.email.toLowerCase() === superEnv || decodedToken.email.toLowerCase() === 'jhs.kmj7@gmail.com'));
+      // Seul le claim supremeFounder compte (ou au minimum email_verified === true avec l'UID Fondateur strict kdeTDfUnE9PlbxzXAA4o5d4gcVw2)
+      const isFounder = decodedToken.supremeFounder === true || (
+        decodedToken.email_verified === true &&
+        decodedToken.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' &&
+        decodedToken.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com'
+      );
       if (!isFounder && adminDb) {
         const uSnap = await adminDb.collection('users').doc(decodedToken.uid).get();
         if (uSnap.exists && uSnap.data()?.accountStatus === 'PENDING_DELETION') {
@@ -9122,7 +9141,7 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
         uid: decodedToken.uid,
         email: decodedToken.email,
         email_verified: decodedToken.email_verified,
-        supremeFounder: decodedToken.supremeFounder === true,
+        supremeFounder: isFounder,
         token,
       };
     }

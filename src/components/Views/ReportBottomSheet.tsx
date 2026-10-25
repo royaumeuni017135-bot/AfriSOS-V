@@ -64,6 +64,7 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
 
   return (
     <div 
+      data-desktop-overlay="true"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 light:bg-black/45 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in"
       onClick={onClose}
     >

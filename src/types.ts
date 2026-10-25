@@ -87,6 +87,10 @@ export interface Incident {
   confirmerIds?: string[];
   sentinelConfirmerIds?: string[];
   contesterIds?: string[];
+  likesDisabled?: boolean;
+  commentsDisabled?: boolean;
+  allowLikes?: boolean;
+  allowComments?: boolean;
 }
 
 export type SituationStatus = 
@@ -1356,6 +1360,8 @@ export interface CitizenPublication {
   commentsDisabled?: boolean;
   allowLikes?: boolean;
   allowComments?: boolean;
+  isPinned?: boolean;
+  pinnedAt?: string;
 }
 
 export interface CreatePublicationInput {
@@ -1384,6 +1390,8 @@ export interface CreatePublicationInput {
   commentsDisabled?: boolean;
   allowLikes?: boolean;
   allowComments?: boolean;
+  isPinned?: boolean;
+  pinnedAt?: string;
 }
 
 // ============================================================================
