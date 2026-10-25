@@ -937,7 +937,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 <p className="text-gray-400 text-[11px]">Aucun mode de paiement n'est actif pour le moment. Veuillez réessayer ultérieurement.</p>
               </div>
             ) : (
-              <form onSubmit={handleRechargeSubmit} className="p-5 rounded-3xl bg-black border border-[var(--afrisos-gold)]/40 space-y-4 shadow-xl">
+              <form onSubmit={handleRechargeSubmit} className="p-5 rounded-3xl bg-black border border-[var(--afrisos-gold)]/40 space-y-4 shadow-xl afrisos-keyboard-scroll-pad">
                 <div className="flex items-center justify-between border-b border-gray-800 pb-3">
                   <h3 className="text-xs font-black uppercase text-[var(--afrisos-gold)] flex items-center gap-1.5">
                     <Plus className="w-4 h-4" /> Recharger mon Crédit AfriSOS

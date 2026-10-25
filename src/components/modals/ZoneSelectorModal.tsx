@@ -131,7 +131,7 @@ export const ZoneSelectorModal: React.FC<ZoneSelectorModalProps> = ({
         )}
 
         {/* Liste scrollable indépendante */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+        <div className="flex-1 overflow-y-auto p-3 space-y-2.5 afrisos-keyboard-scroll-pad">
           {(visibleCountriesList || []).map((country) => {
             const isCountryOpen = expandedCountry === country.code || searchQuery.trim().length > 0;
             const isCountryActive = country.status === 'ACTIVE' || country.active;

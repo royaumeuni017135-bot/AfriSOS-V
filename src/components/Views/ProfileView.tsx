@@ -807,7 +807,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // EDIT PROFILE SCREEN (C7.5 Android-First Form)
   if (viewingEditProfile) {
     return (
-      <div className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-5 animate-in slide-in-from-right duration-200">
+      <div className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-5 animate-in slide-in-from-right duration-200 afrisos-keyboard-scroll-pad">
         
         {/* Sticky Sub-Header */}
         <PageHeader

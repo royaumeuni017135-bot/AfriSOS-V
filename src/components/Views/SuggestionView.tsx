@@ -303,7 +303,7 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
           </div>
 
           {/* Corps du formulaire défilable */}
-          <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-4 overscroll-contain">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-4 overscroll-contain afrisos-keyboard-scroll-pad">
             {renderFormContent()}
           </div>
         </div>
@@ -325,7 +325,7 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
       />
 
       {/* Formulaire */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 max-w-xl mx-auto w-full space-y-4">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 max-w-xl mx-auto w-full space-y-4 afrisos-keyboard-scroll-pad">
         {renderFormContent()}
       </div>
     </div>

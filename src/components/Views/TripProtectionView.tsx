@@ -551,7 +551,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
       {/* TAB 1: PLANIFIER UN TRAJET */}
       {activeTab === 'plan' && (
-        <div className="px-2.5 sm:px-4 py-3 space-y-3.5 w-full">
+        <div className="px-2.5 sm:px-4 py-3 space-y-3.5 w-full afrisos-keyboard-scroll-pad">
           {!routingSub.active && (
             <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5 font-sans">
               <X className="w-5 h-5 shrink-0" />
