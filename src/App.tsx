@@ -118,6 +118,7 @@ import { CountryRegistryProvider } from './context/CountryRegistryContext';
 import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
 import { useKeyboardInset } from './hooks/useKeyboardInset';
+import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
 
 function MainAppContent() {
   useKeyboardInset();
@@ -2179,6 +2180,7 @@ export default function App() {
       <ModuleRegistryProvider>
         <CountryRegistryProvider>
           <HeaderSyncProvider>
+            <KeyboardDebugOverlay />
             <MainAppContent />
           </HeaderSyncProvider>
         </CountryRegistryProvider>
