@@ -324,8 +324,9 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
     expect(screen.getByText('Signal souverain')).toBeTruthy();
     unmountFounder1();
 
-    // 3. Fondateur même si sovereignSignalEnabled=false : les deux choix (Signaler un incident + Signal souverain) restent toujours présents
+    // 3. Fondateur si sovereignSignalEnabled=false : le menu de choix ne s'affiche pas et Signaler ouvre directement la voie normale
     mockSovereignSignalEnabled = false;
+    onReportClick.mockClear();
     render(
       <NavigationHarness
         barPosition="top"
@@ -335,8 +336,8 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
       />
     );
     fireEvent.click(screen.getByTestId('nav-report-button'));
-    expect(screen.getByText('Signaler un incident')).toBeTruthy();
-    expect(screen.getByText('Signal souverain')).toBeTruthy();
+    expect(screen.queryByTestId('report-founder-menu')).toBeNull();
+    expect(onReportClick).toHaveBeenCalledTimes(1);
   });
 
   it('mémorise la position dans localStorage (clé versionnée) avec "top" par défaut', () => {

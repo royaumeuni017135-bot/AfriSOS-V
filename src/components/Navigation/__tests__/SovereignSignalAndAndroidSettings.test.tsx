@@ -37,22 +37,23 @@ vi.mock('../../../context/ModuleRegistryContext', () => ({
 }));
 
 describe('Partie 1 — Signal souverain pour le fondateur uniquement', () => {
-  it('reconnaît le fondateur strictement par UID ou claim supremeFounder, jamais par nom ni e-mail seul', () => {
+  it('reconnaît le fondateur strictement par FOUNDER_UID ou custom claim vérifié (claims?.supremeFounder), jamais par subject.supremeFounder, nom ni e-mail seul', () => {
     // 1. E-mail seul ou nom seul -> REFUSÉ
     expect(isSupremeFounder(FOUNDER_EMAIL)).toBe(false);
     expect(isSupremeFounder('Jhs.kmj7@gmail.com')).toBe(false);
     expect(isSupremeFounder('Sylvester Founder')).toBe(false);
     expect(isSupremeFounder({ email: FOUNDER_EMAIL, name: 'Fondateur Suprême', role: 'FOUNDER' })).toBe(false);
 
-    // 2. Citoyen ordinaire -> REFUSÉ
+    // 2. Citoyen ordinaire ou objet utilisateur avec supremeFounder: true hors claims -> REFUSÉ
     expect(isSupremeFounder({ uid: 'citizen_uid_123', email: FOUNDER_EMAIL })).toBe(false);
+    expect(isSupremeFounder({ uid: 'citizen_uid_123', supremeFounder: true })).toBe(false);
 
     // 3. UID exact du fondateur -> ACCEPTÉ
     expect(isSupremeFounder(FOUNDER_UID)).toBe(true);
     expect(isSupremeFounder({ uid: FOUNDER_UID })).toBe(true);
     expect(isSupremeFounder({ id: FOUNDER_UID })).toBe(true);
 
-    // 4. Custom claim supremeFounder vérifié -> ACCEPTÉ
+    // 4. Custom claim supremeFounder vérifié (claims?.supremeFounder) -> ACCEPTÉ
     expect(isSupremeFounder({ uid: 'custom_uid', claims: { supremeFounder: true } })).toBe(true);
   });
 
@@ -75,24 +76,28 @@ describe('Partie 1 — Signal souverain pour le fondateur uniquement', () => {
     expect(screen.queryByText('Signal souverain')).toBeNull();
   });
 
-  it('affiche les deux choix (« Signaler un incident » et « Signal souverain ») pour le fondateur et déclenche les actions associées', () => {
+  it('affiche le menu de choix pour le fondateur seulement si sovereignSignalEnabled est activé et permet de le désactiver', () => {
     const onClose = vi.fn();
     const onNormal = vi.fn();
     const onSovereign = vi.fn();
+    const onDisable = vi.fn();
 
-    render(
+    const { rerender } = render(
       <FounderReportChoiceMenu
         isOpen={true}
         isSuperFounder={true}
+        sovereignSignalEnabled={true}
         onClose={onClose}
         onSelectIncidentReport={onNormal}
         onSelectSovereignSignal={onSovereign}
+        onDisableSovereignSignal={onDisable}
       />
     );
 
     expect(screen.getByTestId('report-founder-menu')).toBeTruthy();
     const normalBtn = screen.getByTestId('founder-choice-incident');
     const sovereignBtn = screen.getByTestId('founder-choice-sovereign');
+    const disableBtn = screen.getByTestId('founder-choice-disable-sovereign');
 
     expect(normalBtn.textContent).toContain('Signaler un incident');
     expect(sovereignBtn.textContent).toContain('Signal souverain');
@@ -102,6 +107,23 @@ describe('Partie 1 — Signal souverain pour le fondateur uniquement', () => {
 
     fireEvent.click(sovereignBtn);
     expect(onSovereign).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(disableBtn);
+    expect(onDisable).toHaveBeenCalledTimes(1);
+
+    // Quand sovereignSignalEnabled est désactivé (false), le menu de choix ne s'affiche plus
+    rerender(
+      <FounderReportChoiceMenu
+        isOpen={true}
+        isSuperFounder={true}
+        sovereignSignalEnabled={false}
+        onClose={onClose}
+        onSelectIncidentReport={onNormal}
+        onSelectSovereignSignal={onSovereign}
+        onDisableSovereignSignal={onDisable}
+      />
+    );
+    expect(screen.queryByTestId('report-founder-menu')).toBeNull();
   });
 });
 

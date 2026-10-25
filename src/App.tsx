@@ -118,7 +118,7 @@ import { CountryRegistryProvider } from './context/CountryRegistryContext';
 import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
 function MainAppContent() {
-  const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig, refreshUserProfile } = useAuth();
+  const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig, updateSystemConfig, refreshUserProfile } = useAuth();
   const { isModuleCitizenVisible, loading: modulesLoading } = useModuleRegistry();
 
   // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage et nettoyer le cache résiduel
@@ -393,6 +393,8 @@ function MainAppContent() {
     setIsSovereignReportOpen(true);
   };
 
+  const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
+
   // Mécanisme commun unique pour TOUS les points d'entrée de « Signaler »
   const triggerReportEntry = (initialDescription?: string, initialFiles?: File[]) => {
     if (initialFiles && initialFiles.length > 0) {
@@ -401,7 +403,7 @@ function MainAppContent() {
     if (initialDescription !== undefined) {
       setReportInitialDescription(initialDescription);
     }
-    if (isSovereignFounder) {
+    if (isSovereignFounder && isSovereignSignalEnabled) {
       window.history.pushState({ modal: 'founder_report_choice' }, '');
       setIsFounderReportChoiceOpen(true);
       return;
@@ -1263,9 +1265,14 @@ function MainAppContent() {
       <FounderReportChoiceMenu
         isOpen={isFounderReportChoiceOpen}
         isSuperFounder={isSovereignFounder}
+        sovereignSignalEnabled={isSovereignSignalEnabled}
         onClose={() => setIsFounderReportChoiceOpen(false)}
         onSelectIncidentReport={() => openReportNormalModal(reportInitialDescription)}
         onSelectSovereignSignal={openSovereignReport}
+        onDisableSovereignSignal={() => {
+          updateSystemConfig({ sovereignSignalEnabled: false });
+          showToast('Signal souverain désactivé sur « Signaler » (réactivable au Centre Fondateur).');
+        }}
         mode="modal"
       />
 
@@ -2116,7 +2123,6 @@ function MainAppContent() {
         theme={theme}
         onOpenProfile={() => openTabFromDrawer('profile')}
         onOpenMap={() => openTabFromDrawer('map')}
-        onOpenReport={() => openTabFromDrawer('report')}
         onOpenWallet={() => openViewFromDrawer('wallet')}
         onOpenMonetization={openMonetizationFromDrawer}
         onOpenPro={() => openViewFromDrawer('pro')}

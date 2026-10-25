@@ -4,15 +4,18 @@ import { NAV_FOUNDER_MENU_ICONS } from './navSharedIcons';
 export interface FounderReportChoiceMenuProps {
   isOpen: boolean;
   isSuperFounder: boolean;
+  sovereignSignalEnabled?: boolean;
   onClose: () => void;
   onSelectIncidentReport: () => void;
   onSelectSovereignSignal: () => void;
+  onDisableSovereignSignal?: () => void;
   mode?: 'modal' | 'popover-top' | 'popover-bottom';
 }
 
 /**
  * Mécanisme commun unique de choix de signalement réservé exclusivement au Fondateur.
- * Propose systématiquement :
+ * S'affiche uniquement si le Signal souverain est activé (sovereignSignalEnabled !== false).
+ * Propose :
  * 1. « Signaler un incident » (voie normale citoyenne)
  * 2. « Signal souverain » (publications permanentes qui ne disparaissent pas)
  * Aucun rendu pour un citoyen (!isSuperFounder).
@@ -20,12 +23,14 @@ export interface FounderReportChoiceMenuProps {
 export const FounderReportChoiceMenu: React.FC<FounderReportChoiceMenuProps> = ({
   isOpen,
   isSuperFounder,
+  sovereignSignalEnabled = true,
   onClose,
   onSelectIncidentReport,
   onSelectSovereignSignal,
+  onDisableSovereignSignal,
   mode = 'modal'
 }) => {
-  if (!isOpen || !isSuperFounder) {
+  if (!isOpen || !isSuperFounder || sovereignSignalEnabled === false) {
     return null;
   }
 
@@ -106,6 +111,22 @@ export const FounderReportChoiceMenu: React.FC<FounderReportChoiceMenuProps> = (
           </div>
         </div>
       </button>
+
+      {onDisableSovereignSignal && (
+        <div className="pt-1 border-t border-gray-800/80 light:border-gray-200/80">
+          <button
+            type="button"
+            data-testid="founder-choice-disable-sovereign"
+            onClick={() => {
+              onClose();
+              onDisableSovereignSignal();
+            }}
+            className="w-full py-1.5 px-2 rounded-xl text-[10px] font-mono text-gray-400 hover:text-gray-200 light:text-gray-500 light:hover:text-gray-800 hover:bg-white/5 light:hover:bg-black/5 transition-colors cursor-pointer text-center"
+          >
+            Désactiver Signal souverain (réactivable au Centre Fondateur)
+          </button>
+        </div>
+      )}
     </div>
   );
 

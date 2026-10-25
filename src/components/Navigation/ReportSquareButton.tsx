@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useAuth } from '../../context/AuthContext';
 import { NAV_TAB_ICONS } from './navSharedIcons';
 import { FounderReportChoiceMenu } from './FounderReportChoiceMenu';
 
@@ -16,9 +17,11 @@ export const ReportSquareButton: React.FC<ReportSquareButtonProps> = ({
   onOpenSovereignSignal
 }) => {
   const { isModuleVisible } = useModuleRegistry();
+  const { systemConfig, updateSystemConfig } = useAuth();
   const [showFounderMenu, setShowFounderMenu] = useState(false);
 
   const showReport = isModuleVisible('report', 'nav');
+  const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
 
   if (!showReport) {
     return null;
@@ -32,7 +35,7 @@ export const ReportSquareButton: React.FC<ReportSquareButtonProps> = ({
         type="button"
         data-testid="nav-report-button"
         onClick={() => {
-          if (isSuperFounder && onOpenSovereignSignal) {
+          if (isSuperFounder && onOpenSovereignSignal && isSovereignSignalEnabled) {
             setShowFounderMenu(prev => !prev);
           } else {
             onOpenReport();
@@ -52,9 +55,15 @@ export const ReportSquareButton: React.FC<ReportSquareButtonProps> = ({
         <FounderReportChoiceMenu
           isOpen={showFounderMenu}
           isSuperFounder={isSuperFounder}
+          sovereignSignalEnabled={isSovereignSignalEnabled}
           onClose={() => setShowFounderMenu(false)}
           onSelectIncidentReport={onOpenReport}
           onSelectSovereignSignal={onOpenSovereignSignal}
+          onDisableSovereignSignal={
+            updateSystemConfig
+              ? () => updateSystemConfig({ sovereignSignalEnabled: false })
+              : undefined
+          }
           mode="popover-top"
         />
       )}

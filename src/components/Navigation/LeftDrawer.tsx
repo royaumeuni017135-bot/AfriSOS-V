@@ -31,8 +31,7 @@ import {
   Building2,
   Clock,
   CloudSun,
-  Activity,
-  PlusCircle
+  Activity
 } from 'lucide-react';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
@@ -92,7 +91,6 @@ interface LeftDrawerProps {
   onOpenFamily?: () => void;
   onOpenServices?: () => void;
   onOpenMap?: () => void;
-  onOpenReport?: () => void;
   onOpenCopilot?: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
@@ -124,7 +122,6 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenFamily,
   onOpenServices,
   onOpenMap,
-  onOpenReport,
   onOpenCopilot,
   onOpenSettings,
   onOpenHelp,
@@ -416,21 +413,6 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
             </button>
 
           </div>
-
-          {onOpenReport && isModuleVisible('report', 'nav') && (
-            <button
-              type="button"
-              data-testid="drawer-report-button"
-              onClick={() => {
-                onClose();
-                onOpenReport();
-              }}
-              className="w-full py-3 px-4 rounded-xl bg-[#D4AF37] hover:bg-[#c29e2f] active:scale-[0.98] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md shadow-[#D4AF37]/20 transition-all cursor-pointer"
-            >
-              <PlusCircle className="w-4 h-4 stroke-[2.5]" />
-              <span>+ Signaler un incident</span>
-            </button>
-          )}
 
           {/* B. SECTION 1: SÉCURITÉ & VIGILANCE */}
           {showSectionSecurity && (showMap || showTripProtection || showFamily || showCopilot) && (

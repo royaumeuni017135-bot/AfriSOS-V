@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   HomeStudioService,
   DEFAULT_HOME_STUDIO_CONFIG,
@@ -36,6 +37,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   overrideNavConfig
 }) => {
   const { isModuleVisible } = useModuleRegistry();
+  const { systemConfig, updateSystemConfig } = useAuth();
+  const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
   const [showFounderMenu, setShowFounderMenu] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isPopupBlockingNav, setIsPopupBlockingNav] = useState(false);
@@ -130,9 +133,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <FounderReportChoiceMenu
           isOpen={showFounderMenu}
           isSuperFounder={isSuperFounder}
+          sovereignSignalEnabled={isSovereignSignalEnabled}
           onClose={() => setShowFounderMenu(false)}
           onSelectIncidentReport={() => onTabChange('report')}
           onSelectSovereignSignal={onOpenSovereignSignal}
+          onDisableSovereignSignal={
+            updateSystemConfig
+              ? () => updateSystemConfig({ sovereignSignalEnabled: false })
+              : undefined
+          }
           mode="popover-bottom"
         />
       )}
@@ -182,7 +191,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               <button
                 data-testid="nav-report-button"
                 onClick={() => {
-                  if (isSuperFounder && onOpenSovereignSignal) {
+                  if (isSuperFounder && onOpenSovereignSignal && isSovereignSignalEnabled) {
                     setShowFounderMenu(prev => !prev);
                   } else {
                     onTabChange('report');

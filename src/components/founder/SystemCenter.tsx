@@ -3,6 +3,7 @@ import { Server, Database, Terminal, RefreshCw, ShieldCheck, CheckCircle2, Play,
 import { runFamilyPlansTests, TestResult } from '../../utils/familyPlansTests';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
+import { isSupremeFounder, useSupremeFounderClaim } from '../../config/founder';
 import { NotificationsDiagnostic } from './NotificationsDiagnostic';
 import { ContactConfigCard } from './ContactConfigCard';
 
@@ -20,13 +21,17 @@ interface SystemCenterProps {
 }
 
 export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditLog, triggerQuickAction }) => {
-  const { systemConfig, updateSystemConfig } = useAuth();
+  const { user, firebaseUser, systemConfig, updateSystemConfig } = useAuth();
+  const hasClaim = useSupremeFounderClaim();
+  const isSovereignFounder = Boolean(hasClaim || isSupremeFounder(firebaseUser) || isSupremeFounder(user));
+  const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
   const [testResults, setTestResults] = useState<TestResult[] | null>(null);
   const [runningTests, setRunningTests] = useState(false);
   const [isDemoActive, setIsDemoActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
 
   const handleToggleSovereignSignal = async () => {
-    const next = !systemConfig.sovereignSignalEnabled;
+    if (!isSovereignFounder) return;
+    const next = !isSovereignSignalEnabled;
     await updateSystemConfig({ sovereignSignalEnabled: next });
     addAuditLog(`Bouton Signal Souverain ${next ? 'RÉACTIVÉ' : 'DÉSACTIVÉ'} par le Fondateur`, 'security');
     triggerQuickAction(next ? 'Bouton Signal Souverain réactivé sur le menu Signaler !' : 'Bouton Signal Souverain désactivé.');
@@ -167,45 +172,52 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
 
       </div>
       
-      {/* CONTRÔLE DU BOUTON SIGNAL SOUVERAIN (NOUVEAU) */}
-      <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border-2 border-[#D4AF37]/30 space-y-4 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className={`p-2.5 rounded-2xl border transition-all ${systemConfig.sovereignSignalEnabled ? 'bg-[#D4AF37]/10 border-[#D4AF37] text-[#D4AF37]' : 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-400'}`}>
-              <Crown className="w-6 h-6" />
+      {/* CONTRÔLE DU BOUTON SIGNAL SOUVERAIN (FONDATEUR UNIQUEMENT) */}
+      {isSovereignFounder && (
+        <div
+          data-testid="founder-system-sovereign-signal-card"
+          className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border-2 border-[#D4AF37]/30 space-y-4 shadow-sm"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className={`p-2.5 rounded-2xl border transition-all ${isSovereignSignalEnabled ? 'bg-[#D4AF37]/10 border-[#D4AF37] text-[#D4AF37]' : 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-400'}`}>
+                <Crown className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">
+                  Visibilité du Bouton « Signal Souverain »
+                </h3>
+                <p className="text-[11px] text-[#6B6661] dark:text-gray-400 mt-1 max-w-md">
+                  Active ou désactive l'accès au choix « Signal souverain » dans le menu « Signaler » du Fondateur. Même désactivé, cette commande reste visible ici pour le réactiver à tout moment.
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">
-                Visibilité du Bouton « Signal Souverain »
-              </h3>
-              <p className="text-[11px] text-[#6B6661] dark:text-gray-400 mt-1 max-w-md">
-                Active ou désactive l'accès direct au formulaire de publication officielle dans le menu « Signaler » du Fondateur.
-              </p>
-            </div>
-          </div>
 
-          <button
-            onClick={handleToggleSovereignSignal}
-            className={`px-4 py-3 rounded-2xl text-xs font-black transition-all flex items-center gap-2 shadow-lg active:scale-95 cursor-pointer ${
-              systemConfig.sovereignSignalEnabled
-                ? 'bg-emerald-500 text-stone-950 hover:bg-emerald-400'
-                : 'bg-[#D4AF37] text-black hover:bg-[#F5D061]'
-            }`}
-          >
-            {systemConfig.sovereignSignalEnabled ? (
-              <>
-                <CheckCircle2 className="w-4 h-4" />
-                <span>BOUTON ACTIF</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-4 h-4 fill-current" />
-                <span>RÉACTIVER LE BOUTON</span>
-              </>
-            )}
-          </button>
+            <button
+              type="button"
+              data-testid="founder-system-toggle-sovereign-signal"
+              onClick={handleToggleSovereignSignal}
+              className={`px-4 py-3 rounded-2xl text-xs font-black transition-all flex items-center gap-2 shadow-lg active:scale-95 cursor-pointer ${
+                isSovereignSignalEnabled
+                  ? 'bg-emerald-500 text-stone-950 hover:bg-emerald-400'
+                  : 'bg-[#D4AF37] text-black hover:bg-[#F5D061]'
+              }`}
+            >
+              {isSovereignSignalEnabled ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>BOUTON ACTIF (DÉSACTIVER)</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>RÉACTIVER LE BOUTON</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* MODE DÉMO FONDATEUR & PURGE DES DONNÉES DE TEST */}
       <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-amber-500/40 dark:border-[#D4AF37]/30 space-y-4 shadow-xs">

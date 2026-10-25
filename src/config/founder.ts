@@ -96,7 +96,7 @@ export function isSupremeFounder(subject?: any): boolean {
     if (uid === FOUNDER_UID) return true;
 
     // Check for the verified custom claim supremeFounder
-    if (subject.claims?.supremeFounder === true || subject.supremeFounder === true) return true;
+    if (subject.claims?.supremeFounder === true) return true;
 
     // If it's the current authenticated user, also check the reactive token claim cache
     if (currentUser && uid && uid === currentUser.uid && cachedClaimUid === uid) {
