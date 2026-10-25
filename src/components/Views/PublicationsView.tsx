@@ -34,6 +34,7 @@ import { auth } from '../../config/firebase';
 import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
 import { getSafePublicAvatar } from '../../utils/publicIdentity';
+import { voteIncident } from '../../utils/storage';
 
 export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED' | 'HIDDEN';
 
@@ -327,7 +328,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const pubToLike = publications.find(p => p.id === pubId);
     if (!pubToLike) return;
     if (pubToLike.isDerivedFromIncident || pubId.startsWith('inc_')) {
-      return; // Désactivé sur les éléments dérivés d'incidents
+      const targetIncId = pubToLike.incidentId || pubToLike.emergencyEventId || pubId.replace(/^inc_/, '');
+      await voteIncident(targetIncId, 'confirm', firebaseUser.uid);
+      return;
     }
 
     const originalPublications = [...publications];
@@ -397,7 +400,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const pubToDislike = publications.find(p => p.id === pubId);
     if (!pubToDislike) return;
     if (pubToDislike.isDerivedFromIncident || pubId.startsWith('inc_')) {
-      return; // Désactivé sur les éléments dérivés d'incidents
+      const targetIncId = pubToDislike.incidentId || pubToDislike.emergencyEventId || pubId.replace(/^inc_/, '');
+      await voteIncident(targetIncId, 'contest', firebaseUser.uid);
+      return;
     }
 
     const originalPublications = [...publications];
@@ -987,7 +992,6 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                           setZoomMediaType(type);
                         }}
                         onRetryPublish={handleRetryPublish}
-                        hideShare={true}
                       />
                     );
                   }

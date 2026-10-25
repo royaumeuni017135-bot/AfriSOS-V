@@ -1138,10 +1138,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
 
     const pubToLike = publications.find(p => p.id === pubId);
-    if (!pubToLike) return;
-    if (pubToLike.isDerivedFromIncident || pubId.startsWith('inc_')) {
-      return; // Désactivé sur dérivés d'incidents
+    if (pubToLike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
+      const targetIncId = pubToLike?.incidentId || pubToLike?.emergencyEventId || pubId.replace(/^inc_/, '');
+      onVoteIncident(targetIncId, 'confirm');
+      return;
     }
+    if (!pubToLike) return;
 
     const originalPublications = [...publications];
 
@@ -1208,10 +1210,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
 
     const pubToDislike = publications.find(p => p.id === pubId);
-    if (!pubToDislike) return;
-    if (pubToDislike.isDerivedFromIncident || pubId.startsWith('inc_')) {
-      return; // Désactivé sur dérivés d'incidents
+    if (pubToDislike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
+      const targetIncId = pubToDislike?.incidentId || pubToDislike?.emergencyEventId || pubId.replace(/^inc_/, '');
+      onVoteIncident(targetIncId, 'contest');
+      return;
     }
+    if (!pubToDislike) return;
 
     const originalPublications = [...publications];
 
@@ -1860,10 +1864,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
               visibility: 'PUBLIC',
               reportCount: 0,
               reportedBy: [],
-              likesCount: item.likesCount || 0,
-              likedBy: [],
+              likesCount: inc?.confirmationsCount ?? item.likesCount ?? 0,
+              likedBy: inc?.confirmerIds || [],
+              dislikesCount: inc?.contestationsCount ?? 0,
+              dislikedBy: inc?.contesterIds || [],
+              confirmationsCount: inc?.confirmationsCount ?? item.likesCount ?? 0,
+              contestationsCount: inc?.contestationsCount ?? 0,
               commentsCount: item.commentsCount || 0,
               comments: [],
+              incidentId: inc?.id || item.id,
               isDerivedFromIncident: true,
               isPinned: Boolean(item.isPinned),
               emergencyEventId: inc?.id || item.id,

@@ -6,6 +6,7 @@ export type PublicationReactionType = 'like' | 'dislike';
 export interface ReactionOptionConfig {
   type: PublicationReactionType;
   label: string;
+  incidentLabel: string;
   emoji: string;
 }
 
@@ -14,8 +15,8 @@ export interface ReactionOptionConfig {
  * sans les implémenter aujourd'hui.
  */
 export const PUBLICATION_REACTION_OPTIONS: ReadonlyArray<ReactionOptionConfig> = [
-  { type: 'like', label: "J'aime", emoji: '👍' },
-  { type: 'dislike', label: "Je n'aime pas", emoji: '👎' }
+  { type: 'like', label: "J'aime", incidentLabel: 'Confirmer', emoji: '👍' },
+  { type: 'dislike', label: "Je n'aime pas", incidentLabel: 'Contester', emoji: '👎' }
 ];
 
 const LONG_PRESS_DELAY_MS = 420;
@@ -40,6 +41,7 @@ interface VoteButtonsProps {
 
 export const VoteButtons: React.FC<VoteButtonsProps> = ({
   itemId,
+  itemType,
   likesCount,
   likedBy,
   dislikesCount = 0,
@@ -60,6 +62,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
 
+  const isIncidentItem = isDerivedFromIncident || itemType === 'incident';
   const userId = firebaseUser?.uid || currentUserId;
   const isLiked = Boolean(userId && userId !== 'guest_user_id' && likedBy.includes(userId));
   const isDisliked = Boolean(userId && userId !== 'guest_user_id' && dislikedBy.includes(userId));
@@ -101,7 +104,6 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
 
   const handleLike = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (isDerivedFromIncident) return;
     if (isGuest || !userId || userId === 'guest_user_id') {
       triggerAuthRequiredModal("Pour voter ou soutenir cette publication, vous devez vous connecter avec votre compte Google.");
       return;
@@ -138,7 +140,6 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
 
   const handleDislike = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (isDerivedFromIncident) return;
     if (isGuest || !userId || userId === 'guest_user_id') {
       triggerAuthRequiredModal("Pour contester ou voter sur cette publication, vous devez vous connecter avec votre compte Google.");
       return;
@@ -174,7 +175,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
   };
 
   const startLongPress = () => {
-    if (isDerivedFromIncident || !serviceToggleDislike) return;
+    if (!serviceToggleDislike) return;
     longPressTriggeredRef.current = false;
     clearLongPressTimer();
     longPressTimerRef.current = window.setTimeout(() => {
@@ -198,7 +199,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
   };
 
   const handleContextMenu = (e: React.MouseEvent) => {
-    if (isDerivedFromIncident || !serviceToggleDislike) return;
+    if (!serviceToggleDislike) return;
     e.preventDefault();
     e.stopPropagation();
     clearLongPressTimer();
@@ -216,45 +217,43 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
   };
 
   return (
-    <div ref={containerRef} className="relative inline-flex items-center flex-shrink-0">
-      {/* Bouton unique « J'aime » : appui court = J'aime, appui long = menu flottant « Je n'aime pas » */}
+    <div ref={containerRef} className="relative inline-flex items-center shrink-0">
+      {/* Bouton pouce unique en icône seule (sans le mot « J'aime ») :
+          Appui court = J'aime (ou Confirmer), Appui long = menu flottant « Je n'aime pas » (ou Contester) */}
       <button
         type="button"
         id={`feed-like-btn-${itemId}`}
         data-testid={`vote-like-btn-${itemId}`}
-        disabled={isDerivedFromIncident}
         onClick={handlePrimaryButtonClick}
         onContextMenu={handleContextMenu}
         onPointerDown={startLongPress}
         onPointerUp={endLongPress}
         onPointerLeave={endLongPress}
         onPointerCancel={endLongPress}
+        aria-label={isIncidentItem ? 'Confirmer' : "J'aime"}
         aria-haspopup={Boolean(serviceToggleDislike)}
         aria-expanded={isReactionMenuOpen}
-        className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors h-[40px] min-w-[88px] select-none ${
-          isDerivedFromIncident
-            ? 'bg-gray-100/50 dark:bg-white/[0.02] border-gray-200/50 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-60 cursor-not-allowed'
-            : isLiked
+        className={`h-[44px] min-h-[44px] min-w-[44px] px-2.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors select-none shrink-0 ${
+          isLiked
             ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-400 shadow-xs active:scale-95 cursor-pointer'
             : isDisliked
             ? 'bg-rose-500/15 border-rose-500/60 text-rose-700 dark:text-rose-400 shadow-xs active:scale-95 cursor-pointer'
             : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-emerald-500/50 active:scale-95 cursor-pointer'
         }`}
         title={
-          isDerivedFromIncident
-            ? "Signalement issu d'un incident de terrain (vote non applicable)"
+          isIncidentItem
+            ? 'Appui court : Confirmer • Appui long : Contester'
             : "Appui court : J'aime • Appui long : Je n'aime pas"
         }
       >
         <ThumbsUp
-          className={`w-3.5 h-3.5 shrink-0 ${
-            isLiked && !isDerivedFromIncident ? 'fill-current text-emerald-500' : ''
+          className={`w-4 h-4 shrink-0 ${
+            isLiked ? 'fill-current text-emerald-500' : ''
           }`}
         />
-        <span className="truncate">J&apos;aime</span>
         <span
           data-testid={`like-count-${itemId}`}
-          className="tabular-nums min-w-[1.1rem] text-center inline-block"
+          className="text-[11px] font-mono font-bold tabular-nums min-w-[1.25rem] text-center inline-block"
         >
           {likesCount}
         </span>
@@ -263,25 +262,25 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
         {serviceToggleDislike && (
           <span
             data-testid={`dislike-count-${itemId}`}
-            className={`inline-flex items-center gap-0.5 pl-1.5 ml-0.5 border-l border-gray-300/60 dark:border-white/10 text-[10px] font-medium tabular-nums min-w-[1.75rem] justify-center ${
-              isDisliked && !isDerivedFromIncident
+            className={`inline-flex items-center gap-0.5 pl-1.5 ml-0.5 border-l border-gray-300/60 dark:border-white/10 text-[10px] font-mono font-medium tabular-nums min-w-[1.6rem] justify-center ${
+              isDisliked
                 ? 'text-rose-600 dark:text-rose-400 font-bold'
                 : 'text-gray-400 dark:text-gray-500'
             }`}
-            title={`Je n'aime pas : ${dislikesCount}`}
+            title={`${isIncidentItem ? 'Contestations' : "Je n'aime pas"} : ${dislikesCount}`}
           >
             <ThumbsDown
               className={`w-2.5 h-2.5 shrink-0 ${
-                isDisliked && !isDerivedFromIncident ? 'fill-current text-rose-500' : ''
+                isDisliked ? 'fill-current text-rose-500' : ''
               }`}
             />
-            <span>{dislikesCount}</span>
+            <span className="tabular-nums min-w-[0.75rem] text-center inline-block">{dislikesCount}</span>
           </span>
         )}
       </button>
 
-      {/* Petit menu flottant au-dessus (position: absolute -> aucun décalage de mise en page) */}
-      {isReactionMenuOpen && !isDerivedFromIncident && serviceToggleDislike && (
+      {/* Petit menu flottant juste au-dessus (position: absolute -> aucun décalage de mise en page) */}
+      {isReactionMenuOpen && serviceToggleDislike && (
         <div
           role="menu"
           data-testid={`reaction-menu-${itemId}`}
@@ -292,6 +291,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
             const isOptionActive =
               (option.type === 'like' && isLiked) ||
               (option.type === 'dislike' && isDisliked);
+            const displayLabel = isIncidentItem ? option.incidentLabel : option.label;
             return (
               <button
                 key={option.type}
@@ -299,7 +299,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
                 role="menuitem"
                 data-testid={`reaction-option-${option.type}-${itemId}`}
                 onClick={(e) => handleSelectReaction(e, option.type)}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer active:scale-95 ${
+                className={`px-2.5 py-1.5 min-h-[36px] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer active:scale-95 ${
                   option.type === 'dislike'
                     ? isOptionActive
                       ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/50'
@@ -314,7 +314,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
                 ) : (
                   <ThumbsDown className={`w-3.5 h-3.5 shrink-0 ${isOptionActive ? 'fill-current text-rose-500' : 'text-rose-500'}`} />
                 )}
-                <span>{option.label}</span>
+                <span>{displayLabel}</span>
               </button>
             );
           })}

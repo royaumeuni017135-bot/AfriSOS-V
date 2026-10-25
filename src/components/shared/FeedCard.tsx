@@ -36,7 +36,7 @@ import {
   SentinelleUser,
   Incident 
 } from '../../types';
-import { formatTimeAgo, updateIncidentSituationStatus } from '../../utils/storage';
+import { formatTimeAgo, updateIncidentSituationStatus, voteIncident } from '../../utils/storage';
 import { VoteButtons } from '../VoteButtons';
 import { PublicationService } from '../../services/PublicationService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
@@ -294,15 +294,25 @@ export const FeedCard: React.FC<FeedCardProps> = ({
     )
   );
 
+  const isDerivedFromIncident = Boolean(pub.isDerivedFromIncident || pub.incidentId || (pub.id && pub.id.startsWith('inc_')));
+
   const commentsCount = pub.comments?.length || pub.commentsCount || 0;
-  const likesCount = typeof pub.likesCount === 'number' 
-    ? pub.likesCount 
-    : (typeof pub.confirmationsCount === 'number' ? pub.confirmationsCount : (pub.likedBy?.length || 0));
-  const likedBy = pub.likedBy || [];
-  const dislikesCount = typeof pub.dislikesCount === 'number' 
-    ? pub.dislikesCount 
-    : (typeof pub.contestationsCount === 'number' ? pub.contestationsCount : (pub.dislikedBy?.length || 0));
-  const dislikedBy = pub.dislikedBy || [];
+  const likesCount = isDerivedFromIncident && typeof pub.confirmationsCount === 'number'
+    ? pub.confirmationsCount
+    : typeof pub.likesCount === 'number'
+      ? pub.likesCount
+      : (typeof pub.confirmationsCount === 'number' ? pub.confirmationsCount : (pub.likedBy?.length || 0));
+  const likedBy = isDerivedFromIncident && Array.isArray((pub as any).confirmerIds)
+    ? (pub as any).confirmerIds
+    : (pub.likedBy || []);
+  const dislikesCount = isDerivedFromIncident && typeof pub.contestationsCount === 'number'
+    ? pub.contestationsCount
+    : typeof pub.dislikesCount === 'number'
+      ? pub.dislikesCount
+      : (typeof pub.contestationsCount === 'number' ? pub.contestationsCount : (pub.dislikedBy?.length || 0));
+  const dislikedBy = isDerivedFromIncident && Array.isArray((pub as any).contesterIds)
+    ? (pub as any).contesterIds
+    : (pub.dislikedBy || []);
 
   const pubLat = pub.location?.lat ?? pub.location?.latitude;
   const pubLng = pub.location?.lng ?? pub.location?.longitude;
@@ -345,25 +355,31 @@ export const FeedCard: React.FC<FeedCardProps> = ({
     onOpenMap(loc, pub.id);
   };
 
-  // Actions de Vote unifiées
-  const isDerivedFromIncident = Boolean(pub.isDerivedFromIncident || (pub.id && pub.id.startsWith('inc_')));
-
+  // Actions de Vote unifiées (Publications & Reconnaissance des incidents)
   const handleServiceToggleLike = async (itemId: string, uid: string) => {
-    if (isDerivedFromIncident) return;
     if (onToggleLike) {
-      onToggleLike(itemId);
-    } else {
-      await PublicationService.toggleLike(itemId, uid, currentUser.id);
+      await onToggleLike(itemId);
+      return;
     }
+    if (isDerivedFromIncident) {
+      const targetIncidentId = pub.incidentId || itemId.replace(/^inc_/, '');
+      await voteIncident(targetIncidentId, 'confirm', uid);
+      return;
+    }
+    await PublicationService.toggleLike(itemId, uid, currentUser.id);
   };
 
   const handleServiceToggleDislike = async (itemId: string, uid: string) => {
-    if (isDerivedFromIncident) return;
     if (onToggleDislike) {
-      onToggleDislike(itemId);
-    } else {
-      await PublicationService.toggleDislike(itemId, uid, currentUser.id);
+      await onToggleDislike(itemId);
+      return;
     }
+    if (isDerivedFromIncident) {
+      const targetIncidentId = pub.incidentId || itemId.replace(/^inc_/, '');
+      await voteIncident(targetIncidentId, 'contest', uid);
+      return;
+    }
+    await PublicationService.toggleDislike(itemId, uid, currentUser.id);
   };
 
   const handleVoteChange = (
@@ -896,24 +912,26 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       )}
 
       {/* ------------------------------------------------------------------ */}
-      {/* 7. DISPOSITION DES BOUTONS SELON LA DENSITÉ                        */}
-      {/* Sur l'accueil : J'aime, Commenter, Partager, Voir sur la carte + ⋯  */}
-      {/* Dans le Flux : J'aime, Commenter, Voir sur la carte + ⋯            */}
+      {/* 7. RANGÉE D'ACTIONS DE LA CARTE (density="home" ET Flux)           */}
+      {/* Gauche : 👍 (+ compteur), 💬 (+ compteur), Partager, ⋯ (~44 px)    */}
+      {/* Droite : « Voir sur la carte » complet aligné à droite             */}
       {/* ------------------------------------------------------------------ */}
-      <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-1 overflow-visible">
-        <div className="flex items-center gap-1.5 min-w-0 flex-shrink">
-          {/* 1. J'aime (appui court = J'aime, appui long / menu flottant = Je n'aime pas) */}
+      <div
+        data-testid={`feed-actions-row-${pub.id}`}
+        className="pt-2 border-t border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-1.5 overflow-visible"
+      >
+        <div
+          data-testid={`feed-actions-icons-${pub.id}`}
+          className="flex flex-wrap items-center gap-1.5 min-w-0 shrink-0"
+        >
+          {/* 1. 👍 Pouce unique : appui court = J'aime/Confirmer, appui long / menu = Je n'aime pas/Contester */}
           {pub.allowLikes === false || pub.likesDisabled ? (
-            <div className="px-2.5 py-1.5 rounded-xl bg-gray-100/60 dark:bg-white/5 border border-gray-200 dark:border-white/5 text-gray-400 text-[10px] font-bold select-none h-[40px] flex items-center flex-shrink-0">
-              <span>Votes désactivés</span>
-            </div>
-          ) : density === 'feed' && isDerivedFromIncident ? (
-            <div 
-              className="flex-shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[11px] font-bold select-none h-[40px]"
-              title="Signalement issu d'un incident de terrain"
+            <div
+              data-testid={`feed-likes-disabled-${pub.id}`}
+              className="px-2.5 rounded-xl bg-gray-100/60 dark:bg-white/5 border border-gray-200 dark:border-white/5 text-gray-400 text-[10px] font-bold select-none h-[44px] min-h-[44px] inline-flex items-center shrink-0 whitespace-nowrap"
+              title="Votes désactivés sur cette publication"
             >
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-              <span>Signalement de terrain</span>
+              <span>Votes désactivés</span>
             </div>
           ) : (
             <VoteButtons
@@ -935,14 +953,16 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             />
           )}
 
-          {/* 2. Commenter */}
+          {/* 2. 💬 Commenter (icône + compteur largeur constante, sans texte « Commenter ») */}
           {(pub.allowComments === false || pub.commentsDisabled) ? (
             <div
-              className="h-[40px] px-2.5 flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/5 bg-gray-100/70 dark:bg-white/5 text-gray-500 dark:text-gray-400 text-[10px] font-semibold gap-1.5 cursor-not-allowed select-none"
+              data-testid={`feed-comments-disabled-${pub.id}`}
+              className="h-[44px] min-h-[44px] min-w-[44px] px-2.5 shrink-0 inline-flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/5 bg-gray-100/70 dark:bg-white/5 text-gray-500 dark:text-gray-400 text-[10px] font-semibold gap-1 cursor-not-allowed select-none whitespace-nowrap"
               title="Commentaires désactivés sur cette publication"
+              aria-label="Commentaires désactivés"
             >
               <MessageCircle className="w-4 h-4 opacity-40 shrink-0" />
-              <span className="truncate">{density === 'home' ? 'Comm. off' : 'Commentaires désactivés'}</span>
+              <span>Off</span>
             </div>
           ) : (
             <button
@@ -952,18 +972,17 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 e.stopPropagation();
                 onOpenComments(pub);
               }}
-              className="px-2.5 py-1.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors h-[40px] min-w-[60px] flex-shrink-0 active:scale-95 cursor-pointer"
+              className="h-[44px] min-h-[44px] min-w-[44px] px-2.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors shrink-0 active:scale-95 cursor-pointer"
               title="Commenter cette publication"
               aria-label="Commenter"
             >
               <MessageCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-[#D4AF37]" />
-              <span className="hidden sm:inline">Commenter</span>
-              <span className="text-[11px] tabular-nums min-w-[1.25rem] text-center inline-block">{commentsCount}</span>
+              <span className="text-[11px] font-mono tabular-nums min-w-[1.25rem] text-center inline-block">{commentsCount}</span>
             </button>
           )}
 
-          {/* 3. Partager (visible directement sur l'accueil) */}
-          {density === 'home' && !hideShare && (
+          {/* 3. Partager (icône seule, ~44 px, visible sur l'accueil ET dans le Flux) */}
+          {!hideShare && (
             <button
               type="button"
               id={`feed-share-btn-${pub.id}`}
@@ -971,38 +990,16 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 e.stopPropagation();
                 if (onShare) onShare(pub);
               }}
-              className="px-2.5 py-1.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors h-[40px] flex-shrink-0 cursor-pointer active:scale-95"
+              className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer active:scale-95"
               title="Partager"
               aria-label="Partager"
             >
               <Share2 className="w-4 h-4 shrink-0 text-blue-500" />
-              <span className="hidden sm:inline">Partager</span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 flex-shrink min-w-0">
-          {/* 4. « Voir sur la carte » (icône de repère, visible sur l'accueil et dans le Flux, même action) */}
-          {onOpenMap && showMap && (
-            <button
-              type="button"
-              id={`feed-map-btn-${pub.id}`}
-              disabled={isMapDisabled}
-              onClick={handleMapClick}
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 h-[40px] flex-shrink min-w-[64px] transition-colors ${
-                isMapDisabled
-                  ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-50 cursor-not-allowed pointer-events-none'
-                  : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-[#D4AF37] border-amber-500/30 cursor-pointer active:scale-95'
-              }`}
-              title={isMapDisabled ? (isExpiredOrDone ? 'Publication expirée ou terminée' : 'Position GPS non disponible') : 'Voir sur la carte'}
-            >
-              <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate">Voir sur la carte</span>
             </button>
           )}
 
-          {/* Menu « ⋯ » (Plus d'options) */}
-          <div className="relative flex-shrink-0 z-30" ref={menuRef} onClick={(e) => e.stopPropagation()}>
+          {/* 4. Menu « ⋯ » (icône seule, ~44 px) */}
+          <div className="relative shrink-0 z-30" ref={menuRef} onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               id={`feed-more-btn-${pub.id}`}
@@ -1011,43 +1008,25 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 e.preventDefault();
                 setIsMenuOpen(prev => !prev);
               }}
-              className={`w-[40px] h-[40px] rounded-xl border transition-colors flex items-center justify-center cursor-pointer ${
+              className={`w-[44px] h-[44px] min-w-[44px] min-h-[44px] rounded-xl border transition-colors inline-flex items-center justify-center cursor-pointer ${
                 isMenuOpen
                   ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-amber-900 dark:text-[#D4AF37]'
                   : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300'
               }`}
               title="Plus d'options"
+              aria-label="Plus d'options"
               aria-expanded={isMenuOpen}
             >
-              <MoreHorizontal className="w-4 h-4" />
+              <MoreHorizontal className="w-4 h-4 shrink-0" />
             </button>
 
             {/* Menu Pop-up contextuel */}
             {isMenuOpen && (
               <div 
-                className="absolute right-0 bottom-full mb-2 w-56 p-1.5 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-gray-200 dark:border-gray-800 shadow-2xl z-[100] animate-in fade-in zoom-in-95 duration-100 space-y-1"
+                className="absolute left-0 sm:left-auto sm:right-0 bottom-full mb-2 w-56 max-w-[calc(100vw-2.5rem)] p-1.5 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-gray-200 dark:border-gray-800 shadow-2xl z-[100] animate-in fade-in zoom-in-95 duration-100 space-y-1"
                 role="menu"
                 onClick={(e) => e.stopPropagation()}
               >
-                {/* ↗️ Partager (dans le menu pour le Flux si non masqué) */}
-                {density === 'feed' && !hideShare && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      setIsMenuOpen(false);
-                      if (onShare) {
-                        try { onShare(pub); } catch (err) { console.warn('Share error:', err); }
-                      }
-                    }}
-                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                    role="menuitem"
-                  >
-                    <Share2 className="w-4 h-4 text-blue-500" />
-                    <span>Partager</span>
-                  </button>
-                )}
 
                 {/* 🔖 Enregistrer / Retirer des favoris */}
                 <button
@@ -1182,6 +1161,25 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             )}
           </div>
         </div>
+
+        {/* 5. Un seul bouton « Voir sur la carte » avec icône de repère, texte complet, aligné à droite */}
+        {onOpenMap && showMap && (
+          <button
+            type="button"
+            id={`feed-map-btn-${pub.id}`}
+            disabled={isMapDisabled}
+            onClick={handleMapClick}
+            className={`ml-auto px-3 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1.5 h-[44px] min-h-[44px] shrink-0 whitespace-nowrap transition-colors ${
+              isMapDisabled
+                ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-50 cursor-not-allowed pointer-events-none'
+                : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-[#D4AF37] border-amber-500/30 cursor-pointer active:scale-95'
+            }`}
+            title={isMapDisabled ? (isExpiredOrDone ? 'Publication expirée ou terminée' : 'Position GPS non disponible') : 'Voir sur la carte'}
+          >
+            <MapPin className="w-3.5 h-3.5 shrink-0" />
+            <span>Voir sur la carte</span>
+          </button>
+        )}
       </div>
 
       {/* ------------------------------------------------------------------ */}
