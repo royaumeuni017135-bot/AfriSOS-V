@@ -2300,10 +2300,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
           {/* FIXED BOTTOM COMPOSER */}
           <footer
-            style={{
-              transform: keyboardInset > 0 ? `translateY(-${keyboardInset}px)` : 'none'
-            }}
-            className="shrink-0 px-3 py-2 sm:py-2.5 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border-t border-[#2A2A2A] light:border-[#E5DFD5] backdrop-blur-md z-20 font-sans transition-transform duration-200 ease-out"
+            className="shrink-0 px-3 py-2 sm:py-2.5 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border-t border-[#2A2A2A] light:border-[#E5DFD5] backdrop-blur-md z-20 font-sans afrisos-composer"
           >
             {!chatSub.active ? (
               <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-center text-xs text-amber-400 max-w-4xl mx-auto flex items-center justify-center gap-2 select-text">

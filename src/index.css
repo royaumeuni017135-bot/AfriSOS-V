@@ -1039,7 +1039,29 @@ body.light .btn-delete-account:hover *,
    ========================================================================== */
 :root {
   --afrisos-sidebar-w: 0px;
+  --afrisos-keyboard-h: 0px;
 }
+
+@media (min-width: 1100px) and (min-height: 700px) {
+  :root {
+    --afrisos-keyboard-h: 0px !important;
+  }
+}
+
+/* ==========================================================================
+   Barre de Saisie Mobile & Clavier Virtuel (.afrisos-composer)
+   ========================================================================== */
+.afrisos-composer {
+  transform: translate3d(0, calc(-1 * var(--afrisos-keyboard-h, 0px)), 0);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+
+.afrisos-keyboard-scroll-pad {
+  padding-bottom: calc(var(--afrisos-keyboard-h, 0px) + 16px);
+  transition: padding-bottom 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 
 @media (min-width: 900px) and (min-height: 600px) {
   /* Overlays & popups : le floutage/fond sombre couvre TOUTE l'application de bord à bord (menu latéral, carte, header, etc.) */

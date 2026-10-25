@@ -284,7 +284,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
       </div>
 
       {/* 3. Fil de conversation direct */}
-      <main className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
+      <main className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 afrisos-keyboard-scroll-pad">
         
         {isInitialLoading ? (
           <div className="py-12 text-center text-xs font-mono text-gray-500 flex flex-col items-center gap-2">
@@ -367,7 +367,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
       </main>
 
       {/* 4. Barre de saisie Android-first */}
-      <footer className="p-3 bg-white dark:bg-[#0E0E0E] border-t border-[#E5E0D5] dark:border-gray-800 shrink-0 space-y-2">
+      <footer className="p-3 bg-white dark:bg-[#0E0E0E] border-t border-[#E5E0D5] dark:border-gray-800 shrink-0 space-y-2 afrisos-composer">
         {errorMessage && (
           <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs flex items-center gap-2 animate-in fade-in">
             <AlertCircle className="w-4 h-4 shrink-0" />

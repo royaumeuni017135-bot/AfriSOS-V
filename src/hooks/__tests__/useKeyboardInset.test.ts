@@ -68,6 +68,7 @@ describe('useKeyboardInset hook', () => {
 
     expect(result.current.keyboardInset).toBe(280);
     expect(result.current.isKeyboardOpen).toBe(true);
+    expect(document.documentElement.style.getPropertyValue('--afrisos-keyboard-h')).toBe('280px');
 
     // Simulate virtual keyboard closing
     act(() => {
@@ -77,9 +78,36 @@ describe('useKeyboardInset hook', () => {
 
     expect(result.current.keyboardInset).toBe(0);
     expect(result.current.isKeyboardOpen).toBe(false);
+    expect(document.documentElement.style.getPropertyValue('--afrisos-keyboard-h')).toBe('0px');
+  });
+
+  it('forces 0 inset and isKeyboardOpen: false on PC screens (width >= 1100 && height >= 700)', () => {
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1200 });
+    Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: 800 });
+
+    const mockVv = {
+      height: 500,
+      offsetTop: 0,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn()
+    };
+
+    Object.defineProperty(window, 'visualViewport', {
+      writable: true,
+      configurable: true,
+      value: mockVv
+    });
+
+    const { result } = renderHook(() => useKeyboardInset());
+    expect(result.current.keyboardInset).toBe(0);
+    expect(result.current.isKeyboardOpen).toBe(false);
+    expect(document.documentElement.style.getPropertyValue('--afrisos-keyboard-h')).toBe('0px');
   });
 
   it('ignores minor variations below threshold (e.g. browser address bar collapse)', () => {
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 390 });
+    Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: 800 });
+
     const listeners: Record<string, Function[]> = {};
     const mockVv = {
       height: 800,

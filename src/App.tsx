@@ -117,7 +117,10 @@ import { ModuleRegistryProvider, useModuleRegistry } from './context/ModuleRegis
 import { CountryRegistryProvider } from './context/CountryRegistryContext';
 import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
+import { useKeyboardInset } from './hooks/useKeyboardInset';
+
 function MainAppContent() {
+  useKeyboardInset();
   const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig, updateSystemConfig, refreshUserProfile } = useAuth();
   const { isModuleCitizenVisible, loading: modulesLoading } = useModuleRegistry();
 

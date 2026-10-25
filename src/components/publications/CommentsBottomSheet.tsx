@@ -367,10 +367,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
         {/* Barre de saisie fixée en bas : se place juste au-dessus du clavier sans redimensionner ni soulever le panneau */}
         <form 
           onSubmit={handlePostComment}
-          className="p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-[#161616] flex items-center gap-2 shrink-0 shadow-lg z-10 transition-transform duration-200 ease-out"
-          style={{
-            transform: keyboardInset > 0 ? `translateY(-${keyboardInset}px)` : 'none'
-          }}
+          className="p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-[#161616] flex items-center gap-2 shrink-0 shadow-lg z-10 afrisos-composer"
         >
           <input
             ref={inputRef}
