@@ -239,8 +239,41 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
 
   // Lecture vidéo locale et ratio adaptatif sans décalage (mémorisé avant le chargement si disponible)
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
+  const mediaContainerRef = useRef<HTMLDivElement | null>(null);
   const initialFirstMedia = (pub.media && pub.media[0]) || (pub.mediaUrl ? { type: pub.mediaType, url: pub.mediaUrl, posterUrl: pub.posterUrl } : null);
   const [mediaAspectRatio] = useState<number | null>(() => resolveKnownMediaAspectRatio(initialFirstMedia, pub));
+
+  // Garantir qu'une seule vidéo joue à la fois dans tout le fil et relâcher le décodeur matériel hors écran
+  useEffect(() => {
+    if (!isPlayingVideo) return;
+
+    const handleOtherVideoPlay = (e: Event) => {
+      const custom = e as CustomEvent<{ pubId?: string }>;
+      if (custom.detail?.pubId && custom.detail.pubId !== pub.id) {
+        setIsPlayingVideo(false);
+      }
+    };
+    window.addEventListener('afrisos:feed-video-play', handleOtherVideoPlay);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined' && mediaContainerRef.current) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (entry && !entry.isIntersecting) {
+            setIsPlayingVideo(false);
+          }
+        },
+        { threshold: 0.15 }
+      );
+      observer.observe(mediaContainerRef.current);
+    }
+
+    return () => {
+      window.removeEventListener('afrisos:feed-video-play', handleOtherVideoPlay);
+      if (observer) observer.disconnect();
+    };
+  }, [isPlayingVideo, pub.id]);
 
   // Identifiants et permissions
   const currentUid = firebaseUser?.uid || currentUser?.id || '';
@@ -950,6 +983,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
 
         return (
           <div 
+            ref={mediaContainerRef}
             onClick={() => onZoomMedia && onZoomMedia(firstMedia.url!, isVideo ? 'VIDEO' : 'PHOTO')}
             className={`relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-zinc-950 cursor-pointer group w-full flex items-center justify-center transition-colors mx-auto ${
               density === 'home' ? 'min-h-[190px]' : 'min-h-[220px]'
@@ -975,7 +1009,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                       KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
                     }
                   }}
-                  className="w-full h-full object-cover bg-zinc-950 rounded-2xl"
+                  className="w-full h-full object-cover bg-zinc-950"
                   style={{ backgroundColor: '#09090b' }}
                 />
               ) : (
@@ -984,6 +1018,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                     <img 
                       src={firstMedia.posterUrl} 
                       alt="Aperçu vidéo" 
+                      loading="lazy"
                       draggable={false}
                       onContextMenu={(e) => e.preventDefault()}
                       onLoad={(e) => {
@@ -997,8 +1032,8 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                     />
                   ) : (
                     <video
-                      src={`${firstMedia.url}#t=0.1`}
-                      preload="metadata"
+                      src={firstMedia.url}
+                      preload="none"
                       playsInline
                       muted
                       onLoadedMetadata={(e) => {
@@ -1007,7 +1042,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                           KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
                         }
                       }}
-                      className="w-full h-full object-cover bg-zinc-950 rounded-2xl pointer-events-none"
+                      className="w-full h-full object-cover bg-zinc-950 pointer-events-none"
                       style={{ backgroundColor: '#09090b' }}
                     />
                   )}
@@ -1015,12 +1050,15 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (typeof window !== 'undefined') {
+                        window.dispatchEvent(new CustomEvent('afrisos:feed-video-play', { detail: { pubId: pub.id } }));
+                      }
                       setIsPlayingVideo(true);
                     }}
                     className="absolute inset-0 flex items-center justify-center bg-black/35 hover:bg-black/45 transition-colors cursor-pointer z-10"
                     aria-label="Lire la vidéo"
                   >
-                    <div className="w-14 h-14 rounded-full bg-black/85 border-2 border-[#D4AF37] text-white flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-transform">
+                    <div className="w-14 h-14 rounded-full bg-[#09090b] border-2 border-[#D4AF37] text-white flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-transform">
                       <Play className="w-7 h-7 ml-1 fill-[#D4AF37] text-[#D4AF37]" />
                     </div>
                   </button>
@@ -1049,7 +1087,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
               />
             )}
 
-            {/* Bouton Agrandir en haut à gauche (adapté au thème clair et sombre) */}
+            {/* Bouton Agrandir en haut à gauche (sans backdrop-blur sur surface vidéo pour éviter les artefacts GPU au défilement en thème sombre) */}
             <button
               type="button"
               onClick={(e) => {
@@ -1058,7 +1096,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                   onZoomMedia(firstMedia.url, isVideo ? 'VIDEO' : 'PHOTO');
                 }
               }}
-              className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-white/90 light:bg-white/95 dark:bg-black/85 hover:bg-white dark:hover:bg-black text-gray-900 dark:text-white text-[10px] font-mono font-bold border border-gray-300 dark:border-white/30 flex items-center gap-1.5 shadow-xl z-20 backdrop-blur-md active:scale-95 cursor-pointer"
+              className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-white light:bg-white dark:bg-[#0A0A0A] hover:bg-gray-100 dark:hover:bg-black text-gray-900 dark:text-white text-[10px] font-mono font-bold border border-gray-300 dark:border-white/30 flex items-center gap-1.5 shadow-xl z-20 active:scale-95 cursor-pointer"
               title="Agrandir en plein écran"
             >
               <Maximize2 className="w-3 h-3 text-[#D4AF37]" />

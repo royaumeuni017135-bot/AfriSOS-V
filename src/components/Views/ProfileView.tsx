@@ -813,7 +813,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       }
     } catch (err: any) {
       console.error('[Profile] Error saving profile:', err);
-      setSaveErrorMessage('Erreur lors de l’enregistrement de l’avatar ou du profil dans la base de données. Veuillez réessayer.');
+      const specificMsg = typeof err?.message === 'string' && err.message.trim().length > 0
+        ? err.message.trim()
+        : 'Erreur lors de l’enregistrement de l’avatar ou du profil dans la base de données. Veuillez réessayer.';
+      setSaveErrorMessage(specificMsg);
     } finally {
       setIsSaving(false);
     }

@@ -129,4 +129,85 @@ describe('Audit Anonymat et Profil Citoyen', () => {
     const firstRealAvatar = screen.getByTitle('Homme Africain');
     expect(firstRealAvatar).toBeDefined();
   });
+
+  it('Point 4 : Reconnaissance stricte du Fondateur uniquement par FOUNDER_UID ou claim supremeFounder, jamais par e-mail ni rôle', async () => {
+    const { isFounderOrCofounder, FOUNDER_UID, generateStablePublicPseudo, FOUNDER_FIXED_CITIZEN_PSEUDO } = await import('../../utils/publicIdentity');
+    const { isSupremeFounder } = await import('../../config/founder');
+
+    expect(isFounderOrCofounder(FOUNDER_UID)).toBe(true);
+    expect(isFounderOrCofounder({ uid: 'custom_uid', claims: { supremeFounder: true } })).toBe(true);
+    expect(isFounderOrCofounder({ uid: 'citizen_uid', email: 'Jhs.kmj7@gmail.com', role: 'FOUNDER' })).toBe(false);
+    expect(isSupremeFounder({ uid: 'citizen_uid', email: 'Jhs.kmj7@gmail.com', role: 'FOUNDER' })).toBe(false);
+    expect(generateStablePublicPseudo(FOUNDER_UID)).toBe(FOUNDER_FIXED_CITIZEN_PSEUDO);
+    expect(generateStablePublicPseudo('citizen_uid_999', 'FOUNDER', 'Test', 'Jhs.kmj7@gmail.com')).not.toBe(FOUNDER_FIXED_CITIZEN_PSEUDO);
+  });
+
+  it('Point 5 : PublicProfileModal utilise computeRealAuthorReportsCount dédupliqué sans gonfler avec totalReports fictif', async () => {
+    const { computeRealAuthorReportsCount } = await import('../PublicProfileModal');
+    const { PublicationRepository } = await import('../../repositories/PublicationRepository');
+    const { IncidentRepository } = await import('../../repositories/IncidentRepository');
+
+    vi.spyOn(IncidentRepository, 'getAll').mockReturnValue([
+      { id: 'inc_1001', authorId: 'user_abc', title: 'Incident 1' } as any,
+      { id: 'inc_1002', authorId: 'user_abc', title: 'Incident 2' } as any,
+    ]);
+    vi.spyOn(PublicationRepository, 'getAll').mockReturnValue([
+      // Publication miroir de inc_1001 -> ne doit pas être comptée deux fois
+      { id: 'inc_1001', emergencyEventId: 'inc_1001', authorId: 'user_abc', caption: 'Miroir Incident 1' } as any,
+      // Publication autonome -> doit être comptée
+      { id: 'pub_2001', authorId: 'user_abc', caption: 'Publication autonome' } as any,
+    ]);
+
+    const count = computeRealAuthorReportsCount({
+      authorId: 'user_abc',
+      totalReports: 99, // valeur stockée obsolète qui ne doit pas écraser le vrai décompte
+    });
+    expect(count).toBe(3); // 2 incidents + 1 publication autonome (miroir inc_1001 dédupliqué)
+  });
+
+  it('Point 6 : BLACKLISTED_FOUNDER_EMAILS refuse systématiquement fondateur et cofondateur même avec displayRole ou isCoFounder, et isSentinelOrFounder refuse authorName/isOfficial sans UID ou claim', async () => {
+    const { BLACKLISTED_FOUNDER_EMAILS, isSupremeFounder, FOUNDER_UID } = await import('../../config/founder');
+    const { isFounderOrCofounder, isSentinelOrFounder } = await import('../../utils/publicIdentity');
+    const { PublicationService } = await import('../../services/PublicationService');
+    const { FounderSandboxService } = await import('../../utils/founderSandbox');
+    const { UserRepository } = await import('../../repositories/UserRepository');
+    const { getUserStatusLabel } = await import('../../utils/userStatus');
+
+    expect(BLACKLISTED_FOUNDER_EMAILS).toContain('royaumeuni017135@gmail.com');
+
+    const blacklistedDocWithCofounder = {
+      id: 'some_uid_123',
+      uid: 'some_uid_123',
+      email: 'royaumeuni017135@gmail.com',
+      role: 'FOUNDER',
+      displayRole: 'COFOUNDER',
+      isFounder: true,
+      isCoFounder: true,
+      claims: { supremeFounder: true },
+    };
+
+    expect(isSupremeFounder(blacklistedDocWithCofounder)).toBe(false);
+    expect(isFounderOrCofounder(blacklistedDocWithCofounder)).toBe(false);
+    PublicationService.registerCofounderEmail('royaumeuni017135@gmail.com');
+    expect(PublicationService.isFounder('royaumeuni017135@gmail.com', blacklistedDocWithCofounder)).toBe(false);
+    expect(FounderSandboxService.isFounder(blacklistedDocWithCofounder as any, blacklistedDocWithCofounder as any)).toBe(false);
+
+    const sanitized = UserRepository.sanitizeUser(blacklistedDocWithCofounder as any);
+    expect(sanitized.role).toBe('USER');
+    expect(sanitized.displayRole).toBeUndefined();
+    expect((sanitized as any).isFounder).toBeUndefined();
+    expect((sanitized as any).isCoFounder).toBeUndefined();
+    expect(getUserStatusLabel(blacklistedDocWithCofounder as any)).not.toContain('Fondateur');
+    expect(getUserStatusLabel(blacklistedDocWithCofounder as any)).not.toContain('Cofondateur');
+
+    // Vérification de isSentinelOrFounder : ne reconnaît plus par authorName ("AfriSOS officiel") ni isOfficial ni authorLevel ("Fondateur Suprême")
+    expect(isSentinelOrFounder({ authorId: 'citizen_999', authorName: 'AfriSOS officiel' })).toBe(false);
+    expect(isSentinelOrFounder({ authorId: 'citizen_999', authorName: 'Canal AfriSOS officiel' })).toBe(false);
+    expect(isSentinelOrFounder({ authorId: 'citizen_999', isOfficial: true })).toBe(false);
+    expect(isSentinelOrFounder({ authorId: 'citizen_999', authorLevel: 'Fondateur Suprême' })).toBe(false);
+
+    // Mais reconnaît toujours le vrai fondateur par FOUNDER_UID ou claim supremeFounder
+    expect(isSentinelOrFounder({ authorId: FOUNDER_UID })).toBe(true);
+    expect(isSentinelOrFounder({ authorId: 'uid_with_claim', claims: { supremeFounder: true } } as any)).toBe(true);
+  });
 });

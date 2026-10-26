@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ShieldCheck, Activity, MapPin, CheckCircle2, Calendar, X, Quote } from 'lucide-react';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { db, isFirestore } from '../config/firebase';
-import { getPublicAuthorName, isSentinelOrFounder, isFounderAuthor, getSafePublicAvatar } from '../utils/publicIdentity';
+import { collection, doc, documentId, getCountFromServer, onSnapshot, query, where } from 'firebase/firestore';
+import { auth, db, isFirestore } from '../config/firebase';
+import { FOUNDER_UID, getPublicAuthorName, isSentinelOrFounder, isFounderAuthor, getSafePublicAvatar } from '../utils/publicIdentity';
 import { PublicBadgeService, PublicBadge } from '../services/PublicBadgeService';
 import { UserAvatar } from './shared/UserAvatar';
 import { FounderNameBadge } from './shared/FounderNameBadge';
@@ -40,7 +40,7 @@ interface PublicProfileModalProps {
 }
 
 /**
- * Calcule le nombre exact et réel de signalements/publications publiés par un auteur,
+ * Calcule localement (repli hors-ligne / synchrone) le nombre de signalements/publications d'un auteur,
  * en dédupliquant les publications et les incidents liés (incidentId / emergencyEventId / préfixe inc_).
  */
 export function computeRealAuthorReportsCount(author: PublicProfileAuthor | null): number {
@@ -85,11 +85,63 @@ export function computeRealAuthorReportsCount(author: PublicProfileAuthor | null
     }
   }
 
-  if (typeof author.totalReports === 'number' && author.totalReports > uniqueKeys.size) {
-    return author.totalReports;
+  return uniqueKeys.size;
+}
+
+/**
+ * Interroge directement le serveur Firestore avec getCountFromServer sur `incidents` ET `publications`
+ * filtrées par `authorId`, sans compter deux fois les publications miroirs d'incidents.
+ *
+ * Mécanisme de déduplication serveur :
+ * - Tout incident est stocké dans `incidents/{inc_<timestamp>}` avec `authorId`.
+ * - Toute publication autonome créée via `PublicationService.createPublication` possède un identifiant `pub_<timestamp>_<rand>`.
+ * - Toute publication miroir d'incident créée dans `publications` lors d'un vote/commentaire/partage reprend
+ *   l'identifiant `inc_<timestamp>` du signalement source (`documentId() >= 'inc_'` et `< 'inc_\uf8ff'`).
+ * - Firestore indexe nativement `(authorId ASC, __name__ ASC)`, ce qui permet d'exécuter `getCountFromServer`
+ *   sur les publications miroirs sans index composite additionnel ni téléchargement des documents :
+ *   `total = count(incidents) + max(0, count(publications) - count(publications miroirs inc_*))`
+ */
+export async function fetchAuthorReportsCountFromServer(author: PublicProfileAuthor | null): Promise<number | null> {
+  if (!author || !isFirestore(db)) return null;
+  const isTargetFounder = isFounderAuthor(author);
+  const rawAuthorId = (author.authorId || '').trim();
+  const targetAuthorId = isTargetFounder
+    ? FOUNDER_UID
+    : rawAuthorId;
+
+  if (!targetAuthorId || targetAuthorId.startsWith('guest_')) {
+    return null;
   }
 
-  return uniqueKeys.size;
+  try {
+    const incidentsRef = collection(db, 'incidents');
+    const publicationsRef = collection(db, 'publications');
+
+    const incQuery = query(incidentsRef, where('authorId', '==', targetAuthorId));
+    const pubQuery = query(publicationsRef, where('authorId', '==', targetAuthorId));
+    const mirrorPubQuery = query(
+      publicationsRef,
+      where('authorId', '==', targetAuthorId),
+      where(documentId(), '>=', 'inc_'),
+      where(documentId(), '<', 'inc_\uf8ff')
+    );
+
+    const [incSnap, pubSnap, mirrorPubSnap] = await Promise.all([
+      getCountFromServer(incQuery),
+      getCountFromServer(pubQuery),
+      getCountFromServer(mirrorPubQuery)
+    ]);
+
+    const incidentsCount = incSnap.data().count;
+    const publicationsCount = pubSnap.data().count;
+    const mirrorPublicationsCount = mirrorPubSnap.data().count;
+    const standalonePublicationsCount = Math.max(0, publicationsCount - mirrorPublicationsCount);
+
+    return incidentsCount + standalonePublicationsCount;
+  } catch (err) {
+    console.warn('[PublicProfileModal] Erreur getCountFromServer:', err);
+    return null;
+  }
 }
 
 export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, onClose, author }) => {
@@ -106,6 +158,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
     createdAt?: string;
   } | null>(null);
   const [reportsTick, setReportsTick] = useState(0);
+  const [serverReportsCount, setServerReportsCount] = useState<number | null>(null);
 
   const isFounder = useMemo(() => (author ? isFounderAuthor(author) : false), [author]);
 
@@ -125,7 +178,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
     return () => unsub();
   }, [isOpen, author?.authorId]);
 
-  // Synchronisation réactive du compteur réel de signalements
+  // Synchronisation réactive lors de mises à jour locales des publications ou incidents
   useEffect(() => {
     if (!isOpen) return;
     const bump = () => setReportsTick((t) => t + 1);
@@ -137,7 +190,27 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
     };
   }, [isOpen]);
 
-  // Lecture temps réel des vraies informations du profil (bio, ville, quartier, fiabilité)
+  // Comptage serveur exact via getCountFromServer sur incidents et publications (dédupliqué)
+  useEffect(() => {
+    if (!isOpen || !author) {
+      setServerReportsCount(null);
+      return;
+    }
+    let cancelled = false;
+    fetchAuthorReportsCountFromServer(author).then((count) => {
+      if (!cancelled && typeof count === 'number') {
+        setServerReportsCount(count);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, author, reportsTick]);
+
+  // Lecture temps réel des vraies informations du profil uniquement depuis les sources autorisées :
+  // - Pour un profil tiers : JAMAIS d'écoute sur users/{authorId} (refusé par firestore.rules).
+  // - Pour le Fondateur : lecture de la source publique publicConfig/founderProfile (allow read: if true).
+  // - Pour l'utilisateur courant consultant son propre profil : lecture de son profil local / propre document.
   useEffect(() => {
     if (!isOpen || !author) {
       setLiveProfileData(null);
@@ -146,6 +219,13 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
 
     const unsubs: Array<() => void> = [];
     const localUser = UserRepository.get();
+    const currentAuthUid = auth?.currentUser?.uid || '';
+    const isOwnProfile = Boolean(
+      author.authorId && (
+        (currentAuthUid && author.authorId === currentAuthUid) ||
+        (localUser?.id && author.authorId === localUser.id)
+      )
+    );
 
     const syncFromLocalUser = (u: any) => {
       if (!u) return;
@@ -168,66 +248,39 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
       }
     };
 
-    syncFromLocalUser(localUser);
+    if (isOwnProfile) {
+      syncFromLocalUser(localUser);
+      const handleLocalUpdate = (e: Event) => {
+        const detail = (e as CustomEvent).detail || UserRepository.get();
+        syncFromLocalUser(detail);
+      };
+      window.addEventListener('afrisos_user_updated', handleLocalUpdate);
+      unsubs.push(() => window.removeEventListener('afrisos_user_updated', handleLocalUpdate));
+    }
 
-    const handleLocalUpdate = (e: Event) => {
-      const detail = (e as CustomEvent).detail || UserRepository.get();
-      syncFromLocalUser(detail);
-    };
-    window.addEventListener('afrisos_user_updated', handleLocalUpdate);
-    unsubs.push(() => window.removeEventListener('afrisos_user_updated', handleLocalUpdate));
-
-    if (isFirestore(db)) {
-      if (isFounder) {
-        const founderPublicRef = doc(db, 'publicConfig', 'founderProfile');
-        const unsubFounder = onSnapshot(
-          founderPublicRef,
-          (snap) => {
-            if (snap.exists()) {
-              const d = snap.data();
-              setLiveProfileData((prev) => ({
-                ...prev,
-                bio: d.bio !== undefined ? d.bio : prev?.bio,
-                city: d.city || prev?.city,
-                district: d.district || prev?.district,
-                displayName: d.displayName || prev?.displayName,
-                pseudo: d.pseudo || prev?.pseudo,
-                publicPseudo: d.publicPseudo || prev?.publicPseudo,
-                trustScore: 99,
-                createdAt: d.createdAt || prev?.createdAt
-              }));
-            }
-          },
-          () => {}
-        );
-        unsubs.push(unsubFounder);
-      }
-
-      if (author.authorId && !author.authorId.startsWith('guest_')) {
-        const userRef = doc(db, 'users', author.authorId);
-        const unsubUser = onSnapshot(
-          userRef,
-          (snap) => {
-            if (snap.exists()) {
-              const d = snap.data();
-              setLiveProfileData((prev) => ({
-                ...prev,
-                bio: d.bio !== undefined ? d.bio : prev?.bio,
-                city: d.city || prev?.city,
-                district: d.district || prev?.district,
-                displayName: d.displayName || prev?.displayName,
-                pseudo: d.pseudo || prev?.pseudo,
-                publicPseudo: d.publicPseudo || prev?.publicPseudo,
-                trustScore: isFounder ? 99 : (typeof d.trustScore === 'number' ? d.trustScore : prev?.trustScore),
-                totalReports: typeof d.contributions === 'number' ? d.contributions : prev?.totalReports,
-                createdAt: d.createdAt || prev?.createdAt
-              }));
-            }
-          },
-          () => {}
-        );
-        unsubs.push(unsubUser);
-      }
+    if (isFirestore(db) && isFounder) {
+      const founderPublicRef = doc(db, 'publicConfig', 'founderProfile');
+      const unsubFounder = onSnapshot(
+        founderPublicRef,
+        (snap) => {
+          if (snap.exists()) {
+            const d = snap.data();
+            setLiveProfileData((prev) => ({
+              ...prev,
+              bio: d.bio !== undefined ? d.bio : prev?.bio,
+              city: d.city || prev?.city,
+              district: d.district || prev?.district,
+              displayName: d.displayName || prev?.displayName,
+              pseudo: d.pseudo || prev?.pseudo,
+              publicPseudo: d.publicPseudo || prev?.publicPseudo,
+              trustScore: 99,
+              createdAt: d.createdAt || prev?.createdAt
+            }));
+          }
+        },
+        () => {}
+      );
+      unsubs.push(unsubFounder);
     }
 
     return () => {
@@ -237,12 +290,11 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
 
   const realTotalReports = useMemo(() => {
     void reportsTick;
-    const computed = computeRealAuthorReportsCount(author);
-    if (typeof liveProfileData?.totalReports === 'number' && liveProfileData.totalReports > computed) {
-      return liveProfileData.totalReports;
+    if (typeof serverReportsCount === 'number') {
+      return serverReportsCount;
     }
-    return computed;
-  }, [author, liveProfileData?.totalReports, reportsTick]);
+    return computeRealAuthorReportsCount(author);
+  }, [author, serverReportsCount, reportsTick]);
 
   if (!isOpen || !author) return null;
 

@@ -41,7 +41,7 @@ export class RaphaelProgressService {
   private static generateInitialProgress(userId: string): RaphaelProgress {
     const initialSkills: Record<string, boolean> = {};
     INITIAL_SKILL_TREE.forEach(node => {
-      initialSkills[node.id] = node.requiredLevel <= 1 && node.requiredXp <= 0 && node.prerequisiteSkillIds.length === 0;
+      initialSkills[node.id] = node.id === 'voice_listen' || node.id === 'voice_speak' || (node.requiredLevel <= 1 && node.requiredXp <= 0 && node.prerequisiteSkillIds.length === 0);
     });
 
     return {
@@ -259,6 +259,11 @@ export class RaphaelProgressService {
    * Noyau central → branches principales → sous-compétences → compétences avancées
    */
   static evaluateSkillStatus(node: RaphaelSkillNode, progress: RaphaelProgress): RaphaelSkillStatus {
+    // Les compétences vocales (Écoute vocale et Réponse vocale) sont débloquées par défaut pour tous
+    if (node.id === 'voice_listen' || node.id === 'voice_speak') {
+      return 'UNLOCKED';
+    }
+
     // 1. Si déjà débloquée par l'utilisateur, elle reste débloquée même si passée en bientôt disponible
     if (progress.skills[node.id] === true) {
       return 'UNLOCKED';

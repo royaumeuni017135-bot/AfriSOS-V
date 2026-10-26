@@ -184,12 +184,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
   const isUserLoggedIn = Boolean(firebaseUser || (isAuthenticated && user?.email));
   const isFounderAuthorized = isUserLoggedIn && (
-    currentUserEmail === SUPER_FOUNDER_EMAIL ||
-    (user?.role === 'FOUNDER' && (user as any)?.revokedAt === undefined) ||
+    PublicationService.isFounder(currentUserEmail, firebaseUser || user) ||
     (user?.displayRole === 'COFOUNDER' && (user as any)?.revokedAt === undefined) ||
-    ((user as any)?.isFounder === true && (user as any)?.revokedAt === undefined) ||
-    ((user as any)?.isCoFounder === true && (user as any)?.revokedAt === undefined) ||
-    PublicationService.isFounder(currentUserEmail, user)
+    ((user as any)?.isCoFounder === true && (user as any)?.revokedAt === undefined)
   );
 
   const addAuditLog = (action: string, category: 'moderation' | 'broadcast' | 'system' | 'security') => {

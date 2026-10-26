@@ -12,9 +12,9 @@ import {
   deleteField 
 } from 'firebase/firestore';
 import { PublicationService } from '../PublicationService';
-import { FOUNDER_EMAIL, SUPREME_FOUNDER_EMAILS, isSupremeFounder } from '../../config/founder';
+import { FOUNDER_EMAIL, SUPREME_FOUNDER_EMAILS, BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail, isSupremeFounder } from '../../config/founder';
 
-export { FOUNDER_EMAIL, SUPREME_FOUNDER_EMAILS, isSupremeFounder };
+export { FOUNDER_EMAIL, SUPREME_FOUNDER_EMAILS, BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail, isSupremeFounder };
 
 export interface RegisteredUser {
   id: string; // ID Firestore réel (Firebase UID)
@@ -200,7 +200,7 @@ export class AdminManagementService {
                 isFirestoreDoc: true
               });
 
-              if (data.displayRole === 'COFOUNDER' && data.email) {
+              if (data.displayRole === 'COFOUNDER' && data.email && !isBlacklistedFounderEmail(data.email)) {
                 PublicationService.registerCofounderEmail(data.email);
               }
             });
@@ -252,8 +252,9 @@ export class AdminManagementService {
               return;
             }
 
-            const isCoFounder = (displayRole === 'COFOUNDER' || data.isCoFounder === true) && !data.revokedAt && data.role !== 'USER';
-            const isFounder = (!data.revokedAt && (rawRole === 'FOUNDER' || data.isFounder === true)) || isCoFounder;
+            const isBlacklisted = isBlacklistedFounderEmail(email);
+            const isCoFounder = !isBlacklisted && (displayRole === 'COFOUNDER' || data.isCoFounder === true) && !data.revokedAt && data.role !== 'USER';
+            const isFounder = !isBlacklisted && ((!data.revokedAt && (rawRole === 'FOUNDER' || data.isFounder === true)) || isCoFounder);
 
             list.push({
               id: docSnap.id,

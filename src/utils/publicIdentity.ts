@@ -1,6 +1,7 @@
 import { SentinelleUser, SentinelProfile, Incident, CitizenPublication } from '../types';
-import { FOUNDER_EMAIL, BLACKLISTED_FOUNDER_EMAILS } from '../services/SentinelService';
+import { BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail } from '../config/founder';
 
+export { BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail };
 export const FOUNDER_FIXED_CITIZEN_PSEUDO = 'Veilleur-000-001';
 export const FOUNDER_UID = 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2';
 export const FOUNDER_RESERVED_UIDS: readonly string[] = [
@@ -245,10 +246,8 @@ export function generateDeterministicCitizenPseudo(id: string): string {
  * - Pour le Fondateur (email ou rôle) -> Fixé à "Veilleur-000-001"
  * - Pour les citoyens -> "Veilleur-XXX-XXX" déterministe basé sur l'UID de l'utilisateur
  */
-export function generateStablePublicPseudo(userId?: string, role?: string, authorName?: string, userEmail?: string): string {
-  const emailNorm = (userEmail || '').toLowerCase().trim();
-  const targetEmail = FOUNDER_EMAIL.toLowerCase().trim();
-  if (emailNorm === targetEmail || role === 'FOUNDER' || role === 'SUPER_FOUNDER') {
+export function generateStablePublicPseudo(userId?: string, _role?: string, _authorName?: string, _userEmail?: string): string {
+  if (userId && isFounderOrCofounder(userId)) {
     return FOUNDER_FIXED_CITIZEN_PSEUDO;
   }
 
@@ -260,8 +259,7 @@ export function generateStablePublicPseudo(userId?: string, role?: string, autho
 }
 
 /**
- * Détecte si l'auteur est le Fondateur Suprême basé sur son rôle ou ses identifiants uniques.
- * Réutilise les rôles FOUNDER / SUPER_FOUNDER sans jamais comparer le texte de nom.
+ * Détecte si l'auteur est le Fondateur Suprême basé uniquement sur FOUNDER_UID ou le custom claim supremeFounder.
  */
 export function isFounderAuthor(author: any): boolean {
   return isFounderOrCofounder(author);
@@ -283,16 +281,12 @@ export function isSentinelOrFounder(author: {
 }): boolean {
   if (!author) return false;
 
-  // Publications officielles du Fondateur
-  if (author.isOfficial || author.authorName === 'AfriSOS officiel' || author.authorName?.toLowerCase().includes('afrisos officiel')) {
+  // Reconnaissance stricte du Fondateur (FOUNDER_UID ou claim supremeFounder uniquement)
+  if (isFounderOrCofounder(author)) {
     return true;
   }
-  
-  const email = (author.authorEmail || author.userEmail || '').toLowerCase().trim();
-  const target = FOUNDER_EMAIL.toLowerCase().trim();
-  if (email && email === target) return true;
 
-  if (author.role === 'SENTINEL' || author.role === 'SENIOR_SENTINEL' || author.role === 'LEAD_SENTINEL' || author.role === 'FOUNDER' || author.role === 'SUPER_FOUNDER') {
+  if (author.role === 'SENTINEL' || author.role === 'SENIOR_SENTINEL' || author.role === 'LEAD_SENTINEL') {
     return true;
   }
 
@@ -304,8 +298,7 @@ export function isSentinelOrFounder(author: {
     author.authorLevel === 'Sentinelle' || 
     author.authorLevel === 'Protecteur' || 
     author.authorLevel === 'Ambassadeur' || 
-    author.authorLevel === 'Héros AfriSOS' ||
-    author.authorLevel === 'Fondateur Suprême'
+    author.authorLevel === 'Héros AfriSOS'
   ) {
     return true;
   }
@@ -338,8 +331,8 @@ export function getPublicAuthorName(author: {
 }): string {
   if (!author) return 'Citoyen AfriSOS';
 
-  if (author.isOfficial || author.authorName === 'AfriSOS officiel') {
-    return 'AfriSOS officiel';
+  if (isFounderOrCofounder(author)) {
+    return author.authorName || author.publicPseudo || author.authorPseudo || 'Fondateur Suprême';
   }
 
   if (isSentinelOrFounder(author)) {
@@ -449,6 +442,10 @@ export function isSimplePublicAvatarUrl(url?: string | null): boolean {
  */
 export function isFounderOrCofounder(author?: any): boolean {
   if (!author) return false;
+
+  if (isBlacklistedFounderEmail(author)) {
+    return false;
+  }
 
   // Si c'est un identifiant string (UID d'auteur)
   if (typeof author === 'string') {

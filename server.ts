@@ -7193,7 +7193,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       temporalDirective +
       identityDirective +
       (isUserFounder
-        ? `- L'utilisateur est le Fondateur : tu as accès à l'intégralité des modules et fonctions.\n`
+        ? `- L'utilisateur connecté est le FONDATEUR SUPRÊME d'AfriSOS (titre officiel : "Fondateur Suprême"). Ne l'appelle ou ne le qualifie JAMAIS de "cofondateur" ni "co-fondateur". Tu as accès à l'intégralité des modules et fonctions.\n`
         : `- Tu ne connais et ne proposes QUE les fonctions listées dans "FONCTIONS DISPONIBLES POUR CET UTILISATEUR".\n` +
           `- Ne parle JAMAIS, ne propose JAMAIS et n'explique JAMAIS une fonctionnalité absente de cette liste (ni les sections du Profil qui y sont liées).\n` +
           `- Si l'utilisateur demande une fonction non disponible dans cette liste, réponds uniquement qu'elle n'est pas disponible pour le moment, sans la décrire ni promettre de date.\n`);
@@ -13093,6 +13093,7 @@ async function startServer() {
     const userDoc = await adminDb.collection("users").doc(targetUid).get();
     const userData = userDoc.data() || {};
     if (
+      targetUid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
       userData.isFounder === true ||
       userData.role === 'SUPER_FOUNDER' ||
       userData.role === 'FOUNDER' ||
@@ -13174,10 +13175,11 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
-      // Interdiction pour le Fondateur et Cofondateurs
+      // Interdiction pour le Fondateur
       const userDoc = await adminDb.collection("users").doc(authUser.uid).get();
       const userData = userDoc.data() || {};
       if (
+        authUser.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
         authUser.supremeFounder ||
         userData.isFounder === true ||
         userData.role === 'SUPER_FOUNDER' ||

@@ -1869,6 +1869,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               title: inc?.title || item.title,
               mediaType: item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
               mediaUrl: item.mediaUrl,
+              posterUrl: inc?.posterUrl || item.posterUrl,
+              media: inc?.media,
               createdAt: inc?.createdAt || item.timestamp,
               location: inc?.location ? {
                 city: inc.location.city || '',

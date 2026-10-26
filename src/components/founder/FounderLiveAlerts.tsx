@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { db } from '../../config/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
-import { FOUNDER_EMAIL } from '../../services/SentinelService';
+import { isSupremeFounder } from '../../services/SentinelService';
 import { FounderTab } from './founderTypes';
 import { Bell, Volume2, VolumeX, X, ArrowRight, Wallet, MessageSquare, Wrench } from 'lucide-react';
 
@@ -73,9 +73,8 @@ export const FounderLiveAlerts: React.FC<FounderLiveAlertsProps> = ({ onNavigate
   });
 
   const isFounderUser = Boolean(
-    (firebaseUser?.email && firebaseUser.email.toLowerCase().trim() === FOUNDER_EMAIL.toLowerCase().trim()) ||
-    (user?.role as string) === 'SUPER_FOUNDER' ||
-    user?.role === 'FOUNDER'
+    isSupremeFounder(firebaseUser) ||
+    isSupremeFounder(user)
   );
 
   // Mémorise les IDs existants pour NE PAS alerter au chargement initial

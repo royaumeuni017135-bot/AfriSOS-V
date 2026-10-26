@@ -6,7 +6,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { generateStablePublicPseudo, getSafePublicAvatar } from '../utils/publicIdentity';
 import { OfflineReportQueue } from './OfflineReportQueue';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
-import { SUPER_FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
+import { SUPER_FOUNDER_EMAIL, isSupremeFounder, isBlacklistedFounderEmail } from '../config/founder';
 
 export { SUPER_FOUNDER_EMAIL };
 const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
@@ -21,7 +21,7 @@ export class PublicationService {
    * Enregistre dynamiquement un e-mail de cofondateur vérifié
    */
   static registerCofounderEmail(email?: string | null): void {
-    if (!email) return;
+    if (!email || isBlacklistedFounderEmail(email)) return;
     this.registeredCofounderEmails.add(email.toLowerCase().trim());
   }
 
@@ -45,7 +45,10 @@ export class PublicationService {
    */
   static isFounder(email?: string, userObj?: any): boolean {
     const targetEmail = email || userObj?.email || userObj?.authorEmail || userObj?.userEmail;
-    
+    if (isBlacklistedFounderEmail(targetEmail) || isBlacklistedFounderEmail(userObj)) {
+      return false;
+    }
+
     // Strict check for Supreme Founder (by UID or custom claim, never email string)
     if (isSupremeFounder(userObj)) return true;
 
@@ -356,8 +359,8 @@ export class PublicationService {
       : undefined;
 
     const isFounderUser = PublicationService.isFounder((input as any).authorEmail || (input as any).email, input);
-    const authorPseudo = (input as any).authorPseudo || ((input.authorName === 'AfriSOS officiel' || input.isOfficial) ? 'AfriSOS officiel' : generateStablePublicPseudo(input.authorId, undefined, input.authorName));
-    const publicAuthorName = isFounderUser ? (input.authorName || 'AfriSOS officiel') : authorPseudo;
+    const authorPseudo = (input as any).authorPseudo || generateStablePublicPseudo(input.authorId, undefined, input.authorName);
+    const publicAuthorName = isFounderUser ? (input.authorName || 'Fondateur Suprême') : authorPseudo;
 
     const publicationId = `pub_${now}_${Math.random().toString(36).slice(2, 7)}`;
     const newPublication: CitizenPublication = {

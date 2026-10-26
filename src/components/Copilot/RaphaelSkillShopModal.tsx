@@ -54,6 +54,9 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
   const purchasableSkills = useMemo(() => {
     return skillNodes
       .filter(node => {
+        // Explicitement retirer les compétences vocales gratuites (voice_listen, voice_speak)
+        if (node.id === 'voice_listen' || node.id === 'voice_speak') return false;
+
         // 1. Rejet strict et immédiat de toute compétence de sécurité physique
         if (node.isPhysicalSafety !== false) return false;
         if (isPhysicalSafetySkill(node)) return false;

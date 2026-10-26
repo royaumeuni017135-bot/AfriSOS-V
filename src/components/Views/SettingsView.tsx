@@ -525,6 +525,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editName, setEditName] = useState(currentUser?.name || '');
   const [editBio, setEditBio] = useState(currentUser?.bio || '');
+  const [profileSaveError, setProfileSaveError] = useState<string | null>(null);
   const [isSignOutConfirming, setIsSignOutConfirming] = useState(false);
 
   useEffect(() => {
@@ -536,11 +537,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleSaveProfile = async () => {
     if (!editName.trim()) return;
-    await updateUserProfile({
-      name: editName.trim(),
-      bio: editBio.trim()
-    });
-    setIsEditingProfile(false);
+    setProfileSaveError(null);
+    try {
+      await updateUserProfile({
+        name: editName.trim(),
+        bio: editBio.trim()
+      });
+      setIsEditingProfile(false);
+    } catch (err: any) {
+      const msg = typeof err?.message === 'string' && err.message.trim().length > 0
+        ? err.message.trim()
+        : "Erreur lors de l'enregistrement de la biographie.";
+      setProfileSaveError(msg);
+    }
   };
 
   const handleSignOut = async () => {
@@ -702,9 +711,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="w-full p-2.5 rounded-lg bg-black light:bg-white border border-gray-700 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs font-medium focus:border-[#D4AF37] outline-none resize-none"
                   />
                 </div>
+                {profileSaveError && (
+                  <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/40 text-red-600 dark:text-red-400 text-xs font-bold">
+                    {profileSaveError}
+                  </div>
+                )}
                 <div className="flex gap-2 justify-end pt-1">
                   <button
-                    onClick={() => setIsEditingProfile(false)}
+                    onClick={() => {
+                      setProfileSaveError(null);
+                      setIsEditingProfile(false);
+                    }}
                     className="py-2 px-3 rounded-lg bg-gray-800 light:bg-[#F3EFE6] text-gray-300 light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#EAE5D9] border border-transparent light:border-[#E5DFD5] font-bold text-xs min-h-[44px] cursor-pointer"
                   >
                     Annuler

@@ -99,8 +99,8 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
   );
   const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
   const rawDisplayName = firebaseUser?.displayName || user?.name || '';
-  const founderDisplayName = (isFounderAccount || rawDisplayName.includes('KMJ') || rawDisplayName === 'JHS KMJ' || !rawDisplayName)
-    ? 'Sylvester'
+  const founderDisplayName = (isFounderAccount || isSovereignFounder || !rawDisplayName)
+    ? 'Fondateur Suprême'
     : rawDisplayName;
   const founderAvatar = user?.avatar || firebaseUser?.photoURL || 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?auto=format&fit=crop&q=80&w=250';
 

@@ -127,35 +127,38 @@ export function useLiveAvatar(
 
       if (!fetchPromise) {
         fetchPromise = (async () => {
-          if (!db) return null;
-          try {
-            const userDocRef = doc(db, 'users', authorId);
-            const snap = await getDoc(userDocRef);
-            if (snap.exists()) {
-              const rawData = snap.data() || {};
-              const enrichedUserData = {
-                ...rawData,
-                id: authorId,
-                uid: authorId,
-                authorId,
-              };
-              const resolvedAvatar = getSafePublicAvatar(enrichedUserData, bestFallback);
-              const liveData: LiveAvatarData = {
-                avatar: resolvedAvatar,
-                frameId: rawData?.avatarFrameId || fallbackFrameId,
-                auraId: rawData?.avatarAuraId || fallbackAuraId,
-                accessoryId: rawData?.avatarAccessoryId || fallbackAccessoryId,
-              };
-              avatarCache[authorId] = {
-                data: liveData,
-                fetchedAt: Date.now()
-              };
-              return liveData;
+          // Pour un profil tiers, ne jamais lire users/{authorId} (interdit par firestore.rules).
+          // Pour le Fondateur, lire uniquement la source publique publicConfig/founderProfile.
+          if (db && isFounderOrCofounder(authorId)) {
+            try {
+              const founderDocRef = doc(db, 'publicConfig', 'founderProfile');
+              const snap = await getDoc(founderDocRef);
+              if (snap.exists()) {
+                const rawData = snap.data() || {};
+                const enrichedFounderData = {
+                  ...rawData,
+                  id: authorId,
+                  uid: authorId,
+                  authorId,
+                };
+                const resolvedAvatar = getSafePublicAvatar(enrichedFounderData, bestFallback);
+                const liveData: LiveAvatarData = {
+                  avatar: resolvedAvatar,
+                  frameId: rawData?.avatarFrameId || fallbackFrameId,
+                  auraId: rawData?.avatarAuraId || fallbackAuraId,
+                  accessoryId: rawData?.avatarAccessoryId || fallbackAccessoryId,
+                };
+                avatarCache[authorId] = {
+                  data: liveData,
+                  fetchedAt: Date.now()
+                };
+                return liveData;
+              }
+            } catch {
+              // Repli sur les publications publiques si indisponible
             }
-          } catch {
-            // Si la lecture de users/{authorId} est restreinte par les règles Firestore pour un tiers,
-            // utiliser l'avatar le plus récent trouvé dans les publications de cet auteur
           }
+
           const latestFromPubs = PublicationRepository.getLatestAuthorAvatar(authorId);
           if (latestFromPubs) {
             const pubLiveData: LiveAvatarData = {
