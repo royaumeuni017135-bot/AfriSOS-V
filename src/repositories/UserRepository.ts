@@ -17,11 +17,11 @@ export class UserRepository {
     const isStrictSupremeFounder = isSupremeFounder(user);
     
     if (isStrictSupremeFounder) {
-      const isCo = user.role === 'COFOUNDER' || (user as any).displayRole === 'COFOUNDER';
       return {
         ...user,
-        role: isCo ? ('COFOUNDER' as any) : 'FOUNDER',
-        displayRole: isCo ? 'COFOUNDER' : 'FOUNDER',
+        role: 'FOUNDER',
+        displayRole: 'FOUNDER',
+        badgeTitle: '👑 Fondateur Suprême',
         isOfficialNeighborhoodSentinelle: true,
         publicAvatar: user.avatar || user.publicAvatar || (user as any).photoURL || user.publicAvatar
       };

@@ -324,6 +324,8 @@ export function getPublicAuthorName(author: {
   publicPseudo?: string;
   authorLevel?: string;
   role?: string;
+  displayRole?: string;
+  isCoFounder?: boolean;
   authorEmail?: string;
   userEmail?: string;
   isOfficialNeighborhoodSentinelle?: boolean;
@@ -331,10 +333,24 @@ export function getPublicAuthorName(author: {
 }): string {
   if (!author) return 'Citoyen AfriSOS';
 
+  // 1. Pour le Fondateur Suprême (détecté par UID ou claim) : ne jamais renvoyer un vrai nom stocké.
   if (isFounderOrCofounder(author)) {
-    return author.authorName || author.publicPseudo || author.authorPseudo || 'Fondateur Suprême';
+    if (author.isOfficial === true || author.role === 'FOUNDER' || author.authorLevel === 'Fondateur' || author.authorLevel === 'Fondateur Suprême') {
+      return 'Fondateur Suprême';
+    }
+    return FOUNDER_FIXED_CITIZEN_PSEUDO;
   }
 
+  // 2. Pour un Cofondateur : utiliser son pseudo public, jamais son authorName.
+  const isCofounder =
+    (author as any).displayRole === 'COFOUNDER' ||
+    (author as any).isCoFounder === true;
+
+  if (isCofounder) {
+    return author.publicPseudo || author.authorPseudo || generateStablePublicPseudo(author.authorId, undefined, undefined);
+  }
+
+  // 3. Pour une Sentinelle accréditée :
   if (isSentinelOrFounder(author)) {
     return author.authorName || author.publicPseudo || author.authorPseudo || 'Sentinelle Officielle';
   }

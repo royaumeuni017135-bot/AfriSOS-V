@@ -541,7 +541,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const updatedProfile: SentinelleUser = {
                   ...mergedProfile,
                   role: 'FOUNDER',
-                  displayRole: 'Fondateur Suprême',
+                  displayRole: 'FOUNDER',
                   badgeTitle: '👑 Fondateur Suprême',
                   trustScore: 99,
                   isOfficialNeighborhoodSentinelle: true
