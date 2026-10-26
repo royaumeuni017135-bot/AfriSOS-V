@@ -1,9 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { ShieldCheck, User, Award, Activity, MapPin, CheckCircle2, Calendar, X, Zap } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { ShieldCheck, Activity, MapPin, CheckCircle2, Calendar, X, Quote } from 'lucide-react';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db, isFirestore } from '../config/firebase';
 import { getPublicAuthorName, isSentinelOrFounder, isFounderAuthor, getSafePublicAvatar } from '../utils/publicIdentity';
 import { PublicBadgeService, PublicBadge } from '../services/PublicBadgeService';
 import { UserAvatar } from './shared/UserAvatar';
 import { FounderNameBadge } from './shared/FounderNameBadge';
+import { PublicationRepository } from '../repositories/PublicationRepository';
+import { IncidentRepository } from '../repositories/IncidentRepository';
+import { UserRepository } from '../repositories/UserRepository';
+import { useLiveAvatar } from '../hooks/useLiveAvatar';
 
 export interface PublicProfileAuthor {
   authorId?: string;
@@ -21,6 +27,7 @@ export interface PublicProfileAuthor {
   isOfficialNeighborhoodSentinelle?: boolean;
   city?: string;
   district?: string;
+  bio?: string;
   createdAt?: string;
   totalReports?: number;
   trustScore?: number;
@@ -32,57 +39,272 @@ interface PublicProfileModalProps {
   author: PublicProfileAuthor | null;
 }
 
+/**
+ * Calcule le nombre exact et réel de signalements/publications publiés par un auteur,
+ * en dédupliquant les publications et les incidents liés (incidentId / emergencyEventId / préfixe inc_).
+ */
+export function computeRealAuthorReportsCount(author: PublicProfileAuthor | null): number {
+  if (!author) return 0;
+  const targetId = (author.authorId || '').trim();
+  const isTargetFounder = isFounderAuthor(author);
+
+  const pubs = PublicationRepository.getAll();
+  const incidents = IncidentRepository.getAll();
+  const uniqueKeys = new Set<string>();
+
+  for (const pub of pubs) {
+    if (!pub || (pub as any).isDeleted || (pub as any).status === 'DELETED') continue;
+    const matchesAuthor =
+      (targetId && pub.authorId === targetId) ||
+      (isTargetFounder && isFounderAuthor(pub));
+
+    if (matchesAuthor) {
+      const canonicalId = String(
+        (pub as any).incidentId ||
+        (pub as any).emergencyEventId ||
+        pub.id ||
+        ''
+      ).replace(/^inc_/, '');
+      if (canonicalId) {
+        uniqueKeys.add(canonicalId);
+      }
+    }
+  }
+
+  for (const inc of incidents) {
+    if (!inc || (inc as any).isDeleted || (inc as any).status === 'DELETED') continue;
+    const matchesAuthor =
+      (targetId && inc.authorId === targetId) ||
+      (isTargetFounder && isFounderAuthor(inc));
+
+    if (matchesAuthor) {
+      const canonicalId = String(inc.id || '').replace(/^inc_/, '');
+      if (canonicalId) {
+        uniqueKeys.add(canonicalId);
+      }
+    }
+  }
+
+  if (typeof author.totalReports === 'number' && author.totalReports > uniqueKeys.size) {
+    return author.totalReports;
+  }
+
+  return uniqueKeys.size;
+}
+
 export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, onClose, author }) => {
   const [badge, setBadge] = useState<PublicBadge | null>(null);
+  const [liveProfileData, setLiveProfileData] = useState<{
+    bio?: string;
+    city?: string;
+    district?: string;
+    displayName?: string;
+    pseudo?: string;
+    publicPseudo?: string;
+    trustScore?: number;
+    totalReports?: number;
+    createdAt?: string;
+  } | null>(null);
+  const [reportsTick, setReportsTick] = useState(0);
+
+  const isFounder = useMemo(() => (author ? isFounderAuthor(author) : false), [author]);
+
+  const liveAvatarData = useLiveAvatar(
+    author?.authorId,
+    author ? getSafePublicAvatar(author as any, author.authorAvatar) : undefined,
+    author?.authorAvatarFrameId,
+    author?.authorAvatarAuraId,
+    author?.authorAvatarAccessoryId
+  );
 
   useEffect(() => {
-    if (!author?.authorId) return;
+    if (!isOpen || !author?.authorId) return;
     const unsub = PublicBadgeService.subscribeBadge(author.authorId, (b) => {
       setBadge(b);
     });
     return () => unsub();
-  }, [author?.authorId]);
+  }, [isOpen, author?.authorId]);
+
+  // Synchronisation réactive du compteur réel de signalements
+  useEffect(() => {
+    if (!isOpen) return;
+    const bump = () => setReportsTick((t) => t + 1);
+    const unsubPubs = PublicationRepository.subscribe(bump);
+    window.addEventListener('afrisos_incidents_updated', bump);
+    return () => {
+      unsubPubs();
+      window.removeEventListener('afrisos_incidents_updated', bump);
+    };
+  }, [isOpen]);
+
+  // Lecture temps réel des vraies informations du profil (bio, ville, quartier, fiabilité)
+  useEffect(() => {
+    if (!isOpen || !author) {
+      setLiveProfileData(null);
+      return;
+    }
+
+    const unsubs: Array<() => void> = [];
+    const localUser = UserRepository.get();
+
+    const syncFromLocalUser = (u: any) => {
+      if (!u) return;
+      const isSameUser =
+        (author.authorId && u.id === author.authorId) ||
+        (isFounder && isFounderAuthor(u));
+      if (isSameUser) {
+        setLiveProfileData((prev) => ({
+          ...prev,
+          bio: u.bio !== undefined ? u.bio : prev?.bio,
+          city: u.city || prev?.city,
+          district: u.district || prev?.district,
+          displayName: u.name || prev?.displayName,
+          pseudo: u.pseudo || prev?.pseudo,
+          publicPseudo: u.publicPseudo || prev?.publicPseudo,
+          trustScore: isFounder ? 99 : (typeof u.trustScore === 'number' ? u.trustScore : prev?.trustScore),
+          totalReports: typeof u.totalReports === 'number' ? u.totalReports : prev?.totalReports,
+          createdAt: u.createdAt || prev?.createdAt
+        }));
+      }
+    };
+
+    syncFromLocalUser(localUser);
+
+    const handleLocalUpdate = (e: Event) => {
+      const detail = (e as CustomEvent).detail || UserRepository.get();
+      syncFromLocalUser(detail);
+    };
+    window.addEventListener('afrisos_user_updated', handleLocalUpdate);
+    unsubs.push(() => window.removeEventListener('afrisos_user_updated', handleLocalUpdate));
+
+    if (isFirestore(db)) {
+      if (isFounder) {
+        const founderPublicRef = doc(db, 'publicConfig', 'founderProfile');
+        const unsubFounder = onSnapshot(
+          founderPublicRef,
+          (snap) => {
+            if (snap.exists()) {
+              const d = snap.data();
+              setLiveProfileData((prev) => ({
+                ...prev,
+                bio: d.bio !== undefined ? d.bio : prev?.bio,
+                city: d.city || prev?.city,
+                district: d.district || prev?.district,
+                displayName: d.displayName || prev?.displayName,
+                pseudo: d.pseudo || prev?.pseudo,
+                publicPseudo: d.publicPseudo || prev?.publicPseudo,
+                trustScore: 99,
+                createdAt: d.createdAt || prev?.createdAt
+              }));
+            }
+          },
+          () => {}
+        );
+        unsubs.push(unsubFounder);
+      }
+
+      if (author.authorId && !author.authorId.startsWith('guest_')) {
+        const userRef = doc(db, 'users', author.authorId);
+        const unsubUser = onSnapshot(
+          userRef,
+          (snap) => {
+            if (snap.exists()) {
+              const d = snap.data();
+              setLiveProfileData((prev) => ({
+                ...prev,
+                bio: d.bio !== undefined ? d.bio : prev?.bio,
+                city: d.city || prev?.city,
+                district: d.district || prev?.district,
+                displayName: d.displayName || prev?.displayName,
+                pseudo: d.pseudo || prev?.pseudo,
+                publicPseudo: d.publicPseudo || prev?.publicPseudo,
+                trustScore: isFounder ? 99 : (typeof d.trustScore === 'number' ? d.trustScore : prev?.trustScore),
+                totalReports: typeof d.contributions === 'number' ? d.contributions : prev?.totalReports,
+                createdAt: d.createdAt || prev?.createdAt
+              }));
+            }
+          },
+          () => {}
+        );
+        unsubs.push(unsubUser);
+      }
+    }
+
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [isOpen, author, isFounder]);
+
+  const realTotalReports = useMemo(() => {
+    void reportsTick;
+    const computed = computeRealAuthorReportsCount(author);
+    if (typeof liveProfileData?.totalReports === 'number' && liveProfileData.totalReports > computed) {
+      return liveProfileData.totalReports;
+    }
+    return computed;
+  }, [author, liveProfileData?.totalReports, reportsTick]);
 
   if (!isOpen || !author) return null;
 
-
   const isSentinel = isSentinelOrFounder(author);
-  const displayName = getPublicAuthorName(author);
-  const initial = displayName.charAt(0).toUpperCase();
+  const enrichedAuthor = {
+    ...author,
+    authorName: liveProfileData?.displayName || author.authorName,
+    authorPseudo: liveProfileData?.pseudo || author.authorPseudo,
+    publicPseudo: liveProfileData?.publicPseudo || author.publicPseudo
+  };
+  const displayName = getPublicAuthorName(enrichedAuthor);
 
-  const totalReports = author.totalReports ?? 1;
-  const trustScore = author.trustScore ?? (isSentinel ? 92 : 85);
-  const generalZone = author.district 
-    ? `${author.city || 'Abidjan'} - ${author.district}` 
-    : (author.city || 'Secteur urbain AfriSOS');
+  // Fiabilité : 99 % pour le compte Fondateur, sinon le vrai score ou valeur par défaut
+  const trustScore = isFounder
+    ? 99
+    : (liveProfileData?.trustScore ?? author.trustScore ?? (isSentinel ? 92 : 85));
+
+  const resolvedCity = liveProfileData?.city || author.city || 'Abidjan';
+  const resolvedDistrict = liveProfileData?.district || author.district || '';
+  const generalZone = resolvedDistrict
+    ? `${resolvedCity} - ${resolvedDistrict}`
+    : resolvedCity;
+
+  const resolvedBio = (liveProfileData?.bio !== undefined ? liveProfileData.bio : (author.bio || '')).trim();
+
+  const statusBadgeText = isFounder
+    ? '👑 Fondateur Suprême'
+    : isSentinel
+      ? (author.authorLevel || '🛡️ Sentinelle Officielle')
+      : (author.authorLevel || '🌱 Citoyen Vigilant');
 
   return (
-    <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
-      <div 
+    <div
+      data-desktop-overlay="true"
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200"
+    >
+      <div
         className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-5 shadow-2xl relative space-y-4 animate-in zoom-in-95 duration-200 text-gray-950 dark:text-white"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:text-black dark:hover:text-white transition-all"
+          className="absolute top-4 right-4 p-2 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:text-black dark:hover:text-white transition-all cursor-pointer"
           title="Fermer"
         >
           <X className="w-4 h-4" />
         </button>
 
         <div className="flex flex-col items-center text-center space-y-2 pt-2">
-          <UserAvatar 
-            src={getSafePublicAvatar(author as any, author.authorAvatar)} 
-            frameId={author.authorAvatarFrameId}
-            auraId={author.authorAvatarAuraId}
-            accessoryId={author.authorAvatarAccessoryId}
+          <UserAvatar
+            src={liveAvatarData.avatar || getSafePublicAvatar(author as any, author.authorAvatar)}
+            frameId={liveAvatarData.frameId || author.authorAvatarFrameId}
+            auraId={liveAvatarData.auraId || author.authorAvatarAuraId}
+            accessoryId={liveAvatarData.accessoryId || author.authorAvatarAccessoryId}
             size={80}
           />
 
           <div>
             <div className="flex items-center justify-center gap-1.5">
-              {isFounderAuthor(author) ? (
+              {isFounder ? (
                 <FounderNameBadge />
               ) : (
                 <>
@@ -98,12 +320,14 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
               )}
             </div>
 
-            <span className={`inline-block text-[10px] font-mono font-bold px-2 py-0.5 rounded-full mt-1 border ${
-              isSentinel 
-                ? 'bg-[#D4AF37]/20 text-[#A98720] dark:text-[#D4AF37] border-[#D4AF37]/50' 
-                : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700'
-            }`}>
-              {isSentinel ? (author.authorLevel || '🛡️ Sentinelle Officielle') : (author.authorLevel || '🌱 Citoyen Vigilant')}
+            <span
+              className={`inline-block text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full mt-1 border ${
+                isFounder || isSentinel
+                  ? 'bg-[#D4AF37]/20 text-[#A98720] dark:text-[#D4AF37] border-[#D4AF37]/50'
+                  : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700'
+              }`}
+            >
+              {statusBadgeText}
             </span>
 
             {badge && badge.verified && (
@@ -115,9 +339,21 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
           </div>
         </div>
 
+        {/* Description / Bio réelle enregistrée par l'utilisateur ou le Fondateur */}
+        {resolvedBio && (
+          <div className="p-3 rounded-2xl bg-[#D4AF37]/10 dark:bg-[#D4AF37]/5 border border-[#D4AF37]/30 text-center space-y-1">
+            <div className="flex items-center justify-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#A98720] dark:text-[#D4AF37] font-bold">
+              <Quote className="w-3 h-3" />
+              <span>À propos</span>
+            </div>
+            <p className="text-xs text-gray-800 dark:text-gray-200 italic leading-relaxed break-words">
+              « {resolvedBio} »
+            </p>
+          </div>
+        )}
 
-        {/* Anonymity Banner Notice */}
-        {!isSentinel && (
+        {/* Anonymity Banner Notice (uniquement pour les citoyens non-Fondateur / non-Sentinelle) */}
+        {!isSentinel && !isFounder && (
           <div className="p-2.5 rounded-2xl bg-amber-500/10 dark:bg-amber-500/5 border border-amber-500/20 text-center text-[10px] text-amber-800 dark:text-amber-300 font-medium">
             🔒 <strong>Protection de la vie privée :</strong> Identité masquée sous un pseudonyme permanent.
           </div>
@@ -126,17 +362,17 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
         {/* Key Metrics Grid */}
         <div className="grid grid-cols-2 gap-2 text-xs">
           <div className="p-3 rounded-2xl bg-gray-50 dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800 space-y-1">
-            <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono uppercase block flex items-center gap-1">
+            <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono uppercase flex items-center gap-1">
               <Activity className="w-3 h-3 text-[#D4AF37]" />
               <span>Signalements</span>
             </span>
             <span className="text-sm font-black font-mono text-gray-950 dark:text-white block">
-              {totalReports}
+              {realTotalReports}
             </span>
           </div>
 
           <div className="p-3 rounded-2xl bg-gray-50 dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800 space-y-1">
-            <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono uppercase block flex items-center gap-1">
+            <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono uppercase flex items-center gap-1">
               <CheckCircle2 className="w-3 h-3 text-emerald-500" />
               <span>Fiabilité</span>
             </span>
@@ -150,19 +386,25 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
         <div className="p-3 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-800/80 space-y-2 text-xs text-gray-600 dark:text-gray-400">
           <div className="flex items-center gap-2">
             <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-            <span className="truncate">Secteur d'action : <strong className="text-gray-900 dark:text-gray-200">{generalZone}</strong></span>
+            <span className="truncate">
+              Secteur d'action : <strong className="text-gray-900 dark:text-gray-200">{generalZone}</strong>
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
             <Calendar className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-            <span>Membre actif de la communauté de sécurité civique AfriSOS</span>
+            <span>
+              {isFounder
+                ? 'Fondateur & Autorité Souveraine de la plateforme AfriSOS'
+                : 'Membre actif de la communauté de sécurité civique AfriSOS'}
+            </span>
           </div>
         </div>
 
         {/* Footer info */}
         <button
           onClick={onClose}
-          className="w-full py-2.5 rounded-2xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-black text-xs transition-all active:scale-98"
+          className="w-full py-2.5 rounded-2xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-black text-xs transition-all active:scale-98 cursor-pointer"
         >
           Fermer le profil
         </button>

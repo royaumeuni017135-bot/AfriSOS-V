@@ -143,17 +143,29 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   // Règle 4 : Le total du badge doit égaler la somme exacte des lignes du panneau
   const badgeTotal = visibleSources.reduce((acc, curr) => acc + curr.count, 0);
 
+  const isDark = founderTheme === 'dark';
+
   return (
     <header
       data-testid="founder-header"
-      className="w-full bg-gradient-to-r from-[#06080E] via-[#0B101B] to-[#06080E] text-white border-b border-[#D4AF37]/45 px-3 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-2 shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.5)] relative z-30 transition-colors"
+      className={`w-full ${
+        isDark
+          ? 'bg-gradient-to-r from-[#06080E] via-[#0B101B] to-[#06080E] text-white shadow-[0_4px_20px_rgba(0,0,0,0.5)]'
+          : 'bg-white dark:bg-gradient-to-r dark:from-[#06080E] dark:via-[#0B101B] dark:to-[#06080E] text-[#171513] dark:text-white shadow-xs'
+      } border-b border-[#D4AF37]/45 px-3 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-2 shrink-0 relative z-30 transition-colors`}
     >
       {/* Fine gold Wakanda accent line along the bottom edge */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[#D4AF37]/80 to-transparent" />
 
       {/* Brand & Identity — Net logo, full non-truncated title, discreet aligned Vérifié badge */}
       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#0F1523] border border-[#D4AF37]/45 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(212,175,55,0.15)]">
+        <div
+          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#D4AF37]/45 flex items-center justify-center shrink-0 ${
+            isDark
+              ? 'bg-[#0F1523] shadow-[0_0_12px_rgba(212,175,55,0.15)]'
+              : 'bg-[#FAF7F0] dark:bg-[#0F1523] shadow-2xs'
+          }`}
+        >
           <AfriSOSLogo variant="symbol" size="sm" />
         </div>
 
@@ -161,21 +173,29 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
             <h1
               data-testid="founder-header-title"
-              className="text-[12px] sm:text-sm md:text-base font-black font-serif tracking-wide text-white leading-tight"
+              className={`text-[12px] sm:text-sm md:text-base font-black font-serif tracking-wide leading-tight ${
+                isDark ? 'text-white' : 'text-[#171513] dark:text-white'
+              }`}
             >
-              <span className="text-[#D4AF37]">AfriSOS</span>
+              <span className={isDark ? 'text-[#D4AF37]' : 'text-[#8A6A12] dark:text-[#D4AF37]'}>AfriSOS</span>
               <span className="mx-1 text-[#D4AF37]/70">·</span>
               <span>Centre Fondateur</span>
             </h1>
             <span
               data-testid="founder-verified-badge"
-              className="px-1.5 py-0.5 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F5D061] text-[8px] sm:text-[9px] font-mono font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 leading-none"
+              className={`px-1.5 py-0.5 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[8px] sm:text-[9px] font-mono font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 leading-none ${
+                isDark ? 'text-[#F5D061]' : 'text-[#8A6A12] dark:text-[#F5D061]'
+              }`}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 inline-block" />
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 inline-block" />
               <span>Vérifié</span>
             </span>
           </div>
-          <p className="hidden lg:block text-[10px] text-gray-400 font-mono font-medium leading-tight mt-0.5">
+          <p
+            className={`hidden lg:block text-[10px] font-mono font-medium leading-tight mt-0.5 ${
+              isDark ? 'text-gray-400' : 'text-[#57524D] dark:text-gray-400'
+            }`}
+          >
             Centre de pilotage opérationnel & déploiement
           </p>
         </div>
@@ -191,7 +211,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           className={`hidden lg:flex items-center gap-1.5 px-2.5 h-9 min-h-[44px] rounded-lg border font-mono font-extrabold text-[11px] transition-all cursor-pointer ${
             globalCrisisMode 
               ? 'bg-red-600 text-white border-red-400 shadow-[0_0_20px_rgba(220,38,38,0.6)] animate-pulse' 
-              : 'bg-red-500/10 text-red-400 border-red-500/35 hover:bg-red-500/20'
+              : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/35 hover:bg-red-500/20'
           }`}
         >
           <AlertOctagon className="w-3.5 h-3.5" />
@@ -209,10 +229,14 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
         >
           <span
             data-testid="founder-theme-btn-box"
-            className="w-9 h-9 rounded-lg bg-[#101624] border border-[#D4AF37]/35 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center text-[#D4AF37] shadow-inner"
+            className={`w-9 h-9 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
+              isDark
+                ? 'bg-[#101624] text-[#D4AF37] shadow-inner'
+                : 'bg-[#FAF7F0] dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs'
+            }`}
           >
             {founderTheme === 'light' ? (
-              <Moon className="w-4 h-4 text-[#D4AF37]" />
+              <Moon className="w-4 h-4 text-[#8A6A12]" />
             ) : (
               <Sun className="w-4 h-4 text-[#F5D061]" />
             )}
@@ -231,9 +255,13 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           >
             <span
               data-testid="founder-security-btn-box"
-              className="w-9 h-9 rounded-lg bg-[#101624] border border-[#D4AF37]/35 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center text-[#D4AF37] shadow-inner"
+              className={`w-9 h-9 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
+                isDark
+                  ? 'bg-[#101624] text-[#D4AF37] shadow-inner'
+                  : 'bg-[#FAF7F0] dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs'
+              }`}
             >
-              <KeyRound className="w-4 h-4 text-[#D4AF37]" />
+              <KeyRound className={`w-4 h-4 ${isDark ? 'text-[#D4AF37]' : 'text-[#8A6A12]'}`} />
             </span>
           </button>
         )}
@@ -251,17 +279,21 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           >
             <span
               data-testid="founder-notifications-btn-box"
-              className={`w-9 h-9 rounded-lg border transition-all flex items-center justify-center relative shadow-inner group-active:scale-95 ${
+              className={`w-9 h-9 rounded-lg border transition-all flex items-center justify-center relative group-active:scale-95 ${
                 isPanelOpen || activeTab === 'alerts'
                   ? 'bg-gradient-to-br from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] font-black shadow-[0_0_12px_rgba(212,175,55,0.4)]'
-                  : 'bg-[#101624] text-[#D4AF37] border-[#D4AF37]/35 group-hover:border-[#D4AF37]'
+                  : isDark
+                    ? 'bg-[#101624] text-[#D4AF37] border-[#D4AF37]/40 group-hover:border-[#D4AF37] shadow-inner'
+                    : 'bg-[#FAF7F0] dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/40 group-hover:border-[#D4AF37] shadow-2xs'
               }`}
             >
-              <Bell className={`w-4 h-4 ${isPanelOpen || activeTab === 'alerts' ? 'text-black' : 'text-[#D4AF37]'}`} />
+              <Bell className={`w-4 h-4 ${isPanelOpen || activeTab === 'alerts' ? 'text-black' : isDark ? 'text-[#D4AF37]' : 'text-[#8A6A12]'}`} />
               {badgeTotal > 0 && (
                 <span
                   data-testid="founder-notifications-badge"
-                  className="min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white font-mono font-black text-[9px] flex items-center justify-center absolute -top-1.5 -right-1.5 ring-2 ring-[#06080E] shadow-sm animate-pulse"
+                  className={`min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white font-mono font-black text-[9px] flex items-center justify-center absolute -top-1.5 -right-1.5 ring-2 ${
+                    isDark ? 'ring-[#06080E]' : 'ring-white'
+                  } shadow-sm animate-pulse`}
                 >
                   {formatPendingBadge(badgeTotal)}
                 </span>

@@ -67,13 +67,37 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
   serviceToggleLike,
   serviceToggleDislike
 }) => {
-  const [isUpdating, setIsUpdating] = useState(false);
+  const updatingRef = useRef(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const isIncidentItem = isDerivedFromIncident || itemType === 'incident';
   const userId = firebaseUser?.uid || currentUserId;
-  const isLiked = Boolean(userId && userId !== 'guest_user_id' && likedBy.includes(userId));
-  const isDisliked = Boolean(userId && userId !== 'guest_user_id' && dislikedBy.includes(userId));
+  const propIsLiked = Boolean(userId && userId !== 'guest_user_id' && likedBy.includes(userId));
+  const propIsDisliked = Boolean(userId && userId !== 'guest_user_id' && dislikedBy.includes(userId));
+
+  // État local optimiste instantané pour éviter tout clignotement pendant la requête réseau
+  const [optimisticState, setOptimisticState] = useState<{
+    likesCount: number;
+    dislikesCount: number;
+    isLiked: boolean;
+    isDisliked: boolean;
+    likedBy: string[];
+    dislikedBy: string[];
+  } | null>(null);
+
+  // Dès que les props parentes reflètent le nouvel état et qu'aucun clic n'est en vol, nettoyer l'état optimiste
+  React.useEffect(() => {
+    if (!updatingRef.current) {
+      setOptimisticState(null);
+    }
+  }, [likesCount, dislikesCount, propIsLiked, propIsDisliked]);
+
+  const effectiveLikesCount = optimisticState ? optimisticState.likesCount : likesCount;
+  const effectiveDislikesCount = optimisticState ? optimisticState.dislikesCount : dislikesCount;
+  const effectiveIsLiked = optimisticState ? optimisticState.isLiked : propIsLiked;
+  const effectiveIsDisliked = optimisticState ? optimisticState.isDisliked : propIsDisliked;
+  const effectiveLikedBy = optimisticState ? optimisticState.likedBy : likedBy;
+  const effectiveDislikedBy = optimisticState ? optimisticState.dislikedBy : dislikedBy;
 
   // Pouce vers le haut (J'aime / Confirmer)
   const handleLike = async (e: React.MouseEvent) => {
@@ -87,39 +111,57 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       );
       return;
     }
-    if (isUpdating || isVotePending) return;
+    if (updatingRef.current || isVotePending) return;
+    updatingRef.current = true;
 
-    setIsUpdating(true);
+    const prevSnapshot = {
+      likesCount: effectiveLikesCount,
+      dislikesCount: effectiveDislikesCount,
+      isLiked: effectiveIsLiked,
+      isDisliked: effectiveIsDisliked,
+      likedBy: effectiveLikedBy,
+      dislikedBy: effectiveDislikedBy
+    };
 
-    const alreadyLiked = likedBy.includes(userId);
     let newLikedBy: string[];
-    let newDislikedBy = [...dislikedBy];
+    let newDislikedBy = [...effectiveDislikedBy];
 
-    if (alreadyLiked) {
-      newLikedBy = likedBy.filter(id => id !== userId);
+    if (effectiveIsLiked) {
+      newLikedBy = effectiveLikedBy.filter(id => id !== userId);
     } else {
-      newLikedBy = [...likedBy.filter(id => id !== userId), userId];
-      // Règle d'exclusivité stricte : un utilisateur ne peut pas avoir like ET dislike
+      newLikedBy = [...effectiveLikedBy.filter(id => id !== userId), userId];
       newDislikedBy = newDislikedBy.filter(id => id !== userId);
     }
 
+    const nextLikesCount = newLikedBy.length;
+    const nextDislikesCount = newDislikedBy.length;
+
+    setOptimisticState({
+      likesCount: nextLikesCount,
+      dislikesCount: nextDislikesCount,
+      isLiked: !effectiveIsLiked,
+      isDisliked: false,
+      likedBy: newLikedBy,
+      dislikedBy: newDislikedBy
+    });
+
     if (onVoteChange) {
-      onVoteChange(newLikedBy.length, newLikedBy, newDislikedBy.length, newDislikedBy);
+      onVoteChange(nextLikesCount, newLikedBy, nextDislikesCount, newDislikedBy);
     }
 
     try {
       await serviceToggleLike(itemId, userId);
     } catch (err: any) {
-      // Rollback en cas d'échec
+      setOptimisticState(prevSnapshot);
       if (onVoteChange) {
-        onVoteChange(likesCount, likedBy, dislikesCount, dislikedBy);
+        onVoteChange(prevSnapshot.likesCount, prevSnapshot.likedBy, prevSnapshot.dislikesCount, prevSnapshot.dislikedBy);
       }
       const errMsg = getVoteErrorMessage(err);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('afrisos:toast', { detail: { message: errMsg } }));
       }
     } finally {
-      setIsUpdating(false);
+      updatingRef.current = false;
     }
   };
 
@@ -136,39 +178,57 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       return;
     }
     if (!serviceToggleDislike) return;
-    if (isUpdating || isVotePending) return;
+    if (updatingRef.current || isVotePending) return;
+    updatingRef.current = true;
 
-    setIsUpdating(true);
+    const prevSnapshot = {
+      likesCount: effectiveLikesCount,
+      dislikesCount: effectiveDislikesCount,
+      isLiked: effectiveIsLiked,
+      isDisliked: effectiveIsDisliked,
+      likedBy: effectiveLikedBy,
+      dislikedBy: effectiveDislikedBy
+    };
 
-    const alreadyDisliked = dislikedBy.includes(userId);
     let newDislikedBy: string[];
-    let newLikedBy = [...likedBy];
+    let newLikedBy = [...effectiveLikedBy];
 
-    if (alreadyDisliked) {
-      newDislikedBy = dislikedBy.filter(id => id !== userId);
+    if (effectiveIsDisliked) {
+      newDislikedBy = effectiveDislikedBy.filter(id => id !== userId);
     } else {
-      newDislikedBy = [...dislikedBy.filter(id => id !== userId), userId];
-      // Règle d'exclusivité stricte : un utilisateur ne peut pas avoir like ET dislike
+      newDislikedBy = [...effectiveDislikedBy.filter(id => id !== userId), userId];
       newLikedBy = newLikedBy.filter(id => id !== userId);
     }
 
+    const nextLikesCount = newLikedBy.length;
+    const nextDislikesCount = newDislikedBy.length;
+
+    setOptimisticState({
+      likesCount: nextLikesCount,
+      dislikesCount: nextDislikesCount,
+      isLiked: false,
+      isDisliked: !effectiveIsDisliked,
+      likedBy: newLikedBy,
+      dislikedBy: newDislikedBy
+    });
+
     if (onVoteChange) {
-      onVoteChange(newLikedBy.length, newLikedBy, newDislikedBy.length, newDislikedBy);
+      onVoteChange(nextLikesCount, newLikedBy, nextDislikesCount, newDislikedBy);
     }
 
     try {
       await serviceToggleDislike(itemId, userId);
     } catch (err: any) {
-      // Rollback en cas d'échec
+      setOptimisticState(prevSnapshot);
       if (onVoteChange) {
-        onVoteChange(likesCount, likedBy, dislikesCount, dislikedBy);
+        onVoteChange(prevSnapshot.likesCount, prevSnapshot.likedBy, prevSnapshot.dislikesCount, prevSnapshot.dislikedBy);
       }
       const errMsg = getVoteErrorMessage(err);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('afrisos:toast', { detail: { message: errMsg } }));
       }
     } finally {
-      setIsUpdating(false);
+      updatingRef.current = false;
     }
   };
 
@@ -184,24 +244,23 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
         id={`feed-like-btn-${itemId}`}
         data-testid={`vote-like-btn-${itemId}`}
         onClick={handleLike}
-        disabled={isUpdating || isVotePending}
         aria-label={isIncidentItem ? 'Confirmer' : "J'aime"}
-        aria-pressed={isLiked}
+        aria-pressed={effectiveIsLiked}
         className={`h-9 min-h-[36px] min-w-[48px] px-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors select-none shrink-0 relative touch-manipulation cursor-pointer active:scale-95 before:absolute before:-inset-1 before:content-[''] ${
-          isLiked
+          effectiveIsLiked
             ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-400 shadow-xs'
             : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-emerald-500/50'
         }`}
         title={isIncidentItem ? 'Confirmer ce signalement' : "J'aime"}
       >
         <ThumbsUp
-          className={`w-4 h-4 shrink-0 ${isLiked ? 'fill-current text-emerald-500' : ''}`}
+          className={`w-4 h-4 shrink-0 ${effectiveIsLiked ? 'fill-current text-emerald-500' : ''}`}
         />
         <span
           data-testid={`like-count-${itemId}`}
           className="text-[11px] font-mono font-bold tabular-nums min-w-[1.25rem] text-center inline-block"
         >
-          {likesCount}
+          {effectiveLikesCount}
         </span>
       </button>
 
@@ -212,28 +271,46 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
           id={`feed-dislike-btn-${itemId}`}
           data-testid={`vote-dislike-btn-${itemId}`}
           onClick={handleDislike}
-          disabled={isUpdating || isVotePending}
           aria-label={isIncidentItem ? 'Contester' : "Je n'aime pas"}
-          aria-pressed={isDisliked}
+          aria-pressed={effectiveIsDisliked}
           className={`h-9 min-h-[36px] min-w-[48px] px-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors select-none shrink-0 relative touch-manipulation cursor-pointer active:scale-95 before:absolute before:-inset-1 before:content-[''] ${
-            isDisliked
+            effectiveIsDisliked
               ? 'bg-rose-500/20 border-rose-500 text-rose-700 dark:text-rose-400 shadow-xs'
               : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-rose-500/50'
           }`}
           title={isIncidentItem ? 'Contester ce signalement' : "Je n'aime pas"}
         >
           <ThumbsDown
-            className={`w-4 h-4 shrink-0 ${isDisliked ? 'fill-current text-rose-500' : ''}`}
+            className={`w-4 h-4 shrink-0 ${effectiveIsDisliked ? 'fill-current text-rose-500' : ''}`}
           />
           <span
             data-testid={`dislike-count-${itemId}`}
             className="text-[11px] font-mono font-bold tabular-nums min-w-[1.25rem] text-center inline-block"
           >
-            {dislikesCount}
+            {effectiveDislikesCount}
           </span>
         </button>
       )}
     </div>
+  );
+}, (prev, next) => {
+  const uid = next.firebaseUser?.uid || next.currentUserId || '';
+  const prevLiked = Boolean(uid && Array.isArray(prev.likedBy) && prev.likedBy.includes(uid));
+  const nextLiked = Boolean(uid && Array.isArray(next.likedBy) && next.likedBy.includes(uid));
+  const prevDisliked = Boolean(uid && Array.isArray(prev.dislikedBy) && prev.dislikedBy.includes(uid));
+  const nextDisliked = Boolean(uid && Array.isArray(next.dislikedBy) && next.dislikedBy.includes(uid));
+
+  return (
+    prev.itemId === next.itemId &&
+    prev.itemType === next.itemType &&
+    prev.likesCount === next.likesCount &&
+    prev.dislikesCount === next.dislikesCount &&
+    prevLiked === nextLiked &&
+    prevDisliked === nextDisliked &&
+    prev.isGuest === next.isGuest &&
+    prev.isDerivedFromIncident === next.isDerivedFromIncident &&
+    (prev.firebaseUser?.uid || prev.currentUserId) === (next.firebaseUser?.uid || next.currentUserId) &&
+    Boolean(prev.serviceToggleDislike) === Boolean(next.serviceToggleDislike)
   );
 });
 

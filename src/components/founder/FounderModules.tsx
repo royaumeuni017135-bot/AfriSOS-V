@@ -1,8 +1,35 @@
-import React, { useState } from 'react';
-import { Crown, AlertOctagon, ShieldCheck, MessageSquare, MoreHorizontal, X, ArrowLeft, Eye, ChevronDown, ChevronUp } from 'lucide-react';
-import { FOUNDER_MODULES } from './founderModules';
+import React, { useState, useRef, useMemo, useCallback } from 'react';
+import {
+  Crown,
+  AlertOctagon,
+  ShieldCheck,
+  MessageSquare,
+  MoreHorizontal,
+  X,
+  ArrowLeft,
+  Eye,
+  ChevronDown,
+  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  List,
+  Compass,
+  ArrowUpDown
+} from 'lucide-react';
+import {
+  FOUNDER_MODULES,
+  FOUNDER_WHEEL_POLES,
+  FounderPoleId,
+  FounderModuleItem,
+  getModulePoleId,
+  sortFounderModules
+} from './founderModules';
 import { FounderTab } from './founderTypes';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
+import { useAuth } from '../../context/AuthContext';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { isSupremeFounder, useSupremeFounderClaim } from '../../config/founder';
+import { isFounderOrCofounder } from '../../utils/publicIdentity';
 
 interface FounderModulesProps {
   activeTab: FounderTab;
@@ -13,49 +40,212 @@ interface FounderModulesProps {
   onBack?: () => void;
 }
 
+function triggerLightHaptic() {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(12);
+    }
+  } catch {
+    // Ignore if vibration API is blocked or unsupported
+  }
+}
+
 export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   activeTab,
   setActiveTab,
-  criticalIncidentsCount,
-  pendingModerationCount,
-  pendingSentinelsCount,
   onBack
 }) => {
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'governance' | 'security' | 'territory' | 'support' | 'finance'>('all');
+  const [sortBy, setSortBy] = useState<'priority' | 'alpha'>('priority');
+
+  // Interrupteur « Liste / Roue » (la vue Liste reste la vue par défaut et intacte)
+  const [drawerViewMode, setDrawerViewMode] = useState<'list' | 'wheel'>('list');
+  const [wheelPoleIndex, setWheelPoleIndex] = useState<number>(0);
+  const [wheelAngle, setWheelAngle] = useState<number>(0);
+  const [isDraggingWheel, setIsDraggingWheel] = useState<boolean>(false);
+
+  const wheelRef = useRef<HTMLDivElement | null>(null);
+  const dragStartAngleRef = useRef<number>(0);
+  const wheelBaseAngleRef = useRef<number>(0);
+  const lastStepIndexRef = useRef<number>(0);
+  const poleModulesListRef = useRef<HTMLDivElement | null>(null);
+
   const { counts } = useFounderPendingCounts();
 
-  const getBadgeCount = (key?: string): number => {
-    if (key === 'critical' || key === 'emergency') return counts.emergency;
-    if (key === 'moderation') return counts.moderation;
-    if (key === 'sentinels') return counts.sentinels;
-    if (key === 'finance') return counts.finance;
-    if (key === 'services') return counts.services;
-    if (key === 'feedback' || key === 'support') return counts.feedback;
-    if (key === 'business') return counts.business;
+  // Vérification Fondateur (UID / email / custom claim)
+  let authUser: any = null;
+  let authFirebaseUser: any = null;
+  try {
+    const authCtx = useAuth();
+    authUser = authCtx?.user;
+    authFirebaseUser = authCtx?.firebaseUser;
+  } catch {
+    // Safe fallback when rendered in unit tests outside AuthProvider
+  }
+  const hasSupremeClaim = useSupremeFounderClaim();
+
+  let registryCtx: ReturnType<typeof useModuleRegistry> | null = null;
+  try {
+    registryCtx = useModuleRegistry();
+  } catch {
+    registryCtx = null;
+  }
+
+  const isFounderVerified = useMemo(() => {
+    if (hasSupremeClaim) return true;
+    if (authFirebaseUser && (isSupremeFounder(authFirebaseUser) || isFounderOrCofounder(authFirebaseUser))) return true;
+    if (authUser && (isSupremeFounder(authUser) || isFounderOrCofounder(authUser))) return true;
+    if (registryCtx?.isSuperFounder) return true;
+    // Dans l'environnement de test ou derrière FounderGate déjà authentifié
+    return !authUser && !authFirebaseUser;
+  }, [hasSupremeClaim, authFirebaseUser, authUser, registryCtx?.isSuperFounder]);
+
+  const getBadgeCount = useCallback((key?: string): number => {
+    if (!counts) return 0;
+    if (key === 'critical' || key === 'emergency') return counts.emergency || 0;
+    if (key === 'moderation') return counts.moderation || 0;
+    if (key === 'sentinels') return counts.sentinels || 0;
+    if (key === 'finance') return counts.finance || 0;
+    if (key === 'services') return counts.services || 0;
+    if (key === 'feedback' || key === 'support') return counts.feedback || 0;
+    if (key === 'business') return counts.business || 0;
     return 0;
+  }, [counts]);
+
+  // Récupère l'état réel du module depuis le registre (Actif, Bientôt, Caché, Maintenance) sans rien dupliquer
+  const getModuleStateBadge = useCallback((item: FounderModuleItem): { label: string; className: string } => {
+    const mod = item.registryModuleId && registryCtx ? registryCtx.getModule(item.registryModuleId) : undefined;
+    if (!mod) {
+      return {
+        label: 'Actif',
+        className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+      };
+    }
+    if (mod.status === 'HIDDEN' || mod.isCitizenVisible === false) {
+      return {
+        label: 'Caché',
+        className: 'bg-gray-500/15 text-gray-700 dark:text-gray-300 border-gray-500/30'
+      };
+    }
+    if (mod.status === 'COMING_SOON') {
+      return {
+        label: 'Bientôt',
+        className: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+      };
+    }
+    if (mod.status === 'MAINTENANCE') {
+      return {
+        label: 'Maintenance',
+        className: 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30'
+      };
+    }
+    return {
+      label: 'Actif',
+      className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+    };
+  }, [registryCtx]);
+
+  const sortedAllModules = useMemo(
+    () => sortFounderModules(FOUNDER_MODULES, sortBy),
+    [sortBy]
+  );
+
+  const filteredModules = useMemo(() => {
+    return sortedAllModules.filter(item => {
+      if (selectedCategory === 'all') return true;
+      return getModulePoleId(item) === selectedCategory;
+    });
+  }, [sortedAllModules, selectedCategory]);
+
+  // Pôle sélectionné sur la roue
+  const activeWheelPole = FOUNDER_WHEEL_POLES[wheelPoleIndex] || FOUNDER_WHEEL_POLES[0];
+
+  const wheelPoleModules = useMemo(() => {
+    return sortedAllModules.filter(item => getModulePoleId(item) === activeWheelPole.id);
+  }, [sortedAllModules, activeWheelPole.id]);
+
+  const getPolePendingTotal = useCallback((poleId: FounderPoleId): number => {
+    return FOUNDER_MODULES
+      .filter(m => getModulePoleId(m) === poleId)
+      .reduce((sum, m) => sum + getBadgeCount(m.badgeKey), 0);
+  }, [getBadgeCount]);
+
+  // Rotation d'un cran vers un pôle précis
+  const selectWheelPoleByIndex = useCallback((nextIdx: number) => {
+    const count = FOUNDER_WHEEL_POLES.length;
+    const normalized = ((nextIdx % count) + count) % count;
+    const stepDeg = 360 / count;
+    setWheelPoleIndex(normalized);
+    setWheelAngle(-normalized * stepDeg);
+    lastStepIndexRef.current = normalized;
+    triggerLightHaptic();
+  }, []);
+
+  const handleStepPole = useCallback((delta: number) => {
+    selectWheelPoleByIndex(wheelPoleIndex + delta);
+  }, [wheelPoleIndex, selectWheelPoleByIndex]);
+
+  // Calcul de l'angle du pointeur (en degrés) par rapport au centre de la roue
+  const computePointerAngleDeg = (clientX: number, clientY: number): number => {
+    const el = wheelRef.current;
+    if (!el) return 0;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    return Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
   };
 
-  const filteredModules = FOUNDER_MODULES.filter(item => {
-    if (selectedCategory === 'all') return true;
-    if (selectedCategory === 'governance') {
-      return item.categoryLabel.toLowerCase().includes('gouvernance') || ['governance', 'deployment'].includes(item.category);
+  const handleWheelPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Si l'utilisateur clique sur un bouton de pôle direct ou le centre, laisser le onClick agir
+    if ((e.target as HTMLElement).closest('[data-wheel-node="true"]')) {
+      return;
     }
-    if (selectedCategory === 'security') {
-      return ['emergency', 'security', 'moderation'].includes(item.category);
+    e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+    setIsDraggingWheel(true);
+    dragStartAngleRef.current = computePointerAngleDeg(e.clientX, e.clientY);
+    wheelBaseAngleRef.current = wheelAngle;
+  };
+
+  const handleWheelPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingWheel) return;
+    e.stopPropagation();
+    const currentPointerDeg = computePointerAngleDeg(e.clientX, e.clientY);
+    let delta = currentPointerDeg - dragStartAngleRef.current;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+
+    const nextAngle = wheelBaseAngleRef.current + delta;
+    setWheelAngle(nextAngle);
+
+    const count = FOUNDER_WHEEL_POLES.length;
+    const stepDeg = 360 / count; // 72°
+    const rawIndex = Math.round(-nextAngle / stepDeg);
+    const normalizedIndex = ((rawIndex % count) + count) % count;
+
+    if (normalizedIndex !== lastStepIndexRef.current) {
+      lastStepIndexRef.current = normalizedIndex;
+      setWheelPoleIndex(normalizedIndex);
+      triggerLightHaptic();
     }
-    if (selectedCategory === 'territory') {
-      return ['territory', 'mobility', 'map'].includes(item.category);
-    }
-    if (selectedCategory === 'support') {
-      return ['support', 'alerts', 'broadcast'].includes(item.category);
-    }
-    if (selectedCategory === 'finance') {
-      return ['finance', 'business'].includes(item.category);
-    }
-    return true;
-  });
+  };
+
+  const handleWheelPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingWheel) return;
+    e.stopPropagation();
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+    setIsDraggingWheel(false);
+    // Aimantation douce sur le cran du pôle sélectionné
+    const count = FOUNDER_WHEEL_POLES.length;
+    const stepDeg = 360 / count;
+    setWheelAngle(-wheelPoleIndex * stepDeg);
+  };
 
   const currentMod = FOUNDER_MODULES.find(m => m.id === activeTab) || FOUNDER_MODULES[0];
   const CurrentModIcon = currentMod.icon;
@@ -64,12 +254,12 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
 
   return (
     <>
-      {/* MOBILE HORIZONTALLY SCROLLABLE TAB BAR (< md) — FULL LABELS, NO TRUNCATION, ACTIVE IN GOLD */}
+      {/* MOBILE HORIZONTALLY SCROLLABLE TAB BAR (< md) — RESPECTS LIGHT & DARK THEMES */}
       <div
         data-testid="founder-mobile-tabbar"
         role="tablist"
         aria-label="Navigation rapide Centre Fondateur"
-        className="md:hidden w-full bg-[#060911] border-b border-[#D4AF37]/35 px-3 py-1.5 shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap transition-colors"
+        className="md:hidden w-full bg-[#FAF7F0] dark:bg-[#060911] border-b border-[#E5E0D5] dark:border-[#D4AF37]/35 px-3 py-1.5 shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap transition-colors"
       >
         {/* 1. Onglet du module actif (libellé complet sans troncature, en or lorsqu'actif) */}
         <button
@@ -81,7 +271,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
           className={`min-h-[36px] px-3 py-1 rounded-lg font-mono text-xs font-extrabold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all cursor-pointer border ${
             isCurrentModStandardActive
               ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] shadow-[0_0_12px_rgba(212,175,55,0.35)]'
-              : 'bg-[#101624] text-[#D4AF37] border-[#D4AF37]/30 hover:border-[#D4AF37]'
+              : 'bg-white dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/40 hover:border-[#D4AF37]'
           }`}
         >
           <CurrentModIcon
@@ -120,7 +310,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             aria-selected={false}
             data-testid="founder-poles-tab"
             onClick={() => setActiveTab('poles')}
-            className="min-h-[36px] px-3 py-1 rounded-lg bg-[#101624] border border-[#D4AF37]/30 hover:border-[#D4AF37] text-xs font-mono text-[#D4AF37] font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-all"
+            className="min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-[#101624] border border-[#D4AF37]/40 hover:border-[#D4AF37] text-xs font-mono text-[#8A6A12] dark:text-[#D4AF37] font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-all"
           >
             <span>Pôles</span>
           </button>
@@ -136,14 +326,14 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
           className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-all border ${
             activeTab === 'gods-eye'
               ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] font-extrabold shadow-[0_0_12px_rgba(212,175,55,0.35)]'
-              : 'bg-[#101624] border-[#D4AF37]/30 hover:border-[#D4AF37] text-[#D4AF37]'
+              : 'bg-white dark:bg-[#101624] border border-[#D4AF37]/40 hover:border-[#D4AF37] text-[#8A6A12] dark:text-[#D4AF37]'
           }`}
         >
-          <Eye className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'gods-eye' ? 'text-black' : 'text-[#D4AF37]'}`} />
+          <Eye className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'gods-eye' ? 'text-black' : 'text-[#8A6A12] dark:text-[#D4AF37]'}`} />
           <span>Œil de Dieu</span>
         </button>
 
-        {/* 4. Onglet Modules (ouvre le tiroir complet des modules) */}
+        {/* 4. Onglet Modules (ouvre le tiroir complet des modules + Vue Roue) */}
         <button
           type="button"
           role="tab"
@@ -153,7 +343,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
           className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-all border ${
             isPlusMenuOpen
               ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] font-extrabold shadow-[0_0_12px_rgba(212,175,55,0.35)]'
-              : 'bg-[#101624] border-[#D4AF37]/30 hover:border-[#D4AF37] text-[#D4AF37]'
+              : 'bg-white dark:bg-[#101624] border border-[#D4AF37]/40 hover:border-[#D4AF37] text-[#8A6A12] dark:text-[#D4AF37]'
           }`}
         >
           <MoreHorizontal className="w-3.5 h-3.5 shrink-0" />
@@ -161,11 +351,26 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
         </button>
       </div>
 
-      {/* TABLET / COMPACT DESKTOP HORIZONTALLY SCROLLABLE MODULE BAR (md+) */}
+      {/* TABLET / COMPACT DESKTOP HORIZONTALLY SCROLLABLE MODULE BAR (md+) — RESPECTS LIGHT & DARK THEMES */}
       <div
         data-testid="founder-md-tabbar"
-        className="hidden md:flex w-full bg-[#060911] border-b border-[#D4AF37]/35 px-3 py-1.5 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap transition-colors"
+        className="hidden md:flex w-full bg-[#FAF7F0] dark:bg-[#060911] border-b border-[#E5E0D5] dark:border-[#D4AF37]/35 px-3 py-1.5 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap transition-colors"
       >
+        {/* Bouton « Trois points / Modules (Liste & Roue) » aussi disponible sur tablette/PC */}
+        <button
+          type="button"
+          onClick={() => setIsPlusMenuOpen(true)}
+          className={`min-h-[36px] py-1 px-3 rounded-lg font-mono text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all cursor-pointer border ${
+            isPlusMenuOpen
+              ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] font-extrabold shadow-xs'
+              : 'bg-white dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/40 hover:border-[#D4AF37]'
+          }`}
+          title="Ouvrir le sélecteur de modules (Liste / Volant Roue)"
+        >
+          <MoreHorizontal className="w-3.5 h-3.5 shrink-0" />
+          <span>Modules</span>
+        </button>
+
         {activeTab === 'poles' ? (
           <button
             type="button"
@@ -179,7 +384,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('poles')}
-            className="min-h-[36px] py-1 px-3 rounded-lg font-mono text-xs font-bold text-[#D4AF37] hover:border-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all cursor-pointer bg-[#101624]"
+            className="min-h-[36px] py-1 px-3 rounded-lg font-mono text-xs font-bold text-[#8A6A12] dark:text-[#D4AF37] hover:border-[#D4AF37] border border-[#D4AF37]/40 flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all cursor-pointer bg-white dark:bg-[#101624]"
           >
             <span>🧭 Pôles</span>
           </button>
@@ -191,11 +396,22 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
           className={`min-h-[36px] py-1 px-3 rounded-lg font-mono text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all cursor-pointer border ${
             activeTab === 'gods-eye'
               ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] font-extrabold shadow-[0_0_12px_rgba(212,175,55,0.35)]'
-              : 'text-[#D4AF37] hover:border-[#D4AF37] border-[#D4AF37]/30 bg-[#101624]'
+              : 'text-[#8A6A12] dark:text-[#D4AF37] hover:border-[#D4AF37] border-[#D4AF37]/40 bg-white dark:bg-[#101624]'
           }`}
         >
           <Eye className="w-3.5 h-3.5 shrink-0" />
           <span>Œil de Dieu</span>
+        </button>
+
+        {/* TRI INTELLIGENT (Priorité / A-Z) */}
+        <button
+          type="button"
+          onClick={() => setSortBy(prev => (prev === 'priority' ? 'alpha' : 'priority'))}
+          className="px-2.5 py-1 rounded-md text-[10px] font-mono font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap bg-white dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 hover:border-[#D4AF37]"
+          title="Changer l'ordre de classement des modules (Importance vs Alphabétique A-Z)"
+        >
+          <ArrowUpDown className="w-3 h-3" />
+          <span>{sortBy === 'priority' ? 'Tri : Priorité' : 'Tri : A → Z'}</span>
         </button>
 
         {/* CATEGORY FILTER CHIPS */}
@@ -206,7 +422,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             className={`px-2 py-1 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
               selectedCategory === 'all'
                 ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                : 'text-gray-300 hover:text-white bg-[#101624] border border-white/10'
+                : 'text-[#57524D] dark:text-gray-300 hover:text-black dark:hover:text-white bg-white dark:bg-[#101624] border border-[#E5E0D5] dark:border-white/10'
             }`}
           >
             Tous ({FOUNDER_MODULES.length})
@@ -217,7 +433,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             className={`px-2 py-1 rounded-md text-[10px] font-mono font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap ${
               selectedCategory === 'governance'
                 ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                : 'text-[#D4AF37] hover:text-white bg-[#101624] border border-[#D4AF37]/25'
+                : 'text-[#8A6A12] dark:text-[#D4AF37] hover:text-black dark:hover:text-white bg-white dark:bg-[#101624] border border-[#D4AF37]/30'
             }`}
           >
             <span>🏛️</span>
@@ -229,7 +445,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             className={`px-2 py-1 rounded-md text-[10px] font-mono font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap ${
               selectedCategory === 'security'
                 ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                : 'text-gray-300 hover:text-white bg-[#101624] border border-white/10'
+                : 'text-[#57524D] dark:text-gray-300 hover:text-black dark:hover:text-white bg-white dark:bg-[#101624] border border-[#E5E0D5] dark:border-white/10'
             }`}
           >
             <span>🛡️</span>
@@ -241,7 +457,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             className={`px-2 py-1 rounded-md text-[10px] font-mono font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap ${
               selectedCategory === 'territory'
                 ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                : 'text-gray-300 hover:text-white bg-[#101624] border border-white/10'
+                : 'text-[#57524D] dark:text-gray-300 hover:text-black dark:hover:text-white bg-white dark:bg-[#101624] border border-[#E5E0D5] dark:border-white/10'
             }`}
           >
             <span>🗺️</span>
@@ -253,7 +469,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             className={`px-2 py-1 rounded-md text-[10px] font-mono font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap ${
               selectedCategory === 'support'
                 ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                : 'text-gray-300 hover:text-white bg-[#101624] border border-white/10'
+                : 'text-[#57524D] dark:text-gray-300 hover:text-black dark:hover:text-white bg-white dark:bg-[#101624] border border-[#E5E0D5] dark:border-white/10'
             }`}
           >
             <span>💬</span>
@@ -273,7 +489,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               className={`min-h-[36px] py-1 px-2.5 sm:px-3 rounded-lg font-mono text-xs font-extrabold transition-all whitespace-nowrap flex items-center gap-1.5 shrink-0 relative cursor-pointer border ${
                 isActive 
                   ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] shadow-[0_0_12px_rgba(212,175,55,0.35)]' 
-                  : 'text-gray-300 hover:text-white bg-[#101624] border-[#D4AF37]/20 hover:border-[#D4AF37]/60'
+                  : 'text-[#171513] dark:text-gray-200 hover:text-[#8A6A12] dark:hover:text-white bg-white dark:bg-[#101624] border-[#E5E0D5] dark:border-[#D4AF37]/20 hover:border-[#D4AF37]'
               }`}
             >
               <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-black' : ''}`} style={{ color: isActive ? '#000000' : tab.colorHex }} />
@@ -294,7 +510,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
       <div className={`md:hidden fixed bottom-2 left-0 right-0 z-40 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-6' : 'pb-2'}`}>
         
         {/* Navigation Bar wrapper */}
-        <nav className={`w-[calc(100%-1.5rem)] max-w-sm bg-white/95 dark:bg-[#080B12]/95 backdrop-blur-xl border border-[#E5E0D5] dark:border-[#D4AF37]/30 rounded-full py-1 px-4 shadow-[0_12px_45px_rgba(0,0,0,0.6)] dark:shadow-[0_12px_50px_rgba(0,0,0,0.9)] transition-all duration-300 ${isCollapsed ? 'hidden' : 'flex items-center justify-around h-14'}`}>
+        <nav className={`w-[calc(100%-1.5rem)] max-w-sm bg-white/95 dark:bg-[#080B12]/95 backdrop-blur-xl border border-[#E5E0D5] dark:border-[#D4AF37]/30 rounded-full py-1 px-4 shadow-lg dark:shadow-[0_12px_50px_rgba(0,0,0,0.9)] transition-all duration-300 ${isCollapsed ? 'hidden' : 'flex items-center justify-around h-14'}`}>
           
           {/* 1. Vue (Overview) */}
           <button
@@ -303,7 +519,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               setActiveTab('overview');
               setIsPlusMenuOpen(false);
             }}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] cursor-pointer ${
               activeTab === 'overview' && !isPlusMenuOpen
                 ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
                 : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
@@ -320,10 +536,10 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               setActiveTab('emergency');
               setIsPlusMenuOpen(false);
             }}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative ${
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative cursor-pointer ${
               activeTab === 'emergency' && !isPlusMenuOpen
-                ? 'text-[#D4AF37] font-extrabold scale-105'
-                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+                ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
+                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
             }`}
           >
             <div className="relative">
@@ -344,10 +560,10 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               setActiveTab('sentinels');
               setIsPlusMenuOpen(false);
             }}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative ${
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative cursor-pointer ${
               activeTab === 'sentinels' && !isPlusMenuOpen
-                ? 'text-[#D4AF37] font-extrabold scale-105'
-                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+                ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
+                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
             }`}
           >
             <div className="relative">
@@ -368,10 +584,10 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               setActiveTab('support');
               setIsPlusMenuOpen(false);
             }}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative ${
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative cursor-pointer ${
               activeTab === 'support' && !isPlusMenuOpen
-                ? 'text-[#D4AF37] font-extrabold scale-105'
-                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+                ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
+                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
             }`}
           >
             <div className="relative">
@@ -385,14 +601,14 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             <span className="text-[10px] font-mono font-bold">Support</span>
           </button>
 
-          {/* 5. Plus */}
+          {/* 5. Plus (« Trois points » qui donne accès à tous les modules) */}
           <button
             type="button"
             onClick={() => setIsPlusMenuOpen(!isPlusMenuOpen)}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] cursor-pointer ${
               isPlusMenuOpen || !['overview', 'emergency', 'sentinels', 'support'].includes(activeTab)
-                ? 'text-[#D4AF37] font-extrabold scale-105'
-                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+                ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
+                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
             }`}
           >
             <MoreHorizontal className="w-5 h-5" />
@@ -405,159 +621,412 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
         <button
           type="button"
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className={`p-2 rounded-full bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all mt-1.5`}
+          className="p-2 rounded-full bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 text-[#8A6A12] dark:text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all mt-1.5 cursor-pointer"
           title={isCollapsed ? "Déplier la barre de navigation" : "Replier la barre de navigation"}
         >
-          {isCollapsed ? <ChevronUp className="w-4 h-4 text-[#D4AF37]" /> : <ChevronDown className="w-4 h-4 text-[#D4AF37]" />}
+          {isCollapsed ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
 
       </div>
 
-      {/* MOBILE "PLUS" BOTTOM SHEET DRAWER MODAL */}
+      {/* SECTION DES MODULES (MENU « TROIS POINTS » : INTERRUPTEUR « LISTE / ROUE ») */}
       {isPlusMenuOpen && (
-        <div className="md:hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col justify-end animate-in fade-in">
-          <div 
-            onClick={() => setIsPlusMenuOpen(false)} 
-            className="flex-1" 
+        <div
+          data-testid="founder-modules-drawer-modal"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex flex-col justify-end md:items-center md:justify-center md:p-4 animate-in fade-in"
+        >
+          <div
+            onClick={() => setIsPlusMenuOpen(false)}
+            className="flex-1 w-full md:fixed md:inset-0"
           />
-          
-          <div className="bg-[#0C0F17] light:bg-[#FAF7F0] border-t-2 border-[#D4AF37] rounded-t-3xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200">
-            <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E2DCD2] pb-3">
-              <div className="flex items-center gap-2">
-                <Crown className="w-5 h-5 text-[#D4AF37]" />
-                <h3 className="text-sm font-black font-serif text-white light:text-[#1C1A17] uppercase">
-                  THE THRONE — Modules Complémentaires
-                </h3>
+
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-10 w-full md:max-w-2xl bg-[#FAF7F0] dark:bg-[#0C0F17] border-t-2 md:border-2 border-[#D4AF37] rounded-t-3xl md:rounded-3xl p-4 sm:p-5 space-y-3.5 shadow-2xl animate-in slide-in-from-bottom duration-200 max-h-[90vh] flex flex-col text-[#171513] dark:text-white"
+          >
+            {/* En-tête du menu des modules + Interrupteur « Liste / Roue » réservé au Fondateur */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DCD2] dark:border-gray-800 pb-3 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Crown className="w-5 h-5 text-[#8A6A12] dark:text-[#D4AF37] shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-xs sm:text-sm font-black font-serif text-[#171513] dark:text-white uppercase truncate">
+                    THE THRONE — Tous les Modules ({FOUNDER_MODULES.length})
+                  </h3>
+                  <p className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">
+                    Classés par {sortBy === 'priority' ? 'ordre de priorité opérationnelle' : 'ordre alphabétique A → Z'}
+                  </p>
+                </div>
               </div>
-              <button
-                onClick={() => setIsPlusMenuOpen(false)}
-                className="p-1.5 rounded-xl bg-gray-900 light:bg-[#EFEAE1] border border-gray-800 light:border-[#E2DCD2] text-gray-400 light:text-[#1C1A17] hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
+
+              <div className="flex items-center gap-2 ml-auto">
+                {/* Interrupteur « Liste / Roue » réservé au Fondateur */}
+                {isFounderVerified && (
+                  <div
+                    role="group"
+                    aria-label="Mode d'affichage des modules"
+                    data-testid="founder-view-mode-switch"
+                    className="inline-flex items-center p-0.5 rounded-xl bg-white dark:bg-gray-900 border border-[#D4AF37]/40 shadow-2xs"
+                  >
+                    <button
+                      type="button"
+                      data-testid="founder-mode-list-btn"
+                      onClick={() => setDrawerViewMode('list')}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-extrabold flex items-center gap-1 transition-all cursor-pointer ${
+                        drawerViewMode === 'list'
+                          ? 'bg-[#D4AF37] text-black shadow-2xs'
+                          : 'text-[#57524D] dark:text-gray-300 hover:text-[#171513] dark:hover:text-white'
+                      }`}
+                    >
+                      <List className="w-3 h-3" />
+                      <span>Liste</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="founder-mode-wheel-btn"
+                      onClick={() => setDrawerViewMode('wheel')}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-extrabold flex items-center gap-1 transition-all cursor-pointer ${
+                        drawerViewMode === 'wheel'
+                          ? 'bg-[#D4AF37] text-black shadow-2xs'
+                          : 'text-[#57524D] dark:text-gray-300 hover:text-[#171513] dark:hover:text-white'
+                      }`}
+                    >
+                      <Compass className="w-3 h-3" />
+                      <span>Vue roue</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Bouton Tri rapide Priorité / A-Z */}
+                <button
+                  type="button"
+                  onClick={() => setSortBy(prev => (prev === 'priority' ? 'alpha' : 'priority'))}
+                  className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-800 text-[10px] font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37] flex items-center gap-1 hover:border-[#D4AF37] transition-all cursor-pointer"
+                  title="Basculer entre le tri par importance et le tri de A à Z"
+                >
+                  <ArrowUpDown className="w-3 h-3" />
+                  <span>{sortBy === 'priority' ? 'Priorité' : 'A–Z'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsPlusMenuOpen(false)}
+                  className="p-1.5 rounded-xl bg-white dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-800 text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white cursor-pointer"
+                  title="Fermer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            {/* Category Filter Chips for Mobile Drawer */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('all')}
-                className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-extrabold shrink-0 transition-all cursor-pointer ${
-                  selectedCategory === 'all'
-                    ? 'bg-[#D4AF37] text-black shadow-sm'
-                    : 'bg-gray-800/80 light:bg-[#EFEAE1] text-gray-300 light:text-[#57524D]'
-                }`}
-              >
-                Tous
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('governance')}
-                className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-extrabold shrink-0 transition-all flex items-center gap-1 cursor-pointer ${
-                  selectedCategory === 'governance'
-                    ? 'bg-[#D4AF37] text-black shadow-sm'
-                    : 'bg-gray-800/80 light:bg-[#EFEAE1] text-[#D4AF37] light:text-[#8A6A12]'
-                }`}
-              >
-                <span>🏛️</span>
-                <span>Gouvernance</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('security')}
-                className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-extrabold shrink-0 transition-all flex items-center gap-1 cursor-pointer ${
-                  selectedCategory === 'security'
-                    ? 'bg-[#D4AF37] text-black shadow-sm'
-                    : 'bg-gray-800/80 light:bg-[#EFEAE1] text-gray-300 light:text-[#57524D]'
-                }`}
-              >
-                <span>🛡️</span>
-                <span>Sécurité</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('territory')}
-                className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-extrabold shrink-0 transition-all flex items-center gap-1 cursor-pointer ${
-                  selectedCategory === 'territory'
-                    ? 'bg-[#D4AF37] text-black shadow-sm'
-                    : 'bg-gray-800/80 light:bg-[#EFEAE1] text-gray-300 light:text-[#57524D]'
-                }`}
-              >
-                <span>🗺️</span>
-                <span>Territoire</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 max-h-[60vh] overflow-y-auto pr-1">
-              {FOUNDER_MODULES
-                .filter(m => !['overview', 'emergency', 'sentinels', 'support'].includes(m.id))
-                .filter(item => {
-                  if (selectedCategory === 'all') return true;
-                  if (selectedCategory === 'governance') {
-                    return item.categoryLabel.toLowerCase().includes('gouvernance') || ['governance', 'deployment'].includes(item.category);
-                  }
-                  if (selectedCategory === 'security') {
-                    return ['emergency', 'security', 'moderation'].includes(item.category);
-                  }
-                  if (selectedCategory === 'territory') {
-                    return ['territory', 'mobility', 'map'].includes(item.category);
-                  }
-                  if (selectedCategory === 'support') {
-                    return ['support', 'alerts', 'broadcast'].includes(item.category);
-                  }
-                  if (selectedCategory === 'finance') {
-                    return ['finance', 'business'].includes(item.category);
-                  }
-                  return true;
-                })
-                .map((item) => {
-                const Icon = item.icon;
-                const isItemActive = activeTab === item.id;
-                const badgeCount = getBadgeCount(item.badgeKey);
-                return (
+            {/* =================================================================== */}
+            {/* MODE 1 (PAR DÉFAUT) : VUE LISTE CLASSIQUE INTACTE                   */}
+            {/* =================================================================== */}
+            {drawerViewMode === 'list' && (
+              <>
+                {/* Category Filter Chips for Drawer */}
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 shrink-0">
                   <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setIsPlusMenuOpen(false);
-                    }}
-                    className={`p-3 rounded-2xl border text-left space-y-1 transition-all min-h-[56px] ${
-                      isItemActive 
-                        ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white light:text-[#1C1A17] shadow-sm' 
-                        : 'bg-gray-900/80 light:bg-[#FFFFFF] border-gray-800 light:border-[#E2DCD2] text-gray-300 light:text-[#1C1A17] hover:border-[#D4AF37]/40'
+                    type="button"
+                    onClick={() => setSelectedCategory('all')}
+                    className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-extrabold shrink-0 transition-all cursor-pointer border ${
+                      selectedCategory === 'all'
+                        ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-sm'
+                        : 'bg-white dark:bg-gray-800/80 text-[#57524D] dark:text-gray-300 border-[#E2DCD2] dark:border-gray-700'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-2">
-                        <Icon className="w-4 h-4 shrink-0" style={{ color: item.colorHex }} />
-                        <span className="font-extrabold text-xs leading-tight">{item.label}</span>
-                      </div>
-                      {Boolean(badgeCount > 0) && (
-                        <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono bg-red-500 text-white shadow-sm shrink-0">
-                          {formatPendingBadge(badgeCount)}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between pt-0.5">
-                      <span className="text-[10px] text-gray-400 light:text-[#6B645C] block font-mono line-clamp-1">{item.desc}</span>
-                      <span className={`text-[8px] font-mono font-bold px-1.5 py-0.2 rounded uppercase border ${item.badgeClass}`}>
-                        {item.categoryLabel}
+                    Tous ({FOUNDER_MODULES.length})
+                  </button>
+                  {FOUNDER_WHEEL_POLES.map((pole) => (
+                    <button
+                      key={pole.id}
+                      type="button"
+                      onClick={() => setSelectedCategory(pole.id)}
+                      className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-extrabold shrink-0 transition-all flex items-center gap-1 cursor-pointer border ${
+                        selectedCategory === pole.id
+                          ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-sm'
+                          : 'bg-white dark:bg-gray-800/80 text-[#57524D] dark:text-gray-300 border-[#E2DCD2] dark:border-gray-700'
+                      }`}
+                    >
+                      <span>{pole.emoji}</span>
+                      <span>{pole.shortLabel}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 overflow-y-auto pr-1 flex-1 min-h-0">
+                  {filteredModules.map((item, idx) => {
+                    const Icon = item.icon;
+                    const isItemActive = activeTab === item.id;
+                    const badgeCount = getBadgeCount(item.badgeKey);
+                    const stateBadge = getModuleStateBadge(item);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveTab(item.id);
+                          setIsPlusMenuOpen(false);
+                        }}
+                        className={`p-3 rounded-2xl border text-left space-y-1.5 transition-all min-h-[64px] cursor-pointer ${
+                          isItemActive
+                            ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#171513] dark:text-white shadow-sm'
+                            : 'bg-white dark:bg-gray-900/80 border-[#E2DCD2] dark:border-gray-800 text-[#171513] dark:text-gray-200 hover:border-[#D4AF37]/60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Icon className="w-4 h-4 shrink-0" style={{ color: item.colorHex }} />
+                            <span className="font-extrabold text-xs leading-tight truncate">{item.label}</span>
+                          </div>
+                          {Boolean(badgeCount > 0) ? (
+                            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono bg-red-500 text-white shadow-sm shrink-0">
+                              {formatPendingBadge(badgeCount)}
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-mono text-[#8A6A12] dark:text-[#D4AF37]/80 font-bold shrink-0">
+                              #{idx + 1}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between gap-1 pt-0.5">
+                          <span className="text-[10px] text-[#57524D] dark:text-gray-400 block font-mono line-clamp-1">{item.desc}</span>
+                          <span className={`text-[8px] font-mono font-bold px-1.5 py-0.2 rounded uppercase border shrink-0 ${stateBadge.className}`}>
+                            {stateBadge.label}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {/* =================================================================== */}
+            {/* MODE 2 : VUE ROUE (VOLANT ROTATIF TACTILE & SOURIS + BOUTONS)       */}
+            {/* =================================================================== */}
+            {drawerViewMode === 'wheel' && isFounderVerified && (
+              <div
+                data-testid="founder-wheel-view"
+                className="flex flex-col space-y-3 overflow-y-auto pr-1 flex-1 min-h-0"
+              >
+                {/* Zone du Volant Rotatif (touch-action: none uniquement sur la roue) */}
+                <div className="flex flex-col items-center justify-center bg-white dark:bg-[#080B12] border border-[#E2DCD2] dark:border-gray-800 rounded-2xl p-3 sm:p-4 shrink-0">
+                  <div className="w-full flex items-center justify-between gap-2 mb-1">
+                    <button
+                      type="button"
+                      data-testid="founder-wheel-prev-btn"
+                      onClick={() => handleStepPole(-1)}
+                      className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#D4AF37]/40 hover:border-[#D4AF37] text-xs font-mono font-bold text-[#171513] dark:text-[#D4AF37] flex items-center gap-1 cursor-pointer active:scale-95 transition-all"
+                      aria-label="Pôle précédent"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                      <span>Précédent</span>
+                    </button>
+
+                    <div className="text-center">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37] font-bold block">
+                        Volant des Pôles ({wheelPoleIndex + 1}/{FOUNDER_WHEEL_POLES.length})
+                      </span>
+                      <span className="text-[10px] text-[#57524D] dark:text-gray-400">
+                        Tournez la roue au doigt ou à la souris
                       </span>
                     </div>
-                  </button>
-                );
-              })}
-            </div>
+
+                    <button
+                      type="button"
+                      data-testid="founder-wheel-next-btn"
+                      onClick={() => handleStepPole(1)}
+                      className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#D4AF37]/40 hover:border-[#D4AF37] text-xs font-mono font-bold text-[#171513] dark:text-[#D4AF37] flex items-center gap-1 cursor-pointer active:scale-95 transition-all"
+                      aria-label="Pôle suivant"
+                    >
+                      <span>Suivant</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Repère fixe à 12h (Flèche d'or) */}
+                  <div className="flex flex-col items-center -mb-1.5 z-20 pointer-events-none">
+                    <div className="w-0 h-0 border-l-[7px] border-l-transparent border-r-[7px] border-r-transparent border-t-[9px] border-t-[#D4AF37] drop-shadow" />
+                  </div>
+
+                  {/* Roue / Volant rotatif */}
+                  <div
+                    ref={wheelRef}
+                    data-testid="founder-interactive-wheel"
+                    onPointerDown={handleWheelPointerDown}
+                    onPointerMove={handleWheelPointerMove}
+                    onPointerUp={handleWheelPointerUp}
+                    onPointerCancel={handleWheelPointerUp}
+                    style={{ touchAction: 'none' }}
+                    className={`relative w-56 h-56 sm:w-64 sm:h-64 rounded-full select-none flex items-center justify-center ${
+                      isDraggingWheel ? 'cursor-grabbing' : 'cursor-grab'
+                    }`}
+                  >
+                    {/* Couronne extérieure du volant qui tourne */}
+                    <div
+                      style={{
+                        transform: `rotate(${wheelAngle}deg)`,
+                        transition: isDraggingWheel ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
+                      }}
+                      className="absolute inset-0 rounded-full border-[10px] border-[#E5E0D5] dark:border-[#161F33] bg-gradient-to-br from-[#FAF7F0] via-white to-[#EFEAE1] dark:from-[#0E1422] dark:via-[#090D16] dark:to-[#12192B] shadow-[inset_0_0_24px_rgba(212,175,55,0.18)]"
+                    >
+                      {/* Rayons décoratifs du volant (3 branches) */}
+                      <div className="absolute inset-0 pointer-events-none">
+                        <div className="absolute left-1/2 top-3 bottom-3 w-[2px] -translate-x-1/2 bg-[#D4AF37]/25" />
+                        <div className="absolute top-1/2 left-3 right-3 h-[2px] -translate-y-1/2 bg-[#D4AF37]/25" />
+                      </div>
+
+                      {/* Les 5 pôles disposés en cercle sur la couronne */}
+                      {FOUNDER_WHEEL_POLES.map((pole, idx) => {
+                        const count = FOUNDER_WHEEL_POLES.length;
+                        const angleDeg = idx * (360 / count) - 90; // 0 = 12h (-90°)
+                        const angleRad = (angleDeg * Math.PI) / 180;
+                        const radiusPct = 36; // distance du centre en %
+                        const leftPct = 50 + radiusPct * Math.cos(angleRad);
+                        const topPct = 50 + radiusPct * Math.sin(angleRad);
+                        const isSelected = idx === wheelPoleIndex;
+                        const polePending = getPolePendingTotal(pole.id);
+
+                        return (
+                          <button
+                            key={pole.id}
+                            type="button"
+                            data-wheel-node="true"
+                            data-testid={`founder-wheel-pole-${pole.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectWheelPoleByIndex(idx);
+                            }}
+                            style={{
+                              left: `${leftPct}%`,
+                              top: `${topPct}%`,
+                              transform: `translate(-50%, -50%) rotate(${-wheelAngle}deg)`
+                            }}
+                            className={`absolute w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border flex flex-col items-center justify-center p-1 transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-gradient-to-br from-[#D4AF37] to-[#F5D061] text-black border-white shadow-[0_0_16px_rgba(212,175,55,0.6)] scale-110 z-10 font-black'
+                                : 'bg-white/95 dark:bg-[#101624]/95 text-[#171513] dark:text-gray-200 border-[#D4AF37]/40 hover:border-[#D4AF37]'
+                            }`}
+                          >
+                            <span className="text-base leading-none">{pole.emoji}</span>
+                            <span className="text-[8px] font-mono font-extrabold tracking-tight leading-tight text-center truncate w-full mt-0.5">
+                              {pole.shortLabel}
+                            </span>
+                            {polePending > 0 && (
+                              <span className="absolute -top-1 -right-1 px-1 rounded-full bg-red-600 text-white text-[8px] font-mono font-black">
+                                {formatPendingBadge(polePending)}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Moyeu central du volant : toucher le pôle sélectionné fait défiler/focus la liste juste en dessous */}
+                    <button
+                      type="button"
+                      data-wheel-node="true"
+                      data-testid="founder-wheel-center-hub"
+                      onClick={() => {
+                        triggerLightHaptic();
+                        poleModulesListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                      }}
+                      className="relative z-20 w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-white dark:bg-[#0B0F19] border-2 border-[#D4AF37] shadow-lg flex flex-col items-center justify-center p-2 text-center cursor-pointer active:scale-95 transition-transform"
+                      title="Toucher pour voir les modules de ce pôle"
+                    >
+                      <span className="text-xl leading-none">{activeWheelPole.emoji}</span>
+                      <span className="text-[10px] font-serif font-black text-[#171513] dark:text-white leading-tight mt-1 line-clamp-2">
+                        {activeWheelPole.shortLabel}
+                      </span>
+                      <span className="text-[9px] font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37] mt-0.5">
+                        {wheelPoleModules.length} modules
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Liste des modules du pôle sélectionné juste en dessous */}
+                <div ref={poleModulesListRef} className="space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <div>
+                      <h4 className="text-xs font-black font-mono uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37] flex items-center gap-1.5">
+                        <span>{activeWheelPole.emoji}</span>
+                        <span>{activeWheelPole.label}</span>
+                        <span>({wheelPoleModules.length})</span>
+                      </h4>
+                      <p className="text-[10px] text-[#57524D] dark:text-gray-400">
+                        {activeWheelPole.subtitle}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {wheelPoleModules.map((item) => {
+                      const Icon = item.icon;
+                      const isItemActive = activeTab === item.id;
+                      const badgeCount = getBadgeCount(item.badgeKey);
+                      const stateBadge = getModuleStateBadge(item);
+
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-testid={`founder-wheel-module-${item.id}`}
+                          onClick={() => {
+                            setActiveTab(item.id);
+                            setIsPlusMenuOpen(false);
+                          }}
+                          className={`p-3 rounded-2xl border text-left flex items-center justify-between gap-2.5 transition-all min-h-[60px] cursor-pointer ${
+                            isItemActive
+                              ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#171513] dark:text-white shadow-sm'
+                              : 'bg-white dark:bg-gray-900/80 border-[#E2DCD2] dark:border-gray-800 text-[#171513] dark:text-gray-200 hover:border-[#D4AF37]/60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <div
+                              className="w-9 h-9 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E2DCD2] dark:border-gray-800 flex items-center justify-center shrink-0"
+                              style={{ color: item.colorHex }}
+                            >
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-extrabold text-xs truncate">{item.label}</span>
+                                {Boolean(badgeCount > 0) && (
+                                  <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono bg-red-500 text-white shrink-0">
+                                    {formatPendingBadge(badgeCount)}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[10px] text-[#57524D] dark:text-gray-400 font-mono truncate mt-0.5">
+                                {item.desc}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <span className={`text-[8px] font-mono font-bold px-1.5 py-0.5 rounded uppercase border ${stateBadge.className}`}>
+                              {stateBadge.label}
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Large full-width gold Back Button inside Plus modules drawer */}
-            <div className="pt-4 pb-2 border-t border-gray-800 light:border-[#E2DCD2] mt-2">
+            <div className="pt-2 border-t border-[#E2DCD2] dark:border-gray-800 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setIsPlusMenuOpen(false);
                   if (onBack) onBack();
                 }}
-                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F5D061] to-[#D4AF37] hover:brightness-105 text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-[#D4AF37]/10 transition-all active:scale-95 cursor-pointer min-h-[44px]"
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F5D061] to-[#D4AF37] hover:brightness-105 text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-[#D4AF37]/10 transition-all active:scale-95 cursor-pointer min-h-[44px]"
               >
                 <ArrowLeft className="w-4 h-4 text-black shrink-0" />
                 <span>Retour à l'application AfriSOS</span>

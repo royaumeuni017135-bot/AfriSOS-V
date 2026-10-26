@@ -599,6 +599,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // CONSTRUCTION DU CARROUSEL DE TENDANCES (publicConfig/trends)
   // Source unique, pas de cartes de remplissage
   // -------------------------------------------------------------
+  const prevTrendCardsRef = useRef<TrendCardItem[]>([]);
   const trendCards: TrendCardItem[] = useMemo(() => {
     const cards: TrendCardItem[] = [];
     const now = Date.now();
@@ -851,7 +852,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
     }
 
-    return cards.slice(0, maxCards);
+    const sliced = cards.slice(0, maxCards);
+    const prev = prevTrendCardsRef.current;
+    if (
+      prev.length === sliced.length &&
+      prev.every((c, idx) =>
+        c.id === sliced[idx].id &&
+        c.title === sliced[idx].title &&
+        c.description === sliced[idx].description &&
+        c.badgeLabel === sliced[idx].badgeLabel &&
+        c.mediaUrl === sliced[idx].mediaUrl &&
+        c.posterUrl === sliced[idx].posterUrl
+      )
+    ) {
+      return prev;
+    }
+    prevTrendCardsRef.current = sliced;
+    return sliced;
   }, [
     trendsConfig, 
     cityAlerts, 
@@ -1834,10 +1851,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Publications et signalements du quartier en colonne verticale (l'annonce officielle épinglée est toujours en tête si active) */}
           {unifiedFeedItems.map((item) => {
             const inc = item.incidentData;
-            const pubToRender: CitizenPublication = item.publicationData ? {
-              ...item.publicationData,
-              isPinned: Boolean(item.isPinned) || Boolean(item.publicationData.isPinned)
-            } : {
+            const pubToRender: CitizenPublication = item.publicationData
+              ? (Boolean(item.publicationData.isPinned) === Boolean(item.isPinned)
+                  ? item.publicationData
+                  : {
+                      ...item.publicationData,
+                      isPinned: Boolean(item.isPinned) || Boolean(item.publicationData.isPinned)
+                    })
+              : {
               id: inc?.id || item.id,
               authorId: inc?.authorId || user.id,
               authorName: inc?.authorName || 'Citoyen Sentinelle',

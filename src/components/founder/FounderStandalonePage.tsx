@@ -19,6 +19,7 @@ import { useAuth } from '../../context/AuthContext';
 import { FounderCenter } from './FounderCenter';
 import { FounderEntryAnimation } from './FounderEntryAnimation';
 import { applyThemeSynchronously } from '../../utils/theme';
+import { getStoredTheme } from '../../utils/storage';
 import { FounderSecurityModal } from './FounderSecurityModal';
 import { FounderSecurityService } from '../../services/founderSecurityService';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
@@ -62,16 +63,32 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
 
   const isDark = theme === 'dark';
 
-  // Sync documentElement on mount & theme change
+  // Sync documentElement on mount & theme change, and listen to theme changes from FounderCenter
   useEffect(() => {
     applyThemeSynchronously(theme as any, false);
   }, [theme]);
 
+  useEffect(() => {
+    const handleFounderThemeEvent = (e: Event) => {
+      const next = (e as CustomEvent).detail;
+      if (next === 'dark' || next === 'light') {
+        setTheme(next);
+      }
+    };
+    window.addEventListener('afrisos_founder_theme_changed', handleFounderThemeEvent);
+    return () => {
+      window.removeEventListener('afrisos_founder_theme_changed', handleFounderThemeEvent);
+      // Restore citizen application theme on leaving Founder Standalone Page
+      applyThemeSynchronously(getStoredTheme(), false);
+    };
+  }, []);
+
   const toggleTheme = () => {
     const next = theme === 'light' ? 'dark' : 'light';
+    localStorage.setItem('afrisos_founder_theme', next);
     applyThemeSynchronously(next as any, false);
     setTheme(next);
-    localStorage.setItem('afrisos_founder_theme', next);
+    window.dispatchEvent(new CustomEvent('afrisos_founder_theme_changed', { detail: next }));
   };
 
   const [stage, setStage] = useState<AuthStage>('checking');

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   Crown, 
   Eye, 
@@ -10,9 +10,10 @@ import {
   MessageSquare, 
   Wallet,
   Activity,
-  Layers
+  Layers,
+  ArrowUpDown
 } from 'lucide-react';
-import { FOUNDER_MODULES, ModuleCategory } from './founderModules';
+import { FOUNDER_MODULES, sortFounderModules } from './founderModules';
 import { FounderTab } from './founderTypes';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 
@@ -37,6 +38,7 @@ export const FounderDesktopSidebarNav: React.FC<FounderDesktopSidebarNavProps> =
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('all');
+  const [sortBy, setSortBy] = useState<'priority' | 'alpha'>('priority');
   const { counts } = useFounderPendingCounts();
 
   const getBadgeCount = (key?: string): number => {
@@ -51,12 +53,17 @@ export const FounderDesktopSidebarNav: React.FC<FounderDesktopSidebarNavProps> =
     return 0;
   };
 
-  const filteredModules = FOUNDER_MODULES.filter((item) => {
+  const sortedModules = useMemo(
+    () => sortFounderModules(FOUNDER_MODULES, sortBy),
+    [sortBy]
+  );
+
+  const filteredModules = sortedModules.filter((item) => {
     // 1. Category Filter
     if (selectedCategory !== 'all') {
       if (selectedCategory === 'governance') {
         const isGov = item.categoryLabel.toLowerCase().includes('gouvernance') || 
-                      ['governance', 'deployment'].includes(item.category);
+                      ['governance', 'deployment', 'users'].includes(item.category);
         if (!isGov) return false;
       } else if (selectedCategory === 'security') {
         if (!['emergency', 'security', 'moderation'].includes(item.category)) return false;
@@ -90,23 +97,34 @@ export const FounderDesktopSidebarNav: React.FC<FounderDesktopSidebarNavProps> =
     >
       {/* 1. Header du panneau interne */}
       <div className="p-3.5 border-b border-[#E5E0D5] dark:border-gray-800/80 space-y-2.5 shrink-0 bg-[#FAF7F0]/50 dark:bg-black/20">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#8A6A12] dark:text-[#D4AF37]">
+        <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-1.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#8A6A12] dark:text-[#D4AF37] shrink-0">
               <Crown className="w-4 h-4" />
             </div>
-            <div>
-              <span className="text-[9px] font-mono font-bold tracking-widest text-[#8A6A12] dark:text-[#D4AF37] uppercase block">
+            <div className="min-w-0">
+              <span className="text-[9px] font-mono font-bold tracking-widest text-[#8A6A12] dark:text-[#D4AF37] uppercase block truncate">
                 Centre Fondateur
               </span>
-              <h2 className="text-xs font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white leading-none">
+              <h2 className="text-xs font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white leading-none truncate">
                 Sections & Modules
               </h2>
             </div>
           </div>
-          <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
-            {FOUNDER_MODULES.length}
-          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSortBy(prev => (prev === 'priority' ? 'alpha' : 'priority'))}
+              className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-white dark:bg-gray-900 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 hover:border-[#D4AF37] flex items-center gap-1 cursor-pointer transition-all"
+              title="Trier par importance ou de A à Z"
+            >
+              <ArrowUpDown className="w-2.5 h-2.5" />
+              <span>{sortBy === 'priority' ? 'Priorité' : 'A–Z'}</span>
+            </button>
+            <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+              {FOUNDER_MODULES.length}
+            </span>
+          </div>
         </div>
 
         {/* Barre de recherche interne */}

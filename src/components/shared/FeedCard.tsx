@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   MapPin, 
   Forward, 
@@ -927,8 +927,8 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
         </div>
       )}
 
-      {/* 4. Média associé (Photo ou Vidéo avec agrandissement et ratio adaptatif style plein écran) */}
-      {(() => {
+      {/* 4. Média associé (Photo ou Vidéo avec agrandissement et ratio adaptatif style plein écran, mémorisé pour éviter tout clignotement au vote) */}
+      {useMemo(() => {
         const rawMedia = pub.media;
         const rawPhotos = pub.photos;
         const mediaList = (Array.isArray(rawMedia) && rawMedia.length > 0)
@@ -1074,7 +1074,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
             )}
           </div>
         );
-      })()}
+      }, [pub.id, pub.mediaUrl, pub.posterUrl, pub.mediaType, pub.media?.length, pub.photos?.length, isPlayingVideo, density, mediaAspectRatio])}
 
       {/* 5. Bannière d'urgence liée */}
       {pub.emergencyEventId && (
@@ -1359,31 +1359,104 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
           authorId: pub.authorId,
           authorName: pub.authorName,
           authorPseudo: pub.authorPseudo,
+          authorEmail: (pub as any).authorEmail || (pub as any).userEmail,
           authorAvatar: liveAvatarData.avatar || pub.authorAvatar,
           authorAvatarFrameId: liveAvatarData.frameId || pub.authorAvatarFrameId,
           authorAvatarAuraId: liveAvatarData.auraId || pub.authorAvatarAuraId,
           authorAvatarAccessoryId: liveAvatarData.accessoryId || pub.authorAvatarAccessoryId,
           authorLevel: pub.authorLevel,
-          city: pub.location?.city
+          city: pub.location?.city,
+          district: pub.location?.district,
+          createdAt: pub.createdAt
         }}
       />
     </article>
   );
 };
 
-export const FeedCard = React.memo(FeedCardComponent, (prev, next) => {
-  return (
-    prev.publication === next.publication &&
-    prev.isSaved === next.isSaved &&
-    prev.isVotePending === next.isVotePending &&
-    prev.isRetrying === next.isRetrying &&
-    prev.density === next.density &&
-    prev.isGuest === next.isGuest &&
-    prev.isSuperFounder === next.isSuperFounder &&
-    prev.hideShare === next.hideShare &&
-    prev.firebaseUser?.uid === next.firebaseUser?.uid &&
-    prev.currentUser?.id === next.currentUser?.id
+function areFeedCardPropsEqual(prev: FeedCardProps, next: FeedCardProps): boolean {
+  if (
+    prev.isSaved !== next.isSaved ||
+    prev.isRetrying !== next.isRetrying ||
+    prev.density !== next.density ||
+    prev.isGuest !== next.isGuest ||
+    prev.isSuperFounder !== next.isSuperFounder ||
+    prev.hideShare !== next.hideShare ||
+    prev.firebaseUser?.uid !== next.firebaseUser?.uid ||
+    prev.currentUser?.id !== next.currentUser?.id
+  ) {
+    return false;
+  }
+
+  const p1 = prev.publication;
+  const p2 = next.publication;
+  if (p1 === p2) return true;
+  if (!p1 || !p2) return false;
+
+  const uid = next.firebaseUser?.uid || next.currentUser?.id || '';
+
+  const p1LikesCount = p1.likesCount ?? p1.confirmationsCount ?? (p1.likedBy?.length || 0);
+  const p2LikesCount = p2.likesCount ?? p2.confirmationsCount ?? (p2.likedBy?.length || 0);
+  const p1DislikesCount = p1.dislikesCount ?? p1.contestationsCount ?? (p1.dislikedBy?.length || 0);
+  const p2DislikesCount = p2.dislikesCount ?? p2.contestationsCount ?? (p2.dislikedBy?.length || 0);
+
+  const p1CommentsCount = p1.comments?.length || p1.commentsCount || 0;
+  const p2CommentsCount = p2.comments?.length || p2.commentsCount || 0;
+
+  const p1LikedByUid = Boolean(
+    uid && (
+      (Array.isArray(p1.likedBy) && p1.likedBy.includes(uid)) ||
+      (Array.isArray((p1 as any).confirmerIds) && (p1 as any).confirmerIds.includes(uid))
+    )
   );
-});
+  const p2LikedByUid = Boolean(
+    uid && (
+      (Array.isArray(p2.likedBy) && p2.likedBy.includes(uid)) ||
+      (Array.isArray((p2 as any).confirmerIds) && (p2 as any).confirmerIds.includes(uid))
+    )
+  );
+
+  const p1DislikedByUid = Boolean(
+    uid && (
+      (Array.isArray(p1.dislikedBy) && p1.dislikedBy.includes(uid)) ||
+      (Array.isArray((p1 as any).contesterIds) && (p1 as any).contesterIds.includes(uid))
+    )
+  );
+  const p2DislikedByUid = Boolean(
+    uid && (
+      (Array.isArray(p2.dislikedBy) && p2.dislikedBy.includes(uid)) ||
+      (Array.isArray((p2 as any).contesterIds) && (p2 as any).contesterIds.includes(uid))
+    )
+  );
+
+  return (
+    p1.id === p2.id &&
+    p1LikesCount === p2LikesCount &&
+    p1DislikesCount === p2DislikesCount &&
+    p1CommentsCount === p2CommentsCount &&
+    p1LikedByUid === p2LikedByUid &&
+    p1DislikedByUid === p2DislikedByUid &&
+    p1.caption === p2.caption &&
+    p1.title === p2.title &&
+    p1.details === p2.details &&
+    p1.mediaUrl === p2.mediaUrl &&
+    p1.posterUrl === p2.posterUrl &&
+    p1.status === p2.status &&
+    p1.currentStatus === p2.currentStatus &&
+    p1.deliveryStatus === p2.deliveryStatus &&
+    p1.isPinned === p2.isPinned &&
+    (p1 as any).pinnedOrder === (p2 as any).pinnedOrder &&
+    p1.authorName === p2.authorName &&
+    p1.authorPseudo === p2.authorPseudo &&
+    p1.authorAvatar === p2.authorAvatar &&
+    p1.authorLevel === p2.authorLevel &&
+    p1.allowLikes === p2.allowLikes &&
+    p1.likesDisabled === p2.likesDisabled &&
+    p1.allowComments === p2.allowComments &&
+    p1.commentsDisabled === p2.commentsDisabled
+  );
+}
+
+export const FeedCard = React.memo(FeedCardComponent, areFeedCardPropsEqual);
 
 FeedCard.displayName = 'FeedCard';
