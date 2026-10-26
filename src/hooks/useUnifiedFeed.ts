@@ -209,7 +209,7 @@ export const useUnifiedFeed = (
         authorId: pub.authorId,
         authorName: pub.authorName || 'Citoyen AfriSOS',
         authorAvatar: pub.authorAvatar,
-        authorLevel: pub.authorLevel || 'Sentinelle Citoyenne',
+        authorLevel: pub.authorLevel,
         mediaType: pub.mediaType || pub.media?.[0]?.type || (pub.mediaUrl?.includes('/videos/') ? 'VIDEO' : 'PHOTO'),
         mediaUrl: pub.mediaUrl || pub.media?.[0]?.url,
         posterUrl: pub.posterUrl || pub.media?.[0]?.posterUrl,

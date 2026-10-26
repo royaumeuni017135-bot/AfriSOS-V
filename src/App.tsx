@@ -287,6 +287,16 @@ function MainAppContent() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  useEffect(() => {
+    const handleToastEvent = (e: any) => {
+      if (e?.detail?.message) {
+        showToast(e.detail.message);
+      }
+    };
+    window.addEventListener('afrisos:toast', handleToastEvent);
+    return () => window.removeEventListener('afrisos:toast', handleToastEvent);
+  }, []);
+
   // Auto-transfer settings modal to middle column page view on PC mode
   useEffect(() => {
     if (isSettingsOpen && typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600) {

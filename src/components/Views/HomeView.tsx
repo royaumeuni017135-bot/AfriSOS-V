@@ -85,6 +85,7 @@ import { IncidentRepository, isMockIncident } from '../../repositories/IncidentR
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { CommentButton } from '../publications/CommentButton';
 import { FeedCard, parseCardText } from '../shared/FeedCard';
+import { getVoteErrorMessage } from '../VoteButtons';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
@@ -282,7 +283,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       authorId: inc.authorId || user.id,
       authorName: inc.authorName || 'Citoyen Sentinelle',
       authorAvatar: getSafePublicAvatar(inc as any, inc.authorAvatar),
-      authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
+      authorLevel: inc.authorLevel,
       caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
       mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
       mediaUrl: inc.mediaUrl,
@@ -1192,7 +1193,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
-      showToast("Le vote n'a pas pu être enregistré, réessayez.");
+      showToast(getVoteErrorMessage(err));
     } finally {
       pendingVotesRef.current.delete(pubId);
     }
@@ -1264,7 +1265,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
-      showToast("Le vote n'a pas pu être enregistré, réessayez.");
+      showToast(getVoteErrorMessage(err));
     } finally {
       pendingVotesRef.current.delete(pubId);
     }
@@ -1842,7 +1843,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               authorName: inc?.authorName || 'Citoyen Sentinelle',
               authorPseudo: inc?.authorPseudo || 'Citoyen',
               authorAvatar: inc ? getSafePublicAvatar(inc as any, inc.authorAvatar) : undefined,
-              authorLevel: inc?.authorLevel || 'Sentinelle Citoyenne',
+              authorLevel: inc?.authorLevel,
               caption: item.content || inc?.title || 'Signalement terrain',
               title: inc?.title || item.title,
               mediaType: item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',

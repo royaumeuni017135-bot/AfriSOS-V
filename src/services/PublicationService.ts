@@ -111,49 +111,83 @@ export class PublicationService {
       }));
 
     const incidentPubs: CitizenPublication[] = (incidents || [])
-      .filter(inc => inc.mediaUrl && !allowed.some(p => p.id === inc.id))
-      .map(inc => ({
-        id: inc.id,
-        authorId: inc.authorId || user.id,
-        authorName: inc.authorName || 'Citoyen AfriSOS',
-        authorAvatar: inc.authorAvatar,
-        authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
-        caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
-        mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' as const : 'PHOTO' as const,
-        mediaUrl: inc.mediaUrl,
-        posterUrl: inc.posterUrl,
-        createdAt: inc.createdAt,
-        location: inc.location ? {
-          city: inc.location.city,
-          district: inc.location.district || '',
-          zone: inc.location.city,
-          addressName: inc.location.addressName || '',
-          lat: inc.location.lat,
-          lng: inc.location.lng,
-          latitude: inc.location.lat,
-          longitude: inc.location.lng,
-          isGpsConfirmed: true
-        } : undefined,
-        status: 'PUBLISHED' as const,
-        deliveryStatus: 'sent' as const,
-        visibility: 'PUBLIC' as const,
-        reportCount: 0,
-        reportedBy: [],
-        likesCount: inc.confirmationsCount || 0,
-        likedBy: inc.confirmerIds || [],
-        dislikesCount: inc.contestationsCount || 0,
-        dislikedBy: inc.contesterIds || [],
-        confirmationsCount: inc.confirmationsCount || 0,
-        contestationsCount: inc.contestationsCount || 0,
-        commentsCount: 0,
-        comments: [],
-        incidentId: inc.id,
-        emergencyEventId: inc.id,
-        emergencyTitle: inc.title,
-        isDerivedFromIncident: true
-      }));
+      .filter(inc => {
+        if (!inc || allowed.some(p => p.id === inc.id)) return false;
+        const hasText = Boolean((inc.title && inc.title.trim()) || (inc.description && inc.description.trim()));
+        const hasMedia = Boolean(
+          (inc.mediaUrl && inc.mediaUrl.trim()) ||
+          (Array.isArray((inc as any).media) && (inc as any).media.length > 0) ||
+          (Array.isArray((inc as any).photos) && (inc as any).photos.length > 0)
+        );
+        return hasText || hasMedia;
+      })
+      .map(inc => {
+        const rawMedia = (inc as any).media;
+        const rawPhotos = (inc as any).photos;
+        const normalizedMedia = (Array.isArray(rawMedia) && rawMedia.length > 0)
+          ? rawMedia
+          : (Array.isArray(rawPhotos) && rawPhotos.length > 0)
+            ? rawPhotos.map((p: any) => typeof p === 'string' ? { type: 'PHOTO' as const, url: p } : { type: (p.type || 'PHOTO') as any, url: p.url || p.src, posterUrl: p.posterUrl })
+            : (inc.mediaUrl ? [{ type: (inc.mediaType || 'PHOTO') as any, url: inc.mediaUrl, posterUrl: inc.posterUrl }] : []);
 
-    const merged = [...pendingOfflinePubs, ...allowed, ...incidentPubs];
+        const primaryMediaUrl = inc.mediaUrl || (normalizedMedia[0] ? normalizedMedia[0].url : undefined);
+        const isVideo = primaryMediaUrl?.includes('/videos/') || primaryMediaUrl?.endsWith('.mp4') || normalizedMedia[0]?.type === 'VIDEO';
+        const primaryMediaType = inc.mediaType || (isVideo ? 'VIDEO' : (primaryMediaUrl ? 'PHOTO' : 'TEXT'));
+
+        return {
+          id: inc.id,
+          authorId: inc.authorId || user.id,
+          authorName: inc.authorName || 'Citoyen AfriSOS',
+          authorAvatar: inc.authorAvatar,
+          authorLevel: inc.authorLevel,
+          caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
+          mediaType: primaryMediaType as any,
+          ...(primaryMediaUrl ? { mediaUrl: primaryMediaUrl } : {}),
+          posterUrl: inc.posterUrl || normalizedMedia[0]?.posterUrl,
+          ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {}),
+          photos: inc.photos,
+          createdAt: inc.createdAt,
+          location: inc.location ? {
+            city: inc.location.city,
+            district: inc.location.district || '',
+            zone: inc.location.city,
+            addressName: inc.location.addressName || '',
+            lat: inc.location.lat,
+            lng: inc.location.lng,
+            latitude: inc.location.lat,
+            longitude: inc.location.lng,
+            isGpsConfirmed: true
+          } : undefined,
+          status: 'PUBLISHED' as const,
+          deliveryStatus: 'sent' as const,
+          visibility: 'PUBLIC' as const,
+          reportCount: 0,
+          reportedBy: [],
+          likesCount: inc.confirmationsCount || 0,
+          likedBy: inc.confirmerIds || [],
+          dislikesCount: inc.contestationsCount || 0,
+          dislikedBy: inc.contesterIds || [],
+          confirmationsCount: inc.confirmationsCount || 0,
+          contestationsCount: inc.contestationsCount || 0,
+          commentsCount: 0,
+          comments: [],
+          incidentId: inc.id,
+          emergencyEventId: inc.id,
+          emergencyTitle: inc.title,
+          isDerivedFromIncident: true
+        };
+      });
+
+    const merged = [...pendingOfflinePubs, ...allowed, ...incidentPubs].filter(p => {
+      if (!p) return false;
+      const hasText = Boolean((p.caption && p.caption.trim()) || ((p as any).title && (p as any).title.trim()));
+      const hasMedia = Boolean(
+        (p.mediaUrl && p.mediaUrl.trim()) ||
+        (Array.isArray(p.media) && p.media.length > 0 && p.media.some(m => m && (m.url || typeof m === 'string'))) ||
+        (Array.isArray(p.photos) && p.photos.length > 0 && p.photos.some(m => m && (m.url || typeof m === 'string')))
+      );
+      return hasText || hasMedia;
+    });
     return merged.sort((a, b) => {
       const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
       const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
@@ -334,7 +368,7 @@ export class PublicationService {
       authorAvatar: getSafePublicAvatar(input as any, input.authorAvatar),
       authorAvatarFrameId: (input as any).authorAvatarFrameId || null,
       authorAvatarAuraId: (input as any).authorAvatarAuraId || null,
-      authorLevel: input.authorLevel || 'Sentinelle Citoyenne',
+      authorLevel: input.authorLevel,
       ...(input.title ? { title: input.title } : {}),
       caption: captionTrimmed,
       mediaType: input.mediaType || (input.mediaUrl ? 'PHOTO' : 'TEXT'),

@@ -86,9 +86,9 @@ export const INITIAL_BADGES: Badge[] = [
 
 export const CURRENT_USER: SentinelleUser = {
   id: 'user_me',
-  name: 'Koffi Diallo',
-  pseudo: 'Koffi_Civ',
-  publicPseudo: 'Veilleur-4821',
+  name: 'Citoyen AfriSOS',
+  pseudo: 'citoyen_afrisos',
+  publicPseudo: 'Citoyen-4821',
   bio: 'Citoyen de la communauté de vigilance AfriSOS.',
   avatar: 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?auto=format&fit=crop&q=80&w=300',
   city: 'Abidjan',

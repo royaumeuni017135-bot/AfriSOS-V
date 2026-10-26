@@ -1044,8 +1044,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   confidenceLevel: 'HIGH',
                   suggestions: [
                     'Que se passe-t-il dans ma zone ?',
-                    'Raconte-moi une blague !',
-                    'Que penses-tu de l\'avenir de l\'IA ?'
+                    'Quelles sont les alertes actives ?',
+                    'Comment signaler un incident ?'
                   ]
                 }
               ];
@@ -1090,8 +1090,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           confidenceLevel: 'HIGH',
           suggestions: [
             'Que se passe-t-il dans ma zone ?',
-            'Raconte-moi une blague !',
-            'Que penses-tu de l\'avenir de l\'IA ?'
+            'Quelles sont les alertes actives ?',
+            'Comment signaler un incident ?'
           ]
         }
       ]);
@@ -1325,6 +1325,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     setIsTyping(true);
     scrollToBottom(true);
 
+    const isRealConnectedUser = Boolean(firebaseUser && user && user.id && user.id !== 'guest_user_id' && user.id !== 'guest');
+    const realPublicPseudo = isRealConnectedUser ? (user.publicPseudo || user.pseudo || '') : '';
+
     try {
       const response = await CopilotService.query({
         prompt: query || "Analyse cette image et dis-moi ce qu'il y a à savoir ou si un danger particulier est visible.",
@@ -1333,9 +1336,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         currentGps: gpsPosition,
         userTrustScore: user?.trustScore,
         userRole: user?.role,
-        userName: user?.firstName || user?.name || user?.email?.split('@')[0] || 'l\'ami',
+        userName: realPublicPseudo,
         userProfile: {
-          firstName: user?.firstName || user?.name || user?.email?.split('@')[0] || 'l\'ami',
+          publicPseudo: realPublicPseudo,
           city: selectedCity?.name || 'Abidjan',
           tone: 'tutoiement'
         },
@@ -1495,7 +1498,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           confidenceLevel: 'HIGH',
           suggestions: [
             'Que se passe-t-il dans ma zone ?',
-            'Raconte-moi une blague !'
+            'Quelles sont les alertes actives ?',
+            'Comment signaler un incident ?'
           ]
         }
       ]);

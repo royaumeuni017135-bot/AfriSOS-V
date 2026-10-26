@@ -68,8 +68,10 @@ export interface Incident {
   authorLevel: SentinelleLevel;
   authorHasPass?: boolean;
   mediaUrl?: string;
+  mediaType?: 'PHOTO' | 'VIDEO' | 'TEXT';
   posterUrl?: string;
   media?: MediaItem[];
+  photos?: any[];
   distanceKm?: number;
   confidenceScore?: number; // 0 - 100
   intelligenceStatus?: SituationStatus;
@@ -1328,6 +1330,7 @@ export interface CitizenPublication {
   mediaThumbnail?: string;
   posterUrl?: string;
   media?: MediaItem[];
+  photos?: any[];
   createdAt: string; // ISO string
   updatedAt?: string; // ISO string
   location?: CitizenPublicationLocation;

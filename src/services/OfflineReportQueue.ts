@@ -162,7 +162,10 @@ export class OfflineReportQueue {
 
       await new Promise<void>((resolve) => {
         reportsReq.onsuccess = () => {
-          this.inMemoryQueue = (reportsReq.result as QueuedReportPayload[]) || [];
+          this.inMemoryQueue = ((reportsReq.result as QueuedReportPayload[]) || []).filter(r => {
+            const txt = [r.reportKey || '', r.title || '', r.description || ''].join(' ').toLowerCase();
+            return !txt.includes('test signalement') && !txt.includes('test-signalement') && !txt.includes('palmerale');
+          });
           resolve();
         };
         reportsReq.onerror = () => resolve();
@@ -368,7 +371,7 @@ export class OfflineReportQueue {
             authorName: report.authorName || 'Citoyen AfriSOS',
             authorPseudo: generateStablePublicPseudo(effectiveAuthorId, undefined, report.authorName),
             authorAvatar: report.authorAvatar,
-            authorLevel: report.authorLevel || 'Sentinelle Citoyenne',
+            authorLevel: report.authorLevel,
             caption: report.description,
             mediaType: report.mediaType || 'PHOTO',
             mediaUrl: finalMediaUrl || '',

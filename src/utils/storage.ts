@@ -385,6 +385,17 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
   const authorPseudo = currentUser?.publicPseudo || currentUser?.pseudo || generateStablePublicPseudo(effectiveAuthorId, currentUser?.role, currentUser?.name, currentUser?.email);
   const publicAuthorName = isFounderUser ? (currentUser?.name || 'AfriSOS officiel') : authorPseudo;
 
+  const rawMedia = (newIncidentData as any).media;
+  const rawPhotos = (newIncidentData as any).photos;
+  const normalizedMedia = (Array.isArray(rawMedia) && rawMedia.length > 0)
+    ? rawMedia
+    : (Array.isArray(rawPhotos) && rawPhotos.length > 0)
+      ? rawPhotos.map((p: any) => typeof p === 'string' ? { type: 'PHOTO' as const, url: p } : { type: (p.type || 'PHOTO') as any, url: p.url || p.src, posterUrl: p.posterUrl })
+      : (newIncidentData.mediaUrl ? [{ type: (newIncidentData.mediaType || 'PHOTO') as any, url: newIncidentData.mediaUrl, posterUrl: newIncidentData.posterUrl }] : []);
+
+  const mediaUrl = newIncidentData.mediaUrl || (normalizedMedia[0] ? normalizedMedia[0].url : undefined);
+  const mediaType = newIncidentData.mediaType || (normalizedMedia[0] ? normalizedMedia[0].type : (mediaUrl ? 'PHOTO' : 'TEXT'));
+
   const newIncident: Incident = {
     ...newIncidentData,
     id: `inc_${Date.now()}`,
@@ -398,7 +409,10 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     authorName: publicAuthorName,
     authorPseudo: authorPseudo,
     authorAvatar: getSafePublicAvatar(currentUser, currentUser.avatar),
-    authorLevel: currentUser.level
+    authorLevel: currentUser.level,
+    ...(mediaUrl ? { mediaUrl } : {}),
+    mediaType: mediaType as any,
+    ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {})
   };
 
   // Enregistre d'office le vote personnel 'confirm' de l'auteur de façon isolée

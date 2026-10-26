@@ -35,6 +35,7 @@ import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
 import { getSafePublicAvatar } from '../../utils/publicIdentity';
 import { voteIncident } from '../../utils/storage';
+import { getVoteErrorMessage } from '../VoteButtons';
 
 export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED' | 'HIDDEN';
 
@@ -380,7 +381,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
-      showToast("Le vote n'a pas pu être enregistré, réessayez.");
+      showToast(getVoteErrorMessage(err));
     } finally {
       pendingVotesRef.current.delete(pubId);
     }
@@ -452,7 +453,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
-      showToast("Le vote n'a pas pu être enregistré, réessayez.");
+      showToast(getVoteErrorMessage(err));
     } finally {
       pendingVotesRef.current.delete(pubId);
     }

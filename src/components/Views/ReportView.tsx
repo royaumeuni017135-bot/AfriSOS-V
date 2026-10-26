@@ -423,13 +423,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       ongoingDanger === 'oui' ? 'Danger présent' : null,
     ].filter(Boolean).join(' • ');
 
-    const photoItems = selectedMedia.filter(m => m.type === 'PHOTO');
-    const photosUploaded: { type: 'PHOTO'; url: string; posterUrl?: string }[] = [];
-    for (const p of photoItems) {
-      if (p.url) {
-        photosUploaded.push({ type: 'PHOTO', url: p.url, posterUrl: p.posterUrl });
+    const allMediaUploaded: { type: 'PHOTO' | 'VIDEO'; url: string; posterUrl?: string }[] = [];
+    for (const m of selectedMedia) {
+      if (m.url) {
+        allMediaUploaded.push({ type: m.type, url: m.url, posterUrl: m.posterUrl });
       }
     }
+    const firstMedia = allMediaUploaded[0];
 
     const reportPayload = {
       type,
@@ -448,7 +448,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       district,
       severity,
       authorHasPass: sentinelPass.active,
-      photos: photosUploaded,
+      photos: allMediaUploaded.filter(m => m.type === 'PHOTO'),
+      media: allMediaUploaded.length > 0 ? allMediaUploaded : undefined,
+      mediaUrl: firstMedia ? firstMedia.url : undefined,
+      mediaType: firstMedia ? firstMedia.type : ('TEXT' as const),
+      posterUrl: firstMedia ? firstMedia.posterUrl : undefined,
       allowLikes,
       allowComments
     };

@@ -157,7 +157,7 @@ export interface FeedCardProps {
   density?: 'home' | 'feed';
 }
 
-export const FeedCard: React.FC<FeedCardProps> = ({
+const FeedCardComponent: React.FC<FeedCardProps> = ({
   publication: pub,
   currentUser,
   firebaseUser,
@@ -183,9 +183,22 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   triggerAuthRequiredModal,
   hideShare = false
 }) => {
-  const { isModuleVisible } = useModuleRegistry();
+  const { isModuleVisible, getModuleStatus } = useModuleRegistry();
   const showMap = isModuleVisible('map');
+  const isSentinelModuleActive = getModuleStatus('sentinel') === 'ACTIVE';
   const liveAvatarData = useLiveAvatar(pub.authorId, pub.authorAvatar, pub.authorAvatarFrameId, pub.authorAvatarAuraId, pub.authorAvatarAccessoryId);
+
+  // Garde-fou strict : une carte sans texte et sans média valide ne doit JAMAIS s'afficher comme carte vide dans le fil
+  const hasCardText = Boolean((pub.caption && pub.caption.trim()) || ((pub as any).title && (pub as any).title.trim()));
+  const hasCardMedia = Boolean(
+    (pub.mediaUrl && pub.mediaUrl.trim()) ||
+    (Array.isArray(pub.media) && pub.media.length > 0 && pub.media.some(m => m && (m.url || typeof m === 'string'))) ||
+    (Array.isArray(pub.photos) && pub.photos.length > 0 && pub.photos.some(p => p && (p.url || typeof p === 'string')))
+  );
+
+  if (!hasCardText && !hasCardMedia) {
+    return null;
+  }
 
   // Menu Plus d'options ⋯
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -590,7 +603,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   </span>
                 </span>
               )}
-              {pub.authorLevel && !isFounderAuthor(pub) && (
+              {pub.authorLevel && !isFounderAuthor(pub) && isSentinelModuleActive && (
                 <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-[#D4AF37] font-bold truncate">
                   {pub.authorLevel}
                 </span>
@@ -916,9 +929,16 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
       {/* 4. Média associé (Photo ou Vidéo avec agrandissement et ratio adaptatif style plein écran) */}
       {(() => {
-        const mediaList = pub.media || [];
+        const rawMedia = pub.media;
+        const rawPhotos = pub.photos;
+        const mediaList = (Array.isArray(rawMedia) && rawMedia.length > 0)
+          ? rawMedia
+          : (Array.isArray(rawPhotos) && rawPhotos.length > 0)
+            ? rawPhotos.map((p: any) => typeof p === 'string' ? { type: 'PHOTO' as const, url: p } : { type: (p.type || 'PHOTO') as any, url: p.url || p.src, posterUrl: p.posterUrl })
+            : (pub.mediaUrl ? [{ type: (pub.mediaType || 'PHOTO') as any, url: pub.mediaUrl, posterUrl: pub.posterUrl }] : []);
+
         const hasMultipleMedia = mediaList.length > 1;
-        const firstMedia = mediaList[0] || (pub.mediaUrl ? { type: pub.mediaType, url: pub.mediaUrl, posterUrl: pub.posterUrl } : null);
+        const firstMedia = mediaList[0];
         
         if (!firstMedia || !firstMedia.url) return null;
 
@@ -1135,12 +1155,12 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 e.stopPropagation();
                 onOpenComments(pub);
               }}
-              className="h-9 min-h-[36px] min-w-[36px] px-2.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors shrink-0 active:scale-95 cursor-pointer relative before:absolute before:-inset-1 before:content-['']"
+              className="h-9 min-h-[36px] min-w-[48px] px-2 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors shrink-0 active:scale-95 cursor-pointer relative touch-manipulation select-none before:absolute before:-inset-1 before:content-['']"
               title="Commenter cette publication"
               aria-label="Commenter"
             >
               <MessageCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-[#D4AF37]" />
-              <span className="text-[11px] font-mono tabular-nums min-w-[1rem] text-center inline-block">{commentsCount}</span>
+              <span className="text-[11px] font-mono tabular-nums min-w-[1.25rem] text-center inline-block">{commentsCount}</span>
             </button>
           )}
 
@@ -1153,7 +1173,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 e.stopPropagation();
                 if (onShare) onShare(pub);
               }}
-              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer active:scale-95 relative before:absolute before:-inset-1 before:content-['']"
+              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer active:scale-95 relative touch-manipulation select-none before:absolute before:-inset-1 before:content-['']"
               title="Partager"
               aria-label="Partager"
             >
@@ -1350,3 +1370,20 @@ export const FeedCard: React.FC<FeedCardProps> = ({
     </article>
   );
 };
+
+export const FeedCard = React.memo(FeedCardComponent, (prev, next) => {
+  return (
+    prev.publication === next.publication &&
+    prev.isSaved === next.isSaved &&
+    prev.isVotePending === next.isVotePending &&
+    prev.isRetrying === next.isRetrying &&
+    prev.density === next.density &&
+    prev.isGuest === next.isGuest &&
+    prev.isSuperFounder === next.isSuperFounder &&
+    prev.hideShare === next.hideShare &&
+    prev.firebaseUser?.uid === next.firebaseUser?.uid &&
+    prev.currentUser?.id === next.currentUser?.id
+  );
+});
+
+FeedCard.displayName = 'FeedCard';
