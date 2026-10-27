@@ -83,4 +83,26 @@ describe('Durcissement de l\'Identité Fondateur & Officielle', () => {
     expect(isSupremeFounder(fakeKmjUser)).toBe(false);
   });
 
+  test('6. Cofondateur avec isOfficial: true ne reçoit JAMAIS "Fondateur Suprême" ni "Veilleur-000-001"', () => {
+    const cofounderOfficial = {
+      authorId: 'cofounder_uid_777',
+      authorName: 'Jean Cofondateur',
+      displayRole: 'COFOUNDER',
+      isCoFounder: true,
+      claims: { isCoFounder: true },
+      isOfficial: true,
+      role: 'FOUNDER',
+      publicPseudo: 'Cofondateur-Officiel-777'
+    };
+
+    expect(isFounderOrCofounder(cofounderOfficial)).toBe(true);
+    expect(isSupremeFounder(cofounderOfficial)).toBe(false);
+
+    const result = getPublicAuthorName(cofounderOfficial);
+    expect(result).not.toBe('Fondateur Suprême');
+    expect(result).not.toBe('Veilleur-000-001');
+    expect(result).not.toBe('Jean Cofondateur');
+    expect(result).toBe('Cofondateur-Officiel-777');
+  });
+
 });

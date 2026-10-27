@@ -1,7 +1,7 @@
 import { SentinelleUser, SentinelProfile, Incident, CitizenPublication } from '../types';
-import { BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail } from '../config/founder';
+import { BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail, isSupremeFounder } from '../config/founder';
 
-export { BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail };
+export { BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail, isSupremeFounder };
 export const FOUNDER_FIXED_CITIZEN_PSEUDO = 'Veilleur-000-001';
 export const FOUNDER_UID = 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2';
 export const FOUNDER_RESERVED_UIDS: readonly string[] = [
@@ -333,18 +333,21 @@ export function getPublicAuthorName(author: {
 }): string {
   if (!author) return 'Citoyen AfriSOS';
 
-  // 1. Pour le Fondateur Suprême (détecté par UID ou claim) : ne jamais renvoyer un vrai nom stocké.
-  if (isFounderOrCofounder(author)) {
+  // 1. Pour le Fondateur Suprême UNIQUEMENT (détecté par UID ou claim supremeFounder) :
+  // Ne renvoie JAMAIS un vrai nom stocké.
+  if (isSupremeFounder(author)) {
     if (author.isOfficial === true || author.role === 'FOUNDER' || author.authorLevel === 'Fondateur' || author.authorLevel === 'Fondateur Suprême') {
       return 'Fondateur Suprême';
     }
     return FOUNDER_FIXED_CITIZEN_PSEUDO;
   }
 
-  // 2. Pour un Cofondateur : utiliser son pseudo public, jamais son authorName.
+  // 2. Pour un Cofondateur :
+  // Utilise son pseudo public, jamais son authorName, ni "Fondateur Suprême", ni "Veilleur-000-001".
   const isCofounder =
     (author as any).displayRole === 'COFOUNDER' ||
-    (author as any).isCoFounder === true;
+    (author as any).isCoFounder === true ||
+    (author as any).role === 'COFOUNDER';
 
   if (isCofounder) {
     return author.publicPseudo || author.authorPseudo || generateStablePublicPseudo(author.authorId, undefined, undefined);
@@ -493,12 +496,15 @@ export function isFounderOrCofounder(author?: any): boolean {
     author.tokenClaims?.supremeFounder === true ||
     author.claims?.supremeFounder === true ||
     author.authClaims?.supremeFounder === true ||
-    author.customClaims?.supremeFounder === true
+    author.customClaims?.supremeFounder === true ||
+    author.tokenClaims?.isCoFounder === true ||
+    author.claims?.isCoFounder === true ||
+    author.authClaims?.isCoFounder === true ||
+    author.customClaims?.isCoFounder === true
   ) {
     return true;
   }
 
-  // Strictement aucun privilège accordé sur la base de : role, isFounder, isCoFounder, email, authorName, authorPseudo
   return false;
 }
 

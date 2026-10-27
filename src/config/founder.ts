@@ -106,7 +106,7 @@ export function isSupremeFounder(subject?: any): boolean {
 
   // 1. Check if the subject is a Firebase User or user object with UID / verified claims
   if (subject && typeof subject === 'object') {
-    const uid = String(subject.uid || subject.id || '').trim();
+    const uid = String(subject.uid || subject.id || subject.authorId || subject.userId || subject.createdBy || '').trim();
     if (uid === FOUNDER_UID) return true;
 
     // Check for the verified custom claim supremeFounder
