@@ -216,6 +216,19 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
           </button>
         </div>
 
+        {/* Bouton de géolocalisation GPS directe */}
+        <div className="px-3.5 pt-3 pb-1">
+          <button
+            type="button"
+            onClick={handleUseDeviceGps}
+            disabled={isGpsLoading}
+            className="w-full py-2.5 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer min-h-[44px]"
+          >
+            <Navigation className={`w-4 h-4 text-black ${isGpsLoading ? "animate-spin" : ""}`} />
+            <span>{isGpsLoading ? "Localisation GPS en cours..." : "📍 Choisir ma position (GPS actuel)"}</span>
+          </button>
+        </div>
+
         {gpsError && (
           <div className="mx-3.5 mt-2.5 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500" />

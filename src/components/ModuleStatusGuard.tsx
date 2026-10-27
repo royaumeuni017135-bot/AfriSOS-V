@@ -32,8 +32,8 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
   const { allowed, status, reason } = canAccessModule(moduleId);
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // If the module is ACTIVE and allowed for normal citizens, render directly
-  if (allowed && status === 'ACTIVE') {
+  // If the module is ACTIVE or if the user is Supreme Founder (and not CRITICAL_MAINTENANCE), render directly
+  if ((allowed && status === 'ACTIVE') || isSuperFounder) {
     return <>{children}</>;
   }
 

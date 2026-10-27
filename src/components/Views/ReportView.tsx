@@ -45,6 +45,8 @@ import { isFounderOrCofounder } from '../../utils/publicIdentity';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { UserAvatar } from '../shared/UserAvatar';
 
+import { PrefillReportDraftParams } from '../../services/copilotActions';
+
 interface ReportViewProps {
   selectedCity: CityPreset;
   onReportSuccess: () => void;
@@ -52,6 +54,7 @@ interface ReportViewProps {
   onClose?: () => void;
   initialDescription?: string;
   initialMediaFiles?: File[];
+  initialDraft?: PrefillReportDraftParams;
 }
 
 export type SubmissionState = 'DRAFT' | 'SUBMITTING' | 'SUBMITTED' | 'QUEUED_OFFLINE' | 'FAILED';
@@ -101,7 +104,7 @@ interface SelectedMedia {
   posterUrl?: string;
 }
 
-export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose, initialDescription, initialMediaFiles }) => {
+export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose, initialDescription, initialMediaFiles, initialDraft }) => {
   const { isGuest, firebaseUser, user, triggerAuthRequiredModal } = useAuth();
   const isFounder = isFounderOrCofounder(user || firebaseUser);
   const descSub = useSubFeature('report_desc');
@@ -123,11 +126,23 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
   const sentinelPass = useSentinelPass();
 
-  const [type, setType] = useState<IncidentType>('accident');
-  const [district, setDistrict] = useState('');
-  const [addressName, setAddressName] = useState('');
-  const [description, setDescription] = useState(initialDescription || '');
-  const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>('modere');
+  const [type, setType] = useState<IncidentType>(initialDraft?.type || 'accident');
+  const [district, setDistrict] = useState(initialDraft?.district || '');
+  const [addressName, setAddressName] = useState(initialDraft?.addressName || '');
+  const [description, setDescription] = useState(initialDraft?.description || initialDescription || '');
+  const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>(
+    (initialDraft?.severity as any) || 'modere'
+  );
+
+  useEffect(() => {
+    if (initialDraft) {
+      if (initialDraft.type) setType(initialDraft.type);
+      if (initialDraft.severity) setSeverity(initialDraft.severity as any);
+      if (initialDraft.district) setDistrict(initialDraft.district);
+      if (initialDraft.addressName) setAddressName(initialDraft.addressName);
+      if (initialDraft.description) setDescription(initialDraft.description);
+    }
+  }, [initialDraft]);
 
   const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>([]);
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
@@ -408,69 +423,108 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const executeFinalSubmit = async () => {
     if (submissionLockRef.current) return;
     if (isGuest || !firebaseUser) {
-      triggerAuthRequiredModal('Pour publier un signalement d\'incident, vous devez vous connecter avec votre compte Google.');
+      triggerAuthRequiredModal("Pour publier un signalement d\x27incident, vous devez vous connecter avec votre compte Google.");
       return;
     }
 
-    const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} · ${district}`;
+    const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || "Incident"} · ${district}`;
     const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
     const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? selectedCity.lng;
 
     const enrichedDetails = [
       subtype || null,
-      hasCasualties === 'oui' ? 'Blessés' : hasCasualties === 'non' ? 'Aucun blessé' : null,
-      servicesNeeded.length > 0 ? servicesNeeded.join(', ') : null,
-      ongoingDanger === 'oui' ? 'Danger présent' : null,
-    ].filter(Boolean).join(' • ');
-
-    const allMediaUploaded: { type: 'PHOTO' | 'VIDEO'; url: string; posterUrl?: string }[] = [];
-    for (const m of selectedMedia) {
-      if (m.url) {
-        allMediaUploaded.push({ type: m.type, url: m.url, posterUrl: m.posterUrl });
-      }
-    }
-    const firstMedia = allMediaUploaded[0];
-
-    const reportPayload = {
-      type,
-      subtype,
-      title,
-      details: enrichedDetails || undefined,
-      description: description.trim(),
-      location: {
-        lat,
-        lng,
-        addressName: addressName || `${district}, ${selectedCity.name}`,
-        city: selectedCity.name,
-        district
-      },
-      city: selectedCity.name,
-      district,
-      severity,
-      authorHasPass: sentinelPass.active,
-      photos: allMediaUploaded.filter(m => m.type === 'PHOTO'),
-      media: allMediaUploaded.length > 0 ? allMediaUploaded : undefined,
-      mediaUrl: firstMedia ? firstMedia.url : undefined,
-      mediaType: firstMedia ? firstMedia.type : ('TEXT' as const),
-      posterUrl: firstMedia ? firstMedia.posterUrl : undefined,
-      allowLikes,
-      allowComments
-    };
+      hasCasualties === "oui" ? "Blessés" : hasCasualties === "non" ? "Aucun blessé" : null,
+      servicesNeeded.length > 0 ? servicesNeeded.join(", ") : null,
+      ongoingDanger === "oui" ? "Danger présent" : null,
+    ].filter(Boolean).join(" • ");
 
     try {
       setIsSubmitting(true);
       submissionLockRef.current = true;
       setShowConfirmationModal(false);
 
-      const result = addIncident(reportPayload);
+      const allMediaUploaded: { type: "PHOTO" | "VIDEO"; url: string; posterUrl?: string }[] = [];
+      if (selectedMedia.length > 0) {
+        setUploadStatusText("Téléversement des médias en cours...");
+        for (let i = 0; i < selectedMedia.length; i++) {
+          const m = selectedMedia[i];
+          if (m.url) {
+            allMediaUploaded.push({ type: m.type, url: m.url, posterUrl: m.posterUrl });
+          } else if (m.file) {
+            setUploadStatusText(`Téléversement du média ${i + 1}/${selectedMedia.length}...`);
+            try {
+              const uploadRes = await MediaUploadService.uploadFile(
+                m.file,
+                m.type === "VIDEO" ? "reports/videos" : "reports/images",
+                (statusText, percent) => {
+                  setUploadStatusText(`${statusText} (${percent}%)`);
+                }
+              );
 
+              if (uploadRes.success && uploadRes.mediaUrl) {
+                allMediaUploaded.push({
+                  type: m.type,
+                  url: uploadRes.mediaUrl,
+                  posterUrl: uploadRes.posterUrl
+                });
+              } else {
+                const errorMsg = uploadRes.error || "Échec du téléversement de la photo. Impossible de publier sans le média joint.";
+                setIsSubmitting(false);
+                submissionLockRef.current = false;
+                setSubmissionState("FAILED");
+                setSubmissionError(errorMsg);
+                alert(`⚠️ ${errorMsg}`);
+                return;
+              }
+            } catch (uploadErr: any) {
+              const errorMsg = uploadErr?.message || "Erreur réseau lors du téléversement de la photo.";
+              setIsSubmitting(false);
+              submissionLockRef.current = false;
+              setSubmissionState("FAILED");
+              setSubmissionError(errorMsg);
+              alert(`⚠️ ${errorMsg}`);
+              return;
+            }
+          }
+        }
+      }
+
+      const firstMedia = allMediaUploaded[0];
+
+      const reportPayload = {
+        type,
+        subtype,
+        title,
+        details: enrichedDetails || undefined,
+        description: description.trim(),
+        location: {
+          lat,
+          lng,
+          addressName: addressName || `${district}, ${selectedCity.name}`,
+          city: selectedCity.name,
+          district
+        },
+        city: selectedCity.name,
+        district,
+        severity,
+        authorHasPass: sentinelPass.active,
+        photos: allMediaUploaded.filter(m => m.type === "PHOTO"),
+        media: allMediaUploaded.length > 0 ? allMediaUploaded : undefined,
+        mediaUrl: firstMedia ? firstMedia.url : undefined,
+        mediaType: firstMedia ? firstMedia.type : ("TEXT" as const),
+        posterUrl: firstMedia ? firstMedia.posterUrl : undefined,
+        allowLikes,
+        allowComments
+      };
+
+      const result = addIncident(reportPayload);
       let writeTimedOut = false;
       if (result.newIncident) {
         try {
           const syncRes = await IncidentRepository.syncToFirestoreWithTimeout(result.newIncident, 45000);
           if (syncRes.timedOut) writeTimedOut = true;
         } catch (syncErr) {
-          console.warn('[ReportView] Sync Firestore exception, repli local:', syncErr);
+          console.warn("[ReportView] Sync Firestore exception, repli local:", syncErr);
         }
       }
 
@@ -478,29 +532,29 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       submissionLockRef.current = false;
 
       if (writeTimedOut) {
-        setSubmissionState('QUEUED_OFFLINE');
+        setSubmissionState("QUEUED_OFFLINE");
         NotificationService.dispatchNotification({
-          title: `📶 Signalement conservé en file d'attente`,
+          title: `📶 Signalement conservé en file d\x27attente`,
           message: `Envoi lent : ton signalement "${title}" sera envoyé dès que la connexion le permet.`,
-          type: 'system',
-          severity: 'faible',
+          type: "system",
+          severity: "faible",
           incidentId: result.newIncident?.id
         });
       } else {
-        setSubmissionState('SUBMITTED');
+        setSubmissionState("SUBMITTED");
         setLastReportResult(result);
         NotificationService.dispatchNotification({
           title: `📢 Signalement enregistré : ${title}`,
-          message: `Votre signalement a été enregistré avec succès.`,
-          type: 'community',
-          severity: 'faible',
+          message: "Votre signalement a été enregistré avec succès.",
+          type: "community",
+          severity: "faible",
           incidentId: result.newIncident?.id
         });
       }
     } catch (err: any) {
       setIsSubmitting(false);
-      setSubmissionState('FAILED');
-      setSubmissionError(err?.message || 'Échec de transmission.');
+      setSubmissionState("FAILED");
+      setSubmissionError(err?.message || "Échec de transmission.");
       submissionLockRef.current = false;
     }
   };
@@ -599,7 +653,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             {/* Pastille 2 : Lieu */}
             <button
               type="button"
-              onClick={() => setShowSearchModal(true)}
+              onClick={() => setShowMapPicker(true)}
               className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
                 district
                   ? 'bg-blue-500/15 text-blue-400 light:text-blue-700 border-blue-500/40'
@@ -935,7 +989,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             {/* Position */}
             <button
               type="button"
-              onClick={() => setShowSearchModal(true)}
+              onClick={() => setShowMapPicker(true)}
               className="p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/30 hover:bg-blue-500 hover:text-white transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
               title="Changer la position"
             >

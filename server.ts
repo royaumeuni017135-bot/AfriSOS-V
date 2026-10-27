@@ -37,6 +37,15 @@ import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, Delete
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { RaphaelMemory } from "./src/types/raphaelMemory";
 import { CANONICAL_DEFAULT_MODULES } from "./src/config/defaultModules";
+import {
+  formatUntrustedCommunityDataBlock,
+  sanitizeUntrustedCommunityText,
+  hasActionIntent,
+  isThirdPartyAnalysisContext,
+  buildPerformAppActionToolDeclaration,
+  normalizeAndValidateGeminiToolCall,
+  ValidatedCopilotAppAction
+} from "./src/services/copilotActions";
 export type { RaphaelMemory };
 function getServerVersion(): string {
   try {
@@ -4271,6 +4280,17 @@ app.post("/api/admin/versions/publish", async (req, res) => {
       updatedBy: founderEmail
     }, { merge: true });
 
+    // Synchronisation automatique vers publicConfig/appVersion pour l'application citoyenne
+    if (componentId === "APP") {
+      await adminDb.collection("publicConfig").doc("appVersion").set({
+        currentVersion: trimmedVer,
+        notes: trimmedNotes,
+        updatedAt: now,
+        updatedBy: founderEmail,
+        buildTime: now
+      }, { merge: true });
+    }
+
     // Enregistrement dans l'historique immuable du composant
     const historyId = `hist_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
     await compRef.collection("history").doc(historyId).set({
@@ -4378,6 +4398,11 @@ app.post("/api/services/request", async (req, res) => {
       error: "UNAUTHORIZED", 
       message: "Authentification requise pour commander un service." 
     });
+  }
+
+  const modCheck = await assertModuleOperationalForCitizen(req, "services", "Services Citoyens");
+  if (!modCheck.allowed) {
+    return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
   }
 
   const { serviceId, category, urgency, location, description } = req.body || {};
@@ -7148,7 +7173,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       });
     }
 
-    // Signalements terrain récents (Abidjan / Ville sélectionnée)
+    // Signalements terrain récents (Abidjan / Ville sélectionnée) sécurisés par balise untrusted
     let realTimeIncidentsBlock = '';
     if (Array.isArray(incidentsSnap) && incidentsSnap.length > 0) {
       const activeIncidents: any[] = [];
@@ -7159,15 +7184,14 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         const targetCity = (userCity || '').toLowerCase().trim();
         if (!targetCity || !incCity || incCity.includes(targetCity) || targetCity.includes(incCity)) {
           activeIncidents.push({
-            title: inc.title || inc.type || "Incident de sécurité",
-            location: inc.neighborhood || inc.district || userCity,
-            severity: inc.severity || "Modérée"
+            title: sanitizeUntrustedCommunityText(inc.title || inc.type || "Incident de sécurité", 120),
+            location: sanitizeUntrustedCommunityText(inc.neighborhood || inc.district || userCity, 120),
+            severity: sanitizeUntrustedCommunityText(inc.severity || "Modérée", 40)
           });
         }
       });
       if (activeIncidents.length > 0) {
-        realTimeIncidentsBlock = `\nSITUATION TERRAIN (${userCity.toUpperCase()}) :\n` +
-          activeIncidents.slice(0, 4).map(i => `- ${i.title} à ${i.location} (${i.severity})`).join('\n') + '\n';
+        realTimeIncidentsBlock = formatUntrustedCommunityDataBlock(userCity, activeIncidents);
       }
     }
 
@@ -7205,13 +7229,25 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       memoryBlock +
       realTimeIncidentsBlock;
 
+    const isThirdPartyQuery = isThirdPartyAnalysisContext(prompt);
+    const allowClientActions = !isThirdPartyQuery;
+    const userHasActionIntent = allowClientActions && hasActionIntent(prompt);
+
     const isHowToUsageQuestion = Boolean(
       prompt.toLowerCase().match(/^(comment (faire|d[ée]clencher|utiliser|signaler|envoyer|appeler|marche|fonctionne)|quels sont les (num[ée]ros|services de secours))/i)
     );
     const needsToolsQuery = !isHowToUsageQuestion && Boolean(
       prompt.toLowerCase().match(/(météo|meteo|pluie|température|temperature|rumeur|arnaque|escroc|faux|numéro suspect|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|koumassi|port-bouët|attécoubé|bingerville|anyama|songon|en cours|actuellement)/i)
     );
-    const enabledToolsDeclarations = needsToolsQuery ? toolsDeclarations : [];
+    const enabledToolsDeclarations: FunctionDeclaration[] = needsToolsQuery ? [...toolsDeclarations] : [];
+
+    // Outil unique performAppAction (Lot A) déclaré uniquement si l'intention d'action est détectée
+    if (userHasActionIntent) {
+      const performAppActionTool = buildPerformAppActionToolDeclaration((mId: string) => isModuleOperationalForUser(mId));
+      if (performAppActionTool) {
+        enabledToolsDeclarations.push(performAppActionTool);
+      }
+    }
 
     // Historique très court (6 messages max) pour latence minimale
     let historyMessages: Array<{ sender: string; text: string }> = [];
@@ -7522,6 +7558,7 @@ QUESTION :
       : { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 };
 
     // Exécution et résolution des Function Calls
+    let validatedClientActions: ValidatedCopilotAppAction[] = [];
     let triggeredSentinelArgs: any = null;
     const functionCalls = response.functionCalls;
     if (functionCalls && functionCalls.length > 0) {
@@ -7529,7 +7566,30 @@ QUESTION :
 
       for (const fc of functionCalls) {
         let toolOutput: any = null;
-        if (fc.name === "getCurrentWeather") {
+        if (fc.name === "performAppAction") {
+          const validated = normalizeAndValidateGeminiToolCall(
+            fc.args as any,
+            prompt,
+            (mId: string) => isModuleOperationalForUser(mId),
+            allowClientActions
+          );
+          if (validated.valid) {
+            validatedClientActions.push(validated.data);
+            toolOutput = {
+              success: true,
+              actionId: validated.data.id,
+              requiredModule: validated.data.requiredModule,
+              message: `Action ${validated.data.id} validée côté serveur (à exécuter côté client).`
+            };
+          } else {
+            const errStr = 'error' in validated ? String(validated.error) : 'Action refusée.';
+            toolOutput = {
+              success: false,
+              error: errStr,
+              message: errStr
+            };
+          }
+        } else if (fc.name === "getCurrentWeather") {
           const ville = fc.args?.ville || userCity || "Abidjan";
           const lat = userLocation?.latitude || userLocation?.lat;
           const lon = userLocation?.longitude || userLocation?.lng || userLocation?.lon;
@@ -8530,28 +8590,34 @@ QUESTION :
 
       // Deuxième tour : Gemini synthétise la réponse finale avec le résultat des outils
       try {
-        const candidateContent = response.candidates?.[0]?.content;
-        if (candidateContent) {
-          const secondTurnStart = Date.now();
-          const secondTurnRes = await ai.models.generateContent({
-            model: modelUsed,
-            contents: [
-              { role: 'user', parts: [{ text: promptWithContext }] },
-              candidateContent,
-              {
-                role: 'user',
-                parts: functionResponses
-              }
-            ],
-            config: {
-              systemInstruction,
-              temperature: 0.2
+        const candidateContent = {
+          role: 'model',
+          parts: functionCalls.map((fc: any) => ({
+            functionCall: {
+              name: fc.name,
+              args: fc.args
             }
-          });
-          tSecondTurn = Date.now() - secondTurnStart;
-          if (secondTurnRes?.text) {
-            responseText = secondTurnRes.text;
+          }))
+        };
+        const secondTurnStart = Date.now();
+        const secondTurnRes = await ai.models.generateContent({
+          model: modelUsed,
+          contents: [
+            { role: 'user', parts: [{ text: promptWithContext }] },
+            candidateContent,
+            {
+              role: 'user',
+              parts: functionResponses
+            }
+          ],
+          config: {
+            systemInstruction,
+            temperature: 0.2
           }
+        });
+        tSecondTurn = Date.now() - secondTurnStart;
+        if (secondTurnRes?.text) {
+          responseText = secondTurnRes.text;
         }
       } catch (toolTurnErr) {
         console.warn('[Copilot Tools API] Second turn synthesis error:', toolTurnErr);
@@ -8559,6 +8625,8 @@ QUESTION :
 
       if (!responseText && triggeredSentinelArgs) {
         responseText = `🚨 **URGENCE SÉCURITÉ SIGNALÉE (${(triggeredSentinelArgs.incidentType || 'Agression').toUpperCase()}) :**\n\n1. Mettez-vous immédiatement à l'abri dans un endroit sécurisé ou fréquenté.\n2. Ne tentez pas d'affronter directement une menace physique.\n3. **Le réseau de Sentinelles citoyennes à proximité a été alerté.**\n\n📞 **Numéros d'urgence officiels immédiats :**\n- **Police Secours :** 170 / 110\n- **Sapeurs-Pompiers (GSPM) :** 180\n- **SAMU :** 185`;
+      } else if (!responseText && validatedClientActions.length > 0) {
+        responseText = `C'est noté, je prépare cela : ${validatedClientActions[0].label}.`;
       }
     }
 
@@ -8632,6 +8700,8 @@ QUESTION :
       sourceType: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'REAL_DATA' : 'SYSTEM_ANALYSIS') : null,
       confidenceLevel: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'HIGH' : 'MODERATE') : null,
       smartActionsTriggered: smartActions,
+      actions: validatedClientActions,
+      allowClientActions,
       sentinelDispatchTriggered: triggeredSentinelArgs,
       timings: {
         tAuth,

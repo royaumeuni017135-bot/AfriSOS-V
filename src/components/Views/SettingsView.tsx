@@ -52,6 +52,7 @@ import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
 import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
+import { useAppVersion } from '../../hooks/useAppVersion';
 import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -227,6 +228,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   isSuperFounder = false,
   isModal = false
 }) => {
+  const appVersionState = useAppVersion();
   const { user: authUser, firebaseUser, isGuest, signInWithGoogle, signOutUser, updateUserProfile } = useAuth();
   const { getModuleStatus, isModuleVisible } = useModuleRegistry();
   const isSentinelModuleActive = isModuleVisible('sentinel');
@@ -594,7 +596,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         className={isModal ? '' : 'mx-0 mt-0 rounded-none mb-0 shrink-0'}
         rightAction={
           <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-[var(--gold)]/15 text-[var(--gold)] border border-[var(--gold)]/30 font-bold whitespace-nowrap">
-            v{APP_VERSION} PROD
+            {appVersionState.displayVersion} PROD
           </span>
         }
       />
@@ -1366,7 +1368,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <p className="text-[11px] text-gray-400 light:text-[#57524D]">Version de production active</p>
           </div>
           <span className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#A98720] px-2.5 py-1 rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/30">
-            v{APP_VERSION}
+            {appVersionState.displayVersion}
           </span>
         </div>
 
@@ -1614,10 +1616,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Pied de page discret : version de l'application et date/heure du build */}
       <div className="pt-2 pb-4 text-center select-text">
         <p className="text-[10px] font-mono text-gray-500 dark:text-gray-500 light:text-[#857F76]">
-          AfriSOS v{APP_VERSION} • Build {(() => {
+          AfriSOS {appVersionState.displayVersion} • Build {(() => {
             try {
-              const d = new Date(BUILD_TIME);
-              if (isNaN(d.getTime())) return BUILD_TIME;
+              const d = new Date(appVersionState.buildTime || BUILD_TIME);
+              if (isNaN(d.getTime())) return appVersionState.buildTime || BUILD_TIME;
               return d.toLocaleString('fr-FR', {
                 day: '2-digit',
                 month: '2-digit',

@@ -61,6 +61,13 @@ import { RaphaelSkillShopModal } from '../Copilot/RaphaelSkillShopModal';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { BugReportView } from './BugReportView';
 import { SuggestionView } from './SuggestionView';
+import {
+  executeRegisteredCopilotAction,
+  MODULE_UNAVAILABLE_MESSAGE,
+  PrefillReportDraftParams,
+  MapFocusParams
+} from '../../services/copilotActions';
+import { ThemeMode } from '../../utils/storage';
 
 /**
  * Détecte si le message de l'utilisateur exprime un bug ou une suggestion :
@@ -114,9 +121,11 @@ interface CopilotViewProps {
   incidents: Incident[];
   selectedCity: CityPreset;
   onBack: () => void;
-  onNavigateToTab?: (tab: MainTab) => void;
+  onNavigateToTab?: (tab: MainTab, mapFocus?: MapFocusParams) => void;
   onOpenSOS?: () => void;
   onOpenSecondaryView?: (view: any) => void;
+  onSelectTheme?: (theme: ThemeMode) => void;
+  onPrefillReportDraft?: (draft: PrefillReportDraftParams) => void;
   initialQuery?: string;
 }
 
@@ -149,11 +158,24 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   onNavigateToTab,
   onOpenSOS,
   onOpenSecondaryView,
+  onSelectTheme,
+  onPrefillReportDraft,
   initialQuery
 }) => {
   const { user, firebaseUser, raphaelConfig } = useAuth();
   const { keyboardInset } = useKeyboardInset();
-  const { getModule, isSuperFounder } = useModuleRegistry();
+  const { getModule, isModuleOperationalForCitizen, isSuperFounder } = useModuleRegistry();
+  const [actionToast, setActionToast] = useState<string | null>(null);
+  const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const showActionToast = (msg: string) => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    setActionToast(msg);
+    toastTimeoutRef.current = setTimeout(() => {
+      setActionToast(null);
+    }, 3200);
+  };
+
   const raphaelSkillsMod = getModule('raphael_skills');
   const skillsMode: 'ACTIVE' | 'COMING_SOON' | 'MAINTENANCE' | 'HIDDEN' =
     (raphaelSkillsMod?.mode as any) || (raphaelSkillsMod?.status as any) || 'COMING_SOON';
@@ -1511,40 +1533,61 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
   };
 
-  // Handle Smart Action clicks
+  // Handle Smart Action clicks with Lot A closed action registry
   const handleExecuteAction = (action: CopilotAction) => {
     const act = action.actionType || action.action;
-    switch (act) {
-      case 'NAVIGATE_MAP':
-        if (onNavigateToTab) onNavigateToTab('map');
-        break;
-      case 'NAVIGATE_ALERTS':
-        if (onNavigateToTab) onNavigateToTab('alerts');
-        break;
-      case 'NAVIGATE_REPORT':
-        if (onNavigateToTab) onNavigateToTab('report');
-        break;
-      case 'NAVIGATE_PROFILE':
-        if (onNavigateToTab) onNavigateToTab('profile');
-        break;
-      case 'NAVIGATE_INTELLIGENCE':
-        if (onOpenSecondaryView) onOpenSecondaryView('intelligence');
-        break;
-      case 'TRIGGER_SOS':
-        if (onOpenSOS) onOpenSOS();
-        break;
-      case 'CALL_EMERGENCY':
-        if (action.payload) {
-          window.location.href = action.payload;
-        } else {
-          window.location.href = 'tel:170';
+
+    // Actions historiques / raccourcis natifs simples
+    if (act === 'CALL_EMERGENCY') {
+      window.location.href = action.payload || 'tel:170';
+      return;
+    }
+    if (act === 'RETRY') {
+      if (action.payload) handleSend(action.payload);
+      return;
+    }
+
+    // Exécution sécurisée via le registre fermé (Lot A)
+    const result = executeRegisteredCopilotAction(
+      action,
+      {
+        onSelectTheme,
+        onNavigateTab: (tab, mapFocus) => {
+          if (onNavigateToTab) onNavigateToTab(tab, mapFocus);
+        },
+        onNavigateView: (view) => {
+          if (onOpenSecondaryView) onOpenSecondaryView(view);
+        },
+        onPrefillReportDraft: (draft) => {
+          if (onPrefillReportDraft) {
+            onPrefillReportDraft(draft);
+          } else if (onNavigateToTab) {
+            onNavigateToTab('report');
+          }
+        },
+        onOpenSOSModal: () => {
+          if (onOpenSOS) onOpenSOS();
+        },
+        showToast: (msg) => {
+          showActionToast(msg);
         }
-        break;
-      case 'RETRY':
-        if (action.payload) {
-          handleSend(action.payload);
+      },
+      {
+        isModuleAvailable: (moduleId: string) => {
+          if (isSuperFounder) return true;
+          return isModuleOperationalForCitizen ? isModuleOperationalForCitizen(moduleId) : true;
         }
-        break;
+      }
+    );
+
+    if (!result.executed) {
+      if (
+        result.message === MODULE_UNAVAILABLE_MESSAGE ||
+        result.reason === 'MODULE_UNAVAILABLE' ||
+        result.reason === 'UNKNOWN_ACTION'
+      ) {
+        showActionToast(MODULE_UNAVAILABLE_MESSAGE);
+      }
     }
   };
 
@@ -1661,6 +1704,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   return (
     <div className="w-full h-full flex flex-col bg-[#050505] text-white light:bg-[#FBF9F4] light:text-[#171513] relative overflow-hidden">
       
+      {/* Toast visuel de confirmation des actions exécutées */}
+      {actionToast && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-emerald-600 text-white rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 pointer-events-none animate-in fade-in slide-in-from-top-2 border border-emerald-400/30">
+          <span>{actionToast}</span>
+        </div>
+      )}
+
       {/* 1. FIXED HEADER PARTAGÉ AVEC SÉLECTEUR INTÉGRÉ SOUS L'INTITULÉ */}
       <PageHeader
         title="Raphaël AI"

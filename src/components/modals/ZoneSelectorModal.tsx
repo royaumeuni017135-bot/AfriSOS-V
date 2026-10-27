@@ -4,6 +4,7 @@ import { CityPreset } from '../../types';
 import { IVORIAN_COMMUNES_AND_CITIES, SupportedCountry } from '../../data/locations';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { APP_VERSION } from '../../config/appVersion';
+import { useAppVersion } from '../../hooks/useAppVersion';
 
 interface ZoneSelectorModalProps {
   isOpen: boolean;
@@ -20,6 +21,7 @@ export const ZoneSelectorModal: React.FC<ZoneSelectorModalProps> = ({
   onCityChange,
   testId = 'header-zone-modal',
 }) => {
+  const appVersionState = useAppVersion();
   const { visibleCountriesList } = useCountryRegistry();
   const [expandedCountry, setExpandedCountry] = useState<string>('CI');
   const [searchQuery, setSearchQuery] = useState('');
@@ -332,7 +334,7 @@ export const ZoneSelectorModal: React.FC<ZoneSelectorModalProps> = ({
         {/* Footer informatif */}
         <div className="px-4 py-2.5 bg-black/40 light:bg-[#FAF7F0] border-t border-gray-800 light:border-[#E5E0D5] flex items-center justify-between text-[10px] text-gray-400 light:text-[#8C867E]">
           <span>Zone sélectionnée : <strong className="text-[#171513] dark:text-white">{selectedCity.flag} {selectedCity.name}</strong></span>
-          <span className="font-mono text-[#D4AF37]">AfriSOS Sentinel v{APP_VERSION}</span>
+          <span className="font-mono text-[#D4AF37]">AfriSOS Sentinel {appVersionState.displayVersion}</span>
         </div>
       </div>
     </>

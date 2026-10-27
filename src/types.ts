@@ -474,6 +474,8 @@ export interface CopilotMessage {
   confidenceLevel?: CopilotConfidenceLevel;
   confidenceScore?: number;
   actions?: CopilotAction[];
+  clientActions?: any[];
+  allowClientActions?: boolean;
   isError?: boolean;
   sendStatus?: 'sending' | 'sent' | 'error';
   isOfflineResponse?: boolean;

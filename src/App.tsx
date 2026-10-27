@@ -48,6 +48,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { BugReportView } from './components/Views/BugReportView';
 import { SuggestionView } from './components/Views/SuggestionView';
 import { ScamReportView } from './components/Views/ScamReportView';
+import { PrefillReportDraftParams } from './services/copilotActions';
 import { FounderStandalonePage } from './components/founder/FounderStandalonePage';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
@@ -103,6 +104,8 @@ import { NotificationRepository } from './repositories/NotificationRepository';
 import { applyThemeSynchronously } from './utils/theme';
 import { auth } from './config/firebase';
 
+import { APP_VERSION, BUILD_TIME } from './config/appVersion';
+import { AppVersionService, isNewerVersion } from './services/appVersionService';
 import { 
   registerServiceWorker, 
   fetchLatestVersionData, 
@@ -383,6 +386,12 @@ function MainAppContent() {
 
   const [reportInitialDescription, setReportInitialDescription] = useState<string>('');
   const [reportInitialMediaFiles, setReportInitialMediaFiles] = useState<File[] | undefined>(undefined);
+  const [reportInitialDraft, setReportInitialDraft] = useState<PrefillReportDraftParams | null>(null);
+
+  const handlePrefillReportDraft = (draft: PrefillReportDraftParams) => {
+    setReportInitialDraft(draft);
+    changeTab('report');
+  };
 
   const handleNavigateTab = (tab: MainTab, initialFiles?: File[]) => {
     if (initialFiles && initialFiles.length > 0) {
@@ -905,6 +914,23 @@ function MainAppContent() {
     
     window.addEventListener('pwa-update-available', handlePwaUpdate);
 
+    // Écoute en temps réel de la version souveraine (publicConfig/appVersion)
+    // Le bandeau "Actualiser" apparaît uniquement si un NOUVEAU BUILD est réellement déployé (buildTime > BUILD_TIME), jamais sur le seul numéro
+    const unsubPublicVersion = AppVersionService.subscribePublicAppVersion((config) => {
+      if (config && config.currentVersion) {
+        const hasNewDeployedBuild = Boolean(
+          config.buildTime && new Date(config.buildTime).getTime() > new Date(BUILD_TIME).getTime()
+        );
+        if (hasNewDeployedBuild) {
+          setUpdateAvailable({
+            version: config.currentVersion.startsWith('v') ? config.currentVersion : `v${config.currentVersion}`,
+            buildTime: config.buildTime || new Date().toISOString(),
+            message: config.notes || `Nouvelle version v${config.currentVersion} disponible.`
+          });
+        }
+      }
+    });
+
     // PWA install prompt handler for Android Chrome
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -929,6 +955,7 @@ function MainAppContent() {
       window.removeEventListener('pwa-prompt-captured', handleCaptured);
       window.removeEventListener('appinstalled', handleAppInstalled);
       window.removeEventListener('pwa-update-available', handlePwaUpdate);
+      unsubPublicVersion();
       window.removeEventListener('afrisos_votes_restored', handleVotesRestored);
       unsubscribeIncidents();
       unsubscribeAlerts();
@@ -1574,9 +1601,20 @@ function MainAppContent() {
                 incidents={incidents}
                 selectedCity={selectedCity}
                 onBack={navigateBack}
-                onNavigateToTab={changeTab}
+                onNavigateToTab={(tab, mapFocus) => {
+                  if (tab === 'map' && mapFocus) {
+                    setFocusedMapLocation({
+                      lat: mapFocus.lat,
+                      lng: mapFocus.lng,
+                      addressName: mapFocus.label
+                    });
+                  }
+                  changeTab(tab);
+                }}
                 onOpenSOS={() => setIsSOSOpen(true)}
                 onOpenSecondaryView={changeView}
+                onSelectTheme={handleSelectTheme}
+                onPrefillReportDraft={handlePrefillReportDraft}
                 initialQuery={copilotInitialQuery}
               />
             </ModuleStatusGuard>
@@ -1969,13 +2007,16 @@ function MainAppContent() {
             <ReportView
               selectedCity={selectedCity}
               initialMediaFiles={reportInitialMediaFiles}
+              initialDraft={reportInitialDraft || undefined}
               onReportSuccess={() => {
                 refreshAppData();
                 setReportInitialMediaFiles(undefined);
+                setReportInitialDraft(null);
                 changeTab('home');
               }}
               onBack={() => {
                 setReportInitialMediaFiles(undefined);
+                setReportInitialDraft(null);
                 changeTab('home');
               }}
             />

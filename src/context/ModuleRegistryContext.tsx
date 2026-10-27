@@ -401,7 +401,9 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
 
   const isModuleActive = (id: string): boolean => {
     const mod = getModule(id);
-    return mod ? mod.status === 'ACTIVE' : true;
+    if (!mod) return true;
+    if (isSuperFounder) return true;
+    return mod.status === 'ACTIVE';
   };
 
   const isModuleCitizenVisible = (id: string): boolean => {

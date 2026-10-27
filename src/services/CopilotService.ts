@@ -329,6 +329,20 @@ export class CopilotService {
             let derivedActions = this.deriveSmartActions(prompt, cityIncidents, activeAlerts);
             let finalText = data.text;
 
+            // Intégration prioritaire des actions typées Lot A validées par le serveur
+            const serverActions = Array.isArray(data.actions) ? data.actions : [];
+            const typedAppActions: CopilotAction[] = serverActions.map((va: any) => ({
+              label: va.label || `Action ${va.id}`,
+              actionType: va.id,
+              action: va.id,
+              variant: va.id === 'OPEN_SOS_MODAL' ? 'danger' : 'primary',
+              payload: va.params
+            }));
+
+            if (typedAppActions.length > 0) {
+              derivedActions = [...typedAppActions, ...derivedActions.filter(a => !typedAppActions.some(ta => (ta.actionType || ta.action) === (a.actionType || a.action)))];
+            }
+
             // URGENCE CLAIRE : Garantit l'affichage absolu des consignes + numéros 170/180/185 + SOS
             if (isEmergency) {
               if (!finalText.includes('170') && !finalText.includes('CONSIGNES')) {
@@ -351,6 +365,8 @@ export class CopilotService {
               confidenceScore: isSecurityFact ? generalRisk.score : undefined,
               suggestions: this.generateSuggestions(prompt, selectedCity, cityIncidents, activeAlerts),
               actions: derivedActions,
+              clientActions: serverActions,
+              allowClientActions: data.allowClientActions !== false,
               territorialContext: {
                 city: selectedCity.name,
                 riskScore: generalRisk.score,

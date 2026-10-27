@@ -45,6 +45,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
 import { APP_VERSION } from '../../config/appVersion';
+import { useAppVersion } from '../../hooks/useAppVersion';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 import { UserAvatar } from '../shared/UserAvatar';
 import { getUserStatusLabel } from '../../utils/userStatus';
@@ -132,6 +133,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenScamReport,
   isScamHunterActive
 }) => {
+  const appVersionState = useAppVersion();
 
   const { isModuleVisible, getModuleStatus } = useModuleRegistry();
   const { visibleCountriesList } = useCountryRegistry();
@@ -1060,7 +1062,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           )}
 
           <p className="text-[10px] font-mono font-bold text-gray-500 light:text-[#57524D]">
-            AfriSOS v{APP_VERSION} • Infrastructure Territory
+            AfriSOS {appVersionState.displayVersion} • Infrastructure Territory
           </p>
         </div>
 

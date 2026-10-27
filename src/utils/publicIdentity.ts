@@ -347,7 +347,11 @@ export function getPublicAuthorName(author: {
   const isCofounder =
     (author as any).displayRole === 'COFOUNDER' ||
     (author as any).isCoFounder === true ||
-    (author as any).role === 'COFOUNDER';
+    (author as any).role === 'COFOUNDER' ||
+    (author as any).tokenClaims?.isCoFounder === true ||
+    (author as any).claims?.isCoFounder === true ||
+    (author as any).authClaims?.isCoFounder === true ||
+    (author as any).customClaims?.isCoFounder === true;
 
   if (isCofounder) {
     return author.publicPseudo || author.authorPseudo || generateStablePublicPseudo(author.authorId, undefined, undefined);
