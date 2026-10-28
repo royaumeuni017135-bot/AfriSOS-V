@@ -223,19 +223,23 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
     mapInstanceRef.current = map;
 
     // Déplacement par drag du marqueur
-    marker.on('dragend', () => {
+    marker.on('dragend', async () => {
       const pos = marker.getLatLng();
       setCurrentLat(pos.lat);
       setCurrentLng(pos.lng);
       setIsGpsConfirmed(false);
+      const detected = await GeographicSearchService.reverseGeocode(pos.lat, pos.lng, selectedCity);
+      setCustomLabel(detected);
     });
 
     // Déplacement par clic sur la carte
-    map.on('click', (e: L.LeafletMouseEvent) => {
+    map.on('click', async (e: L.LeafletMouseEvent) => {
       marker.setLatLng(e.latlng);
       setCurrentLat(e.latlng.lat);
       setCurrentLng(e.latlng.lng);
       setIsGpsConfirmed(false);
+      const detected = await GeographicSearchService.reverseGeocode(e.latlng.lat, e.latlng.lng, selectedCity);
+      setCustomLabel(detected);
     });
 
     const timer = setTimeout(() => {
@@ -273,11 +277,12 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
     setGpsError(null);
 
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      async (pos) => {
         setIsGpsLoading(false);
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
-        updateMapPosition(lat, lng, customLabel || `Position GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`, true);
+        const detectedName = await GeographicSearchService.reverseGeocode(lat, lng, selectedCity);
+        updateMapPosition(lat, lng, detectedName, true);
       },
       (err) => {
         setIsGpsLoading(false);
