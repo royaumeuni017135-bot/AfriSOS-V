@@ -1670,23 +1670,25 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       <div className="space-y-1.5 text-[13px] leading-relaxed">
         {lines.map((line, idx) => {
           const trimmed = line.trim();
-          if (!trimmed) {
+          if (!trimmed || /^[-*_]{3,}$/.test(trimmed)) {
             return <div key={idx} className="h-1" />;
           }
 
+          const cleanedLine = line.replace(/^\s*#{1,6}\s+/, '');
+
           // Format bold text **text**
-          const parts = line.split(/(\*\*.*?\*\*)/g);
+          const parts = cleanedLine.split(/(\*\*.*?\*\*)/g);
           const formattedParts = parts.map((part, pIdx) => {
             if (part.startsWith('**') && part.endsWith('**')) {
               return <strong key={pIdx} className="font-bold text-[#F3C649] light:text-[#8C7322]">{part.slice(2, -2)}</strong>;
             }
-            if (part.startsWith('*') && part.endsWith('*')) {
+            if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
               return <em key={pIdx} className="italic opacity-90">{part.slice(1, -1)}</em>;
             }
             return part;
           });
 
-          if (trimmed.startsWith('•') || trimmed.startsWith('-')) {
+          if (trimmed.startsWith('•') || /^-\s+/.test(trimmed)) {
             return (
               <div key={idx} className="flex items-start gap-2 pl-2">
                 <span className="text-[#D4AF37] font-bold mt-0.5">•</span>
@@ -2159,7 +2161,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           <div 
             ref={scrollContainerRef}
             onScroll={handleScroll}
-            className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth"
+            className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4"
           >
             {messages.map((msg, index) => {
               const isUser = msg.sender === 'user';
@@ -2170,7 +2172,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
               return (
                 <div
                   key={msg.id}
-                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} animate-in fade-in duration-200`}
+                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                 >
                   {/* Message Bubble */}
                   <div
@@ -2354,7 +2356,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
           {/* FIXED BOTTOM COMPOSER */}
           <footer
-            className="shrink-0 px-3 py-2 sm:py-2.5 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border-t border-[#2A2A2A] light:border-[#E5DFD5] backdrop-blur-md z-20 font-sans afrisos-composer"
+            className="shrink-0 px-3 py-2 sm:py-2.5 bg-[#0A0A0A] light:bg-[#FFFFFF] border-t border-[#2A2A2A] light:border-[#E5DFD5] z-20 font-sans afrisos-composer"
           >
             {!chatSub.active ? (
               <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-center text-xs text-amber-400 max-w-4xl mx-auto flex items-center justify-center gap-2 select-text">
@@ -2482,7 +2484,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                         }
                       }}
                       disabled={isTyping}
-                      className={`w-full py-2.5 pl-3.5 pr-8 rounded-xl bg-[#141414] light:bg-[#F3EFE6] border transition-all text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none resize-none min-h-[40px] max-h-[140px] overflow-y-auto leading-relaxed ${
+                      className={`w-full py-2.5 pl-3.5 pr-8 rounded-xl bg-[#141414] light:bg-[#F3EFE6] border transition-colors text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none resize-none min-h-[40px] max-h-[140px] overflow-y-auto no-scrollbar leading-relaxed ${
                         isListening
                           ? 'border-rose-500 ring-2 ring-rose-500/30'
                           : 'border-[#2A2A2A] light:border-[#E5DFD5] focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]'

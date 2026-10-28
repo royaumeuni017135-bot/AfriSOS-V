@@ -579,20 +579,15 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 16px);
 }
 
-/* Custom scrollbars for clean luxury feel */
+/* Masquage global des barres de défilement pour éviter les traits gris / hachures sur mobile et PC */
+* {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-::-webkit-scrollbar-track {
-  background: var(--bg);
-}
-::-webkit-scrollbar-thumb {
-  background: #27272A;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--gold);
+  width: 0px;
+  height: 0px;
+  display: none;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -601,6 +596,19 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Désactivation du backdrop-filter GPU pour éliminer les hachures (tile-tearing Chromium Android) au défilement */
+.backdrop-blur,
+.backdrop-blur-xs,
+.backdrop-blur-sm,
+.backdrop-blur-md,
+.backdrop-blur-lg,
+.backdrop-blur-xl,
+.backdrop-blur-2xl,
+.backdrop-blur-3xl {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* Glass & Luxury Glow Utilities */
@@ -1052,9 +1060,8 @@ body.light .btn-delete-account:hover *,
    Barre de Saisie Mobile & Clavier Virtuel (.afrisos-composer)
    ========================================================================== */
 .afrisos-composer {
-  transform: translate3d(0, calc(-1 * var(--afrisos-keyboard-h, 0px)), 0);
-  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  will-change: transform;
+  margin-bottom: var(--afrisos-keyboard-h, 0px);
+  transition: margin-bottom 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .afrisos-keyboard-scroll-pad {

@@ -37,7 +37,7 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
       data-testid="top-tab-bar"
       data-top-tab-bar="true"
       aria-label="Barre d'onglets principale"
-      className="w-full bg-[#050505]/98 light:bg-[#FBF9F4]/98 backdrop-blur-md border-b border-gray-800/80 light:border-[#E5E0D5] px-2 sm:px-4 desktop:hidden select-none"
+      className="w-full bg-[#050505] light:bg-[#FBF9F4] border-b border-gray-800/80 light:border-[#E5E0D5] px-2 sm:px-4 desktop:hidden select-none"
     >
       <div className="flex items-stretch justify-around w-full max-w-2xl mx-auto h-[48px]">
         {/* 1. Accueil */}
