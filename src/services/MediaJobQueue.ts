@@ -522,6 +522,10 @@ export class MediaJobQueueService {
       });
 
     } else if (job.payload.sourceForm === 'HOME_QUICK') {
+      const primaryMedia = allFinalMedia[0];
+      const isVideo = primaryMedia?.type === 'VIDEO' || primaryMedia?.url?.includes('/videos/') || primaryMedia?.url?.endsWith('.mp4');
+      const dynamicMediaType = isVideo ? 'VIDEO' : (primaryMedia?.url ? 'PHOTO' : 'TEXT');
+
       const result = await PublicationService.createPublication({
         authorId: job.payload.authorId || 'citizen',
         authorName: job.payload.authorName || 'Citoyen AfriSOS',
@@ -529,9 +533,9 @@ export class MediaJobQueueService {
         ...(job.payload.authorAvatar ? { authorAvatar: job.payload.authorAvatar } : {}),
         authorLevel: job.payload.authorLevel || 'Citoyen Actif',
         caption: job.payload.caption || job.payload.title || '',
-        mediaType: 'VIDEO',
-        mediaUrl: allFinalMedia[0]?.url,
-        ...(allFinalMedia[0]?.posterUrl ? { posterUrl: allFinalMedia[0].posterUrl } : {}),
+        mediaType: dynamicMediaType as any,
+        mediaUrl: primaryMedia?.url,
+        ...(primaryMedia?.posterUrl ? { posterUrl: primaryMedia.posterUrl } : {}),
         ...(allFinalMedia.length > 0 ? { media: allFinalMedia } : {}),
         location: job.payload.location || {
           city: job.payload.city || 'Abidjan',
@@ -555,12 +559,16 @@ export class MediaJobQueueService {
 
       NotificationService.dispatchNotification({
         title: '✅ Publication citoyenne en ligne',
-        message: 'Votre publication vidéo a été envoyée avec succès sur le fil.',
+        message: `Votre publication ${isVideo ? 'vidéo' : 'photo'} a été envoyée avec succès sur le fil.`,
         type: 'community',
         severity: 'faible'
       });
 
     } else if (job.payload.sourceForm === 'SOVEREIGN_REPORT') {
+      const primaryMedia = allFinalMedia[0];
+      const isVideo = primaryMedia?.type === 'VIDEO' || primaryMedia?.url?.includes('/videos/') || primaryMedia?.url?.endsWith('.mp4');
+      const dynamicMediaType = isVideo ? 'VIDEO' : (primaryMedia?.url ? 'PHOTO' : 'TEXT');
+
       const result = await PublicationService.createPublication({
         authorId: job.payload.authorId || 'founder',
         authorName: 'AfriSOS officiel',
@@ -569,9 +577,9 @@ export class MediaJobQueueService {
         title: job.payload.title ? (job.payload.title.startsWith('👑') ? job.payload.title : `👑 [OFFICIEL] ${job.payload.title}`) : '👑 [OFFICIEL]',
         ...(job.payload.description ? { description: job.payload.description } : {}),
         ...(job.payload.authorAvatar ? { authorAvatar: job.payload.authorAvatar } : {}),
-        mediaType: 'VIDEO',
-        mediaUrl: allFinalMedia[0]?.url,
-        ...(allFinalMedia[0]?.posterUrl ? { posterUrl: allFinalMedia[0].posterUrl } : {}),
+        mediaType: dynamicMediaType as any,
+        mediaUrl: primaryMedia?.url,
+        ...(primaryMedia?.posterUrl ? { posterUrl: primaryMedia.posterUrl } : {}),
         ...(allFinalMedia.length > 0 ? { media: allFinalMedia } : {}),
         location: job.payload.location,
         visibility: 'PUBLIC',

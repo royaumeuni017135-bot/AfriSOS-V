@@ -1591,7 +1591,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         />
                       ) : (
                         <video 
-                          src={card.mediaUrl} 
+                          src={card.mediaUrl?.includes('#') ? card.mediaUrl : `${card.mediaUrl}#t=0.1`} 
+                          poster={card.posterUrl}
                           preload="metadata"
                           muted 
                           playsInline 

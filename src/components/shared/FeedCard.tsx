@@ -975,7 +975,11 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
         
         if (!firstMedia || !firstMedia.url) return null;
 
-        const isVideo = firstMedia.type === 'VIDEO';
+        const urlLower = (firstMedia.url || '').toLowerCase();
+        const isVideoUrl = urlLower.includes('/videos/') || urlLower.endsWith('.mp4') || urlLower.endsWith('.webm') || urlLower.endsWith('.mov');
+        const isImageUrl = urlLower.includes('/images/') || urlLower.endsWith('.jpg') || urlLower.endsWith('.jpeg') || urlLower.endsWith('.png') || urlLower.endsWith('.webp') || urlLower.startsWith('data:image/');
+        const isVideo = (firstMedia.type === 'VIDEO' || pub.mediaType === 'VIDEO' || isVideoUrl) && !isImageUrl;
+
         const knownRatio = mediaAspectRatio ?? resolveKnownMediaAspectRatio(firstMedia, pub);
         const computedAspectRatio = density === 'home'
           ? '16/9'
@@ -1032,8 +1036,9 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                     />
                   ) : (
                     <video
-                      src={firstMedia.url}
-                      preload="none"
+                      src={firstMedia.url?.includes('#') ? firstMedia.url : `${firstMedia.url}#t=0.1`}
+                      poster={firstMedia.posterUrl}
+                      preload="metadata"
                       playsInline
                       muted
                       onLoadedMetadata={(e) => {

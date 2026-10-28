@@ -1050,7 +1050,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                           <div className="rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black" style={{ backgroundColor: '#09090b' }}>
                             {inc.mediaUrl.includes('/videos/') || inc.mediaUrl.endsWith('.mp4') ? (
                               <video 
-                                src={inc.mediaUrl} 
+                                src={inc.mediaUrl.includes('#') ? inc.mediaUrl : `${inc.mediaUrl}#t=0.1`} 
+                                poster={inc.posterUrl}
+                                preload="metadata"
+                                playsInline
                                 controls 
                                 controlsList="nodownload noremoteplayback"
                                 disablePictureInPicture
