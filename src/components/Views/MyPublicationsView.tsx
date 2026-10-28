@@ -248,12 +248,15 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
 
             <div className="space-y-3">
               {group.items.map((item) => {
+                const fallbackLat = item.incidentData?.location?.lat || (item.incidentData?.location as any)?.latitude || selectedCity.lat;
+                const fallbackLng = item.incidentData?.location?.lng || (item.incidentData?.location as any)?.longitude || selectedCity.lng;
+
                 const pub: CitizenPublication = item.publicationData || {
                   id: item.id,
                   caption: item.content,
                   mediaType: item.mediaType || 'PHOTO',
                   mediaUrl: item.mediaUrl || '',
-                  location: { lat: 0, lng: 0, addressName: item.locationName, city: selectedCity.name, district: selectedCity.name },
+                  location: { lat: fallbackLat, lng: fallbackLng, latitude: fallbackLat, longitude: fallbackLng, addressName: item.locationName, city: selectedCity.name, district: selectedCity.name },
                   status: item.status === 'RESOLVED' ? 'HIDDEN' : 'PUBLISHED',
                   authorId: currentUid,
                   authorName: user.name,

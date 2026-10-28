@@ -3,6 +3,7 @@ import { collection, doc, getDocs, setDoc, deleteDoc, onSnapshot, Unsubscribe } 
 import { Alert, AlertAudit, IncidentType, LocationCoordinates, SentinelRole } from '../types';
 import { getAlertRadiusKm } from '../config/businessPlans';
 import { calculateDistanceMeters } from '../services/IntelligenceService';
+import { UserRepository } from './UserRepository';
 
 const ALERTS_STORAGE_KEY = 'afrisos_alerts_v1';
 const AUDITS_STORAGE_KEY = 'afrisos_audits_v1';
@@ -159,6 +160,18 @@ export class AlertRepository {
 
     // Sync to Firestore in background
     if (isFirebaseConfigured && db) {
+      const user = UserRepository.get();
+      const role = user?.role || 'USER';
+      const isPrivileged = role === 'ADMIN' || role === 'SENTINEL' || role === 'SENIOR_SENTINEL' || role === 'LEAD_SENTINEL' || role === 'FOUNDER' || role === 'COFOUNDER';
+
+      if (!isPrivileged) {
+        // Déplacer la création d'alerte côté serveur (Admin SDK) pour éviter l'erreur permission-denied client
+        this.syncAlertViaServer(alert).catch(err => {
+          console.warn('[AlertRepository] syncAlertViaServer non-blocking warning:', err?.message || err);
+        });
+        return updated;
+      }
+
       const docPath = `${this.ALERTS_COLLECTION}/${alert.alertId}`;
       const payload = {
         alertId: alert.alertId,
@@ -204,6 +217,15 @@ export class AlertRepository {
 
     // Sync to Firestore in background (send only updated keys + updatedAt)
     if (isFirebaseConfigured && db) {
+      const user = UserRepository.get();
+      const role = user?.role || 'USER';
+      const isPrivileged = role === 'ADMIN' || role === 'SENTINEL' || role === 'SENIOR_SENTINEL' || role === 'LEAD_SENTINEL' || role === 'FOUNDER' || role === 'COFOUNDER';
+
+      if (!isPrivileged) {
+        // Seuls les modérateurs/fondateurs synchronisent les modifications d'alerte dans Firestore
+        return updated;
+      }
+
       const docPath = `${this.ALERTS_COLLECTION}/${alertId}`;
       const cleanUpdates: Record<string, any> = { ...updates, updatedAt: nowIso };
       Object.keys(cleanUpdates).forEach(k => {
@@ -214,6 +236,28 @@ export class AlertRepository {
     }
 
     return updated;
+  }
+
+  private static async syncAlertViaServer(alert: Alert): Promise<void> {
+    try {
+      if (typeof window === 'undefined' || !window.location?.origin) return;
+      const incidentId = alert.sourceEventIds?.[0] || (alert.alertId.startsWith('alert_inc_') ? alert.alertId.replace(/^alert_/, '') : undefined);
+      if (!incidentId) return;
+
+      const token = await auth?.currentUser?.getIdToken().catch(() => null);
+      if (!token) return;
+
+      await fetch('/api/alerts/evaluate-incident', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ incidentId })
+      });
+    } catch (e) {
+      console.warn('[AlertRepository] syncAlertViaServer non-blocking error:', e);
+    }
   }
 
   static deleteAlert(alertId: string): Alert[] {

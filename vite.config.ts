@@ -42,7 +42,7 @@ export default defineConfig(({ mode, command }) => {
       'import.meta.env.VITE_FIREBASE_STORAGE_BUCKET': JSON.stringify(env.VITE_FIREBASE_STORAGE_BUCKET || "afri-3e790.firebasestorage.app"),
       'import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID': JSON.stringify(env.VITE_FIREBASE_MESSAGING_SENDER_ID || "693925706167"),
       'import.meta.env.VITE_FIREBASE_APP_ID': JSON.stringify(env.VITE_FIREBASE_APP_ID || "1:693925706167:web:4eef3da8e38e76a6931032"),
-      'import.meta.env.VITE_CLOUDFLARE_R2_PUBLIC_DOMAIN': JSON.stringify(env.VITE_CLOUDFLARE_R2_PUBLIC_DOMAIN || "pub-42f45a0e807a400c9509f46580d492f1.r2.dev"),
+      'import.meta.env.VITE_CLOUDFLARE_R2_PUBLIC_DOMAIN': JSON.stringify(env.VITE_CLOUDFLARE_R2_PUBLIC_DOMAIN || "https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev"),
     },
     resolve: {
       alias: {

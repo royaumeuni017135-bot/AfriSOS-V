@@ -24,6 +24,7 @@ export interface VigilanceFeedItem {
   locationName: string;
   authorId?: string;
   authorName: string;
+  authorPseudo?: string;
   authorAvatar?: string;
   authorLevel?: string;
   mediaType?: 'PHOTO' | 'VIDEO' | 'TEXT';
@@ -275,6 +276,7 @@ export const useUnifiedFeed = (
         locationName: `${inc.location.addressName} (${inc.location.district || inc.location.city})`,
         authorId: inc.authorId,
         authorName: inc.authorName || 'Citoyen Sentinelle',
+        authorPseudo: (inc as any).authorPseudo || inc.authorName || 'Citoyen Sentinelle',
         authorAvatar: inc.authorAvatar,
         authorLevel: inc.authorLevel || 'Sentinelle',
         mediaType: (inc.media?.[0]?.type === 'VIDEO' || inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4') || inc.mediaUrl?.endsWith('.webm')) ? 'VIDEO' : (inc.mediaUrl || inc.media?.[0]?.url ? 'PHOTO' : undefined),

@@ -294,11 +294,13 @@ export class MediaJobQueueService {
             p.finalUrl = uploadRes.mediaUrl;
             p.finalPosterUrl = uploadRes.posterUrl;
             if (!job.payload.photos) job.payload.photos = [];
-            job.payload.photos.push({
-              type: 'PHOTO',
-              url: uploadRes.mediaUrl,
-              posterUrl: uploadRes.posterUrl
-            });
+            if (!job.payload.photos.some(existing => existing.url === uploadRes.mediaUrl)) {
+              job.payload.photos.push({
+                type: 'PHOTO',
+                url: uploadRes.mediaUrl,
+                posterUrl: uploadRes.posterUrl
+              });
+            }
             this.saveToStorage();
           } catch (uploadErr: any) {
             console.error('[MediaJobQueue] Échec téléversement photo:', uploadErr);
@@ -441,20 +443,22 @@ export class MediaJobQueueService {
   private async finalizePublication(job: MediaJob) {
     const allFinalMedia: MediaItem[] = [];
 
-    // Ajouter les photos déjà prêtes
+    // Ajouter les photos déjà prêtes (sans doublon)
     if (job.payload.photos) {
       for (const p of job.payload.photos) {
-        allFinalMedia.push({
-          type: 'PHOTO',
-          url: p.url,
-          posterUrl: p.posterUrl
-        });
+        if (!allFinalMedia.some(m => m.url === p.url)) {
+          allFinalMedia.push({
+            type: 'PHOTO',
+            url: p.url,
+            posterUrl: p.posterUrl
+          });
+        }
       }
     }
 
-    // Ajouter les vidéos téléversées
+    // Ajouter les vidéos téléversées (sans doublon)
     for (const v of job.payload.videos) {
-      if (v.finalUrl) {
+      if (v.finalUrl && !allFinalMedia.some(m => m.url === v.finalUrl)) {
         allFinalMedia.push({
           type: 'VIDEO',
           url: v.finalUrl,
@@ -464,11 +468,16 @@ export class MediaJobQueueService {
     }
 
     if (job.payload.sourceForm === 'REPORT') {
+      const primaryMedia = allFinalMedia[0];
+      const isVideo = primaryMedia?.type === 'VIDEO' || primaryMedia?.url?.includes('/videos/') || primaryMedia?.url?.endsWith('.mp4');
+      const mediaType = isVideo ? 'VIDEO' : (primaryMedia?.url ? 'PHOTO' : 'TEXT');
+
       const reportPayload = {
         type: job.payload.type || 'autre',
+        subtype: job.payload.subtype,
         title: job.payload.title || 'Signalement citoyen',
         details: job.payload.details,
-        description: job.payload.description,
+        description: job.payload.description || '',
         location: job.payload.location || {
           lat: 5.359952,
           lng: -4.008256,
@@ -477,10 +486,16 @@ export class MediaJobQueueService {
           district: job.payload.district
         },
         severity: job.payload.severity || 'modere',
-        media: allFinalMedia,
-        mediaUrl: allFinalMedia[0]?.url,
-        posterUrl: allFinalMedia[0]?.posterUrl,
-        authorHasPass: job.payload.authorHasPass
+        city: job.payload.city || job.payload.location?.city || 'Abidjan',
+        district: job.payload.district || job.payload.location?.district,
+        photos: allFinalMedia.filter(m => m.type === 'PHOTO'),
+        media: allFinalMedia.length > 0 ? allFinalMedia : undefined,
+        mediaUrl: primaryMedia?.url,
+        mediaType: mediaType as any,
+        posterUrl: primaryMedia?.posterUrl,
+        authorHasPass: job.payload.authorHasPass,
+        allowLikes: job.payload.allowLikes !== false,
+        allowComments: job.payload.allowComments !== false
       };
 
       const result = addIncident(reportPayload as any);
@@ -499,8 +514,8 @@ export class MediaJobQueueService {
       }
 
       NotificationService.dispatchNotification({
-        title: `📢 Signalement publié : ${job.payload.title}`,
-        message: 'Votre signalement a été enregistré avec succès et sera validé par la communauté.',
+        title: `📢 Signalement publié : ${job.payload.title || 'Signalement citoyen'}`,
+        message: 'Votre signalement a été enregistré avec succès et apparaît sur le fil.',
         type: 'community',
         severity: 'faible',
         incidentId: result.newIncident?.id

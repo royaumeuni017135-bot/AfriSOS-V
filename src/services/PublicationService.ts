@@ -141,6 +141,7 @@ export class PublicationService {
           id: inc.id,
           authorId: inc.authorId || user.id,
           authorName: inc.authorName || 'Citoyen AfriSOS',
+          authorPseudo: (inc as any).authorPseudo || inc.authorPseudo || inc.authorName || 'Citoyen AfriSOS',
           authorAvatar: inc.authorAvatar,
           authorLevel: inc.authorLevel,
           caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
@@ -336,15 +337,26 @@ export class PublicationService {
     recentSubmissionsCache.set(idempotencyKey, now);
 
     // 3. Construction du modèle de publication avec coordonnées unifiées
+    const rawLat = (typeof input.location.lat === 'number' && input.location.lat !== 0)
+      ? input.location.lat
+      : (typeof input.location.latitude === 'number' && input.location.latitude !== 0)
+        ? input.location.latitude
+        : 0;
+    const rawLng = (typeof input.location.lng === 'number' && input.location.lng !== 0)
+      ? input.location.lng
+      : (typeof input.location.longitude === 'number' && input.location.longitude !== 0)
+        ? input.location.longitude
+        : 0;
+
     const loc = input.location ? {
       city: input.location.city || '',
       district: input.location.district || input.location.city || '',
       zone: input.location.zone || input.location.city || '',
       addressName: input.location.addressName || input.location.city || '',
-      lat: input.location.lat ?? input.location.latitude ?? 0,
-      lng: input.location.lng ?? input.location.longitude ?? 0,
-      latitude: input.location.latitude ?? input.location.lat ?? 0,
-      longitude: input.location.longitude ?? input.location.lng ?? 0,
+      lat: rawLat,
+      lng: rawLng,
+      latitude: rawLat,
+      longitude: rawLng,
       isGpsConfirmed: Boolean(input.location.isGpsConfirmed)
     } : undefined;
 

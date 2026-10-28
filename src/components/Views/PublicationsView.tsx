@@ -252,10 +252,14 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       loadPublications();
     };
     window.addEventListener('afrisos_offline_queue_updated', handleQueueUpdate);
+    window.addEventListener('afrisos_incidents_updated', handleQueueUpdate);
+    window.addEventListener('afrisos_media_job_queue_updated', handleQueueUpdate);
 
     return () => {
       unsubscribe();
       window.removeEventListener('afrisos_offline_queue_updated', handleQueueUpdate);
+      window.removeEventListener('afrisos_incidents_updated', handleQueueUpdate);
+      window.removeEventListener('afrisos_media_job_queue_updated', handleQueueUpdate);
     };
   }, [user.id, user.email, commentModalPub?.id, incidents, firebaseUser?.uid]);
 
@@ -329,7 +333,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const pubToLike = publications.find(p => p.id === pubId);
     if (!pubToLike) return;
     if (pubToLike.isDerivedFromIncident || pubId.startsWith('inc_')) {
-      const targetIncId = pubToLike.incidentId || pubToLike.emergencyEventId || pubId.replace(/^inc_/, '');
+      const targetIncId = pubToLike.incidentId || pubToLike.emergencyEventId || pubId;
       await voteIncident(targetIncId, 'confirm', firebaseUser.uid);
       return;
     }
@@ -401,7 +405,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const pubToDislike = publications.find(p => p.id === pubId);
     if (!pubToDislike) return;
     if (pubToDislike.isDerivedFromIncident || pubId.startsWith('inc_')) {
-      const targetIncId = pubToDislike.incidentId || pubToDislike.emergencyEventId || pubId.replace(/^inc_/, '');
+      const targetIncId = pubToDislike.incidentId || pubToDislike.emergencyEventId || pubId;
       await voteIncident(targetIncId, 'contest', firebaseUser.uid);
       return;
     }

@@ -24,6 +24,7 @@ import {
   hashOtp 
 } from "./server/ussd/menuEngine";
 import { evaluateProactiveAlerts } from "./server/workers/proactiveAlertWorker";
+import { handleEvaluateIncidentRequest } from "./server/alertEvaluation";
 
 // Load environment variables
 dotenv.config();
@@ -13147,6 +13148,11 @@ async function startServer() {
       console.error("[Alert Doubt Route Error]:", err);
       return res.status(500).json({ success: false, error: "Erreur lors de l'enregistrement." });
     }
+  });
+
+  // 4. Évaluation et persistance d'alerte sécurisée côté serveur (Admin SDK)
+  app.post("/api/alerts/evaluate-incident", async (req, res) => {
+    return handleEvaluateIncidentRequest(req, res, { auth: adminAuth, db: adminDb });
   });
 
   // ==========================================

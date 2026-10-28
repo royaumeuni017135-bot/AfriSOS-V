@@ -408,7 +408,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
       return;
     }
     if (isDerivedFromIncident) {
-      const targetIncidentId = pub.incidentId || itemId.replace(/^inc_/, '');
+      const targetIncidentId = pub.incidentId || pub.emergencyEventId || itemId;
       await voteIncident(targetIncidentId, 'confirm', uid);
       return;
     }
@@ -421,7 +421,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
       return;
     }
     if (isDerivedFromIncident) {
-      const targetIncidentId = pub.incidentId || itemId.replace(/^inc_/, '');
+      const targetIncidentId = pub.incidentId || pub.emergencyEventId || itemId;
       await voteIncident(targetIncidentId, 'contest', uid);
       return;
     }

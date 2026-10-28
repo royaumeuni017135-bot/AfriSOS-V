@@ -9,6 +9,7 @@ import {
   doc, 
   setDoc, 
   updateDoc,
+  getDoc,
   deleteDoc, 
   onSnapshot,
   getDocs,
@@ -738,31 +739,55 @@ export class PublicationRepository {
     }
 
     this.pendingVoteIds.add(publicationId);
+
+    // Si l'identifiant cible un incident (inc_*), déléguer directement au vote sur l'incident sans jamais créer de document partiel
+    if (publicationId.startsWith('inc_')) {
+      try {
+        const { voteIncident } = await import('../utils/storage');
+        const res = await voteIncident(publicationId, 'confirm', userId);
+        const target = res.incidents.find(i => i.id === publicationId);
+        const isLiked = (target?.confirmerIds || []).includes(userId);
+        return {
+          success: true,
+          likesCount: target?.confirmationsCount || 0,
+          likedBy: target?.confirmerIds || [],
+          dislikesCount: target?.contestationsCount || 0,
+          dislikedBy: target?.contesterIds || [],
+          isLiked
+        };
+      } catch (err) {
+        console.error('[PublicationRepository] voteIncident for toggleLike failed:', err);
+        throw err;
+      } finally {
+        this.pendingVoteIds.delete(publicationId);
+      }
+    }
+
     const list = this.getAll();
     let pub = list.find(p => p.id === publicationId);
     const nowIso = new Date().toISOString();
 
     if (!pub) {
-      pub = {
-        id: publicationId,
-        authorId: userId,
-        authorName: 'Citoyen AfriSOS',
-        caption: 'Publication / Signalement',
-        mediaType: 'PHOTO',
-        createdAt: nowIso,
-        status: 'PUBLISHED',
-        deliveryStatus: 'sent',
-        visibility: 'PUBLIC',
-        reportCount: 0,
-        reportedBy: [],
-        likesCount: 0,
-        likedBy: [],
-        dislikesCount: 0,
-        dislikedBy: [],
-        commentsCount: 0,
-        comments: []
-      };
-      list.unshift(pub);
+      if (db) {
+        try {
+          const pubRef = doc(db, 'publications', publicationId);
+          const pubSnap = await getDoc(pubRef);
+          if (!pubSnap.exists()) {
+            console.warn('[PublicationRepository] Tentative de vote sur publication introuvable, aucun document partiel créé:', publicationId);
+            this.pendingVoteIds.delete(publicationId);
+            return { success: false, likesCount: 0, likedBy: [], dislikesCount: 0, dislikedBy: [], isLiked: false };
+          }
+          pub = { id: pubSnap.id, ...(pubSnap.data() as any) } as CitizenPublication;
+          list.unshift(pub);
+        } catch (fetchErr) {
+          console.error('[PublicationRepository] Erreur vérification existence publication:', fetchErr);
+          this.pendingVoteIds.delete(publicationId);
+          throw fetchErr;
+        }
+      } else {
+        this.pendingVoteIds.delete(publicationId);
+        return { success: false, likesCount: 0, likedBy: [], dislikesCount: 0, dislikedBy: [], isLiked: false };
+      }
     }
 
     const currentLikedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
@@ -800,16 +825,16 @@ export class PublicationRepository {
     this.saveAll(list);
 
     try {
-      // Synchronisation Firestore atomique
+      // Synchronisation Firestore atomique : updateDoc strict pour ne jamais créer de document partiel
       if (db) {
         const pubRef = doc(db, 'publications', publicationId);
-        await setDoc(pubRef, {
+        await updateDoc(pubRef, {
           likedBy: updatedLikedBy,
           likesCount: newLikesCount,
           dislikedBy: updatedDislikedBy,
           dislikesCount: newDislikesCount,
           updatedAt: nowIso
-        }, { merge: true });
+        });
       }
 
       return {
@@ -854,31 +879,55 @@ export class PublicationRepository {
     }
 
     this.pendingVoteIds.add(publicationId);
+
+    // Si l'identifiant cible un incident (inc_*), déléguer directement au vote sur l'incident sans jamais créer de document partiel
+    if (publicationId.startsWith('inc_')) {
+      try {
+        const { voteIncident } = await import('../utils/storage');
+        const res = await voteIncident(publicationId, 'contest', userId);
+        const target = res.incidents.find(i => i.id === publicationId);
+        const isDisliked = (target?.contesterIds || []).includes(userId);
+        return {
+          success: true,
+          dislikesCount: target?.contestationsCount || 0,
+          dislikedBy: target?.contesterIds || [],
+          likesCount: target?.confirmationsCount || 0,
+          likedBy: target?.confirmerIds || [],
+          isDisliked
+        };
+      } catch (err) {
+        console.error('[PublicationRepository] voteIncident for toggleDislike failed:', err);
+        throw err;
+      } finally {
+        this.pendingVoteIds.delete(publicationId);
+      }
+    }
+
     const list = this.getAll();
     let pub = list.find(p => p.id === publicationId);
     const nowIso = new Date().toISOString();
 
     if (!pub) {
-      pub = {
-        id: publicationId,
-        authorId: userId,
-        authorName: 'Citoyen AfriSOS',
-        caption: 'Publication / Signalement',
-        mediaType: 'PHOTO',
-        createdAt: nowIso,
-        status: 'PUBLISHED',
-        deliveryStatus: 'sent',
-        visibility: 'PUBLIC',
-        reportCount: 0,
-        reportedBy: [],
-        likesCount: 0,
-        likedBy: [],
-        dislikesCount: 0,
-        dislikedBy: [],
-        commentsCount: 0,
-        comments: []
-      };
-      list.unshift(pub);
+      if (db) {
+        try {
+          const pubRef = doc(db, 'publications', publicationId);
+          const pubSnap = await getDoc(pubRef);
+          if (!pubSnap.exists()) {
+            console.warn('[PublicationRepository] Tentative de vote sur publication introuvable, aucun document partiel créé:', publicationId);
+            this.pendingVoteIds.delete(publicationId);
+            return { success: false, dislikesCount: 0, dislikedBy: [], likesCount: 0, likedBy: [], isDisliked: false };
+          }
+          pub = { id: pubSnap.id, ...(pubSnap.data() as any) } as CitizenPublication;
+          list.unshift(pub);
+        } catch (fetchErr) {
+          console.error('[PublicationRepository] Erreur vérification existence publication:', fetchErr);
+          this.pendingVoteIds.delete(publicationId);
+          throw fetchErr;
+        }
+      } else {
+        this.pendingVoteIds.delete(publicationId);
+        return { success: false, dislikesCount: 0, dislikedBy: [], likesCount: 0, likedBy: [], isDisliked: false };
+      }
     }
 
     const currentDislikedBy = Array.isArray(pub.dislikedBy) ? [...pub.dislikedBy] : [];
@@ -916,16 +965,16 @@ export class PublicationRepository {
     this.saveAll(list);
 
     try {
-      // Synchronisation Firestore
+      // Synchronisation Firestore : updateDoc strict pour ne jamais créer de document partiel
       if (db) {
         const pubRef = doc(db, 'publications', publicationId);
-        await setDoc(pubRef, {
+        await updateDoc(pubRef, {
           dislikedBy: updatedDislikedBy,
           dislikesCount: newDislikesCount,
           likedBy: updatedLikedBy,
           likesCount: newLikesCount,
           updatedAt: nowIso
-        }, { merge: true });
+        });
       }
 
       return {

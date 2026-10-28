@@ -1157,7 +1157,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     const pubToLike = publications.find(p => p.id === pubId);
     if (pubToLike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
-      const targetIncId = pubToLike?.incidentId || pubToLike?.emergencyEventId || pubId.replace(/^inc_/, '');
+      const targetIncId = pubToLike?.incidentId || pubToLike?.emergencyEventId || pubId;
       onVoteIncident(targetIncId, 'confirm');
       return;
     }
@@ -1229,7 +1229,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     const pubToDislike = publications.find(p => p.id === pubId);
     if (pubToDislike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
-      const targetIncId = pubToDislike?.incidentId || pubToDislike?.emergencyEventId || pubId.replace(/^inc_/, '');
+      const targetIncId = pubToDislike?.incidentId || pubToDislike?.emergencyEventId || pubId;
       onVoteIncident(targetIncId, 'contest');
       return;
     }

@@ -375,13 +375,13 @@ export interface AddIncidentResult {
 export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' | 'updatedAt' | 'confidenceStatus' | 'confirmationsCount' | 'contestationsCount' | 'authorName' | 'authorAvatar' | 'authorLevel'>): AddIncidentResult {
   const currentUser = getStoredUser();
   const currentAuthUid = auth?.currentUser?.uid;
-  const effectiveAuthorId = currentAuthUid || currentUser.id || 'sentinel_guest';
+  const effectiveAuthorId = currentAuthUid || currentUser?.id || 'sentinel_guest';
 
   // 1. Create Incident
   const nowIso = new Date().toISOString();
   const initialExpiresAt = calculateInitialExpiresAt(nowIso, newIncidentData.type);
 
-  const isFounderUser = PublicationService.isFounder(currentUser?.email, currentUser);
+  const isFounderUser = currentUser ? PublicationService.isFounder(currentUser.email, currentUser) : false;
   const authorPseudo = currentUser?.publicPseudo || currentUser?.pseudo || generateStablePublicPseudo(effectiveAuthorId, currentUser?.role, currentUser?.name, currentUser?.email);
   const publicAuthorName = isFounderUser ? (currentUser?.name || 'AfriSOS officiel') : authorPseudo;
 
@@ -396,6 +396,25 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
   const mediaUrl = newIncidentData.mediaUrl || (normalizedMedia[0] ? normalizedMedia[0].url : undefined);
   const mediaType = newIncidentData.mediaType || (normalizedMedia[0] ? normalizedMedia[0].type : (mediaUrl ? 'PHOTO' : 'TEXT'));
 
+  // Enforce valid non-zero lat/lng mirroring latitude/longitude
+  const rawLoc = newIncidentData.location;
+  if (rawLoc) {
+    const rawLat = (typeof rawLoc.lat === 'number' && rawLoc.lat !== 0)
+      ? rawLoc.lat
+      : (typeof (rawLoc as any).latitude === 'number' && (rawLoc as any).latitude !== 0)
+        ? (rawLoc as any).latitude
+        : 0;
+    const rawLng = (typeof rawLoc.lng === 'number' && rawLoc.lng !== 0)
+      ? rawLoc.lng
+      : (typeof (rawLoc as any).longitude === 'number' && (rawLoc as any).longitude !== 0)
+        ? (rawLoc as any).longitude
+        : 0;
+    rawLoc.lat = rawLat;
+    rawLoc.lng = rawLng;
+    (rawLoc as any).latitude = rawLat;
+    (rawLoc as any).longitude = rawLng;
+  }
+
   const newIncident: Incident = {
     ...newIncidentData,
     id: `inc_${Date.now()}`,
@@ -408,8 +427,8 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     authorId: effectiveAuthorId,
     authorName: publicAuthorName,
     authorPseudo: authorPseudo,
-    authorAvatar: getSafePublicAvatar(currentUser, currentUser.avatar),
-    authorLevel: currentUser.level,
+    authorAvatar: currentUser ? getSafePublicAvatar(currentUser, currentUser.avatar) : undefined,
+    authorLevel: currentUser?.level || 'Nouveau',
     ...(mediaUrl ? { mediaUrl } : {}),
     mediaType: mediaType as any,
     ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {})
@@ -427,28 +446,39 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     console.error('Failed to process incident in AlertEngine', e);
   }
 
-  // 3. Apply points & calculate level up
-  // [CORRECTION POINT 7] Aucune XP à la publication. Les XP sont donnés après validation.
-  const pointsEarned = 0;
-  const levelUpResult = applyPointsToUser(currentUser, 0);
-
-  // 4. Update user total reports
-  let updatedUser: SentinelleUser = {
-    ...levelUpResult.updatedUser,
-    totalReports: currentUser.totalReports + 1,
-    trustScore: Math.min(100, currentUser.trustScore + 1) // Petit bonus de confiance mais pas de XP
+  // 3. Apply points & calculate level up (si un utilisateur est connecté)
+  let pointsEarned = 0;
+  let levelUpResult: { updatedUser: SentinelleUser; hasLeveledUp: boolean; newLevel: any } = {
+    updatedUser: currentUser || ({} as any),
+    hasLeveledUp: false,
+    newLevel: currentUser?.level || 'sentinelle_bronze'
+  };
+  let badgeResult: { updatedBadges: any[]; newlyUnlocked: any[] } = {
+    updatedBadges: currentUser?.badges || [],
+    newlyUnlocked: []
   };
 
-  // 5. Evaluate Badges (supporte à la fois UID Firebase et ancien id local)
-  const isUserAuthor = (i: Incident) => (
-    (i.authorId && (i.authorId === effectiveAuthorId || i.authorId === currentUser.id || (currentAuthUid && i.authorId === currentAuthUid))) || 
-    (!i.authorId && i.authorName === currentUser.name)
-  );
-  const userIncidents = updatedIncidents.filter(isUserAuthor);
-  const badgeResult = checkAndUnlockBadges(updatedUser, userIncidents);
-  updatedUser.badges = badgeResult.updatedBadges;
+  if (currentUser) {
+    levelUpResult = applyPointsToUser(currentUser, 0);
 
-  saveUser(updatedUser);
+    // 4. Update user total reports
+    let updatedUser: SentinelleUser = {
+      ...levelUpResult.updatedUser,
+      totalReports: currentUser.totalReports + 1,
+      trustScore: Math.min(100, currentUser.trustScore + 1) // Petit bonus de confiance mais pas de XP
+    };
+
+    // 5. Evaluate Badges (supporte à la fois UID Firebase et ancien id local)
+    const isUserAuthor = (i: Incident) => (
+      (i.authorId && (i.authorId === effectiveAuthorId || i.authorId === currentUser.id || (currentAuthUid && i.authorId === currentAuthUid))) || 
+      (!i.authorId && i.authorName === currentUser.name)
+    );
+    const userIncidents = updatedIncidents.filter(isUserAuthor);
+    badgeResult = checkAndUnlockBadges(updatedUser, userIncidents);
+    updatedUser.badges = badgeResult.updatedBadges;
+
+    saveUser(updatedUser);
+  }
 
   // 6. Notifications
   NotificationRepository.add({
@@ -513,8 +543,8 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
 
     // [CORRECTION POINT 7] Un utilisateur ne peut pas valider sa propre publication
     const isSelfAuthor = Boolean(
-      (inc.authorId && (inc.authorId === userId || inc.authorId === currentUser.id || (auth?.currentUser?.uid && inc.authorId === auth.currentUser.uid))) ||
-      (!inc.authorId && inc.authorName === currentUser.name)
+      (inc.authorId && (inc.authorId === userId || (currentUser && inc.authorId === currentUser.id) || (auth?.currentUser?.uid && inc.authorId === auth.currentUser.uid))) ||
+      (!inc.authorId && currentUser && inc.authorName === currentUser.name)
     );
     if (isSelfAuthor && voteType === 'confirm') {
       throw new Error("Vous ne pouvez pas valider votre propre signalement.");
@@ -677,7 +707,7 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
     const isTargetAuthor = Boolean(
       authorId && (
         authorId === userId || 
-        authorId === currentUser.id || 
+        (currentUser && authorId === currentUser.id) || 
         (auth?.currentUser?.uid && authorId === auth.currentUser.uid)
       )
     );
@@ -702,7 +732,7 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
       } catch {}
     }
     // Only increment voter's totalConfirmations if voter confirmed someone else's report
-    if (!isTargetAuthor) {
+    if (!isTargetAuthor && currentUser) {
       currentUser.totalConfirmations = (currentUser.totalConfirmations || 0) + 1;
       saveUser(currentUser);
     }
