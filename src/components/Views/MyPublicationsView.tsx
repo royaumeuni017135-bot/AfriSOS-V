@@ -36,7 +36,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
   onEdit
 }) => {
   const currentUid = firebaseUser?.uid || user.id;
-  const { feedItems } = useUnifiedFeed(alerts, incidents, publications, selectedCity, currentUid);
+  const { feedItems } = useUnifiedFeed(alerts, incidents, publications, selectedCity, currentUid, { includeExpired: true });
   const [calendarSelectedDate, setCalendarSelectedDate] = useState<string | null>(null);
   const [queuedJobs, setQueuedJobs] = useState<MediaJob[]>([]);
 

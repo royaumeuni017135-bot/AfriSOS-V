@@ -7,6 +7,8 @@ import { generateStablePublicPseudo, getSafePublicAvatar } from '../utils/public
 import { OfflineReportQueue } from './OfflineReportQueue';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
 import { SUPER_FOUNDER_EMAIL, isSupremeFounder, isBlacklistedFounderEmail } from '../config/founder';
+import { isIncidentExpired, getIncidentExpirationDate } from './IncidentExpirationService';
+import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
 
 export { SUPER_FOUNDER_EMAIL };
 const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
@@ -74,8 +76,27 @@ export class PublicationService {
     firebaseUser: any,
     incidents: Incident[]
   ): CitizenPublication[] {
-    const allowed = this.getPublicationsForUser(user.id, user.email);
+    const rawAllowed = this.getPublicationsForUser(user.id, user.email);
+    const allowed: CitizenPublication[] = rawAllowed.map(pub => {
+      if (pub.isOfficial && pub.isIndefinite) return pub;
+      const linkedId = pub.emergencyEventId || pub.incidentId;
+      if (linkedId && incidents && incidents.length > 0) {
+        const linkedInc = incidents.find(i => i.id === linkedId);
+        if (linkedInc) {
+          const incExpired = isIncidentExpired(linkedInc);
+          const incExpIso = linkedInc.expiresAt || getIncidentExpirationDate(linkedInc).toISOString();
+          return {
+            ...pub,
+            expiresAt: pub.validUntil || pub.expiresAt || incExpIso,
+            currentStatus: incExpired ? 'termine' : pub.currentStatus
+          };
+        }
+      }
+      return pub;
+    });
+
     const offlineQueued = OfflineReportQueue.getQueuedReports ? OfflineReportQueue.getQueuedReports() : [];
+    const demoMode = IncidentRepository.isDemoMode();
     
     const pendingOfflinePubs: CitizenPublication[] = offlineQueued
       .filter((q: any) => q.itemType === 'PUBLICATION' && (q.authorId === user.id || (firebaseUser?.uid && q.authorId === firebaseUser.uid)))
@@ -116,6 +137,7 @@ export class PublicationService {
     const incidentPubs: CitizenPublication[] = (incidents || [])
       .filter(inc => {
         if (!inc || allowed.some(p => p.id === inc.id)) return false;
+        if (!demoMode && isMockIncident(inc)) return false;
         const hasText = Boolean((inc.title && inc.title.trim()) || (inc.description && inc.description.trim()));
         const hasMedia = Boolean(
           (inc.mediaUrl && inc.mediaUrl.trim()) ||
@@ -136,6 +158,8 @@ export class PublicationService {
         const primaryMediaUrl = inc.mediaUrl || (normalizedMedia[0] ? normalizedMedia[0].url : undefined);
         const isVideo = primaryMediaUrl?.includes('/videos/') || primaryMediaUrl?.endsWith('.mp4') || normalizedMedia[0]?.type === 'VIDEO';
         const primaryMediaType = inc.mediaType || (isVideo ? 'VIDEO' : (primaryMediaUrl ? 'PHOTO' : 'TEXT'));
+        const incExpired = isIncidentExpired(inc);
+        const incExpIso = inc.expiresAt || getIncidentExpirationDate(inc).toISOString();
 
         return {
           id: inc.id,
@@ -151,6 +175,9 @@ export class PublicationService {
           ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {}),
           photos: inc.photos,
           createdAt: inc.createdAt,
+          expiresAt: incExpIso,
+          validUntil: incExpIso,
+          currentStatus: incExpired ? 'termine' : inc.currentStatus,
           location: inc.location ? {
             city: inc.location.city,
             district: inc.location.district || '',
@@ -162,7 +189,7 @@ export class PublicationService {
             longitude: inc.location.lng,
             isGpsConfirmed: true
           } : undefined,
-          status: 'PUBLISHED' as const,
+          status: incExpired ? ('EXPIRED' as any) : ('PUBLISHED' as const),
           deliveryStatus: 'sent' as const,
           visibility: 'PUBLIC' as const,
           reportCount: 0,

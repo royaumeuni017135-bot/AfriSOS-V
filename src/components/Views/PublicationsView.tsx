@@ -165,7 +165,14 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // 2. Flux unifié (exactement le même hook que HomeView.tsx)
   const currentUid = firebaseUser?.uid || user.id;
-  const { feedItems: allFeedItems } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity, currentUid, { excludeMine: false, includeHidden: isSuperFounder });
+  const { feedItems: allFeedItems } = useUnifiedFeed(
+    alerts, 
+    cityIncidents, 
+    publications, 
+    selectedCity, 
+    currentUid, 
+    { excludeMine: false, includeHidden: isSuperFounder, includeExpired: filter === 'EXPIRED' || statusFilter === 'RESOLVED' }
+  );
 
   // État de la Bottom-Sheet dédiée aux commentaires (Android First)
   const [commentModalPub, setCommentModalPub] = useState<CitizenPublication | null>(null);

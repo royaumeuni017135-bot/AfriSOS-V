@@ -268,7 +268,6 @@ export const DEGRADED_PREMIUM_PREVIEWS: Record<string, string> = {
     <polygon points="31,71 50,73 69,71 65,83 50,86 35,83" fill="#4A4F5C" stroke="#D4AF37" stroke-width="2.2"/>
   </g>
   <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#prev_gorilla_sheen)"/>
-  <rect width="100%" height="100%" fill="url(#prevWm_Gorilla)" pointer-events="none"/>
 </svg>`),
   "avatar-emblem-rhino": toSvgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
   <defs>
@@ -325,7 +324,6 @@ export const DEGRADED_PREMIUM_PREVIEWS: Record<string, string> = {
     <path d="M36,44 C33,33 34,24 37,18 C43,25 46,33 48,41 Z" fill="url(#prev_rhino_ivoryGold)" stroke="#D4AF37" stroke-width="2.2"/>
   </g>
   <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#prev_rhino_sheen)"/>
-  <rect width="100%" height="100%" fill="url(#prevWm_Rhino)" pointer-events="none"/>
 </svg>`),
   "avatar-emblem-hippo": toSvgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
   <defs>
@@ -377,7 +375,6 @@ export const DEGRADED_PREMIUM_PREVIEWS: Record<string, string> = {
     <polygon points="25,72 41,75 50,77 59,75 75,72 67,83 50,86 33,83" fill="#4A5A78" stroke="#D4AF37" stroke-width="2.2"/>
   </g>
   <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#prev_hippo_sheen)"/>
-  <rect width="100%" height="100%" fill="url(#prevWm_Hippo)" pointer-events="none"/>
 </svg>`),
   "avatar-emblem-zebra": toSvgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
   <defs>
@@ -432,7 +429,6 @@ export const DEGRADED_PREMIUM_PREVIEWS: Record<string, string> = {
     <polygon points="37,68 50,72 63,68 59,80 50,85 41,80" fill="url(#prev_zebra_blackFacet)" stroke="#D4AF37" stroke-width="2.2"/>
   </g>
   <path d="M12,24 Q50,-10 88,24 L78,34 Q50,6 22,34 Z" fill="url(#prev_zebra_sheen)"/>
-  <rect width="100%" height="100%" fill="url(#prevWm_Zebra)" pointer-events="none"/>
 </svg>`)
 };
 
