@@ -168,7 +168,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onShareIncident,
   onOpenMap
 }) => {
-  const { isModuleOperationalForCitizen, isModuleVisible, getModuleStatus, isModuleCitizenVisible, getModule, getParentModule } = useModuleRegistry();
+  const { isModuleOperationalForCitizen, isModuleVisible, getModuleStatus, isModuleCitizenVisible, getModule, getParentModule, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
   const { isGuest, firebaseUser, triggerAuthRequiredModal, systemConfig } = useAuth();
   const showRiskBanner = isModuleOperationalForCitizen('home_risk_banner');
   const showVigilanceFeed = isModuleOperationalForCitizen('home_vigilance_feed');
@@ -181,11 +181,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const familyMod = getModule('family');
   const familyStatus = getModuleStatus('family');
   const showFamily =
-    isModuleVisible('drawer_security_vigilance', 'drawer') &&
+    registryIsSuperFounder ||
+    (isModuleVisible('drawer_security_vigilance', 'drawer') &&
     isModuleVisible('family', 'drawer') &&
     familyStatus !== 'HIDDEN' &&
     familyStatus !== 'INACTIVE' &&
-    familyMod?.isCitizenVisible !== false;
+    familyMod?.isCitizenVisible !== false);
   const showPublications = isModuleVisible('publications');
   const showServicesShortcut =
     isModuleVisible('drawer_discovery_services', 'drawer') &&

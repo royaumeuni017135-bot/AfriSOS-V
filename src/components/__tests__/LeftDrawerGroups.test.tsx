@@ -11,6 +11,8 @@ import { CityPreset, SentinelleUser } from '../../types';
 import { SystemModuleConfig } from '../../types/moduleRegistry';
 import { ThemeMode } from '../../utils/storage';
 
+import { FOUNDER_UID, FOUNDER_EMAIL } from '../../config/founder';
+
 const mockCity: CityPreset = {
   id: 'abidjan',
   name: 'Abidjan',
@@ -39,6 +41,14 @@ const mockCitizenUser: SentinelleUser = {
   usefulIncidentsCount: 0,
   isOfficialNeighborhoodSentinelle: false,
   badges: []
+};
+
+const mockFounderUser: SentinelleUser = {
+  ...mockCitizenUser,
+  id: FOUNDER_UID,
+  name: 'Fondateur Suprême',
+  email: FOUNDER_EMAIL,
+  role: 'FOUNDER'
 };
 
 const defaultDrawerProps = {
@@ -81,8 +91,10 @@ describe('LeftDrawer - Rendu des 4 Groupes Parents et Absence Résiduelle', () =
     vi.spyOn(UserRepository, 'get').mockReturnValue(mockCitizenUser);
   });
 
-  it('1. TOUS ACTIFS : Affiche les 4 en-têtes et leurs entrées pour un citoyen', () => {
-    const mockMap = getMockModules();
+  it('1. TOUS ACTIFS : Affiche les 4 en-têtes et leurs entrées pour un citoyen lorsque les 4 sections sont actives', () => {
+    const mockMap = getMockModules({
+      drawer_my_space_offers: { status: 'ACTIVE', isCitizenVisible: true }
+    });
     vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue({ modules: mockMap, hasCache: true });
     vi.spyOn(ModuleRegistryRepository, 'subscribeModules').mockImplementation((cb) => {
       cb(mockMap);
@@ -107,9 +119,10 @@ describe('LeftDrawer - Rendu des 4 Groupes Parents et Absence Résiduelle', () =
     expect(screen.getByText('Paramètres')).toBeDefined();
   });
 
-  it('2. SÉCURITÉ & VIGILANCE INACTIF : Disparition intégrale sans en-tête ni espace résiduel', () => {
+  it('2. SÉCURITÉ & VIGILANCE INACTIF : Disparition intégrale sans en-tête ni espace résiduel pour un citoyen', () => {
     const mockMap = getMockModules({
-      drawer_security_vigilance: { status: 'INACTIVE', isCitizenVisible: false }
+      drawer_security_vigilance: { status: 'INACTIVE', isCitizenVisible: false },
+      drawer_my_space_offers: { status: 'ACTIVE', isCitizenVisible: true }
     });
     vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue({ modules: mockMap, hasCache: true });
     vi.spyOn(ModuleRegistryRepository, 'subscribeModules').mockImplementation((cb) => {
@@ -139,9 +152,10 @@ describe('LeftDrawer - Rendu des 4 Groupes Parents et Absence Résiduelle', () =
     expect(screen.getByText('APPLICATION & SUPPORT')).toBeDefined();
   });
 
-  it('3. DÉCOUVERTES & SERVICES INACTIF : Disparition intégrale sans en-tête ni résidu', () => {
+  it('3. DÉCOUVERTES & SERVICES INACTIF : Disparition intégrale sans en-tête ni résidu pour un citoyen', () => {
     const mockMap = getMockModules({
-      drawer_discovery_services: { status: 'INACTIVE', isCitizenVisible: false }
+      drawer_discovery_services: { status: 'INACTIVE', isCitizenVisible: false },
+      drawer_my_space_offers: { status: 'ACTIVE', isCitizenVisible: true }
     });
     vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue({ modules: mockMap, hasCache: true });
     vi.spyOn(ModuleRegistryRepository, 'subscribeModules').mockImplementation((cb) => {
@@ -167,10 +181,11 @@ describe('LeftDrawer - Rendu des 4 Groupes Parents et Absence Résiduelle', () =
     expect(screen.getByText('MON ESPACE & OFFRES')).toBeDefined();
   });
 
-  it('4. MON ESPACE & OFFRES INACTIF : Disparition intégrale sans en-tête ni résidu', () => {
-    const mockMap = getMockModules({
-      drawer_my_space_offers: { status: 'INACTIVE', isCitizenVisible: false }
-    });
+  it('4. OFFRES ET WALLET (MON ESPACE & OFFRES) DÉSACTIVÉ PAR DÉFAUT POUR LES UTILISATEURS : Disparition intégrale sans en-tête ni résidu', () => {
+    const mockMap = getMockModules();
+    expect(mockMap.drawer_my_space_offers.status).toBe('INACTIVE');
+    expect(mockMap.drawer_my_space_offers.isCitizenVisible).toBe(false);
+
     vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue({ modules: mockMap, hasCache: true });
     vi.spyOn(ModuleRegistryRepository, 'subscribeModules').mockImplementation((cb) => {
       cb(mockMap);
@@ -189,9 +204,14 @@ describe('LeftDrawer - Rendu des 4 Groupes Parents et Absence Résiduelle', () =
     expect(screen.queryByText('Wallet')).toBeNull();
     expect(screen.queryByText('Abonnement & Offres')).toBeNull();
     expect(screen.queryByText('Espace Pro')).toBeNull();
+
+    // Les 3 autres sections restent visibles pour les utilisateurs
+    expect(screen.getByText('SÉCURITÉ & VIGILANCE')).toBeDefined();
+    expect(screen.getByText('DÉCOUVERTES & SERVICES')).toBeDefined();
+    expect(screen.getByText('APPLICATION & SUPPORT')).toBeDefined();
   });
 
-  it('5. APPLICATION & SUPPORT INACTIF : Disparition intégrale sans en-tête ni résidu', () => {
+  it('5. APPLICATION & SUPPORT INACTIF : Disparition intégrale sans en-tête ni résidu pour un citoyen', () => {
     const mockMap = getMockModules({
       drawer_app_support: { status: 'INACTIVE', isCitizenVisible: false }
     });
@@ -213,5 +233,48 @@ describe('LeftDrawer - Rendu des 4 Groupes Parents et Absence Résiduelle', () =
     expect(screen.queryByText('Paramètres')).toBeNull();
     expect(screen.queryByText('Aide & assistance')).toBeNull();
     expect(screen.queryByText('Messagerie Assistance')).toBeNull();
+  });
+
+  it('6. FONDATEUR : Voit TOUTES les 4 sections et TOUS les modules même lorsqu’ils sont désactivés (INACTIVE) ou masqués (HIDDEN)', () => {
+    vi.spyOn(UserRepository, 'get').mockReturnValue(mockFounderUser);
+
+    const mockMap = getMockModules({
+      drawer_security_vigilance: { status: 'INACTIVE', isCitizenVisible: false },
+      drawer_discovery_services: { status: 'INACTIVE', isCitizenVisible: false },
+      drawer_my_space_offers: { status: 'INACTIVE', isCitizenVisible: false },
+      drawer_app_support: { status: 'INACTIVE', isCitizenVisible: false },
+      wallet: { status: 'INACTIVE', isCitizenVisible: false },
+      monetization: { status: 'HIDDEN', isCitizenVisible: false },
+      pro_dashboard: { status: 'INACTIVE', isCitizenVisible: false },
+      family: { status: 'HIDDEN', isCitizenVisible: false }
+    });
+    vi.spyOn(ModuleRegistryRepository, 'getModulesFromCache').mockReturnValue({ modules: mockMap, hasCache: true });
+    vi.spyOn(ModuleRegistryRepository, 'subscribeModules').mockImplementation((cb) => {
+      cb(mockMap);
+      return () => {};
+    });
+
+    render(
+      <AuthProvider>
+        <ModuleRegistryProvider>
+          <LeftDrawer {...defaultDrawerProps} user={mockFounderUser} isSuperFounder={true} />
+        </ModuleRegistryProvider>
+      </AuthProvider>
+    );
+
+    // Les 4 sections doivent rester 100% visibles pour le Fondateur
+    expect(screen.getByText('SÉCURITÉ & VIGILANCE')).toBeDefined();
+    expect(screen.getByText('DÉCOUVERTES & SERVICES')).toBeDefined();
+    expect(screen.getByText('MON ESPACE & OFFRES')).toBeDefined();
+    expect(screen.getByText('APPLICATION & SUPPORT')).toBeDefined();
+
+    // Tous les modules (y compris Offres et wallet / Cercle Familial / etc.) restent visibles pour le Fondateur
+    expect(screen.getByText('Carte Interactive & Radars')).toBeDefined();
+    expect(screen.getByText('Cercle Familial')).toBeDefined();
+    expect(screen.getByText('Fil Communautaire en Direct')).toBeDefined();
+    expect(screen.getByText('Wallet')).toBeDefined();
+    expect(screen.getByText('Abonnement & Offres')).toBeDefined();
+    expect(screen.getByText('Espace Pro')).toBeDefined();
+    expect(screen.getByText('Paramètres')).toBeDefined();
   });
 });
