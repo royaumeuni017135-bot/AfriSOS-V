@@ -45,6 +45,14 @@ import {
   isThirdPartyAnalysisContext,
   buildPerformAppActionToolDeclaration,
   normalizeAndValidateGeminiToolCall,
+  buildCopilotAvailableFeaturesLines,
+  buildCopilotVisibilityDirective,
+  isCopilotModuleOperationalForUser,
+  getPrimaryGeminiModel,
+  buildGeminiModelsFallbackChain,
+  executeWithGeminiModelFallback,
+  buildLocalActionConfirmationText,
+  synthesizeSecondTurnWithFallback,
   ValidatedCopilotAppAction
 } from "./src/services/copilotActions";
 export type { RaphaelMemory };
@@ -2802,10 +2810,10 @@ let activeEngineConfig: {
   version: number;
 } = {
   primaryProvider: 'gemini',
-  primaryModel: 'gemini-3.8-flash',
-  defaultModel: 'gemini-3.8-flash',
-  conversationModel: 'gemini-3.8-flash',
-  territoryAnalysisModel: 'gemini-3.8-flash',
+  primaryModel: getPrimaryGeminiModel(),
+  defaultModel: getPrimaryGeminiModel(),
+  conversationModel: getPrimaryGeminiModel(),
+  territoryAnalysisModel: getPrimaryGeminiModel(),
   photoAnalysisModel: 'gemini-3.1-flash-lite-image',
   fallbackChain: ['gemini-flash-latest', 'gemini-3.1-flash-lite', 'gemini-3.7-flash'],
   temperature: 0.7,
@@ -3330,7 +3338,7 @@ Format de sortie JSON obligatoire :
 }`;
 
     const extractRes = await aiClient.models.generateContent({
-      model: "gemini-3.8-flash",
+      model: getPrimaryGeminiModel(),
       contents: extractionPrompt,
       config: {
         responseMimeType: "application/json",
@@ -3447,9 +3455,9 @@ function subscribeToActiveEngineConfig() {
         if (data) {
           activeEngineConfig = {
             primaryProvider: data.primaryProvider || 'gemini',
-            primaryModel: data.primaryModel || 'gemini-3.8-flash',
-            defaultModel: data.defaultModel || data.primaryModel || 'gemini-3.8-flash',
-            conversationModel: data.conversationModel || data.primaryModel || 'gemini-3.8-flash',
+            primaryModel: data.primaryModel || getPrimaryGeminiModel(),
+            defaultModel: data.defaultModel || data.primaryModel || getPrimaryGeminiModel(),
+            conversationModel: data.conversationModel || data.primaryModel || getPrimaryGeminiModel(),
             territoryAnalysisModel: data.territoryAnalysisModel || 'gemini-3.7-flash',
             photoAnalysisModel: data.photoAnalysisModel || 'gemini-3.1-flash-lite-image',
             fallbackChain: Array.isArray(data.fallbackChain) ? data.fallbackChain : ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
@@ -3862,7 +3870,7 @@ app.post("/api/admin/engine/test-model", async (req, res) => {
     }
 
     const testRes = await ai.models.generateContent({
-      model: modelId || "gemini-3.8-flash",
+      model: modelId || getPrimaryGeminiModel(),
       contents: testPrompt,
       config: {
         systemInstruction: testInstruction,
@@ -3926,8 +3934,8 @@ app.post("/api/admin/engine/save-config", async (req, res) => {
       ...activeEngineConfig,
       primaryProvider: config.primaryProvider || activeEngineConfig.primaryProvider,
       primaryModel: config.primaryModel || activeEngineConfig.primaryModel,
-      defaultModel: config.defaultModel || config.primaryModel || activeEngineConfig.defaultModel || 'gemini-3.8-flash',
-      conversationModel: config.conversationModel || config.primaryModel || activeEngineConfig.conversationModel || 'gemini-3.8-flash',
+      defaultModel: config.defaultModel || config.primaryModel || activeEngineConfig.defaultModel || getPrimaryGeminiModel(),
+      conversationModel: config.conversationModel || config.primaryModel || activeEngineConfig.conversationModel || getPrimaryGeminiModel(),
       territoryAnalysisModel: config.territoryAnalysisModel || activeEngineConfig.territoryAnalysisModel || 'gemini-3.7-flash',
       photoAnalysisModel: config.photoAnalysisModel || activeEngineConfig.photoAnalysisModel || 'gemini-3.1-flash-lite-image',
       fallbackChain: Array.isArray(config.fallbackChain) ? config.fallbackChain : activeEngineConfig.fallbackChain,
@@ -6970,32 +6978,13 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
 
     // --- MODULE ISOLATION & AVAILABILITY EVALUATION (PARTIE B - SERVEUR) ---
     // Évaluation stricte pour chaque module de son statut, sa visibilité citoyenne et son parent (parentId)
-    const isModuleOperationalForUser = (mKey: string, visited = new Set<string>()): boolean => {
-      if (isUserFounder) return true;
-      if (visited.has(mKey)) return true;
-      visited.add(mKey);
-      const mData = effectiveModulesMap[mKey];
-      if (!mData) return false;
-      if (Array.isArray(mData.allowedRoles) && mData.allowedRoles.length === 1 && mData.allowedRoles[0] === 'FOUNDER') {
-        return false;
-      }
-      if (mData.allowUser === false && mData.allowGuest === false) {
-        return false;
-      }
-      // La sous-section profil "Progression & Badges Sentinelle" dépend du module sentinel
-      if (mKey === 'profile_progression' && !isModuleOperationalForUser('sentinel', new Set(visited))) {
-        return false;
-      }
-      const mStatus = String(mData.status || mData.mode || '').toUpperCase();
-      const isActive = mStatus === 'ACTIVE';
-      const isVisible = mData.isCitizenVisible !== false;
-      const isClientDisabled = disabledModulesList.includes(mData.name) || disabledModulesList.includes(mKey);
-      if (!isActive || !isVisible || isClientDisabled) return false;
-      if (mData.parentId && effectiveModulesMap[mData.parentId]) {
-        return isModuleOperationalForUser(mData.parentId, visited);
-      }
-      return true;
-    };
+    const isModuleOperationalForUser = (mKey: string, visited = new Set<string>()): boolean =>
+      isCopilotModuleOperationalForUser(
+        mKey,
+        effectiveModulesMap,
+        { isUserFounder, disabledModulesList },
+        visited
+      );
 
     const availableModuleIds = new Set<string>();
     const availableModuleNames: string[] = [];
@@ -7152,8 +7141,12 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     const topFaq = findTopFaqEntries(prompt, filteredFaqItems, 2);
 
     // Construction du bloc de données officielles (condensé et rapide, contenant UNIQUEMENT les fonctions disponibles)
+    const availableFeaturesLines = buildCopilotAvailableFeaturesLines((mId: string) => isModuleOperationalForUser(mId));
     let officialDataBlock = `\n\nFONCTIONS DISPONIBLES POUR CET UTILISATEUR :\n`;
     officialDataBlock += `- Modules actifs : ${availableModuleNames.join(', ')}\n`;
+    if (availableFeaturesLines.length > 0) {
+      officialDataBlock += `${availableFeaturesLines.join('\n')}\n`;
+    }
     if (availableRaphaelFeatures.length > 0) {
       officialDataBlock += `- Capacités Raphaël actives : ${availableRaphaelFeatures.slice(0, 6).map(f => f.title).join(', ')}\n`;
     }
@@ -7217,11 +7210,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       `- Si le message du citoyen est amical, humoristique, affectueux ou une conversation du quotidien (ex: "Je viens te déclarer ma flamme", "Raconte-moi une blague", "Il fait chaud", "Salut"), réponds avec un ton chaleureux, complice, naturel et très court (1 à 3 phrases). N'ajoute AUCUNE consigne de sécurité ni numéro d'urgence pour ces échanges quotidiens.\n` +
       temporalDirective +
       identityDirective +
-      (isUserFounder
-        ? `- L'utilisateur connecté est le FONDATEUR SUPRÊME d'AfriSOS (titre officiel : "Fondateur Suprême"). Ne l'appelle ou ne le qualifie JAMAIS de "cofondateur" ni "co-fondateur". Tu as accès à l'intégralité des modules et fonctions.\n`
-        : `- Tu ne connais et ne proposes QUE les fonctions listées dans "FONCTIONS DISPONIBLES POUR CET UTILISATEUR".\n` +
-          `- Ne parle JAMAIS, ne propose JAMAIS et n'explique JAMAIS une fonctionnalité absente de cette liste (ni les sections du Profil qui y sont liées).\n` +
-          `- Si l'utilisateur demande une fonction non disponible dans cette liste, réponds uniquement qu'elle n'est pas disponible pour le moment, sans la décrire ni promettre de date.\n`);
+      buildCopilotVisibilityDirective(isUserFounder, isModuleOperationalForUser('profile'));
 
     const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS +
       '\n\nTu es Raphaël, copilote intelligent et protecteur de sécurité territoriale d\'AfriSOS.\n' +
@@ -7271,26 +7260,22 @@ QUESTION :
 
     const tContextBuild = Date.now() - tContextStart;
 
-    // Chaîne de modèles : Modèle stable GA en tête ("gemini-2.5-flash"), puis replis légers rapides ("gemini-3.1-flash-lite-preview", "gemini-3-flash-preview")
-    const GEMINI_MODELS_FALLBACK_CHAIN = [
-      "gemini-2.5-flash",
-      "gemini-3.1-flash-lite-preview",
-      "gemini-3-flash-preview"
-    ];
+    // Chaîne de modèles : Modèle principal configurable via GEMINI_MODEL (défaut "gemini-3.8-flash"), suivi du repli ordonné
+    const GEMINI_MODELS_FALLBACK_CHAIN = buildGeminiModelsFallbackChain(
+      process.env.GEMINI_MODEL,
+      activeEngineConfig?.fallbackChain
+    );
 
-    const isGeminiTransientError = (err: any): boolean => {
-      if (!err) return false;
-      const status = err?.status || err?.statusCode || err?.httpStatusCode || err?.response?.status;
-      return status === 429 || status === 503;
-    };
+    let contentPayload: any = promptWithContext;
+    if (imageBase64) {
+      const base64Data = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
+      contentPayload = [
+        promptWithContext,
+        { inlineData: { data: base64Data, mimeType: imageMimeType || 'image/jpeg' } }
+      ];
+    }
 
-    const isQuotaExhaustedError = (err: any): boolean => {
-      if (!err) return false;
-      const msg = (err?.message || String(err)).toLowerCase();
-      return msg.includes("resource_exhausted") || msg.includes("quota exceeded");
-    };
-
-    // Appel Gemini optimisé à 6s max et maxOutputTokens 400
+    // Appel Gemini optimisé à 6s max et conservation exacte de candidates[0].content (avec thoughtSignature)
     const callGeminiWithTimeout = async (modelName: string, timeoutMs: number = 6000): Promise<any> => {
       let timeoutTimer: NodeJS.Timeout | null = null;
       const timeoutPromise = new Promise<never>((_, reject) => {
@@ -7300,15 +7285,6 @@ QUESTION :
       });
 
       try {
-        let contentPayload: any = promptWithContext;
-        if (imageBase64) {
-          const base64Data = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
-          contentPayload = [
-            promptWithContext,
-            { inlineData: { data: base64Data, mimeType: imageMimeType || 'image/jpeg' } }
-          ];
-        }
-
         // Pour gemini-3.1-flash-lite, conserver le défaut MINIMAL (aucune latence de réflexion)
         const thinkingConfig = modelName.includes("flash-lite")
           ? undefined
@@ -7334,6 +7310,7 @@ QUESTION :
           let fullText = '';
           let functionCalls: any[] = [];
           let usageMetadata: any = null;
+          const streamedCandidateContents: any[] = [];
           for await (const chunk of responseStream) {
             if (chunk.text) fullText += chunk.text;
             if (chunk.functionCalls && chunk.functionCalls.length > 0) {
@@ -7342,11 +7319,29 @@ QUESTION :
             if (chunk.usageMetadata) {
               usageMetadata = chunk.usageMetadata;
             }
+            const chunkContent = chunk.candidates?.[0]?.content;
+            if (chunkContent) {
+              streamedCandidateContents.push(chunkContent);
+            }
           }
+          const preservedModelContent =
+            streamedCandidateContents.length === 1
+              ? streamedCandidateContents[0]
+              : streamedCandidateContents.length > 1
+                ? {
+                    ...streamedCandidateContents[0],
+                    role: streamedCandidateContents[0].role || 'model',
+                    parts: streamedCandidateContents.flatMap((c: any) =>
+                      Array.isArray(c.parts) ? c.parts : []
+                    )
+                  }
+                : undefined;
+
           return {
             text: fullText,
             functionCalls: functionCalls.length > 0 ? functionCalls : undefined,
-            usageMetadata
+            usageMetadata,
+            candidates: preservedModelContent ? [{ content: preservedModelContent }] : undefined
           };
         })();
 
@@ -7356,144 +7351,14 @@ QUESTION :
       }
     };
 
-    // Boucle d'exécution sans réessais inutiles
-    let executionResult: {
-      response: any;
-      modelUsed: string;
-      fallbackUsed: boolean;
-      totalAttempts: number;
-    } | null = null;
-
-    let totalAttempts = 0;
     const tAiCallStart = Date.now();
-
-    for (let mIdx = 0; mIdx < GEMINI_MODELS_FALLBACK_CHAIN.length; mIdx++) {
-      const currentModel = GEMINI_MODELS_FALLBACK_CHAIN[mIdx];
-      const isFallbackModel = mIdx > 0;
-      const maxRetries = 0; // Aucun réessai inutile sur le même modèle : bascule directe sur le suivant si erreur
-
-      const now = Date.now();
-      for (const [mName, cd] of Object.entries(modelFailureCooldowns)) {
-        if (cd.disabledUntil <= now) {
-          delete modelFailureCooldowns[mName];
-        }
-      }
-
-      const isCooldownActive = Boolean(modelFailureCooldowns[currentModel] && modelFailureCooldowns[currentModel].disabledUntil > now);
-      const hasAlternativeLater = GEMINI_MODELS_FALLBACK_CHAIN.slice(mIdx + 1).some(
-        m => !modelFailureCooldowns[m] || modelFailureCooldowns[m].disabledUntil <= now
-      );
-
-      if (isCooldownActive && hasAlternativeLater) {
-        const remainingSec = Math.round((modelFailureCooldowns[currentModel].disabledUntil - now) / 1000);
-        console.log(`[Copilot CircuitBreaker] Saut du modèle ${currentModel} (en pause pour encore ${remainingSec}s suite à erreur ${modelFailureCooldowns[currentModel].reason})`);
-        attemptsRecord.push({
-          model: currentModel,
-          attempt: 0,
-          durationMs: 0,
-          result: `skipped_cooldown_${modelFailureCooldowns[currentModel].reason}`
-        });
-        continue;
-      }
-
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        totalAttempts++;
-        const attemptStart = Date.now();
-        const elapsedSinceAiStart = Date.now() - tAiCallStart;
-        const remainingBudget = 13500 - elapsedSinceAiStart;
-        if (remainingBudget <= 1000) {
-          console.warn(`[Copilot Resilience] Budget temps restant insuffisant (${remainingBudget}ms), passage au repli honnête immédiat.`);
-          break;
-        }
-        const callTimeout = Math.min(6000, remainingBudget);
-        try {
-          const res = await callGeminiWithTimeout(currentModel, callTimeout);
-          const durationMs = Date.now() - attemptStart;
-          if (res) {
-            attemptsRecord.push({
-              model: currentModel,
-              attempt: attempt + 1,
-              durationMs,
-              result: 'ok'
-            });
-            delete modelFailureCooldowns[currentModel];
-            executionResult = {
-              response: res,
-              modelUsed: currentModel,
-              fallbackUsed: isFallbackModel || attempt > 0,
-              totalAttempts
-            };
-            break;
-          }
-        } catch (callErr: any) {
-          const durationMs = Date.now() - attemptStart;
-          const isQuota = isQuotaExhaustedError(callErr);
-          const isTransient = isGeminiTransientError(callErr);
-          
-          const status = callErr?.status || callErr?.statusCode || callErr?.httpStatusCode || callErr?.response?.status;
-          const errMsg = (callErr?.message || String(callErr)).toLowerCase();
-
-          let errCodeStr = 'error';
-          if (status === 404 || errMsg.includes('404') || errMsg.includes('not_found')) {
-            errCodeStr = '404';
-            modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 30 * 60 * 1000,
-              reason: '404',
-              statusCode: 404
-            };
-          } else if (status === 400 || errMsg.includes('400') || errMsg.includes('invalid_argument')) {
-            errCodeStr = '400';
-            modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 30 * 60 * 1000,
-              reason: '400',
-              statusCode: 400
-            };
-          } else if (status === 403 || errMsg.includes('403') || errMsg.includes('permission_denied')) {
-            errCodeStr = '403';
-            modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 30 * 60 * 1000,
-              reason: '403',
-              statusCode: 403
-            };
-          } else if (status === 429 || isQuota || errMsg.includes('429') || errMsg.includes('resource_exhausted') || errMsg.includes('quota')) {
-            errCodeStr = '429';
-            modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 15 * 60 * 1000,
-              reason: '429_quota',
-              statusCode: 429
-            };
-          } else if (status === 503 || errMsg.includes('503') || errMsg.includes('unavailable') || errMsg.includes('overloaded')) {
-            errCodeStr = '503';
-            modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 2 * 60 * 1000,
-              reason: '503_overloaded',
-              statusCode: 503
-            };
-          } else if (errMsg.includes('timeout') || errMsg.includes('timed out')) {
-            errCodeStr = 'timeout_8s';
-          } else if (status) {
-            errCodeStr = String(status);
-          }
-
-          attemptsRecord.push({
-            model: currentModel,
-            attempt: attempt + 1,
-            durationMs,
-            result: errCodeStr
-          });
-
-          console.warn(`[Copilot Resilience] Échec appel ${currentModel} (tentative ${attempt + 1}/${maxRetries + 1}, ${durationMs}ms, code: ${errCodeStr}):`, callErr?.message || callErr);
-
-          if (isQuota || !isTransient || errCodeStr === '429' || errCodeStr === '404' || errCodeStr === '400' || errCodeStr === '403') {
-            break;
-          }
-        }
-      }
-
-      if (executionResult) {
-        break; // Succès obtenu
-      }
-    }
+    const executionResult = await executeWithGeminiModelFallback({
+      modelsChain: GEMINI_MODELS_FALLBACK_CHAIN,
+      callModel: callGeminiWithTimeout,
+      cooldowns: modelFailureCooldowns,
+      attemptsRecord
+    });
+    const totalAttempts = executionResult ? executionResult.totalAttempts : attemptsRecord.length;
 
     // Si tous les modèles échouent ou dépassent 8s -> Message de repli court et honnête (jamais de pavé d'urgence)
     if (!executionResult) {
@@ -8589,45 +8454,33 @@ QUESTION :
         });
       }
 
-      // Deuxième tour : Gemini synthétise la réponse finale avec le résultat des outils
-      try {
-        const candidateContent = {
-          role: 'model',
-          parts: functionCalls.map((fc: any) => ({
-            functionCall: {
-              name: fc.name,
-              args: fc.args
+      // Deuxième tour : Gemini synthétise la réponse finale avec candidates[0].content EXACTEMENT tel que reçu (y compris thoughtSignature)
+      const secondTurnStart = Date.now();
+      const synthesisResult = await synthesizeSecondTurnWithFallback({
+        userContentPayload: contentPayload,
+        firstTurnResponse: response,
+        functionResponses,
+        validatedClientActions,
+        allowClientActions,
+        initialText: responseText,
+        callSecondTurn: async (secondTurnContents) => {
+          return await ai.models.generateContent({
+            model: modelUsed,
+            contents: secondTurnContents,
+            config: {
+              systemInstruction,
+              temperature: 0.2
             }
-          }))
-        };
-        const secondTurnStart = Date.now();
-        const secondTurnRes = await ai.models.generateContent({
-          model: modelUsed,
-          contents: [
-            { role: 'user', parts: [{ text: promptWithContext }] },
-            candidateContent,
-            {
-              role: 'user',
-              parts: functionResponses
-            }
-          ],
-          config: {
-            systemInstruction,
-            temperature: 0.2
-          }
-        });
-        tSecondTurn = Date.now() - secondTurnStart;
-        if (secondTurnRes?.text) {
-          responseText = secondTurnRes.text;
+          });
         }
-      } catch (toolTurnErr) {
-        console.warn('[Copilot Tools API] Second turn synthesis error:', toolTurnErr);
-      }
+      });
+      tSecondTurn = Date.now() - secondTurnStart;
+      responseText = synthesisResult.text;
 
       if (!responseText && triggeredSentinelArgs) {
         responseText = `🚨 **URGENCE SÉCURITÉ SIGNALÉE (${(triggeredSentinelArgs.incidentType || 'Agression').toUpperCase()}) :**\n\n1. Mettez-vous immédiatement à l'abri dans un endroit sécurisé ou fréquenté.\n2. Ne tentez pas d'affronter directement une menace physique.\n3. **Le réseau de Sentinelles citoyennes à proximité a été alerté.**\n\n📞 **Numéros d'urgence officiels immédiats :**\n- **Police Secours :** 170 / 110\n- **Sapeurs-Pompiers (GSPM) :** 180\n- **SAMU :** 185`;
       } else if (!responseText && validatedClientActions.length > 0) {
-        responseText = `C'est noté, je prépare cela : ${validatedClientActions[0].label}.`;
+        responseText = buildLocalActionConfirmationText(validatedClientActions);
       }
     }
 

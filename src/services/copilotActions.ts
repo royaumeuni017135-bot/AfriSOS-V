@@ -465,7 +465,7 @@ const ACTION_INTENT_VERB_REGEX = new RegExp(
     'mets|met|mettre|passe|passer|ouvre|ouvrir|va|vas|allons|aller|' +
     'active|activer|coupe|couper|pr[ée]pare|pr[ée]parer|' +
     'affiche|afficher|montre|montrer|bascule|basculer|change|changer|' +
-    'd[ée]sactive|d[ée]sactiver|emm[èe]ne|am[èe]ne|lance|lancer|' +
+    'd[ée]sactive|d[ée]sactiver|d[ée]connecter|d[ée]connecte|d[ée]connexion|emm[èe]ne|am[èe]ne|lance|lancer|' +
     'allume|allumer|[ée]teins|[ée]teindre|rends|rendre|dirige|redirige|navigue|naviguer|' +
     'remplis|remplir|pr[ée]remplis|pr[ée]remplir|r[ée]dige|r[ée]diger|' +
     'signale|signaler|d[ée]clenche|d[ée]clencher|centre|centrer|focalise|zoom|' +
@@ -487,6 +487,121 @@ export function hasActionIntent(currentUserMessage: unknown, _actionId?: Copilot
   }
 
   return ACTION_INTENT_VERB_REGEX.test(trimmed);
+}
+
+/**
+ * Évaluation souveraine de la disponibilité opérationnelle d'un module pour un utilisateur donné.
+ * Le fondateur (isUserFounder = true) contourne les restrictions citoyennes.
+ */
+export function isCopilotModuleOperationalForUser(
+  mKey: string,
+  effectiveModulesMap: Record<string, any>,
+  options: {
+    isUserFounder?: boolean;
+    disabledModulesList?: string[];
+  } = {},
+  visited: Set<string> = new Set<string>()
+): boolean {
+  if (options.isUserFounder) return true;
+  if (visited.has(mKey)) return true;
+  visited.add(mKey);
+  const mData = effectiveModulesMap[mKey];
+  if (!mData) return false;
+  if (Array.isArray(mData.allowedRoles) && mData.allowedRoles.length === 1 && mData.allowedRoles[0] === 'FOUNDER') {
+    return false;
+  }
+  if (mData.allowUser === false && mData.allowGuest === false) {
+    return false;
+  }
+  if (mKey === 'profile_progression' && !isCopilotModuleOperationalForUser('sentinel', effectiveModulesMap, options, new Set(visited))) {
+    return false;
+  }
+  const mStatus = String(mData.status || mData.mode || '').toUpperCase();
+  const isActive = mStatus === 'ACTIVE';
+  const isVisible = mData.isCitizenVisible !== false;
+  const disabledList = Array.isArray(options.disabledModulesList) ? options.disabledModulesList : [];
+  const isClientDisabled = disabledList.includes(mData.name) || disabledList.includes(mKey);
+  if (!isActive || !isVisible || isClientDisabled) return false;
+  if (mData.parentId && effectiveModulesMap[mData.parentId]) {
+    return isCopilotModuleOperationalForUser(mData.parentId, effectiveModulesMap, options, visited);
+  }
+  return true;
+}
+
+/**
+ * Construit les lignes descriptives des fonctions et actions disponibles dans le bloc
+ * "FONCTIONS DISPONIBLES POUR CET UTILISATEUR" selon isModuleOperationalForUser(module).
+ */
+export function buildCopilotAvailableFeaturesLines(
+  isModuleOperationalForUser: (moduleId: string) => boolean
+): string[] {
+  const lines: string[] = [];
+
+  if (isModuleOperationalForUser('settings')) {
+    lines.push(
+      `- Paramètres (thème clair/sombre, son, vibration) : Pour changer le thème clair/sombre/système, utilise performAppAction avec l'actionId exact "SET_THEME" (theme: "dark" | "light" | "system"). Pour régler le son ou la vibration des notifications, utilise performAppAction avec l'actionId exact "SET_SOUND_VIBRATION". Pour ouvrir les Paramètres, utilise performAppAction avec l'actionId exact "NAVIGATE_VIEW" (view="settings").`
+    );
+  }
+
+  if (isModuleOperationalForUser('profile')) {
+    lines.push(
+      `- Profil (compte, publications ; pour se déconnecter, guider vers Profil > Se déconnecter) : Pour ouvrir le Profil ou accompagner l'utilisateur vers la déconnexion, utilise performAppAction avec l'actionId exact "NAVIGATE_TAB" (tab="profile").`
+    );
+  }
+
+  const activeTabs = ALLOWED_NAV_TABS.filter((tab) => isModuleOperationalForUser(TAB_TO_MODULE_ID[tab]));
+  if (activeTabs.length > 0) {
+    lines.push(
+      `- Navigation par onglet (${activeTabs.join(', ')}) : Pour naviguer vers l'un de ces onglets actifs, utilise performAppAction avec l'actionId exact "NAVIGATE_TAB" (tab: ${activeTabs.map((t) => `"${t}"`).join(' | ')}).`
+    );
+  }
+
+  const activeViews = ALLOWED_NAV_VIEWS.filter((view) => isModuleOperationalForUser(VIEW_TO_MODULE_ID[view]));
+  if (activeViews.length > 0) {
+    lines.push(
+      `- Navigation vers les vues secondaires (${activeViews.join(', ')}) : Pour ouvrir l'une de ces vues actives, utilise performAppAction avec l'actionId exact "NAVIGATE_VIEW" (view: ${activeViews.map((v) => `"${v}"`).join(' | ')}).`
+    );
+  }
+
+  if (isModuleOperationalForUser('report')) {
+    lines.push(
+      `- Signalement d'incident (brouillon pré-rempli) : Pour préparer un brouillon de signalement sans l'envoyer automatiquement, utilise performAppAction avec l'actionId exact "PREFILL_REPORT_DRAFT".`
+    );
+  }
+
+  if (isModuleOperationalForUser('sos')) {
+    lines.push(
+      `- SOS Urgence (ouverture de la fenêtre de confirmation) : Pour ouvrir la modale de confirmation SOS sans envoi automatique, utilise performAppAction avec l'actionId exact "OPEN_SOS_MODAL".`
+    );
+  }
+
+  return lines;
+}
+
+/**
+ * Construit la consigne système sur les fonctions disponibles et les actions de compte manuelles (ex: déconnexion).
+ */
+export function buildCopilotVisibilityDirective(
+  isUserFounder: boolean,
+  isProfileOperational: boolean
+): string {
+  const accountGuidanceLine = isProfileOperational
+    ? `- Si l'utilisateur demande une action de compte que tu ne peux pas exécuter directement (se déconnecter, supprimer le compte), explique brièvement le chemin manuel (ex: Profil > Se déconnecter) et propose le bouton d'ouverture du Profil en appelant performAppAction avec actionId="NAVIGATE_TAB" et tab="profile".\n`
+    : '';
+
+  if (isUserFounder) {
+    return (
+      `- L'utilisateur connecté est le FONDATEUR SUPRÊME d'AfriSOS (titre officiel : "Fondateur Suprême"). Ne l'appelle ou ne le qualifie JAMAIS de "cofondateur" ni "co-fondateur". Tu as accès à l'intégralité des modules et fonctions.\n` +
+      accountGuidanceLine
+    );
+  }
+
+  return (
+    `- Tu ne connais et ne proposes QUE les fonctions listées dans "FONCTIONS DISPONIBLES POUR CET UTILISATEUR".\n` +
+    `- Ne parle JAMAIS, ne propose JAMAIS et n'explique JAMAIS une fonctionnalité dont le module est désactivé pour cet utilisateur (absente de cette liste, y compris les sections du Profil qui y sont liées).\n` +
+    accountGuidanceLine +
+    `- Si l'utilisateur demande une fonction dont le module est désactivé (absente de cette liste), réponds uniquement qu'elle n'est pas disponible pour le moment, sans la décrire ni promettre de date.\n`
+  );
 }
 
 /**
@@ -1002,3 +1117,429 @@ export function executeRegisteredCopilotAction(
     }
   }
 }
+
+/**
+ * 6. CONFIGURATION DU MODÈLE GEMINI PRINCIPAL (GEMINI_MODEL) ET CHAÎNE DE REPLI ORDONNÉE
+ */
+export const DEFAULT_PRIMARY_GEMINI_MODEL = 'gemini-3.8-flash';
+
+export const DEFAULT_GEMINI_FALLBACK_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-latest',
+  'gemini-3.7-flash'
+] as const;
+
+export function getPrimaryGeminiModel(envModel?: string): string {
+  const raw =
+    envModel !== undefined
+      ? envModel
+      : typeof process !== 'undefined' && process.env
+        ? process.env.GEMINI_MODEL
+        : undefined;
+  const trimmed = typeof raw === 'string' ? raw.trim().replace(/^models\//, '') : '';
+  return trimmed || DEFAULT_PRIMARY_GEMINI_MODEL;
+}
+
+export function buildGeminiModelsFallbackChain(
+  envModel?: string,
+  extraFallbackModels: readonly string[] = DEFAULT_GEMINI_FALLBACK_MODELS
+): string[] {
+  const primary = getPrimaryGeminiModel(envModel);
+  const candidates = [primary, ...extraFallbackModels, ...DEFAULT_GEMINI_FALLBACK_MODELS];
+  const uniqueChain: string[] = [];
+  for (const m of candidates) {
+    const clean = typeof m === 'string' ? m.trim().replace(/^models\//, '') : '';
+    // Exclure gemini-2.5-flash (retiré par Google pour les nouveaux projets -> 404)
+    if (!clean || clean === 'gemini-2.5-flash') continue;
+    if (!uniqueChain.includes(clean)) {
+      uniqueChain.push(clean);
+    }
+  }
+  return uniqueChain.length > 0 ? uniqueChain : [DEFAULT_PRIMARY_GEMINI_MODEL];
+}
+
+export interface ModelFailureCooldownEntry {
+  disabledUntil: number;
+  reason: string;
+  statusCode?: number;
+}
+
+export interface ModelAttemptRecord {
+  model: string;
+  attempt: number;
+  durationMs: number;
+  result: string;
+}
+
+export interface GeminiFallbackExecutionResult<T = any> {
+  response: T;
+  modelUsed: string;
+  fallbackUsed: boolean;
+  totalAttempts: number;
+}
+
+/**
+ * Exécute un appel Gemini sur une chaîne ordonnée de modèles avec saut propre en cas de 404/erreur,
+ * sans jamais boucler sur un modèle en échec.
+ */
+export async function executeWithGeminiModelFallback<T = any>(params: {
+  modelsChain: readonly string[];
+  callModel: (modelName: string, timeoutMs: number) => Promise<T>;
+  cooldowns: Record<string, ModelFailureCooldownEntry>;
+  attemptsRecord: ModelAttemptRecord[];
+  totalBudgetMs?: number;
+  perCallTimeoutMs?: number;
+}): Promise<GeminiFallbackExecutionResult<T> | null> {
+  const {
+    modelsChain,
+    callModel,
+    cooldowns,
+    attemptsRecord,
+    totalBudgetMs = 13500,
+    perCallTimeoutMs = 6000
+  } = params;
+
+  let executionResult: GeminiFallbackExecutionResult<T> | null = null;
+  let totalAttempts = 0;
+  const tAiCallStart = Date.now();
+
+  for (let mIdx = 0; mIdx < modelsChain.length; mIdx++) {
+    const currentModel = modelsChain[mIdx];
+    const isFallbackModel = mIdx > 0;
+    const maxRetries = 0; // Aucun réessai sur le même modèle : saut direct au modèle suivant en cas d'erreur
+
+    const now = Date.now();
+    for (const [mName, cd] of Object.entries(cooldowns)) {
+      if (cd.disabledUntil <= now) {
+        delete cooldowns[mName];
+      }
+    }
+
+    const isCooldownActive = Boolean(
+      cooldowns[currentModel] && cooldowns[currentModel].disabledUntil > now
+    );
+    const hasAlternativeLater = modelsChain
+      .slice(mIdx + 1)
+      .some((m) => !cooldowns[m] || cooldowns[m].disabledUntil <= now);
+
+    if (isCooldownActive && hasAlternativeLater) {
+      const remainingSec = Math.round((cooldowns[currentModel].disabledUntil - now) / 1000);
+      console.log(
+        `[Copilot CircuitBreaker] Saut du modèle ${currentModel} (en pause pour encore ${remainingSec}s suite à erreur ${cooldowns[currentModel].reason})`
+      );
+      attemptsRecord.push({
+        model: currentModel,
+        attempt: 0,
+        durationMs: 0,
+        result: `skipped_cooldown_${cooldowns[currentModel].reason}`
+      });
+      continue;
+    }
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      totalAttempts++;
+      const attemptStart = Date.now();
+      const elapsedSinceAiStart = Date.now() - tAiCallStart;
+      const remainingBudget = totalBudgetMs - elapsedSinceAiStart;
+      if (remainingBudget <= 1000) {
+        console.warn(
+          `[Copilot Resilience] Budget temps restant insuffisant (${remainingBudget}ms), passage au repli honnête immédiat.`
+        );
+        break;
+      }
+      const callTimeout = Math.min(perCallTimeoutMs, remainingBudget);
+      try {
+        const res = await callModel(currentModel, callTimeout);
+        const durationMs = Date.now() - attemptStart;
+        if (res) {
+          attemptsRecord.push({
+            model: currentModel,
+            attempt: attempt + 1,
+            durationMs,
+            result: 'ok'
+          });
+          delete cooldowns[currentModel];
+          executionResult = {
+            response: res,
+            modelUsed: currentModel,
+            fallbackUsed: isFallbackModel || attempt > 0,
+            totalAttempts
+          };
+          break;
+        }
+      } catch (callErr: any) {
+        const durationMs = Date.now() - attemptStart;
+        const status =
+          callErr?.status ||
+          callErr?.statusCode ||
+          callErr?.httpStatusCode ||
+          callErr?.response?.status;
+        const errMsg = (callErr?.message || String(callErr)).toLowerCase();
+        const isQuota =
+          errMsg.includes('resource_exhausted') || errMsg.includes('quota exceeded');
+        const isTransient = status === 429 || status === 503;
+
+        let errCodeStr = 'error';
+        if (status === 404 || errMsg.includes('404') || errMsg.includes('not_found') || errMsg.includes('no longer available')) {
+          errCodeStr = '404';
+          cooldowns[currentModel] = {
+            disabledUntil: Date.now() + 30 * 60 * 1000,
+            reason: '404',
+            statusCode: 404
+          };
+        } else if (status === 400 || errMsg.includes('400') || errMsg.includes('invalid_argument')) {
+          errCodeStr = '400';
+          cooldowns[currentModel] = {
+            disabledUntil: Date.now() + 30 * 60 * 1000,
+            reason: '400',
+            statusCode: 400
+          };
+        } else if (status === 403 || errMsg.includes('403') || errMsg.includes('permission_denied')) {
+          errCodeStr = '403';
+          cooldowns[currentModel] = {
+            disabledUntil: Date.now() + 30 * 60 * 1000,
+            reason: '403',
+            statusCode: 403
+          };
+        } else if (
+          status === 429 ||
+          isQuota ||
+          errMsg.includes('429') ||
+          errMsg.includes('resource_exhausted') ||
+          errMsg.includes('quota')
+        ) {
+          errCodeStr = '429';
+          cooldowns[currentModel] = {
+            disabledUntil: Date.now() + 15 * 60 * 1000,
+            reason: '429_quota',
+            statusCode: 429
+          };
+        } else if (
+          status === 503 ||
+          errMsg.includes('503') ||
+          errMsg.includes('unavailable') ||
+          errMsg.includes('overloaded')
+        ) {
+          errCodeStr = '503';
+          cooldowns[currentModel] = {
+            disabledUntil: Date.now() + 2 * 60 * 1000,
+            reason: '503_overloaded',
+            statusCode: 503
+          };
+        } else if (errMsg.includes('timeout') || errMsg.includes('timed out')) {
+          errCodeStr = 'timeout_8s';
+        } else if (status) {
+          errCodeStr = String(status);
+        }
+
+        attemptsRecord.push({
+          model: currentModel,
+          attempt: attempt + 1,
+          durationMs,
+          result: errCodeStr
+        });
+
+        console.warn(
+          `[Copilot Resilience] Échec appel ${currentModel} (tentative ${attempt + 1}/${maxRetries + 1}, ${durationMs}ms, code: ${errCodeStr}):`,
+          callErr?.message || callErr
+        );
+
+        if (
+          isQuota ||
+          !isTransient ||
+          errCodeStr === '429' ||
+          errCodeStr === '404' ||
+          errCodeStr === '400' ||
+          errCodeStr === '403'
+        ) {
+          break;
+        }
+      }
+    }
+
+    if (executionResult) {
+      break;
+    }
+  }
+
+  return executionResult;
+}
+
+/**
+ * 7. DEUXIÈME TOUR D'OUTIL GEMINI : CONSERVATION EXACTE DE candidates[0].content (AVEC thoughtSignature)
+ * ET CONFIRMATION LOCALE SI LE 2e TOUR ÉCHOUE
+ */
+export function buildSecondTurnToolContents(
+  userContentPayload: any,
+  firstTurnResponse: any,
+  functionResponses: any[]
+): any[] {
+  const userTurn =
+    typeof userContentPayload === 'string'
+      ? { role: 'user', parts: [{ text: userContentPayload }] }
+      : Array.isArray(userContentPayload)
+        ? {
+            role: 'user',
+            parts: userContentPayload.map((item: any) =>
+              typeof item === 'string' ? { text: item } : item
+            )
+          }
+        : userContentPayload;
+
+  const exactCandidateContent = firstTurnResponse?.candidates?.[0]?.content;
+  if (!exactCandidateContent || !Array.isArray(exactCandidateContent.parts)) {
+    throw new Error(
+      'candidates[0].content est absent ou invalide dans la réponse du 1er tour (impossible de synthétiser sans reconstruire functionCall).'
+    );
+  }
+
+  return [
+    userTurn,
+    exactCandidateContent,
+    {
+      role: 'user',
+      parts: functionResponses
+    }
+  ];
+}
+
+export function buildLocalActionConfirmationText(
+  actions: readonly ValidatedCopilotAppAction[]
+): string {
+  if (!Array.isArray(actions) || actions.length === 0) {
+    return '';
+  }
+
+  const confirmations = actions.map((act) => {
+    switch (act.id) {
+      case 'SET_THEME': {
+        const p = act.params as SetThemeParams;
+        return p.theme === 'dark'
+          ? "C'est fait : thème sombre activé"
+          : "C'est fait : thème clair activé";
+      }
+      case 'NAVIGATE_TAB': {
+        const p = act.params as NavigateTabParams;
+        const tabLabels: Record<CopilotNavTab, string> = {
+          home: "C'est fait : accueil ouvert",
+          map: p.mapFocus?.label
+            ? `C'est fait : carte centrée sur ${p.mapFocus.label}`
+            : "C'est fait : carte ouverte",
+          report: "C'est fait : signalement ouvert",
+          sentinel: "C'est fait : espace Sentinelle ouvert",
+          alerts: "C'est fait : alertes ouvertes",
+          profile: "C'est fait : ouverture du Profil. Pour te déconnecter, va dans Profil > Se déconnecter"
+        };
+        return tabLabels[p.tab] || `C'est fait : onglet ${p.tab} ouvert`;
+      }
+      case 'NAVIGATE_VIEW': {
+        const p = act.params as NavigateViewParams;
+        const viewLabels: Record<CopilotNavView, string> = {
+          'explore': "C'est fait : vue Explorer ouverte",
+          'publications': "C'est fait : publications ouvertes",
+          'intelligence': "C'est fait : AfriSOS Intelligence ouvert",
+          'trip-protection': "C'est fait : Trajet Protégé ouvert",
+          'family': "C'est fait : Cercle Familial ouvert",
+          'services': "C'est fait : Services & Dépannage ouvert",
+          'settings': "C'est fait : paramètres ouverts",
+          'help': "C'est fait : Aide & Assistance ouverte",
+          'communications': "C'est fait : Communications ouvertes",
+          'scam-report': "C'est fait : Chasseur d'arnaques ouvert"
+        };
+        return viewLabels[p.view] || `C'est fait : vue ${p.view} ouverte`;
+      }
+      case 'SET_SOUND_VIBRATION': {
+        const p = act.params as SetSoundVibrationParams;
+        const details: string[] = [];
+        if (p.soundEnabled !== undefined) {
+          details.push(`son ${p.soundEnabled ? 'activé' : 'coupé'}`);
+        }
+        if (p.vibrationEnabled !== undefined) {
+          details.push(`vibrations ${p.vibrationEnabled ? 'activées' : 'coupées'}`);
+        }
+        if (p.ttsAutoRead !== undefined) {
+          details.push(`lecture vocale ${p.ttsAutoRead ? 'activée' : 'désactivée'}`);
+        }
+        return `C'est fait : ${details.length > 0 ? details.join(', ') : 'préférences audio mises à jour'}`;
+      }
+      case 'PREFILL_REPORT_DRAFT':
+        return "C'est fait : brouillon de signalement préparé";
+      case 'OPEN_SOS_MODAL':
+        return "C'est fait : fenêtre SOS ouverte";
+      default:
+        return `C'est fait : ${act.label}`;
+    }
+  });
+
+  return confirmations.join('. ');
+}
+
+export async function synthesizeSecondTurnWithFallback(params: {
+  userContentPayload: any;
+  firstTurnResponse: any;
+  functionResponses: any[];
+  validatedClientActions: ValidatedCopilotAppAction[];
+  allowClientActions: boolean;
+  initialText?: string;
+  callSecondTurn: (contents: any[]) => Promise<{ text?: string } | null | undefined>;
+}): Promise<{
+  text: string;
+  actions: ValidatedCopilotAppAction[];
+  allowClientActions: boolean;
+  secondTurnSucceeded: boolean;
+  usedLocalActionFallback: boolean;
+}> {
+  const {
+    userContentPayload,
+    firstTurnResponse,
+    functionResponses,
+    validatedClientActions,
+    allowClientActions,
+    initialText = '',
+    callSecondTurn
+  } = params;
+
+  let text = initialText;
+  let secondTurnSucceeded = false;
+
+  try {
+    const secondTurnContents = buildSecondTurnToolContents(
+      userContentPayload,
+      firstTurnResponse,
+      functionResponses
+    );
+    const secondTurnRes = await callSecondTurn(secondTurnContents);
+    if (secondTurnRes?.text && secondTurnRes.text.trim()) {
+      text = secondTurnRes.text;
+      secondTurnSucceeded = true;
+    }
+  } catch (toolTurnErr) {
+    console.warn('[Copilot Tools API] Second turn synthesis error:', toolTurnErr);
+  }
+
+  // Si le 2e tour échoue (ou renvoie un faux refus alors que l'action est validée),
+  // on renvoie l'action validée avec une phrase de confirmation générée localement.
+  const hasFalseRefusalOnValidAction =
+    validatedClientActions.length > 0 &&
+    /pas\s+(encore\s+)?disponible/i.test(text || '');
+
+  if ((!secondTurnSucceeded || !text || hasFalseRefusalOnValidAction) && validatedClientActions.length > 0) {
+    return {
+      text: buildLocalActionConfirmationText(validatedClientActions),
+      actions: validatedClientActions,
+      allowClientActions,
+      secondTurnSucceeded,
+      usedLocalActionFallback: true
+    };
+  }
+
+  return {
+    text,
+    actions: validatedClientActions,
+    allowClientActions,
+    secondTurnSucceeded,
+    usedLocalActionFallback: false
+  };
+}
+
