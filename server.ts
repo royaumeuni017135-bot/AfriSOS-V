@@ -53,6 +53,11 @@ import {
   executeWithGeminiModelFallback,
   buildLocalActionConfirmationText,
   synthesizeSecondTurnWithFallback,
+  stripCopilotToolSyntax,
+  inferActionFromPrompt,
+  isSimpleDeterministicAction,
+  canExtractRaphaelMemory,
+  recordUserMemoryExtraction,
   ValidatedCopilotAppAction
 } from "./src/services/copilotActions";
 export type { RaphaelMemory };
@@ -3286,6 +3291,11 @@ export async function extractAndUpdateRaphaelMemory(
   aiClient: any
 ): Promise<void> {
   if (!uid || uid === "guest" || !adminDb || !aiClient) return;
+
+  // Règle 5 : au plus 1 extraction par utilisateur toutes les 5 min, jamais sur commande d'action, jamais pendant cooldown quota
+  if (!canExtractRaphaelMemory(uid, userMessage, modelFailureCooldowns)) {
+    return;
+  }
 
   const trimmed = (userMessage || '').trim();
   if (trimmed.length < 8) return;
@@ -6911,6 +6921,29 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
 
     const disabledModulesList: string[] = Array.isArray(req.body?.disabledModules) ? req.body.disabledModules : [];
 
+    // SERVEUR (Fichier server.ts:6924) : Si le module du copilote ('copilot' ou 'drawer_app_support') est désactivé
+    // pour l'utilisateur (non fondateur), /api/copilot/query répond tout de suite sans AUCUN appel Gemini ni lecture inutile.
+    if (!isUserFounder) {
+      const isCopilotDisabledByClient = disabledModulesList.includes('copilot') ||
+        disabledModulesList.includes('drawer_app_support') ||
+        disabledModulesList.includes('Copilote Raphaël') ||
+        disabledModulesList.includes('Application & Support');
+
+      if (isCopilotDisabledByClient) {
+        const tTotal = Date.now() - reqStartTime;
+        return res.status(200).json({
+          success: true,
+          text: "Cette fonctionnalité n'est pas disponible pour le moment.",
+          reply: "Cette fonctionnalité n'est pas disponible pour le moment.",
+          clientActions: [],
+          actions: [],
+          modelUsed: "copilot_disabled_interceptor",
+          useLocalEngine: true,
+          timings: { tAuth, tFirestoreReads: 0, tContextBuild: 0, tAiCall: 0, tTotal }
+        });
+      }
+    }
+
     // Exécution simultanée de toutes les lectures Firestore et configurations (avec cache 60s sur config/modules/features/compétences/FAQ)
     const [
       progressSnap,
@@ -7002,6 +7035,21 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       }
     });
 
+    if (!isUserFounder && !availableModuleIds.has('copilot')) {
+      const tContextBuild = Date.now() - tContextStart;
+      const tTotal = Date.now() - reqStartTime;
+      return res.status(200).json({
+        success: true,
+        text: "Cette fonctionnalité n'est pas disponible pour le moment.",
+        reply: "Cette fonctionnalité n'est pas disponible pour le moment.",
+        clientActions: [],
+        actions: [],
+        modelUsed: "copilot_disabled_interceptor",
+        useLocalEngine: true,
+        timings: { tAuth, tFirestoreReads, tContextBuild, tAiCall: 0, tTotal }
+      });
+    }
+
     // Synonymes de fonctionnalités liées aux modules de systemModules (évalués dynamiquement selon availableModuleIds)
     const LOCKED_FEATURE_PATTERNS: Array<{ moduleId: string; regex: RegExp }> = [
       { moduleId: 'wallet', regex: /\b(wallet|portefeuille|cr[ée]dit souverain|recharger mon solde|solde wallet|solde xof)\b/i },
@@ -7030,6 +7078,9 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         res.status(200).json({
           success: true,
           text: "Cette fonctionnalité n'est pas disponible pour le moment.",
+          reply: "Cette fonctionnalité n'est pas disponible pour le moment.",
+          clientActions: [],
+          actions: [],
           smartActions: [],
           useLocalEngine: false,
           modelUsed: "fast_interceptor",
@@ -7223,6 +7274,104 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     const allowClientActions = !isThirdPartyQuery;
     const userHasActionIntent = allowClientActions && hasActionIntent(prompt);
 
+    // ----------------------------------------------------------------------------
+    // POINT 2 : CHEMIN DÉTERMINISTE SANS GEMINI (COMMANDES SIMPLES ET SÛRES UNIQUEMENT)
+    // « thème sombre/clair », « ouvre l'onglet X », « ouvre la vue X », « coupe/active le son/la vibration »
+    // Si la commande correspond clairement et que le module est actif -> action validée + confirmation locale, 0 appel Gemini.
+    // Si le module est désactivé -> refus déterministe immédiat sans Gemini.
+    // PREFILL_REPORT_DRAFT et OPEN_SOS_MODAL restent traités par Gemini.
+    // ----------------------------------------------------------------------------
+    if (userHasActionIntent) {
+      const deterministicCandidate = inferActionFromPrompt(prompt);
+      if (deterministicCandidate && isSimpleDeterministicAction(deterministicCandidate.actionId)) {
+        const deterministicValidation = normalizeAndValidateGeminiToolCall(
+          deterministicCandidate,
+          prompt,
+          (mId: string) => isModuleOperationalForUser(mId),
+          allowClientActions
+        );
+
+        const tContextBuild = Date.now() - tContextStart;
+        const tTotal = Date.now() - reqStartTime;
+        const userMessageId: string = `msg_u_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const assistantMessageId: string = `msg_a_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const timings = {
+          tAuth,
+          tFirestoreReads,
+          tContextBuild,
+          tAiCall: 0,
+          tWrite: 0,
+          attempts: [],
+          tSecondTurn: 0,
+          tTotal
+        };
+
+        if (deterministicValidation.valid) {
+          const clientAction = deterministicValidation.data;
+          const confirmationText = buildLocalActionConfirmationText([clientAction], prompt);
+
+          if (adminDb) {
+            adminDb.collection("raphael_logs").add({
+              userId: verifiedUserId,
+              guestId: verifiedUserId === 'guest' ? guestId : null,
+              sessionId,
+              userName,
+              expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
+              userMessage: sanitizeSensitiveData(prompt),
+              raphaelResponse: sanitizeSensitiveData(confirmationText),
+              timestamp: new Date().toISOString(),
+              selectedCity: userCity,
+              contextPayload: {
+                city: userCity,
+                gpsPosition: sanitizeGpsForLog(userLocation),
+                timestamp: new Date().toISOString()
+              },
+              smartActionsTriggered: [],
+              modelUsed: "deterministic_bypass",
+              fallbackUsed: false,
+              totalAttempts: 0,
+              timings,
+              flagged: false,
+              source: 'local_deterministic'
+            }).catch(() => {});
+          }
+
+          res.status(200).json({
+            success: true,
+            text: confirmationText,
+            reply: confirmationText,
+            userMessageId,
+            assistantMessageId,
+            modelUsed: "deterministic_bypass",
+            fallbackUsed: false,
+            tokenUsage: { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 },
+            actions: [clientAction],
+            clientActions: [clientAction],
+            allowClientActions: true,
+            timings
+          });
+          return;
+        } else {
+          // Module requis désactivé ou verrouillé pour cet utilisateur -> refus déterministe immédiat
+          res.status(200).json({
+            success: true,
+            text: "Cette fonctionnalité n'est pas disponible pour le moment.",
+            reply: "Cette fonctionnalité n'est pas disponible pour le moment.",
+            userMessageId,
+            assistantMessageId,
+            modelUsed: "deterministic_bypass_disabled",
+            fallbackUsed: false,
+            tokenUsage: { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 },
+            actions: [],
+            clientActions: [],
+            allowClientActions: true,
+            timings
+          });
+          return;
+        }
+      }
+    }
+
     const isHowToUsageQuestion = Boolean(
       prompt.toLowerCase().match(/^(comment (faire|d[ée]clencher|utiliser|signaler|envoyer|appeler|marche|fonctionne)|quels sont les (num[ée]ros|services de secours))/i)
     );
@@ -7356,13 +7505,15 @@ QUESTION :
       modelsChain: GEMINI_MODELS_FALLBACK_CHAIN,
       callModel: callGeminiWithTimeout,
       cooldowns: modelFailureCooldowns,
-      attemptsRecord
+      attemptsRecord,
+      primaryTimeoutMs: 10000,
+      fallbackTimeoutMs: 6000
     });
     const totalAttempts = executionResult ? executionResult.totalAttempts : attemptsRecord.length;
 
-    // Si tous les modèles échouent ou dépassent 8s -> Message de repli court et honnête (jamais de pavé d'urgence)
+    // Si tous les modèles échouent (ou 429 quota épuisé) -> Message de repli honnête + action locale si applicable
     if (!executionResult) {
-      console.warn(`[Copilot Resilience] Tous les modèles Gemini (${GEMINI_MODELS_FALLBACK_CHAIN.join(', ')}) ont échoué. Message de repli honnête.`);
+      console.warn(`[Copilot Resilience] Tous les modèles Gemini (${GEMINI_MODELS_FALLBACK_CHAIN.join(', ')}) ont échoué ou sont en pause quota. Message de repli honnête.`);
       const tAiCall = Date.now() - tAiCallStart;
       const tTotal = Date.now() - reqStartTime;
       const timings = {
@@ -7375,6 +7526,28 @@ QUESTION :
         tSecondTurn: 0,
         tTotal
       };
+
+      // Si l'utilisateur avait une intention d'action, tenter d'inférer l'action locale (Règle 4)
+      let fallbackClientActions: ValidatedCopilotAppAction[] = [];
+      if (userHasActionIntent) {
+        const inferred = inferActionFromPrompt(prompt);
+        if (inferred) {
+          const validated = normalizeAndValidateGeminiToolCall(
+            inferred,
+            prompt,
+            (mId: string) => isModuleOperationalForUser(mId),
+            allowClientActions
+          );
+          if (validated.valid) {
+            fallbackClientActions.push(validated.data);
+          }
+        }
+      }
+
+      const fallbackText = fallbackClientActions.length > 0
+        ? buildLocalActionConfirmationText(fallbackClientActions)
+        : "Je n'ai pas pu répondre, réessaie dans un instant.";
+
       if (adminDb) {
         adminDb.collection("raphael_logs").add({
           userId: verifiedUserId,
@@ -7383,7 +7556,7 @@ QUESTION :
           userName,
           expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
           userMessage: sanitizeSensitiveData(prompt),
-          raphaelResponse: sanitizeSensitiveData("Repli honnête suite à dépassement de délai ou indisponibilité Gemini."),
+          raphaelResponse: sanitizeSensitiveData(fallbackText),
           timestamp: new Date().toISOString(),
           selectedCity: userCity,
           contextPayload: {
@@ -7403,8 +7576,10 @@ QUESTION :
 
       res.status(200).json({
         success: true,
-        text: "Je n'ai pas pu répondre, réessaie dans un instant.",
-        useLocalEngine: false,
+        text: fallbackText,
+        actions: fallbackClientActions,
+        allowClientActions: true,
+        useLocalEngine: fallbackClientActions.length > 0,
         modelUsed: "fallback_timeout",
         fallbackUsed: true,
         tokenUsage: { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 },
@@ -8454,42 +8629,73 @@ QUESTION :
         });
       }
 
-      // Deuxième tour : Gemini synthétise la réponse finale avec candidates[0].content EXACTEMENT tel que reçu (y compris thoughtSignature)
-      const secondTurnStart = Date.now();
-      const synthesisResult = await synthesizeSecondTurnWithFallback({
-        userContentPayload: contentPayload,
-        firstTurnResponse: response,
-        functionResponses,
-        validatedClientActions,
-        allowClientActions,
-        initialText: responseText,
-        callSecondTurn: async (secondTurnContents) => {
-          return await ai.models.generateContent({
-            model: modelUsed,
-            contents: secondTurnContents,
-            config: {
-              systemInstruction,
-              temperature: 0.2
-            }
-          });
-        }
-      });
-      tSecondTurn = Date.now() - secondTurnStart;
-      responseText = synthesisResult.text;
+      // POINT 3 : Si tous les appels d'outil du 1er tour sont des actions typées déjà validées, saute le 2e tour Gemini et utilise buildLocalActionConfirmationText
+      const allCallsAreValidatedActions =
+        functionCalls.length > 0 &&
+        functionCalls.every((fc) => fc.name === "performAppAction") &&
+        validatedClientActions.length === functionCalls.length;
 
-      if (!responseText && triggeredSentinelArgs) {
-        responseText = `🚨 **URGENCE SÉCURITÉ SIGNALÉE (${(triggeredSentinelArgs.incidentType || 'Agression').toUpperCase()}) :**\n\n1. Mettez-vous immédiatement à l'abri dans un endroit sécurisé ou fréquenté.\n2. Ne tentez pas d'affronter directement une menace physique.\n3. **Le réseau de Sentinelles citoyennes à proximité a été alerté.**\n\n📞 **Numéros d'urgence officiels immédiats :**\n- **Police Secours :** 170 / 110\n- **Sapeurs-Pompiers (GSPM) :** 180\n- **SAMU :** 185`;
-      } else if (!responseText && validatedClientActions.length > 0) {
+      if (allCallsAreValidatedActions) {
         responseText = buildLocalActionConfirmationText(validatedClientActions);
+        tSecondTurn = 0;
+      } else {
+        // Deuxième tour : Gemini synthétise la réponse finale avec candidates[0].content EXACTEMENT tel que reçu (y compris thoughtSignature)
+        const secondTurnStart = Date.now();
+        const synthesisResult = await synthesizeSecondTurnWithFallback({
+          userContentPayload: contentPayload,
+          firstTurnResponse: response,
+          functionResponses,
+          validatedClientActions,
+          allowClientActions,
+          initialText: responseText,
+          callSecondTurn: async (secondTurnContents) => {
+            return await ai.models.generateContent({
+              model: modelUsed,
+              contents: secondTurnContents,
+              config: {
+                systemInstruction,
+                temperature: 0.2
+              }
+            });
+          }
+        });
+        tSecondTurn = Date.now() - secondTurnStart;
+        responseText = synthesisResult.text;
+
+        if (!responseText && triggeredSentinelArgs) {
+          responseText = `🚨 **URGENCE SÉCURITÉ SIGNALÉE (${(triggeredSentinelArgs.incidentType || 'Agression').toUpperCase()}) :**\n\n1. Mettez-vous immédiatement à l'abri dans un endroit sécurisé ou fréquenté.\n2. Ne tentez pas d'affronter directement une menace physique.\n3. **Le réseau de Sentinelles citoyennes à proximité a été alerté.**\n\n📞 **Numéros d'urgence officiels immédiats :**\n- **Police Secours :** 170 / 110\n- **Sapeurs-Pompiers (GSPM) :** 180\n- **SAMU :** 185`;
+        } else if (!responseText && validatedClientActions.length > 0) {
+          responseText = buildLocalActionConfirmationText(validatedClientActions);
+        }
       }
+    }
+
+    // POINT 1 : Si aucun vrai functionCall n'a été reçu mais que hasActionIntent est vrai et que inferActionFromPrompt trouve une action valide
+    if (validatedClientActions.length === 0 && userHasActionIntent) {
+      const inferred = inferActionFromPrompt(prompt);
+      if (inferred) {
+        const validated = normalizeAndValidateGeminiToolCall(
+          inferred,
+          prompt,
+          (mId: string) => isModuleOperationalForUser(mId),
+          allowClientActions
+        );
+        if (validated.valid) {
+          validatedClientActions.push(validated.data);
+        }
+      }
+    }
+
+    // POINT 1 : Ne jamais afficher de syntaxe d'outil à l'utilisateur : retire performAppAction(...), default_api:... ou appel écrit en texte
+    responseText = stripCopilotToolSyntax(responseText);
+
+    if (!responseText && validatedClientActions.length > 0) {
+      responseText = buildLocalActionConfirmationText(validatedClientActions);
     }
 
     if (!responseText) {
       responseText = "Je suis à votre écoute. Comment puis-je vous aider aujourd'hui ?";
     }
-
-    // Nettoyage de balises internes superflues entre crochets
-    responseText = responseText.replace(/\[RAPHAËL_[A-Z_]+\]/g, '').replace(/\[ACTION:[^\]]+\]/g, '').trim();
 
     const smartActions: string[] = Array.isArray(req.body.smartActionsTriggered) ? [...req.body.smartActionsTriggered] : [];
     if (triggeredSentinelArgs) {
@@ -8545,6 +8751,7 @@ QUESTION :
     res.json({
       success: true,
       text: responseText,
+      reply: responseText,
       userMessageId,
       assistantMessageId,
       modelUsed,
@@ -8555,6 +8762,7 @@ QUESTION :
       confidenceLevel: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'HIGH' : 'MODERATE') : null,
       smartActionsTriggered: smartActions,
       actions: validatedClientActions,
+      clientActions: validatedClientActions,
       allowClientActions,
       sentinelDispatchTriggered: triggeredSentinelArgs,
       timings: {
@@ -8613,15 +8821,20 @@ QUESTION :
       });
     }
 
-    // Extraction Asynchrone de la Mémoire à Long Terme (Tâche de fond non-bloquante V2.0)
+    // Extraction Asynchrone de la Mémoire à Long Terme (Règle 5 : max 1/5min, pas sur commande action, pas pendant cooldown quota)
     // Exécutée après la réponse HTTP pour ne pas ralentir l'interaction du citoyen
     if (isAuth && verifiedUserId !== 'guest' && ai) {
-      setImmediate(() => {
-        extractAndUpdateRaphaelMemory(verifiedUserId, prompt, responseText, userMemory, ai)
-          .catch((memErr) => {
-            console.warn("[Raphaël Memory Background Task Error]:", memErr?.message || memErr);
-          });
-      });
+      if (canExtractRaphaelMemory(verifiedUserId, prompt, modelFailureCooldowns)) {
+        recordUserMemoryExtraction(verifiedUserId);
+        setImmediate(() => {
+          extractAndUpdateRaphaelMemory(verifiedUserId, prompt, responseText, userMemory, ai)
+            .catch((memErr) => {
+              console.warn("[Raphaël Memory Background Task Error]:", memErr?.message || memErr);
+            });
+        });
+      } else {
+        console.log(`[Raphaël Memory] Extraction passée pour ${verifiedUserId} (règle 5min / commande action / cooldown quota).`);
+      }
     }
   } catch (error: any) {
     console.error("[Copilot API Error - Bascule gracieuse sur moteur local]:", error?.message || error);

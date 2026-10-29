@@ -28,7 +28,7 @@ describe('Publication Feed Media Display Verification', () => {
 
   it('should include report with 1 photo in unified publications and preserve photo url', () => {
     const inc1Photo: Incident = {
-      id: 'inc_test_1photo_1',
+      id: 'inc_citoyen_1photo_1',
       title: 'Inondation Palmeraie',
       description: 'Voie inondée devant la pharmacie',
       type: 'inondation',
@@ -52,7 +52,7 @@ describe('Publication Feed Media Display Verification', () => {
     const feed = PublicationService.getUnifiedPublications(mockUser, null, [inc1Photo]);
     expect(feed.length).toBeGreaterThanOrEqual(1);
 
-    const pub = feed.find(p => p.id === 'inc_test_1photo_1');
+    const pub = feed.find(p => p.id === 'inc_citoyen_1photo_1');
     expect(pub).toBeDefined();
     expect(pub?.mediaUrl).toBe('https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/reports/images/photo1.jpg');
     expect(pub?.mediaType).toBe('PHOTO');
@@ -67,7 +67,7 @@ describe('Publication Feed Media Display Verification', () => {
     ];
 
     const inc3Photos: Incident = {
-      id: 'inc_test_3photos_1',
+      id: 'inc_citoyen_3photos_1',
       title: 'Accident Riviera 3',
       description: 'Collision 3 véhicules',
       type: 'accident',
@@ -89,7 +89,7 @@ describe('Publication Feed Media Display Verification', () => {
     };
 
     const feed = PublicationService.getUnifiedPublications(mockUser, null, [inc3Photos]);
-    const pub = feed.find(p => p.id === 'inc_test_3photos_1');
+    const pub = feed.find(p => p.id === 'inc_citoyen_3photos_1');
 
     expect(pub).toBeDefined();
     expect(pub?.mediaUrl).toBe('https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/reports/images/p1.jpg');
@@ -100,7 +100,7 @@ describe('Publication Feed Media Display Verification', () => {
 
   it('should include text-only reports in unified publications without dropping them', () => {
     const incTextOnly: Incident = {
-      id: 'inc_test_text_1',
+      id: 'inc_citoyen_text_1',
       title: 'Ralentissement Autoroute du Nord',
       description: 'Forte affluence au poste de péage',
       type: 'route_bloquee',
@@ -119,7 +119,7 @@ describe('Publication Feed Media Display Verification', () => {
     };
 
     const feed = PublicationService.getUnifiedPublications(mockUser, null, [incTextOnly]);
-    const pub = feed.find(p => p.id === 'inc_test_text_1');
+    const pub = feed.find(p => p.id === 'inc_citoyen_text_1');
 
     expect(pub).toBeDefined();
     expect(pub?.mediaType).toBe('TEXT');
@@ -132,7 +132,7 @@ describe('Publication Feed Media Display Verification', () => {
     ];
 
     const incPhotoVideo: Incident = {
-      id: 'inc_test_photovideo_1',
+      id: 'inc_citoyen_photovideo_1',
       title: 'Incendie Marché Adjamé',
       description: 'Départ de feu magasin de tissus',
       type: 'incendie',
@@ -155,7 +155,7 @@ describe('Publication Feed Media Display Verification', () => {
     };
 
     const feed = PublicationService.getUnifiedPublications(mockUser, null, [incPhotoVideo]);
-    const pub = feed.find(p => p.id === 'inc_test_photovideo_1');
+    const pub = feed.find(p => p.id === 'inc_citoyen_photovideo_1');
 
     expect(pub).toBeDefined();
     expect(pub?.media?.length).toBe(2);

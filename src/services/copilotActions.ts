@@ -471,7 +471,8 @@ const ACTION_INTENT_VERB_REGEX = new RegExp(
     'signale|signaler|d[ée]clenche|d[ée]clencher|centre|centrer|focalise|zoom|' +
     'balance|balancer|envoie|envoyer|' +
     'fais\\s+voir|fais-moi\\s+voir|envoie-moi\\s+sur|envoie\\s+moi\\s+sur|' +
-    'zoua|gb[ée]|dja|dj[àa]|fais\\s+passer|fais\\s+p[ée]ter' +
+    'zoua|gb[ée]|dja|dj[àa]|fais\\s+passer|fais\\s+p[ée]ter|' +
+    'th[èe]me\\s+(?:sombre|clair)|mode\\s+(?:sombre|clair|nuit|jour)' +
   ')(?=$|[\\s\'’"»).,!?;:-])',
   'i'
 );
@@ -487,6 +488,253 @@ export function hasActionIntent(currentUserMessage: unknown, _actionId?: Copilot
   }
 
   return ACTION_INTENT_VERB_REGEX.test(trimmed);
+}
+
+/**
+ * Actions simples et sûres éligibles au contournement déterministe (sans appel Gemini).
+ * PREFILL_REPORT_DRAFT et OPEN_SOS_MODAL restent traités par Gemini.
+ */
+export const SIMPLE_DETERMINISTIC_ACTION_IDS: readonly CopilotActionId[] = [
+  'SET_THEME',
+  'NAVIGATE_TAB',
+  'NAVIGATE_VIEW',
+  'SET_SOUND_VIBRATION'
+];
+
+export function isSimpleDeterministicAction(actionId: unknown): boolean {
+  return (
+    typeof actionId === 'string' &&
+    (SIMPLE_DETERMINISTIC_ACTION_IDS as readonly string[]).includes(actionId)
+  );
+}
+
+/**
+ * Infère de façon déterministe les arguments plats d'une action à partir du message citoyen.
+ * Si le message correspond clairement à une commande (thème sombre/clair, ouverture d'onglet/vue, son/vibration, déconnexion),
+ * renvoie les arguments bruts prêts pour normalizeAndValidateGeminiToolCall.
+ */
+export function inferActionFromPrompt(rawPrompt: unknown): Record<string, unknown> | null {
+  if (typeof rawPrompt !== 'string') return null;
+  const prompt = rawPrompt.trim();
+  if (!prompt || prompt.length > 500) return null;
+
+  // Si le message est une question pure d'information / explicative, pas d'inférence d'action directe
+  if (/^(comment|pourquoi|qu['’]est-ce que|c['’]est quoi|quel est|quelle est|quels sont|quelles sont|où se trouve|ou se trouve)\b/i.test(prompt)) {
+    return null;
+  }
+
+  const norm = prompt
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/['’]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // SÉCURITÉ SOS : tout message contenant un mot d'urgence/sécurité ne doit JAMAIS être intercepté
+  // par la navigation déterministe ou inferActionFromPrompt, SAUF demande pure d'ouverture du SOS.
+  const SAFETY_EMERGENCY_REGEX = /\b(sos|au secours|secours|urgence|danger|agression|vol|accident|feu|kidnap)\b/i;
+  if (SAFETY_EMERGENCY_REGEX.test(norm)) {
+    if (/^\s*(ouvre|ouvrir|affiche|afficher|bouton)?\s*(le\s+)?sos\s*$/i.test(norm)) {
+      return { actionId: 'OPEN_SOS_MODAL' };
+    }
+    return null;
+  }
+
+  // 1. Déconnexion (spécification : guidage vers Profil > Se déconnecter, action NAVIGATE_TAB profile)
+  if (/\b(d[ée]connect(e|er|ez)?(-moi)?|d[ée]connexion|se d[ée]connecter|me d[ée]connecter)\b/i.test(norm)) {
+    return { actionId: 'NAVIGATE_TAB', tab: 'profile' };
+  }
+
+  // 2. Thème sombre / nuit / dark
+  const isThemeDark =
+    /(th[èe]me|mode|fond)\s+(sombre|nuit|fonc[ée]|dark)\b/i.test(norm) ||
+    /(sombre|nuit|dark)\s+(le\s+)?(th[èe]me|mode)\b/i.test(norm) ||
+    /\b(change|changer|mets?|mettre|passe|passer|active|activer)\b.*?\b(sombre|nuit|dark)\b/i.test(norm) ||
+    /^(th[èe]me sombre|mode sombre|mode nuit|en sombre)$/i.test(norm);
+
+  if (isThemeDark) {
+    return { actionId: 'SET_THEME', theme: 'dark' };
+  }
+
+  // 3. Thème clair / jour / light
+  const isThemeLight =
+    /(th[èe]me|mode|fond)\s+(clair|jour|blanc|lumineux|light)\b/i.test(norm) ||
+    /(clair|jour|light)\s+(le\s+)?(th[èe]me|mode)\b/i.test(norm) ||
+    /\b(change|changer|mets?|mettre|passe|passer|active|activer)\b.*?\b(clair|jour|light)\b/i.test(norm) ||
+    /^(th[èe]me clair|mode clair|mode jour|en clair)$/i.test(norm);
+
+  if (isThemeLight) {
+    return { actionId: 'SET_THEME', theme: 'light' };
+  }
+
+  // 4. Son & Vibration
+  // 4a. Son désactivé / coupé
+  if (
+    /\b(coupe|couper|d[ée]sactive|d[ée]sactiver|[ée]teins?|[ée]teindre|arr[êe]te|arr[êe]ter|mute|sans)\b.*?\b(le\s+)?(son|audio)\b/i.test(norm) ||
+    /\b(silence|mode silencieux)\b/i.test(norm)
+  ) {
+    return { actionId: 'SET_SOUND_VIBRATION', soundEnabled: false };
+  }
+
+  // 4b. Son activé
+  if (/\b(active|activer|remets?|remettre|allume|allumer|mets?|mettre|r[ée]active|r[ée]activer|unmute)\b.*?\b(le\s+)?(son|audio)\b/i.test(norm)) {
+    return { actionId: 'SET_SOUND_VIBRATION', soundEnabled: true };
+  }
+
+  // 4c. Vibration désactivée / coupée
+  if (/\b(coupe|couper|d[ée]sactive|d[ée]sactiver|[ée]teins?|[ée]teindre|arr[êe]te|arr[êe]ter|sans)\b.*?\b(les?\s+)?vibrations?\b/i.test(norm)) {
+    return { actionId: 'SET_SOUND_VIBRATION', vibrationEnabled: false };
+  }
+
+  // 4d. Vibration activée
+  if (/\b(active|activer|remets?|remettre|allume|allumer|mets?|mettre|r[ée]active|r[ée]activer)\b.*?\b(les?\s+)?vibrations?\b/i.test(norm)) {
+    return { actionId: 'SET_SOUND_VIBRATION', vibrationEnabled: true };
+  }
+
+  // 4e. Lecture vocale (TTS)
+  if (/\b(coupe|couper|d[ée]sactive|d[ée]sactiver|[ée]teins?|[ée]teindre|arr[êe]te|arr[êe]ter|sans)\b.*?\b(la\s+)?(lecture vocale|voix|synth[èe]se vocale|tts)\b/i.test(norm)) {
+    return { actionId: 'SET_SOUND_VIBRATION', ttsAutoRead: false };
+  }
+  if (/\b(active|activer|remets?|remettre|allume|allumer|mets?|mettre|r[ée]active|r[ée]activer)\b.*?\b(la\s+)?(lecture vocale|voix|synth[èe]se vocale|tts)\b/i.test(norm)) {
+    return { actionId: 'SET_SOUND_VIBRATION', ttsAutoRead: true };
+  }
+
+  // 5. Navigation par onglet (MainTab)
+  const isNavAction = /\b(ouvre|ouvrir|va|vas|aller|affiche|afficher|montre|montrer|voir|dirige|navigue|envoie|am[èe]ne|emm[èe]ne|balance)\b/i.test(norm);
+
+  // 5a. Profil
+  if (
+    (isNavAction && /\b(mon\s+|le\s+)?(onglet\s+)?(profil|compte)\b/i.test(norm)) ||
+    /^(profil|mon profil|mon compte)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_TAB', tab: 'profile' };
+  }
+
+  // 5b. Carte
+  if (
+    (isNavAction && /\b(la\s+|l['’])?(onglet\s+)?carte\b/i.test(norm)) ||
+    /^(carte|la carte)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_TAB', tab: 'map' };
+  }
+
+  // 5c. Alertes
+  if (
+    (isNavAction && /\b(les\s+)?(onglet\s+)?alertes?\b/i.test(norm)) ||
+    /^(alertes?|les alertes?)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_TAB', tab: 'alerts' };
+  }
+
+  // 5d. Sentinelle
+  if (
+    (isNavAction && /\b(l['’]|l\s+espace\s+)?(onglet\s+)?sentinelles?\b/i.test(norm)) ||
+    /^(sentinelle|espace sentinelle)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_TAB', tab: 'sentinel' };
+  }
+
+  // 5e. Accueil
+  if (
+    (isNavAction && /\b(l['’])?(onglet\s+)?accueil\b/i.test(norm)) ||
+    /\b(retour(ne)?\s+[àa]\s+(l['’])?accueil)\b/i.test(norm) ||
+    /^(accueil|l['’]accueil)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_TAB', tab: 'home' };
+  }
+
+  // 5f. Signaler (onglet de navigation pur, sans brouillon)
+  if (
+    isNavAction &&
+    /\b(l['’])?(onglet\s+)?(signaler|signalement)\b/i.test(norm) &&
+    !/\b(accident|inondation|incendie|danger|brouillon|pr[ée]remplis)\b/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_TAB', tab: 'report' };
+  }
+
+  // 6. Navigation vers les vues secondaires (CopilotNavView)
+  // 6a. Paramètres
+  if (
+    (isNavAction && /\b(les\s+)?(vue\s+|page\s+)?param[èe]tres?\b/i.test(norm)) ||
+    /^(param[èe]tres?|les param[èe]tres?)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_VIEW', view: 'settings' };
+  }
+
+  // 6b. Explorer
+  if (
+    (isNavAction && /\b(la\s+)?(vue\s+|page\s+)?explorer\b/i.test(norm)) ||
+    /^(explorer)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_VIEW', view: 'explore' };
+  }
+
+  // 6c. Publications
+  if (
+    (isNavAction && /\b(les\s+)?(vue\s+|page\s+)?publications?\b/i.test(norm)) ||
+    /^(publications?|les publications?)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_VIEW', view: 'publications' };
+  }
+
+  // 6d. Intelligence
+  if (
+    (isNavAction && /\b(la\s+)?(vue\s+|page\s+)?(afrisos\s+)?intelligence\b/i.test(norm)) ||
+    /^(intelligence|afrisos intelligence)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_VIEW', view: 'intelligence' };
+  }
+
+  // 6e. Trajet Protégé
+  if (
+    (isNavAction && /\b(la\s+)?(vue\s+|page\s+)?(trajet\s+prot[ée]g[ée]|walk\s+with\s+me)\b/i.test(norm)) ||
+    /^(trajet\s+prot[ée]g[ée]|walk\s+with\s+me)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_VIEW', view: 'trip-protection' };
+  }
+
+  // 6f. Cercle Familial
+  if (
+    (isNavAction && /\b(le\s+)?(vue\s+|page\s+)?cercle\s+familial\b/i.test(norm)) ||
+    /^(cercle\s+familial|famille)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_VIEW', view: 'family' };
+  }
+
+  // 6g. Services & Dépannage
+  if (
+    (isNavAction && /\b(les\s+)?(vue\s+|page\s+)?services(\s+&\s+d[ée]pannage)?\b/i.test(norm)) ||
+    /^(services|services & d[ée]pannage)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_VIEW', view: 'services' };
+  }
+
+  // 6h. Aide & Assistance
+  if (
+    (isNavAction && /\b(l['’]|la\s+)?(vue\s+|page\s+)?(aide|assistance)(\s+&\s+assistance)?\b/i.test(norm)) ||
+    /^(aide|assistance)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_VIEW', view: 'help' };
+  }
+
+  // 6i. Communications / Boîte de réception
+  if (
+    (isNavAction && /\b(les\s+)?(vue\s+|page\s+)?communications?\b/i.test(norm)) ||
+    /^(communications?)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_VIEW', view: 'communications' };
+  }
+
+  // 6j. Chasseur d'arnaques
+  if (
+    (isNavAction && /\b(le\s+)?(vue\s+|page\s+)?(chasseur\s+d['’]arnaques?|signalement\s+d['’]arnaques?)\b/i.test(norm)) ||
+    /^(chasseur\s+d['’]arnaques?)$/i.test(norm)
+  ) {
+    return { actionId: 'NAVIGATE_VIEW', view: 'scam-report' };
+  }
+
+  return null;
 }
 
 /**
@@ -1179,6 +1427,97 @@ export interface GeminiFallbackExecutionResult<T = any> {
   totalAttempts: number;
 }
 
+export interface ParsedQuotaError {
+  isQuotaExhausted: boolean;
+  retryDelayMs: number;
+  quotaModel?: string;
+  reason: string;
+}
+
+/**
+ * Analyse une erreur reçue de l'API Gemini pour détecter un 429 RESOURCE_EXHAUSTED,
+ * extraire le retryDelay et identifier le modèle concerné.
+ */
+export function parseGemini429QuotaError(callErr: any): ParsedQuotaError {
+  const status =
+    callErr?.status ||
+    callErr?.statusCode ||
+    callErr?.httpStatusCode ||
+    callErr?.response?.status;
+  const errMsg = (callErr?.message || String(callErr || '')).toLowerCase();
+
+  const isQuota =
+    status === 429 ||
+    errMsg.includes('429') ||
+    errMsg.includes('resource_exhausted') ||
+    errMsg.includes('quota exceeded') ||
+    errMsg.includes('generate_content_free_tier_requests') ||
+    errMsg.includes('rate limit');
+
+  if (!isQuota) {
+    return { isQuotaExhausted: false, retryDelayMs: 0, reason: '' };
+  }
+
+  // Chercher quotaDimensions.model ou model dans l'erreur / message
+  let quotaModel: string | undefined;
+  const modelMatch = errMsg.match(/model[:\s'"]+([a-z0-9_.-]+)/i);
+  if (modelMatch && modelMatch[1]) {
+    quotaModel = modelMatch[1].replace(/^models\//, '');
+  }
+
+  // Chercher retryDelay dans les détails d'erreur ou message
+  let retryDelayMs = 15 * 60 * 1000; // 15 minutes par défaut pour le quota free tier
+  const errDetails = callErr?.errorDetails || callErr?.details || callErr?.error?.details;
+  if (Array.isArray(errDetails)) {
+    for (const d of errDetails) {
+      if (d?.retryDelay) {
+        const sec = parseFloat(String(d.retryDelay).replace('s', ''));
+        if (!isNaN(sec) && sec > 0) {
+          retryDelayMs = Math.round(sec * 1000);
+          break;
+        }
+      }
+    }
+  }
+
+  const delayMatch =
+    errMsg.match(/retry\s+(?:in|after)\s+([0-9.]+)\s*s/i) ||
+    errMsg.match(/retrydelay['":\s]+([0-9.]+)/i);
+  if (delayMatch && delayMatch[1]) {
+    const sec = parseFloat(delayMatch[1]);
+    if (!isNaN(sec) && sec > 0) {
+      retryDelayMs = Math.round(sec * 1000);
+    }
+  }
+
+  // Buffer minimum de 60s
+  if (retryDelayMs < 60 * 1000) {
+    retryDelayMs = 60 * 1000;
+  }
+
+  return {
+    isQuotaExhausted: true,
+    retryDelayMs,
+    quotaModel,
+    reason: '429_quota'
+  };
+}
+
+/**
+ * Vérifie si l'un des modèles de la table de cooldowns est actuellement en pause pour cause de quota (429).
+ */
+export function isQuotaCooldownActive(
+  cooldowns: Record<string, ModelFailureCooldownEntry> = {}
+): boolean {
+  const now = Date.now();
+  return Object.values(cooldowns).some(
+    (cd) =>
+      cd &&
+      cd.disabledUntil > now &&
+      (cd.reason?.includes('429') || cd.reason?.includes('quota') || cd.statusCode === 429)
+  );
+}
+
 /**
  * Exécute un appel Gemini sur une chaîne ordonnée de modèles avec saut propre en cas de 404/erreur,
  * sans jamais boucler sur un modèle en échec.
@@ -1189,6 +1528,8 @@ export async function executeWithGeminiModelFallback<T = any>(params: {
   cooldowns: Record<string, ModelFailureCooldownEntry>;
   attemptsRecord: ModelAttemptRecord[];
   totalBudgetMs?: number;
+  primaryTimeoutMs?: number;
+  fallbackTimeoutMs?: number;
   perCallTimeoutMs?: number;
 }): Promise<GeminiFallbackExecutionResult<T> | null> {
   const {
@@ -1196,15 +1537,24 @@ export async function executeWithGeminiModelFallback<T = any>(params: {
     callModel,
     cooldowns,
     attemptsRecord,
-    totalBudgetMs = 13500,
-    perCallTimeoutMs = 6000
+    primaryTimeoutMs = 10000,
+    fallbackTimeoutMs = 6000,
+    perCallTimeoutMs
   } = params;
+
+  // Budget total résultant : 10s sur le modèle principal + 6s par modèle de repli
+  const totalBudgetMs =
+    params.totalBudgetMs ??
+    (primaryTimeoutMs + Math.max(0, modelsChain.length - 1) * fallbackTimeoutMs);
 
   let executionResult: GeminiFallbackExecutionResult<T> | null = null;
   let totalAttempts = 0;
   const tAiCallStart = Date.now();
+  let abortEntireChain = false;
 
   for (let mIdx = 0; mIdx < modelsChain.length; mIdx++) {
+    if (abortEntireChain) break;
+
     const currentModel = modelsChain[mIdx];
     const isFallbackModel = mIdx > 0;
     const maxRetries = 0; // Aucun réessai sur le même modèle : saut direct au modèle suivant en cas d'erreur
@@ -1248,7 +1598,8 @@ export async function executeWithGeminiModelFallback<T = any>(params: {
         );
         break;
       }
-      const callTimeout = Math.min(perCallTimeoutMs, remainingBudget);
+      const modelTargetTimeout = isFallbackModel ? fallbackTimeoutMs : (perCallTimeoutMs ?? primaryTimeoutMs);
+      const callTimeout = Math.min(modelTargetTimeout, remainingBudget);
       try {
         const res = await callModel(currentModel, callTimeout);
         const durationMs = Date.now() - attemptStart;
@@ -1276,11 +1627,41 @@ export async function executeWithGeminiModelFallback<T = any>(params: {
           callErr?.httpStatusCode ||
           callErr?.response?.status;
         const errMsg = (callErr?.message || String(callErr)).toLowerCase();
-        const isQuota =
-          errMsg.includes('resource_exhausted') || errMsg.includes('quota exceeded');
-        const isTransient = status === 429 || status === 503;
 
+        // Analyse détaillée d'erreur 429 RESOURCE_EXHAUSTED (quota partagé)
+        const parsedQuota = parseGemini429QuotaError(callErr);
+        if (parsedQuota.isQuotaExhausted) {
+          const errCodeStr = '429';
+          const disabledUntil = Date.now() + parsedQuota.retryDelayMs;
+
+          // Met en cooldown tous les modèles de la chaîne qui partagent ce quota
+          modelsChain.forEach((m) => {
+            cooldowns[m] = {
+              disabledUntil,
+              reason: `429_quota_${parsedQuota.quotaModel || 'shared'}`,
+              statusCode: 429
+            };
+          });
+
+          attemptsRecord.push({
+            model: currentModel,
+            attempt: attempt + 1,
+            durationMs,
+            result: errCodeStr
+          });
+
+          console.warn(
+            `[Copilot Resilience] 429 RESOURCE_EXHAUSTED sur ${currentModel} (cooldown de ${Math.round(parsedQuota.retryDelayMs / 1000)}s appliqué à toute la chaîne : ${modelsChain.join(', ')}). Arrêt immédiat des essais.`
+          );
+
+          // Arrêt net des essais pour cette requête
+          abortEntireChain = true;
+          break;
+        }
+
+        const isTransient = status === 503;
         let errCodeStr = 'error';
+
         if (status === 404 || errMsg.includes('404') || errMsg.includes('not_found') || errMsg.includes('no longer available')) {
           errCodeStr = '404';
           cooldowns[currentModel] = {
@@ -1303,19 +1684,6 @@ export async function executeWithGeminiModelFallback<T = any>(params: {
             statusCode: 403
           };
         } else if (
-          status === 429 ||
-          isQuota ||
-          errMsg.includes('429') ||
-          errMsg.includes('resource_exhausted') ||
-          errMsg.includes('quota')
-        ) {
-          errCodeStr = '429';
-          cooldowns[currentModel] = {
-            disabledUntil: Date.now() + 15 * 60 * 1000,
-            reason: '429_quota',
-            statusCode: 429
-          };
-        } else if (
           status === 503 ||
           errMsg.includes('503') ||
           errMsg.includes('unavailable') ||
@@ -1328,7 +1696,7 @@ export async function executeWithGeminiModelFallback<T = any>(params: {
             statusCode: 503
           };
         } else if (errMsg.includes('timeout') || errMsg.includes('timed out')) {
-          errCodeStr = 'timeout_8s';
+          errCodeStr = isFallbackModel ? 'timeout_6s' : 'timeout_10s';
         } else if (status) {
           errCodeStr = String(status);
         }
@@ -1346,9 +1714,7 @@ export async function executeWithGeminiModelFallback<T = any>(params: {
         );
 
         if (
-          isQuota ||
           !isTransient ||
-          errCodeStr === '429' ||
           errCodeStr === '404' ||
           errCodeStr === '400' ||
           errCodeStr === '403'
@@ -1358,7 +1724,7 @@ export async function executeWithGeminiModelFallback<T = any>(params: {
       }
     }
 
-    if (executionResult) {
+    if (executionResult || abortEntireChain) {
       break;
     }
   }
@@ -1405,11 +1771,16 @@ export function buildSecondTurnToolContents(
 }
 
 export function buildLocalActionConfirmationText(
-  actions: readonly ValidatedCopilotAppAction[]
+  actions: readonly ValidatedCopilotAppAction[],
+  contextPromptOrLogout?: boolean | string
 ): string {
   if (!Array.isArray(actions) || actions.length === 0) {
     return '';
   }
+
+  const isLogoutContext = typeof contextPromptOrLogout === 'boolean'
+    ? contextPromptOrLogout
+    : (typeof contextPromptOrLogout === 'string' && /\b(d[ée]connect(e|er|ez)?(-moi)?|d[ée]connexion|se d[ée]connecter|me d[ée]connecter)\b/i.test(contextPromptOrLogout));
 
   const confirmations = actions.map((act) => {
     switch (act.id) {
@@ -1421,6 +1792,9 @@ export function buildLocalActionConfirmationText(
       }
       case 'NAVIGATE_TAB': {
         const p = act.params as NavigateTabParams;
+        if (p.tab === 'profile' && isLogoutContext) {
+          return "Je ne peux pas te déconnecter moi-même. Je t'ouvre ton Profil : appuie sur Se déconnecter.";
+        }
         const tabLabels: Record<CopilotNavTab, string> = {
           home: "C'est fait : accueil ouvert",
           map: p.mapFocus?.label
@@ -1429,7 +1803,7 @@ export function buildLocalActionConfirmationText(
           report: "C'est fait : signalement ouvert",
           sentinel: "C'est fait : espace Sentinelle ouvert",
           alerts: "C'est fait : alertes ouvertes",
-          profile: "C'est fait : ouverture du Profil. Pour te déconnecter, va dans Profil > Se déconnecter"
+          profile: "Je ne peux pas te déconnecter moi-même. Je t'ouvre ton Profil : appuie sur Se déconnecter."
         };
         return tabLabels[p.tab] || `C'est fait : onglet ${p.tab} ouvert`;
       }
@@ -1542,4 +1916,86 @@ export async function synthesizeSecondTurnWithFallback(params: {
     usedLocalActionFallback: false
   };
 }
+
+/**
+ * 8. NETTOYAGE DE SYNTAXE D'OUTIL (Règle 1) :
+ * Retire du texte final toute occurrence de performAppAction(...), default_api:...
+ * ou d'appel de fonction écrit en texte brut ou JSON pour ne jamais l'afficher à l'utilisateur.
+ */
+export function stripCopilotToolSyntax(text: unknown): string {
+  if (typeof text !== 'string') return '';
+
+  let cleaned = text;
+
+  // 1. Supprime default_api:performAppAction(...) ou toute variante default_api:...
+  cleaned = cleaned.replace(/default_api:\w+(\s*\([^)]*\))?/gi, '');
+
+  // 2. Supprime performAppAction(...) qu'il soit sur une seule ligne ou multiligne
+  cleaned = cleaned.replace(/performAppAction\s*\([\s\S]*?\)/gi, '');
+
+  // 3. Supprime les blocs de code markdown de type json contenant actionId ou performAppAction
+  cleaned = cleaned.replace(/```(?:json)?\s*\{[\s\S]*?(?:"actionId"|actionId)[\s\S]*?\}\s*```/gi, '');
+
+  // 4. Supprime les objets JSON bruts isolés de type { "actionId": ... }
+  cleaned = cleaned.replace(/\{[\s\r\n]*"(?:actionId|action)"[\s\S]*?\}/gi, '');
+
+  // 5. Supprime les balises internes entre crochets [RAPHAËL_...] et [ACTION:...]
+  cleaned = cleaned
+    .replace(/\[RAPHAËL_[A-Z_]+\]/g, '')
+    .replace(/\[ACTION:[^\]]+\]/g, '');
+
+  // 6. Nettoie les lignes vides multiples et espaces
+  return cleaned
+    .split('\n')
+    .map((line) => line.replace(/[ \t]{2,}/g, ' ').trim())
+    .filter((line, idx, arr) => line.length > 0 || (idx > 0 && arr[idx - 1].length > 0))
+    .join('\n')
+    .trim();
+}
+
+/**
+ * 9. CONTRÔLE D'EXTRACTION DE LA MÉMOIRE RAPHAËL (Règle 5) :
+ * - Au plus une extraction par utilisateur toutes les 5 minutes
+ * - Jamais sur un message de commande d'action
+ * - Jamais pendant un cooldown de quota
+ */
+export const lastUserMemoryExtractionMap = new Map<string, number>();
+
+export function canExtractRaphaelMemory(
+  userId: string,
+  userPrompt: string,
+  cooldowns: Record<string, ModelFailureCooldownEntry> = {},
+  extractionMap: Map<string, number> = lastUserMemoryExtractionMap
+): boolean {
+  if (!userId || userId === 'guest') return false;
+
+  // Règle A : Jamais sur un message de commande d'action
+  if (hasActionIntent(userPrompt)) {
+    return false;
+  }
+
+  // Règle B : Jamais pendant un cooldown de quota (429)
+  if (isQuotaCooldownActive(cooldowns)) {
+    return false;
+  }
+
+  // Règle C : Au plus une extraction par utilisateur toutes les 5 minutes
+  const now = Date.now();
+  const lastTime = extractionMap.get(userId);
+  if (lastTime && now - lastTime < 5 * 60 * 1000) {
+    return false;
+  }
+
+  return true;
+}
+
+export function recordUserMemoryExtraction(
+  userId: string,
+  extractionMap: Map<string, number> = lastUserMemoryExtractionMap
+): void {
+  if (userId && userId !== 'guest') {
+    extractionMap.set(userId, Date.now());
+  }
+}
+
 
