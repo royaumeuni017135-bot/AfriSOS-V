@@ -2,7 +2,11 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { purgeLocalTestItems } from './utils/storageCleanup.ts';
 import './index.css';
+
+// Purge tout reliquat de publication/signalement de test en cache local
+purgeLocalTestItems();
 
 // Capture beforeinstallprompt early to avoid missing it before React mounts
 (window as any).deferredPWAInstallPrompt = null;

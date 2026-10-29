@@ -22,7 +22,7 @@ import {
 } from '../utils/publicIdentity';
 import { PublicationService } from '../services/PublicationService';
 import { PublicationRepository } from '../repositories/PublicationRepository';
-import { FOUNDER_EMAIL, isSupremeFounder, BLACKLISTED_FOUNDER_EMAILS } from '../config/founder';
+import { FOUNDER_EMAIL, isSupremeFounder, isBlacklistedFounderEmail } from '../config/founder';
 import { restoreOrInitCloudSettings, setCloudSettingsReady } from '../utils/storage';
 
 const AUTH_MODE_KEY = 'afrisos_auth_mode_v1';
@@ -142,17 +142,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [pendingSignOutCallback, setPendingSignOutCallback] = useState<(() => void) | null>(null);
 
   const updateSystemConfig = async (updatedData: Partial<SystemConfig>) => {
-    const isSovereignFounder = isSupremeFounder(firebaseUser) || isSupremeFounder(user);
+    const isBlacklisted = isBlacklistedFounderEmail(firebaseUser?.email || user?.email);
+    const isSovereignFounder = !isBlacklisted && (isSupremeFounder(firebaseUser) || isSupremeFounder(user));
     if ('sovereignSignalEnabled' in updatedData && !isSovereignFounder) {
       console.warn('[AuthContext] Only the verified Supreme Founder can update sovereignSignalEnabled.');
       return;
     }
-    const isAuthorized = isSovereignFounder || 
+    const isAuthorized = !isBlacklisted && (
+      isSovereignFounder || 
       user?.role === 'FOUNDER' || 
       (user as any)?.displayRole === 'COFOUNDER' || 
       (user as any)?.isCoFounder === true || 
       (user as any)?.isFounder === true ||
-      PublicationService.isFounder(firebaseUser?.email || user?.email, user);
+      PublicationService.isFounder(firebaseUser?.email || user?.email, user)
+    );
     if (!isAuthorized) {
       console.warn('[AuthContext] Only Founder or Cofounder can update system config.');
       return;
@@ -169,13 +172,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateRaphaelConfig = async (updatedData: Partial<RaphaelConfig>) => {
-    const isAuthorized = isSupremeFounder(firebaseUser) || 
+    const isBlacklisted = isBlacklistedFounderEmail(firebaseUser?.email || user?.email);
+    const isAuthorized = !isBlacklisted && (
+      isSupremeFounder(firebaseUser) || 
       isSupremeFounder(user) || 
       user?.role === 'FOUNDER' || 
       (user as any)?.displayRole === 'COFOUNDER' || 
       (user as any)?.isCoFounder === true || 
       (user as any)?.isFounder === true ||
-      PublicationService.isFounder(firebaseUser?.email || user?.email, user);
+      PublicationService.isFounder(firebaseUser?.email || user?.email, user)
+    );
     if (!isAuthorized) {
       console.warn('[AuthContext] Only Founder or Cofounder can update Raphael config.');
       return;
@@ -213,7 +219,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let memberProfile: SentinelleUser;
 
     const emailLower = (fUser.email || '').toLowerCase().trim();
-    const isFounderUser = fUser.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' || (fUser as any).claims?.supremeFounder === true;
+    const isBlacklisted = isBlacklistedFounderEmail(emailLower);
+    const isFounderUser = !isBlacklisted && (fUser.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' || (fUser as any).claims?.supremeFounder === true);
     const isTargetFounderPseudo = isFounderUser;
     const founderFixedPseudo = FOUNDER_FIXED_CITIZEN_PSEUDO; // "Veilleur-000-001"
 
@@ -479,16 +486,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 cloudPrefsChecked = true;
                 restoreOrInitCloudSettings(fUser.uid, uData?.preferences);
               }
-              const isSupreme = isSupremeFounder(fUser);
-              const isCofounder = !isSupreme && (
+              const isBlacklisted = isBlacklistedFounderEmail(fUser.email || uData?.email);
+              const isSupreme = !isBlacklisted && isSupremeFounder(fUser);
+              const isCofounder = !isBlacklisted && !isSupreme && (
                 uData?.displayRole === 'COFOUNDER' || 
                 uData?.isCoFounder === true
-              ) && !BLACKLISTED_FOUNDER_EMAILS.includes(fUser.email?.toLowerCase().trim() || '');
+              );
               
               const isAdmin = !isSupreme && !isCofounder && (
                 uData?.role === 'ADMIN' || 
                 uData?.displayRole === 'ADMIN' ||
-                uData?.role === 'FOUNDER' // Traiter les anciens rôles 'FOUNDER' non-suprêmes comme ADMIN par défaut pour la sécurité
+                (!isBlacklisted && uData?.role === 'FOUNDER') // Traiter les anciens rôles 'FOUNDER' non-suprêmes comme ADMIN par défaut pour la sécurité
               );
 
               const currentSaved = UserRepository.get() || memberProfile;
@@ -506,7 +514,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 createdAt: uData?.createdAt || currentSaved.createdAt || memberProfile.createdAt || (fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : undefined),
                 level: uData?.level || currentSaved.level || memberProfile.level || 'Nouveau',
                 points: typeof uData?.points === 'number' ? uData.points : (currentSaved.points || 0),
-                trustScore: typeof uData?.trustScore === 'number' ? uData.trustScore : (currentSaved.trustScore || 10),
+                trustScore: isSupreme ? 99 : (typeof uData?.trustScore === 'number' ? uData.trustScore : (currentSaved.trustScore || 10)),
                 totalReports: typeof uData?.contributions === 'number' ? uData.contributions : (currentSaved.totalReports || 0),
                 sentinelStatus: uData?.sentinelStatus || currentSaved.sentinelStatus || 'NONE',
                 sentinelRankTitle: uData?.sentinelRankTitle || currentSaved.sentinelRankTitle || '',
@@ -535,12 +543,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   role: 'FOUNDER',
                   displayRole: 'FOUNDER',
                   badgeTitle: '👑 Fondateur Suprême',
+                  trustScore: 99,
                   isOfficialNeighborhoodSentinelle: true
                 };
                 (updatedProfile as any).isFounder = true;
-                (updatedProfile as any).isCoFounder = true;
+                (updatedProfile as any).isCoFounder = false;
                 UserRepository.save(updatedProfile);
                 setUser(updatedProfile);
+
+                // Synchroniser le portfolio public du Fondateur dans publicConfig/founderProfile (lisible par tous)
+                if (isFirestore(db)) {
+                  const founderPublicRef = doc(db, 'publicConfig', 'founderProfile');
+                  setDoc(founderPublicRef, {
+                    uid: fUser.uid,
+                    displayName: updatedProfile.name || 'Fondateur AfriSOS',
+                    pseudo: updatedProfile.pseudo || '',
+                    publicPseudo: updatedProfile.publicPseudo || updatedProfile.pseudo || '',
+                    bio: updatedProfile.bio || '',
+                    city: updatedProfile.city || 'Abidjan',
+                    district: updatedProfile.district || 'Cocody',
+                    publicAvatar: updatedProfile.publicAvatar || updatedProfile.avatar || '',
+                    trustScore: 99,
+                    createdAt: updatedProfile.createdAt || '',
+                    updatedAt: new Date().toISOString()
+                  }, { merge: true }).catch(() => {});
+                }
               } else if (isCofounder) {
                 PublicationService.registerCofounderEmail(fUser.email);
                 const updatedProfile: SentinelleUser = {
@@ -884,58 +911,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       });
 
-      let updatedProfile: SentinelleUser | null = null;
+      const baseUser = user || UserRepository.get() || GUEST_USER;
+      const isSupremeUser = isSupremeFounder(firebaseUser || baseUser);
+      const safePrev: SentinelleUser = {
+        ...baseUser,
+        badges: Array.isArray(baseUser?.badges) ? baseUser.badges : [],
+        emergencyContacts: Array.isArray(baseUser?.emergencyContacts) ? baseUser.emergencyContacts : [],
+        points: typeof baseUser?.points === 'number' ? baseUser.points : 0,
+        trustScore: isSupremeUser ? 99 : (typeof baseUser?.trustScore === 'number' ? baseUser.trustScore : 50),
+        totalReports: typeof baseUser?.totalReports === 'number' ? baseUser.totalReports : 0,
+        totalConfirmations: typeof baseUser?.totalConfirmations === 'number' ? baseUser.totalConfirmations : 0,
+        usefulIncidentsCount: typeof baseUser?.usefulIncidentsCount === 'number' ? baseUser.usefulIncidentsCount : 0
+      };
 
-      setUser((prev) => {
-        const safePrev: SentinelleUser = {
-          ...prev,
-          badges: Array.isArray(prev?.badges) ? prev.badges : [],
-          emergencyContacts: Array.isArray(prev?.emergencyContacts) ? prev.emergencyContacts : [],
-          points: typeof prev?.points === 'number' ? prev.points : 0,
-          trustScore: typeof prev?.trustScore === 'number' ? prev.trustScore : 50,
-          totalReports: typeof prev?.totalReports === 'number' ? prev.totalReports : 0,
-          totalConfirmations: typeof prev?.totalConfirmations === 'number' ? prev.totalConfirmations : 0,
-          usefulIncidentsCount: typeof prev?.usefulIncidentsCount === 'number' ? prev.usefulIncidentsCount : 0
-        };
+      const updatedProfile: SentinelleUser = {
+        ...safePrev,
+        ...cleanedData,
+        trustScore: isSupremeUser ? 99 : (cleanedData.trustScore ?? safePrev.trustScore),
+        badges: safePrev.badges,
+        emergencyContacts: safePrev.emergencyContacts
+      };
 
-        const updated: SentinelleUser = {
-          ...safePrev,
-          ...cleanedData,
-          badges: safePrev.badges,
-          emergencyContacts: safePrev.emergencyContacts
-        };
+      const candidateAvatar = cleanedData.avatar || '';
+      const isOfficialUser = isFounderOrCofounder(updatedProfile) || isSupremeUser;
+      if (candidateAvatar && (isOfficialUser || isSimplePublicAvatarUrl(candidateAvatar))) {
+        cleanedData.publicAvatar = candidateAvatar;
+        updatedProfile.publicAvatar = candidateAvatar;
+      }
 
-        try {
-          UserRepository.save(updated);
-        } catch (saveErr) {
-          console.warn('[AuthContext] UserRepository.save warning:', saveErr);
-        }
+      try {
+        UserRepository.save(updatedProfile);
+      } catch (saveErr) {
+        console.warn('[AuthContext] UserRepository.save warning:', saveErr);
+      }
 
-        updatedProfile = updated;
-        return updated;
-      });
+      setUser(updatedProfile);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('afrisos_user_updated', { detail: updatedProfile }));
+      }
 
       // Sync to Firestore users/{uid} safely if authenticated
-      if (firebaseUser && isFirestore(db) && updatedProfile) {
+      if (firebaseUser && isFirestore(db)) {
         const userRef = doc(db, 'users', firebaseUser.uid);
-        const candidateName = (updatedProfile as SentinelleUser).name || (updatedProfile as any).displayName;
+        const candidateName = updatedProfile.name || (updatedProfile as any).displayName;
         const profileToSync: Record<string, any> = {
           displayName: (candidateName && candidateName.trim() !== '') ? candidateName.trim() : 'Citoyen AfriSOS',
-          pseudo: (updatedProfile as SentinelleUser).pseudo || '',
-          publicPseudo: (updatedProfile as SentinelleUser).publicPseudo || '',
-          bio: (updatedProfile as SentinelleUser).bio || '',
-          city: (updatedProfile as SentinelleUser).city || 'Abidjan',
-          district: (updatedProfile as SentinelleUser).district || 'Cocody',
+          pseudo: updatedProfile.pseudo || '',
+          publicPseudo: updatedProfile.publicPseudo || updatedProfile.pseudo || '',
+          bio: updatedProfile.bio !== undefined ? updatedProfile.bio : '',
+          city: updatedProfile.city || 'Abidjan',
+          district: updatedProfile.district || 'Cocody',
+          trustScore: isSupremeUser ? 99 : updatedProfile.trustScore,
           updatedAt: new Date().toISOString()
         };
-        const candidateAvatar = cleanedData.avatar || '';
-        const isOfficialUser = isFounderOrCofounder(updatedProfile) || isSupremeFounder(updatedProfile);
-        if (candidateAvatar && (isOfficialUser || isSimplePublicAvatarUrl(candidateAvatar))) {
-          cleanedData.publicAvatar = candidateAvatar;
-          (updatedProfile as SentinelleUser).publicAvatar = candidateAvatar;
-          UserRepository.save(updatedProfile as SentinelleUser);
-        }
-        const safePublicAvatar = getSafePublicAvatar(updatedProfile, (updatedProfile as SentinelleUser).publicAvatar || candidateAvatar);
+        const safePublicAvatar = getSafePublicAvatar(updatedProfile, updatedProfile.publicAvatar || candidateAvatar);
         if (safePublicAvatar && !safePublicAvatar.startsWith('data:')) {
           profileToSync.publicAvatar = safePublicAvatar;
         }
@@ -944,6 +973,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           profileToSync.photoURL = candidateAvatar;
         }
         await setDoc(userRef, profileToSync, { merge: true });
+
+        if (isSupremeUser) {
+          const founderPublicRef = doc(db, 'publicConfig', 'founderProfile');
+          try {
+            await setDoc(founderPublicRef, {
+              uid: firebaseUser.uid,
+              displayName: profileToSync.displayName,
+              pseudo: profileToSync.pseudo,
+              publicPseudo: profileToSync.publicPseudo,
+              bio: profileToSync.bio,
+              city: profileToSync.city,
+              district: profileToSync.district,
+              publicAvatar: safePublicAvatar || updatedProfile.avatar || '',
+              trustScore: 99,
+              createdAt: updatedProfile.createdAt || '',
+              updatedAt: profileToSync.updatedAt
+            }, { merge: true });
+          } catch (founderSyncErr: any) {
+            console.error('[AuthContext] Échec enregistrement publicConfig/founderProfile:', founderSyncErr);
+            const code = founderSyncErr?.code || '';
+            const isPermDenied = code.includes('permission-denied') || String(founderSyncErr?.message || '').toLowerCase().includes('permission');
+            throw new Error(
+              isPermDenied
+                ? "Échec de l'enregistrement de la bio publique du Fondateur (publicConfig/founderProfile) : permission Firestore refusée."
+                : `Échec de l'enregistrement du profil public Fondateur (publicConfig/founderProfile) : ${founderSyncErr?.message || 'erreur inconnue'}`
+            );
+          }
+        }
+
         if (candidateAvatar && isOfficialUser) {
           PublicationRepository.syncAuthorAvatarAcrossPublications(firebaseUser.uid, candidateAvatar).catch(() => {});
         }

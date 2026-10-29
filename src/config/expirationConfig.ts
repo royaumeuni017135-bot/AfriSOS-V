@@ -25,22 +25,45 @@ export function getExpirationDurationHours(type: IncidentType): number {
   return EXPIRATION_HOURS_BY_TYPE[type] ?? 6;
 }
 
+export function parseDateToMs(input: any): number {
+  if (!input) return Date.now();
+  if (input instanceof Date) {
+    const t = input.getTime();
+    return isNaN(t) ? Date.now() : t;
+  }
+  if (typeof input === 'number') {
+    return input < 1e12 ? input * 1000 : input;
+  }
+  if (typeof input === 'object') {
+    if (typeof input.toDate === 'function') {
+      const d = input.toDate();
+      return d instanceof Date && !isNaN(d.getTime()) ? d.getTime() : Date.now();
+    }
+    if (typeof input.seconds === 'number') {
+      return input.seconds * 1000;
+    }
+    if (typeof input._seconds === 'number') {
+      return input._seconds * 1000;
+    }
+  }
+  const parsed = new Date(input).getTime();
+  return isNaN(parsed) ? Date.now() : parsed;
+}
+
 /**
  * Calcule la date initiale d'expiration (ISO String) à partir de la date de création et du type
  */
-export function calculateInitialExpiresAt(createdAt: string | Date, type: IncidentType): string {
+export function calculateInitialExpiresAt(createdAt: any, type: IncidentType): string {
   const baseHours = getExpirationDurationHours(type);
-  const createdDate = typeof createdAt === 'string' ? new Date(createdAt) : createdAt;
-  const createdMs = isNaN(createdDate.getTime()) ? Date.now() : createdDate.getTime();
+  const createdMs = parseDateToMs(createdAt);
   return new Date(createdMs + baseHours * 3600000).toISOString();
 }
 
 /**
  * Calcule la date initiale d'expiration d'une publication citoyenne (24h)
  */
-export function calculatePublicationExpiresAt(createdAt: string | Date): string {
-  const createdDate = typeof createdAt === 'string' ? new Date(createdAt) : createdAt;
-  const createdMs = isNaN(createdDate.getTime()) ? Date.now() : createdDate.getTime();
+export function calculatePublicationExpiresAt(createdAt: any): string {
+  const createdMs = parseDateToMs(createdAt);
   return new Date(createdMs + PUBLICATION_EXPIRATION_HOURS * 3600000).toISOString();
 }
 
@@ -49,12 +72,11 @@ export function calculatePublicationExpiresAt(createdAt: string | Date): string 
  */
 export function calculateExtendedExpiresAtOnConfirmation(
   currentExpiresAt: string | undefined,
-  createdAt: string,
+  createdAt: any,
   type: IncidentType
 ): string {
   const baseHours = getExpirationDurationHours(type);
-  const createdDate = new Date(createdAt);
-  const createdMs = isNaN(createdDate.getTime()) ? Date.now() : createdDate.getTime();
+  const createdMs = parseDateToMs(createdAt);
   const maxExpiresAtMs = createdMs + (baseHours * MAX_EXTENSION_MULTIPLIER) * 3600000;
 
   const currentMs = currentExpiresAt && !isNaN(new Date(currentExpiresAt).getTime())

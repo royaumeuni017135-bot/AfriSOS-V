@@ -495,12 +495,12 @@
   background-color: rgba(23, 21, 19, 0.65) !important;
 }
 
-/* Ensure Gold Buttons in Light and Dark Mode have crisp dark text */
-button[class*="bg-\[\#D4AF37\]"],
-button[class*="bg-gradient-to-r from-\[\#D4AF37\]"],
+/* Ensure Solid Gold Buttons in Light and Dark Mode have crisp dark text */
+button.bg-\[\#D4AF37\],
+button[class*="bg-gradient-to-r from-\[\#D4AF37\]"]:not([class*="dark:from-\[\#D4AF37\]/"]),
 button[class*="bg-gradient-to-r from-amber-500"],
-button[class*="bg-\[\#D4AF37\]"] *,
-button[class*="bg-gradient-to-r from-\[\#D4AF37\]"] *,
+button.bg-\[\#D4AF37\] *,
+button[class*="bg-gradient-to-r from-\[\#D4AF37\]"]:not([class*="dark:from-\[\#D4AF37\]/"]) *,
 button[class*="bg-gradient-to-r from-amber-500"] *,
 .btn-gold,
 .btn-gold * {
@@ -579,20 +579,15 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 16px);
 }
 
-/* Custom scrollbars for clean luxury feel */
+/* Masquage global des barres de défilement pour éviter les traits gris / hachures sur mobile et PC */
+* {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-::-webkit-scrollbar-track {
-  background: var(--bg);
-}
-::-webkit-scrollbar-thumb {
-  background: #27272A;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--gold);
+  width: 0px;
+  height: 0px;
+  display: none;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -601,6 +596,19 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Désactivation du backdrop-filter GPU pour éliminer les hachures (tile-tearing Chromium Android) au défilement */
+.backdrop-blur,
+.backdrop-blur-xs,
+.backdrop-blur-sm,
+.backdrop-blur-md,
+.backdrop-blur-lg,
+.backdrop-blur-xl,
+.backdrop-blur-2xl,
+.backdrop-blur-3xl {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* Glass & Luxury Glow Utilities */
@@ -1052,14 +1060,84 @@ body.light .btn-delete-account:hover *,
    Barre de Saisie Mobile & Clavier Virtuel (.afrisos-composer)
    ========================================================================== */
 .afrisos-composer {
-  transform: translate3d(0, calc(-1 * var(--afrisos-keyboard-h, 0px)), 0);
-  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  will-change: transform;
+  margin-bottom: var(--afrisos-keyboard-h, 0px);
+  transition: margin-bottom 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .afrisos-keyboard-scroll-pad {
   padding-bottom: calc(var(--afrisos-keyboard-h, 0px) + 16px);
   transition: padding-bottom 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ==========================================================================
+   Protection permanente anti-hachures GPU Android Chrome pour Raphaël AI
+   ========================================================================== */
+[data-copilot-messages-container],
+[data-copilot-messages-container] *,
+[data-copilot-messages-container] *::before,
+[data-copilot-messages-container] *::after,
+[data-copilot-bubble],
+[data-copilot-bubble] *,
+[data-copilot-bubble-footer],
+[data-copilot-bubble-footer] * {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+  -webkit-filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+  transform: none !important;
+  translate: none !important;
+  scale: none !important;
+  will-change: auto !important;
+}
+
+[data-copilot-bubble],
+[data-copilot-bubble-footer] {
+  opacity: 1 !important;
+}
+
+[data-copilot-view] .afrisos-composer {
+  transition: none !important;
+  box-shadow: none !important;
+}
+
+/* ==========================================================================
+   Variantes de diagnostic URL (?fx=1, ?fx=2, ?fx=3) pour CopilotView
+   ========================================================================== */
+/* Variante 1 (?fx=1) : aucun flou ni ombre dans CopilotView */
+[data-copilot-fx="1"],
+[data-copilot-fx="1"] *,
+[data-copilot-fx="1"] *::before,
+[data-copilot-fx="1"] *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+  -webkit-filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Variante 2 (?fx=2) : aucune animation ni transition dans CopilotView */
+[data-copilot-fx="2"],
+[data-copilot-fx="2"] *,
+[data-copilot-fx="2"] *::before,
+[data-copilot-fx="2"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Variante 3 (?fx=3) : pas de transform ni will-change sur la barre de saisie et le conteneur des messages */
+[data-copilot-fx="3"] [data-copilot-messages-container],
+[data-copilot-fx="3"] [data-copilot-messages-container] *,
+[data-copilot-fx="3"] .afrisos-composer,
+[data-copilot-fx="3"] .afrisos-composer * {
+  transform: none !important;
+  translate: none !important;
+  scale: none !important;
+  rotate: none !important;
+  will-change: auto !important;
 }
 
 

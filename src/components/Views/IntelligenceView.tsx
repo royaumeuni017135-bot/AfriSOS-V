@@ -110,13 +110,13 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
   // Trend detection (Step 9)
   const trendResult = useMemo(() => {
-    return calculateTrend(incidents);
-  }, [incidents]);
+    return calculateTrend(safeIncidents);
+  }, [safeIncidents]);
 
   // Anomaly detection (Step 10)
   const anomalyResult = useMemo(() => {
-    return detectAnomalies(incidents);
-  }, [incidents]);
+    return detectAnomalies(safeIncidents);
+  }, [safeIncidents]);
 
   // Risk by Type (Step 13)
   const riskByType = useMemo(() => {
@@ -128,8 +128,14 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       }
       // Calculate average risk score
       const totalScore = typeSituations.reduce((sum, s) => {
-        const hours = (Date.now() - new Date(s.lastSeenAt).getTime()) / (1000 * 60 * 60);
-        const dummy: Incident[] = [{ severity: s.severity, confirmationsCount: s.confirmationCount, contestationsCount: s.rejectionCount } as any];
+        const lastSeenMs = s.lastSeenAt ? new Date(s.lastSeenAt).getTime() : Date.now();
+        const hours = Math.max(0, (Date.now() - (isNaN(lastSeenMs) ? Date.now() : lastSeenMs)) / (1000 * 60 * 60));
+        const dummy: Incident[] = [{
+          type: s.type || t,
+          severity: s.severity || 'faible',
+          confirmationsCount: s.confirmationCount || 0,
+          contestationsCount: s.rejectionCount || 0
+        } as any];
         return sum + calculateRiskScore(dummy, hours).score;
       }, 0);
       const avg = Math.round(totalScore / typeSituations.length);
@@ -146,7 +152,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
   // Risk by Time (Step 14)
   const riskByTimeExplanation = useMemo(() => {
-    const activeIncidents = incidents.filter(inc => !isIncidentExpired(inc));
+    const activeIncidents = safeIncidents.filter(inc => !isIncidentExpired(inc));
     if (activeIncidents.length < 3) {
       return "Pas assez de données pour établir une habitude horaire.";
     }
@@ -154,8 +160,12 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     // Tally hours
     const hourTally = Array(24).fill(0);
     activeIncidents.forEach(inc => {
-      const date = new Date(inc.createdAt);
-      hourTally[date.getHours()]++;
+      const rawDate: any = inc.createdAt;
+      const date = rawDate && typeof rawDate.toDate === 'function' ? rawDate.toDate() : new Date(rawDate);
+      const hour = date.getHours();
+      if (!isNaN(hour) && hour >= 0 && hour < 24) {
+        hourTally[hour]++;
+      }
     });
 
     // Find peak hour
@@ -175,7 +185,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     }
 
     return "Pas de pic horaire significatif identifié sur les incidents en cours.";
-  }, [incidents]);
+  }, [safeIncidents]);
 
   // Filter situations
   const filteredSituations = useMemo(() => {
@@ -199,14 +209,12 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     const conflicting = situations.filter(s => {
       const lowerStart = routeStart.toLowerCase();
       const lowerEnd = routeEnd.toLowerCase();
-      const lowerDistrict = s.center.district.toLowerCase();
-      const lowerAddress = s.center.addressName.toLowerCase();
+      const lowerDistrict = (s.center?.district || '').toLowerCase();
+      const lowerAddress = (s.center?.addressName || '').toLowerCase();
 
       return (
-        lowerStart.includes(lowerDistrict) || 
-        lowerEnd.includes(lowerDistrict) ||
-        lowerStart.includes(lowerAddress) ||
-        lowerEnd.includes(lowerAddress) ||
+        (lowerDistrict && (lowerStart.includes(lowerDistrict) || lowerEnd.includes(lowerDistrict))) ||
+        (lowerAddress && (lowerStart.includes(lowerAddress) || lowerEnd.includes(lowerAddress))) ||
         Math.random() > 0.65 // fallback simulation to show connected real situations
       );
     });
@@ -235,16 +243,16 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     setTimeout(() => {
       if (situations.length === 0) {
         setAssistantResponse(
-          `Informations insuffisantes pour la zone de ${selectedCity.name}. Aucun incident ou situation active n'est actuellement enregistré dans notre base de données temps réel.`
+          `Informations insuffisantes pour la zone de ${cityName}. Aucun incident ou situation active n'est actuellement enregistré dans notre base de données temps réel.`
         );
       } else {
         const criticals = situations.filter(s => s.severity === 'critique' || s.severity === 'eleve');
         const summary = situations.slice(0, 3).map(s => 
-          `• ${s.title} (${s.center.district}) — Confiance ${s.confidenceLabel} (${s.confidenceScore}/100)`
+          `• ${s.title} (${s.center?.district || 'Secteur'}) — Confiance ${s.confidenceLabel} (${s.confidenceScore}/100)`
         ).join('\n');
 
         setAssistantResponse(
-          `Analyse temps réel AfriSOS pour ${selectedCity.name} :\n\n` +
+          `Analyse temps réel AfriSOS pour ${cityName} :\n\n` +
           `Actuellement, ${situations.length} situation(s) détectée(s), dont ${criticals.length} alerte(s) critique(s).\n\n` +
           `${summary}\n\n` +
           `Recommandation : Observez les indices de confiance et les confirmations des Sentinelles avant tout déplacement.`

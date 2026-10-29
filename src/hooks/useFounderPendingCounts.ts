@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { db } from '../config/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
-import { FOUNDER_EMAIL } from '../services/SentinelService';
+import { isSupremeFounder } from '../services/SentinelService';
 import { Incident } from '../types';
 import { isIncidentExpired } from '../services/IncidentExpirationService';
 import { 
@@ -82,9 +82,8 @@ export function useFounderPendingCounts(): {
   const { firebaseUser, user } = useAuth();
   
   const isFounderUser = Boolean(
-    (firebaseUser?.email && firebaseUser.email.toLowerCase().trim() === FOUNDER_EMAIL.toLowerCase().trim()) ||
-    (user?.role as string) === 'SUPER_FOUNDER' ||
-    user?.role === 'FOUNDER'
+    isSupremeFounder(firebaseUser) ||
+    isSupremeFounder(user)
   );
 
   const founderUid = (firebaseUser?.uid || user?.id || 'founder').trim();

@@ -35,6 +35,7 @@ import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
 import { getSafePublicAvatar } from '../../utils/publicIdentity';
 import { voteIncident } from '../../utils/storage';
+import { getVoteErrorMessage } from '../VoteButtons';
 
 export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED' | 'HIDDEN';
 
@@ -164,7 +165,14 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // 2. Flux unifié (exactement le même hook que HomeView.tsx)
   const currentUid = firebaseUser?.uid || user.id;
-  const { feedItems: allFeedItems } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity, currentUid, { excludeMine: false, includeHidden: isSuperFounder });
+  const { feedItems: allFeedItems } = useUnifiedFeed(
+    alerts, 
+    cityIncidents, 
+    publications, 
+    selectedCity, 
+    currentUid, 
+    { excludeMine: false, includeHidden: isSuperFounder, includeExpired: filter === 'EXPIRED' || statusFilter === 'RESOLVED' }
+  );
 
   // État de la Bottom-Sheet dédiée aux commentaires (Android First)
   const [commentModalPub, setCommentModalPub] = useState<CitizenPublication | null>(null);
@@ -251,10 +259,14 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       loadPublications();
     };
     window.addEventListener('afrisos_offline_queue_updated', handleQueueUpdate);
+    window.addEventListener('afrisos_incidents_updated', handleQueueUpdate);
+    window.addEventListener('afrisos_media_job_queue_updated', handleQueueUpdate);
 
     return () => {
       unsubscribe();
       window.removeEventListener('afrisos_offline_queue_updated', handleQueueUpdate);
+      window.removeEventListener('afrisos_incidents_updated', handleQueueUpdate);
+      window.removeEventListener('afrisos_media_job_queue_updated', handleQueueUpdate);
     };
   }, [user.id, user.email, commentModalPub?.id, incidents, firebaseUser?.uid]);
 
@@ -328,7 +340,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const pubToLike = publications.find(p => p.id === pubId);
     if (!pubToLike) return;
     if (pubToLike.isDerivedFromIncident || pubId.startsWith('inc_')) {
-      const targetIncId = pubToLike.incidentId || pubToLike.emergencyEventId || pubId.replace(/^inc_/, '');
+      const targetIncId = pubToLike.incidentId || pubToLike.emergencyEventId || pubId;
       await voteIncident(targetIncId, 'confirm', firebaseUser.uid);
       return;
     }
@@ -380,7 +392,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
-      showToast("Le vote n'a pas pu être enregistré, réessayez.");
+      showToast(getVoteErrorMessage(err));
     } finally {
       pendingVotesRef.current.delete(pubId);
     }
@@ -400,7 +412,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const pubToDislike = publications.find(p => p.id === pubId);
     if (!pubToDislike) return;
     if (pubToDislike.isDerivedFromIncident || pubId.startsWith('inc_')) {
-      const targetIncId = pubToDislike.incidentId || pubToDislike.emergencyEventId || pubId.replace(/^inc_/, '');
+      const targetIncId = pubToDislike.incidentId || pubToDislike.emergencyEventId || pubId;
       await voteIncident(targetIncId, 'contest', firebaseUser.uid);
       return;
     }
@@ -452,7 +464,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
-      showToast("Le vote n'a pas pu être enregistré, réessayez.");
+      showToast(getVoteErrorMessage(err));
     } finally {
       pendingVotesRef.current.delete(pubId);
     }
@@ -1045,7 +1057,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                           <div className="rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black" style={{ backgroundColor: '#09090b' }}>
                             {inc.mediaUrl.includes('/videos/') || inc.mediaUrl.endsWith('.mp4') ? (
                               <video 
-                                src={inc.mediaUrl} 
+                                src={inc.mediaUrl.includes('#') ? inc.mediaUrl : `${inc.mediaUrl}#t=0.1`} 
+                                poster={inc.posterUrl}
+                                preload="metadata"
+                                playsInline
                                 controls 
                                 controlsList="nodownload noremoteplayback"
                                 disablePictureInPicture

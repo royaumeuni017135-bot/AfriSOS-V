@@ -526,7 +526,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               {getSeverityBadge(selectedAlert.severity)}
               {getStatusBadge(selectedAlert.status)}
-              {(isFounderAuthor(selectedAlert) || (selectedAlert.createdBy || '').toLowerCase().includes('official')) && (
+              {isFounderAuthor(selectedAlert) && (
                 <FounderNameBadge />
               )}
               {selectedAlert.simulation && (
@@ -914,11 +914,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
               {processedAlerts.map((alert) => {
                 const distInfo = getDistanceToAlert(alert);
                 const isCritical = alert.severity === 'critique' && alert.status === 'ACTIVE';
-                const isOfficial = (alert.createdBy || '').toLowerCase().includes('official') || 
-                                   (alert.createdBy || '').toLowerCase().includes('municipal') || 
-                                   (alert.createdBy || '').toLowerCase().includes('admin') || 
-                                   (alert.createdBy || '').toLowerCase().includes('pref') || 
-                                   (alert.createdBy || '').toLowerCase().includes('government');
+                const isOfficial = isFounderAuthor(alert);
                 const isInactive = (isOfficial && !officialStreamSub.active) || (!isOfficial && !localBroadcastSub.active);
 
                 return (

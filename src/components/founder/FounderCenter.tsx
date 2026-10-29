@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Incident } from '../../types';
 import { isIncidentExpired } from '../../services/IncidentExpirationService';
 import { TerritoryNode } from '../../types/territory';
-import { getStoredIncidents, addNotification, voteIncident, saveIncidents } from '../../utils/storage';
+import { getStoredIncidents, addNotification, voteIncident, saveIncidents, getStoredTheme } from '../../utils/storage';
 import { CITY_PRESETS } from '../../data/mockData';
 import { applyThemeSynchronously } from '../../utils/theme';
 import { auth } from '../../config/firebase';
@@ -115,24 +115,32 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     return 'light';
   });
 
-  // Sync documentElement on mount & theme change
+  // Sync documentElement on mount & theme change (independent from citizen theme)
   useEffect(() => {
-    const root = document.documentElement;
-    const previousTheme = root.classList.contains('dark') ? 'dark' : 'light';
-
     applyThemeSynchronously(founderTheme as any, false);
-
-    return () => {
-      // Restore citizen theme on leaving Founder dashboard
-      applyThemeSynchronously(previousTheme as any, false);
-    };
   }, [founderTheme]);
+
+  useEffect(() => {
+    const handleFounderThemeEvent = (e: Event) => {
+      const next = (e as CustomEvent).detail;
+      if (next === 'dark' || next === 'light') {
+        setFounderTheme(next);
+      }
+    };
+    window.addEventListener('afrisos_founder_theme_changed', handleFounderThemeEvent);
+    return () => {
+      window.removeEventListener('afrisos_founder_theme_changed', handleFounderThemeEvent);
+      // Restore citizen application theme strictly on unmount
+      applyThemeSynchronously(getStoredTheme(), false);
+    };
+  }, []);
 
   const toggleFounderTheme = () => {
     const next = founderTheme === 'light' ? 'dark' : 'light';
+    localStorage.setItem('afrisos_founder_theme', next);
     applyThemeSynchronously(next as any, false);
     setFounderTheme(next);
-    localStorage.setItem('afrisos_founder_theme', next);
+    window.dispatchEvent(new CustomEvent('afrisos_founder_theme_changed', { detail: next }));
   };
 
   // Territoire ciblé pour synchronisation cartographique
@@ -176,12 +184,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
   const isUserLoggedIn = Boolean(firebaseUser || (isAuthenticated && user?.email));
   const isFounderAuthorized = isUserLoggedIn && (
-    currentUserEmail === SUPER_FOUNDER_EMAIL ||
-    (user?.role === 'FOUNDER' && (user as any)?.revokedAt === undefined) ||
+    PublicationService.isFounder(currentUserEmail, firebaseUser || user) ||
     (user?.displayRole === 'COFOUNDER' && (user as any)?.revokedAt === undefined) ||
-    ((user as any)?.isFounder === true && (user as any)?.revokedAt === undefined) ||
-    ((user as any)?.isCoFounder === true && (user as any)?.revokedAt === undefined) ||
-    PublicationService.isFounder(currentUserEmail, user)
+    ((user as any)?.isCoFounder === true && (user as any)?.revokedAt === undefined)
   );
 
   const addAuditLog = (action: string, category: 'moderation' | 'broadcast' | 'system' | 'security') => {
@@ -317,18 +322,18 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     return (
       <div className="w-full max-w-full h-full max-h-full bg-[#FAF7F0] dark:bg-[#050505] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300">
         {/* Minimal Regal Header Bar for App Only Mode (Back button moved to bottom of page) */}
-        <header className="px-3.5 sm:px-5 py-2 bg-gradient-to-r from-[#06080E] via-[#0B101B] to-[#06080E] text-white border-b border-[#D4AF37]/45 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.5)] relative z-10">
+        <header className="px-3.5 sm:px-5 py-2 bg-white dark:bg-gradient-to-r dark:from-[#06080E] dark:via-[#0B101B] dark:to-[#06080E] text-[#171513] dark:text-white border-b border-[#D4AF37]/45 flex items-center justify-between shrink-0 shadow-xs dark:shadow-[0_4px_20px_rgba(0,0,0,0.5)] relative z-10">
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[#D4AF37]/80 to-transparent" />
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#0F1523] border border-[#D4AF37]/45 text-[#D4AF37] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#FAF7F0] dark:bg-[#0F1523] border border-[#D4AF37]/45 text-[#8A6A12] dark:text-[#D4AF37] flex items-center justify-center shrink-0">
               <Zap className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[10px] text-[#D4AF37] font-mono font-bold tracking-widest uppercase">AfriSOS · Centre Fondateur</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37] font-mono font-bold tracking-widest uppercase">AfriSOS · Centre Fondateur</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               </div>
-              <h1 className="text-xs sm:text-sm font-black font-serif tracking-wide text-white leading-tight">
+              <h1 className="text-xs sm:text-sm font-black font-serif tracking-wide text-[#171513] dark:text-white leading-tight">
                 Aperçu & Contrôle de l'Application
               </h1>
             </div>

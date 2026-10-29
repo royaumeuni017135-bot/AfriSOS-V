@@ -700,7 +700,8 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
         {/* Messages Scroll Area */}
         <div 
           ref={chatScrollRef}
-          className={`flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-3.5 transition-all duration-300 afrisos-keyboard-scroll-pad ${
+          data-copilot-messages-container="true"
+          className={`flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-3.5 bg-[#050505] light:bg-[#FAF8F5] afrisos-keyboard-scroll-pad ${
             isExpanded ? 'max-h-[50vh] sm:max-h-[44vh] min-h-[220px]' : 'max-h-[210px] sm:max-h-[190px] min-h-[130px]'
           }`}
         >
@@ -709,7 +710,7 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
             return (
               <div 
                 key={m.id}
-                className={`flex flex-col ${isCopilot ? 'items-start' : 'items-end'} animate-in fade-in space-y-1.5`}
+                className={`flex flex-col ${isCopilot ? 'items-start' : 'items-end'} space-y-1.5`}
               >
                 {/* Meta header for Copilot message */}
                 {isCopilot && (
@@ -726,22 +727,23 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
 
                 {/* Message Bubble */}
                 <div 
+                  data-copilot-bubble="true"
                   className={`p-3.5 rounded-2xl text-xs sm:text-[13px] leading-relaxed max-w-[92%] sm:max-w-[85%] whitespace-pre-wrap ${
                     isCopilot
-                      ? 'bg-gray-900/90 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-gray-200 light:text-[#171513] shadow-md'
-                      : 'bg-[#D4AF37] text-black font-semibold self-end rounded-br-none shadow-md'
+                      ? 'bg-[#0E0E0E] light:bg-white border border-[#2A2A2A] light:border-[#E5E0D5] text-gray-200 light:text-[#171513]'
+                      : 'bg-[#D4AF37] text-black font-semibold self-end rounded-br-none'
                   }`}
                 >
                   {m.text}
 
                   {/* Actions attached to message */}
                   {isCopilot && m.actions && m.actions.length > 0 && (
-                    <div className="mt-3 pt-2.5 border-t border-gray-800/80 light:border-gray-200 flex flex-wrap gap-1.5">
+                    <div className="mt-3 pt-2.5 border-t border-[#222222] light:border-gray-200 flex flex-wrap gap-1.5">
                       {m.actions.map((act, i) => (
                         <button
                           key={i}
                           onClick={() => handleActionClick(act)}
-                          className="flex items-center gap-1 px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF8F5] border border-[#D4AF37]/40 light:border-[#D5CEBF] text-[#D4AF37] light:text-[#8C6D14] text-[11px] font-mono font-bold hover:bg-[#D4AF37]/10 active:scale-95 transition-all cursor-pointer min-h-[44px]"
+                          className="flex items-center gap-1 px-3 py-2 rounded-xl bg-[#1A1A1A] light:bg-[#FAF8F5] border border-[#59481A] light:border-[#D5CEBF] text-[#D4AF37] light:text-[#8C6D14] text-[11px] font-mono font-bold hover:bg-[#241E0C] cursor-pointer min-h-[44px]"
                         >
                           <span>{act.label}</span>
                         </button>
@@ -755,7 +757,7 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
 
           {/* Loading Indicator */}
           {isLoading && (
-            <div className="flex items-center gap-2 p-3.5 rounded-2xl bg-gray-900/80 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-xs text-gray-400 w-fit animate-pulse shadow-md">
+            <div className="flex items-center gap-2 p-3.5 rounded-2xl bg-[#0E0E0E] light:bg-white border border-[#2A2A2A] light:border-[#E5E0D5] text-xs text-gray-400 w-fit">
               <Loader2 className="w-4.5 h-4.5 text-[#D4AF37] animate-spin shrink-0" />
               <span>Analyse territoriale en cours...</span>
             </div>

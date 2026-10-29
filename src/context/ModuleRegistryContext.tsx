@@ -257,6 +257,9 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   ]);
 
   const isDrawerSectionEnabled = (sectionId: string): boolean => {
+    if (isSuperFounder) {
+      return true;
+    }
     if (loading && !hasCache) {
       return false;
     }
@@ -276,10 +279,15 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
    * Fonction de visibilité pour les MENUS (tiroir mobile, menu latéral PC, barre du bas).
    * Comportement rétabli strictement comme avant :
    * - Un module « bientôt disponible » (COMING_SOON) ou en maintenance reste affiché dans le menu.
-   * - Seuls HIDDEN, INACTIVE ou isCitizenVisible === false le masquent.
-   * - Le Fondateur (isSuperFounder) conserve la visibilité complète d'inspection.
+   * - Seuls HIDDEN, INACTIVE ou isCitizenVisible === false le masquent pour les utilisateurs.
+   * - Le Fondateur (isSuperFounder) conserve la visibilité complète de TOUS les modules, qu'ils soient désactivés ou non.
    */
   const isModuleVisible = (id: string, surface?: AppSurface): boolean => {
+    // Le Fondateur voit tous les modules et toutes les sections, qu'ils soient désactivés ou non
+    if (isSuperFounder) {
+      return true;
+    }
+
     // Si en chargement initial sans cache local préalable : seuls les modules d'exception (SOS, Header, Signaler, etc.)
     // et les 4 onglets de navigation de base (Accueil, Carte, Sentinelles, Notifications) ont une valeur par défaut
     if (loading && !hasCache) {
@@ -292,8 +300,8 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
       return false;
     }
 
-    // Règle Souveraine "Contenu du menu latéral" :
-    // Si l'un des 4 modules parents du menu latéral est désactivé, lui et tout son contenu disparaissent chez TOUS les utilisateurs.
+    // Règle Souveraine "Contenu du menu latéral" pour les utilisateurs :
+    // Si l'un des 4 modules parents du menu latéral est désactivé, lui et tout son contenu disparaissent chez les utilisateurs.
     if (DRAWER_GROUP_IDS.has(id)) {
       return isDrawerSectionEnabled(id);
     }
@@ -309,11 +317,6 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
 
     const mod = getModule(id);
     if (!mod) return !loading || hasCache;
-
-    // Le Fondateur garde ce qu'il voit sur toutes les surfaces
-    if (isSuperFounder) {
-      return true;
-    }
 
     // Seuls HIDDEN ou INACTIVE le masquent dans les menus
     if (mod.status === 'HIDDEN' || mod.status === 'INACTIVE') {
@@ -364,11 +367,11 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
    */
   const isModuleOperationalForCitizen = (id: string): boolean => {
     if (!id) return false;
+    if (isSuperFounder) return true;
     if (loading && !hasCache) {
       if (ALWAYS_VISIBLE_MODULE_IDS.has(id)) return true;
       return false;
     }
-    if (isSuperFounder) return true;
 
     const mod = getModule(id);
     if (!mod) return false;
@@ -395,23 +398,30 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   };
 
   const isModuleEnabled = (id: string): boolean => {
+    if (isSuperFounder) return true;
     const mod = getModule(id);
     return mod ? mod.status === 'ACTIVE' : true;
   };
 
   const isModuleActive = (id: string): boolean => {
+    if (isSuperFounder) return true;
     const mod = getModule(id);
-    return mod ? mod.status === 'ACTIVE' : true;
+    if (!mod) return true;
+    return mod.status === 'ACTIVE';
   };
 
   const isModuleCitizenVisible = (id: string): boolean => {
+    if (isSuperFounder) return true;
     if (loading && !hasCache) {
       if (ALWAYS_VISIBLE_MODULE_IDS.has(id)) return true;
       return false;
     }
     const mod = getModule(id);
     if (!mod) return true;
-    if (isSuperFounder) return true;
+    const drawerParentId = DRAWER_SECTION_BY_CHILD[id];
+    if (drawerParentId && !isDrawerSectionEnabled(drawerParentId)) {
+      return false;
+    }
     return mod.status !== 'HIDDEN' && mod.status !== 'INACTIVE' && mod.isCitizenVisible !== false;
   };
 
@@ -448,6 +458,16 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     // Super founder always bypasses operational blocks for inspection
     if (isSuperFounder) {
       return { allowed: true, status };
+    }
+
+    const drawerParentId = DRAWER_SECTION_BY_CHILD[id];
+    if (drawerParentId && !isDrawerSectionEnabled(drawerParentId)) {
+      const drawerParent = getModule(drawerParentId);
+      return {
+        allowed: false,
+        status: drawerParent?.status === 'HIDDEN' ? 'HIDDEN' : 'INACTIVE',
+        reason: `Le module parent "${drawerParent?.name || 'Offres et wallet'}" est actuellement désactivé.`
+      };
     }
 
     // Règle Parent / Enfant : Si le parent a un statut bloquant, l'enfant hérite de l'inaccessibilité
@@ -727,9 +747,12 @@ export interface SubFeatureStatus {
 }
 
 export const useSubFeature = (id: string): SubFeatureStatus => {
-  const { getModule, isModuleCitizenVisible, isModuleActive, loading, hasCache } = useModuleRegistry();
+  const { getModule, isModuleCitizenVisible, isModuleActive, isSuperFounder, loading, hasCache } = useModuleRegistry();
   if (!id) {
     return { active: true, visible: true, module: undefined };
+  }
+  if (isSuperFounder) {
+    return { active: true, visible: true, module: getModule(id) };
   }
   if (loading && !hasCache) {
     if (ALWAYS_VISIBLE_MODULE_IDS.has(id)) {

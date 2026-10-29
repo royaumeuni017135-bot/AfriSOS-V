@@ -1901,7 +1901,8 @@ export const MapView: React.FC<MapViewProps> = ({
                selectedIncident.mediaUrl.startsWith('data:video/') || 
                selectedIncident.mediaUrl.includes('video') ? (
                 <video 
-                  src={selectedIncident.mediaUrl} 
+                  src={selectedIncident.mediaUrl.includes('#') ? selectedIncident.mediaUrl : `${selectedIncident.mediaUrl}#t=0.1`} 
+                  poster={selectedIncident.posterUrl}
                   controls 
                   playsInline 
                   preload="metadata"
@@ -2240,7 +2241,8 @@ export const MapView: React.FC<MapViewProps> = ({
               />
             ) : (
               <video
-                src={selectedPublication.mediaUrl}
+                src={selectedPublication.mediaUrl.includes('#') ? selectedPublication.mediaUrl : `${selectedPublication.mediaUrl}#t=0.1`}
+                poster={selectedPublication.posterUrl}
                 controls
                 playsInline
                 preload="metadata"

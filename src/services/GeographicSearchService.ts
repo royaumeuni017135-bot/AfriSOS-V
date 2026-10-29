@@ -224,6 +224,65 @@ export class GeographicSearchService {
   }
 
   /**
+   * Géocodage inverse : convertit des coordonnées GPS (lat, lng) en nom de lieu / quartier précis
+   */
+  static async reverseGeocode(lat: number, lng: number, selectedCity?: CityPreset): Promise<string> {
+    // 1. Recherche instantanée dans la base locale d'intérêt
+    let bestMatch: GeographicPoint | null = null;
+    let minDistSq = Infinity;
+
+    for (const pt of IVORIAN_GEOGRAPHIC_DATABASE) {
+      const dLat = pt.lat - lat;
+      const dLng = pt.lng - lng;
+      const distSq = dLat * dLat + dLng * dLng;
+      if (distSq < minDistSq) {
+        minDistSq = distSq;
+        bestMatch = pt;
+      }
+    }
+
+    // Si le lieu local le plus proche est à moins de ~1.5km (distSq < 0.00025)
+    if (bestMatch && minDistSq < 0.00025) {
+      return bestMatch.name || bestMatch.district || selectedCity?.name || 'Position détectée';
+    }
+
+    // 2. Si réseau en ligne, interroger la géolocalisation inversée OSM Nominatim
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 2000);
+        const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=17&addressdetails=1`;
+        const res = await fetch(url, { 
+          headers: { 'Accept-Language': 'fr' },
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const data = await res.json();
+          const addr = data.address || {};
+          const road = addr.road || addr.pedestrian || addr.suburb || addr.neighbourhood || addr.quarter || addr.amenity;
+          const district = addr.suburb || addr.neighbourhood || addr.city_district || addr.quarter;
+
+          if (road && district && road !== district) {
+            return `${road}, ${district}`;
+          }
+          if (road) return road;
+          if (district) return district;
+        }
+      } catch {
+        // En cas de timeout ou erreur réseau, continuer vers le meilleur match local
+      }
+    }
+
+    if (bestMatch) {
+      return bestMatch.name || bestMatch.district || selectedCity?.name || 'Position détectée';
+    }
+
+    return selectedCity?.districts?.[0] || selectedCity?.name || 'Position GPS';
+  }
+
+  /**
    * Helper to fetch current GPS location as a GeographicPoint
    */
   static async getGpsPoint(selectedCity: CityPreset): Promise<GeographicPoint> {

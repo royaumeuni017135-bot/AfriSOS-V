@@ -61,6 +61,13 @@ import { RaphaelSkillShopModal } from '../Copilot/RaphaelSkillShopModal';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { BugReportView } from './BugReportView';
 import { SuggestionView } from './SuggestionView';
+import {
+  executeRegisteredCopilotAction,
+  MODULE_UNAVAILABLE_MESSAGE,
+  PrefillReportDraftParams,
+  MapFocusParams
+} from '../../services/copilotActions';
+import { ThemeMode } from '../../utils/storage';
 
 /**
  * Détecte si le message de l'utilisateur exprime un bug ou une suggestion :
@@ -114,9 +121,11 @@ interface CopilotViewProps {
   incidents: Incident[];
   selectedCity: CityPreset;
   onBack: () => void;
-  onNavigateToTab?: (tab: MainTab) => void;
+  onNavigateToTab?: (tab: MainTab, mapFocus?: MapFocusParams) => void;
   onOpenSOS?: () => void;
   onOpenSecondaryView?: (view: any) => void;
+  onSelectTheme?: (theme: ThemeMode) => void;
+  onPrefillReportDraft?: (draft: PrefillReportDraftParams) => void;
   initialQuery?: string;
 }
 
@@ -149,11 +158,24 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   onNavigateToTab,
   onOpenSOS,
   onOpenSecondaryView,
+  onSelectTheme,
+  onPrefillReportDraft,
   initialQuery
 }) => {
   const { user, firebaseUser, raphaelConfig } = useAuth();
   const { keyboardInset } = useKeyboardInset();
-  const { getModule, isSuperFounder } = useModuleRegistry();
+  const { getModule, isModuleOperationalForCitizen, isSuperFounder } = useModuleRegistry();
+  const [actionToast, setActionToast] = useState<string | null>(null);
+  const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const showActionToast = (msg: string) => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    setActionToast(msg);
+    toastTimeoutRef.current = setTimeout(() => {
+      setActionToast(null);
+    }, 3200);
+  };
+
   const raphaelSkillsMod = getModule('raphael_skills');
   const skillsMode: 'ACTIVE' | 'COMING_SOON' | 'MAINTENANCE' | 'HIDDEN' =
     (raphaelSkillsMod?.mode as any) || (raphaelSkillsMod?.status as any) || 'COMING_SOON';
@@ -1044,8 +1066,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   confidenceLevel: 'HIGH',
                   suggestions: [
                     'Que se passe-t-il dans ma zone ?',
-                    'Raconte-moi une blague !',
-                    'Que penses-tu de l\'avenir de l\'IA ?'
+                    'Quelles sont les alertes actives ?',
+                    'Comment signaler un incident ?'
                   ]
                 }
               ];
@@ -1090,8 +1112,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           confidenceLevel: 'HIGH',
           suggestions: [
             'Que se passe-t-il dans ma zone ?',
-            'Raconte-moi une blague !',
-            'Que penses-tu de l\'avenir de l\'IA ?'
+            'Quelles sont les alertes actives ?',
+            'Comment signaler un incident ?'
           ]
         }
       ]);
@@ -1325,6 +1347,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     setIsTyping(true);
     scrollToBottom(true);
 
+    const isRealConnectedUser = Boolean(firebaseUser && user && user.id && user.id !== 'guest_user_id' && user.id !== 'guest');
+    const realPublicPseudo = isRealConnectedUser ? (user.publicPseudo || user.pseudo || '') : '';
+
     try {
       const response = await CopilotService.query({
         prompt: query || "Analyse cette image et dis-moi ce qu'il y a à savoir ou si un danger particulier est visible.",
@@ -1333,9 +1358,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         currentGps: gpsPosition,
         userTrustScore: user?.trustScore,
         userRole: user?.role,
-        userName: user?.firstName || user?.name || user?.email?.split('@')[0] || 'l\'ami',
+        userName: realPublicPseudo,
         userProfile: {
-          firstName: user?.firstName || user?.name || user?.email?.split('@')[0] || 'l\'ami',
+          publicPseudo: realPublicPseudo,
           city: selectedCity?.name || 'Abidjan',
           tone: 'tutoiement'
         },
@@ -1495,7 +1520,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           confidenceLevel: 'HIGH',
           suggestions: [
             'Que se passe-t-il dans ma zone ?',
-            'Raconte-moi une blague !'
+            'Quelles sont les alertes actives ?',
+            'Comment signaler un incident ?'
           ]
         }
       ]);
@@ -1507,40 +1533,61 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
   };
 
-  // Handle Smart Action clicks
+  // Handle Smart Action clicks with Lot A closed action registry
   const handleExecuteAction = (action: CopilotAction) => {
     const act = action.actionType || action.action;
-    switch (act) {
-      case 'NAVIGATE_MAP':
-        if (onNavigateToTab) onNavigateToTab('map');
-        break;
-      case 'NAVIGATE_ALERTS':
-        if (onNavigateToTab) onNavigateToTab('alerts');
-        break;
-      case 'NAVIGATE_REPORT':
-        if (onNavigateToTab) onNavigateToTab('report');
-        break;
-      case 'NAVIGATE_PROFILE':
-        if (onNavigateToTab) onNavigateToTab('profile');
-        break;
-      case 'NAVIGATE_INTELLIGENCE':
-        if (onOpenSecondaryView) onOpenSecondaryView('intelligence');
-        break;
-      case 'TRIGGER_SOS':
-        if (onOpenSOS) onOpenSOS();
-        break;
-      case 'CALL_EMERGENCY':
-        if (action.payload) {
-          window.location.href = action.payload;
-        } else {
-          window.location.href = 'tel:170';
+
+    // Actions historiques / raccourcis natifs simples
+    if (act === 'CALL_EMERGENCY') {
+      window.location.href = action.payload || 'tel:170';
+      return;
+    }
+    if (act === 'RETRY') {
+      if (action.payload) handleSend(action.payload);
+      return;
+    }
+
+    // Exécution sécurisée via le registre fermé (Lot A)
+    const result = executeRegisteredCopilotAction(
+      action,
+      {
+        onSelectTheme,
+        onNavigateTab: (tab, mapFocus) => {
+          if (onNavigateToTab) onNavigateToTab(tab, mapFocus);
+        },
+        onNavigateView: (view) => {
+          if (onOpenSecondaryView) onOpenSecondaryView(view);
+        },
+        onPrefillReportDraft: (draft) => {
+          if (onPrefillReportDraft) {
+            onPrefillReportDraft(draft);
+          } else if (onNavigateToTab) {
+            onNavigateToTab('report');
+          }
+        },
+        onOpenSOSModal: () => {
+          if (onOpenSOS) onOpenSOS();
+        },
+        showToast: (msg) => {
+          showActionToast(msg);
         }
-        break;
-      case 'RETRY':
-        if (action.payload) {
-          handleSend(action.payload);
+      },
+      {
+        isModuleAvailable: (moduleId: string) => {
+          if (isSuperFounder) return true;
+          return isModuleOperationalForCitizen ? isModuleOperationalForCitizen(moduleId) : true;
         }
-        break;
+      }
+    );
+
+    if (!result.executed) {
+      if (
+        result.message === MODULE_UNAVAILABLE_MESSAGE ||
+        result.reason === 'MODULE_UNAVAILABLE' ||
+        result.reason === 'UNKNOWN_ACTION'
+      ) {
+        showActionToast(MODULE_UNAVAILABLE_MESSAGE);
+      }
     }
   };
 
@@ -1550,25 +1597,25 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     switch (sourceType) {
       case 'REAL_DATA':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 light:bg-emerald-50 light:text-emerald-800 border border-emerald-500/20 light:border-emerald-300">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#092218] text-emerald-400 light:bg-emerald-50 light:text-emerald-800 border border-[#144632] light:border-emerald-300">
             <ShieldCheck className="w-3 h-3" /> Donnée Réelle AfriSOS
           </span>
         );
       case 'COMMUNITY_REPORT':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/10 text-amber-400 light:bg-amber-50 light:text-amber-900 border border-amber-500/20 light:border-amber-300">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#241A08] text-amber-400 light:bg-amber-50 light:text-amber-900 border border-[#4D3810] light:border-amber-300">
             <Radio className="w-3 h-3" /> Signalement Communautaire
           </span>
         );
       case 'SYSTEM_ANALYSIS':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#D4AF37]/10 text-[#D4AF37] light:bg-amber-100 light:text-[#7A5B00] border border-[#D4AF37]/30 light:border-amber-300">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#241E0C] text-[#D4AF37] light:bg-amber-100 light:text-[#7A5B00] border border-[#59481A] light:border-amber-300">
             <Sparkles className="w-3 h-3 text-[#F3C649] light:text-[#7A5B00]" /> Analyse Système
           </span>
         );
       case 'GENERAL_ADVICE':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-500/10 text-blue-400 light:bg-blue-50 light:text-blue-900 border border-blue-500/20 light:border-blue-300">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#0C192E] text-blue-400 light:bg-blue-50 light:text-blue-900 border border-[#1E3A66] light:border-blue-300">
             <Info className="w-3 h-3" /> Information Générale
           </span>
         );
@@ -1582,19 +1629,19 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     switch (level) {
       case 'HIGH':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-emerald-950/40 text-emerald-300 light:bg-emerald-50 light:text-emerald-800 border border-emerald-800/40 light:border-emerald-300">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-[#081C15] text-emerald-300 light:bg-emerald-50 light:text-emerald-800 border border-[#144632] light:border-emerald-300">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 light:bg-emerald-600"></span> Confiance élevée
           </span>
         );
       case 'MODERATE':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-950/40 text-amber-300 light:bg-amber-50 light:text-amber-900 border border-amber-800/40 light:border-amber-300">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-[#221706] text-amber-300 light:bg-amber-50 light:text-amber-900 border border-[#4D3810] light:border-amber-300">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-400 light:bg-amber-600"></span> Confiance modérée
           </span>
         );
       case 'UNVERIFIED':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-orange-950/40 text-orange-300 light:bg-orange-50 light:text-orange-900 border border-orange-800/40 light:border-orange-300">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-[#241206] text-orange-300 light:bg-orange-50 light:text-orange-900 border border-[#52280E] light:border-orange-300">
             <span className="w-1.5 h-1.5 rounded-full bg-orange-400 light:bg-orange-600"></span> Donnée non vérifiée
           </span>
         );
@@ -1623,23 +1670,25 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       <div className="space-y-1.5 text-[13px] leading-relaxed">
         {lines.map((line, idx) => {
           const trimmed = line.trim();
-          if (!trimmed) {
+          if (!trimmed || /^[-*_]{3,}$/.test(trimmed)) {
             return <div key={idx} className="h-1" />;
           }
 
+          const cleanedLine = line.replace(/^\s*#{1,6}\s+/, '');
+
           // Format bold text **text**
-          const parts = line.split(/(\*\*.*?\*\*)/g);
+          const parts = cleanedLine.split(/(\*\*.*?\*\*)/g);
           const formattedParts = parts.map((part, pIdx) => {
             if (part.startsWith('**') && part.endsWith('**')) {
               return <strong key={pIdx} className="font-bold text-[#F3C649] light:text-[#8C7322]">{part.slice(2, -2)}</strong>;
             }
-            if (part.startsWith('*') && part.endsWith('*')) {
-              return <em key={pIdx} className="italic opacity-90">{part.slice(1, -1)}</em>;
+            if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+              return <em key={pIdx} className="italic text-gray-300 light:text-[#383531]">{part.slice(1, -1)}</em>;
             }
             return part;
           });
 
-          if (trimmed.startsWith('•') || trimmed.startsWith('-')) {
+          if (trimmed.startsWith('•') || /^-\s+/.test(trimmed)) {
             return (
               <div key={idx} className="flex items-start gap-2 pl-2">
                 <span className="text-[#D4AF37] font-bold mt-0.5">•</span>
@@ -1654,9 +1703,24 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     );
   };
 
+  const fxMode = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('fx')
+    : null;
+
   return (
-    <div className="w-full h-full flex flex-col bg-[#050505] text-white light:bg-[#FBF9F4] light:text-[#171513] relative overflow-hidden">
+    <div
+      data-copilot-view="true"
+      data-copilot-fx={fxMode || undefined}
+      className="w-full h-full flex flex-col bg-[#050505] text-white light:bg-[#FBF9F4] light:text-[#171513] relative overflow-hidden"
+    >
       
+      {/* Toast visuel de confirmation des actions exécutées */}
+      {actionToast && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-emerald-600 text-white rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 pointer-events-none animate-in fade-in slide-in-from-top-2 border border-emerald-400/30">
+          <span>{actionToast}</span>
+        </div>
+      )}
+
       {/* 1. FIXED HEADER PARTAGÉ AVEC SÉLECTEUR INTÉGRÉ SOUS L'INTITULÉ */}
       <PageHeader
         title="Raphaël AI"
@@ -2105,7 +2169,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           <div 
             ref={scrollContainerRef}
             onScroll={handleScroll}
-            className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth"
+            data-copilot-messages-container="true"
+            className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4 bg-[#050505] light:bg-[#FBF9F4]"
           >
             {messages.map((msg, index) => {
               const isUser = msg.sender === 'user';
@@ -2116,20 +2181,21 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
               return (
                 <div
                   key={msg.id}
-                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} animate-in fade-in duration-200`}
+                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                 >
                   {/* Message Bubble */}
                   <div
-                    className={`max-w-[92%] sm:max-w-[80%] px-4 py-2.5 rounded-2xl shadow-sm space-y-1.5 transition-all ${
+                    data-copilot-bubble="true"
+                    className={`max-w-[92%] sm:max-w-[80%] px-4 py-2.5 rounded-2xl space-y-1.5 ${
                       isUser
-                        ? 'bg-[#D4AF37] text-black font-medium rounded-tr-sm shadow-md'
-                        : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm shadow-[0_4px_20px_rgba(0,0,0,0.2)]'
+                        ? 'bg-[#D4AF37] text-black font-medium rounded-tr-sm'
+                        : 'bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm'
                     }`}
                   >
                     {!isUser && (msg.sourceType || msg.confidenceLevel || msg.isOfflineResponse) && (
-                      <div className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-gray-800/80 light:border-gray-100">
+                      <div className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-[#222222] light:border-[#EBE6DC]">
                         {msg.isOfflineResponse && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/10 text-amber-500 light:bg-amber-100 light:text-amber-800 border border-amber-500/20">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#241A08] text-amber-400 light:bg-amber-100 light:text-amber-800 border border-[#4D3810] light:border-amber-300">
                             <WifiOff className="w-3 h-3" /> Réponse hors ligne
                           </span>
                         )}
@@ -2150,12 +2216,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                           <button
                             key={actIdx}
                             onClick={() => handleExecuteAction(act)}
-                            className={`text-xs px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition-all ${
+                            className={`text-xs px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
                               act.actionType === 'TRIGGER_SOS'
-                                ? 'bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-900/30 animate-pulse'
+                                ? 'bg-red-600 hover:bg-red-700 text-white'
                                 : act.actionType === 'CALL_EMERGENCY'
                                 ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                                : 'bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/40'
+                                : 'bg-[#241E0C] hover:bg-[#332A11] light:bg-[#FAF3E0] text-[#D4AF37] light:text-[#8C7322] border border-[#59481A] light:border-[#D4AF37]'
                             }`}
                           >
                             {act.label}
@@ -2164,7 +2230,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between text-[10px] font-mono opacity-90 pt-1 border-t border-white/5 light:border-black/5 mt-1">
+                    <div
+                      data-copilot-bubble-footer="true"
+                      className={`flex items-center justify-between text-[10px] font-mono pt-1.5 border-t mt-1.5 ${
+                        isUser
+                          ? 'border-[#B89628]'
+                          : 'border-[#222222] light:border-[#E5DFD5]'
+                      }`}
+                    >
                       {!isUser && msg.territorialContext?.dataTimestamp ? (
                         <span className="text-gray-400 light:text-gray-500">Synchro : {msg.territorialContext.dataTimestamp}</span>
                       ) : <span />}
@@ -2174,20 +2247,20 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCopyMessage(msg.id, msg.text)}
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-sans font-medium transition-all active:scale-95 cursor-pointer ${
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-sans font-medium cursor-pointer ${
                             copiedMessageId === msg.id
-                              ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
+                              ? 'bg-[#092218] light:bg-emerald-50 text-emerald-400 light:text-emerald-700 border border-[#144632] light:border-emerald-300'
                               : isUser
-                              ? 'text-black/70 hover:text-black hover:bg-black/10'
-                              : 'text-gray-400 hover:text-[#D4AF37] dark:hover:text-[#D4AF37] hover:bg-white/5 light:hover:bg-black/5'
+                              ? 'text-black hover:bg-[#C5A028]'
+                              : 'text-gray-400 light:text-[#57524D] hover:text-[#D4AF37] hover:bg-[#181818] light:hover:bg-[#F3EFE6]'
                           }`}
                           title={copiedMessageId === msg.id ? "Copié !" : "Copier le message"}
                           aria-label="Copier le message"
                         >
                           {copiedMessageId === msg.id ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-in zoom-in-75 duration-150" />
-                              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Copié</span>
+                              <Check className="w-3.5 h-3.5 text-emerald-400 light:text-emerald-700" />
+                              <span className="text-[10px] text-emerald-400 light:text-emerald-700 font-semibold">Copié</span>
                             </>
                           ) : (
                             <>
@@ -2201,22 +2274,22 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                           <button
                             type="button"
                             onClick={() => speakMessage(msg.id, msg.text)}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-sans font-semibold transition-all active:scale-95 shadow-sm ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-sans font-semibold cursor-pointer ${
                               playingMessageId === msg.id
-                                ? 'bg-rose-500/20 text-rose-400 border border-rose-500/50 animate-pulse'
-                                : 'bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/30'
+                                ? 'bg-[#2A0F14] light:bg-rose-50 text-rose-400 light:text-rose-700 border border-[#6E1D2A] light:border-rose-300'
+                                : 'bg-[#241E0C] hover:bg-[#332A11] light:bg-[#FAF3E0] light:hover:bg-[#F2E6C2] text-[#D4AF37] light:text-[#8C7322] border border-[#59481A] light:border-[#D4AF37]'
                             }`}
                             title={playingMessageId === msg.id ? "Arrêter la lecture vocale" : "Écouter la réponse de Raphaël (synthèse vocale en français)"}
                           >
                             {playingMessageId === msg.id ? (
                               <>
                                 <Square className="w-3.5 h-3.5 fill-current" />
-                                <span>⏸ Arrêter</span>
+                                <span>Arrêter</span>
                               </>
                             ) : (
                               <>
                                 <Volume2 className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C7322]" />
-                                <span>🔊 Écouter</span>
+                                <span>Écouter</span>
                               </>
                             )}
                           </button>
@@ -2224,7 +2297,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
                         <span className={`inline-flex items-center gap-1 ${isUser ? 'text-black font-semibold' : 'text-gray-400 light:text-gray-500'}`} title={isUser && msg.sendStatus === 'sending' ? "Envoi en cours..." : undefined}>
                           {isUser && msg.sendStatus === 'sending' && (
-                            <RefreshCw className="w-3 h-3 animate-spin text-black/70 mr-0.5" />
+                            <RefreshCw className="w-3 h-3 animate-spin text-black mr-0.5" />
                           )}
                           {msg.timestamp}
                         </span>
@@ -2236,7 +2309,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   {!isUser && feedbackIntent && isLastAssistantMessageInBlock && (
                     <div className="mt-2 pl-1 max-w-[92%] sm:max-w-[80%]">
                       {submittedFeedbackMessageIds[msg.id] ? (
-                        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1A1A1A]/40 light:bg-[#F3EFE6]/40 text-emerald-500 light:text-emerald-600 border border-[#2A2A2A]/40 light:border-[#E5DFD5]/40 shadow-xs">
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#141414] light:bg-[#F3EFE6] text-emerald-400 light:text-emerald-700 border border-[#2A2A2A] light:border-[#E5DFD5]">
                           <span>✓ Envoyé</span>
                         </div>
                       ) : (
@@ -2248,7 +2321,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                             initialDescription: prevUserMsg?.text || '',
                             messageId: msg.id
                           })}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1A1A1A] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all shadow-sm active:scale-95 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#241E0C] light:hover:bg-[#EAE3D2] text-gray-200 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] cursor-pointer"
                         >
                           <span>{feedbackIntent === 'BUG' ? '🛠️' : '💡'}</span>
                           <span>{feedbackIntent === 'BUG' ? "Envoyer ce bug à l'équipe" : "Envoyer cette suggestion à l'équipe"}</span>
@@ -2264,7 +2337,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                           key={sIdx}
                           onClick={() => handleSend(sug)}
                           disabled={isTyping}
-                          className="text-[11px] px-3 py-1.5 rounded-xl bg-[#1A1A1A] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all flex items-center gap-1.5 shadow-sm active:scale-95 disabled:opacity-50"
+                          className="text-[11px] px-3 py-1.5 rounded-xl bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#241E0C] light:hover:bg-[#EAE3D2] text-gray-200 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                           <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
                           <span>{sug}</span>
@@ -2277,14 +2350,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             })}
 
             {isTyping && (
-              <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/30 text-xs text-[#D4AF37] w-fit shadow-md animate-in fade-in">
+              <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#59481A] light:border-[#D4AF37] text-xs text-[#D4AF37] w-fit">
                 <RefreshCw className="w-4 h-4 animate-spin text-[#D4AF37] shrink-0" />
                 <div className="space-y-0.5">
                   <p className="font-semibold">
                     {isPendingSecurityQuery ? "Analyse territoriale en cours..." : "Raphaël réfléchit..."}
                   </p>
                   {showWakingServerMessage ? (
-                    <p className="text-[10px] text-amber-400/90 light:text-amber-700 animate-in fade-in">
+                    <p className="text-[10px] text-amber-400 light:text-amber-700">
                       Raphaël met plus de temps que d'habitude à répondre, merci de patienter…
                     </p>
                   ) : isPendingSecurityQuery ? (
@@ -2295,12 +2368,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             )}
 
             <div ref={messagesEndRef} />
-            <div style={{ height: `${keyboardInset}px` }} className="shrink-0 transition-all duration-200" />
+            <div style={{ height: `${keyboardInset}px` }} className="shrink-0" />
           </div>
 
           {/* FIXED BOTTOM COMPOSER */}
           <footer
-            className="shrink-0 px-3 py-2 sm:py-2.5 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border-t border-[#2A2A2A] light:border-[#E5DFD5] backdrop-blur-md z-20 font-sans afrisos-composer"
+            className="shrink-0 px-3 py-2 sm:py-2.5 bg-[#0A0A0A] light:bg-[#FFFFFF] border-t border-[#2A2A2A] light:border-[#E5DFD5] z-20 font-sans afrisos-composer"
           >
             {!chatSub.active ? (
               <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-center text-xs text-amber-400 max-w-4xl mx-auto flex items-center justify-center gap-2 select-text">
@@ -2428,7 +2501,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                         }
                       }}
                       disabled={isTyping}
-                      className={`w-full py-2.5 pl-3.5 pr-8 rounded-xl bg-[#141414] light:bg-[#F3EFE6] border transition-all text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none resize-none min-h-[40px] max-h-[140px] overflow-y-auto leading-relaxed ${
+                      className={`w-full py-2.5 pl-3.5 pr-8 rounded-xl bg-[#141414] light:bg-[#F3EFE6] border transition-colors text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none resize-none min-h-[40px] max-h-[140px] overflow-y-auto no-scrollbar leading-relaxed ${
                         isListening
                           ? 'border-rose-500 ring-2 ring-rose-500/30'
                           : 'border-[#2A2A2A] light:border-[#E5DFD5] focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]'

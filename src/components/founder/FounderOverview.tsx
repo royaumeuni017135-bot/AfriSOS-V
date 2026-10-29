@@ -99,9 +99,10 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
   );
   const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
   const rawDisplayName = firebaseUser?.displayName || user?.name || '';
-  const founderDisplayName = (isFounderAccount || rawDisplayName.includes('KMJ') || rawDisplayName === 'JHS KMJ' || !rawDisplayName)
+  const isCofounderAccount = (user as any)?.displayRole === 'COFOUNDER' || (user as any)?.isCoFounder === true;
+  const founderDisplayName = isSovereignFounder
     ? 'Sylvester'
-    : rawDisplayName;
+    : (rawDisplayName || (isCofounderAccount ? 'Cofondateur' : 'Administrateur'));
   const founderAvatar = user?.avatar || firebaseUser?.photoURL || 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?auto=format&fit=crop&q=80&w=250';
 
   // Live Real-Time Clock

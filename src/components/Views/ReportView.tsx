@@ -45,6 +45,8 @@ import { isFounderOrCofounder } from '../../utils/publicIdentity';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { UserAvatar } from '../shared/UserAvatar';
 
+import { PrefillReportDraftParams } from '../../services/copilotActions';
+
 interface ReportViewProps {
   selectedCity: CityPreset;
   onReportSuccess: () => void;
@@ -52,6 +54,7 @@ interface ReportViewProps {
   onClose?: () => void;
   initialDescription?: string;
   initialMediaFiles?: File[];
+  initialDraft?: PrefillReportDraftParams;
 }
 
 export type SubmissionState = 'DRAFT' | 'SUBMITTING' | 'SUBMITTED' | 'QUEUED_OFFLINE' | 'FAILED';
@@ -101,7 +104,7 @@ interface SelectedMedia {
   posterUrl?: string;
 }
 
-export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose, initialDescription, initialMediaFiles }) => {
+export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose, initialDescription, initialMediaFiles, initialDraft }) => {
   const { isGuest, firebaseUser, user, triggerAuthRequiredModal } = useAuth();
   const isFounder = isFounderOrCofounder(user || firebaseUser);
   const descSub = useSubFeature('report_desc');
@@ -123,11 +126,23 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
   const sentinelPass = useSentinelPass();
 
-  const [type, setType] = useState<IncidentType>('accident');
-  const [district, setDistrict] = useState('');
-  const [addressName, setAddressName] = useState('');
-  const [description, setDescription] = useState(initialDescription || '');
-  const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>('modere');
+  const [type, setType] = useState<IncidentType>(initialDraft?.type || 'accident');
+  const [district, setDistrict] = useState(initialDraft?.district || '');
+  const [addressName, setAddressName] = useState(initialDraft?.addressName || '');
+  const [description, setDescription] = useState(initialDraft?.description || initialDescription || '');
+  const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>(
+    (initialDraft?.severity as any) || 'modere'
+  );
+
+  useEffect(() => {
+    if (initialDraft) {
+      if (initialDraft.type) setType(initialDraft.type);
+      if (initialDraft.severity) setSeverity(initialDraft.severity as any);
+      if (initialDraft.district) setDistrict(initialDraft.district);
+      if (initialDraft.addressName) setAddressName(initialDraft.addressName);
+      if (initialDraft.description) setDescription(initialDraft.description);
+    }
+  }, [initialDraft]);
 
   const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>([]);
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
@@ -408,33 +423,58 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const executeFinalSubmit = async () => {
     if (submissionLockRef.current) return;
     if (isGuest || !firebaseUser) {
-      triggerAuthRequiredModal('Pour publier un signalement d\'incident, vous devez vous connecter avec votre compte Google.');
+      triggerAuthRequiredModal("Pour publier un signalement d'incident, vous devez vous connecter avec votre compte Google.");
       return;
     }
 
-    const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} · ${district}`;
+    const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || "Incident"} · ${district}`;
     const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
     const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? selectedCity.lng;
 
     const enrichedDetails = [
       subtype || null,
-      hasCasualties === 'oui' ? 'Blessés' : hasCasualties === 'non' ? 'Aucun blessé' : null,
-      servicesNeeded.length > 0 ? servicesNeeded.join(', ') : null,
-      ongoingDanger === 'oui' ? 'Danger présent' : null,
-    ].filter(Boolean).join(' • ');
+      hasCasualties === "oui" ? "Blessés" : hasCasualties === "non" ? "Aucun blessé" : null,
+      servicesNeeded.length > 0 ? servicesNeeded.join(", ") : null,
+      ongoingDanger === "oui" ? "Danger présent" : null,
+    ].filter(Boolean).join(" • ");
 
-    const photoItems = selectedMedia.filter(m => m.type === 'PHOTO');
-    const photosUploaded: { type: 'PHOTO'; url: string; posterUrl?: string }[] = [];
-    for (const p of photoItems) {
-      if (p.url) {
-        photosUploaded.push({ type: 'PHOTO', url: p.url, posterUrl: p.posterUrl });
+    // Préparer les médias pour la file d'attente persistante
+    const filesMap = new Map<string, File>();
+    const photosToUpload: { id: string; storageKey: string; name: string; size: number; finalUrl?: string; finalPosterUrl?: string }[] = [];
+    const videosToUpload: { id: string; storageKey: string; name: string; size: number; duration?: number; finalUrl?: string; finalPosterUrl?: string }[] = [];
+    const alreadyUploaded: { type: "PHOTO"; url: string; posterUrl?: string }[] = [];
+
+    for (const m of selectedMedia) {
+      if (m.url) {
+        alreadyUploaded.push({ type: "PHOTO", url: m.url, posterUrl: m.posterUrl });
+      } else if (m.file) {
+        if (m.type === "VIDEO") {
+          const storageKey = `offline_video_${Date.now()}_${m.id}`;
+          filesMap.set(storageKey, m.file);
+          videosToUpload.push({
+            id: m.id,
+            storageKey,
+            name: m.file.name,
+            size: m.file.size
+          });
+        } else {
+          const storageKey = `offline_photo_${Date.now()}_${m.id}`;
+          filesMap.set(storageKey, m.file);
+          photosToUpload.push({
+            id: m.id,
+            storageKey,
+            name: m.file.name,
+            size: m.file.size
+          });
+        }
       }
     }
 
-    const reportPayload = {
+    const jobPayload = {
+      sourceForm: 'REPORT' as const,
+      title,
       type,
       subtype,
-      title,
       details: enrichedDetails || undefined,
       description: description.trim(),
       location: {
@@ -448,57 +488,23 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       district,
       severity,
       authorHasPass: sentinelPass.active,
-      photos: photosUploaded,
       allowLikes,
-      allowComments
+      allowComments,
+      photos: alreadyUploaded,
+      photosToUpload: photosToUpload.length > 0 ? photosToUpload : undefined,
+      videos: videosToUpload
     };
 
-    try {
-      setIsSubmitting(true);
-      submissionLockRef.current = true;
-      setShowConfirmationModal(false);
+    // Enrôler dans la file MediaJobQueue (survit fermeture, verrouillage, coupure réseau)
+    MediaJobQueue.enqueue(jobPayload, filesMap).catch((err) => {
+      console.error('[ReportView] Erreur MediaJobQueue.enqueue:', err);
+    });
 
-      const result = addIncident(reportPayload);
-
-      let writeTimedOut = false;
-      if (result.newIncident) {
-        try {
-          const syncRes = await IncidentRepository.syncToFirestoreWithTimeout(result.newIncident, 45000);
-          if (syncRes.timedOut) writeTimedOut = true;
-        } catch (syncErr) {
-          console.warn('[ReportView] Sync Firestore exception, repli local:', syncErr);
-        }
-      }
-
-      setIsSubmitting(false);
-      submissionLockRef.current = false;
-
-      if (writeTimedOut) {
-        setSubmissionState('QUEUED_OFFLINE');
-        NotificationService.dispatchNotification({
-          title: `📶 Signalement conservé en file d'attente`,
-          message: `Envoi lent : ton signalement "${title}" sera envoyé dès que la connexion le permet.`,
-          type: 'system',
-          severity: 'faible',
-          incidentId: result.newIncident?.id
-        });
-      } else {
-        setSubmissionState('SUBMITTED');
-        setLastReportResult(result);
-        NotificationService.dispatchNotification({
-          title: `📢 Signalement enregistré : ${title}`,
-          message: `Votre signalement a été enregistré avec succès.`,
-          type: 'community',
-          severity: 'faible',
-          incidentId: result.newIncident?.id
-        });
-      }
-    } catch (err: any) {
-      setIsSubmitting(false);
-      setSubmissionState('FAILED');
-      setSubmissionError(err?.message || 'Échec de transmission.');
-      submissionLockRef.current = false;
-    }
+    // Fermeture immédiate du résumé et du formulaire pour retour direct au fil
+    setShowConfirmationModal(false);
+    onReportSuccess();
+    if (onClose) onClose();
+    else if (onBack) onBack();
   };
 
   const handleCloseForm = () => {
@@ -595,7 +601,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             {/* Pastille 2 : Lieu */}
             <button
               type="button"
-              onClick={() => setShowSearchModal(true)}
+              onClick={() => setShowMapPicker(true)}
               className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
                 district
                   ? 'bg-blue-500/15 text-blue-400 light:text-blue-700 border-blue-500/40'
@@ -662,12 +668,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                   }}
                   className={`p-2.5 rounded-xl border text-xs text-left transition-all flex items-center gap-2 cursor-pointer ${
                     type === t.type
-                      ? 'bg-[#D4AF37]/20 border-[#D4AF37] font-black text-[#D4AF37] light:text-[#8C6D1F] shadow-sm'
-                      : 'bg-white/5 light:bg-black/5 border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:border-gray-700'
+                      ? 'bg-[#D4AF37]/25 border-[#D4AF37] font-black text-[#D4AF37] light:text-[#8C6D1F] shadow-sm ring-1 ring-[#D4AF37]/40'
+                      : 'bg-zinc-900/90 light:bg-black/5 border-gray-700 light:border-[#E5E0D5] text-white light:text-[#171513] hover:border-[#D4AF37]/60 hover:text-[#D4AF37]'
                   }`}
                 >
                   <span className="text-base shrink-0">{t.icon}</span>
-                  <span className="truncate">{t.label}</span>
+                  <span className="truncate font-bold">{t.label}</span>
                 </button>
               ))}
             </div>
@@ -675,7 +681,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             {/* Sous-types */}
             {SUBTYPES_BY_INCIDENT_TYPE[type] && (
               <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5]">
-                <span className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase tracking-wider block mb-1.5">
+                <span className="text-[10px] font-bold text-gray-200 light:text-[#6B6661] uppercase tracking-wider block mb-1.5">
                   Précisez le type ({INCIDENT_TYPES.find(t => t.type === type)?.label}) :
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -684,10 +690,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                       type="button"
                       key={sub}
                       onClick={() => setSubtype(subtype === sub ? '' : sub)}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer ${
                         subtype === sub
-                          ? 'bg-[#D4AF37] text-black font-extrabold'
-                          : 'bg-white/5 light:bg-black/5 text-gray-300 light:text-[#171513] border border-gray-800 light:border-[#E5E0D5]'
+                          ? 'bg-[#D4AF37] text-black shadow-md ring-2 ring-[#D4AF37]/50'
+                          : 'bg-zinc-900 light:bg-black/5 text-white light:text-[#171513] border border-gray-700 light:border-[#E5E0D5] hover:border-[#D4AF37]'
                       }`}
                     >
                       {sub}
@@ -707,10 +713,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             disabled={!descSub.active}
             placeholder="Que se passe-t-il ? Décrivez précisément la situation (minimum 10 caractères)..."
             rows={4}
-            className="w-full p-3.5 rounded-2xl bg-[#0E0E10] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] focus:border-[#D4AF37] text-sm text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#8C867E] focus:outline-none transition-all resize-none font-sans"
+            className="w-full p-3.5 rounded-2xl bg-[#0E0E10] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] focus:border-[#D4AF37] text-sm text-white light:text-[#171513] placeholder-gray-400 light:placeholder-[#8C867E] focus:outline-none transition-all resize-none font-sans"
           />
           <div className="flex items-center justify-between text-[10px] px-1">
-            <span className={description.trim().length >= 10 ? 'text-emerald-400 font-bold' : 'text-gray-400'}>
+            <span className={description.trim().length >= 10 ? 'text-emerald-400 font-bold' : 'text-gray-300'}>
               {description.trim().length >= 10 ? '✓ Description valide (≥ 10 caractères)' : `${description.trim().length} / 10 min. caractères`}
             </span>
             {isListening && (
@@ -724,18 +730,18 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         {/* 4. VIGNETTES MÉDIAS & PROGRESSION */}
         {selectedMedia.length > 0 && (
           <div className="space-y-2">
-            <span className="text-[10px] font-mono font-bold text-gray-400 light:text-[#6B6661] uppercase tracking-wider block">
+            <span className="text-[10px] font-mono font-bold text-gray-300 light:text-[#6B6661] uppercase tracking-wider block">
               Médias joints ({selectedMedia.length})
             </span>
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
               {selectedMedia.map((media) => (
-                <div key={media.id} className="relative rounded-xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black aspect-square group">
+                <div key={media.id} className="relative rounded-xl overflow-hidden border border-gray-700 light:border-[#E5E0D5] bg-black aspect-square group">
                   {media.type === 'PHOTO' ? (
                     <img src={media.preview} alt="Aperçu" className="w-full h-full object-cover" />
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center bg-gray-900 text-gray-300 p-2 text-center">
+                    <div className="w-full h-full flex flex-col items-center justify-center bg-gray-900 text-gray-200 p-2 text-center">
                       <Video className="w-6 h-6 text-[#D4AF37] mb-1" />
-                      <span className="text-[9px] truncate max-w-full font-mono">{media.file.name}</span>
+                      <span className="text-[9px] truncate max-w-full font-mono text-white">{media.file.name}</span>
                     </div>
                   )}
                   <button
@@ -760,7 +766,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         {/* 5. SUGGESTIONS RAPIDES & AFRISOS INTELLIGENCE */}
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono font-bold text-gray-400 light:text-[#6B6661] uppercase tracking-wider flex items-center gap-1">
+            <span className="text-[10px] font-mono font-bold text-gray-300 light:text-[#6B6661] uppercase tracking-wider flex items-center gap-1">
               <Sparkles className="w-3 h-3 text-[#D4AF37]" />
               <span>Suggestions rapides</span>
             </span>
@@ -785,7 +791,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                     setDescription(prev => prev ? `${prev} • ${tag}` : tag);
                   }
                 }}
-                className="px-2.5 py-1 rounded-lg bg-white/5 light:bg-black/5 hover:bg-[#D4AF37]/10 hover:text-[#D4AF37] border border-gray-800 light:border-[#E5E0D5] text-[10px] font-semibold text-gray-300 light:text-[#171513] transition-all cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-zinc-900 light:bg-black/5 hover:bg-[#D4AF37]/20 hover:text-[#D4AF37] border border-gray-700 light:border-[#E5E0D5] text-[11px] font-extrabold text-white light:text-[#171513] transition-all cursor-pointer"
               >
                 + {tag}
               </button>
@@ -798,7 +804,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           <button
             type="button"
             onClick={() => setShowMoreDetails(!showMoreDetails)}
-            className="w-full p-3 rounded-2xl bg-white/5 light:bg-black/5 hover:bg-white/10 light:hover:bg-black/10 border border-gray-800 light:border-[#E5E0D5] flex items-center justify-between text-xs font-black text-gray-300 light:text-[#171513] transition-all cursor-pointer"
+            className="w-full p-3 rounded-2xl bg-zinc-900 light:bg-black/5 hover:bg-zinc-800 light:hover:bg-black/10 border border-gray-700 light:border-[#E5E0D5] flex items-center justify-between text-xs font-black text-white light:text-[#171513] transition-all cursor-pointer"
           >
             <span className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-[#D4AF37]" />
@@ -808,20 +814,20 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           </button>
 
           {showMoreDetails && (
-            <div className="mt-3 p-3.5 rounded-2xl bg-[#0A0A0C] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-4 animate-in fade-in duration-150">
+            <div className="mt-3 p-3.5 rounded-2xl bg-[#0A0A0C] light:bg-[#FAF7F0] border border-gray-700 light:border-[#E5E0D5] space-y-4 animate-in fade-in duration-150">
               {/* Victimes / Blessés */}
               <div className="space-y-1.5">
-                <span className="text-[11px] font-bold text-gray-300 light:text-[#171513] block">Y a-t-il des blessés ou victimes ?</span>
+                <span className="text-[11px] font-extrabold text-white light:text-[#171513] block">Y a-t-il des blessés ou victimes ?</span>
                 <div className="flex gap-2">
                   {['oui', 'non', 'inconnu'].map((val) => (
                     <button
                       type="button"
                       key={val}
                       onClick={() => setHasCasualties(val as any)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer capitalize ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer capitalize ${
                         hasCasualties === val
-                          ? val === 'oui' ? 'bg-red-500 text-white' : 'bg-[#D4AF37] text-black'
-                          : 'bg-white/5 light:bg-black/5 border border-gray-800 light:border-[#E5E0D5] text-gray-400'
+                          ? val === 'oui' ? 'bg-red-500 text-white shadow-md' : 'bg-[#D4AF37] text-black shadow-md'
+                          : 'bg-zinc-900 light:bg-black/5 border border-gray-700 light:border-[#E5E0D5] text-white light:text-[#171513]'
                       }`}
                     >
                       {val === 'oui' ? '🔴 Oui' : val === 'non' ? '🟢 Non' : '⚪ Ne sait pas'}
@@ -832,17 +838,17 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
               {/* Danger présent */}
               <div className="space-y-1.5">
-                <span className="text-[11px] font-bold text-gray-300 light:text-[#171513] block">Le danger est-il encore présent ?</span>
+                <span className="text-[11px] font-extrabold text-white light:text-[#171513] block">Le danger est-il encore présent ?</span>
                 <div className="flex gap-2">
                   {['oui', 'non'].map((val) => (
                     <button
                       type="button"
                       key={val}
                       onClick={() => setOngoingDanger(val as any)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer capitalize ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer capitalize ${
                         ongoingDanger === val
-                          ? val === 'oui' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
-                          : 'bg-white/5 light:bg-black/5 border border-gray-800 light:border-[#E5E0D5] text-gray-400'
+                          ? val === 'oui' ? 'bg-rose-600 text-white shadow-md' : 'bg-emerald-600 text-white shadow-md'
+                          : 'bg-zinc-900 light:bg-black/5 border border-gray-700 light:border-[#E5E0D5] text-white light:text-[#171513]'
                       }`}
                     >
                       {val === 'oui' ? '🚨 Oui (En cours)' : '✅ Non (Terminé)'}
@@ -931,7 +937,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             {/* Position */}
             <button
               type="button"
-              onClick={() => setShowSearchModal(true)}
+              onClick={() => setShowMapPicker(true)}
               className="p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/30 hover:bg-blue-500 hover:text-white transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
               title="Changer la position"
             >

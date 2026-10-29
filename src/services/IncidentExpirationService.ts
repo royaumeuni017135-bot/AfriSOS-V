@@ -38,7 +38,10 @@ export function isIncidentExpired(incident: Incident): boolean {
   if (
     incident.intelligenceStatus === 'EXPIRED' ||
     incident.intelligenceStatus === 'RESOLVED' ||
-    incident.currentStatus === 'termine'
+    incident.currentStatus === 'termine' ||
+    incident.confidenceStatus === 'resolu' ||
+    (incident as any).status === 'EXPIRED' ||
+    (incident as any).status === 'RESOLVED'
   ) {
     return true;
   }
@@ -77,7 +80,15 @@ export function getPublicationExpirationDate(pub: CitizenPublication, incidents?
  * Détermine si une publication citoyenne est expirée ou pas encore active.
  */
 export function isPublicationExpired(pub: CitizenPublication, incidents?: Incident[]): boolean {
-  if ((pub as any).status === 'EXPIRED' || pub.status === 'REMOVED') {
+  if (
+    (pub as any).status === 'EXPIRED' ||
+    (pub as any).status === 'RESOLVED' ||
+    pub.status === 'REMOVED' ||
+    pub.currentStatus === 'termine' ||
+    (pub as any).intelligenceStatus === 'EXPIRED' ||
+    (pub as any).intelligenceStatus === 'RESOLVED' ||
+    (pub as any).confidenceStatus === 'resolu'
+  ) {
     return true;
   }
 

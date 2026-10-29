@@ -85,7 +85,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   isScamHunterActive = false,
   currentUser
 }) => {
-  const { isModuleVisible, getModuleStatus } = useModuleRegistry();
+  const { isModuleVisible, getModuleStatus, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
+  const effectiveIsSuperFounder = Boolean(isSuperFounder || registryIsSuperFounder);
 
   // Unified click handler map aligned strictly with LeftDrawer
   const handleItemClick = (itemId: string) => {
@@ -321,9 +322,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
   // Check item visibility based strictly on module registry & LeftDrawer constraints
   const checkItemVisible = (item: NavItemConfig, sectionModuleId?: string): boolean => {
-    if (item.requiresFounder && !isSuperFounder) return false;
-    if (item.requiresScamHunter && (!isScamHunterActive || !onOpenScamReport)) return false;
+    if (item.requiresFounder && !effectiveIsSuperFounder) return false;
+    if (item.requiresScamHunter && ((!isScamHunterActive && !effectiveIsSuperFounder) || !onOpenScamReport)) return false;
 
+    if (effectiveIsSuperFounder) return true;
     if (!item.moduleId) return true; // Home or unconstrained
 
     if (sectionModuleId && !isModuleVisible(sectionModuleId, 'drawer')) {
@@ -391,15 +393,22 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
           {/* Categorized Sections */}
           {NAV_SECTIONS.map((section) => {
-            if (!isModuleVisible(section.moduleId, 'drawer')) return null;
+            if (!effectiveIsSuperFounder && !isModuleVisible(section.moduleId, 'drawer')) return null;
 
             const visibleItems = section.items.filter(item => checkItemVisible(item, section.moduleId));
             if (visibleItems.length === 0) return null;
 
+            const sectionStatus = getModuleStatus(section.moduleId);
+
             return (
               <div key={section.id} className="space-y-1">
-                <div className="px-3 text-[10px] font-black uppercase tracking-widest text-[#D4AF37] light:text-[#8C7322]/90">
-                  {section.title}
+                <div className="px-3 flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-widest text-[#D4AF37] light:text-[#8C7322]/90">
+                  <span>{section.title}</span>
+                  {effectiveIsSuperFounder && sectionStatus !== 'ACTIVE' && (
+                    <span className="text-[8px] font-mono font-black px-1.5 py-0.5 rounded border uppercase bg-red-500/20 text-red-300 border-red-500/40 shrink-0">
+                      {sectionStatus === 'INACTIVE' ? 'DÉSACTIVÉ' : sectionStatus}
+                    </span>
+                  )}
                 </div>
                 {visibleItems.map(renderItem)}
               </div>

@@ -34,10 +34,12 @@ import {
   SERVER_VERSION
 } from '../../config/appVersion';
 import { useAuth } from '../../context/AuthContext';
+import { useAppVersion } from '../../hooks/useAppVersion';
 
 export const FounderVersionsCenter: React.FC = () => {
   const { firebaseUser, user } = useAuth();
   const founderEmail = (firebaseUser?.email || user?.email || 'SUPREME_FOUNDER').toLowerCase().trim();
+  const appVersionState = useAppVersion();
 
   const [registry, setRegistry] = useState<Record<string, ComponentVersionInfo>>({ ...INITIAL_COMPONENT_VERSIONS });
   const [selectedCompForPublish, setSelectedCompForPublish] = useState<ComponentVersionInfo | null>(null);
@@ -152,7 +154,16 @@ export const FounderVersionsCenter: React.FC = () => {
     }
   };
 
-  const componentsArray = Object.values(registry);
+  const componentsArray = Object.values(registry).map((comp) => {
+    if (comp.id === 'APP' && appVersionState.isOverridden) {
+      return {
+        ...comp,
+        version: appVersionState.version,
+        notes: appVersionState.notes || comp.notes
+      };
+    }
+    return comp;
+  });
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
@@ -190,14 +201,16 @@ export const FounderVersionsCenter: React.FC = () => {
               Gouvernance des Composants & Publications
             </h2>
             <p className="text-xs text-[#57524D] dark:text-gray-300 leading-relaxed max-w-3xl">
-              Source unique de traçabilité pour les 8 composants majeurs d'AfriSOS. Chaque publication enregistre un instantané certifié dans le registre Firestore <code className="font-mono text-[#D4AF37]">appVersionRegistry</code> et consigne un log immuable dans le Grand Livre d'Audit.
+              Source unique de traçabilité pour les 8 composants majeurs d'AfriSOS. Chaque publication enregistre un instantané certifié dans le registre Firestore <code className="font-mono text-[#D4AF37]">appVersionRegistry</code> et synchronise le document public <code className="font-mono text-[#D4AF37]">publicConfig/appVersion</code> pour mise à jour instantanée de l'application citoyenne.
             </p>
           </div>
 
           <div className="flex flex-col items-start sm:items-end gap-1.5 shrink-0">
-            <span className="text-[10px] font-mono text-gray-400 uppercase">Version Code Citoyen :</span>
+            <span className="text-[10px] font-mono text-gray-400 uppercase">
+              {appVersionState.isOverridden ? 'Version Active (Gouvernance) :' : 'Version Code Citoyen :'}
+            </span>
             <span className="px-3 py-1 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] font-mono font-black text-sm">
-              v{APP_VERSION} (Bêta)
+              {appVersionState.displayVersion} {appVersionState.isOverridden ? '(Actif)' : '(Bêta)'}
             </span>
           </div>
         </div>
@@ -206,7 +219,7 @@ export const FounderVersionsCenter: React.FC = () => {
         <div className="p-3 rounded-2xl bg-black/40 light:bg-white border border-gray-800 light:border-[#E5E0D5] flex items-start gap-2.5 text-xs text-gray-300 light:text-[#57524D]">
           <Info className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
           <p className="leading-relaxed text-[11px]">
-            <strong>Principe Fondateur :</strong> Pour les composants de code (APP, FOUNDER, SERVER), la version affichée à l'utilisateur dans l'application citoyenne est strictement alimentée par le code déployé (<code className="font-mono">src/config/appVersion.ts</code> et <code className="font-mono">public/version.json</code>). Si la version du registre diffère de celle du code, un avertissement explicite est affiché.
+            <strong>Source Unique de Vérité :</strong> L'application citoyenne écoute en temps réel le document Firestore <code className="font-mono text-[#D4AF37]">publicConfig/appVersion</code> (règle 603-608 : lecture publique, écriture réservée au Fondateur). Vous pouvez publier la version <code className="font-mono font-bold text-[#D4AF37]">1.0.0</code> directement ci-dessous : elle s'appliquera immédiatement sur tous les écrans sans modifier le code à la main, et un bandeau d'actualisation apparaîtra pour les utilisateurs.
           </p>
         </div>
       </div>
@@ -300,14 +313,30 @@ export const FounderVersionsCenter: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Mismatch Warning for Deployed Code Components */}
+                {/* Mismatch / Sovereignty Notice */}
                 {hasMismatch && (
-                  <div className="p-3 rounded-2xl bg-amber-950/60 light:bg-amber-50 border border-amber-500/50 light:border-amber-300 flex items-start gap-2.5 text-amber-200 light:text-amber-900 text-xs animate-in fade-in">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className={`p-3 rounded-2xl border flex items-start gap-2.5 text-xs animate-in fade-in ${
+                    comp.id === 'APP' && appVersionState.isOverridden
+                      ? 'bg-emerald-950/60 light:bg-emerald-50 border-emerald-500/50 light:border-emerald-300 text-emerald-200 light:text-emerald-900'
+                      : 'bg-amber-950/60 light:bg-amber-50 border-amber-500/50 light:border-amber-300 text-amber-200 light:text-amber-900'
+                  }`}>
+                    {comp.id === 'APP' && appVersionState.isOverridden ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    )}
                     <div>
-                      <strong className="block font-bold">⚠️ Décalage de version détecté :</strong>
+                      <strong className="block font-bold">
+                        {comp.id === 'APP' && appVersionState.isOverridden
+                          ? '✨ Version souveraine active (publicConfig/appVersion) :'
+                          : '⚠️ Décalage de version détecté :'}
+                      </strong>
                       <span>
-                        Le code déployé actif est actuellement en version <code className="font-mono font-bold text-white bg-black/40 px-1 rounded">v{deployedVersion}</code> alors que le registre indique <code className="font-mono font-bold text-white bg-black/40 px-1 rounded">v{comp.version}</code>. Pour que cette nouvelle version soit visible par les utilisateurs dans leurs navigateurs, un redéploiement du code source est nécessaire.
+                        {comp.id === 'APP' && appVersionState.isOverridden ? (
+                          <>La version active distribuée en direct à tous les citoyens est <code className="font-mono font-bold text-white bg-black/40 px-1 rounded">v{comp.version}</code> (pilotée en temps réel). La version initiale du bundle de compilation est <code className="font-mono font-bold text-white bg-black/40 px-1 rounded">v{deployedVersion}</code>.</>
+                        ) : (
+                          <>Le code déployé actif est actuellement en version <code className="font-mono font-bold text-white bg-black/40 px-1 rounded">v{deployedVersion}</code> alors que le registre indique <code className="font-mono font-bold text-white bg-black/40 px-1 rounded">v{comp.version}</code>. Pour que cette nouvelle version soit visible par les utilisateurs dans leurs navigateurs, un redéploiement du code source est nécessaire.</>
+                        )}
                       </span>
                     </div>
                   </div>

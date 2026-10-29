@@ -10,7 +10,18 @@ export const FOUNDER_EMAIL = 'Jhs.kmj7@gmail.com';
 export const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
 export const FOUNDER_UID = 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2';
 export const SUPREME_FOUNDER_EMAILS: readonly string[] = ['Jhs.kmj7@gmail.com'];
-export const BLACKLISTED_FOUNDER_EMAILS = ['royaumeuni017135@gmail.com'];
+export const BLACKLISTED_FOUNDER_EMAILS: readonly string[] = [
+  'royaumeuni017135@gmail.com'
+];
+
+export function isBlacklistedFounderEmail(subject?: any): boolean {
+  if (!subject) return false;
+  const rawEmail = typeof subject === 'string'
+    ? subject
+    : (subject.email || subject.authorEmail || subject.userEmail || '');
+  if (!rawEmail || typeof rawEmail !== 'string') return false;
+  return BLACKLISTED_FOUNDER_EMAILS.includes(rawEmail.toLowerCase().trim());
+}
 
 let cachedSupremeFounderClaim = false;
 let cachedClaimUid: string | null = null;
@@ -34,8 +45,7 @@ async function evaluateUserClaim(user: FirebaseUser | null, forceRefresh = false
     return false;
   }
 
-  const email = (user.email || '').toLowerCase().trim();
-  if (BLACKLISTED_FOUNDER_EMAILS.includes(email)) {
+  if (isBlacklistedFounderEmail(user.email)) {
     cachedClaimUid = user.uid;
     notifyClaimListeners(false);
     return false;
@@ -82,6 +92,10 @@ export async function refreshSupremeFounderClaim(): Promise<boolean> {
 export function isSupremeFounder(subject?: any): boolean {
   const currentUser = auth?.currentUser;
 
+  if (isBlacklistedFounderEmail(subject)) {
+    return false;
+  }
+
   // If a string is passed (e.g., an UID or accidentally an email/name),
   // ONLY match if the string is strictly FOUNDER_UID. Never match by email or name.
   if (typeof subject === 'string') {
@@ -92,7 +106,7 @@ export function isSupremeFounder(subject?: any): boolean {
 
   // 1. Check if the subject is a Firebase User or user object with UID / verified claims
   if (subject && typeof subject === 'object') {
-    const uid = String(subject.uid || subject.id || '').trim();
+    const uid = String(subject.uid || subject.id || subject.authorId || subject.userId || subject.createdBy || '').trim();
     if (uid === FOUNDER_UID) return true;
 
     // Check for the verified custom claim supremeFounder
@@ -100,6 +114,7 @@ export function isSupremeFounder(subject?: any): boolean {
 
     // If it's the current authenticated user, also check the reactive token claim cache
     if (currentUser && uid && uid === currentUser.uid && cachedClaimUid === uid) {
+      if (isBlacklistedFounderEmail(currentUser.email)) return false;
       return cachedSupremeFounderClaim === true;
     }
 
@@ -108,6 +123,7 @@ export function isSupremeFounder(subject?: any): boolean {
 
   // 2. Fallback when called with no arguments: check current authenticated session
   if (!currentUser) return false;
+  if (isBlacklistedFounderEmail(currentUser.email)) return false;
   if (currentUser.uid === FOUNDER_UID) return true;
   if (cachedClaimUid === currentUser.uid) {
     return cachedSupremeFounderClaim === true;

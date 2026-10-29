@@ -62,6 +62,20 @@ export function useLiveAvatar(
     accessoryId: fallbackAccessoryId
   }));
 
+  const setStableData = (next: LiveAvatarData) => {
+    setData((prev) => {
+      if (
+        prev.avatar === next.avatar &&
+        prev.frameId === next.frameId &&
+        prev.auraId === next.auraId &&
+        prev.accessoryId === next.accessoryId
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  };
+
   useEffect(() => {
     let isMounted = true;
 
@@ -69,7 +83,7 @@ export function useLiveAvatar(
       const bestFallback = resolveBestImmediateAvatar();
       if (!authorId || authorId === 'founder' || authorId.length < 5) {
         if (isMounted) {
-          setData({ avatar: bestFallback, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
+          setStableData({ avatar: bestFallback, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
         }
         return;
       }
@@ -91,7 +105,7 @@ export function useLiveAvatar(
         };
         avatarCache[authorId] = { data: selfLiveData, fetchedAt: Date.now() };
         if (isMounted) {
-          setData(selfLiveData);
+          setStableData(selfLiveData);
         }
         return;
       }
@@ -101,7 +115,7 @@ export function useLiveAvatar(
 
       if (cached && now - cached.fetchedAt < TTL_MS && cached.data.avatar) {
         if (isMounted) {
-          setData({
+          setStableData({
             ...cached.data,
             avatar: cached.data.avatar
           });
@@ -113,35 +127,38 @@ export function useLiveAvatar(
 
       if (!fetchPromise) {
         fetchPromise = (async () => {
-          if (!db) return null;
-          try {
-            const userDocRef = doc(db, 'users', authorId);
-            const snap = await getDoc(userDocRef);
-            if (snap.exists()) {
-              const rawData = snap.data() || {};
-              const enrichedUserData = {
-                ...rawData,
-                id: authorId,
-                uid: authorId,
-                authorId,
-              };
-              const resolvedAvatar = getSafePublicAvatar(enrichedUserData, bestFallback);
-              const liveData: LiveAvatarData = {
-                avatar: resolvedAvatar,
-                frameId: rawData?.avatarFrameId || fallbackFrameId,
-                auraId: rawData?.avatarAuraId || fallbackAuraId,
-                accessoryId: rawData?.avatarAccessoryId || fallbackAccessoryId,
-              };
-              avatarCache[authorId] = {
-                data: liveData,
-                fetchedAt: Date.now()
-              };
-              return liveData;
+          // Pour un profil tiers, ne jamais lire users/{authorId} (interdit par firestore.rules).
+          // Pour le Fondateur, lire uniquement la source publique publicConfig/founderProfile.
+          if (db && isFounderOrCofounder(authorId)) {
+            try {
+              const founderDocRef = doc(db, 'publicConfig', 'founderProfile');
+              const snap = await getDoc(founderDocRef);
+              if (snap.exists()) {
+                const rawData = snap.data() || {};
+                const enrichedFounderData = {
+                  ...rawData,
+                  id: authorId,
+                  uid: authorId,
+                  authorId,
+                };
+                const resolvedAvatar = getSafePublicAvatar(enrichedFounderData, bestFallback);
+                const liveData: LiveAvatarData = {
+                  avatar: resolvedAvatar,
+                  frameId: rawData?.avatarFrameId || fallbackFrameId,
+                  auraId: rawData?.avatarAuraId || fallbackAuraId,
+                  accessoryId: rawData?.avatarAccessoryId || fallbackAccessoryId,
+                };
+                avatarCache[authorId] = {
+                  data: liveData,
+                  fetchedAt: Date.now()
+                };
+                return liveData;
+              }
+            } catch {
+              // Repli sur les publications publiques si indisponible
             }
-          } catch {
-            // Si la lecture de users/{authorId} est restreinte par les règles Firestore pour un tiers,
-            // utiliser l'avatar le plus récent trouvé dans les publications de cet auteur
           }
+
           const latestFromPubs = PublicationRepository.getLatestAuthorAvatar(authorId);
           if (latestFromPubs) {
             const pubLiveData: LiveAvatarData = {
@@ -165,14 +182,14 @@ export function useLiveAvatar(
         delete pendingRequests[authorId];
         if (isMounted) {
           if (liveData && liveData.avatar) {
-            setData({
+            setStableData({
               avatar: liveData.avatar,
               frameId: liveData.frameId || fallbackFrameId,
               auraId: liveData.auraId || fallbackAuraId,
               accessoryId: liveData.accessoryId || fallbackAccessoryId
             });
           } else {
-            setData({ avatar: bestFallback, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
+            setStableData({ avatar: bestFallback, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
           }
         }
       });
@@ -180,7 +197,7 @@ export function useLiveAvatar(
 
     refreshAvatar();
 
-    const handleUserOrPubsUpdate = () => {
+    const handleUserUpdate = () => {
       if (authorId) {
         delete avatarCache[authorId];
       }
@@ -188,15 +205,13 @@ export function useLiveAvatar(
     };
 
     if (typeof window !== 'undefined') {
-      window.addEventListener('afrisos_user_updated', handleUserOrPubsUpdate);
-      window.addEventListener('afrisos_publications_updated', handleUserOrPubsUpdate);
+      window.addEventListener('afrisos_user_updated', handleUserUpdate);
     }
 
     return () => {
       isMounted = false;
       if (typeof window !== 'undefined') {
-        window.removeEventListener('afrisos_user_updated', handleUserOrPubsUpdate);
-        window.removeEventListener('afrisos_publications_updated', handleUserOrPubsUpdate);
+        window.removeEventListener('afrisos_user_updated', handleUserUpdate);
       }
     };
   }, [authorId, fallbackAvatar, fallbackFrameId, fallbackAuraId, fallbackAccessoryId]);

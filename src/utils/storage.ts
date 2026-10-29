@@ -54,10 +54,18 @@ export function getStoredIncidents(userId?: string): Incident[] {
   const effectiveUserId = userId || auth?.currentUser?.uid || getStoredUser()?.id;
   if (!effectiveUserId) return filtered;
   const votes = getPersonalVotes(effectiveUserId);
-  return filtered.map(inc => ({
-    ...inc,
-    userVoted: votes[inc.id] || null
-  }));
+  return filtered.map(inc => {
+    const hasExplicitLists = Array.isArray(inc.confirmerIds) || Array.isArray(inc.contesterIds) || (inc.confirmationsCount === 0 && inc.contestationsCount === 0);
+    const derivedVote: 'confirm' | 'contest' | null = inc.confirmerIds?.includes(effectiveUserId)
+      ? 'confirm'
+      : inc.contesterIds?.includes(effectiveUserId)
+        ? 'contest'
+        : (hasExplicitLists ? null : (votes[inc.id] || null));
+    return {
+      ...inc,
+      userVoted: derivedVote
+    };
+  });
 }
 
 export function saveIncidents(incidents: Incident[]): void {
@@ -375,15 +383,45 @@ export interface AddIncidentResult {
 export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' | 'updatedAt' | 'confidenceStatus' | 'confirmationsCount' | 'contestationsCount' | 'authorName' | 'authorAvatar' | 'authorLevel'>): AddIncidentResult {
   const currentUser = getStoredUser();
   const currentAuthUid = auth?.currentUser?.uid;
-  const effectiveAuthorId = currentAuthUid || currentUser.id || 'sentinel_guest';
+  const effectiveAuthorId = currentAuthUid || newIncidentData.authorId || currentUser?.id || 'sentinel_guest';
 
   // 1. Create Incident
   const nowIso = new Date().toISOString();
   const initialExpiresAt = calculateInitialExpiresAt(nowIso, newIncidentData.type);
 
-  const isFounderUser = PublicationService.isFounder(currentUser?.email, currentUser);
+  const isFounderUser = currentUser ? PublicationService.isFounder(currentUser.email, currentUser) : false;
   const authorPseudo = currentUser?.publicPseudo || currentUser?.pseudo || generateStablePublicPseudo(effectiveAuthorId, currentUser?.role, currentUser?.name, currentUser?.email);
   const publicAuthorName = isFounderUser ? (currentUser?.name || 'AfriSOS officiel') : authorPseudo;
+
+  const rawMedia = (newIncidentData as any).media;
+  const rawPhotos = (newIncidentData as any).photos;
+  const normalizedMedia = (Array.isArray(rawMedia) && rawMedia.length > 0)
+    ? rawMedia
+    : (Array.isArray(rawPhotos) && rawPhotos.length > 0)
+      ? rawPhotos.map((p: any) => typeof p === 'string' ? { type: 'PHOTO' as const, url: p } : { type: (p.type || 'PHOTO') as any, url: p.url || p.src, posterUrl: p.posterUrl })
+      : (newIncidentData.mediaUrl ? [{ type: (newIncidentData.mediaType || 'PHOTO') as any, url: newIncidentData.mediaUrl, posterUrl: newIncidentData.posterUrl }] : []);
+
+  const mediaUrl = newIncidentData.mediaUrl || (normalizedMedia[0] ? normalizedMedia[0].url : undefined);
+  const mediaType = newIncidentData.mediaType || (normalizedMedia[0] ? normalizedMedia[0].type : (mediaUrl ? 'PHOTO' : 'TEXT'));
+
+  // Enforce valid non-zero lat/lng mirroring latitude/longitude
+  const rawLoc = newIncidentData.location;
+  if (rawLoc) {
+    const rawLat = (typeof rawLoc.lat === 'number' && rawLoc.lat !== 0)
+      ? rawLoc.lat
+      : (typeof (rawLoc as any).latitude === 'number' && (rawLoc as any).latitude !== 0)
+        ? (rawLoc as any).latitude
+        : 0;
+    const rawLng = (typeof rawLoc.lng === 'number' && rawLoc.lng !== 0)
+      ? rawLoc.lng
+      : (typeof (rawLoc as any).longitude === 'number' && (rawLoc as any).longitude !== 0)
+        ? (rawLoc as any).longitude
+        : 0;
+    rawLoc.lat = rawLat;
+    rawLoc.lng = rawLng;
+    (rawLoc as any).latitude = rawLat;
+    (rawLoc as any).longitude = rawLng;
+  }
 
   const newIncident: Incident = {
     ...newIncidentData,
@@ -392,17 +430,20 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     updatedAt: nowIso,
     expiresAt: initialExpiresAt,
     confidenceStatus: 'en_verification',
-    confirmationsCount: 1,
+    confirmationsCount: 0,
     contestationsCount: 0,
+    confirmerIds: [],
+    contesterIds: [],
+    sentinelConfirmerIds: [],
     authorId: effectiveAuthorId,
     authorName: publicAuthorName,
     authorPseudo: authorPseudo,
-    authorAvatar: getSafePublicAvatar(currentUser, currentUser.avatar),
-    authorLevel: currentUser.level
+    authorAvatar: currentUser ? getSafePublicAvatar(currentUser, currentUser.avatar) : undefined,
+    authorLevel: currentUser?.level || 'Nouveau',
+    ...(mediaUrl ? { mediaUrl } : {}),
+    mediaType: mediaType as any,
+    ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {})
   };
-
-  // Enregistre d'office le vote personnel 'confirm' de l'auteur de façon isolée
-  savePersonalVote(effectiveAuthorId, newIncident.id, 'confirm');
 
   const updatedIncidents = IncidentRepository.add(newIncident);
 
@@ -413,28 +454,39 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     console.error('Failed to process incident in AlertEngine', e);
   }
 
-  // 3. Apply points & calculate level up
-  // [CORRECTION POINT 7] Aucune XP à la publication. Les XP sont donnés après validation.
-  const pointsEarned = 0;
-  const levelUpResult = applyPointsToUser(currentUser, 0);
-
-  // 4. Update user total reports
-  let updatedUser: SentinelleUser = {
-    ...levelUpResult.updatedUser,
-    totalReports: currentUser.totalReports + 1,
-    trustScore: Math.min(100, currentUser.trustScore + 1) // Petit bonus de confiance mais pas de XP
+  // 3. Apply points & calculate level up (si un utilisateur est connecté)
+  let pointsEarned = 0;
+  let levelUpResult: { updatedUser: SentinelleUser; hasLeveledUp: boolean; newLevel: any } = {
+    updatedUser: currentUser || ({} as any),
+    hasLeveledUp: false,
+    newLevel: currentUser?.level || 'sentinelle_bronze'
+  };
+  let badgeResult: { updatedBadges: any[]; newlyUnlocked: any[] } = {
+    updatedBadges: currentUser?.badges || [],
+    newlyUnlocked: []
   };
 
-  // 5. Evaluate Badges (supporte à la fois UID Firebase et ancien id local)
-  const isUserAuthor = (i: Incident) => (
-    (i.authorId && (i.authorId === effectiveAuthorId || i.authorId === currentUser.id || (currentAuthUid && i.authorId === currentAuthUid))) || 
-    (!i.authorId && i.authorName === currentUser.name)
-  );
-  const userIncidents = updatedIncidents.filter(isUserAuthor);
-  const badgeResult = checkAndUnlockBadges(updatedUser, userIncidents);
-  updatedUser.badges = badgeResult.updatedBadges;
+  if (currentUser) {
+    levelUpResult = applyPointsToUser(currentUser, 0);
 
-  saveUser(updatedUser);
+    // 4. Update user total reports
+    let updatedUser: SentinelleUser = {
+      ...levelUpResult.updatedUser,
+      totalReports: currentUser.totalReports + 1,
+      trustScore: Math.min(100, currentUser.trustScore + 1) // Petit bonus de confiance mais pas de XP
+    };
+
+    // 5. Evaluate Badges (supporte à la fois UID Firebase et ancien id local)
+    const isUserAuthor = (i: Incident) => (
+      (i.authorId && (i.authorId === effectiveAuthorId || i.authorId === currentUser.id || (currentAuthUid && i.authorId === currentAuthUid))) || 
+      (!i.authorId && i.authorName === currentUser.name)
+    );
+    const userIncidents = updatedIncidents.filter(isUserAuthor);
+    badgeResult = checkAndUnlockBadges(updatedUser, userIncidents);
+    updatedUser.badges = badgeResult.updatedBadges;
+
+    saveUser(updatedUser);
+  }
 
   // 6. Notifications
   NotificationRepository.add({
@@ -497,48 +549,45 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
   const updated = incidents.map((inc) => {
     if (inc.id !== incidentId) return inc;
 
-    // [CORRECTION POINT 7] Un utilisateur ne peut pas valider sa propre publication
-    const isSelfAuthor = Boolean(
-      (inc.authorId && (inc.authorId === userId || inc.authorId === currentUser.id || (auth?.currentUser?.uid && inc.authorId === auth.currentUser.uid))) ||
-      (!inc.authorId && inc.authorName === currentUser.name)
-    );
-    if (isSelfAuthor && voteType === 'confirm') {
-      throw new Error("Vous ne pouvez pas valider votre propre signalement.");
-    }
-
-    let newConfirms = inc.confirmationsCount;
-    let newContests = inc.contestationsCount;
-
     let confirmerIds = [...(inc.confirmerIds || [])];
     let sentinelConfirmerIds = [...(inc.sentinelConfirmerIds || [])];
     let contesterIds = [...(inc.contesterIds || [])];
 
-    if (currentVote === voteType) {
+    const hasExplicitVoterLists = Array.isArray(inc.confirmerIds) || Array.isArray(inc.contesterIds) || (inc.confirmationsCount === 0 && inc.contestationsCount === 0);
+    const effectiveCurrentVote: 'confirm' | 'contest' | null = confirmerIds.includes(userId)
+      ? 'confirm'
+      : contesterIds.includes(userId)
+        ? 'contest'
+        : (hasExplicitVoterLists ? null : currentVote);
+
+    let newConfirms = inc.confirmationsCount;
+    let newContests = inc.contestationsCount;
+
+    if (effectiveCurrentVote === voteType) {
       // Annulation du vote (Toggle off)
       newUserVote = null;
       if (voteType === 'confirm') {
-        newConfirms = Math.max(0, newConfirms - 1);
         confirmerIds = confirmerIds.filter(id => id !== userId);
         sentinelConfirmerIds = sentinelConfirmerIds.filter(id => id !== userId);
+        newConfirms = hasExplicitVoterLists ? confirmerIds.length : Math.max(0, newConfirms - 1);
       } else {
-        newContests = Math.max(0, newContests - 1);
         contesterIds = contesterIds.filter(id => id !== userId);
+        newContests = hasExplicitVoterLists ? contesterIds.length : Math.max(0, newContests - 1);
       }
     } else {
       // Changement de vote ou premier vote
-      if (currentVote === 'confirm') {
-        newConfirms = Math.max(0, newConfirms - 1);
+      newUserVote = voteType;
+      if (effectiveCurrentVote === 'confirm') {
         confirmerIds = confirmerIds.filter(id => id !== userId);
         sentinelConfirmerIds = sentinelConfirmerIds.filter(id => id !== userId);
+        newConfirms = hasExplicitVoterLists ? confirmerIds.length : Math.max(0, newConfirms - 1);
       }
-      if (currentVote === 'contest') {
-        newContests = Math.max(0, newContests - 1);
+      if (effectiveCurrentVote === 'contest') {
         contesterIds = contesterIds.filter(id => id !== userId);
+        newContests = hasExplicitVoterLists ? contesterIds.length : Math.max(0, newContests - 1);
       }
 
       if (voteType === 'confirm') {
-        newConfirms += 1;
-        // [CORRECTION POINT 7] Pas de XP immédiat pour le vote
         pointsEarned = 0; 
         if (!confirmerIds.includes(userId)) {
           confirmerIds.push(userId);
@@ -546,11 +595,12 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
         if (isUserSentinel && !sentinelConfirmerIds.includes(userId)) {
           sentinelConfirmerIds.push(userId);
         }
+        newConfirms = hasExplicitVoterLists ? confirmerIds.length : newConfirms + 1;
       } else {
-        newContests += 1;
         if (!contesterIds.includes(userId)) {
           contesterIds.push(userId);
         }
+        newContests = hasExplicitVoterLists ? contesterIds.length : newContests + 1;
       }
     }
 
@@ -589,7 +639,7 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
 
     // Règle de vie : chaque confirmation communautaire repousse expiresAt de 2h (plafonné à 2x durée de base)
     let newExpiresAt = inc.expiresAt || calculateInitialExpiresAt(inc.createdAt, inc.type);
-    if (voteType === 'confirm' && currentVote !== 'confirm') {
+    if (voteType === 'confirm' && effectiveCurrentVote !== 'confirm') {
       newExpiresAt = calculateExtendedExpiresAtOnConfirmation(newExpiresAt, inc.createdAt, inc.type);
     }
 
@@ -663,7 +713,7 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
     const isTargetAuthor = Boolean(
       authorId && (
         authorId === userId || 
-        authorId === currentUser.id || 
+        (currentUser && authorId === currentUser.id) || 
         (auth?.currentUser?.uid && authorId === auth.currentUser.uid)
       )
     );
@@ -688,7 +738,7 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
       } catch {}
     }
     // Only increment voter's totalConfirmations if voter confirmed someone else's report
-    if (!isTargetAuthor) {
+    if (!isTargetAuthor && currentUser) {
       currentUser.totalConfirmations = (currentUser.totalConfirmations || 0) + 1;
       saveUser(currentUser);
     }

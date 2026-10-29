@@ -58,6 +58,16 @@ export class ModuleRegistryRepository {
         if (raw) {
           const parsed: ModuleRegistryCachePayload = JSON.parse(raw);
           if (parsed && parsed.version === 1 && parsed.modules && typeof parsed.modules === 'object') {
+            const cachedMySpace = parsed.modules['drawer_my_space_offers'] as (SystemModuleConfig & { offresWalletDisabledV1?: boolean }) | undefined;
+            if (cachedMySpace && !cachedMySpace.offresWalletDisabledV1) {
+              parsed.modules['drawer_my_space_offers'] = {
+                ...cachedMySpace,
+                name: 'Offres et wallet',
+                status: 'INACTIVE',
+                isCitizenVisible: false,
+                ...({ offresWalletDisabledV1: true } as any)
+              };
+            }
             const merged: Record<string, SystemModuleConfig> = {};
             CANONICAL_DEFAULT_MODULES.forEach(defMod => {
               if (parsed.modules[defMod.id]) {
@@ -138,6 +148,31 @@ export class ModuleRegistryRepository {
                 setDoc(doc(db, COLLECTION_NAME, 'support_chat'), {
                   ...remoteConfigs['support_chat'],
                   migratedFrom: 'support_chat_link',
+                  updatedAt: new Date().toISOString()
+                }, { merge: true }).catch(() => {});
+              } catch {
+                // Ignore
+              }
+            }
+          }
+
+          // Migration ponctuelle : désactiver "Offres et wallet" (drawer_my_space_offers) pour les utilisateurs
+          const remoteMySpace = remoteConfigs['drawer_my_space_offers'] as (Partial<SystemModuleConfig> & { offresWalletDisabledV1?: boolean }) | undefined;
+          if (!remoteMySpace || !remoteMySpace.offresWalletDisabledV1) {
+            remoteConfigs['drawer_my_space_offers'] = {
+              ...(remoteMySpace || {}),
+              id: 'drawer_my_space_offers',
+              name: 'Offres et wallet',
+              status: 'INACTIVE',
+              isCitizenVisible: false,
+              ...({ offresWalletDisabledV1: true } as any)
+            };
+
+            if (isSupremeFounder()) {
+              try {
+                setDoc(doc(db, COLLECTION_NAME, 'drawer_my_space_offers'), {
+                  ...remoteConfigs['drawer_my_space_offers'],
+                  offresWalletDisabledV1: true,
                   updatedAt: new Date().toISOString()
                 }, { merge: true }).catch(() => {});
               } catch {

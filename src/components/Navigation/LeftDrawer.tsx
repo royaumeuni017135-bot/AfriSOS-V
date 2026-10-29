@@ -45,6 +45,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
 import { APP_VERSION } from '../../config/appVersion';
+import { useAppVersion } from '../../hooks/useAppVersion';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 import { UserAvatar } from '../shared/UserAvatar';
 import { getUserStatusLabel } from '../../utils/userStatus';
@@ -132,8 +133,16 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenScamReport,
   isScamHunterActive
 }) => {
+  const appVersionState = useAppVersion();
 
-  const { isModuleVisible, getModuleStatus } = useModuleRegistry();
+  const { isModuleVisible, getModuleStatus, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
+  const effectiveIsSuperFounder = Boolean(
+    isSuperFounder ||
+    registryIsSuperFounder ||
+    (user && user.id && user.id !== 'guest_user_id' && user.role === 'FOUNDER')
+  );
+  const checkDrawerVisible = (moduleId: string): boolean =>
+    effectiveIsSuperFounder || isModuleVisible(moduleId, 'drawer');
   const { visibleCountriesList } = useCountryRegistry();
   const { isGuest, isAuthenticated, signOutUser, triggerAuthRequiredModal, user: authUser, firebaseUser } = useAuth();
   const {
@@ -218,32 +227,32 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
     }
   }, [firebaseUser?.uid, user?.id]);
 
-  const showSectionSecurity = isModuleVisible('drawer_security_vigilance', 'drawer');
-  const showSectionDiscovery = isModuleVisible('drawer_discovery_services', 'drawer');
-  const showSectionMySpace = isModuleVisible('drawer_my_space_offers', 'drawer');
-  const showSectionAppSupport = isModuleVisible('drawer_app_support', 'drawer');
+  const showSectionSecurity = checkDrawerVisible('drawer_security_vigilance');
+  const showSectionDiscovery = checkDrawerVisible('drawer_discovery_services');
+  const showSectionMySpace = checkDrawerVisible('drawer_my_space_offers');
+  const showSectionAppSupport = checkDrawerVisible('drawer_app_support');
 
-  const showMap = showSectionSecurity && isModuleVisible('map', 'drawer');
-  const showFamily = showSectionSecurity && isModuleVisible('family', 'drawer');
-  const showTripProtection = showSectionSecurity && isModuleVisible('trip_protection', 'drawer');
-  const showCopilot = showSectionSecurity && isModuleVisible('copilot', 'drawer');
+  const showMap = showSectionSecurity && checkDrawerVisible('map');
+  const showFamily = showSectionSecurity && checkDrawerVisible('family');
+  const showTripProtection = showSectionSecurity && checkDrawerVisible('trip_protection');
+  const showCopilot = showSectionSecurity && checkDrawerVisible('copilot');
 
-  const showSentinel = isModuleVisible('sentinel', 'drawer');
-  const showIntelligence = showSectionDiscovery && isModuleVisible('intelligence', 'drawer');
-  const showInbox = showSectionDiscovery && isModuleVisible('inbox', 'drawer');
-  const showExplore = showSectionDiscovery && isModuleVisible('explore', 'drawer');
-  const showPublications = showSectionDiscovery && isModuleVisible('publications', 'drawer');
-  const showServices = showSectionDiscovery && isModuleVisible('services', 'drawer');
+  const showSentinel = checkDrawerVisible('sentinel');
+  const showIntelligence = showSectionDiscovery && checkDrawerVisible('intelligence');
+  const showInbox = showSectionDiscovery && checkDrawerVisible('inbox');
+  const showExplore = showSectionDiscovery && checkDrawerVisible('explore');
+  const showPublications = showSectionDiscovery && checkDrawerVisible('publications');
+  const showServices = showSectionDiscovery && checkDrawerVisible('services');
 
-  const showPro = showSectionMySpace && isModuleVisible('pro_dashboard', 'drawer');
-  const showWallet = showSectionMySpace && isModuleVisible('wallet', 'drawer');
-  const showMonetization = showSectionMySpace && isModuleVisible('monetization', 'drawer');
+  const showPro = showSectionMySpace && checkDrawerVisible('pro_dashboard');
+  const showWallet = showSectionMySpace && checkDrawerVisible('wallet');
+  const showMonetization = showSectionMySpace && checkDrawerVisible('monetization');
 
-  const showSettings = showSectionAppSupport && isModuleVisible('settings', 'drawer');
-  const showHelp = showSectionAppSupport && isModuleVisible('support', 'drawer');
-  const showSupportChat = showSectionAppSupport && isModuleVisible('support_chat', 'drawer');
-  const showPwa = showSectionAppSupport && isSuperFounder && isModuleVisible('pwa_diagnostic', 'drawer');
-  const showFounder = isSuperFounder && isModuleVisible('founder_throne', 'drawer');
+  const showSettings = showSectionAppSupport && checkDrawerVisible('settings');
+  const showHelp = showSectionAppSupport && checkDrawerVisible('support');
+  const showSupportChat = showSectionAppSupport && checkDrawerVisible('support_chat');
+  const showPwa = showSectionAppSupport && effectiveIsSuperFounder && checkDrawerVisible('pwa_diagnostic');
+  const showFounder = effectiveIsSuperFounder && checkDrawerVisible('founder_throne');
 
   // Disable background scrolling when drawer is open
   useEffect(() => {
@@ -417,9 +426,14 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {/* B. SECTION 1: SÉCURITÉ & VIGILANCE */}
           {showSectionSecurity && (showMap || showTripProtection || showFamily || showCopilot) && (
             <div className="space-y-1.5" data-testid="drawer-security-section">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
-                SÉCURITÉ & VIGILANCE
-              </span>
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+                  SÉCURITÉ & VIGILANCE
+                </span>
+                {effectiveIsSuperFounder && (
+                  <FounderStatusBadge status={getModuleStatus('drawer_security_vigilance')} />
+                )}
+              </div>
 
               <div className="space-y-1">
                 {/* Carte Interactive & Radars */}
@@ -550,11 +564,16 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           )}
 
           {/* C. SECTION 2: DÉCOUVERTE & SERVICES */}
-          {showSectionDiscovery && (showExplore || showPublications || showServices || showIntelligence || showInbox || (isScamHunterActive && Boolean(onOpenScamReport))) && (
+          {showSectionDiscovery && (showExplore || showPublications || showServices || showIntelligence || showInbox || ((isScamHunterActive || effectiveIsSuperFounder) && Boolean(onOpenScamReport))) && (
             <div className="space-y-1.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
-                DÉCOUVERTES & SERVICES
-              </span>
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+                  DÉCOUVERTES & SERVICES
+                </span>
+                {effectiveIsSuperFounder && (
+                  <FounderStatusBadge status={getModuleStatus('drawer_discovery_services')} />
+                )}
+              </div>
 
               <div className="space-y-1">
                 {/* Publications Citoyennes */}
@@ -749,9 +768,14 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {/* D. SECTION 3: MON ESPACE & OFFRES */}
           {showSectionMySpace && (showWallet || showMonetization || showPro) && (
             <div className="space-y-1.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
-                MON ESPACE & OFFRES
-              </span>
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+                  MON ESPACE & OFFRES
+                </span>
+                {effectiveIsSuperFounder && (
+                  <FounderStatusBadge status={getModuleStatus('drawer_my_space_offers')} />
+                )}
+              </div>
 
               <div className="space-y-1">
                 {/* Wallet */}
@@ -853,9 +877,14 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {/* E. SECTION 4: APPLICATION & SUPPORT */}
           {showSectionAppSupport && (showSettings || showHelp || showSupportChat || showPwa) && (
             <div className="space-y-1.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
-                APPLICATION & SUPPORT
-              </span>
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+                  APPLICATION & SUPPORT
+                </span>
+                {effectiveIsSuperFounder && (
+                  <FounderStatusBadge status={getModuleStatus('drawer_app_support')} />
+                )}
+              </div>
 
               <div className="space-y-1">
                 {/* Paramètres */}
@@ -1060,7 +1089,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           )}
 
           <p className="text-[10px] font-mono font-bold text-gray-500 light:text-[#57524D]">
-            AfriSOS v{APP_VERSION} • Infrastructure Territory
+            AfriSOS {appVersionState.displayVersion} • Infrastructure Territory
           </p>
         </div>
 

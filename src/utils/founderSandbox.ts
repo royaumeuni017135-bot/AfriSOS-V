@@ -1,4 +1,4 @@
-import { FOUNDER_EMAIL } from '../config/founder';
+import { isSupremeFounder, isBlacklistedFounderEmail } from '../config/founder';
 import { SentinelleUser } from '../types';
 import { auth } from '../config/firebase';
 
@@ -62,23 +62,18 @@ export class FounderSandboxService {
   /**
    * Check if current user is the official Founder
    */
-  static isFounder(user?: SentinelleUser | { email?: string; role?: string; displayRole?: string; isFounder?: boolean; isCoFounder?: boolean } | null, firebaseUser?: { email?: string | null } | null): boolean {
-    const target1 = FOUNDER_EMAIL.toLowerCase().trim();
+  static isFounder(user?: SentinelleUser | { id?: string; uid?: string; email?: string; role?: string; displayRole?: string; isFounder?: boolean; isCoFounder?: boolean } | null, firebaseUser?: { uid?: string; email?: string | null; claims?: any } | null): boolean {
+    if (isBlacklistedFounderEmail(user) || isBlacklistedFounderEmail(firebaseUser)) {
+      return false;
+    }
 
-    const userEmail = (user?.email || '').toLowerCase().trim();
-    if (userEmail && userEmail === target1) return true;
-
-    const fbEmail = (firebaseUser?.email || '').toLowerCase().trim();
-    if (fbEmail && fbEmail === target1) return true;
-
-    const currentAuthEmail = (auth?.currentUser?.email || '').toLowerCase().trim();
-    if (currentAuthEmail && currentAuthEmail === target1) return true;
+    if (isSupremeFounder(firebaseUser) || isSupremeFounder(user)) {
+      return true;
+    }
 
     if (
-      user?.role === 'FOUNDER' || 
       (user as any)?.displayRole === 'COFOUNDER' || 
-      (user as any)?.isCoFounder === true || 
-      (user as any)?.isFounder === true
+      (user as any)?.isCoFounder === true
     ) {
       return true;
     }

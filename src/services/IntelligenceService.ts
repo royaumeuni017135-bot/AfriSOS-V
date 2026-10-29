@@ -118,16 +118,31 @@ export interface SafetyAlert {
   engineVersion: string;
 }
 
+export function toSafeTimestampMs(val: unknown): number {
+  if (!val) return Date.now();
+  if (typeof val === 'number') return isNaN(val) ? Date.now() : val;
+  if (typeof val === 'object' && val !== null && 'toDate' in val && typeof (val as { toDate: () => Date }).toDate === 'function') {
+    const t = (val as { toDate: () => Date }).toDate().getTime();
+    return isNaN(t) ? Date.now() : t;
+  }
+  const parsed = new Date(val as string).getTime();
+  return isNaN(parsed) ? Date.now() : parsed;
+}
+
 /**
  * Haversine formula to compute distance in meters between two lat/lng coordinates
  */
 export function calculateDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const safeLat1 = Number.isFinite(lat1) ? lat1 : 0;
+  const safeLng1 = Number.isFinite(lng1) ? lng1 : 0;
+  const safeLat2 = Number.isFinite(lat2) ? lat2 : 0;
+  const safeLng2 = Number.isFinite(lng2) ? lng2 : 0;
   const R = 6371000; // Earth radius in meters
-  const dLat = (lat2 - lat1) * (Math.PI / 180);
-  const dLng = (lng2 - lng1) * (Math.PI / 180);
+  const dLat = (safeLat2 - safeLat1) * (Math.PI / 180);
+  const dLng = (safeLng2 - safeLng1) * (Math.PI / 180);
   const a = 
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+    Math.cos(safeLat1 * (Math.PI / 180)) * Math.cos(safeLat2 * (Math.PI / 180)) *
     Math.sin(dLng / 2) * Math.sin(dLng / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.round(R * c);
@@ -189,10 +204,10 @@ export function calculateSourceReliability(
     for (let j = i + 1; j < userIncidents.length; j++) {
       const incB = userIncidents[j];
       const dist = calculateDistanceMeters(
-        incA.location.lat, incA.location.lng,
-        incB.location.lat, incB.location.lng
+        incA.location?.lat ?? 0, incA.location?.lng ?? 0,
+        incB.location?.lat ?? 0, incB.location?.lng ?? 0
       );
-      const timeDiff = Math.abs(new Date(incA.createdAt).getTime() - new Date(incB.createdAt).getTime());
+      const timeDiff = Math.abs(toSafeTimestampMs(incA.createdAt) - toSafeTimestampMs(incB.createdAt));
       if (incA.type === incB.type && dist < 300 && timeDiff < 10 * 60 * 1000) {
         duplicateAbuseCount++;
       }
@@ -328,8 +343,9 @@ export function calculateRiskScore(
   // 1. Severity weight (Max +40)
   const severityLevels = ['faible', 'modere', 'eleve', 'critique'] as const;
   const maxSeverity = cluster.reduce((prev, c) => {
-    return severityLevels.indexOf(c.severity) > severityLevels.indexOf(prev) ? c.severity : prev;
-  }, cluster[0].severity);
+    const cSev = (c?.severity || 'faible') as typeof severityLevels[number];
+    return severityLevels.indexOf(cSev) > severityLevels.indexOf(prev) ? cSev : prev;
+  }, (cluster[0]?.severity || 'faible') as typeof severityLevels[number]);
 
   let severityScore = 10;
   if (maxSeverity === 'critique') severityScore = 40;
@@ -337,7 +353,7 @@ export function calculateRiskScore(
   else if (maxSeverity === 'modere') severityScore = 20;
 
   score += severityScore;
-  factors.push(`+ Gravité maximale : ${maxSeverity.toUpperCase()} (+${severityScore} pts)`);
+  factors.push(`+ Gravité maximale : ${String(maxSeverity || 'faible').toUpperCase()} (+${severityScore} pts)`);
 
   // 2. Incident Count & Density (Max +20)
   let countScore = 5;
@@ -353,7 +369,7 @@ export function calculateRiskScore(
   }
 
   // 3. Incident Type Risk base (Max +20)
-  const firstType = cluster[0].type;
+  const firstType = cluster[0]?.type || 'autre';
   let typeRiskWeight = 5;
   if (firstType === 'incendie' || firstType === 'inondation') {
     typeRiskWeight = 20;
@@ -363,12 +379,13 @@ export function calculateRiskScore(
     typeRiskWeight = 10;
   }
   score += typeRiskWeight;
-  factors.push(`+ Type d'incident (${firstType.toUpperCase()}) : Risque de base (+${typeRiskWeight} pts)`);
+  factors.push(`+ Type d'incident (${String(firstType).toUpperCase()}) : Risque de base (+${typeRiskWeight} pts)`);
 
   // 4. Temporal Decay (Transient vs Persistent events) (STEP 9)
   const isPersistent = ['inondation', 'incendie', 'route_bloquee'].includes(firstType);
   const decayRate = isPersistent ? 0.03 : 0.08; // Slower decay for persistent hazards
-  const decayFactor = Math.max(0.1, Math.exp(-decayRate * timeElapsedHours));
+  const safeHours = Number.isFinite(timeElapsedHours) && timeElapsedHours >= 0 ? timeElapsedHours : 0;
+  const decayFactor = Math.max(0.1, Math.exp(-decayRate * safeHours));
   
   let finalScore = Math.round(score * decayFactor);
 
@@ -408,12 +425,12 @@ export function calculateTrend(incidents: Incident[]): { status: 'RISING' | 'FAL
   const threeHoursMs = 3 * 60 * 60 * 1000;
 
   const recentCount = activeIncidents.filter(
-    inc => nowMs - new Date(inc.createdAt).getTime() <= threeHoursMs
+    inc => nowMs - toSafeTimestampMs(inc.createdAt) <= threeHoursMs
   ).length;
 
   const priorCount = activeIncidents.filter(
     inc => {
-      const diff = nowMs - new Date(inc.createdAt).getTime();
+      const diff = nowMs - toSafeTimestampMs(inc.createdAt);
       return diff > threeHoursMs && diff <= 2 * threeHoursMs;
     }
   ).length;
@@ -448,10 +465,11 @@ export function calculateTrend(incidents: Incident[]): { status: 'RISING' | 'FAL
  * Handles insufficient baseline context safely.
  */
 export function detectAnomalies(incidents: Incident[]): { detected: boolean; explanation: string; anomalyDetail?: Anomaly } {
-  const activeIncidents = incidents.filter(inc => !isIncidentExpired(inc));
+  const safeList = incidents || [];
+  const activeIncidents = safeList.filter(inc => !isIncidentExpired(inc));
 
   // Step 12: Baseline historical verification
-  if (incidents.length < 5) {
+  if (safeList.length < 5) {
     return {
       detected: false,
       explanation: 'INSUFFICIENT_BASELINE : Base statistique historique insuffisante pour identifier une anomalie.',
@@ -462,13 +480,13 @@ export function detectAnomalies(incidents: Incident[]): { detected: boolean; exp
   const twoHoursMs = 2 * 60 * 60 * 1000;
 
   const recentIncidents = activeIncidents.filter(
-    inc => nowMs - new Date(inc.createdAt).getTime() <= twoHoursMs
+    inc => nowMs - toSafeTimestampMs(inc.createdAt) <= twoHoursMs
   );
 
   // Group by type and district
   const clusters: Record<string, number> = {};
   for (const inc of recentIncidents) {
-    const key = `${inc.type}_${inc.location.district || 'Secteur'}`;
+    const key = `${inc.type || 'autre'}_${inc.location?.district || 'Secteur'}`;
     clusters[key] = (clusters[key] || 0) + 1;
   }
 
@@ -623,13 +641,13 @@ export function detectSuspiciousCoordinatedActivity(incidents: Incident[]): { de
   const nowMs = Date.now();
   const windowMs = 8 * 60 * 1000; // 8 minutes
 
-  const recent = active.filter(inc => nowMs - new Date(inc.createdAt).getTime() <= windowMs);
+  const recent = active.filter(inc => nowMs - toSafeTimestampMs(inc.createdAt) <= windowMs);
   if (recent.length < 3) return { detected: false };
 
   // Group by (type, district) to detect sudden same-time same-zone bursts from different accounts
   const groups: Record<string, { authors: Set<string>; count: number }> = {};
   recent.forEach(inc => {
-    const key = `${inc.type}_${inc.location.district || 'zone'}`;
+    const key = `${inc.type || 'autre'}_${inc.location?.district || 'zone'}`;
     if (!groups[key]) {
       groups[key] = { authors: new Set(), count: 0 };
     }
@@ -804,10 +822,10 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
       const incB = activeRawIncidents[j];
       if (incA.type === incB.type) {
         const dist = calculateDistanceMeters(
-          incA.location.lat, incA.location.lng,
-          incB.location.lat, incB.location.lng
+          incA.location?.lat ?? 0, incA.location?.lng ?? 0,
+          incB.location?.lat ?? 0, incB.location?.lng ?? 0
         );
-        const timeDiff = Math.abs(new Date(incA.createdAt).getTime() - new Date(incB.createdAt).getTime());
+        const timeDiff = Math.abs(toSafeTimestampMs(incA.createdAt) - toSafeTimestampMs(incB.createdAt));
         if (dist <= DUP_RADIUS_METERS && timeDiff <= DUP_TIME_MS) {
           duplicateFlags.set(incA.id, true);
           duplicateFlags.set(incB.id, true);
@@ -824,20 +842,20 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
     const currentCluster: Incident[] = [incA];
     assigned.add(incA.id);
 
-    const timeA = new Date(incA.createdAt).getTime();
+    const timeA = toSafeTimestampMs(incA.createdAt);
 
     for (let j = i + 1; j < activeRawIncidents.length; j++) {
       const incB = activeRawIncidents[j];
       if (assigned.has(incB.id)) continue;
 
       const dist = calculateDistanceMeters(
-        incA.location.lat, incA.location.lng,
-        incB.location.lat, incB.location.lng
+        incA.location?.lat ?? 0, incA.location?.lng ?? 0,
+        incB.location?.lat ?? 0, incB.location?.lng ?? 0
       );
-      const timeB = new Date(incB.createdAt).getTime();
+      const timeB = toSafeTimestampMs(incB.createdAt);
       const timeDiff = Math.abs(timeA - timeB);
 
-      if (dist <= CORRELATION_RADIUS_METERS && timeDiff <= CORRELATION_TIME_MS && areTypesCompatible(incA.type, incB.type)) {
+      if (dist <= CORRELATION_RADIUS_METERS && timeDiff <= CORRELATION_TIME_MS && areTypesCompatible(incA.type || 'autre', incB.type || 'autre')) {
         currentCluster.push(incB);
         assigned.add(incB.id);
       }
@@ -848,13 +866,14 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
 
   // Transform clusters to Situation Objects
   const situations: Situation[] = clusters.map((cluster, idx) => {
-    cluster.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    cluster.sort((a, b) => toSafeTimestampMs(b.createdAt) - toSafeTimestampMs(a.createdAt));
     const primary = cluster[0];
+    const primaryType = (primary.type || 'autre') as IncidentType;
 
-    const avgLat = cluster.reduce((sum, c) => sum + c.location.lat, 0) / cluster.length;
-    const avgLng = cluster.reduce((sum, c) => sum + c.location.lng, 0) / cluster.length;
+    const avgLat = cluster.reduce((sum, c) => sum + (c.location?.lat ?? 0), 0) / cluster.length;
+    const avgLng = cluster.reduce((sum, c) => sum + (c.location?.lng ?? 0), 0) / cluster.length;
 
-    const timestamps = cluster.map(c => new Date(c.createdAt).getTime());
+    const timestamps = cluster.map(c => toSafeTimestampMs(c.createdAt));
     const firstSeenAt = new Date(Math.min(...timestamps)).toISOString();
     const lastSeenAt = new Date(Math.max(...timestamps)).toISOString();
 
@@ -869,7 +888,7 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
         distinctAuthors.add(authorKey);
         
         // Calculate dynamic source reliability score
-        const trust = calculateSourceReliability(c.authorName, c.authorLevel, incidents, c.authorId);
+        const trust = calculateSourceReliability(c.authorName || 'Citoyen', c.authorLevel || 'Nouveau', incidents, c.authorId);
         sourceTrustScores.push(trust.score);
       }
     });
@@ -884,8 +903,9 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
 
     const severityLevels = ['faible', 'modere', 'eleve', 'critique'] as const;
     const maxSeverity = cluster.reduce((prev, c) => {
-      return severityLevels.indexOf(c.severity) > severityLevels.indexOf(prev) ? c.severity : prev;
-    }, primary.severity);
+      const cSev = (c.severity || 'faible') as typeof severityLevels[number];
+      return severityLevels.indexOf(cSev) > severityLevels.indexOf(prev) ? cSev : prev;
+    }, (primary.severity || 'faible') as typeof severityLevels[number]);
 
     const hasSentinel = cluster.some(c => 
       c.authorLevel === 'Sentinelle' || 
@@ -895,7 +915,7 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
     );
 
     const nowMs = Date.now();
-    const timeElapsedHours = (nowMs - new Date(lastSeenAt).getTime()) / (1000 * 60 * 60);
+    const timeElapsedHours = Math.max(0, (nowMs - toSafeTimestampMs(lastSeenAt)) / (1000 * 60 * 60));
     const isSpatialCoherent = cluster.length > 1;
     const clusterHasDuplicates = cluster.some(c => duplicateFlags.get(c.id) === true);
 
@@ -919,7 +939,7 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
 
     // Evolution
     let evolution: SituationEvolution = 'ACTIVE';
-    const lastSeenDiffMins = (nowMs - new Date(lastSeenAt).getTime()) / (1000 * 60);
+    const lastSeenDiffMins = (nowMs - toSafeTimestampMs(lastSeenAt)) / (1000 * 60);
 
     if (totalRejections >= 3 && totalRejections > totalConfirms) {
       evolution = 'RESOLVED';
@@ -947,7 +967,7 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
       status = 'ACTIVE';
     }
 
-    let rec = generateRecommendation(conf.score, maxSeverity, primary.type);
+    let rec = generateRecommendation(conf.score, maxSeverity, primaryType);
     if (isConflicting) {
       rec = "⚠️ Alerte : Informations hautement contradictoires signalées. Une vérification d'autorité AfriSOS est requise.";
     }
@@ -958,20 +978,20 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
       conf.negativeFactors.push(`⚠️ ${coordCheck.reason}`);
     }
 
-    const safeDistrictKey = (primary.location.district || primary.location.city || 'zone').toLowerCase().replace(/[^a-z0-9]/g, '_');
+    const safeDistrictKey = (primary.location?.district || primary.location?.city || 'zone').toLowerCase().replace(/[^a-z0-9]/g, '_');
     const primaryIdClean = (primary.id || `inc_${idx}`).replace(/[^a-z0-9]/g, '_');
 
     return {
       id: `sit_${safeDistrictKey}_${primaryIdClean}`,
-      title: cluster.length > 1 ? `${cluster.length} signalements regroupés : ${primary.title}` : primary.title,
-      type: primary.type,
-      category: primary.type.toUpperCase(),
+      title: cluster.length > 1 ? `${cluster.length} signalements regroupés : ${primary.title || 'Signalement'}` : (primary.title || 'Signalement'),
+      type: primaryType,
+      category: String(primaryType).toUpperCase(),
       center: {
         lat: avgLat,
         lng: avgLng,
-        district: primary.location.district || primary.location.city || 'Secteur',
-        city: primary.location.city || '',
-        addressName: primary.location.addressName || primary.location.district || 'Voie principale'
+        district: primary.location?.district || primary.location?.city || 'Secteur',
+        city: primary.location?.city || '',
+        addressName: primary.location?.addressName || primary.location?.district || 'Voie principale'
       },
       radiusMeters: cluster.length > 1 ? 350 : 200,
       firstSeenAt,

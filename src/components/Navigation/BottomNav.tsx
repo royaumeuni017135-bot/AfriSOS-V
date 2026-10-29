@@ -162,10 +162,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       <nav
         className={
           isFixedMode
-            ? `w-full max-w-full bg-[#050505]/98 light:bg-[#FBF9F4]/98 backdrop-blur-md border-t border-gray-800/90 light:border-[#E5E0D5] pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom,0px))] px-3 sm:px-6 shadow-[0_-6px_25px_rgba(0,0,0,0.45)] transition-all duration-300 ${
+            ? `w-full max-w-full bg-[#050505] light:bg-[#FBF9F4] border-t border-gray-800/90 light:border-[#E5E0D5] pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom,0px))] px-3 sm:px-6 shadow-[0_-6px_25px_rgba(0,0,0,0.45)] transition-colors duration-200 ${
                 isCollapsed ? 'hidden' : 'flex justify-center'
               }`
-            : `w-[calc(100%-1.5rem)] sm:w-[calc(100%-2.5rem)] max-w-md bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-md border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-2 sm:px-4 shadow-xl transition-all duration-300 ${
+            : `w-[calc(100%-1.5rem)] sm:w-[calc(100%-2.5rem)] max-w-md bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-2 sm:px-4 shadow-xl transition-colors duration-200 ${
                 isCollapsed ? 'hidden' : 'flex'
               }`
         }

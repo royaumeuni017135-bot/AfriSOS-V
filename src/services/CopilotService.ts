@@ -30,6 +30,7 @@ export interface CopilotQueryContext {
   userProfile?: {
     firstName?: string;
     displayName?: string;
+    publicPseudo?: string;
     city?: string;
     tone?: string;
   };
@@ -89,10 +90,16 @@ export class CopilotService {
   }
 
   /**
-   * Helper pour détecter si le message correspond à une urgence vitale claire.
+   * Helper pour détecter si le message correspond à une urgence vitale claire ou détresse réelle.
    */
   public static isEmergencyPrompt(rawPrompt: string): boolean {
-    const p = rawPrompt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    const p = rawPrompt
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/['’]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     return (
       p.includes('agression') ||
       p.includes('agresse') ||
@@ -109,22 +116,32 @@ export class CopilotService {
       p.includes('a l aide') ||
       p.includes('il y a le feu') ||
       p.includes('la maison brule') ||
+      p.includes('incendie') ||
       p.includes('j ai eu un accident') ||
       p.includes('victime d un accident') ||
+      p.includes('accident devant') ||
+      p.includes('accident grave') ||
       p.includes('on me suit') ||
+      p.includes('quelqu un me suit') ||
       p.includes('on me poursuit') ||
       p.includes('inondation') ||
+      p.includes(' est inonde') ||
+      p.includes('l eau monte') ||
       p.includes('kidnapping') ||
       p.includes('enlever') ||
       p.includes('vol a main armee') ||
       p.includes('je saigne') ||
       p.includes('va mourir') ||
-      p.includes('incendie')
+      p.includes('je veux mourir') ||
+      p.includes('envie de mourir') ||
+      p.includes('me suicider') ||
+      p.includes('suicide') ||
+      p.includes('mettre fin a mes jours')
     );
   }
 
   /**
-   * Helper pour détecter si le message est une salutation simple (1 à 4 mots, sans termes de sécurité).
+   * Helper pour détecter si le message est une salutation simple (< 4 mots, soit 1 à 3 mots, sans termes de sécurité).
    */
   public static isSimpleGreeting(rawPrompt: string): boolean {
     if (!rawPrompt || typeof rawPrompt !== 'string') return false;
@@ -136,14 +153,14 @@ export class CopilotService {
       .trim();
 
     const words = normalized.split(/\s+/).filter(Boolean);
-    if (words.length < 1 || words.length > 4) return false;
+    if (words.length < 1 || words.length > 3) return false;
 
     // Mots de sécurité / incident / urgence / territoire à exclure strictement
     const securityWords = [
       'incident', 'danger', 'alerte', 'route', 'sos', 'accident', 'quartier',
       'securite', 'risque', 'police', 'secours', 'urgence', 'pompier',
       'feu', 'arme', 'vol', 'agress', 'bless', 'braqu', 'inond', 'meurtre',
-      'trajet', 'circulation', 'bouchon', 'embouteillage', 'sentinelle'
+      'trajet', 'circulation', 'bouchon', 'embouteillage', 'sentinelle', 'mourir', 'suicide'
     ];
     if (securityWords.some(w => normalized.includes(w))) {
       return false;
@@ -165,7 +182,7 @@ export class CopilotService {
   static async query(context: CopilotQueryContext): Promise<CopilotResponseResult> {
     const { prompt, selectedCity, conversationHistory } = context;
 
-    // 0. Court-circuit instantané pour les salutations simples (0 ms, sans lecture des dépôts ni fetch)
+    // 0. Court-circuit instantané pour les salutations simples (< 4 mots, 0 ms, sans lecture des dépôts ni fetch)
     if (!context.imageBase64 && this.isSimpleGreeting(prompt)) {
       const normalized = prompt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       let text = `Salut ! La forme ? Qu'est-ce qui t'amène de beau aujourd'hui ?`;
@@ -188,7 +205,7 @@ export class CopilotService {
         suggestions: [
           `Quelles sont les alertes à ${selectedCity.name} ?`,
           "Y a-t-il des incidents en cours ?",
-          "Raconte-moi une histoire drôle"
+          "Comment signaler un incident ?"
         ],
         actions: []
       };
@@ -291,9 +308,9 @@ export class CopilotService {
               address: context.currentGps.addressName
             } : null,
             selectedCity,
-            userName: context.userName || context.userProfile?.displayName || context.userProfile?.firstName || 'Citoyen',
+            userName: context.userName || context.userProfile?.publicPseudo || '',
             userProfile: context.userProfile || {
-              firstName: context.userName,
+              publicPseudo: context.userName || '',
               city: selectedCity?.name || 'Abidjan',
               tone: 'tutoiement'
             },
@@ -311,6 +328,20 @@ export class CopilotService {
           if (data.success && data.text) {
             let derivedActions = this.deriveSmartActions(prompt, cityIncidents, activeAlerts);
             let finalText = data.text;
+
+            // Intégration prioritaire des actions typées Lot A validées par le serveur
+            const serverActions = Array.isArray(data.actions) ? data.actions : [];
+            const typedAppActions: CopilotAction[] = serverActions.map((va: any) => ({
+              label: va.label || `Action ${va.id}`,
+              actionType: va.id,
+              action: va.id,
+              variant: va.id === 'OPEN_SOS_MODAL' ? 'danger' : 'primary',
+              payload: va.params
+            }));
+
+            if (typedAppActions.length > 0) {
+              derivedActions = [...typedAppActions, ...derivedActions.filter(a => !typedAppActions.some(ta => (ta.actionType || ta.action) === (a.actionType || a.action)))];
+            }
 
             // URGENCE CLAIRE : Garantit l'affichage absolu des consignes + numéros 170/180/185 + SOS
             if (isEmergency) {
@@ -334,6 +365,8 @@ export class CopilotService {
               confidenceScore: isSecurityFact ? generalRisk.score : undefined,
               suggestions: this.generateSuggestions(prompt, selectedCity, cityIncidents, activeAlerts),
               actions: derivedActions,
+              clientActions: serverActions,
+              allowClientActions: data.allowClientActions !== false,
               territorialContext: {
                 city: selectedCity.name,
                 riskScore: generalRisk.score,
@@ -1015,12 +1048,9 @@ export class CopilotService {
       actions = [{ label: '🚨 Consulter les alertes actives', actionType: 'NAVIGATE_ALERTS' }];
     }
 
-    // --- CASE J: AMBIGUOUS / DISTRESS / FATIGUE EXPRESSIONS ---
+    // --- CASE J: SALUTATIONS COURTES DE SECOURS HORS-LIGNE ---
     else if (
-      prompt.includes('bonjour') ||
-      prompt.includes('salut') ||
-      prompt.includes('coucou') ||
-      prompt.includes('hello')
+      this.isSimpleGreeting(rawPrompt)
     ) {
       sourceType = undefined as any;
       confidenceLevel = undefined as any;
@@ -1028,71 +1058,11 @@ export class CopilotService {
       actions = [];
     }
 
-    else if (
-      prompt.includes('ca va') ||
-      prompt.includes('comment vas tu') ||
-      prompt.includes('tu vas bien')
-    ) {
-      sourceType = undefined as any;
-      confidenceLevel = undefined as any;
-      text = `Tranquille, ça baigne ! Et toi alors, la forme ? Ta journée se passe bien ?`;
-      actions = [];
-    }
-
-    else if (
-      prompt.includes('ennuie') ||
-      prompt.includes('ennuyer')
-    ) {
-      sourceType = undefined as any;
-      confidenceLevel = undefined as any;
-      text = `Ah ça arrive ! Tu veux qu'on parle d'un truc insolite, qu'on débatte d'un sujet ou que je te sorte une histoire ? Dis-moi ce qui te brancherait.`;
-      actions = [];
-    }
-
-    else if (
-      prompt.includes('drole') ||
-      prompt.includes('blague') ||
-      prompt.includes('histoire')
-    ) {
-      sourceType = undefined as any;
-      confidenceLevel = undefined as any;
-      text = `C'est un gars qui arrive avec deux heures de retard au boulot à Abidjan et dit à son patron : "Chef, le gbaka a fait un détour par New York !" Le patron le regarde bien dans les yeux et lui dit : "Et toi tu as payé le visa ou le ticket de bus ?" 😂`;
-      actions = [];
-    }
-
-    else if (
-      prompt.includes('mauvaise journee') ||
-      prompt.includes('journee difficile') ||
-      prompt.includes('fatigue') ||
-      prompt.includes('epuise')
-    ) {
-      sourceType = undefined as any;
-      confidenceLevel = undefined as any;
-      text = `Mince, désolé d'entendre ça... Qu'est-ce qui s'est passé ? Si tu as envie d'en parler ou juste de décompresser, je suis là.`;
-      actions = [];
-    }
-
-    else if (
-      prompt.includes('impossible j\'y arrive pas') ||
-      prompt.includes('j\'y arrive pas') ||
-      prompt.includes('j y arrive pas') ||
-      prompt.includes('je n\'y arrive pas') ||
-      prompt.includes('je n y arrive pas') ||
-      prompt.includes('je suis perdu') ||
-      prompt.includes('j\'en ai marre') ||
-      prompt.includes('j en ai marre')
-    ) {
-      sourceType = undefined as any;
-      confidenceLevel = undefined as any;
-      text = `Je suis là et je t'écoute avec attention. Dis-moi ce qui se passe ou ce qui te pose difficulté : s'agit-il d'un truc dans l'application ou d'une situation compliquée ?\n\nPrends un instant pour souffler, et dis-moi : tu es en sécurité là où tu es ?`;
-      actions = [];
-    }
-
-    // --- CASE L: GENERAL INQUIRY / OFFLINE FALLBACK ---
+    // --- CASE L: REPLI HONNÊTE SI LE MODÈLE EST INDISPONIBLE OU LENT ---
     else {
       sourceType = undefined as any;
       confidenceLevel = undefined as any;
-      text = `Je suis là et je t'écoute ! Dis-moi ce dont tu as envie de parler ou ce qui te ferait plaisir.`;
+      text = `Je n'ai pas pu répondre, réessaie dans un instant.`;
       actions = [];
     }
 

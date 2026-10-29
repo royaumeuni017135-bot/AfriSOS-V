@@ -26,8 +26,8 @@ import {
   limit, 
   serverTimestamp 
 } from 'firebase/firestore';
-import { FOUNDER_EMAIL, isSupremeFounder, BLACKLISTED_FOUNDER_EMAILS } from '../config/founder';
-export { FOUNDER_EMAIL, isSupremeFounder, BLACKLISTED_FOUNDER_EMAILS };
+import { FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
+export { FOUNDER_EMAIL, isSupremeFounder };
 
 // XP Thresholds and Rank Mapping
 export const SENTINEL_RANK_THRESHOLDS: { rank: SentinelRankTitle; minXp: number; role: SentinelRole }[] = [

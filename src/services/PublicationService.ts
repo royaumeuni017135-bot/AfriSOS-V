@@ -6,7 +6,9 @@ import { doc, setDoc } from 'firebase/firestore';
 import { generateStablePublicPseudo, getSafePublicAvatar } from '../utils/publicIdentity';
 import { OfflineReportQueue } from './OfflineReportQueue';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
-import { SUPER_FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
+import { SUPER_FOUNDER_EMAIL, isSupremeFounder, isBlacklistedFounderEmail } from '../config/founder';
+import { isIncidentExpired, getIncidentExpirationDate } from './IncidentExpirationService';
+import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
 
 export { SUPER_FOUNDER_EMAIL };
 const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
@@ -21,7 +23,7 @@ export class PublicationService {
    * Enregistre dynamiquement un e-mail de cofondateur vérifié
    */
   static registerCofounderEmail(email?: string | null): void {
-    if (!email) return;
+    if (!email || isBlacklistedFounderEmail(email)) return;
     this.registeredCofounderEmails.add(email.toLowerCase().trim());
   }
 
@@ -45,7 +47,10 @@ export class PublicationService {
    */
   static isFounder(email?: string, userObj?: any): boolean {
     const targetEmail = email || userObj?.email || userObj?.authorEmail || userObj?.userEmail;
-    
+    if (isBlacklistedFounderEmail(targetEmail) || isBlacklistedFounderEmail(userObj)) {
+      return false;
+    }
+
     // Strict check for Supreme Founder (by UID or custom claim, never email string)
     if (isSupremeFounder(userObj)) return true;
 
@@ -71,8 +76,27 @@ export class PublicationService {
     firebaseUser: any,
     incidents: Incident[]
   ): CitizenPublication[] {
-    const allowed = this.getPublicationsForUser(user.id, user.email);
+    const rawAllowed = this.getPublicationsForUser(user.id, user.email);
+    const allowed: CitizenPublication[] = rawAllowed.map(pub => {
+      if (pub.isOfficial && pub.isIndefinite) return pub;
+      const linkedId = pub.emergencyEventId || pub.incidentId;
+      if (linkedId && incidents && incidents.length > 0) {
+        const linkedInc = incidents.find(i => i.id === linkedId);
+        if (linkedInc) {
+          const incExpired = isIncidentExpired(linkedInc);
+          const incExpIso = linkedInc.expiresAt || getIncidentExpirationDate(linkedInc).toISOString();
+          return {
+            ...pub,
+            expiresAt: pub.validUntil || pub.expiresAt || incExpIso,
+            currentStatus: incExpired ? 'termine' : pub.currentStatus
+          };
+        }
+      }
+      return pub;
+    });
+
     const offlineQueued = OfflineReportQueue.getQueuedReports ? OfflineReportQueue.getQueuedReports() : [];
+    const demoMode = IncidentRepository.isDemoMode();
     
     const pendingOfflinePubs: CitizenPublication[] = offlineQueued
       .filter((q: any) => q.itemType === 'PUBLICATION' && (q.authorId === user.id || (firebaseUser?.uid && q.authorId === firebaseUser.uid)))
@@ -111,49 +135,100 @@ export class PublicationService {
       }));
 
     const incidentPubs: CitizenPublication[] = (incidents || [])
-      .filter(inc => inc.mediaUrl && !allowed.some(p => p.id === inc.id))
-      .map(inc => ({
-        id: inc.id,
-        authorId: inc.authorId || user.id,
-        authorName: inc.authorName || 'Citoyen AfriSOS',
-        authorAvatar: inc.authorAvatar,
-        authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
-        caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
-        mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' as const : 'PHOTO' as const,
-        mediaUrl: inc.mediaUrl,
-        posterUrl: inc.posterUrl,
-        createdAt: inc.createdAt,
-        location: inc.location ? {
-          city: inc.location.city,
-          district: inc.location.district || '',
-          zone: inc.location.city,
-          addressName: inc.location.addressName || '',
-          lat: inc.location.lat,
-          lng: inc.location.lng,
-          latitude: inc.location.lat,
-          longitude: inc.location.lng,
-          isGpsConfirmed: true
-        } : undefined,
-        status: 'PUBLISHED' as const,
-        deliveryStatus: 'sent' as const,
-        visibility: 'PUBLIC' as const,
-        reportCount: 0,
-        reportedBy: [],
-        likesCount: inc.confirmationsCount || 0,
-        likedBy: inc.confirmerIds || [],
-        dislikesCount: inc.contestationsCount || 0,
-        dislikedBy: inc.contesterIds || [],
-        confirmationsCount: inc.confirmationsCount || 0,
-        contestationsCount: inc.contestationsCount || 0,
-        commentsCount: 0,
-        comments: [],
-        incidentId: inc.id,
-        emergencyEventId: inc.id,
-        emergencyTitle: inc.title,
-        isDerivedFromIncident: true
-      }));
+      .filter(inc => {
+        if (!inc || allowed.some(p => p.id === inc.id)) return false;
+        if (!demoMode && isMockIncident(inc)) return false;
+        const hasText = Boolean((inc.title && inc.title.trim()) || (inc.description && inc.description.trim()));
+        const hasMedia = Boolean(
+          (inc.mediaUrl && inc.mediaUrl.trim()) ||
+          (Array.isArray((inc as any).media) && (inc as any).media.length > 0) ||
+          (Array.isArray((inc as any).photos) && (inc as any).photos.length > 0)
+        );
+        return hasText || hasMedia;
+      })
+      .map(inc => {
+        const rawMedia = (inc as any).media;
+        const rawPhotos = (inc as any).photos;
+        const normalizedMedia = (Array.isArray(rawMedia) && rawMedia.length > 0)
+          ? rawMedia
+          : (Array.isArray(rawPhotos) && rawPhotos.length > 0)
+            ? rawPhotos.map((p: any) => typeof p === 'string' ? { type: 'PHOTO' as const, url: p } : { type: (p.type || 'PHOTO') as any, url: p.url || p.src, posterUrl: p.posterUrl })
+            : (inc.mediaUrl ? [{ type: (inc.mediaType || 'PHOTO') as any, url: inc.mediaUrl, posterUrl: inc.posterUrl }] : []);
 
-    const merged = [...pendingOfflinePubs, ...allowed, ...incidentPubs];
+        const primaryMediaUrl = inc.mediaUrl || (normalizedMedia[0] ? normalizedMedia[0].url : undefined);
+        const isVideo = primaryMediaUrl?.includes('/videos/') || primaryMediaUrl?.endsWith('.mp4') || normalizedMedia[0]?.type === 'VIDEO';
+        const primaryMediaType = inc.mediaType || (isVideo ? 'VIDEO' : (primaryMediaUrl ? 'PHOTO' : 'TEXT'));
+        const incExpired = isIncidentExpired(inc);
+        const incExpIso = inc.expiresAt || getIncidentExpirationDate(inc).toISOString();
+
+        return {
+          id: inc.id,
+          authorId: inc.authorId || user.id,
+          authorName: inc.authorName || 'Citoyen AfriSOS',
+          authorPseudo: (inc as any).authorPseudo || inc.authorPseudo || inc.authorName || 'Citoyen AfriSOS',
+          authorAvatar: inc.authorAvatar,
+          authorLevel: inc.authorLevel,
+          caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
+          mediaType: primaryMediaType as any,
+          ...(primaryMediaUrl ? { mediaUrl: primaryMediaUrl } : {}),
+          posterUrl: inc.posterUrl || normalizedMedia[0]?.posterUrl,
+          ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {}),
+          photos: inc.photos,
+          createdAt: inc.createdAt,
+          expiresAt: incExpIso,
+          validUntil: incExpIso,
+          currentStatus: incExpired ? 'termine' : inc.currentStatus,
+          location: inc.location ? {
+            city: inc.location.city,
+            district: inc.location.district || '',
+            zone: inc.location.city,
+            addressName: inc.location.addressName || '',
+            lat: inc.location.lat,
+            lng: inc.location.lng,
+            latitude: inc.location.lat,
+            longitude: inc.location.lng,
+            isGpsConfirmed: true
+          } : undefined,
+          status: incExpired ? ('EXPIRED' as any) : ('PUBLISHED' as const),
+          deliveryStatus: 'sent' as const,
+          visibility: 'PUBLIC' as const,
+          reportCount: 0,
+          reportedBy: [],
+          likesCount: Array.isArray(inc.confirmerIds)
+            ? inc.confirmerIds.length
+            : (inc.confirmationsCount === 1 && inc.confirmerIds === undefined && !isMockIncident(inc) ? 0 : (inc.confirmationsCount || 0)),
+          likedBy: inc.confirmerIds || [],
+          dislikesCount: Array.isArray(inc.contesterIds)
+            ? inc.contesterIds.length
+            : (inc.contestationsCount || 0),
+          dislikedBy: inc.contesterIds || [],
+          confirmationsCount: Array.isArray(inc.confirmerIds)
+            ? inc.confirmerIds.length
+            : (inc.confirmationsCount === 1 && inc.confirmerIds === undefined && !isMockIncident(inc) ? 0 : (inc.confirmationsCount || 0)),
+          contestationsCount: Array.isArray(inc.contesterIds)
+            ? inc.contesterIds.length
+            : (inc.contestationsCount || 0),
+          confirmerIds: inc.confirmerIds || [],
+          contesterIds: inc.contesterIds || [],
+          commentsCount: 0,
+          comments: [],
+          incidentId: inc.id,
+          emergencyEventId: inc.id,
+          emergencyTitle: inc.title,
+          isDerivedFromIncident: true
+        };
+      });
+
+    const merged = [...pendingOfflinePubs, ...allowed, ...incidentPubs].filter(p => {
+      if (!p) return false;
+      const hasText = Boolean((p.caption && p.caption.trim()) || ((p as any).title && (p as any).title.trim()));
+      const hasMedia = Boolean(
+        (p.mediaUrl && p.mediaUrl.trim()) ||
+        (Array.isArray(p.media) && p.media.length > 0 && p.media.some(m => m && (m.url || typeof m === 'string'))) ||
+        (Array.isArray(p.photos) && p.photos.length > 0 && p.photos.some(m => m && (m.url || typeof m === 'string')))
+      );
+      return hasText || hasMedia;
+    });
     return merged.sort((a, b) => {
       const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
       const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
@@ -299,15 +374,26 @@ export class PublicationService {
     recentSubmissionsCache.set(idempotencyKey, now);
 
     // 3. Construction du modèle de publication avec coordonnées unifiées
+    const rawLat = (typeof input.location.lat === 'number' && input.location.lat !== 0)
+      ? input.location.lat
+      : (typeof input.location.latitude === 'number' && input.location.latitude !== 0)
+        ? input.location.latitude
+        : 0;
+    const rawLng = (typeof input.location.lng === 'number' && input.location.lng !== 0)
+      ? input.location.lng
+      : (typeof input.location.longitude === 'number' && input.location.longitude !== 0)
+        ? input.location.longitude
+        : 0;
+
     const loc = input.location ? {
       city: input.location.city || '',
       district: input.location.district || input.location.city || '',
       zone: input.location.zone || input.location.city || '',
       addressName: input.location.addressName || input.location.city || '',
-      lat: input.location.lat ?? input.location.latitude ?? 0,
-      lng: input.location.lng ?? input.location.longitude ?? 0,
-      latitude: input.location.latitude ?? input.location.lat ?? 0,
-      longitude: input.location.longitude ?? input.location.lng ?? 0,
+      lat: rawLat,
+      lng: rawLng,
+      latitude: rawLat,
+      longitude: rawLng,
       isGpsConfirmed: Boolean(input.location.isGpsConfirmed)
     } : undefined;
 
@@ -322,8 +408,8 @@ export class PublicationService {
       : undefined;
 
     const isFounderUser = PublicationService.isFounder((input as any).authorEmail || (input as any).email, input);
-    const authorPseudo = (input as any).authorPseudo || ((input.authorName === 'AfriSOS officiel' || input.isOfficial) ? 'AfriSOS officiel' : generateStablePublicPseudo(input.authorId, undefined, input.authorName));
-    const publicAuthorName = isFounderUser ? (input.authorName || 'AfriSOS officiel') : authorPseudo;
+    const authorPseudo = (input as any).authorPseudo || generateStablePublicPseudo(input.authorId, undefined, input.authorName);
+    const publicAuthorName = isFounderUser ? (input.authorName || 'Fondateur Suprême') : authorPseudo;
 
     const publicationId = `pub_${now}_${Math.random().toString(36).slice(2, 7)}`;
     const newPublication: CitizenPublication = {
@@ -334,7 +420,7 @@ export class PublicationService {
       authorAvatar: getSafePublicAvatar(input as any, input.authorAvatar),
       authorAvatarFrameId: (input as any).authorAvatarFrameId || null,
       authorAvatarAuraId: (input as any).authorAvatarAuraId || null,
-      authorLevel: input.authorLevel || 'Sentinelle Citoyenne',
+      authorLevel: input.authorLevel,
       ...(input.title ? { title: input.title } : {}),
       caption: captionTrimmed,
       mediaType: input.mediaType || (input.mediaUrl ? 'PHOTO' : 'TEXT'),

@@ -36,7 +36,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
   onEdit
 }) => {
   const currentUid = firebaseUser?.uid || user.id;
-  const { feedItems } = useUnifiedFeed(alerts, incidents, publications, selectedCity, currentUid);
+  const { feedItems } = useUnifiedFeed(alerts, incidents, publications, selectedCity, currentUid, { includeExpired: true });
   const [calendarSelectedDate, setCalendarSelectedDate] = useState<string | null>(null);
   const [queuedJobs, setQueuedJobs] = useState<MediaJob[]>([]);
 
@@ -248,12 +248,15 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
 
             <div className="space-y-3">
               {group.items.map((item) => {
+                const fallbackLat = item.incidentData?.location?.lat || (item.incidentData?.location as any)?.latitude || selectedCity.lat;
+                const fallbackLng = item.incidentData?.location?.lng || (item.incidentData?.location as any)?.longitude || selectedCity.lng;
+
                 const pub: CitizenPublication = item.publicationData || {
                   id: item.id,
                   caption: item.content,
                   mediaType: item.mediaType || 'PHOTO',
                   mediaUrl: item.mediaUrl || '',
-                  location: { lat: 0, lng: 0, addressName: item.locationName, city: selectedCity.name, district: selectedCity.name },
+                  location: { lat: fallbackLat, lng: fallbackLng, latitude: fallbackLat, longitude: fallbackLng, addressName: item.locationName, city: selectedCity.name, district: selectedCity.name },
                   status: item.status === 'RESOLVED' ? 'HIDDEN' : 'PUBLISHED',
                   authorId: currentUid,
                   authorName: user.name,
@@ -264,9 +267,17 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
                   reportCount: 0,
                   likesCount: item.likesCount || 0,
                   likedBy: item.likedBy || [],
+                  dislikesCount: item.dislikesCount || 0,
+                  dislikedBy: item.dislikedBy || [],
+                  confirmationsCount: item.likesCount || 0,
+                  contestationsCount: item.dislikesCount || 0,
+                  confirmerIds: item.likedBy || [],
+                  contesterIds: item.dislikedBy || [],
+                  isDerivedFromIncident: item.itemType === 'INCIDENT',
+                  incidentId: item.incidentData?.id,
                   commentsCount: item.commentsCount || 0,
                   comments: item.comments || []
-                };
+                } as CitizenPublication;
 
                 return (
                   <FeedCard

@@ -9,6 +9,7 @@ import {
   doc, 
   setDoc, 
   updateDoc,
+  getDoc,
   deleteDoc, 
   onSnapshot,
   getDocs,
@@ -68,27 +69,19 @@ export function sanitizeForFirestore(obj: any): any {
 }
 
 /**
- * Vérifie si une publication possède un média valide (insensible à la casse et filet de sécurité sur les extensions).
+ * Détecte si une publication est une donnée de test à ignorer.
  */
-function isValidMedia(p: { mediaUrl?: string; mediaType?: string }): boolean {
-  if (!p || !p.mediaUrl || typeof p.mediaUrl !== 'string' || !p.mediaUrl.startsWith('https://')) {
-    return false;
-  }
-  const mType = String(p.mediaType || '').toUpperCase().trim();
-  if (mType === 'PHOTO' || mType === 'VIDEO' || mType === 'TEXT') {
-    return true;
-  }
-  const lowerUrl = p.mediaUrl.toLowerCase().split('?')[0];
+export function isTestPublication(p: any): boolean {
+  if (!p) return false;
+  const id = String(p.id || '').toLowerCase();
+  if (id.startsWith('test_') || id.startsWith('test-') || id.startsWith('pub_test_')) return true;
+  const text = [id, p.caption || '', p.title || '', p.description || ''].join(' ').toLowerCase();
   if (
-    lowerUrl.endsWith('.jpg') || 
-    lowerUrl.endsWith('.jpeg') || 
-    lowerUrl.endsWith('.png') || 
-    lowerUrl.endsWith('.webp') || 
-    lowerUrl.endsWith('.gif') || 
-    lowerUrl.endsWith('.mp4') || 
-    lowerUrl.endsWith('.webm') || 
-    lowerUrl.endsWith('.mov') || 
-    lowerUrl.endsWith('.qt')
+    text.includes('test signalement') || 
+    text.includes('test-signalement') || 
+    text.includes('palmerale') ||
+    text.includes('accident grave riviera 3') ||
+    text.includes('incendie de marché')
   ) {
     return true;
   }
@@ -96,19 +89,51 @@ function isValidMedia(p: { mediaUrl?: string; mediaType?: string }): boolean {
 }
 
 /**
+ * Vérifie si une publication est valide (doit posséder soit un texte/titre non vide, soit un ou meillseurs médias valides).
+ * Un document sans texte et sans média valide est formellement rejeté.
+ */
+function isValidMedia(p: { mediaUrl?: string; mediaType?: string; media?: any[]; photos?: any[]; caption?: string; title?: string }): boolean {
+  if (!p) return false;
+  if (isTestPublication(p)) return false;
+  const hasValidText = Boolean((p.caption && p.caption.trim().length > 0) || (p.title && p.title.trim().length > 0));
+  const hasMediaUrl = Boolean(p.mediaUrl && typeof p.mediaUrl === 'string' && p.mediaUrl.trim().length > 0);
+  const hasMediaArray = Array.isArray(p.media) && p.media.length > 0 && p.media.some(m => m && (m.url || typeof m === 'string'));
+  const hasPhotosArray = Array.isArray(p.photos) && p.photos.length > 0 && p.photos.some(m => m && (m.url || typeof m === 'string'));
+  const hasValidMedia = hasMediaUrl || hasMediaArray || hasPhotosArray;
+
+  return hasValidMedia || hasValidText;
+}
+
+/**
  * Normalise le type de média.
  */
-function getNormalizedMediaType(p: { mediaUrl?: string; mediaType?: string }): 'PHOTO' | 'VIDEO' | 'TEXT' {
+function getNormalizedMediaType(p: { mediaUrl?: string; mediaType?: string; media?: any[]; photos?: any[] }): 'PHOTO' | 'VIDEO' | 'TEXT' {
   const mType = String(p.mediaType || '').toUpperCase().trim();
   if (mType === 'VIDEO') return 'VIDEO';
   if (mType === 'TEXT') return 'TEXT';
   if (mType === 'PHOTO') return 'PHOTO';
+
+  const mediaList = (Array.isArray(p.media) && p.media.length > 0)
+    ? p.media
+    : (Array.isArray(p.photos) && p.photos.length > 0)
+      ? p.photos
+      : [];
   
+  if (mediaList.length > 0) {
+    const first = mediaList[0];
+    const typeStr = String(typeof first === 'object' ? (first.type || '') : '').toUpperCase();
+    if (typeStr === 'VIDEO') return 'VIDEO';
+    if (typeStr === 'PHOTO') return 'PHOTO';
+  }
+
   const lowerUrl = (p.mediaUrl || '').toLowerCase().split('?')[0];
   if (lowerUrl.endsWith('.mp4') || lowerUrl.endsWith('.webm') || lowerUrl.endsWith('.mov') || lowerUrl.endsWith('.qt')) {
     return 'VIDEO';
   }
-  return 'PHOTO';
+  if (p.mediaUrl && p.mediaUrl.trim().length > 0) {
+    return 'PHOTO';
+  }
+  return 'TEXT';
 }
 
 export class PublicationRepository {
@@ -410,11 +435,23 @@ export class PublicationRepository {
             }
           }
 
+          const rawMedia = (data as any).media;
+          const rawPhotos = (data as any).photos;
+          const normalizedMedia = (Array.isArray(rawMedia) && rawMedia.length > 0)
+            ? rawMedia
+            : (Array.isArray(rawPhotos) && rawPhotos.length > 0)
+              ? rawPhotos.map((p: any) => typeof p === 'string' ? { type: 'PHOTO' as const, url: p } : { type: (p.type || 'PHOTO') as any, url: p.url || p.src, posterUrl: p.posterUrl })
+              : (data.mediaUrl ? [{ type: (data.mediaType || 'PHOTO') as any, url: data.mediaUrl, posterUrl: data.posterUrl }] : []);
+          const primaryMediaUrl = data.mediaUrl || (normalizedMedia[0] ? normalizedMedia[0].url : undefined);
+          const primaryMediaType = getNormalizedMediaType({ ...data, mediaUrl: primaryMediaUrl, media: normalizedMedia });
+
           const transformed: CitizenPublication = {
             ...data,
             id: docId,
             status: data.status || 'PUBLISHED',
-            mediaType: getNormalizedMediaType(data),
+            mediaType: primaryMediaType,
+            ...(primaryMediaUrl ? { mediaUrl: primaryMediaUrl } : {}),
+            ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {}),
             deliveryStatus: 'sent', // Confirmé par la base de données Firestore
             likesCount: finalLikesCount,
             likedBy: finalLikedBy,
@@ -702,31 +739,55 @@ export class PublicationRepository {
     }
 
     this.pendingVoteIds.add(publicationId);
+
+    // Si l'identifiant cible un incident (inc_*), déléguer directement au vote sur l'incident sans jamais créer de document partiel
+    if (publicationId.startsWith('inc_')) {
+      try {
+        const { voteIncident } = await import('../utils/storage');
+        const res = await voteIncident(publicationId, 'confirm', userId);
+        const target = res.incidents.find(i => i.id === publicationId);
+        const isLiked = (target?.confirmerIds || []).includes(userId);
+        return {
+          success: true,
+          likesCount: target?.confirmationsCount || 0,
+          likedBy: target?.confirmerIds || [],
+          dislikesCount: target?.contestationsCount || 0,
+          dislikedBy: target?.contesterIds || [],
+          isLiked
+        };
+      } catch (err) {
+        console.error('[PublicationRepository] voteIncident for toggleLike failed:', err);
+        throw err;
+      } finally {
+        this.pendingVoteIds.delete(publicationId);
+      }
+    }
+
     const list = this.getAll();
     let pub = list.find(p => p.id === publicationId);
     const nowIso = new Date().toISOString();
 
     if (!pub) {
-      pub = {
-        id: publicationId,
-        authorId: userId,
-        authorName: 'Citoyen AfriSOS',
-        caption: 'Publication / Signalement',
-        mediaType: 'PHOTO',
-        createdAt: nowIso,
-        status: 'PUBLISHED',
-        deliveryStatus: 'sent',
-        visibility: 'PUBLIC',
-        reportCount: 0,
-        reportedBy: [],
-        likesCount: 0,
-        likedBy: [],
-        dislikesCount: 0,
-        dislikedBy: [],
-        commentsCount: 0,
-        comments: []
-      };
-      list.unshift(pub);
+      if (db) {
+        try {
+          const pubRef = doc(db, 'publications', publicationId);
+          const pubSnap = await getDoc(pubRef);
+          if (!pubSnap.exists()) {
+            console.warn('[PublicationRepository] Tentative de vote sur publication introuvable, aucun document partiel créé:', publicationId);
+            this.pendingVoteIds.delete(publicationId);
+            return { success: false, likesCount: 0, likedBy: [], dislikesCount: 0, dislikedBy: [], isLiked: false };
+          }
+          pub = { id: pubSnap.id, ...(pubSnap.data() as any) } as CitizenPublication;
+          list.unshift(pub);
+        } catch (fetchErr) {
+          console.error('[PublicationRepository] Erreur vérification existence publication:', fetchErr);
+          this.pendingVoteIds.delete(publicationId);
+          throw fetchErr;
+        }
+      } else {
+        this.pendingVoteIds.delete(publicationId);
+        return { success: false, likesCount: 0, likedBy: [], dislikesCount: 0, dislikedBy: [], isLiked: false };
+      }
     }
 
     const currentLikedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
@@ -764,16 +825,16 @@ export class PublicationRepository {
     this.saveAll(list);
 
     try {
-      // Synchronisation Firestore atomique
+      // Synchronisation Firestore atomique : updateDoc strict pour ne jamais créer de document partiel
       if (db) {
         const pubRef = doc(db, 'publications', publicationId);
-        await setDoc(pubRef, {
+        await updateDoc(pubRef, {
           likedBy: updatedLikedBy,
           likesCount: newLikesCount,
           dislikedBy: updatedDislikedBy,
           dislikesCount: newDislikesCount,
           updatedAt: nowIso
-        }, { merge: true });
+        });
       }
 
       return {
@@ -818,31 +879,55 @@ export class PublicationRepository {
     }
 
     this.pendingVoteIds.add(publicationId);
+
+    // Si l'identifiant cible un incident (inc_*), déléguer directement au vote sur l'incident sans jamais créer de document partiel
+    if (publicationId.startsWith('inc_')) {
+      try {
+        const { voteIncident } = await import('../utils/storage');
+        const res = await voteIncident(publicationId, 'contest', userId);
+        const target = res.incidents.find(i => i.id === publicationId);
+        const isDisliked = (target?.contesterIds || []).includes(userId);
+        return {
+          success: true,
+          dislikesCount: target?.contestationsCount || 0,
+          dislikedBy: target?.contesterIds || [],
+          likesCount: target?.confirmationsCount || 0,
+          likedBy: target?.confirmerIds || [],
+          isDisliked
+        };
+      } catch (err) {
+        console.error('[PublicationRepository] voteIncident for toggleDislike failed:', err);
+        throw err;
+      } finally {
+        this.pendingVoteIds.delete(publicationId);
+      }
+    }
+
     const list = this.getAll();
     let pub = list.find(p => p.id === publicationId);
     const nowIso = new Date().toISOString();
 
     if (!pub) {
-      pub = {
-        id: publicationId,
-        authorId: userId,
-        authorName: 'Citoyen AfriSOS',
-        caption: 'Publication / Signalement',
-        mediaType: 'PHOTO',
-        createdAt: nowIso,
-        status: 'PUBLISHED',
-        deliveryStatus: 'sent',
-        visibility: 'PUBLIC',
-        reportCount: 0,
-        reportedBy: [],
-        likesCount: 0,
-        likedBy: [],
-        dislikesCount: 0,
-        dislikedBy: [],
-        commentsCount: 0,
-        comments: []
-      };
-      list.unshift(pub);
+      if (db) {
+        try {
+          const pubRef = doc(db, 'publications', publicationId);
+          const pubSnap = await getDoc(pubRef);
+          if (!pubSnap.exists()) {
+            console.warn('[PublicationRepository] Tentative de vote sur publication introuvable, aucun document partiel créé:', publicationId);
+            this.pendingVoteIds.delete(publicationId);
+            return { success: false, dislikesCount: 0, dislikedBy: [], likesCount: 0, likedBy: [], isDisliked: false };
+          }
+          pub = { id: pubSnap.id, ...(pubSnap.data() as any) } as CitizenPublication;
+          list.unshift(pub);
+        } catch (fetchErr) {
+          console.error('[PublicationRepository] Erreur vérification existence publication:', fetchErr);
+          this.pendingVoteIds.delete(publicationId);
+          throw fetchErr;
+        }
+      } else {
+        this.pendingVoteIds.delete(publicationId);
+        return { success: false, dislikesCount: 0, dislikedBy: [], likesCount: 0, likedBy: [], isDisliked: false };
+      }
     }
 
     const currentDislikedBy = Array.isArray(pub.dislikedBy) ? [...pub.dislikedBy] : [];
@@ -880,16 +965,16 @@ export class PublicationRepository {
     this.saveAll(list);
 
     try {
-      // Synchronisation Firestore
+      // Synchronisation Firestore : updateDoc strict pour ne jamais créer de document partiel
       if (db) {
         const pubRef = doc(db, 'publications', publicationId);
-        await setDoc(pubRef, {
+        await updateDoc(pubRef, {
           dislikedBy: updatedDislikedBy,
           dislikesCount: newDislikesCount,
           likedBy: updatedLikedBy,
           likesCount: newLikesCount,
           updatedAt: nowIso
-        }, { merge: true });
+        });
       }
 
       return {

@@ -70,12 +70,31 @@ export function isMockIncident(incident: Incident | string | null | undefined): 
   // Drapeaux explicites
   if (incident.isDemo || incident.simulation) return true;
 
-  // Filtrage sémantique par titre (filet de sécurité absolu contre les résidus de test)
+  // Filtrage sémantique par titre et description (filet de sécurité absolu contre les résidus de test)
   const titleNorm = (incident.title || '').trim().toLowerCase();
   if (titleNorm) {
+    if (
+      titleNorm.startsWith('test') ||
+      titleNorm.includes('test signalement') ||
+      titleNorm.includes('test-signalement') ||
+      titleNorm.includes('palmerale')
+    ) {
+      return true;
+    }
     for (const mockPattern of KNOWN_MOCK_TITLES) {
       if (titleNorm.includes(mockPattern)) return true;
     }
+  }
+
+  const descNorm = (incident.description || (incident as any).caption || '').trim().toLowerCase();
+  if (
+    descNorm &&
+    (descNorm.startsWith('test') ||
+      descNorm.includes('test signalement') ||
+      descNorm.includes('test-signalement') ||
+      descNorm.includes('palmerale'))
+  ) {
+    return true;
   }
 
   return false;
@@ -605,7 +624,10 @@ export class IncidentRepository {
         latestByAuthor.set(inc.authorId, inc.authorAvatar);
       }
     }
-    return sorted.map((inc) => {
+    return sorted.map((rawInc) => {
+      const inc = (!isMockIncident(rawInc) && rawInc.confirmationsCount === 1 && rawInc.confirmerIds === undefined)
+        ? { ...rawInc, confirmationsCount: 0, confirmerIds: [], contesterIds: rawInc.contesterIds || [] }
+        : rawInc;
       if (isFounderOrCofounder(inc)) {
         if (inc.authorId && latestByAuthor.has(inc.authorId)) {
           const latestAvatar = latestByAuthor.get(inc.authorId)!;

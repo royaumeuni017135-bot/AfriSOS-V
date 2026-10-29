@@ -1,5 +1,5 @@
 import React from 'react';
-import { INITIAL_AVATAR_CATALOG } from '../../config/avatarShop';
+import { INITIAL_AVATAR_CATALOG, sanitizeAvatarSvgUri } from '../../config/avatarShop';
 import { SentinelleUser } from '../../types';
 
 interface UserAvatarProps {
@@ -26,7 +26,8 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
 }) => {
   const [imgError, setImgError] = React.useState(false);
 
-  const effectiveSrc = src || user?.avatar || (user as any)?.photoURL || '';
+  const rawSrc = src || user?.avatar || (user as any)?.photoURL || '';
+  const effectiveSrc = sanitizeAvatarSvgUri(rawSrc);
   const effectiveName = name || user?.name || user?.email || 'Citoyen';
   const initial = effectiveName.charAt(0).toUpperCase();
 

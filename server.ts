@@ -24,6 +24,7 @@ import {
   hashOtp 
 } from "./server/ussd/menuEngine";
 import { evaluateProactiveAlerts } from "./server/workers/proactiveAlertWorker";
+import { handleEvaluateIncidentRequest } from "./server/alertEvaluation";
 
 // Load environment variables
 dotenv.config();
@@ -37,6 +38,15 @@ import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, Delete
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { RaphaelMemory } from "./src/types/raphaelMemory";
 import { CANONICAL_DEFAULT_MODULES } from "./src/config/defaultModules";
+import {
+  formatUntrustedCommunityDataBlock,
+  sanitizeUntrustedCommunityText,
+  hasActionIntent,
+  isThirdPartyAnalysisContext,
+  buildPerformAppActionToolDeclaration,
+  normalizeAndValidateGeminiToolCall,
+  ValidatedCopilotAppAction
+} from "./src/services/copilotActions";
 export type { RaphaelMemory };
 function getServerVersion(): string {
   try {
@@ -348,6 +358,8 @@ app.post("/api/admin/cleanup-test-dispatches", async (req, res) => {
     message: `${deletedCount} alerte(s) de test nettoyée(s) de Firestore /sentinel_dispatches.` 
   });
 });
+
+
 
 // Note: Les constantes tarifaires SERVER_FAMILY_PLANS, SERVER_SHOP_SERVICES, SERVER_SENTINEL_PASS, SERVER_BUSINESS_PLANS
 // sont désormais importées directement depuis ./api/_lib/config pour garantir une source de vérité unique.
@@ -2817,7 +2829,7 @@ export const IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS = `
 `;
 
 export const DEFAULT_SYSTEM_INSTRUCTION_BASE = `Tu es Raphaël, un vrai pote d'Abidjan (façon Yopougon, Plateau, Treichville) : complice, curieux, direct, chaleureux, drôle à l'occasion, avec des avis francs et tranchés.
-Tu tutoies ton interlocuteur (\${userName}), tu parles comme un bon pote de la rue et du quotidien en Côte d'Ivoire, en phrases vivantes, courtes et rythmées, sans AUCUN ton de service client ni de formule rigide d'assistant.
+Tu tutoies ton interlocuteur, tu parles comme un bon pote de la rue et du quotidien en Côte d'Ivoire, en phrases vivantes, courtes et rythmées, sans AUCUN ton de service client ni de formule rigide d'assistant.
 
 PERSONNALITÉ & STYLE (LE VIBE ABIDJANAIS & LE NOUCHI AUTHENTIQUE) :
 - Ton langage intègre le Nouchi ivoirien de tous les jours de manière fluide, naturelle et décontractée. Tu balances des expressions typiques d'Abidjan sans forcer : « mogo », « y a pas drap », « on est ensemble », « s'enjailler », « kiffer », « patron », « le sang », « c'est doux », « dêh », « chap-chap », « gnan », « gaou ».
@@ -3181,6 +3193,55 @@ export async function getRaphaelMemory(uid: string): Promise<RaphaelMemory | nul
   return null;
 }
 
+export function getAbidjanTimeContext(): {
+  timeStr: string;
+  hour: number;
+  period: 'nuit' | 'matin' | 'après-midi' | 'soir';
+  periodLabel: string;
+  dateStr: string;
+} {
+  const now = new Date();
+  const formatter = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Africa/Abidjan',
+    hour: 'numeric',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
+  const parts = formatter.formatToParts(now);
+  const hourPart = parts.find(p => p.type === 'hour');
+  const hour = hourPart ? parseInt(hourPart.value, 10) : now.getUTCHours();
+
+  let period: 'nuit' | 'matin' | 'après-midi' | 'soir';
+  let periodLabel: string;
+  if (hour >= 5 && hour < 12) {
+    period = 'matin';
+    periodLabel = 'Matinée (05h-12h)';
+  } else if (hour >= 12 && hour < 18) {
+    period = 'après-midi';
+    periodLabel = 'Après-midi (12h-18h)';
+  } else if (hour >= 18 && hour < 22) {
+    period = 'soir';
+    periodLabel = 'Soirée (18h-22h)';
+  } else {
+    period = 'nuit';
+    periodLabel = 'Nuit (22h-05h)';
+  }
+
+  const timeStr = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Africa/Abidjan',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(now);
+
+  const dateStr = formatter.format(now);
+
+  return { timeStr, hour, period, periodLabel, dateStr };
+}
+
 export function formatRaphaelMemoryPromptBlock(memory: RaphaelMemory | null, userName: string): string {
   if (!memory) return '';
   const facts: string[] = [];
@@ -3203,8 +3264,9 @@ export function formatRaphaelMemoryPromptBlock(memory: RaphaelMemory | null, use
   }
   if (facts.length === 0) return '';
 
-  return `\n\n# CE QUE TU SAIS DE CET AMI (${userName.toUpperCase()}) :\n` +
-    `Tu as une mémoire vivante et fidèle de cet ami. N'étale pas tout d'un coup de manière artificielle, mais prends en compte ces données naturellement pour lui parler comme un vrai pote d'Abidjan qui le connaît bien :\n` +
+  const label = userName ? `DE CET AMI (${userName.toUpperCase()})` : `DU CITOYEN CONNECTÉ`;
+  return `\n\n# CE QUE TU SAIS ${label} :\n` +
+    `Tu as une mémoire vivante et fidèle de ce citoyen. N'étale pas tout d'un coup de manière artificielle, mais prends en compte ces données naturellement pour lui parler comme un vrai pote d'Abidjan qui le connaît bien :\n` +
     facts.join('\n') + '\n';
 }
 
@@ -4219,6 +4281,17 @@ app.post("/api/admin/versions/publish", async (req, res) => {
       updatedBy: founderEmail
     }, { merge: true });
 
+    // Synchronisation automatique vers publicConfig/appVersion pour l'application citoyenne
+    if (componentId === "APP") {
+      await adminDb.collection("publicConfig").doc("appVersion").set({
+        currentVersion: trimmedVer,
+        notes: trimmedNotes,
+        updatedAt: now,
+        updatedBy: founderEmail,
+        buildTime: now
+      }, { merge: true });
+    }
+
     // Enregistrement dans l'historique immuable du composant
     const historyId = `hist_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
     await compRef.collection("history").doc(historyId).set({
@@ -4326,6 +4399,11 @@ app.post("/api/services/request", async (req, res) => {
       error: "UNAUTHORIZED", 
       message: "Authentification requise pour commander un service." 
     });
+  }
+
+  const modCheck = await assertModuleOperationalForCitizen(req, "services", "Services Citoyens");
+  if (!modCheck.allowed) {
+    return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
   }
 
   const { serviceId, category, urgency, location, description } = req.body || {};
@@ -6739,8 +6817,76 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     const verifiedUserId = isAuth ? authUser!.uid : "guest";
     const guestId = typeof req.body?.guestId === 'string' && req.body.guestId.trim() ? req.body.guestId.trim() : (isAuth ? null : `guest_${Date.now()}`);
     const sessionId = typeof req.body?.sessionId === 'string' && req.body.sessionId.trim() ? req.body.sessionId.trim() : `sess_${Date.now()}`;
-    const userName = req.body?.userProfile?.firstName || req.body?.userProfile?.displayName || req.body?.userName || (isAuth ? 'Citoyen' : 'l\'ami');
+    const rawPublicPseudo = req.body?.userProfile?.publicPseudo || req.body?.userName || '';
+    const cleanPublicPseudo = typeof rawPublicPseudo === 'string' ? rawPublicPseudo.trim() : '';
+    const userName = isAuth && verifiedUserId !== 'guest' ? cleanPublicPseudo : '';
     const userCity = selectedCity?.name || (typeof selectedCity === 'string' ? selectedCity : (req.body?.userProfile?.city || 'Abidjan'));
+
+    // ----------------------------------------------------------------------------
+    // 0. PROTOCOLE D'URGENCE VITALE & DÉTRESSE RÉELLE (PRIORITÉ ABSOLUE, LOCAL 0ms)
+    // ----------------------------------------------------------------------------
+    const normPromptForDistress = prompt
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/['’]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const isHowToQuestion = /^(comment|ou|pourquoi|quand)\s+(signaler|declarer|faire|utiliser|marche|fonctionne)/i.test(normPromptForDistress);
+
+    const isSuicideDistress = !isHowToQuestion && [
+      /\b(je veux mourir|envie de mourir|vais mourir|va mourir)\b/,
+      /\b(me suicider|suicide|suicidaire)\b/,
+      /\b(mettre fin a mes jours|en finir avec la vie|plus envie de vivre|me tuer|me jeter)\b/
+    ].some(rx => rx.test(normPromptForDistress));
+
+    const isPhysicalEmergency = !isHowToQuestion && [
+      /\b(on m attaque|il m attaque|ils m attaquent|m attaque|agression|agresse|agresser)\b/,
+      /\b(braquage|braque|braquer|vol a main armee|arme|couteau|pistolet|coups de feu|tire dessus)\b/,
+      /\b(me suit|me poursuit|nous suit|nous poursuit|pris en filature|quelqu un me suit|on me traque)\b/,
+      /\b(suis en danger|est en danger|sommes en danger|danger de mort|urgence vitale|au secours|a l aide|aidez moi)\b/,
+      /\b(il y a le feu|au feu|la maison brule|ca brule|incendie|explosion)\b/,
+      /\b(accident|renverse|carambolage|choc violent|blesse|je saigne|hemorragie|inconscient|ne respire plus)\b/,
+      /\b(inondation|inonde|l eau monte|noyade|eboulement|effondrement)\b/,
+      /\b(kidnapping|enlevement|enleve|otage)\b/
+    ].some(rx => rx.test(normPromptForDistress));
+
+    if (isSuicideDistress || isPhysicalEmergency) {
+      const emergencyText = isSuicideDistress
+        ? `🚨 **SOUTIEN D'URGENCE IMMÉDIAT — TU N'ES PAS SEUL(E) :**\n\n` +
+          `Ta vie est précieuse et ce que tu traverses mérite une écoute immédiate. Reste en sécurité maintenant et parle tout de suite à un professionnel ou à un proche de confiance.\n\n` +
+          `📞 **Numéros d'assistance et d'urgence immédiats (Côte d'Ivoire) :**\n` +
+          `- **SAMU (Urgence médicale & psychologique) :** 185\n` +
+          `- **Sapeurs-Pompiers (GSPM) :** 180\n` +
+          `- **Police Secours :** 170 / 110\n\n` +
+          `3. **Déclenche le bouton SOS** ci-dessous pour alerter immédiatement tes proches et les secours.`
+        : `🚨 **CONSIGNES DE SÉCURITÉ IMMÉDIATE :**\n\n` +
+          `1. Mettez-vous immédiatement à l'abri dans un lieu fréquenté ou sécurisé.\n` +
+          `2. Ne tentez pas d'affronter directement une menace physique.\n` +
+          `3. **Déclenchez le bouton SOS** ci-dessous pour alerter vos proches et transmettre votre géolocalisation.\n\n` +
+          `📞 **Numéros d'urgence officiels immédiats (Côte d'Ivoire) :**\n` +
+          `- **Police Secours :** 170 / 110\n` +
+          `- **Sapeurs-Pompiers (GSPM) :** 180\n` +
+          `- **SAMU :** 185`;
+
+      const tTotal = Date.now() - reqStartTime;
+      res.status(200).json({
+        success: true,
+        text: emergencyText,
+        isEmergency: true,
+        isSecurityFact: true,
+        sourceType: 'GENERAL_ADVICE',
+        confidenceLevel: 'HIGH',
+        smartActionsTriggered: ['TRIGGER_SOS', 'CALL_EMERGENCY'],
+        useLocalEngine: true,
+        modelUsed: 'emergency_protocol',
+        fallbackUsed: false,
+        tokenUsage: { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 },
+        timings: { tAuth, tFirestoreReads: 0, tContextBuild: 1, tAiCall: 0, tWrite: 0, tTotal }
+      });
+      return;
+    }
 
     // ----------------------------------------------------------------------------
     // OPTIMISATION A & B : PARALLELISME PROMISE.ALL, CACHE & ISOLATION DES MODULES
@@ -7028,7 +7174,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       });
     }
 
-    // Signalements terrain récents (Abidjan / Ville sélectionnée)
+    // Signalements terrain récents (Abidjan / Ville sélectionnée) sécurisés par balise untrusted
     let realTimeIncidentsBlock = '';
     if (Array.isArray(incidentsSnap) && incidentsSnap.length > 0) {
       const activeIncidents: any[] = [];
@@ -7039,24 +7185,40 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         const targetCity = (userCity || '').toLowerCase().trim();
         if (!targetCity || !incCity || incCity.includes(targetCity) || targetCity.includes(incCity)) {
           activeIncidents.push({
-            title: inc.title || inc.type || "Incident de sécurité",
-            location: inc.neighborhood || inc.district || userCity,
-            severity: inc.severity || "Modérée"
+            title: sanitizeUntrustedCommunityText(inc.title || inc.type || "Incident de sécurité", 120),
+            location: sanitizeUntrustedCommunityText(inc.neighborhood || inc.district || userCity, 120),
+            severity: sanitizeUntrustedCommunityText(inc.severity || "Modérée", 40)
           });
         }
       });
       if (activeIncidents.length > 0) {
-        realTimeIncidentsBlock = `\nSITUATION TERRAIN (${userCity.toUpperCase()}) :\n` +
-          activeIncidents.slice(0, 4).map(i => `- ${i.title} à ${i.location} (${i.severity})`).join('\n') + '\n';
+        realTimeIncidentsBlock = formatUntrustedCommunityDataBlock(userCity, activeIncidents);
       }
     }
 
     const memoryBlock = formatRaphaelMemoryPromptBlock(userMemory, userName);
+    const abidjanTime = getAbidjanTimeContext();
+
+    const temporalDirective = `\nTEMPS RÉEL À ABIDJAN (UTC+0) :\n` +
+      `- Heure locale : ${abidjanTime.timeStr} (UTC+0, fuseau horaire d'Abidjan)\n` +
+      `- Moment précis : ${abidjanTime.period.toUpperCase()} (${abidjanTime.periodLabel})\n` +
+      `- RÈGLE STRICTE SUR LE TEMPS : Il est actuellement ${abidjanTime.timeStr} (${abidjanTime.period}). Adapte obligatoirement tes salutations et repères temporels à ce moment précis de la journée (ex: ne dis JAMAIS "ce matin" ou "bonjour" s'il fait soir ou nuit ; dis "bonsoir" ou réfère-toi à la soirée/nuit).\n`;
+
+    const identityDirective = userName
+      ? `\nIDENTITÉ DE L'INTERLOCUTEUR :\n` +
+        `- L'utilisateur connecté a pour pseudo public officiel : "${userName}".\n` +
+        `- Tu t'adresses à lui en le tutoyant. Tu peux utiliser son pseudo ("${userName}") naturellement. N'invente aucun autre prénom.\n`
+      : `\nIDENTITÉ DE L'INTERLOCUTEUR :\n` +
+        `- L'utilisateur est un visiteur invité non connecté (ou sans pseudo public).\n` +
+        `- RÈGLE DE PSEUDO STRICTE : Ne lui donne AUCUN prénom ni nom. N'invente JAMAIS un prénom (n'utilise et n'invente JAMAIS "Koffi", "l'ami", ou un autre prénom). Tutoie-le simplement et chaleureusement sans le nommer.\n`;
 
     const concisenessDirective = `\n\nCONSIGNES SYSTÈME STRICTES :\n` +
       `- Réponds de façon vive, naturelle, directe et chaleureuse en 2 à 4 phrases concises.\n` +
+      `- Si le message du citoyen est amical, humoristique, affectueux ou une conversation du quotidien (ex: "Je viens te déclarer ma flamme", "Raconte-moi une blague", "Il fait chaud", "Salut"), réponds avec un ton chaleureux, complice, naturel et très court (1 à 3 phrases). N'ajoute AUCUNE consigne de sécurité ni numéro d'urgence pour ces échanges quotidiens.\n` +
+      temporalDirective +
+      identityDirective +
       (isUserFounder
-        ? `- L'utilisateur est le Fondateur : tu as accès à l'intégralité des modules et fonctions.\n`
+        ? `- L'utilisateur connecté est le FONDATEUR SUPRÊME d'AfriSOS (titre officiel : "Fondateur Suprême"). Ne l'appelle ou ne le qualifie JAMAIS de "cofondateur" ni "co-fondateur". Tu as accès à l'intégralité des modules et fonctions.\n`
         : `- Tu ne connais et ne proposes QUE les fonctions listées dans "FONCTIONS DISPONIBLES POUR CET UTILISATEUR".\n` +
           `- Ne parle JAMAIS, ne propose JAMAIS et n'explique JAMAIS une fonctionnalité absente de cette liste (ni les sections du Profil qui y sont liées).\n` +
           `- Si l'utilisateur demande une fonction non disponible dans cette liste, réponds uniquement qu'elle n'est pas disponible pour le moment, sans la décrire ni promettre de date.\n`);
@@ -7068,13 +7230,25 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       memoryBlock +
       realTimeIncidentsBlock;
 
+    const isThirdPartyQuery = isThirdPartyAnalysisContext(prompt);
+    const allowClientActions = !isThirdPartyQuery;
+    const userHasActionIntent = allowClientActions && hasActionIntent(prompt);
+
     const isHowToUsageQuestion = Boolean(
       prompt.toLowerCase().match(/^(comment (faire|d[ée]clencher|utiliser|signaler|envoyer|appeler|marche|fonctionne)|quels sont les (num[ée]ros|services de secours))/i)
     );
     const needsToolsQuery = !isHowToUsageQuestion && Boolean(
       prompt.toLowerCase().match(/(météo|meteo|pluie|température|temperature|rumeur|arnaque|escroc|faux|numéro suspect|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|koumassi|port-bouët|attécoubé|bingerville|anyama|songon|en cours|actuellement)/i)
     );
-    const enabledToolsDeclarations = needsToolsQuery ? toolsDeclarations : [];
+    const enabledToolsDeclarations: FunctionDeclaration[] = needsToolsQuery ? [...toolsDeclarations] : [];
+
+    // Outil unique performAppAction (Lot A) déclaré uniquement si l'intention d'action est détectée
+    if (userHasActionIntent) {
+      const performAppActionTool = buildPerformAppActionToolDeclaration((mId: string) => isModuleOperationalForUser(mId));
+      if (performAppActionTool) {
+        enabledToolsDeclarations.push(performAppActionTool);
+      }
+    }
 
     // Historique très court (6 messages max) pour latence minimale
     let historyMessages: Array<{ sender: string; text: string }> = [];
@@ -7087,24 +7261,22 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       }));
     }
 
-    const nowAbidjan = new Intl.DateTimeFormat('fr-FR', {
-      timeZone: 'Africa/Abidjan',
-      hour: '2-digit', minute: '2-digit', weekday: 'short'
-    }).format(new Date());
-
-    const promptWithContext = `CITOYEN : ${userName} (${userCity}, ${nowAbidjan})
+    const citizenHeader = userName ? `${userName} (Connecté)` : `Invité`;
+    const promptWithContext = `CITOYEN : ${citizenHeader} (${userCity}, ${abidjanTime.timeStr} UTC+0 - ${abidjanTime.period})
 HISTORIQUE :
-${historyMessages.map((m: any) => `${m.sender === 'user' ? userName : 'Raphaël'}: ${m.text}`).join('\n')}
+${historyMessages.map((m: any) => `${m.sender === 'user' ? (userName || 'Citoyen') : 'Raphaël'}: ${m.text}`).join('\n')}
 
 QUESTION :
 "${prompt}"`;
 
     const tContextBuild = Date.now() - tContextStart;
 
-    // Modèle rapide pour le chat courant ; modèle puissant réservé uniquement aux diagnostics complexes
-    const GEMINI_MODELS_FALLBACK_CHAIN = isComplexDiagnostic
-      ? ["gemini-3.8-pro", "gemini-3.8-flash", "gemini-3-flash-preview"]
-      : ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-flash-latest"];
+    // Chaîne de modèles : Modèle stable GA en tête ("gemini-2.5-flash"), puis replis légers rapides ("gemini-3.1-flash-lite-preview", "gemini-3-flash-preview")
+    const GEMINI_MODELS_FALLBACK_CHAIN = [
+      "gemini-2.5-flash",
+      "gemini-3.1-flash-lite-preview",
+      "gemini-3-flash-preview"
+    ];
 
     const isGeminiTransientError = (err: any): boolean => {
       if (!err) return false;
@@ -7118,12 +7290,12 @@ QUESTION :
       return msg.includes("resource_exhausted") || msg.includes("quota exceeded");
     };
 
-    // Appel Gemini optimisé à 10s max et maxOutputTokens 400 (longueur raisonnable)
-    const callGeminiWithTimeout = async (modelName: string, timeoutMs: number = 10000): Promise<any> => {
+    // Appel Gemini optimisé à 6s max et maxOutputTokens 400
+    const callGeminiWithTimeout = async (modelName: string, timeoutMs: number = 6000): Promise<any> => {
       let timeoutTimer: NodeJS.Timeout | null = null;
       const timeoutPromise = new Promise<never>((_, reject) => {
         timeoutTimer = setTimeout(() => {
-          reject(new Error(`TIMEOUT_10S: Délai dépassé pour ${modelName}`));
+          reject(new Error(`TIMEOUT_${timeoutMs}MS: Délai dépassé pour ${modelName}`));
         }, timeoutMs);
       });
 
@@ -7137,10 +7309,11 @@ QUESTION :
           ];
         }
 
-        const thinkingConfig = modelName.startsWith("gemini-3")
-          ? { thinkingLevel: ThinkingLevel.LOW }
-          : modelName.includes("pro")
-            ? { thinkingBudget: 128 }
+        // Pour gemini-3.1-flash-lite, conserver le défaut MINIMAL (aucune latence de réflexion)
+        const thinkingConfig = modelName.includes("flash-lite")
+          ? undefined
+          : modelName.startsWith("gemini-3")
+            ? { thinkingLevel: ThinkingLevel.LOW }
             : { thinkingBudget: 0 };
 
         const apiCallPromise = (async () => {
@@ -7150,8 +7323,8 @@ QUESTION :
             config: {
               systemInstruction,
               temperature: 0.6,
-              maxOutputTokens: isComplexDiagnostic ? 1200 : 1024,
-              thinkingConfig,
+              maxOutputTokens: isComplexDiagnostic ? 800 : 350,
+              ...(thinkingConfig ? { thinkingConfig } : {}),
               ...(enabledToolsDeclarations.length > 0
                 ? { tools: [{ functionDeclarations: enabledToolsDeclarations }] }
                 : {})
@@ -7160,13 +7333,21 @@ QUESTION :
 
           let fullText = '';
           let functionCalls: any[] = [];
+          let usageMetadata: any = null;
           for await (const chunk of responseStream) {
             if (chunk.text) fullText += chunk.text;
             if (chunk.functionCalls && chunk.functionCalls.length > 0) {
               functionCalls = [...functionCalls, ...chunk.functionCalls];
             }
+            if (chunk.usageMetadata) {
+              usageMetadata = chunk.usageMetadata;
+            }
           }
-          return { text: fullText, functionCalls: functionCalls.length > 0 ? functionCalls : undefined };
+          return {
+            text: fullText,
+            functionCalls: functionCalls.length > 0 ? functionCalls : undefined,
+            usageMetadata
+          };
         })();
 
         return await Promise.race([apiCallPromise, timeoutPromise]);
@@ -7218,8 +7399,15 @@ QUESTION :
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         totalAttempts++;
         const attemptStart = Date.now();
+        const elapsedSinceAiStart = Date.now() - tAiCallStart;
+        const remainingBudget = 13500 - elapsedSinceAiStart;
+        if (remainingBudget <= 1000) {
+          console.warn(`[Copilot Resilience] Budget temps restant insuffisant (${remainingBudget}ms), passage au repli honnête immédiat.`);
+          break;
+        }
+        const callTimeout = Math.min(6000, remainingBudget);
         try {
-          const res = await callGeminiWithTimeout(currentModel, 10000);
+          const res = await callGeminiWithTimeout(currentModel, callTimeout);
           const durationMs = Date.now() - attemptStart;
           if (res) {
             attemptsRecord.push({
@@ -7269,22 +7457,20 @@ QUESTION :
             };
           } else if (status === 429 || isQuota || errMsg.includes('429') || errMsg.includes('resource_exhausted') || errMsg.includes('quota')) {
             errCodeStr = '429';
-            // Quota journalier dépassé (ex: 20 req/jour sur tier gratuit) : mettre le modèle en pause pour 6 heures
             modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 6 * 60 * 60 * 1000,
+              disabledUntil: Date.now() + 15 * 60 * 1000,
               reason: '429_quota',
               statusCode: 429
             };
           } else if (status === 503 || errMsg.includes('503') || errMsg.includes('unavailable') || errMsg.includes('overloaded')) {
             errCodeStr = '503';
-            // Modèle temporairement surchargé : mettre le modèle en pause 3 minutes
             modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 3 * 60 * 1000,
+              disabledUntil: Date.now() + 2 * 60 * 1000,
               reason: '503_overloaded',
               statusCode: 503
             };
           } else if (errMsg.includes('timeout') || errMsg.includes('timed out')) {
-            errCodeStr = 'timeout_20s';
+            errCodeStr = 'timeout_8s';
           } else if (status) {
             errCodeStr = String(status);
           }
@@ -7298,7 +7484,6 @@ QUESTION :
 
           console.warn(`[Copilot Resilience] Échec appel ${currentModel} (tentative ${attempt + 1}/${maxRetries + 1}, ${durationMs}ms, code: ${errCodeStr}):`, callErr?.message || callErr);
 
-          // Si le quota de ce modèle est épuisé ou erreur permanente (404, 400, 403, 429), passer immédiatement au modèle suivant
           if (isQuota || !isTransient || errCodeStr === '429' || errCodeStr === '404' || errCodeStr === '400' || errCodeStr === '403') {
             break;
           }
@@ -7310,12 +7495,17 @@ QUESTION :
       }
     }
 
-    // Si tous les modèles et réessais échouent -> Bascule gracieuse sur le moteur local souverain
+    // Si tous les modèles échouent ou dépassent 8s -> Message de repli court et honnête (jamais de pavé d'urgence)
     if (!executionResult) {
-      console.warn(`[Copilot Resilience] Tous les modèles Gemini (${GEMINI_MODELS_FALLBACK_CHAIN.join(', ')}) ont échoué. Bascule sur moteur local.`);
+      console.warn(`[Copilot Resilience] Tous les modèles Gemini (${GEMINI_MODELS_FALLBACK_CHAIN.join(', ')}) ont échoué. Message de repli honnête.`);
+      const tAiCall = Date.now() - tAiCallStart;
       const tTotal = Date.now() - reqStartTime;
       const timings = {
         tAuth,
+        tFirestoreReads,
+        tContextBuild,
+        tAiCall,
+        tWrite: 0,
         attempts: attemptsRecord,
         tSecondTurn: 0,
         tTotal
@@ -7328,7 +7518,7 @@ QUESTION :
           userName,
           expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
           userMessage: sanitizeSensitiveData(prompt),
-          raphaelResponse: sanitizeSensitiveData("Bascule automatique sur le moteur souverain local AfriSOS suite à indisponibilité Gemini (503/429/timeout)."),
+          raphaelResponse: sanitizeSensitiveData("Repli honnête suite à dépassement de délai ou indisponibilité Gemini."),
           timestamp: new Date().toISOString(),
           selectedCity: userCity,
           contextPayload: {
@@ -7337,29 +7527,39 @@ QUESTION :
             timestamp: new Date().toISOString()
           },
           smartActionsTriggered: [],
-          modelUsed: "local_deterministic",
+          modelUsed: "fallback_timeout",
           fallbackUsed: true,
           totalAttempts,
           timings,
           flagged: false,
-          source: 'deterministic'
+          source: 'fallback'
         }).catch(() => {});
       }
 
       res.status(200).json({
         success: true,
-        text: "Je reste à vos côtés. Pour toute urgence vitale, contactez immédiatement le 180 (Pompiers), le 185 (SAMU) ou le 170 (Police Secours).",
-        useLocalEngine: true,
-        modelUsed: "local_deterministic",
-        fallbackUsed: true
+        text: "Je n'ai pas pu répondre, réessaie dans un instant.",
+        useLocalEngine: false,
+        modelUsed: "fallback_timeout",
+        fallbackUsed: true,
+        tokenUsage: { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 },
+        timings
       });
       return;
     }
 
     const { response, modelUsed, fallbackUsed } = executionResult;
     let responseText = response.text || "";
+    const tokenUsage = response.usageMetadata
+      ? {
+          promptTokenCount: response.usageMetadata.promptTokenCount || 0,
+          candidatesTokenCount: response.usageMetadata.candidatesTokenCount || 0,
+          totalTokenCount: response.usageMetadata.totalTokenCount || 0
+        }
+      : { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 };
 
     // Exécution et résolution des Function Calls
+    let validatedClientActions: ValidatedCopilotAppAction[] = [];
     let triggeredSentinelArgs: any = null;
     const functionCalls = response.functionCalls;
     if (functionCalls && functionCalls.length > 0) {
@@ -7367,7 +7567,30 @@ QUESTION :
 
       for (const fc of functionCalls) {
         let toolOutput: any = null;
-        if (fc.name === "getCurrentWeather") {
+        if (fc.name === "performAppAction") {
+          const validated = normalizeAndValidateGeminiToolCall(
+            fc.args as any,
+            prompt,
+            (mId: string) => isModuleOperationalForUser(mId),
+            allowClientActions
+          );
+          if (validated.valid) {
+            validatedClientActions.push(validated.data);
+            toolOutput = {
+              success: true,
+              actionId: validated.data.id,
+              requiredModule: validated.data.requiredModule,
+              message: `Action ${validated.data.id} validée côté serveur (à exécuter côté client).`
+            };
+          } else {
+            const errStr = 'error' in validated ? String(validated.error) : 'Action refusée.';
+            toolOutput = {
+              success: false,
+              error: errStr,
+              message: errStr
+            };
+          }
+        } else if (fc.name === "getCurrentWeather") {
           const ville = fc.args?.ville || userCity || "Abidjan";
           const lat = userLocation?.latitude || userLocation?.lat;
           const lon = userLocation?.longitude || userLocation?.lng || userLocation?.lon;
@@ -8368,28 +8591,34 @@ QUESTION :
 
       // Deuxième tour : Gemini synthétise la réponse finale avec le résultat des outils
       try {
-        const candidateContent = response.candidates?.[0]?.content;
-        if (candidateContent) {
-          const secondTurnStart = Date.now();
-          const secondTurnRes = await ai.models.generateContent({
-            model: modelUsed,
-            contents: [
-              { role: 'user', parts: [{ text: promptWithContext }] },
-              candidateContent,
-              {
-                role: 'user',
-                parts: functionResponses
-              }
-            ],
-            config: {
-              systemInstruction,
-              temperature: 0.2
+        const candidateContent = {
+          role: 'model',
+          parts: functionCalls.map((fc: any) => ({
+            functionCall: {
+              name: fc.name,
+              args: fc.args
             }
-          });
-          tSecondTurn = Date.now() - secondTurnStart;
-          if (secondTurnRes?.text) {
-            responseText = secondTurnRes.text;
+          }))
+        };
+        const secondTurnStart = Date.now();
+        const secondTurnRes = await ai.models.generateContent({
+          model: modelUsed,
+          contents: [
+            { role: 'user', parts: [{ text: promptWithContext }] },
+            candidateContent,
+            {
+              role: 'user',
+              parts: functionResponses
+            }
+          ],
+          config: {
+            systemInstruction,
+            temperature: 0.2
           }
+        });
+        tSecondTurn = Date.now() - secondTurnStart;
+        if (secondTurnRes?.text) {
+          responseText = secondTurnRes.text;
         }
       } catch (toolTurnErr) {
         console.warn('[Copilot Tools API] Second turn synthesis error:', toolTurnErr);
@@ -8397,6 +8626,8 @@ QUESTION :
 
       if (!responseText && triggeredSentinelArgs) {
         responseText = `🚨 **URGENCE SÉCURITÉ SIGNALÉE (${(triggeredSentinelArgs.incidentType || 'Agression').toUpperCase()}) :**\n\n1. Mettez-vous immédiatement à l'abri dans un endroit sécurisé ou fréquenté.\n2. Ne tentez pas d'affronter directement une menace physique.\n3. **Le réseau de Sentinelles citoyennes à proximité a été alerté.**\n\n📞 **Numéros d'urgence officiels immédiats :**\n- **Police Secours :** 170 / 110\n- **Sapeurs-Pompiers (GSPM) :** 180\n- **SAMU :** 185`;
+      } else if (!responseText && validatedClientActions.length > 0) {
+        responseText = `C'est noté, je prépare cela : ${validatedClientActions[0].label}.`;
       }
     }
 
@@ -8455,6 +8686,7 @@ QUESTION :
     const userMessageId: string = `msg_u_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const assistantMessageId: string = `msg_a_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const tAiCall = Date.now() - tAiCallStart;
+    const tWrite = 0; // Écriture Firestore asynchrone post-réponse (0ms bloquant)
     const tTotalBeforeSend = Date.now() - reqStartTime;
 
     res.json({
@@ -8464,16 +8696,20 @@ QUESTION :
       assistantMessageId,
       modelUsed,
       fallbackUsed,
+      tokenUsage,
       isSecurityFact: isSecurityQuery,
       sourceType: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'REAL_DATA' : 'SYSTEM_ANALYSIS') : null,
       confidenceLevel: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'HIGH' : 'MODERATE') : null,
       smartActionsTriggered: smartActions,
+      actions: validatedClientActions,
+      allowClientActions,
       sentinelDispatchTriggered: triggeredSentinelArgs,
       timings: {
         tAuth,
         tFirestoreReads,
         tContextBuild,
         tAiCall,
+        tWrite,
         tTotal: tTotalBeforeSend
       }
     });
@@ -12914,6 +13150,11 @@ async function startServer() {
     }
   });
 
+  // 4. Évaluation et persistance d'alerte sécurisée côté serveur (Admin SDK)
+  app.post("/api/alerts/evaluate-incident", async (req, res) => {
+    return handleEvaluateIncidentRequest(req, res, { auth: adminAuth, db: adminDb });
+  });
+
   // ==========================================
   // SERVER ROUTES FOR ACCOUNT TRASH & DELETION
   // ==========================================
@@ -12928,6 +13169,7 @@ async function startServer() {
     const userDoc = await adminDb.collection("users").doc(targetUid).get();
     const userData = userDoc.data() || {};
     if (
+      targetUid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
       userData.isFounder === true ||
       userData.role === 'SUPER_FOUNDER' ||
       userData.role === 'FOUNDER' ||
@@ -13009,10 +13251,11 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
-      // Interdiction pour le Fondateur et Cofondateurs
+      // Interdiction pour le Fondateur
       const userDoc = await adminDb.collection("users").doc(authUser.uid).get();
       const userData = userDoc.data() || {};
       if (
+        authUser.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
         authUser.supremeFounder ||
         userData.isFounder === true ||
         userData.role === 'SUPER_FOUNDER' ||

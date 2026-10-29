@@ -49,6 +49,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { SentinelService } from '../../services/SentinelService';
 import { getStoredIncidents, formatTimeAgo, resetAllDemoData } from '../../utils/storage';
 import { APP_VERSION } from '../../config/appVersion';
+import { useAppVersion } from '../../hooks/useAppVersion';
 import { FavoriteRepository } from '../../repositories/FavoriteRepository';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useAuth } from '../../context/AuthContext';
@@ -236,6 +237,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   openEditMode,
   onEditModeHandled
 }) => {
+  const appVersionState = useAppVersion();
   const { isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, executeSignOut, authError, setAuthError, triggerAuthRequiredModal, updateUserProfile, systemConfig } = useAuth();
   const isAppleDisabled = systemConfig && systemConfig.appleLoginEnabled === false;
   const registry = useModuleRegistry();
@@ -496,15 +498,34 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  // Synchronisation du nombre de publications de l'utilisateur
+  // Synchronisation du nombre réel de publications/signalements de l'utilisateur
   useEffect(() => {
+    const uid = firebaseUser?.uid || user.id;
     const updateCount = () => {
-      setMyPubsCount(PublicationService.getMyPublications(user.id).length);
+      const pubs = PublicationService.getMyPublications(user.id);
+      const incs = getStoredIncidents().filter(i =>
+        (i.authorId && (i.authorId === uid || i.authorId === user.id)) ||
+        (!i.authorId && i.authorName === user.name)
+      );
+      const uniqueIds = new Set<string>();
+      pubs.forEach(p => {
+        const cid = String((p as any).incidentId || (p as any).emergencyEventId || p.id || '').replace(/^inc_/, '');
+        if (cid) uniqueIds.add(cid);
+      });
+      incs.forEach(inc => {
+        const cid = String(inc.id || '').replace(/^inc_/, '');
+        if (cid) uniqueIds.add(cid);
+      });
+      setMyPubsCount(uniqueIds.size);
     };
     updateCount();
     const unsub = PublicationRepository.subscribe(updateCount);
-    return () => unsub();
-  }, [user.id]);
+    window.addEventListener('afrisos_incidents_updated', updateCount);
+    return () => {
+      unsub();
+      window.removeEventListener('afrisos_incidents_updated', updateCount);
+    };
+  }, [user.id, user.name, firebaseUser?.uid]);
 
   // Sync user prop changes to edit state when not editing
   React.useEffect(() => {
@@ -794,7 +815,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       }
     } catch (err: any) {
       console.error('[Profile] Error saving profile:', err);
-      setSaveErrorMessage('Erreur lors de l’enregistrement de l’avatar ou du profil dans la base de données. Veuillez réessayer.');
+      const specificMsg = typeof err?.message === 'string' && err.message.trim().length > 0
+        ? err.message.trim()
+        : 'Erreur lors de l’enregistrement de l’avatar ou du profil dans la base de données. Veuillez réessayer.';
+      setSaveErrorMessage(specificMsg);
     } finally {
       setIsSaving(false);
     }
@@ -1582,7 +1606,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 Score de Confiance Communautaire
               </span>
               <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono text-sm">
-                {user.trustScore || 50} / 100
+                {isFounder ? 99 : (user.trustScore || 50)} / 100
               </span>
             </div>
 
@@ -1590,7 +1614,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="w-full h-2.5 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden p-0.5 border border-gray-300 dark:border-gray-700/50">
               <div 
                 className="h-full rounded-full bg-gradient-to-r from-[#A98720] via-[#D4AF37] to-emerald-400 transition-all duration-500"
-                style={{ width: `${Math.min(100, Math.max(10, user.trustScore || 50))}%` }}
+                style={{ width: `${Math.min(100, Math.max(10, isFounder ? 99 : (user.trustScore || 50)))}%` }}
               />
             </div>
 
@@ -1906,7 +1930,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {/* Stats Grid */}
           <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
             <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800 text-center shadow-sm">
-              <span className="text-xl font-black text-gray-900 dark:text-white font-mono block leading-none mb-1">{user.totalReports || 0}</span>
+              <span className="text-xl font-black text-gray-900 dark:text-white font-mono block leading-none mb-1">{Math.max(user.totalReports || 0, myPubsCount)}</span>
               <span className="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider font-semibold block">Signalements</span>
             </div>
 
@@ -2327,7 +2351,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           Plateforme communautaire africaine d'alerte précoce, de sécurité collaborative et d'intelligence territoriale.
         </p>
         <div className="flex items-center gap-2 pt-1 text-[10px] font-mono text-gray-700 dark:text-gray-300 z-10 font-bold">
-          <span>AfriSOS v{APP_VERSION}</span>
+          <span>AfriSOS {appVersionState.displayVersion}</span>
           <span>•</span>
           <span>PWA Certified</span>
           <span>•</span>

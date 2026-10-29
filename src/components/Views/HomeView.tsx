@@ -85,6 +85,7 @@ import { IncidentRepository, isMockIncident } from '../../repositories/IncidentR
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { CommentButton } from '../publications/CommentButton';
 import { FeedCard, parseCardText } from '../shared/FeedCard';
+import { getVoteErrorMessage } from '../VoteButtons';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
@@ -167,7 +168,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onShareIncident,
   onOpenMap
 }) => {
-  const { isModuleOperationalForCitizen, isModuleVisible, getModuleStatus, isModuleCitizenVisible, getModule, getParentModule } = useModuleRegistry();
+  const { isModuleOperationalForCitizen, isModuleVisible, getModuleStatus, isModuleCitizenVisible, getModule, getParentModule, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
   const { isGuest, firebaseUser, triggerAuthRequiredModal, systemConfig } = useAuth();
   const showRiskBanner = isModuleOperationalForCitizen('home_risk_banner');
   const showVigilanceFeed = isModuleOperationalForCitizen('home_vigilance_feed');
@@ -180,11 +181,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const familyMod = getModule('family');
   const familyStatus = getModuleStatus('family');
   const showFamily =
-    isModuleVisible('drawer_security_vigilance', 'drawer') &&
+    registryIsSuperFounder ||
+    (isModuleVisible('drawer_security_vigilance', 'drawer') &&
     isModuleVisible('family', 'drawer') &&
     familyStatus !== 'HIDDEN' &&
     familyStatus !== 'INACTIVE' &&
-    familyMod?.isCitizenVisible !== false;
+    familyMod?.isCitizenVisible !== false);
   const showPublications = isModuleVisible('publications');
   const showServicesShortcut =
     isModuleVisible('drawer_discovery_services', 'drawer') &&
@@ -282,7 +284,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       authorId: inc.authorId || user.id,
       authorName: inc.authorName || 'Citoyen Sentinelle',
       authorAvatar: getSafePublicAvatar(inc as any, inc.authorAvatar),
-      authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
+      authorLevel: inc.authorLevel,
       caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
       mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
       mediaUrl: inc.mediaUrl,
@@ -598,6 +600,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // CONSTRUCTION DU CARROUSEL DE TENDANCES (publicConfig/trends)
   // Source unique, pas de cartes de remplissage
   // -------------------------------------------------------------
+  const prevTrendCardsRef = useRef<TrendCardItem[]>([]);
   const trendCards: TrendCardItem[] = useMemo(() => {
     const cards: TrendCardItem[] = [];
     const now = Date.now();
@@ -850,7 +853,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
     }
 
-    return cards.slice(0, maxCards);
+    const sliced = cards.slice(0, maxCards);
+    const prev = prevTrendCardsRef.current;
+    if (
+      prev.length === sliced.length &&
+      prev.every((c, idx) =>
+        c.id === sliced[idx].id &&
+        c.title === sliced[idx].title &&
+        c.description === sliced[idx].description &&
+        c.badgeLabel === sliced[idx].badgeLabel &&
+        c.mediaUrl === sliced[idx].mediaUrl &&
+        c.posterUrl === sliced[idx].posterUrl
+      )
+    ) {
+      return prev;
+    }
+    prevTrendCardsRef.current = sliced;
+    return sliced;
   }, [
     trendsConfig, 
     cityAlerts, 
@@ -1139,7 +1158,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     const pubToLike = publications.find(p => p.id === pubId);
     if (pubToLike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
-      const targetIncId = pubToLike?.incidentId || pubToLike?.emergencyEventId || pubId.replace(/^inc_/, '');
+      const targetIncId = pubToLike?.incidentId || pubToLike?.emergencyEventId || pubId;
       onVoteIncident(targetIncId, 'confirm');
       return;
     }
@@ -1192,7 +1211,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
-      showToast("Le vote n'a pas pu être enregistré, réessayez.");
+      showToast(getVoteErrorMessage(err));
     } finally {
       pendingVotesRef.current.delete(pubId);
     }
@@ -1211,7 +1230,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     const pubToDislike = publications.find(p => p.id === pubId);
     if (pubToDislike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
-      const targetIncId = pubToDislike?.incidentId || pubToDislike?.emergencyEventId || pubId.replace(/^inc_/, '');
+      const targetIncId = pubToDislike?.incidentId || pubToDislike?.emergencyEventId || pubId;
       onVoteIncident(targetIncId, 'contest');
       return;
     }
@@ -1264,7 +1283,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
-      showToast("Le vote n'a pas pu être enregistré, réessayez.");
+      showToast(getVoteErrorMessage(err));
     } finally {
       pendingVotesRef.current.delete(pubId);
     }
@@ -1573,7 +1592,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         />
                       ) : (
                         <video 
-                          src={card.mediaUrl} 
+                          src={card.mediaUrl?.includes('#') ? card.mediaUrl : `${card.mediaUrl}#t=0.1`} 
+                          poster={card.posterUrl}
                           preload="metadata"
                           muted 
                           playsInline 
@@ -1833,20 +1853,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Publications et signalements du quartier en colonne verticale (l'annonce officielle épinglée est toujours en tête si active) */}
           {unifiedFeedItems.map((item) => {
             const inc = item.incidentData;
-            const pubToRender: CitizenPublication = item.publicationData ? {
-              ...item.publicationData,
-              isPinned: Boolean(item.isPinned) || Boolean(item.publicationData.isPinned)
-            } : {
+            const pubToRender: CitizenPublication = item.publicationData
+              ? (Boolean(item.publicationData.isPinned) === Boolean(item.isPinned)
+                  ? item.publicationData
+                  : {
+                      ...item.publicationData,
+                      isPinned: Boolean(item.isPinned) || Boolean(item.publicationData.isPinned)
+                    })
+              : {
               id: inc?.id || item.id,
               authorId: inc?.authorId || user.id,
               authorName: inc?.authorName || 'Citoyen Sentinelle',
               authorPseudo: inc?.authorPseudo || 'Citoyen',
               authorAvatar: inc ? getSafePublicAvatar(inc as any, inc.authorAvatar) : undefined,
-              authorLevel: inc?.authorLevel || 'Sentinelle Citoyenne',
+              authorLevel: inc?.authorLevel,
               caption: item.content || inc?.title || 'Signalement terrain',
               title: inc?.title || item.title,
               mediaType: item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
               mediaUrl: item.mediaUrl,
+              posterUrl: inc?.posterUrl || item.posterUrl,
+              media: inc?.media,
               createdAt: inc?.createdAt || item.timestamp,
               location: inc?.location ? {
                 city: inc.location.city || '',

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   MapPin, 
   Forward, 
@@ -157,7 +157,7 @@ export interface FeedCardProps {
   density?: 'home' | 'feed';
 }
 
-export const FeedCard: React.FC<FeedCardProps> = ({
+const FeedCardComponent: React.FC<FeedCardProps> = ({
   publication: pub,
   currentUser,
   firebaseUser,
@@ -183,9 +183,22 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   triggerAuthRequiredModal,
   hideShare = false
 }) => {
-  const { isModuleVisible } = useModuleRegistry();
+  const { isModuleVisible, getModuleStatus } = useModuleRegistry();
   const showMap = isModuleVisible('map');
+  const isSentinelModuleActive = getModuleStatus('sentinel') === 'ACTIVE';
   const liveAvatarData = useLiveAvatar(pub.authorId, pub.authorAvatar, pub.authorAvatarFrameId, pub.authorAvatarAuraId, pub.authorAvatarAccessoryId);
+
+  // Garde-fou strict : une carte sans texte et sans média valide ne doit JAMAIS s'afficher comme carte vide dans le fil
+  const hasCardText = Boolean((pub.caption && pub.caption.trim()) || ((pub as any).title && (pub as any).title.trim()));
+  const hasCardMedia = Boolean(
+    (pub.mediaUrl && pub.mediaUrl.trim()) ||
+    (Array.isArray(pub.media) && pub.media.length > 0 && pub.media.some(m => m && (m.url || typeof m === 'string'))) ||
+    (Array.isArray(pub.photos) && pub.photos.length > 0 && pub.photos.some(p => p && (p.url || typeof p === 'string')))
+  );
+
+  if (!hasCardText && !hasCardMedia) {
+    return null;
+  }
 
   // Menu Plus d'options ⋯
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -226,8 +239,41 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
   // Lecture vidéo locale et ratio adaptatif sans décalage (mémorisé avant le chargement si disponible)
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
+  const mediaContainerRef = useRef<HTMLDivElement | null>(null);
   const initialFirstMedia = (pub.media && pub.media[0]) || (pub.mediaUrl ? { type: pub.mediaType, url: pub.mediaUrl, posterUrl: pub.posterUrl } : null);
   const [mediaAspectRatio] = useState<number | null>(() => resolveKnownMediaAspectRatio(initialFirstMedia, pub));
+
+  // Garantir qu'une seule vidéo joue à la fois dans tout le fil et relâcher le décodeur matériel hors écran
+  useEffect(() => {
+    if (!isPlayingVideo) return;
+
+    const handleOtherVideoPlay = (e: Event) => {
+      const custom = e as CustomEvent<{ pubId?: string }>;
+      if (custom.detail?.pubId && custom.detail.pubId !== pub.id) {
+        setIsPlayingVideo(false);
+      }
+    };
+    window.addEventListener('afrisos:feed-video-play', handleOtherVideoPlay);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined' && mediaContainerRef.current) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (entry && !entry.isIntersecting) {
+            setIsPlayingVideo(false);
+          }
+        },
+        { threshold: 0.15 }
+      );
+      observer.observe(mediaContainerRef.current);
+    }
+
+    return () => {
+      window.removeEventListener('afrisos:feed-video-play', handleOtherVideoPlay);
+      if (observer) observer.disconnect();
+    };
+  }, [isPlayingVideo, pub.id]);
 
   // Identifiants et permissions
   const currentUid = firebaseUser?.uid || currentUser?.id || '';
@@ -362,7 +408,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       return;
     }
     if (isDerivedFromIncident) {
-      const targetIncidentId = pub.incidentId || itemId.replace(/^inc_/, '');
+      const targetIncidentId = pub.incidentId || pub.emergencyEventId || itemId;
       await voteIncident(targetIncidentId, 'confirm', uid);
       return;
     }
@@ -375,7 +421,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       return;
     }
     if (isDerivedFromIncident) {
-      const targetIncidentId = pub.incidentId || itemId.replace(/^inc_/, '');
+      const targetIncidentId = pub.incidentId || pub.emergencyEventId || itemId;
       await voteIncident(targetIncidentId, 'contest', uid);
       return;
     }
@@ -590,7 +636,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   </span>
                 </span>
               )}
-              {pub.authorLevel && !isFounderAuthor(pub) && (
+              {pub.authorLevel && !isFounderAuthor(pub) && isSentinelModuleActive && (
                 <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-[#D4AF37] font-bold truncate">
                   {pub.authorLevel}
                 </span>
@@ -914,15 +960,26 @@ export const FeedCard: React.FC<FeedCardProps> = ({
         </div>
       )}
 
-      {/* 4. Média associé (Photo ou Vidéo avec agrandissement et ratio adaptatif style plein écran) */}
-      {(() => {
-        const mediaList = pub.media || [];
+      {/* 4. Média associé (Photo ou Vidéo avec agrandissement et ratio adaptatif style plein écran, mémorisé pour éviter tout clignotement au vote) */}
+      {useMemo(() => {
+        const rawMedia = pub.media;
+        const rawPhotos = pub.photos;
+        const mediaList = (Array.isArray(rawMedia) && rawMedia.length > 0)
+          ? rawMedia
+          : (Array.isArray(rawPhotos) && rawPhotos.length > 0)
+            ? rawPhotos.map((p: any) => typeof p === 'string' ? { type: 'PHOTO' as const, url: p } : { type: (p.type || 'PHOTO') as any, url: p.url || p.src, posterUrl: p.posterUrl })
+            : (pub.mediaUrl ? [{ type: (pub.mediaType || 'PHOTO') as any, url: pub.mediaUrl, posterUrl: pub.posterUrl }] : []);
+
         const hasMultipleMedia = mediaList.length > 1;
-        const firstMedia = mediaList[0] || (pub.mediaUrl ? { type: pub.mediaType, url: pub.mediaUrl, posterUrl: pub.posterUrl } : null);
+        const firstMedia = mediaList[0];
         
         if (!firstMedia || !firstMedia.url) return null;
 
-        const isVideo = firstMedia.type === 'VIDEO';
+        const urlLower = (firstMedia.url || '').toLowerCase();
+        const isVideoUrl = urlLower.includes('/videos/') || urlLower.endsWith('.mp4') || urlLower.endsWith('.webm') || urlLower.endsWith('.mov');
+        const isImageUrl = urlLower.includes('/images/') || urlLower.endsWith('.jpg') || urlLower.endsWith('.jpeg') || urlLower.endsWith('.png') || urlLower.endsWith('.webp') || urlLower.startsWith('data:image/');
+        const isVideo = (firstMedia.type === 'VIDEO' || pub.mediaType === 'VIDEO' || isVideoUrl) && !isImageUrl;
+
         const knownRatio = mediaAspectRatio ?? resolveKnownMediaAspectRatio(firstMedia, pub);
         const computedAspectRatio = density === 'home'
           ? '16/9'
@@ -930,6 +987,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
         return (
           <div 
+            ref={mediaContainerRef}
             onClick={() => onZoomMedia && onZoomMedia(firstMedia.url!, isVideo ? 'VIDEO' : 'PHOTO')}
             className={`relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-zinc-950 cursor-pointer group w-full flex items-center justify-center transition-colors mx-auto ${
               density === 'home' ? 'min-h-[190px]' : 'min-h-[220px]'
@@ -955,7 +1013,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                       KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
                     }
                   }}
-                  className="w-full h-full object-cover bg-zinc-950 rounded-2xl"
+                  className="w-full h-full object-cover bg-zinc-950"
                   style={{ backgroundColor: '#09090b' }}
                 />
               ) : (
@@ -964,6 +1022,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                     <img 
                       src={firstMedia.posterUrl} 
                       alt="Aperçu vidéo" 
+                      loading="lazy"
                       draggable={false}
                       onContextMenu={(e) => e.preventDefault()}
                       onLoad={(e) => {
@@ -977,7 +1036,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                     />
                   ) : (
                     <video
-                      src={`${firstMedia.url}#t=0.1`}
+                      src={firstMedia.url?.includes('#') ? firstMedia.url : `${firstMedia.url}#t=0.1`}
+                      poster={firstMedia.posterUrl}
                       preload="metadata"
                       playsInline
                       muted
@@ -987,7 +1047,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                           KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
                         }
                       }}
-                      className="w-full h-full object-cover bg-zinc-950 rounded-2xl pointer-events-none"
+                      className="w-full h-full object-cover bg-zinc-950 pointer-events-none"
                       style={{ backgroundColor: '#09090b' }}
                     />
                   )}
@@ -995,12 +1055,15 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (typeof window !== 'undefined') {
+                        window.dispatchEvent(new CustomEvent('afrisos:feed-video-play', { detail: { pubId: pub.id } }));
+                      }
                       setIsPlayingVideo(true);
                     }}
                     className="absolute inset-0 flex items-center justify-center bg-black/35 hover:bg-black/45 transition-colors cursor-pointer z-10"
                     aria-label="Lire la vidéo"
                   >
-                    <div className="w-14 h-14 rounded-full bg-black/85 border-2 border-[#D4AF37] text-white flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-transform">
+                    <div className="w-14 h-14 rounded-full bg-[#09090b] border-2 border-[#D4AF37] text-white flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-transform">
                       <Play className="w-7 h-7 ml-1 fill-[#D4AF37] text-[#D4AF37]" />
                     </div>
                   </button>
@@ -1029,7 +1092,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               />
             )}
 
-            {/* Bouton Agrandir en haut à gauche (adapté au thème clair et sombre) */}
+            {/* Bouton Agrandir en haut à gauche (sans backdrop-blur sur surface vidéo pour éviter les artefacts GPU au défilement en thème sombre) */}
             <button
               type="button"
               onClick={(e) => {
@@ -1038,7 +1101,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   onZoomMedia(firstMedia.url, isVideo ? 'VIDEO' : 'PHOTO');
                 }
               }}
-              className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-white/90 light:bg-white/95 dark:bg-black/85 hover:bg-white dark:hover:bg-black text-gray-900 dark:text-white text-[10px] font-mono font-bold border border-gray-300 dark:border-white/30 flex items-center gap-1.5 shadow-xl z-20 backdrop-blur-md active:scale-95 cursor-pointer"
+              className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-white light:bg-white dark:bg-[#0A0A0A] hover:bg-gray-100 dark:hover:bg-black text-gray-900 dark:text-white text-[10px] font-mono font-bold border border-gray-300 dark:border-white/30 flex items-center gap-1.5 shadow-xl z-20 active:scale-95 cursor-pointer"
               title="Agrandir en plein écran"
             >
               <Maximize2 className="w-3 h-3 text-[#D4AF37]" />
@@ -1054,7 +1117,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             )}
           </div>
         );
-      })()}
+      }, [pub.id, pub.mediaUrl, pub.posterUrl, pub.mediaType, pub.media?.length, pub.photos?.length, isPlayingVideo, density, mediaAspectRatio])}
 
       {/* 5. Bannière d'urgence liée */}
       {pub.emergencyEventId && (
@@ -1135,12 +1198,12 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 e.stopPropagation();
                 onOpenComments(pub);
               }}
-              className="h-9 min-h-[36px] min-w-[36px] px-2.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors shrink-0 active:scale-95 cursor-pointer relative before:absolute before:-inset-1 before:content-['']"
+              className="h-9 min-h-[36px] min-w-[48px] px-2 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors shrink-0 active:scale-95 cursor-pointer relative touch-manipulation select-none before:absolute before:-inset-1 before:content-['']"
               title="Commenter cette publication"
               aria-label="Commenter"
             >
               <MessageCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-[#D4AF37]" />
-              <span className="text-[11px] font-mono tabular-nums min-w-[1rem] text-center inline-block">{commentsCount}</span>
+              <span className="text-[11px] font-mono tabular-nums min-w-[1.25rem] text-center inline-block">{commentsCount}</span>
             </button>
           )}
 
@@ -1153,7 +1216,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 e.stopPropagation();
                 if (onShare) onShare(pub);
               }}
-              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer active:scale-95 relative before:absolute before:-inset-1 before:content-['']"
+              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer active:scale-95 relative touch-manipulation select-none before:absolute before:-inset-1 before:content-['']"
               title="Partager"
               aria-label="Partager"
             >
@@ -1339,14 +1402,104 @@ export const FeedCard: React.FC<FeedCardProps> = ({
           authorId: pub.authorId,
           authorName: pub.authorName,
           authorPseudo: pub.authorPseudo,
+          authorEmail: (pub as any).authorEmail || (pub as any).userEmail,
           authorAvatar: liveAvatarData.avatar || pub.authorAvatar,
           authorAvatarFrameId: liveAvatarData.frameId || pub.authorAvatarFrameId,
           authorAvatarAuraId: liveAvatarData.auraId || pub.authorAvatarAuraId,
           authorAvatarAccessoryId: liveAvatarData.accessoryId || pub.authorAvatarAccessoryId,
           authorLevel: pub.authorLevel,
-          city: pub.location?.city
+          city: pub.location?.city,
+          district: pub.location?.district,
+          createdAt: pub.createdAt
         }}
       />
     </article>
   );
 };
+
+function areFeedCardPropsEqual(prev: FeedCardProps, next: FeedCardProps): boolean {
+  if (
+    prev.isSaved !== next.isSaved ||
+    prev.isRetrying !== next.isRetrying ||
+    prev.density !== next.density ||
+    prev.isGuest !== next.isGuest ||
+    prev.isSuperFounder !== next.isSuperFounder ||
+    prev.hideShare !== next.hideShare ||
+    prev.firebaseUser?.uid !== next.firebaseUser?.uid ||
+    prev.currentUser?.id !== next.currentUser?.id
+  ) {
+    return false;
+  }
+
+  const p1 = prev.publication;
+  const p2 = next.publication;
+  if (p1 === p2) return true;
+  if (!p1 || !p2) return false;
+
+  const uid = next.firebaseUser?.uid || next.currentUser?.id || '';
+
+  const p1LikesCount = p1.likesCount ?? p1.confirmationsCount ?? (p1.likedBy?.length || 0);
+  const p2LikesCount = p2.likesCount ?? p2.confirmationsCount ?? (p2.likedBy?.length || 0);
+  const p1DislikesCount = p1.dislikesCount ?? p1.contestationsCount ?? (p1.dislikedBy?.length || 0);
+  const p2DislikesCount = p2.dislikesCount ?? p2.contestationsCount ?? (p2.dislikedBy?.length || 0);
+
+  const p1CommentsCount = p1.comments?.length || p1.commentsCount || 0;
+  const p2CommentsCount = p2.comments?.length || p2.commentsCount || 0;
+
+  const p1LikedByUid = Boolean(
+    uid && (
+      (Array.isArray(p1.likedBy) && p1.likedBy.includes(uid)) ||
+      (Array.isArray((p1 as any).confirmerIds) && (p1 as any).confirmerIds.includes(uid))
+    )
+  );
+  const p2LikedByUid = Boolean(
+    uid && (
+      (Array.isArray(p2.likedBy) && p2.likedBy.includes(uid)) ||
+      (Array.isArray((p2 as any).confirmerIds) && (p2 as any).confirmerIds.includes(uid))
+    )
+  );
+
+  const p1DislikedByUid = Boolean(
+    uid && (
+      (Array.isArray(p1.dislikedBy) && p1.dislikedBy.includes(uid)) ||
+      (Array.isArray((p1 as any).contesterIds) && (p1 as any).contesterIds.includes(uid))
+    )
+  );
+  const p2DislikedByUid = Boolean(
+    uid && (
+      (Array.isArray(p2.dislikedBy) && p2.dislikedBy.includes(uid)) ||
+      (Array.isArray((p2 as any).contesterIds) && (p2 as any).contesterIds.includes(uid))
+    )
+  );
+
+  return (
+    p1.id === p2.id &&
+    p1LikesCount === p2LikesCount &&
+    p1DislikesCount === p2DislikesCount &&
+    p1CommentsCount === p2CommentsCount &&
+    p1LikedByUid === p2LikedByUid &&
+    p1DislikedByUid === p2DislikedByUid &&
+    p1.caption === p2.caption &&
+    p1.title === p2.title &&
+    p1.details === p2.details &&
+    p1.mediaUrl === p2.mediaUrl &&
+    p1.posterUrl === p2.posterUrl &&
+    p1.status === p2.status &&
+    p1.currentStatus === p2.currentStatus &&
+    p1.deliveryStatus === p2.deliveryStatus &&
+    p1.isPinned === p2.isPinned &&
+    (p1 as any).pinnedOrder === (p2 as any).pinnedOrder &&
+    p1.authorName === p2.authorName &&
+    p1.authorPseudo === p2.authorPseudo &&
+    p1.authorAvatar === p2.authorAvatar &&
+    p1.authorLevel === p2.authorLevel &&
+    p1.allowLikes === p2.allowLikes &&
+    p1.likesDisabled === p2.likesDisabled &&
+    p1.allowComments === p2.allowComments &&
+    p1.commentsDisabled === p2.commentsDisabled
+  );
+}
+
+export const FeedCard = React.memo(FeedCardComponent, areFeedCardPropsEqual);
+
+FeedCard.displayName = 'FeedCard';

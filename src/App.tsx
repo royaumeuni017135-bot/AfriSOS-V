@@ -48,6 +48,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { BugReportView } from './components/Views/BugReportView';
 import { SuggestionView } from './components/Views/SuggestionView';
 import { ScamReportView } from './components/Views/ScamReportView';
+import { PrefillReportDraftParams } from './services/copilotActions';
 import { FounderStandalonePage } from './components/founder/FounderStandalonePage';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
@@ -103,6 +104,8 @@ import { NotificationRepository } from './repositories/NotificationRepository';
 import { applyThemeSynchronously } from './utils/theme';
 import { auth } from './config/firebase';
 
+import { APP_VERSION, BUILD_TIME } from './config/appVersion';
+import { AppVersionService, isNewerVersion } from './services/appVersionService';
 import { 
   registerServiceWorker, 
   fetchLatestVersionData, 
@@ -287,6 +290,16 @@ function MainAppContent() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  useEffect(() => {
+    const handleToastEvent = (e: any) => {
+      if (e?.detail?.message) {
+        showToast(e.detail.message);
+      }
+    };
+    window.addEventListener('afrisos:toast', handleToastEvent);
+    return () => window.removeEventListener('afrisos:toast', handleToastEvent);
+  }, []);
+
   // Auto-transfer settings modal to middle column page view on PC mode
   useEffect(() => {
     if (isSettingsOpen && typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600) {
@@ -373,6 +386,12 @@ function MainAppContent() {
 
   const [reportInitialDescription, setReportInitialDescription] = useState<string>('');
   const [reportInitialMediaFiles, setReportInitialMediaFiles] = useState<File[] | undefined>(undefined);
+  const [reportInitialDraft, setReportInitialDraft] = useState<PrefillReportDraftParams | null>(null);
+
+  const handlePrefillReportDraft = (draft: PrefillReportDraftParams) => {
+    setReportInitialDraft(draft);
+    changeTab('report');
+  };
 
   const handleNavigateTab = (tab: MainTab, initialFiles?: File[]) => {
     if (initialFiles && initialFiles.length > 0) {
@@ -713,6 +732,8 @@ function MainAppContent() {
           }
         } else if (targetRoute === 'updates' || targetRoute === 'whats-new') {
           setSecondaryView('updates');
+        } else if (targetRoute === 'copilot' || targetRoute === 'raphael') {
+          setSecondaryView('copilot');
         }
       }
     } catch (e) {
@@ -895,6 +916,23 @@ function MainAppContent() {
     
     window.addEventListener('pwa-update-available', handlePwaUpdate);
 
+    // Écoute en temps réel de la version souveraine (publicConfig/appVersion)
+    // Le bandeau "Actualiser" apparaît uniquement si un NOUVEAU BUILD est réellement déployé (buildTime > BUILD_TIME), jamais sur le seul numéro
+    const unsubPublicVersion = AppVersionService.subscribePublicAppVersion((config) => {
+      if (config && config.currentVersion) {
+        const hasNewDeployedBuild = Boolean(
+          config.buildTime && new Date(config.buildTime).getTime() > new Date(BUILD_TIME).getTime()
+        );
+        if (hasNewDeployedBuild) {
+          setUpdateAvailable({
+            version: config.currentVersion.startsWith('v') ? config.currentVersion : `v${config.currentVersion}`,
+            buildTime: config.buildTime || new Date().toISOString(),
+            message: config.notes || `Nouvelle version v${config.currentVersion} disponible.`
+          });
+        }
+      }
+    });
+
     // PWA install prompt handler for Android Chrome
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -919,6 +957,7 @@ function MainAppContent() {
       window.removeEventListener('pwa-prompt-captured', handleCaptured);
       window.removeEventListener('appinstalled', handleAppInstalled);
       window.removeEventListener('pwa-update-available', handlePwaUpdate);
+      unsubPublicVersion();
       window.removeEventListener('afrisos_votes_restored', handleVotesRestored);
       unsubscribeIncidents();
       unsubscribeAlerts();
@@ -953,22 +992,50 @@ function MainAppContent() {
 
     const optimisticIncidents = incidents.map(inc => {
       if (inc.id !== incidentId) return inc;
+      let confirmerIds = [...(inc.confirmerIds || [])];
+      let contesterIds = [...(inc.contesterIds || [])];
+      const hasExplicitVoterLists = Array.isArray(inc.confirmerIds) || Array.isArray(inc.contesterIds) || (inc.confirmationsCount === 0 && inc.contestationsCount === 0);
+      const effectiveCurrentVote: 'confirm' | 'contest' | null = confirmerIds.includes(firebaseUser.uid)
+        ? 'confirm'
+        : contesterIds.includes(firebaseUser.uid)
+          ? 'contest'
+          : (hasExplicitVoterLists ? null : currentVote);
+
       let newConfirms = inc.confirmationsCount;
       let newContests = inc.contestationsCount;
-      if (currentVote === voteType) {
+      if (effectiveCurrentVote === voteType) {
         newUserVote = null;
-        if (voteType === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
-        else newContests = Math.max(0, newContests - 1);
+        if (voteType === 'confirm') {
+          confirmerIds = confirmerIds.filter(id => id !== firebaseUser.uid);
+          newConfirms = hasExplicitVoterLists ? confirmerIds.length : Math.max(0, newConfirms - 1);
+        } else {
+          contesterIds = contesterIds.filter(id => id !== firebaseUser.uid);
+          newContests = hasExplicitVoterLists ? contesterIds.length : Math.max(0, newContests - 1);
+        }
       } else {
-        if (currentVote === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
-        if (currentVote === 'contest') newContests = Math.max(0, newContests - 1);
-        if (voteType === 'confirm') newConfirms += 1;
-        else newContests += 1;
+        newUserVote = voteType;
+        if (effectiveCurrentVote === 'confirm') {
+          confirmerIds = confirmerIds.filter(id => id !== firebaseUser.uid);
+          newConfirms = hasExplicitVoterLists ? confirmerIds.length : Math.max(0, newConfirms - 1);
+        }
+        if (effectiveCurrentVote === 'contest') {
+          contesterIds = contesterIds.filter(id => id !== firebaseUser.uid);
+          newContests = hasExplicitVoterLists ? contesterIds.length : Math.max(0, newContests - 1);
+        }
+        if (voteType === 'confirm') {
+          if (!confirmerIds.includes(firebaseUser.uid)) confirmerIds.push(firebaseUser.uid);
+          newConfirms = hasExplicitVoterLists ? confirmerIds.length : newConfirms + 1;
+        } else {
+          if (!contesterIds.includes(firebaseUser.uid)) contesterIds.push(firebaseUser.uid);
+          newContests = hasExplicitVoterLists ? contesterIds.length : newContests + 1;
+        }
       }
       return {
         ...inc,
         confirmationsCount: newConfirms,
         contestationsCount: newContests,
+        confirmerIds,
+        contesterIds,
         userVoted: newUserVote
       };
     });
@@ -1564,9 +1631,20 @@ function MainAppContent() {
                 incidents={incidents}
                 selectedCity={selectedCity}
                 onBack={navigateBack}
-                onNavigateToTab={changeTab}
+                onNavigateToTab={(tab, mapFocus) => {
+                  if (tab === 'map' && mapFocus) {
+                    setFocusedMapLocation({
+                      lat: mapFocus.lat,
+                      lng: mapFocus.lng,
+                      addressName: mapFocus.label
+                    });
+                  }
+                  changeTab(tab);
+                }}
                 onOpenSOS={() => setIsSOSOpen(true)}
                 onOpenSecondaryView={changeView}
+                onSelectTheme={handleSelectTheme}
+                onPrefillReportDraft={handlePrefillReportDraft}
                 initialQuery={copilotInitialQuery}
               />
             </ModuleStatusGuard>
@@ -1959,13 +2037,16 @@ function MainAppContent() {
             <ReportView
               selectedCity={selectedCity}
               initialMediaFiles={reportInitialMediaFiles}
+              initialDraft={reportInitialDraft || undefined}
               onReportSuccess={() => {
                 refreshAppData();
                 setReportInitialMediaFiles(undefined);
+                setReportInitialDraft(null);
                 changeTab('home');
               }}
               onBack={() => {
                 setReportInitialMediaFiles(undefined);
+                setReportInitialDraft(null);
                 changeTab('home');
               }}
             />

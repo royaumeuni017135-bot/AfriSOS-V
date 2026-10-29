@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Alert, Incident, CitizenPublication, CityPreset } from '../types';
 import { filterIncidentsForCity } from '../data/locations';
 import { isIncidentExpired, isPublicationExpired } from '../services/IncidentExpirationService';
@@ -24,6 +24,7 @@ export interface VigilanceFeedItem {
   locationName: string;
   authorId?: string;
   authorName: string;
+  authorPseudo?: string;
   authorAvatar?: string;
   authorLevel?: string;
   mediaType?: 'PHOTO' | 'VIDEO' | 'TEXT';
@@ -32,6 +33,8 @@ export interface VigilanceFeedItem {
   media?: any[];
   likesCount?: number;
   likedBy?: string[];
+  dislikesCount?: number;
+  dislikedBy?: string[];
   commentsCount?: number;
   comments?: any[];
   incidentData?: Incident;
@@ -131,8 +134,17 @@ export const useUnifiedFeed = (
   publications: CitizenPublication[],
   selectedCity: CityPreset,
   currentUserId?: string,
-  options?: { excludeMine?: boolean; includeHidden?: boolean; isOfficialAnnouncementEnabled?: boolean }
+  options?: { excludeMine?: boolean; includeHidden?: boolean; isOfficialAnnouncementEnabled?: boolean; includeExpired?: boolean }
 ): UnifiedFeedResult => {
+  // Réévaluation périodique toutes les 30 secondes pour retirer immédiatement les éléments qui expirent pendant que l'utilisateur reste sur l'accueil
+  const [nowTick, setNowTick] = useState(() => Math.floor(Date.now() / 30000));
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowTick(Math.floor(Date.now() / 30000));
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
   return useMemo(() => {
     const demoMode = IncidentRepository.isDemoMode();
     const rawCityIncidents = filterIncidentsForCity(incidents, selectedCity);
@@ -171,6 +183,7 @@ export const useUnifiedFeed = (
       if (options?.excludeMine && isAuthor) return;
 
       const isExpired = isPublicationExpired(pub, incidents) || pub.currentStatus === 'termine';
+      if (isExpired && !options?.includeExpired) return;
 
       const validDate = parseValidDate(pub.createdAt);
       if (!validDate) return; // Exclusion des documents sans date valide
@@ -185,9 +198,9 @@ export const useUnifiedFeed = (
       const isPinnedOfficial = allowPinnedOfficial && isOfficialPinnedPublication(pub);
       const badgeLabel = isPinnedOfficial 
         ? '📌 Annonce officielle' 
-        : isExpired 
-        ? '✅ TERMINÉ / RÉSOLU' 
-        : (pub.mediaType === 'PHOTO' ? '📷 PHOTO CITOYENNE' : '🎥 VIDÉO CITOYENNE');
+        : isExpired
+          ? '✅ TERMINÉ / RÉSOLU'
+          : (pub.mediaType === 'PHOTO' ? '📷 PHOTO CITOYENNE' : '🎥 VIDÉO CITOYENNE');
       const badgeType: 'critical' | 'warning' | 'community' | 'info' | 'gold' = isPinnedOfficial
         ? 'gold'
         : 'info';
@@ -209,20 +222,22 @@ export const useUnifiedFeed = (
         authorId: pub.authorId,
         authorName: pub.authorName || 'Citoyen AfriSOS',
         authorAvatar: pub.authorAvatar,
-        authorLevel: pub.authorLevel || 'Sentinelle Citoyenne',
+        authorLevel: pub.authorLevel,
         mediaType: pub.mediaType || pub.media?.[0]?.type || (pub.mediaUrl?.includes('/videos/') ? 'VIDEO' : 'PHOTO'),
         mediaUrl: pub.mediaUrl || pub.media?.[0]?.url,
         posterUrl: pub.posterUrl || pub.media?.[0]?.posterUrl,
         media: pub.media,
         likesCount: pub.likesCount || 0,
         likedBy: pub.likedBy || [],
+        dislikesCount: pub.dislikesCount || 0,
+        dislikedBy: pub.dislikedBy || [],
         commentsCount: pub.commentsCount || 0,
         comments: pub.comments || [],
         publicationData: pub
       });
     });
 
-    // B. Ensuite les incidents réels de terrain (en éliminant strictement les doublons et les expirés)
+    // B. Ensuite les incidents réels de terrain (en éliminant strictly les doublons et les expirés)
     validCityIncidents.forEach((inc) => {
       const isAuthor = Boolean(
         currentUserId && (
@@ -234,7 +249,8 @@ export const useUnifiedFeed = (
       // Option pour exclure ses propres signalements du fil public
       if (options?.excludeMine && isAuthor) return;
 
-      const isExpired = isIncidentExpired(inc) || inc.currentStatus === 'termine';
+      const isExpired = isIncidentExpired(inc) || inc.currentStatus === 'termine' || inc.confidenceStatus === 'resolu';
+      if (isExpired && !options?.includeExpired) return;
 
       if (seenIncidentIds.has(inc.id) || seenFeedIds.has(inc.id)) return; // Déjà présent via une publication
 
@@ -260,6 +276,13 @@ export const useUnifiedFeed = (
         badgeType = 'info';
       }
 
+      const normalizedConfirms = Array.isArray(inc.confirmerIds)
+        ? inc.confirmerIds.length
+        : (inc.confirmationsCount === 1 && inc.confirmerIds === undefined && !isMockIncident(inc) ? 0 : (inc.confirmationsCount || 0));
+      const normalizedContests = Array.isArray(inc.contesterIds)
+        ? inc.contesterIds.length
+        : (inc.contestationsCount || 0);
+
       feedItems.push({
         id: inc.id,
         itemType: 'INCIDENT',
@@ -275,13 +298,17 @@ export const useUnifiedFeed = (
         locationName: `${inc.location.addressName} (${inc.location.district || inc.location.city})`,
         authorId: inc.authorId,
         authorName: inc.authorName || 'Citoyen Sentinelle',
+        authorPseudo: (inc as any).authorPseudo || inc.authorName || 'Citoyen Sentinelle',
         authorAvatar: inc.authorAvatar,
         authorLevel: inc.authorLevel || 'Sentinelle',
         mediaType: (inc.media?.[0]?.type === 'VIDEO' || inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4') || inc.mediaUrl?.endsWith('.webm')) ? 'VIDEO' : (inc.mediaUrl || inc.media?.[0]?.url ? 'PHOTO' : undefined),
         mediaUrl: inc.mediaUrl || inc.media?.[0]?.url,
         posterUrl: inc.posterUrl || inc.media?.[0]?.posterUrl,
         media: inc.media,
-        likesCount: inc.confirmationsCount || 0,
+        likesCount: normalizedConfirms,
+        likedBy: inc.confirmerIds || [],
+        dislikesCount: normalizedContests,
+        dislikedBy: inc.contesterIds || [],
         incidentData: inc
       });
     });
@@ -293,5 +320,5 @@ export const useUnifiedFeed = (
       feedItems,
       criticalIncidents
     };
-  }, [alerts, incidents, publications, selectedCity, currentUserId, options?.excludeMine]);
+  }, [alerts, incidents, publications, selectedCity, currentUserId, options?.excludeMine, options?.includeHidden, options?.isOfficialAnnouncementEnabled, options?.includeExpired, nowTick]);
 };

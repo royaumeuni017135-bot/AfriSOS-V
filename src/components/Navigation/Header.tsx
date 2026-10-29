@@ -24,7 +24,6 @@ import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
-import { APP_VERSION } from '../../config/appVersion';
 import { UserAvatar } from '../shared/UserAvatar';
 import { ReportSquareButton } from './ReportSquareButton';
 

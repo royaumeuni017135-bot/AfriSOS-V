@@ -52,6 +52,7 @@ import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
 import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
+import { useAppVersion } from '../../hooks/useAppVersion';
 import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -227,6 +228,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   isSuperFounder = false,
   isModal = false
 }) => {
+  const appVersionState = useAppVersion();
   const { user: authUser, firebaseUser, isGuest, signInWithGoogle, signOutUser, updateUserProfile } = useAuth();
   const { getModuleStatus, isModuleVisible } = useModuleRegistry();
   const isSentinelModuleActive = isModuleVisible('sentinel');
@@ -525,6 +527,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editName, setEditName] = useState(currentUser?.name || '');
   const [editBio, setEditBio] = useState(currentUser?.bio || '');
+  const [profileSaveError, setProfileSaveError] = useState<string | null>(null);
   const [isSignOutConfirming, setIsSignOutConfirming] = useState(false);
 
   useEffect(() => {
@@ -536,11 +539,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleSaveProfile = async () => {
     if (!editName.trim()) return;
-    await updateUserProfile({
-      name: editName.trim(),
-      bio: editBio.trim()
-    });
-    setIsEditingProfile(false);
+    setProfileSaveError(null);
+    try {
+      await updateUserProfile({
+        name: editName.trim(),
+        bio: editBio.trim()
+      });
+      setIsEditingProfile(false);
+    } catch (err: any) {
+      const msg = typeof err?.message === 'string' && err.message.trim().length > 0
+        ? err.message.trim()
+        : "Erreur lors de l'enregistrement de la biographie.";
+      setProfileSaveError(msg);
+    }
   };
 
   const handleSignOut = async () => {
@@ -585,7 +596,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         className={isModal ? '' : 'mx-0 mt-0 rounded-none mb-0 shrink-0'}
         rightAction={
           <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-[var(--gold)]/15 text-[var(--gold)] border border-[var(--gold)]/30 font-bold whitespace-nowrap">
-            v{APP_VERSION} PROD
+            {appVersionState.displayVersion} PROD
           </span>
         }
       />
@@ -702,9 +713,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="w-full p-2.5 rounded-lg bg-black light:bg-white border border-gray-700 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs font-medium focus:border-[#D4AF37] outline-none resize-none"
                   />
                 </div>
+                {profileSaveError && (
+                  <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/40 text-red-600 dark:text-red-400 text-xs font-bold">
+                    {profileSaveError}
+                  </div>
+                )}
                 <div className="flex gap-2 justify-end pt-1">
                   <button
-                    onClick={() => setIsEditingProfile(false)}
+                    onClick={() => {
+                      setProfileSaveError(null);
+                      setIsEditingProfile(false);
+                    }}
                     className="py-2 px-3 rounded-lg bg-gray-800 light:bg-[#F3EFE6] text-gray-300 light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#EAE5D9] border border-transparent light:border-[#E5DFD5] font-bold text-xs min-h-[44px] cursor-pointer"
                   >
                     Annuler
@@ -1349,7 +1368,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <p className="text-[11px] text-gray-400 light:text-[#57524D]">Version de production active</p>
           </div>
           <span className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#A98720] px-2.5 py-1 rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/30">
-            v{APP_VERSION}
+            {appVersionState.displayVersion}
           </span>
         </div>
 
@@ -1597,10 +1616,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Pied de page discret : version de l'application et date/heure du build */}
       <div className="pt-2 pb-4 text-center select-text">
         <p className="text-[10px] font-mono text-gray-500 dark:text-gray-500 light:text-[#857F76]">
-          AfriSOS v{APP_VERSION} • Build {(() => {
+          AfriSOS {appVersionState.displayVersion} • Build {(() => {
             try {
-              const d = new Date(BUILD_TIME);
-              if (isNaN(d.getTime())) return BUILD_TIME;
+              const d = new Date(appVersionState.buildTime || BUILD_TIME);
+              if (isNaN(d.getTime())) return appVersionState.buildTime || BUILD_TIME;
               return d.toLocaleString('fr-FR', {
                 day: '2-digit',
                 month: '2-digit',
