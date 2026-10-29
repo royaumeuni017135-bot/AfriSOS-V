@@ -84,17 +84,20 @@ service cloud.firestore {
       let selfSet = [request.auth.uid].toSet();
       let added = newSet.difference(oldSet);
       let removed = oldSet.difference(newSet);
-      let delta = request.resource.data.get(countField, 0) - resource.data.get(countField, 0);
+      let newCount = request.resource.data.get(countField, 0);
+      let delta = newCount - resource.data.get(countField, 0);
       return (
-        (added == selfSet && removed.size() == 0 && delta == 1) ||
-        (removed == selfSet && added.size() == 0 && delta == -1) ||
-        (added.size() == 0 && removed.size() == 0 && delta == 0)
+        (added == selfSet && removed.size() == 0 && (delta == 1 || newCount == newSet.size())) ||
+        (removed == selfSet && added.size() == 0 && (delta == -1 || newCount == newSet.size())) ||
+        (added.size() == 0 && removed.size() == 0 && (delta == 0 || newCount == newSet.size()))
       );
     }
 
     function isValidIncidentVoteUpdate() {
       let diffKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let oldConfirmers = resource.data.get('confirmerIds', []).toSet();
       let newConfirmers = request.resource.data.get('confirmerIds', []).toSet();
+      let oldContesters = resource.data.get('contesterIds', []).toSet();
       let newContesters = request.resource.data.get('contesterIds', []).toSet();
       let confirmDelta = request.resource.data.get('confirmationsCount', 0) - resource.data.get('confirmationsCount', 0);
       let contestDelta = request.resource.data.get('contestationsCount', 0) - resource.data.get('contestationsCount', 0);
@@ -104,7 +107,7 @@ service cloud.firestore {
         && isSelfOnlyVoteAndCounterValid('confirmerIds', 'confirmationsCount')
         && isSelfOnlyVoteAndCounterValid('contesterIds', 'contestationsCount')
         && isSelfOnlySetDiff('sentinelConfirmerIds')
-        && (confirmDelta != 0 || contestDelta != 0);
+        && (confirmDelta != 0 || contestDelta != 0 || newConfirmers != oldConfirmers || newContesters != oldContesters);
     }
 
     function isValidSituation(data) {

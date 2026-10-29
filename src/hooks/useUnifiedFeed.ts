@@ -33,6 +33,8 @@ export interface VigilanceFeedItem {
   media?: any[];
   likesCount?: number;
   likedBy?: string[];
+  dislikesCount?: number;
+  dislikedBy?: string[];
   commentsCount?: number;
   comments?: any[];
   incidentData?: Incident;
@@ -227,6 +229,8 @@ export const useUnifiedFeed = (
         media: pub.media,
         likesCount: pub.likesCount || 0,
         likedBy: pub.likedBy || [],
+        dislikesCount: pub.dislikesCount || 0,
+        dislikedBy: pub.dislikedBy || [],
         commentsCount: pub.commentsCount || 0,
         comments: pub.comments || [],
         publicationData: pub
@@ -272,6 +276,13 @@ export const useUnifiedFeed = (
         badgeType = 'info';
       }
 
+      const normalizedConfirms = Array.isArray(inc.confirmerIds)
+        ? inc.confirmerIds.length
+        : (inc.confirmationsCount === 1 && inc.confirmerIds === undefined && !isMockIncident(inc) ? 0 : (inc.confirmationsCount || 0));
+      const normalizedContests = Array.isArray(inc.contesterIds)
+        ? inc.contesterIds.length
+        : (inc.contestationsCount || 0);
+
       feedItems.push({
         id: inc.id,
         itemType: 'INCIDENT',
@@ -294,7 +305,10 @@ export const useUnifiedFeed = (
         mediaUrl: inc.mediaUrl || inc.media?.[0]?.url,
         posterUrl: inc.posterUrl || inc.media?.[0]?.posterUrl,
         media: inc.media,
-        likesCount: inc.confirmationsCount || 0,
+        likesCount: normalizedConfirms,
+        likedBy: inc.confirmerIds || [],
+        dislikesCount: normalizedContests,
+        dislikedBy: inc.contesterIds || [],
         incidentData: inc
       });
     });

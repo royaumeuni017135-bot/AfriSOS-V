@@ -624,7 +624,10 @@ export class IncidentRepository {
         latestByAuthor.set(inc.authorId, inc.authorAvatar);
       }
     }
-    return sorted.map((inc) => {
+    return sorted.map((rawInc) => {
+      const inc = (!isMockIncident(rawInc) && rawInc.confirmationsCount === 1 && rawInc.confirmerIds === undefined)
+        ? { ...rawInc, confirmationsCount: 0, confirmerIds: [], contesterIds: rawInc.contesterIds || [] }
+        : rawInc;
       if (isFounderOrCofounder(inc)) {
         if (inc.authorId && latestByAuthor.has(inc.authorId)) {
           const latestAvatar = latestByAuthor.get(inc.authorId)!;

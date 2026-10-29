@@ -1703,8 +1703,15 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     );
   };
 
+  const fxMode = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('fx')
+    : null;
+
   return (
-    <div className="w-full h-full flex flex-col bg-[#050505] text-white light:bg-[#FBF9F4] light:text-[#171513] relative overflow-hidden">
+    <div
+      data-copilot-fx={fxMode || undefined}
+      className="w-full h-full flex flex-col bg-[#050505] text-white light:bg-[#FBF9F4] light:text-[#171513] relative overflow-hidden"
+    >
       
       {/* Toast visuel de confirmation des actions exécutées */}
       {actionToast && (
@@ -2161,6 +2168,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           <div 
             ref={scrollContainerRef}
             onScroll={handleScroll}
+            data-copilot-messages-container="true"
             className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4"
           >
             {messages.map((msg, index) => {
@@ -2267,12 +2275,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                             {playingMessageId === msg.id ? (
                               <>
                                 <Square className="w-3.5 h-3.5 fill-current" />
-                                <span>⏸ Arrêter</span>
+                                <span>Arrêter</span>
                               </>
                             ) : (
                               <>
                                 <Volume2 className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C7322]" />
-                                <span>🔊 Écouter</span>
+                                <span>Écouter</span>
                               </>
                             )}
                           </button>

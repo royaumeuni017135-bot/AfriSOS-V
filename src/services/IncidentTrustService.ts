@@ -17,7 +17,7 @@ export interface TrustEvaluation {
 }
 
 export function calculateIncidentTrust(incident: Incident): TrustEvaluation {
-  const confirms = incident.confirmationsCount || 1;
+  const confirms = incident.confirmationsCount ?? 0;
   const contests = incident.contestationsCount || 0;
 
   // 1. Base Score from net confirmations

@@ -194,12 +194,22 @@ export class PublicationService {
           visibility: 'PUBLIC' as const,
           reportCount: 0,
           reportedBy: [],
-          likesCount: inc.confirmationsCount || 0,
+          likesCount: Array.isArray(inc.confirmerIds)
+            ? inc.confirmerIds.length
+            : (inc.confirmationsCount === 1 && inc.confirmerIds === undefined && !isMockIncident(inc) ? 0 : (inc.confirmationsCount || 0)),
           likedBy: inc.confirmerIds || [],
-          dislikesCount: inc.contestationsCount || 0,
+          dislikesCount: Array.isArray(inc.contesterIds)
+            ? inc.contesterIds.length
+            : (inc.contestationsCount || 0),
           dislikedBy: inc.contesterIds || [],
-          confirmationsCount: inc.confirmationsCount || 0,
-          contestationsCount: inc.contestationsCount || 0,
+          confirmationsCount: Array.isArray(inc.confirmerIds)
+            ? inc.confirmerIds.length
+            : (inc.confirmationsCount === 1 && inc.confirmerIds === undefined && !isMockIncident(inc) ? 0 : (inc.confirmationsCount || 0)),
+          contestationsCount: Array.isArray(inc.contesterIds)
+            ? inc.contesterIds.length
+            : (inc.contestationsCount || 0),
+          confirmerIds: inc.confirmerIds || [],
+          contesterIds: inc.contesterIds || [],
           commentsCount: 0,
           comments: [],
           incidentId: inc.id,

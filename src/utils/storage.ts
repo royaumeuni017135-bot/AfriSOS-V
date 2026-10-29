@@ -54,10 +54,18 @@ export function getStoredIncidents(userId?: string): Incident[] {
   const effectiveUserId = userId || auth?.currentUser?.uid || getStoredUser()?.id;
   if (!effectiveUserId) return filtered;
   const votes = getPersonalVotes(effectiveUserId);
-  return filtered.map(inc => ({
-    ...inc,
-    userVoted: votes[inc.id] || null
-  }));
+  return filtered.map(inc => {
+    const hasExplicitLists = Array.isArray(inc.confirmerIds) || Array.isArray(inc.contesterIds) || (inc.confirmationsCount === 0 && inc.contestationsCount === 0);
+    const derivedVote: 'confirm' | 'contest' | null = inc.confirmerIds?.includes(effectiveUserId)
+      ? 'confirm'
+      : inc.contesterIds?.includes(effectiveUserId)
+        ? 'contest'
+        : (hasExplicitLists ? null : (votes[inc.id] || null));
+    return {
+      ...inc,
+      userVoted: derivedVote
+    };
+  });
 }
 
 export function saveIncidents(incidents: Incident[]): void {
@@ -375,7 +383,7 @@ export interface AddIncidentResult {
 export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' | 'updatedAt' | 'confidenceStatus' | 'confirmationsCount' | 'contestationsCount' | 'authorName' | 'authorAvatar' | 'authorLevel'>): AddIncidentResult {
   const currentUser = getStoredUser();
   const currentAuthUid = auth?.currentUser?.uid;
-  const effectiveAuthorId = currentAuthUid || currentUser?.id || 'sentinel_guest';
+  const effectiveAuthorId = currentAuthUid || newIncidentData.authorId || currentUser?.id || 'sentinel_guest';
 
   // 1. Create Incident
   const nowIso = new Date().toISOString();
@@ -422,8 +430,11 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     updatedAt: nowIso,
     expiresAt: initialExpiresAt,
     confidenceStatus: 'en_verification',
-    confirmationsCount: 1,
+    confirmationsCount: 0,
     contestationsCount: 0,
+    confirmerIds: [],
+    contesterIds: [],
+    sentinelConfirmerIds: [],
     authorId: effectiveAuthorId,
     authorName: publicAuthorName,
     authorPseudo: authorPseudo,
@@ -433,9 +444,6 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     mediaType: mediaType as any,
     ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {})
   };
-
-  // Enregistre d'office le vote personnel 'confirm' de l'auteur de façon isolée
-  savePersonalVote(effectiveAuthorId, newIncident.id, 'confirm');
 
   const updatedIncidents = IncidentRepository.add(newIncident);
 
@@ -541,48 +549,45 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
   const updated = incidents.map((inc) => {
     if (inc.id !== incidentId) return inc;
 
-    // [CORRECTION POINT 7] Un utilisateur ne peut pas valider sa propre publication
-    const isSelfAuthor = Boolean(
-      (inc.authorId && (inc.authorId === userId || (currentUser && inc.authorId === currentUser.id) || (auth?.currentUser?.uid && inc.authorId === auth.currentUser.uid))) ||
-      (!inc.authorId && currentUser && inc.authorName === currentUser.name)
-    );
-    if (isSelfAuthor && voteType === 'confirm') {
-      throw new Error("Vous ne pouvez pas valider votre propre signalement.");
-    }
-
-    let newConfirms = inc.confirmationsCount;
-    let newContests = inc.contestationsCount;
-
     let confirmerIds = [...(inc.confirmerIds || [])];
     let sentinelConfirmerIds = [...(inc.sentinelConfirmerIds || [])];
     let contesterIds = [...(inc.contesterIds || [])];
 
-    if (currentVote === voteType) {
+    const hasExplicitVoterLists = Array.isArray(inc.confirmerIds) || Array.isArray(inc.contesterIds) || (inc.confirmationsCount === 0 && inc.contestationsCount === 0);
+    const effectiveCurrentVote: 'confirm' | 'contest' | null = confirmerIds.includes(userId)
+      ? 'confirm'
+      : contesterIds.includes(userId)
+        ? 'contest'
+        : (hasExplicitVoterLists ? null : currentVote);
+
+    let newConfirms = inc.confirmationsCount;
+    let newContests = inc.contestationsCount;
+
+    if (effectiveCurrentVote === voteType) {
       // Annulation du vote (Toggle off)
       newUserVote = null;
       if (voteType === 'confirm') {
-        newConfirms = Math.max(0, newConfirms - 1);
         confirmerIds = confirmerIds.filter(id => id !== userId);
         sentinelConfirmerIds = sentinelConfirmerIds.filter(id => id !== userId);
+        newConfirms = hasExplicitVoterLists ? confirmerIds.length : Math.max(0, newConfirms - 1);
       } else {
-        newContests = Math.max(0, newContests - 1);
         contesterIds = contesterIds.filter(id => id !== userId);
+        newContests = hasExplicitVoterLists ? contesterIds.length : Math.max(0, newContests - 1);
       }
     } else {
       // Changement de vote ou premier vote
-      if (currentVote === 'confirm') {
-        newConfirms = Math.max(0, newConfirms - 1);
+      newUserVote = voteType;
+      if (effectiveCurrentVote === 'confirm') {
         confirmerIds = confirmerIds.filter(id => id !== userId);
         sentinelConfirmerIds = sentinelConfirmerIds.filter(id => id !== userId);
+        newConfirms = hasExplicitVoterLists ? confirmerIds.length : Math.max(0, newConfirms - 1);
       }
-      if (currentVote === 'contest') {
-        newContests = Math.max(0, newContests - 1);
+      if (effectiveCurrentVote === 'contest') {
         contesterIds = contesterIds.filter(id => id !== userId);
+        newContests = hasExplicitVoterLists ? contesterIds.length : Math.max(0, newContests - 1);
       }
 
       if (voteType === 'confirm') {
-        newConfirms += 1;
-        // [CORRECTION POINT 7] Pas de XP immédiat pour le vote
         pointsEarned = 0; 
         if (!confirmerIds.includes(userId)) {
           confirmerIds.push(userId);
@@ -590,11 +595,12 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
         if (isUserSentinel && !sentinelConfirmerIds.includes(userId)) {
           sentinelConfirmerIds.push(userId);
         }
+        newConfirms = hasExplicitVoterLists ? confirmerIds.length : newConfirms + 1;
       } else {
-        newContests += 1;
         if (!contesterIds.includes(userId)) {
           contesterIds.push(userId);
         }
+        newContests = hasExplicitVoterLists ? contesterIds.length : newContests + 1;
       }
     }
 
@@ -633,7 +639,7 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
 
     // Règle de vie : chaque confirmation communautaire repousse expiresAt de 2h (plafonné à 2x durée de base)
     let newExpiresAt = inc.expiresAt || calculateInitialExpiresAt(inc.createdAt, inc.type);
-    if (voteType === 'confirm' && currentVote !== 'confirm') {
+    if (voteType === 'confirm' && effectiveCurrentVote !== 'confirm') {
       newExpiresAt = calculateExtendedExpiresAtOnConfirmation(newExpiresAt, inc.createdAt, inc.type);
     }
 

@@ -224,4 +224,58 @@ describe('ReportPhotoQueueAndVoteSafety Tests', () => {
     const allPubs = PublicationRepository.getAll();
     expect(allPubs.some(p => p.id === nonExistentId)).toBe(false);
   });
+
+  // 7. Signalement photo/vidéo : compteurs initiaux à 0 et l'auteur peut liker/disliker lui-même
+  it('7. Signalement photo/vidéo : démarre à 0 like / 0 dislike et permet à l’auteur de liker ou disliker lui-même', async () => {
+    const { addIncident, voteIncident, getPersonalVotes } = await import('../../utils/storage');
+    const authorId = `author_self_vote_${Date.now()}`;
+
+    const { newIncident } = addIncident({
+      type: 'accident',
+      title: 'Signalement photo avec compteurs à zéro',
+      description: 'Observation terrain avec photo',
+      location: {
+        lat: 5.35,
+        lng: -4.01,
+        addressName: 'Cocody Angré',
+        city: 'Abidjan',
+        district: 'Cocody'
+      },
+      severity: 'modere',
+      authorId,
+      mediaUrl: 'https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/reports/images/test.jpg',
+      mediaType: 'PHOTO',
+      photos: [{ type: 'PHOTO', url: 'https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/reports/images/test.jpg' }]
+    } as any);
+
+    // Compteurs initiaux strictement à 0 et aucun auto-vote enregistré
+    expect(newIncident.confirmationsCount).toBe(0);
+    expect(newIncident.contestationsCount).toBe(0);
+    expect(newIncident.confirmerIds).toEqual([]);
+    expect(newIncident.contesterIds).toEqual([]);
+    expect(getPersonalVotes(newIncident.authorId!)[newIncident.id]).toBeUndefined();
+
+    // L'auteur lui-même peut liker (confirmer) son propre signalement -> passe à 1
+    const afterLike = await voteIncident(newIncident.id, 'confirm', newIncident.authorId!);
+    const likedInc = afterLike.incidents.find(i => i.id === newIncident.id)!;
+    expect(likedInc.confirmationsCount).toBe(1);
+    expect(likedInc.contestationsCount).toBe(0);
+    expect(likedInc.confirmerIds).toEqual([newIncident.authorId]);
+
+    // L'auteur peut disliker (contester) son propre signalement -> like passe à 0, dislike passe à 1
+    const afterDislike = await voteIncident(newIncident.id, 'contest', newIncident.authorId!);
+    const dislikedInc = afterDislike.incidents.find(i => i.id === newIncident.id)!;
+    expect(dislikedInc.confirmationsCount).toBe(0);
+    expect(dislikedInc.contestationsCount).toBe(1);
+    expect(dislikedInc.confirmerIds).toEqual([]);
+    expect(dislikedInc.contesterIds).toEqual([newIncident.authorId]);
+
+    // L'auteur reclique sur dislike -> annule son vote, retour à 0 / 0
+    const afterToggleOff = await voteIncident(newIncident.id, 'contest', newIncident.authorId!);
+    const resetInc = afterToggleOff.incidents.find(i => i.id === newIncident.id)!;
+    expect(resetInc.confirmationsCount).toBe(0);
+    expect(resetInc.contestationsCount).toBe(0);
+    expect(resetInc.confirmerIds).toEqual([]);
+    expect(resetInc.contesterIds).toEqual([]);
+  });
 });

@@ -2341,42 +2341,36 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                     return null;
                   })()}
 
-                  {/* Self-incident Notice or Actions Buttons */}
-                  {isMyIncident ? (
-                    <div className="p-2.5 rounded-xl bg-gray-900/90 light:bg-[#F2EFE8] border border-gray-800 light:border-[#E5E0D5] text-[11px] text-gray-400 light:text-[#6B6661] text-center font-bold italic">
-                      ℹ️ Votre propre signalement (vote désactivé pour la Sentinelle émettrice)
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 pt-1 border-t border-gray-800/80 light:border-[#E5E0D5]">
-                      <button
-                        onClick={() => handleIncidentAction(inc, 'confirm')}
-                        className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
-                          inc.userVoted === 'confirm'
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-[#D4AF37] text-black hover:bg-[#F5D061]'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Confirmer (+5 XP)</span>
-                      </button>
+                  {/* Actions Buttons */}
+                  <div className="flex items-center gap-2 pt-1 border-t border-gray-800/80 light:border-[#E5E0D5]">
+                    <button
+                      onClick={() => handleIncidentAction(inc, 'confirm')}
+                      className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
+                        inc.userVoted === 'confirm'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-[#D4AF37] text-black hover:bg-[#F5D061]'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Confirmer (+5 XP)</span>
+                    </button>
 
-                      <button
-                        onClick={() => handleIncidentAction(inc, 'contest')}
-                        className="py-2 px-3 rounded-xl bg-gray-800 light:bg-[#F2EFE8] hover:bg-gray-700 light:hover:bg-[#E8E4DB] text-gray-300 light:text-[#171513] font-bold text-xs flex items-center justify-center gap-1 border border-transparent light:border-[#E5E0D5]"
-                      >
-                        <XCircle className="w-3.5 h-3.5 text-red-400 light:text-red-600" />
-                        <span>Infirmer</span>
-                      </button>
+                    <button
+                      onClick={() => handleIncidentAction(inc, 'contest')}
+                      className="py-2 px-3 rounded-xl bg-gray-800 light:bg-[#F2EFE8] hover:bg-gray-700 light:hover:bg-[#E8E4DB] text-gray-300 light:text-[#171513] font-bold text-xs flex items-center justify-center gap-1 border border-transparent light:border-[#E5E0D5]"
+                    >
+                      <XCircle className="w-3.5 h-3.5 text-red-400 light:text-red-600" />
+                      <span>Infirmer</span>
+                    </button>
 
-                      <button
-                        onClick={() => setSelectedIncidentForInfo(inc)}
-                        className="py-2 px-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-700 light:border-[#E5E0D5] hover:border-[#D4AF37] text-[#171513] dark:text-white font-bold text-xs flex items-center justify-center gap-1"
-                      >
-                        <PlusCircle className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
-                        <span>Précision (+5 XP)</span>
-                      </button>
-                    </div>
-                  )}
+                    <button
+                      onClick={() => setSelectedIncidentForInfo(inc)}
+                      className="py-2 px-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-700 light:border-[#E5E0D5] hover:border-[#D4AF37] text-[#171513] dark:text-white font-bold text-xs flex items-center justify-center gap-1"
+                    >
+                      <PlusCircle className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
+                      <span>Précision (+5 XP)</span>
+                    </button>
+                  </div>
                 </div>
               );
             })

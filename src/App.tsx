@@ -732,6 +732,8 @@ function MainAppContent() {
           }
         } else if (targetRoute === 'updates' || targetRoute === 'whats-new') {
           setSecondaryView('updates');
+        } else if (targetRoute === 'copilot' || targetRoute === 'raphael') {
+          setSecondaryView('copilot');
         }
       }
     } catch (e) {
@@ -990,22 +992,50 @@ function MainAppContent() {
 
     const optimisticIncidents = incidents.map(inc => {
       if (inc.id !== incidentId) return inc;
+      let confirmerIds = [...(inc.confirmerIds || [])];
+      let contesterIds = [...(inc.contesterIds || [])];
+      const hasExplicitVoterLists = Array.isArray(inc.confirmerIds) || Array.isArray(inc.contesterIds) || (inc.confirmationsCount === 0 && inc.contestationsCount === 0);
+      const effectiveCurrentVote: 'confirm' | 'contest' | null = confirmerIds.includes(firebaseUser.uid)
+        ? 'confirm'
+        : contesterIds.includes(firebaseUser.uid)
+          ? 'contest'
+          : (hasExplicitVoterLists ? null : currentVote);
+
       let newConfirms = inc.confirmationsCount;
       let newContests = inc.contestationsCount;
-      if (currentVote === voteType) {
+      if (effectiveCurrentVote === voteType) {
         newUserVote = null;
-        if (voteType === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
-        else newContests = Math.max(0, newContests - 1);
+        if (voteType === 'confirm') {
+          confirmerIds = confirmerIds.filter(id => id !== firebaseUser.uid);
+          newConfirms = hasExplicitVoterLists ? confirmerIds.length : Math.max(0, newConfirms - 1);
+        } else {
+          contesterIds = contesterIds.filter(id => id !== firebaseUser.uid);
+          newContests = hasExplicitVoterLists ? contesterIds.length : Math.max(0, newContests - 1);
+        }
       } else {
-        if (currentVote === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
-        if (currentVote === 'contest') newContests = Math.max(0, newContests - 1);
-        if (voteType === 'confirm') newConfirms += 1;
-        else newContests += 1;
+        newUserVote = voteType;
+        if (effectiveCurrentVote === 'confirm') {
+          confirmerIds = confirmerIds.filter(id => id !== firebaseUser.uid);
+          newConfirms = hasExplicitVoterLists ? confirmerIds.length : Math.max(0, newConfirms - 1);
+        }
+        if (effectiveCurrentVote === 'contest') {
+          contesterIds = contesterIds.filter(id => id !== firebaseUser.uid);
+          newContests = hasExplicitVoterLists ? contesterIds.length : Math.max(0, newContests - 1);
+        }
+        if (voteType === 'confirm') {
+          if (!confirmerIds.includes(firebaseUser.uid)) confirmerIds.push(firebaseUser.uid);
+          newConfirms = hasExplicitVoterLists ? confirmerIds.length : newConfirms + 1;
+        } else {
+          if (!contesterIds.includes(firebaseUser.uid)) contesterIds.push(firebaseUser.uid);
+          newContests = hasExplicitVoterLists ? contesterIds.length : newContests + 1;
+        }
       }
       return {
         ...inc,
         confirmationsCount: newConfirms,
         contestationsCount: newContests,
+        confirmerIds,
+        contesterIds,
         userVoted: newUserVote
       };
     });

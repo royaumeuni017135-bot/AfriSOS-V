@@ -267,9 +267,17 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
                   reportCount: 0,
                   likesCount: item.likesCount || 0,
                   likedBy: item.likedBy || [],
+                  dislikesCount: item.dislikesCount || 0,
+                  dislikedBy: item.dislikedBy || [],
+                  confirmationsCount: item.likesCount || 0,
+                  contestationsCount: item.dislikesCount || 0,
+                  confirmerIds: item.likedBy || [],
+                  contesterIds: item.dislikedBy || [],
+                  isDerivedFromIncident: item.itemType === 'INCIDENT',
+                  incidentId: item.incidentData?.id,
                   commentsCount: item.commentsCount || 0,
                   comments: item.comments || []
-                };
+                } as CitizenPublication;
 
                 return (
                   <FeedCard
