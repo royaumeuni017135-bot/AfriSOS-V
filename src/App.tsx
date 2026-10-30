@@ -826,11 +826,14 @@ function MainAppContent() {
       if (!d) return;
       isRestoringCloudSettingsRef.current = true;
       if (d.theme) {
-        applyThemeSynchronously(d.theme);
+        applyThemeSynchronously(d.theme, false);
         setTheme(d.theme);
       }
       if (d.fontFamily) setFontFamily(d.fontFamily);
       if (d.textSize) setTextSize(d.textSize);
+      if (d.navBarPosition === 'top' || d.navBarPosition === 'bottom') {
+        setNavBarPosition(d.navBarPosition);
+      }
       setTimeout(() => {
         isRestoringCloudSettingsRef.current = false;
       }, 0);
@@ -1068,8 +1071,18 @@ function MainAppContent() {
   };
 
   const handleSelectTheme = (mode: ThemeMode) => {
-    applyThemeSynchronously(mode);
+    applyThemeSynchronously(mode, true);
     setTheme(mode);
+  };
+
+  const handleSelectTextSize = (size: TextSize) => {
+    setTextSize(size);
+    saveTextSize(size);
+  };
+
+  const handleSelectFontFamily = (font: FontFamily) => {
+    setFontFamily(font);
+    saveFontFamily(font);
   };
 
   // PWA Install action
@@ -1764,9 +1777,9 @@ function MainAppContent() {
                 theme={theme}
                 onSelectTheme={handleSelectTheme}
                 textSize={textSize}
-                onSelectTextSize={setTextSize}
+                onSelectTextSize={handleSelectTextSize}
                 fontFamily={fontFamily}
-                onSelectFontFamily={setFontFamily}
+                onSelectFontFamily={handleSelectFontFamily}
                 onBack={navigateBack}
                 isSuperFounder={isSuperFounder}
                 onOpenFounderDashboard={() => changeView('founder')}
@@ -2135,9 +2148,9 @@ function MainAppContent() {
         theme={theme}
         onSelectTheme={handleSelectTheme}
         textSize={textSize}
-        onSelectTextSize={setTextSize}
+        onSelectTextSize={handleSelectTextSize}
         fontFamily={fontFamily}
-        onSelectFontFamily={setFontFamily}
+        onSelectFontFamily={handleSelectFontFamily}
         onOpenFounderDashboard={isSuperFounder ? () => {
           setIsSettingsOpen(false);
           setSecondaryView('founder');

@@ -23,7 +23,7 @@ import {
 import { PublicationService } from '../services/PublicationService';
 import { PublicationRepository } from '../repositories/PublicationRepository';
 import { FOUNDER_EMAIL, isSupremeFounder, isBlacklistedFounderEmail } from '../config/founder';
-import { restoreOrInitCloudSettings, setCloudSettingsReady } from '../utils/storage';
+import { restoreOrInitCloudSettings, setCloudSettingsReady, flushCloudSettingsSync } from '../utils/storage';
 
 const AUTH_MODE_KEY = 'afrisos_auth_mode_v1';
 const GUEST_USER_ID = 'guest_user_id';
@@ -81,8 +81,8 @@ export const GUEST_USER: SentinelleUser = {
   name: 'Invité AfriSOS',
   publicPseudo: 'Citoyen-Invité',
   avatar: AFRICAN_DEFAULT_AVATAR,
-  city: 'Abidjan',
-  district: 'Plateau',
+  city: '',
+  district: '',
   level: 'Nouveau',
   badgeTitle: 'Invité',
   points: 0,
@@ -268,8 +268,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         avatar: initialAvatar,
         publicAvatar: isFounderUser ? initialAvatar : DEFAULT_NEUTRAL_PUBLIC_AVATAR,
         createdAt: fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : new Date().toISOString(),
-        city: 'Abidjan',
-        district: 'Cocody',
+        city: '',
+        district: '',
         level: 'Nouveau',
         badgeTitle: 'Membre AfriSOS',
         points: 0,
@@ -321,6 +321,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               localStorage.setItem(AUTH_MODE_KEY, 'guest');
               return;
             }
+            if (uData.preferences) {
+              restoreOrInitCloudSettings(fUser.uid, uData.preferences);
+            }
+            const hasExplicitLocation = Boolean(uData.locationExplicitlySet);
             memberProfile = UserRepository.sanitizeUser({
               ...memberProfile,
               name: uData.displayName || memberProfile.name,
@@ -329,12 +333,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               bio: uData.bio !== undefined ? uData.bio : memberProfile.bio,
               avatar: uData.photoURL || memberProfile.avatar,
               publicAvatar: getSafePublicAvatar(uData, uData.publicAvatar || uData.photoURL || memberProfile.publicAvatar),
-              city: uData.city || memberProfile.city,
-              district: uData.district || memberProfile.district
+              city: hasExplicitLocation ? (uData.city || '') : '',
+              district: hasExplicitLocation ? (uData.district || '') : ''
             });
+            (memberProfile as any).locationExplicitlySet = hasExplicitLocation;
             UserRepository.save(memberProfile);
             setUser(memberProfile);
           } else {
+            restoreOrInitCloudSettings(fUser.uid, null);
             ensureServerProfile(fUser).then(() => {
               setDoc(userRef, {
                 displayName: memberProfile.name,
@@ -343,8 +349,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 publicPseudo: memberProfile.publicPseudo,
                 publicAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
                 bio: memberProfile.bio || '',
-                city: memberProfile.city,
-                district: memberProfile.district,
+                city: memberProfile.city || '',
+                district: memberProfile.district || '',
                 createdAt: fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : new Date().toISOString(),
                 updatedAt: new Date().toISOString()
               }, { merge: true }).catch((err) => {
@@ -479,12 +485,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             let cloudPrefsChecked = false;
             setCloudSettingsReady(false);
 
+            // Restauration immédiate depuis le cache local lié à l'UID en attendant le snapshot Firestore
+            restoreOrInitCloudSettings(fUser.uid, null);
+
             // Écoute temps réel continue du document utilisateur pour révocation instantanée
             const unsubProfile = onSnapshot(userRef, (uSnap) => {
               const uData = uSnap.exists() ? uSnap.data() : null;
-              if (uSnap.exists() && !cloudPrefsChecked) {
-                cloudPrefsChecked = true;
-                restoreOrInitCloudSettings(fUser.uid, uData?.preferences);
+              if (uSnap.exists() && (!cloudPrefsChecked || uData?.preferences)) {
+                if (!cloudPrefsChecked) {
+                  cloudPrefsChecked = true;
+                  restoreOrInitCloudSettings(fUser.uid, uData?.preferences);
+                }
               }
               const isBlacklisted = isBlacklistedFounderEmail(fUser.email || uData?.email);
               const isSupreme = !isBlacklisted && isSupremeFounder(fUser);
@@ -500,6 +511,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               );
 
               const currentSaved = UserRepository.get() || memberProfile;
+              const hasExplicitLoc = Boolean(uData?.locationExplicitlySet || (currentSaved as any)?.locationExplicitlySet);
               const mergedProfile: SentinelleUser = {
                 ...memberProfile,
                 ...currentSaved,
@@ -509,8 +521,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 bio: uData?.bio !== undefined ? uData.bio : (currentSaved.bio || memberProfile.bio || ''),
                 avatar: uData?.photoURL || currentSaved.avatar || memberProfile.avatar,
                 publicAvatar: getSafePublicAvatar(uData, uData?.publicAvatar || currentSaved.publicAvatar || memberProfile.publicAvatar),
-                city: uData?.city || currentSaved.city || memberProfile.city || 'Abidjan',
-                district: uData?.district || currentSaved.district || memberProfile.district || 'Cocody',
+                city: hasExplicitLoc ? (uData?.city || currentSaved.city || '') : '',
+                district: hasExplicitLoc ? (uData?.district || currentSaved.district || '') : '',
                 createdAt: uData?.createdAt || currentSaved.createdAt || memberProfile.createdAt || (fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : undefined),
                 level: uData?.level || currentSaved.level || memberProfile.level || 'Nouveau',
                 points: typeof uData?.points === 'number' ? uData.points : (currentSaved.points || 0),
@@ -522,6 +534,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 termsVersion: typeof uData?.termsVersion === 'number' ? uData.termsVersion : currentSaved.termsVersion,
                 acceptedAt: uData?.acceptedAt || currentSaved.acceptedAt
               };
+              (mergedProfile as any).locationExplicitlySet = hasExplicitLoc;
 
               if (!isSupreme && (uData?.accountStatus === 'PENDING_DELETION' || uData?.isDeleted === true)) {
                 console.warn('[AuthContext] Compte en cours de suppression. Déconnexion immédiate.');
@@ -754,8 +767,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         id: `apple_${Date.now()}`,
         name: 'Membre Apple',
         avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
-        city: 'Abidjan',
-        district: 'Plateau',
+        city: '',
+        district: '',
         level: 'Nouveau',
         badgeTitle: 'Membre AfriSOS',
         points: 0,
@@ -840,6 +853,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const executeSignOut = async () => {
+    const signingOutUid = auth?.currentUser?.uid || firebaseUser?.uid || (user?.id !== GUEST_USER_ID ? user?.id : undefined);
+    if (signingOutUid) {
+      await flushCloudSettingsSync(signingOutUid).catch(() => {});
+    }
     setCloudSettingsReady(false);
     if (isFirebaseConfigured && auth) {
       try {
@@ -959,9 +976,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           pseudo: updatedProfile.pseudo || '',
           publicPseudo: updatedProfile.publicPseudo || updatedProfile.pseudo || '',
           bio: updatedProfile.bio !== undefined ? updatedProfile.bio : '',
-          city: updatedProfile.city || 'Abidjan',
-          district: updatedProfile.district || 'Cocody',
-          trustScore: isSupremeUser ? 99 : updatedProfile.trustScore,
+          city: updatedProfile.city || '',
+          district: updatedProfile.district || '',
+          locationExplicitlySet: Boolean((updatedProfile as any).locationExplicitlySet),
+          ...(isSupremeUser ? { trustScore: 99 } : {}),
           updatedAt: new Date().toISOString()
         };
         const safePublicAvatar = getSafePublicAvatar(updatedProfile, updatedProfile.publicAvatar || candidateAvatar);
