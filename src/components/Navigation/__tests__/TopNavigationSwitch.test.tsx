@@ -414,4 +414,29 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
     expect(screen.getByTestId('top-tab-alerts')).toBeTruthy();
     unmount();
   });
+
+  it('pour tout nouveau compte (localStorage vide), maintient la barre collée en bas (position="bottom", style="fixed") par défaut tant que l’utilisateur ne change pas dans les Paramètres', () => {
+    window.localStorage.clear();
+
+    let observedPosition: NavBarPosition = 'top';
+    let observedStyle = 'floating';
+    const unsubPos = NavigationConfigService.subscribeBarPosition((pos) => {
+      observedPosition = pos;
+    });
+    const unsubStyle = NavigationConfigService.subscribeBarStyle((style) => {
+      observedStyle = style;
+    });
+
+    expect(observedPosition).toBe('bottom');
+    expect(observedStyle).toBe('fixed');
+
+    const { unmount } = render(<NavigationHarness barPosition={observedPosition} />);
+    const bottomNav = screen.getByTestId('bottom-nav');
+    expect(bottomNav.getAttribute('data-nav-mode')).toBe('fixed');
+    expect(screen.queryByTestId('bottom-nav-collapse-toggle')).toBeNull();
+
+    unsubPos();
+    unsubStyle();
+    unmount();
+  });
 });

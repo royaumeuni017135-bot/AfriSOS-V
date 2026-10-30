@@ -49,8 +49,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const [studioNavConfig, setStudioNavConfig] = useState<HomeNavigationConfig>(
     DEFAULT_HOME_STUDIO_CONFIG.navigation
   );
-  const [userNavStyle, setUserNavStyle] = useState<NavBarStyle | null>(() =>
-    NavigationConfigService.getStoredUserBarStyle()
+  const [userNavStyle, setUserNavStyle] = useState<NavBarStyle>(() =>
+    NavigationConfigService.getInitialStyle()
   );
 
   useEffect(() => {
@@ -70,7 +70,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   }, []);
 
   const activeNavConfig = overrideNavConfig || studioNavConfig;
-  const effectiveMode = overrideNavConfig?.mode || userNavStyle || activeNavConfig.mode || 'fixed';
+  // Par défaut pour tous les comptes, la barre est collée en bas ('fixed'), sauf si l'utilisateur choisit 'floating' dans les Paramètres
+  const effectiveMode = overrideNavConfig?.mode || userNavStyle || 'fixed';
   const navMode = effectiveMode === 'floating' ? 'floating' : 'fixed';
   const isFixedMode = navMode === 'fixed';
   // Seule la barre flottante est pliable et dépliable ; lorsqu'elle est collée au bas (fixed), aucun bouton de pliage n'est affiché

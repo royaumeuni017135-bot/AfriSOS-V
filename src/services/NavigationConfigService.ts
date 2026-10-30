@@ -108,10 +108,8 @@ export const NavigationConfigService = {
   },
 
   subscribeBarStyle(callback: (style: NavBarStyle) => void): () => void {
-    const initial = getStoredUserBarStyle();
-    if (initial) {
-      callback(initial);
-    }
+    const initial = getInitialNavBarStyle();
+    callback(initial);
 
     const handleLocalStyleEvent = (e: Event) => {
       const custom = e as CustomEvent<{ barStyle?: NavBarStyle }>;
@@ -132,6 +130,8 @@ export const NavigationConfigService = {
   },
 
   subscribeBarPosition(callback: (position: NavBarPosition) => void): () => void {
+    // Par défaut pour tous les comptes et tout nouvel arrivant : toujours en bas ('bottom').
+    // Seul le choix explicite de l'utilisateur dans les Paramètres modifie cette position.
     const initial = getInitialNavBarPosition();
     callback(initial);
 
@@ -146,56 +146,9 @@ export const NavigationConfigService = {
       window.addEventListener('afrisos:nav-bar-position-changed', handleLocalEvent);
     }
 
-    if (!db) {
-      return () => {
-        if (typeof window !== 'undefined') {
-          window.removeEventListener('afrisos:nav-bar-position-changed', handleLocalEvent);
-        }
-      };
-    }
-
-    let unsubFirestore: (() => void) | null = null;
-    try {
-      const navDocRef = doc(db, 'appConfig', 'navigation');
-      unsubFirestore = onSnapshot(
-        navDocRef,
-        (snap) => {
-          // Si l'utilisateur a déjà défini son choix localement, le conserver en priorité
-          try {
-            const localChoice = localStorage.getItem(NAV_CONFIG_STORAGE_KEY);
-            if (localChoice === 'bottom' || localChoice === 'top') {
-              callback(localChoice);
-              return;
-            }
-          } catch {
-            // Ignore storage read errors
-          }
-
-          if (snap.exists()) {
-            const data = snap.data() as Record<string, unknown>;
-            if (data?.userDefaultOverride === true) {
-              const pos = normalizeNavBarPosition(data);
-              setCachedNavBarPosition(pos);
-              callback(pos);
-              return;
-            }
-          }
-          callback(getInitialNavBarPosition());
-        },
-        () => {
-          callback(getInitialNavBarPosition());
-        }
-      );
-    } catch {
-      callback(getInitialNavBarPosition());
-    }
-
     return () => {
       if (typeof window !== 'undefined') {
         window.removeEventListener('afrisos:nav-bar-position-changed', handleLocalEvent);
-      }
-      if (unsubFirestore) {
-        unsubFirestore();
       }
     };
   },
