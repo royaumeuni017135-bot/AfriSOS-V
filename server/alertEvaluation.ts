@@ -174,6 +174,13 @@ export async function handleEvaluateIncidentRequest(
       addressName: location.addressName || ''
     };
 
+    // Refuse d'écraser une alerte existante
+    const existingAlertSnap = await dbService.collection('alerts').doc(generatedAlertId).get();
+    if (existingAlertSnap.exists) {
+      console.warn(`[POST /api/alerts/evaluate-incident] Alerte déjà existante pour ${cleanIncidentId} : écrasement refusé (409)`);
+      return res.status(409).json({ success: false, error: "Une alerte existe déjà pour cet incident." });
+    }
+
     await dbService.collection('alerts').doc(generatedAlertId).set(alertPayload, { merge: true });
     console.log(`[POST /api/alerts/evaluate-incident] Alerte ${generatedAlertId} créée avec succès pour incident ${cleanIncidentId} par UID ${uid}`);
 

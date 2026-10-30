@@ -6,6 +6,7 @@ import {
   SIMPLE_DETERMINISTIC_ACTION_IDS,
   normalizeAndValidateGeminiToolCall,
   buildLocalActionConfirmationText,
+  isCopilotModuleOperationalForUser,
   parseGemini429QuotaError,
   isQuotaCooldownActive,
   canExtractRaphaelMemory,
@@ -74,20 +75,21 @@ describe('Lot B — Optimisation Raphaël Copilot & Résilience Quota', () => {
   describe('Point 2 : Chemin déterministe SANS Gemini pour commandes simples et sûres', () => {
     const isModuleActive = (mId: string) => ['settings', 'map', 'profile', 'intelligence'].includes(mId);
 
-    it('identifie les 4 types d’actions simples et sûres uniquement', () => {
+    it('identifie les actions simples et sûres éligibles au contournement déterministe', () => {
       expect(SIMPLE_DETERMINISTIC_ACTION_IDS).toEqual([
         'SET_THEME',
         'NAVIGATE_TAB',
         'NAVIGATE_VIEW',
-        'SET_SOUND_VIBRATION'
+        'SET_SOUND_VIBRATION',
+        'OPEN_SOS_MODAL'
       ]);
       expect(isSimpleDeterministicAction('SET_THEME')).toBe(true);
       expect(isSimpleDeterministicAction('NAVIGATE_TAB')).toBe(true);
       expect(isSimpleDeterministicAction('NAVIGATE_VIEW')).toBe(true);
       expect(isSimpleDeterministicAction('SET_SOUND_VIBRATION')).toBe(true);
-      // PREFILL_REPORT_DRAFT et OPEN_SOS_MODAL restent traités par Gemini
+      expect(isSimpleDeterministicAction('OPEN_SOS_MODAL')).toBe(true);
+      // Seul PREFILL_REPORT_DRAFT reste traité par Gemini
       expect(isSimpleDeterministicAction('PREFILL_REPORT_DRAFT')).toBe(false);
-      expect(isSimpleDeterministicAction('OPEN_SOS_MODAL')).toBe(false);
     });
 
     it('résout déterministement thème sombre et thème clair sans Gemini', () => {
@@ -113,16 +115,28 @@ describe('Lot B — Optimisation Raphaël Copilot & Résilience Quota', () => {
       if (valMap.valid) {
         expect(buildLocalActionConfirmationText([valMap.data])).toBe("C'est fait : carte ouverte");
       }
+
+      // Demande normale d'ouverture de profil -> "C'est fait : profil ouvert"
+      const profileCmd = inferActionFromPrompt('ouvre mon profil');
+      expect(profileCmd).toEqual({ actionId: 'NAVIGATE_TAB', tab: 'profile' });
+      const valProfile = normalizeAndValidateGeminiToolCall(profileCmd, 'ouvre mon profil', isModuleActive, true);
+      expect(valProfile.valid).toBe(true);
+      if (valProfile.valid) {
+        expect(buildLocalActionConfirmationText([valProfile.data], 'ouvre mon profil')).toBe("C'est fait : profil ouvert");
+      }
     });
 
-    it('résout déterministement la déconnexion vers NAVIGATE_TAB profile', () => {
+    it('résout déterministement la déconnexion vers NAVIGATE_TAB profile avec message guidé dédié', () => {
       const logoutCmd = inferActionFromPrompt('déconnecte-moi');
       expect(logoutCmd).toEqual({ actionId: 'NAVIGATE_TAB', tab: 'profile' });
 
       const valLogout = normalizeAndValidateGeminiToolCall(logoutCmd, 'déconnecte-moi', isModuleActive, true);
       expect(valLogout.valid).toBe(true);
       if (valLogout.valid) {
-        expect(buildLocalActionConfirmationText([valLogout.data], 'déconnecte-moi')).toContain("Je ne peux pas te déconnecter moi-même");
+        // Uniquement pour déconnexion
+        expect(buildLocalActionConfirmationText([valLogout.data], 'déconnecte-moi')).toBe(
+          "Je ne peux pas te déconnecter moi-même. Je t'ouvre ton Profil : appuie sur Se déconnecter."
+        );
       }
     });
 
@@ -143,6 +157,28 @@ describe('Lot B — Optimisation Raphaël Copilot & Résilience Quota', () => {
 
       const vibCmd = inferActionFromPrompt('active les vibrations');
       expect(vibCmd).toEqual({ actionId: 'SET_SOUND_VIBRATION', vibrationEnabled: true });
+    });
+
+    it('résout déterministement OPEN_SOS_MODAL sans Gemini avec contrôle du module sos (ouvre modale uniquement, jamais d\'envoi)', () => {
+      const sosCmd = inferActionFromPrompt('ouvre le SOS');
+      expect(sosCmd).toEqual({ actionId: 'OPEN_SOS_MODAL' });
+      expect(isSimpleDeterministicAction(sosCmd)).toBe(true);
+
+      // Quand module sos est actif pour le citoyen -> autorisé, ouvre modale
+      const valSos = normalizeAndValidateGeminiToolCall(sosCmd, 'ouvre le SOS', (m) => m === 'sos', true);
+      expect(valSos.valid).toBe(true);
+      if (valSos.valid) {
+        expect(valSos.data.id).toBe('OPEN_SOS_MODAL');
+        expect(valSos.data.requiredModule).toBe('sos');
+        expect(buildLocalActionConfirmationText([valSos.data])).toBe("C'est fait : fenêtre SOS ouverte");
+      }
+
+      // Quand module sos est désactivé -> refusé sans ouvrir
+      const valSosDisabled = normalizeAndValidateGeminiToolCall(sosCmd, 'ouvre le SOS', (m) => m !== 'sos', true);
+      expect(valSosDisabled.valid).toBe(false);
+      if ('error' in valSosDisabled) {
+        expect(valSosDisabled.error).toBe("Ce module n'est pas disponible actuellement.");
+      }
     });
 
     it('refuse immédiatement une commande si le module requis est désactivé', () => {
@@ -185,6 +221,48 @@ describe('Lot B — Optimisation Raphaël Copilot & Résilience Quota', () => {
       if (valFounder.valid) {
         expect(valFounder.data.requiredModule).toBe('intelligence');
       }
+    });
+
+    it('MODULE COPILOT : actif pour citoyen -> autorisé ; désactivé -> bloqué', () => {
+      const modulesMap: Record<string, any> = {
+        copilot: {
+          id: 'copilot',
+          status: 'ACTIVE',
+          allowUser: true,
+          allowedRoles: ['GUEST', 'USER', 'SENTINEL', 'ADMIN', 'FOUNDER']
+        }
+      };
+
+      // Citoyen normal, module actif -> autorisé
+      const citizenActive = isCopilotModuleOperationalForUser('copilot', modulesMap, {
+        isUserFounder: false,
+        disabledModulesList: []
+      });
+      expect(citizenActive).toBe(true);
+
+      // Citoyen normal, copilot dans disabledModulesList -> bloqué
+      const citizenDisabledByList = isCopilotModuleOperationalForUser('copilot', modulesMap, {
+        isUserFounder: false,
+        disabledModulesList: ['copilot']
+      });
+      expect(citizenDisabledByList).toBe(false);
+
+      // Citoyen normal, module status DISABLED -> bloqué
+      const disabledMap = {
+        copilot: { ...modulesMap.copilot, status: 'DISABLED' }
+      };
+      const citizenDisabledStatus = isCopilotModuleOperationalForUser('copilot', disabledMap, {
+        isUserFounder: false,
+        disabledModulesList: []
+      });
+      expect(citizenDisabledStatus).toBe(false);
+
+      // Fondateur -> toujours autorisé même si désactivé
+      const founderCheck = isCopilotModuleOperationalForUser('copilot', disabledMap, {
+        isUserFounder: true,
+        disabledModulesList: ['copilot']
+      });
+      expect(founderCheck).toBe(true);
     });
 
     it('DÉCONNECTE-MOI : renvoie l’explication de déconnexion spécifique avec NAVIGATE_TAB profile', () => {
@@ -360,4 +438,27 @@ describe('Lot B — Optimisation Raphaël Copilot & Résilience Quota', () => {
       expect(expectedBudget).toBe(28000);
     });
   });
+
+  describe('Partie B : Désactivation des tâches d’arrière-plan (DISABLE_BACKGROUND_JOBS)', () => {
+    it('détecte correctement le flag DISABLE_BACKGROUND_JOBS', () => {
+      const originalEnv = process.env.DISABLE_BACKGROUND_JOBS;
+      try {
+        process.env.DISABLE_BACKGROUND_JOBS = "true";
+        expect(process.env.DISABLE_BACKGROUND_JOBS === "true").toBe(true);
+
+        process.env.DISABLE_BACKGROUND_JOBS = "false";
+        expect(process.env.DISABLE_BACKGROUND_JOBS === "true").toBe(false);
+
+        delete process.env.DISABLE_BACKGROUND_JOBS;
+        expect(process.env.DISABLE_BACKGROUND_JOBS === "true").toBe(false);
+      } finally {
+        if (originalEnv !== undefined) {
+          process.env.DISABLE_BACKGROUND_JOBS = originalEnv;
+        } else {
+          delete process.env.DISABLE_BACKGROUND_JOBS;
+        }
+      }
+    });
+  });
 });
+

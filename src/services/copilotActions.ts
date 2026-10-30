@@ -498,13 +498,18 @@ export const SIMPLE_DETERMINISTIC_ACTION_IDS: readonly CopilotActionId[] = [
   'SET_THEME',
   'NAVIGATE_TAB',
   'NAVIGATE_VIEW',
-  'SET_SOUND_VIBRATION'
+  'SET_SOUND_VIBRATION',
+  'OPEN_SOS_MODAL'
 ];
 
-export function isSimpleDeterministicAction(actionId: unknown): boolean {
+export function isSimpleDeterministicAction(actionOrId: unknown): boolean {
+  const candidate =
+    actionOrId && typeof actionOrId === 'object' && 'actionId' in (actionOrId as any)
+      ? (actionOrId as any).actionId
+      : actionOrId;
   return (
-    typeof actionId === 'string' &&
-    (SIMPLE_DETERMINISTIC_ACTION_IDS as readonly string[]).includes(actionId)
+    typeof candidate === 'string' &&
+    (SIMPLE_DETERMINISTIC_ACTION_IDS as readonly string[]).includes(candidate)
   );
 }
 
@@ -1803,7 +1808,7 @@ export function buildLocalActionConfirmationText(
           report: "C'est fait : signalement ouvert",
           sentinel: "C'est fait : espace Sentinelle ouvert",
           alerts: "C'est fait : alertes ouvertes",
-          profile: "Je ne peux pas te déconnecter moi-même. Je t'ouvre ton Profil : appuie sur Se déconnecter."
+          profile: "C'est fait : profil ouvert"
         };
         return tabLabels[p.tab] || `C'est fait : onglet ${p.tab} ouvert`;
       }

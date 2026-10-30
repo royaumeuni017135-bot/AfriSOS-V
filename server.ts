@@ -24,10 +24,14 @@ import {
   hashOtp 
 } from "./server/ussd/menuEngine";
 import { evaluateProactiveAlerts } from "./server/workers/proactiveAlertWorker";
-import { handleEvaluateIncidentRequest } from "./server/alertEvaluation";
 
 // Load environment variables
 dotenv.config();
+
+// Contrôle souverain des tâches d'arrière-plan : si DISABLE_BACKGROUND_JOBS vaut "true",
+// le serveur ne lance NI les crons (expiration, abonnements, purge, alertes proactives),
+// NI le moniteur SOS, NI l'envoi de notifications push. Si absente, comportement inchangé.
+export const isBackgroundJobsDisabled = process.env.DISABLE_BACKGROUND_JOBS === "true";
 
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -298,55 +302,59 @@ export function sanitizeSensitiveData(text: string): string {
 }
 
 // Tâche CRON quotidienne (4 h du matin) : Nettoyage des messages de chat Raphaël et des journaux d'observabilité expirés
-cron.schedule("0 4 * * *", async () => {
-  if (!adminDb) return;
-  console.log("[Raphael Cleanup Cron] Démarrage du nettoyage des messages et logs expirés...");
-  let totalDeletedMessages = 0;
-  let totalDeletedLogs = 0;
-  try {
-    const nowTs = Timestamp.fromDate(new Date());
-    
-    // 1. Nettoyage raphaelChat
-    while (true) {
-      const expiredSnap = await adminDb
-        .collectionGroup("raphaelChat")
-        .where("expiresAt", "<", nowTs)
-        .limit(400)
-        .get();
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("0 4 * * *", async () => {
+    if (!adminDb) return;
+    console.log("[Raphael Cleanup Cron] Démarrage du nettoyage des messages et logs expirés...");
+    let totalDeletedMessages = 0;
+    let totalDeletedLogs = 0;
+    try {
+      const nowTs = Timestamp.fromDate(new Date());
+      
+      // 1. Nettoyage raphaelChat
+      while (true) {
+        const expiredSnap = await adminDb
+          .collectionGroup("raphaelChat")
+          .where("expiresAt", "<", nowTs)
+          .limit(400)
+          .get();
 
-      if (expiredSnap.empty) break;
+        if (expiredSnap.empty) break;
 
-      const batch = adminDb.batch();
-      expiredSnap.docs.forEach((doc) => batch.delete(doc.ref));
-      await batch.commit();
+        const batch = adminDb.batch();
+        expiredSnap.docs.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
 
-      totalDeletedMessages += expiredSnap.size;
-      if (expiredSnap.size < 400) break;
+        totalDeletedMessages += expiredSnap.size;
+        if (expiredSnap.size < 400) break;
+      }
+
+      // 2. Nettoyage raphael_logs
+      while (true) {
+        const expiredLogsSnap = await adminDb
+          .collection("raphael_logs")
+          .where("expiresAt", "<", nowTs)
+          .limit(400)
+          .get();
+
+        if (expiredLogsSnap.empty) break;
+
+        const batch = adminDb.batch();
+        expiredLogsSnap.docs.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
+
+        totalDeletedLogs += expiredLogsSnap.size;
+        if (expiredLogsSnap.size < 400) break;
+      }
+
+      console.log(`[Raphael Cleanup Cron] Nettoyage terminé. ${totalDeletedMessages} message(s) et ${totalDeletedLogs} log(s) expiré(s) supprimé(s).`);
+    } catch (err: any) {
+      console.error("[Raphael Cleanup Cron Error]:", err?.message || err);
     }
-
-    // 2. Nettoyage raphael_logs
-    while (true) {
-      const expiredLogsSnap = await adminDb
-        .collection("raphael_logs")
-        .where("expiresAt", "<", nowTs)
-        .limit(400)
-        .get();
-
-      if (expiredLogsSnap.empty) break;
-
-      const batch = adminDb.batch();
-      expiredLogsSnap.docs.forEach((doc) => batch.delete(doc.ref));
-      await batch.commit();
-
-      totalDeletedLogs += expiredLogsSnap.size;
-      if (expiredLogsSnap.size < 400) break;
-    }
-
-    console.log(`[Raphael Cleanup Cron] Nettoyage terminé. ${totalDeletedMessages} message(s) et ${totalDeletedLogs} log(s) expiré(s) supprimé(s).`);
-  } catch (err: any) {
-    console.error("[Raphael Cleanup Cron Error]:", err?.message || err);
-  }
-});
+  });
+} else {
+  console.log("[Raphael Cleanup Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
 
 function isIncidentExpired(inc: any): boolean {
   if (!inc.expiresAt) return false;
@@ -3554,6 +3562,10 @@ async function triggerFounderSosPushWithDeduplication(
   shareUrl: string,
   source: 'LISTENER' | 'REST_NOTIFY'
 ): Promise<boolean> {
+  if (isBackgroundJobsDisabled) {
+    console.log(`[SOS Push] Envoi push désactivé via DISABLE_BACKGROUND_JOBS=true.`);
+    return false;
+  }
   if (!adminDb) return false;
   const sosDocRef = adminDb.collection("sosAlerts").doc(sosId);
 
@@ -3626,6 +3638,10 @@ async function triggerFounderSosPushWithDeduplication(
 }
 
 function subscribeToSosAlerts() {
+  if (isBackgroundJobsDisabled) {
+    console.log("[SOS Live Monitor] Écouteur Firestore des alertes SOS désactivé via DISABLE_BACKGROUND_JOBS=true.");
+    return;
+  }
   if (!adminDb) return;
   try {
     let isInitialSnapshot = true;
@@ -4569,9 +4585,17 @@ async function runIncidentExpirationCron() {
 }
 
 // Planification automatique de la tâche toutes les 30 minutes
-cron.schedule("*/30 * * * *", () => {
-  runIncidentExpirationCron();
-});
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("*/30 * * * *", () => {
+    runIncidentExpirationCron();
+  });
+  // Exécution au démarrage du serveur après 5 secondes
+  setTimeout(() => {
+    runIncidentExpirationCron();
+  }, 5000);
+} else {
+  console.log("[Incident Expiration Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
 
 // Tâche d'expiration planifiée des abonnements Pro (Toutes les heures avec garde anti-doublon)
 let isSubscriptionExpirationCronRunning = false;
@@ -4645,27 +4669,31 @@ async function runSubscriptionExpirationCron() {
 }
 
 // Planification automatique de la tâche d'expiration des abonnements toutes les heures
-cron.schedule("0 * * * *", () => {
-  runSubscriptionExpirationCron();
-});
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("0 * * * *", () => {
+    runSubscriptionExpirationCron();
+  });
+  // Exécution au démarrage du serveur après 10 secondes
+  setTimeout(() => {
+    runSubscriptionExpirationCron();
+  }, 10000);
+} else {
+  console.log("[Subscription Expiration Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
 
 // Planification automatique du Worker d'Alertes Proactives de Raphaël (toutes les 15 minutes)
-cron.schedule("*/15 * * * *", () => {
-  evaluateProactiveAlerts(adminDb, vapidKeys).catch((err) => {
-    console.warn("[Proactive Alert Worker Cron Warning]:", err?.message || err);
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("*/15 * * * *", () => {
+    evaluateProactiveAlerts(adminDb, vapidKeys).catch((err) => {
+      console.warn("[Proactive Alert Worker Cron Warning]:", err?.message || err);
+    });
   });
-});
-
-// Exécution au démarrage du serveur après 10 secondes
-setTimeout(() => {
-  runSubscriptionExpirationCron();
-}, 10000);
-
-
-// Exécution au démarrage du serveur après 5 secondes
-setTimeout(() => {
-  runIncidentExpirationCron();
-}, 5000);
+  setTimeout(() => {
+    evaluateProactiveAlerts(adminDb, vapidKeys).catch(() => {});
+  }, 15000);
+} else {
+  console.log("[Proactive Alert Worker Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
 
 // Tâche de purge quotidienne des fichiers de vérification expirés (R2 et Firestore)
 let isVerificationPurgeCronRunning = false;
@@ -4856,15 +4884,13 @@ async function purgeExpiredVerificationFiles() {
 }
 
 // Planification automatique de la purge tous les jours à 03h00 du matin
-cron.schedule("0 3 * * *", () => {
-  purgeExpiredVerificationFiles();
-});
-
-
-// Déclenchement initial du worker d'alertes proactives après 15 secondes
-setTimeout(() => {
-  evaluateProactiveAlerts(adminDb, vapidKeys).catch(() => {});
-}, 15000);
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("0 3 * * *", () => {
+    purgeExpiredVerificationFiles();
+  });
+} else {
+  console.log("[Verification Purge Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
 
 // Route d'administration pour déclencher manuellement l'évaluation proactive
 app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
@@ -9460,6 +9486,11 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
   let sentCount = 0;
   let expiredCount = 0;
 
+  if (isBackgroundJobsDisabled) {
+    console.log("[Push VAPID] Envoi push désactivé via DISABLE_BACKGROUND_JOBS=true.");
+    return { success: true, foundersFound: 0, totalSubscriptions: 0, sentCount: 0, expiredCount: 0, disabled: true };
+  }
+
   try {
     const isVapidConfigured = Boolean(vapidKeys && vapidKeys.publicKey && vapidKeys.privateKey);
     if (!isVapidConfigured) {
@@ -13216,10 +13247,8 @@ async function startServer() {
     }
   });
 
-  // 4. Évaluation et persistance d'alerte sécurisée côté serveur (Admin SDK)
-  app.post("/api/alerts/evaluate-incident", async (req, res) => {
-    return handleEvaluateIncidentRequest(req, res, { auth: adminAuth, db: adminDb });
-  });
+  // 4. Note de sécurité : La route /api/alerts/evaluate-incident a été supprimée (Option a).
+  // Les comptes USER ne créent pas d'alerte officielle dans alerts/ (réservé aux Sentinelles et Admins).
 
   // ==========================================
   // SERVER ROUTES FOR ACCOUNT TRASH & DELETION
@@ -13303,8 +13332,12 @@ async function startServer() {
   }
 
   // Exécution de la purge au démarrage puis toutes les heures
-  purgeExpiredAccounts();
-  setInterval(purgeExpiredAccounts, 60 * 60 * 1000);
+  if (!isBackgroundJobsDisabled) {
+    purgeExpiredAccounts();
+    setInterval(purgeExpiredAccounts, 60 * 60 * 1000);
+  } else {
+    console.log("[Purge Automatique Comptes] Désactivée via DISABLE_BACKGROUND_JOBS=true.");
+  }
 
   // A. Citoyen: Demande de suppression de compte (corbeille 30j)
   app.post("/api/account/delete-request", async (req, res) => {
