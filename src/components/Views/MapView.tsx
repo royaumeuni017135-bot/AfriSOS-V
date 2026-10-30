@@ -302,16 +302,14 @@ export const MapView: React.FC<MapViewProps> = ({
     }
   }, [displayMode, showFilterMenu, showLayersMenu, showTerritoryDetails, selectedIncident, selectedAlert, selectedSOS, selectedPublication]);
 
-  // Masquer la barre de navigation quand un pop-up, carte ou feuille Raphaël est ouvert sur la carte
+  // Masquer la barre de navigation uniquement quand une feuille modale lourde est ouverte sur la carte
+  // (Ne pas inclure showTerritoryDetails / showFilterMenu / showLayersMenu pour garder la bande territoriale stagnante)
   const isAnyMapPopupOpen = Boolean(
     isCopilotOpen ||
     selectedIncident ||
     selectedAlert ||
     selectedSOS ||
-    selectedPublication ||
-    showFilterMenu ||
-    showLayersMenu ||
-    showTerritoryDetails
+    selectedPublication
   );
 
   useEffect(() => {
@@ -346,6 +344,13 @@ export const MapView: React.FC<MapViewProps> = ({
   const displayedCommune = locationStatus === 'AVAILABLE'
     ? (resolvedHierarchy.targetNode?.displayName || detectedCommune || 'En détection')
     : selectedCity.name;
+
+  const shortCityName = selectedCity.name.replace(/\s*\([^)]*\)/g, '').trim();
+  const shortCommuneName = displayedCommune.replace(/\s*\([^)]*\)/g, '').trim();
+  const compactTerritoryLabel =
+    shortCommuneName.toLowerCase() === shortCityName.toLowerCase()
+      ? shortCommuneName
+      : `${shortCommuneName} · ${shortCityName}`;
 
   const displayedMetro = locationStatus === 'AVAILABLE'
     ? (detectedMetropole || (resolvedHierarchy.department ? resolvedHierarchy.department.displayName.replace(/^Département d'|^Département de /i, '') : null))
@@ -1548,15 +1553,20 @@ export const MapView: React.FC<MapViewProps> = ({
           {/* HUD TERRITORIAL COMPACT (Masqué quand une fiche est ouverte) */}
           {!hasSelectedItem && (
             <>
-              {/* Pill de territoire compact en bas à gauche */}
-              <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 z-[400] max-w-[200px] xs:max-w-[240px] sm:max-w-[280px]">
+              {/* Bande de territoire compacte et stagnante en bas à gauche */}
+              <div
+                data-testid="map-territory-compact-band"
+                className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 z-[460] max-w-[180px] sm:max-w-[220px]"
+              >
                 <button
+                  type="button"
+                  data-testid="map-territory-details-toggle"
                   onClick={() => setShowTerritoryDetails(!showTerritoryDetails)}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] font-mono font-bold shadow-xl backdrop-blur-md hover:border-[#D4AF37]/50 transition-all min-h-[40px] cursor-pointer"
+                  className="flex items-center gap-1 px-2.5 py-1 h-8 max-w-full overflow-hidden whitespace-nowrap rounded-xl bg-[#0A0A0A]/92 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[10px] font-mono font-bold shadow-lg backdrop-blur-md hover:border-[#D4AF37]/50 transition-colors select-none cursor-pointer"
                 >
-                  <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
-                  <span className="truncate">📍 {displayedCommune} · {selectedCity.name}</span>
-                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D14] shrink-0 font-bold ml-1">
+                  <MapPin className="w-3 h-3 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                  <span className="min-w-0 truncate">{compactTerritoryLabel}</span>
+                  <span className="text-[8.5px] px-1.5 py-0.5 rounded-md bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D14] shrink-0 font-bold ml-0.5">
                     Détails
                   </span>
                 </button>
@@ -1573,7 +1583,10 @@ export const MapView: React.FC<MapViewProps> = ({
 
               {/* BOUTON FLOTTANT D'ACCÈS RAPIDE À RAPHAËL (En bas à droite, au-dessus de la barre de navigation, sans conflit avec les contrôles ni les fiches) */}
               {isModuleCitizenVisible('copilot') && (
-                <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] right-3 z-[400] animate-in fade-in">
+                <div
+                  data-testid="map-raphael-floating-container"
+                  className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] right-3 z-[400] animate-in fade-in"
+                >
                   <button
                     onClick={() => {
                       const access = canAccessModule('copilot');
@@ -1595,7 +1608,10 @@ export const MapView: React.FC<MapViewProps> = ({
 
               {/* Panneau d'informations territoriales complètes & métriques de zone (Affiché au clic sur "Détails") */}
               {showTerritoryDetails && (
-                <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+64px)] left-3 z-[450] max-w-[290px] xs:max-w-xs p-3.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] shadow-2xl backdrop-blur-md space-y-2.5 animate-in fade-in">
+                <div
+                  data-testid="map-territory-details-panel"
+                  className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+54px)] left-3 z-[520] w-[min(290px,calc(100%-24px))] max-w-[290px] sm:max-w-xs p-3.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] shadow-2xl backdrop-blur-md space-y-2.5 animate-in fade-in"
+                >
                   <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2 font-bold text-[11px] text-[#D4AF37] light:text-[#A98720] font-mono">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <MapPin className="w-4 h-4 text-[#D4AF37] light:text-[#A98720] shrink-0" />
