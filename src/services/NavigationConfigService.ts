@@ -2,9 +2,12 @@ import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
 
 export type NavBarPosition = 'top' | 'bottom';
+export type NavBarStyle = 'fixed' | 'floating';
 
-export const NAV_CONFIG_STORAGE_KEY = 'afrisos_appconfig_navigation_v1';
-export const DEFAULT_NAV_BAR_POSITION: NavBarPosition = 'top';
+export const NAV_CONFIG_STORAGE_KEY = 'afrisos_appconfig_navigation_v2';
+export const NAV_STYLE_STORAGE_KEY = 'afrisos_appconfig_navigation_style_v1';
+export const DEFAULT_NAV_BAR_POSITION: NavBarPosition = 'bottom';
+export const DEFAULT_NAV_BAR_STYLE: NavBarStyle = 'fixed';
 
 export function normalizeNavBarPosition(raw: unknown): NavBarPosition {
   if (raw === 'bottom') return 'bottom';
@@ -21,6 +24,12 @@ export function normalizeNavBarPosition(raw: unknown): NavBarPosition {
   return DEFAULT_NAV_BAR_POSITION;
 }
 
+export function normalizeNavBarStyle(raw: unknown): NavBarStyle {
+  if (raw === 'floating') return 'floating';
+  if (raw === 'fixed') return 'fixed';
+  return DEFAULT_NAV_BAR_STYLE;
+}
+
 export function getInitialNavBarPosition(): NavBarPosition {
   if (typeof window === 'undefined') return DEFAULT_NAV_BAR_POSITION;
   try {
@@ -33,6 +42,22 @@ export function getInitialNavBarPosition(): NavBarPosition {
   return DEFAULT_NAV_BAR_POSITION;
 }
 
+export function getStoredUserBarStyle(): NavBarStyle | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const cached = localStorage.getItem(NAV_STYLE_STORAGE_KEY);
+    if (cached === 'floating') return 'floating';
+    if (cached === 'fixed') return 'fixed';
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+export function getInitialNavBarStyle(): NavBarStyle {
+  return getStoredUserBarStyle() || DEFAULT_NAV_BAR_STYLE;
+}
+
 export function setCachedNavBarPosition(position: NavBarPosition): void {
   if (typeof window === 'undefined') return;
   try {
@@ -42,8 +67,69 @@ export function setCachedNavBarPosition(position: NavBarPosition): void {
   }
 }
 
+export function setCachedNavBarStyle(style: NavBarStyle): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(NAV_STYLE_STORAGE_KEY, style);
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 export const NavigationConfigService = {
   getInitialPosition: getInitialNavBarPosition,
+  getInitialStyle: getInitialNavBarStyle,
+  getStoredUserBarStyle,
+
+  setUserBarPosition(barPosition: NavBarPosition): void {
+    const normalized = normalizeNavBarPosition(barPosition);
+    setCachedNavBarPosition(normalized);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('afrisos:nav-bar-position-changed', {
+          detail: { barPosition: normalized }
+        })
+      );
+    }
+  },
+
+  setUserBarStyle(barStyle: NavBarStyle): void {
+    const normalized = normalizeNavBarStyle(barStyle);
+    setCachedNavBarStyle(normalized);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('afrisos:nav-bar-style-changed', {
+          detail: { barStyle: normalized }
+        })
+      );
+    }
+  },
+
+  subscribeBarStyle(callback: (style: NavBarStyle) => void): () => void {
+    const initial = getStoredUserBarStyle();
+    if (initial) {
+      callback(initial);
+    }
+
+    const handleLocalStyleEvent = (e: Event) => {
+      const custom = e as CustomEvent<{ barStyle?: NavBarStyle }>;
+      if (custom.detail?.barStyle) {
+        callback(normalizeNavBarStyle(custom.detail.barStyle));
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('afrisos:nav-bar-style-changed', handleLocalStyleEvent);
+    }
+
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('afrisos:nav-bar-style-changed', handleLocalStyleEvent);
+      }
+    };
+  },
 
   subscribeBarPosition(callback: (position: NavBarPosition) => void): () => void {
     const initial = getInitialNavBarPosition();
@@ -74,18 +160,29 @@ export const NavigationConfigService = {
       unsubFirestore = onSnapshot(
         navDocRef,
         (snap) => {
-          if (snap.exists()) {
-            const pos = normalizeNavBarPosition(snap.data());
-            setCachedNavBarPosition(pos);
-            callback(pos);
-          } else {
-            setCachedNavBarPosition(DEFAULT_NAV_BAR_POSITION);
-            callback(DEFAULT_NAV_BAR_POSITION);
+          // Si l'utilisateur a déjà défini son choix localement, le conserver en priorité
+          try {
+            const localChoice = localStorage.getItem(NAV_CONFIG_STORAGE_KEY);
+            if (localChoice === 'bottom' || localChoice === 'top') {
+              callback(localChoice);
+              return;
+            }
+          } catch {
+            // Ignore storage read errors
           }
+
+          if (snap.exists()) {
+            const data = snap.data() as Record<string, unknown>;
+            if (data?.userDefaultOverride === true) {
+              const pos = normalizeNavBarPosition(data);
+              setCachedNavBarPosition(pos);
+              callback(pos);
+              return;
+            }
+          }
+          callback(getInitialNavBarPosition());
         },
         () => {
-          // En cas d'absence de document ou avant publication des règles pour les invités,
-          // conserver la valeur en cache ou "top" par défaut sans clignotement.
           callback(getInitialNavBarPosition());
         }
       );
@@ -116,16 +213,20 @@ export const NavigationConfigService = {
     }
 
     if (!db) return;
-    const navDocRef = doc(db, 'appConfig', 'navigation');
-    await setDoc(
-      navDocRef,
-      {
-        barPosition: normalized,
-        value: normalized,
-        updatedAt: new Date().toISOString(),
-        updatedBy
-      },
-      { merge: true }
-    );
+    try {
+      const navDocRef = doc(db, 'appConfig', 'navigation');
+      await setDoc(
+        navDocRef,
+        {
+          barPosition: normalized,
+          value: normalized,
+          updatedAt: new Date().toISOString(),
+          updatedBy
+        },
+        { merge: true }
+      );
+    } catch {
+      // Le citoyen standard conserve son choix local même sans écriture Firestore
+    }
   }
 };

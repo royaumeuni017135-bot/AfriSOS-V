@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import {
   Home,
   Map,
@@ -71,10 +71,13 @@ vi.mock('../../../context/HeaderSyncContext', () => ({
   })
 }));
 
+let mockSentinelStatus = 'ACTIVE';
+
 vi.mock('../../../context/ModuleRegistryContext', () => ({
   useModuleRegistry: () => ({
     isModuleVisible: () => true,
-    getModuleState: () => 'ACTIVE'
+    getModuleStatus: (id: string) => (id === 'sentinel' ? mockSentinelStatus : 'ACTIVE'),
+    getModuleState: (id: string) => (id === 'sentinel' ? mockSentinelStatus : 'ACTIVE')
   }),
   useSubFeature: () => ({ visible: true, active: true, status: 'ACTIVE' })
 }));
@@ -203,6 +206,7 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
   beforeEach(() => {
     mockIsSuperFounder = false;
     mockSovereignSignalEnabled = true;
+    mockSentinelStatus = 'ACTIVE';
     window.localStorage.clear();
     document.documentElement.style.removeProperty('--afrisos-bottom-nav-h');
     document.documentElement.style.removeProperty('--afrisos-top-chrome-h');
@@ -340,12 +344,50 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
     expect(onReportClick).toHaveBeenCalledTimes(1);
   });
 
-  it('mémorise la position dans localStorage (clé versionnée) avec "top" par défaut', () => {
+  it('mémorise la position dans localStorage (clé versionnée) avec "bottom" par défaut et permet de basculer entre "bottom" et "top"', () => {
+    expect(NavigationConfigService.getInitialPosition()).toBe('bottom');
+
+    setCachedNavBarPosition('top');
+    expect(window.localStorage.getItem(NAV_CONFIG_STORAGE_KEY)).toBe('top');
     expect(NavigationConfigService.getInitialPosition()).toBe('top');
 
-    setCachedNavBarPosition('bottom');
+    NavigationConfigService.setUserBarPosition('bottom');
     expect(window.localStorage.getItem(NAV_CONFIG_STORAGE_KEY)).toBe('bottom');
     expect(NavigationConfigService.getInitialPosition()).toBe('bottom');
+  });
+
+  it('affiche les 5 éléments dans la barre du bas, masque le bouton plier/déplier en mode Collée au bas (fixed), et l’active uniquement en mode Flottante (floating)', () => {
+    const { unmount } = render(<NavigationHarness barPosition="bottom" />);
+    expect(screen.getByTestId('bottom-tab-home')).toBeTruthy();
+    expect(screen.getByTestId('bottom-tab-map')).toBeTruthy();
+    expect(screen.getByTestId('nav-report-button')).toBeTruthy();
+    expect(screen.getByTestId('bottom-tab-sentinel')).toBeTruthy();
+    expect(screen.getByTestId('bottom-tab-alerts')).toBeTruthy();
+
+    // Par défaut : collée au bas (fixed) -> aucun bouton pour plier/déplier
+    expect(screen.getByTestId('bottom-nav').getAttribute('data-nav-mode')).toBe('fixed');
+    expect(screen.queryByTestId('bottom-nav-collapse-toggle')).toBeNull();
+    expect(screen.queryByLabelText(/Réduire la barre de navigation/i)).toBeNull();
+
+    // Bascule en mode flottant (floating) -> le bouton pour plier/déplier apparaît et fonctionne
+    act(() => {
+      NavigationConfigService.setUserBarStyle('floating');
+    });
+    expect(screen.getByTestId('bottom-nav').getAttribute('data-nav-mode')).toBe('floating');
+    const collapseBtn = screen.getByTestId('bottom-nav-collapse-toggle');
+    expect(collapseBtn).toBeTruthy();
+
+    // Plier en mode flottant
+    fireEvent.click(collapseBtn);
+    expect(screen.getByLabelText('Ouvrir la barre de navigation')).toBeTruthy();
+
+    // Retour en mode collé au bas (fixed) -> se déplie automatiquement et retire le bouton plier/déplier
+    act(() => {
+      NavigationConfigService.setUserBarStyle('fixed');
+    });
+    expect(screen.getByTestId('bottom-nav').getAttribute('data-nav-mode')).toBe('fixed');
+    expect(screen.queryByTestId('bottom-nav-collapse-toggle')).toBeNull();
+    unmount();
   });
 
   it('vérifie que le bouton SOS et le panneau SOS (SOSModal) fonctionnent et s’ouvrent dans les deux modes de navigation ("top" et "bottom")', () => {
@@ -361,5 +403,15 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
 
       unmount();
     }
+  });
+
+  it('affiche toujours les 4 menus dans la barre du haut (Accueil, Carte, Sentinelle(s), Notifications) même si le statut du module sentinel change', () => {
+    mockSentinelStatus = 'INACTIVE';
+    const { unmount } = render(<NavigationHarness barPosition="top" />);
+    expect(screen.getByTestId('top-tab-home')).toBeTruthy();
+    expect(screen.getByTestId('top-tab-map')).toBeTruthy();
+    expect(screen.getByTestId('top-tab-sentinel')).toBeTruthy();
+    expect(screen.getByTestId('top-tab-alerts')).toBeTruthy();
+    unmount();
   });
 });

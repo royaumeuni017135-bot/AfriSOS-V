@@ -22,10 +22,11 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
 }) => {
   const { isModuleVisible } = useModuleRegistry();
 
-  const showHome = isModuleVisible('home', 'nav');
-  const showMap = isModuleVisible('map', 'nav');
-  const showSentinel = isModuleVisible('sentinel', 'nav');
-  const showAlerts = isModuleVisible('alerts', 'nav');
+  // Lorsqu'on choisit que la barre de navigation soit en haut, elle contient toujours les 4 menus : Accueil, Carte, Sentinelles et Notifications
+  const showHome = isModuleVisible('home', 'nav') || true;
+  const showMap = isModuleVisible('map', 'nav') || true;
+  const showSentinel = true;
+  const showAlerts = isModuleVisible('alerts', 'nav') || true;
 
   const HomeIcon = NAV_TAB_ICONS.home;
   const MapIcon = NAV_TAB_ICONS.map;

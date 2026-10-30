@@ -57,6 +57,7 @@ import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { getUserStatusLabel } from '../../utils/userStatus';
+import { NavigationConfigService, NavBarPosition, NavBarStyle } from '../../services/NavigationConfigService';
 
 export interface SettingsViewProps {
   onBack: () => void;
@@ -245,6 +246,59 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
+  const [navBarPosition, setNavBarPosition] = useState<NavBarPosition>(() =>
+    NavigationConfigService.getInitialPosition()
+  );
+  const [navBarStyle, setNavBarStyle] = useState<NavBarStyle>(() =>
+    NavigationConfigService.getInitialStyle()
+  );
+  const [isPcMode, setIsPcMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+    const isMobileOrTabletUa = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua);
+    if (isMobileOrTabletUa && window.innerWidth <= 1024) return false;
+    return window.innerWidth >= 900 && window.innerHeight >= 600;
+  });
+
+  useEffect(() => {
+    const updatePcMode = () => {
+      if (typeof window === 'undefined') return;
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      const isMobileOrTabletUa = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua);
+      if (isMobileOrTabletUa && window.innerWidth <= 1024) {
+        setIsPcMode(false);
+        return;
+      }
+      setIsPcMode(window.innerWidth >= 900 && window.innerHeight >= 600);
+    };
+    window.addEventListener('resize', updatePcMode);
+    return () => window.removeEventListener('resize', updatePcMode);
+  }, []);
+
+  useEffect(() => {
+    const unsubNav = NavigationConfigService.subscribeBarPosition((pos) => {
+      setNavBarPosition(pos);
+    });
+    const unsubStyle = NavigationConfigService.subscribeBarStyle((style) => {
+      setNavBarStyle(style);
+    });
+    return () => {
+      unsubNav();
+      unsubStyle();
+    };
+  }, []);
+
+  const handleSelectNavBarPosition = (pos: NavBarPosition) => {
+    if (isPcMode) return;
+    setNavBarPosition(pos);
+    NavigationConfigService.setUserBarPosition(pos);
+  };
+
+  const handleSelectNavBarStyle = (style: NavBarStyle) => {
+    if (isPcMode) return;
+    setNavBarStyle(style);
+    NavigationConfigService.setUserBarStyle(style);
+  };
 
   useEffect(() => {
     const unsubscribe = subscribeToContactSettings((settings) => {
@@ -1277,6 +1331,175 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-relaxed pt-1 border-t border-gray-800/30 light:border-[#E5E0D5]/30">
               Pour ajuster ou révoquer les autorisations système, consultez les paramètres d'application de votre navigateur ou de votre appareil Android.
             </p>
+          </div>
+        </div>
+      </div>
+
+      {/* ==========================================
+          POSITION ET STYLE DE LA BARRE DE NAVIGATION
+          (Juste après le module Confidentialité & Sécurité)
+          ========================================== */}
+      <div
+        data-testid="settings-nav-position-section"
+        data-pc-disabled={isPcMode ? 'true' : 'false'}
+        aria-disabled={isPcMode}
+        className={`p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-4 transition-opacity ${
+          isPcMode ? 'opacity-50 grayscale select-none' : ''
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2 gap-2">
+          <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
+            <Sliders className="w-4 h-4" />
+            <span>Position de la barre de navigation</span>
+          </span>
+          <span className="text-[11px] font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
+            {isPcMode
+              ? 'Indisponible sur PC'
+              : navBarPosition === 'bottom'
+              ? `En bas • ${navBarStyle === 'floating' ? 'Flottante' : 'Collée au bas'}`
+              : 'En haut'}
+          </span>
+        </div>
+
+        {isPcMode && (
+          <p
+            data-testid="settings-nav-pc-disabled-notice"
+            className="text-[11px] text-gray-400 light:text-[#57524D] bg-gray-900/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] rounded-xl px-3 py-2"
+          >
+            Ces paramètres sont grisés en mode PC (la navigation latérale est utilisée sur ordinateur). Ils sont actifs sur téléphone (Android, iPhone) et tablette.
+          </p>
+        )}
+
+        {/* Choix 1 : Position En bas / En haut */}
+        <div className="space-y-2">
+          <label className="text-[11px] font-bold text-gray-400 light:text-[#57524D] uppercase tracking-wider block">
+            Emplacement de la barre
+          </label>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              data-testid="settings-nav-pos-bottom"
+              disabled={isPcMode}
+              aria-disabled={isPcMode}
+              onClick={() => handleSelectNavBarPosition('bottom')}
+              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[68px] ${
+                isPcMode ? 'cursor-not-allowed' : 'cursor-pointer'
+              } ${
+                navBarPosition === 'bottom'
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white light:text-[#171513] shadow-sm'
+                  : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="text-xs font-black text-[#171513] dark:text-white">En bas</span>
+                {navBarPosition === 'bottom' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                )}
+              </div>
+              <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
+                Accueil, Carte, Signaler au centre, Sentinelle, Notifications
+              </p>
+            </button>
+
+            <button
+              type="button"
+              data-testid="settings-nav-pos-top"
+              disabled={isPcMode}
+              aria-disabled={isPcMode}
+              onClick={() => handleSelectNavBarPosition('top')}
+              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[68px] ${
+                isPcMode ? 'cursor-not-allowed' : 'cursor-pointer'
+              } ${
+                navBarPosition === 'top'
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white light:text-[#171513] shadow-sm'
+                  : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="text-xs font-black text-[#171513] dark:text-white">En haut</span>
+                {navBarPosition === 'top' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                )}
+              </div>
+              <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
+                Barre d&apos;onglets en haut + bouton Signaler dans l&apos;en-tête
+              </p>
+            </button>
+          </div>
+        </div>
+
+        {/* Choix 2 : Style de la barre du bas (Collée au bas vs Flottante) */}
+        <div className="space-y-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]/60">
+          <div className="flex items-center justify-between">
+            <label className="text-[11px] font-bold text-gray-400 light:text-[#57524D] uppercase tracking-wider">
+              Style de la barre du bas
+            </label>
+            <span className="text-[10px] font-mono text-gray-400 light:text-[#57524D]">
+              {navBarStyle === 'floating' ? 'Mode flottant (pliable)' : 'Collée au bas (fixe)'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              data-testid="settings-nav-style-fixed"
+              disabled={isPcMode}
+              aria-disabled={isPcMode}
+              onClick={() => {
+                if (isPcMode) return;
+                if (navBarPosition !== 'bottom') {
+                  handleSelectNavBarPosition('bottom');
+                }
+                handleSelectNavBarStyle('fixed');
+              }}
+              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[64px] ${
+                isPcMode ? 'cursor-not-allowed' : 'cursor-pointer'
+              } ${
+                navBarStyle === 'fixed'
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white light:text-[#171513] shadow-sm'
+                  : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="text-xs font-black text-[#171513] dark:text-white">Collée au bas</span>
+                {navBarStyle === 'fixed' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                )}
+              </div>
+              <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
+                Fixée bord à bord au bas de l&apos;application (sans bouton plier)
+              </p>
+            </button>
+
+            <button
+              type="button"
+              data-testid="settings-nav-style-floating"
+              disabled={isPcMode}
+              aria-disabled={isPcMode}
+              onClick={() => {
+                if (isPcMode) return;
+                if (navBarPosition !== 'bottom') {
+                  handleSelectNavBarPosition('bottom');
+                }
+                handleSelectNavBarStyle('floating');
+              }}
+              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[64px] ${
+                isPcMode ? 'cursor-not-allowed' : 'cursor-pointer'
+              } ${
+                navBarStyle === 'floating'
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white light:text-[#171513] shadow-sm'
+                  : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="text-xs font-black text-[#171513] dark:text-white">Flottante</span>
+                {navBarStyle === 'floating' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                )}
+              </div>
+              <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
+                Capsule flottante au-dessus du bas (pliable et dépliable)
+              </p>
+            </button>
           </div>
         </div>
       </div>
