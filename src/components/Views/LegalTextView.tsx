@@ -61,12 +61,12 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
   const currentDoc = activeTab === 'privacy' ? privacyDoc : termsDoc;
 
   return (
-    <div className="min-h-screen bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
+    <div className="min-h-screen min-h-[100dvh] bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
       {/* Top Bar */}
-      <div className="sticky top-0 z-20 bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-4 py-4 flex items-center justify-between">
+      <div className="afrisos-safe-header sticky top-0 z-20 bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-4 pt-[calc(1rem+var(--safe-top,0px))] pb-4 flex items-center justify-between">
         <button
           onClick={onBack}
-          className="flex items-center space-x-2 px-3 py-2 rounded-xl bg-[#FAF7F0] dark:bg-[#121620] text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white transition-all cursor-pointer text-xs font-bold border border-[#E5E0D5] dark:border-gray-800"
+          className="flex items-center space-x-2 px-3.5 py-2 min-w-[44px] min-h-[44px] rounded-xl bg-[#FAF7F0] dark:bg-[#121620] text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white transition-all cursor-pointer text-xs font-bold border border-[#E5E0D5] dark:border-gray-800"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Retour</span>

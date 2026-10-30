@@ -121,10 +121,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       data-testid="bottom-nav"
       className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col items-center transition-all duration-300 desktop:hidden ${
         isCollapsed
-          ? 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]'
+          ? 'pb-[max(0.75rem,var(--safe-bottom,0px))]'
           : isFixedMode
           ? 'pb-0'
-          : 'pb-[max(0.35rem,env(safe-area-inset-bottom,0px))]'
+          : 'pb-[max(0.35rem,var(--safe-bottom,0px))]'
       }`}
       data-nav-mode={navMode}
     >
@@ -162,7 +162,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       <nav
         className={
           isFixedMode
-            ? `w-full max-w-full bg-[#050505] light:bg-[#FBF9F4] border-t border-gray-800/90 light:border-[#E5E0D5] pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom,0px))] px-3 sm:px-6 shadow-[0_-6px_25px_rgba(0,0,0,0.45)] transition-colors duration-200 ${
+            ? `w-full max-w-full bg-[#050505] light:bg-[#FBF9F4] border-t border-gray-800/90 light:border-[#E5E0D5] pt-1.5 pb-[max(0.4rem,var(--safe-bottom,0px))] pl-[max(0.75rem,var(--safe-left,0px))] pr-[max(0.75rem,var(--safe-right,0px))] sm:px-6 shadow-[0_-6px_25px_rgba(0,0,0,0.45)] transition-colors duration-200 ${
                 isCollapsed ? 'hidden' : 'flex justify-center'
               }`
             : `w-[calc(100%-1.5rem)] sm:w-[calc(100%-2.5rem)] max-w-md bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-2 sm:px-4 shadow-xl transition-colors duration-200 ${

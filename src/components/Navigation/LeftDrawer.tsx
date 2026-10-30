@@ -285,7 +285,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
       >
         
         {/* Drawer Header */}
-        <div className="p-4 border-b border-gray-800/80 light:border-[#3A3A3A] flex items-center justify-between bg-[#050505] light:bg-[#1E1E1E]">
+        <div className="px-4 pb-4 pt-[calc(1rem+var(--safe-top,0px))] pl-[calc(1rem+var(--safe-left,0px))] border-b border-gray-800/80 light:border-[#3A3A3A] flex items-center justify-between bg-[#050505] light:bg-[#1E1E1E] shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-1 rounded-lg bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
               <AfriSOSLogo 
@@ -307,7 +307,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F2EB] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#6B6661] hover:text-white light:hover:text-[#171513] transition-colors active:scale-95"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 rounded-xl bg-white/5 light:bg-[#F5F2EB] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#6B6661] hover:text-white light:hover:text-[#171513] transition-colors active:scale-95 cursor-pointer"
             aria-label="Fermer le menu"
           >
             <X className="w-4 h-4" />
@@ -1061,7 +1061,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
         </div>
 
         {/* Drawer Footer */}
-        <div className="p-3 border-t border-gray-800/80 light:border-[#E5E0D5] bg-[#050505] light:bg-[#FFFFFF] text-center space-y-2">
+        <div className="p-3 pb-[calc(0.75rem+var(--safe-bottom,0px))] pl-[calc(0.75rem+var(--safe-left,0px))] border-t border-gray-800/80 light:border-[#E5E0D5] bg-[#050505] light:bg-[#FFFFFF] text-center space-y-2 shrink-0">
           {(!isGuest && user && user.id !== 'guest_user_id') ? (
             <button
               type="button"

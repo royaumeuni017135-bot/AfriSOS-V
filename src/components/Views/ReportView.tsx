@@ -515,12 +515,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   return (
     <div className="w-full h-full flex flex-col bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] font-sans overflow-hidden max-w-2xl mx-auto rounded-3xl border border-gray-800/80 light:border-[#E5E0D5] shadow-2xl">
       {/* 1. BARRE HAUTE (STICKY HEADER) */}
-      <div className="px-4 py-3 border-b border-gray-800 light:border-[#E5E0D5] bg-[#0E0E0E] light:bg-[#FFFFFF] flex items-center justify-between shrink-0 z-20">
+      <div className={`px-4 ${!onClose ? 'pt-[calc(0.75rem+var(--safe-top,0px))] pb-3' : 'py-3'} border-b border-gray-800 light:border-[#E5E0D5] bg-[#0E0E0E] light:bg-[#FFFFFF] flex items-center justify-between shrink-0 z-20`}>
         {(!onClose || onBack) && !onClose && (
           <button
             type="button"
             onClick={handleCloseForm}
-            className="p-2 rounded-xl text-gray-400 light:text-[#6B6661] hover:text-white hover:bg-white/10 light:hover:bg-black/5 transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="p-2 rounded-xl text-gray-400 light:text-[#6B6661] hover:text-white hover:bg-white/10 light:hover:bg-black/5 transition-all cursor-pointer w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center"
             aria-label="Fermer"
             title="Fermer"
           >

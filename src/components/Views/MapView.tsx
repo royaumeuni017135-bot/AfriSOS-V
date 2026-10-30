@@ -1151,7 +1151,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const hasSelectedItem = Boolean(selectedIncident || selectedAlert || selectedSOS || selectedPublication);
 
   return (
-    <div className="relative w-full h-[calc(100vh-130px)] rounded-3xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black light:bg-[#F3EFE6] shadow-2xl flex flex-col">
+    <div className="relative w-full h-[calc(100vh-130px)] h-[calc(100dvh-130px)] rounded-3xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black light:bg-[#F3EFE6] shadow-2xl flex flex-col">
       
 
 
@@ -1161,7 +1161,7 @@ export const MapView: React.FC<MapViewProps> = ({
         {onBack && (
           <button
             onClick={onBack}
-            className="p-2 rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-[#D4AF37] hover:text-white transition-colors cursor-pointer shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
+            className="p-2 rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-[#D4AF37] hover:text-white transition-colors cursor-pointer shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center"
             title="Retour au Registre des Territoires"
           >
             <ArrowLeft className="w-4 h-4" />

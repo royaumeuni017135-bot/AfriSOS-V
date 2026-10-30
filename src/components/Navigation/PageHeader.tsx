@@ -20,8 +20,10 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   rightAction,
   className = ""
 }) => {
-  const isFlush = className.includes('mx-0');
-  const spacingClasses = isFlush ? 'px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-4' : '-mx-4 -mt-4 px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-4 mb-6 rounded-b-3xl';
+  const isFlush = className.includes('mx-0') || className.includes('!m-0');
+  const spacingClasses = isFlush
+    ? 'afrisos-safe-header px-4 pt-[calc(1rem+var(--safe-top,0px))] pl-[calc(1rem+var(--safe-left,0px))] pr-[calc(1rem+var(--safe-right,0px))] pb-4'
+    : 'afrisos-safe-header -mx-3 -mt-3 px-4 pt-[calc(1rem+var(--safe-top,0px))] pl-[calc(1rem+var(--safe-left,0px))] pr-[calc(1rem+var(--safe-right,0px))] pb-4 mb-6 rounded-b-3xl';
 
   return (
     <header 

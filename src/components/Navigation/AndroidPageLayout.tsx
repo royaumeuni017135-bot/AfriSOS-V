@@ -149,7 +149,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
     : rightPanel;
 
   return (
-    <div className="w-full h-[100dvh] flex items-stretch justify-center bg-[#050505] light:bg-[#FBF9F4] overflow-hidden relative">
+    <div className="w-full h-screen h-[100dvh] flex items-stretch justify-center bg-[#050505] light:bg-[#FBF9F4] overflow-hidden relative">
       {/* 1. Colonne Gauche Desktop (Menu latéral fixe) - Même plan et même hauteur exacte que le fil central */}
       {sidebar && (
         <div ref={sidebarContainerRef} className="hidden desktop:flex shrink-0 w-64 lg:w-72 xl:w-80 h-full">

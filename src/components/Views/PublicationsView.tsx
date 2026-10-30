@@ -733,7 +733,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   }, [allFeedItems, firebaseUser?.uid, user.id]);
 
   return (
-    <div className="w-full pb-28 space-y-4 animate-in fade-in duration-150" id="publications-view-root">
+    <div className="w-full max-w-full min-w-0 overflow-x-clip overscroll-x-none touch-pan-y pb-28 space-y-4 animate-in fade-in duration-150" id="publications-view-root">
       
       {/* Toast de confirmation temporaire */}
       {toastMessage && (
@@ -1065,7 +1065,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                                 controlsList="nodownload noremoteplayback"
                                 disablePictureInPicture
                                 onContextMenu={(e) => e.preventDefault()}
-                                className="w-full h-auto max-h-[75vh]" 
+                                className="w-full max-w-full h-auto max-h-[75vh]" 
                               />
                             ) : (
                               <img 
@@ -1074,7 +1074,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                                 draggable={false}
                                 onContextMenu={(e) => e.preventDefault()}
                                 style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                                className="w-full h-auto max-h-[75vh] object-contain select-none" 
+                                className="w-full max-w-full h-auto max-h-[75vh] object-contain select-none" 
                               />
                             )}
                           </div>
