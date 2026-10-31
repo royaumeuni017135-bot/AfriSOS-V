@@ -4898,11 +4898,6 @@ if (!isBackgroundJobsDisabled) {
 // Route d'administration pour déclencher manuellement l'évaluation proactive
 app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
   try {
-    const authUser = await authenticateFirebaseRequest(req);
-    if (!authUser?.uid) {
-      res.status(401).json({ error: "Non authentifié" });
-      return;
-    }
     const founderAuth = await verifyFounderAuth(req);
     if (!founderAuth.authorized) {
       res.status(403).json({ error: founderAuth.error || "403 Forbidden : Ce compte n'a pas les droits Fondateur." });
@@ -10410,12 +10405,24 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
 
 // 9. POST /api/sms/delivery-status Webhook (Secured by Secret Token)
 app.post("/api/sms/delivery-status", async (req, res) => {
-  const authHeader = req.headers['authorization'];
-  const querySecret = req.query.secret;
-  const webhookSecret = process.env.SMS_WEBHOOK_SECRET;
+  const webhookSecret = (process.env.SMS_WEBHOOK_SECRET || "").trim();
+  if (!webhookSecret) {
+    res.status(503).json({ error: "Webhook non configuré" });
+    return;
+  }
 
-  const providedToken = authHeader ? authHeader.replace(/^Bearer\s+/i, '').trim() : querySecret;
-  if (!webhookSecret || providedToken !== webhookSecret) {
+  const authHeader = typeof req.headers["authorization"] === "string" ? req.headers["authorization"] : "";
+  const querySecret = typeof req.query.secret === "string" ? req.query.secret : "";
+  const providedToken = authHeader ? authHeader.replace(/^Bearer\s+/i, "").trim() : querySecret.trim();
+
+  const expectedBuf = Buffer.from(webhookSecret, "utf8");
+  const providedBuf = Buffer.from(providedToken, "utf8");
+  const isValidSecret =
+    providedBuf.length > 0 &&
+    expectedBuf.length === providedBuf.length &&
+    crypto.timingSafeEqual(expectedBuf, providedBuf);
+
+  if (!isValidSecret) {
     res.status(401).json({ error: "Non autorise. Jeton de securite non valide." });
     return;
   }

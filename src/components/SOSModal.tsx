@@ -391,6 +391,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     if (isTriggering || !triggerSub.active) return;
     setIsTriggering(true);
     setIsLoadingStatus(true);
+    setNoticeMessage("Envoi en cours…");
     try {
       const pos = positionResult || await LocationService.getCurrentPosition();
       const dev = deviceStatus || await DeviceStatusService.getDeviceStatus();
