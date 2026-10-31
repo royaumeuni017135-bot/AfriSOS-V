@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { reuseUnchangedPublications } from '../../utils/stablePublications';
 import { useUnifiedFeed, sortFeedItems } from '../../hooks/useUnifiedFeed';
 import { 
   MapPin, 
@@ -216,7 +217,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       const merged = PublicationService.getUnifiedPublications(user, firebaseUser, incidents);
 
       setPublications(prev => {
-        return merged.map(newPub => {
+        const mergedPubs = merged.map(newPub => {
           // Si un vote est en cours sur cette publication, préserver ses compteurs locaux optimistes
           if (pendingVotesRef.current.has(newPub.id)) {
             const existing = prev.find(p => p.id === newPub.id);
@@ -232,6 +233,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           }
           return newPub;
         });
+        return reuseUnchangedPublications(prev, mergedPubs);
       });
       console.log('[PUB_LIFECYCLE] FEED_STATE', { count: merged.length, ids: merged.map(p => p.id) });
 
@@ -375,7 +377,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     } : p));
 
     try {
-      const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+      const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id, !isAlreadyLiked);
       if (res && res.success) {
         const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;
         const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
@@ -447,7 +449,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     } : p));
 
     try {
-      const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id);
+      const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id, !isAlreadyDisliked);
       if (res && res.success) {
         const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
         const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;

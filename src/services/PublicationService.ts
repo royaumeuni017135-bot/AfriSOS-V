@@ -647,7 +647,8 @@ export class PublicationService {
   static async toggleLike(
     publicationId: string, 
     userId: string,
-    _altUserId?: string
+    _altUserId?: string,
+    desiredLiked?: boolean
   ): Promise<{ 
     success: boolean; 
     likesCount: number; 
@@ -656,7 +657,7 @@ export class PublicationService {
     dislikedBy: string[];
     isLiked: boolean 
   }> {
-    return PublicationRepository.toggleLike(publicationId, userId, _altUserId);
+    return PublicationRepository.toggleLike(publicationId, userId, _altUserId, desiredLiked);
   }
 
   /**
@@ -666,7 +667,8 @@ export class PublicationService {
   static async toggleDislike(
     publicationId: string,
     userId: string,
-    _altUserId?: string
+    _altUserId?: string,
+    desiredDisliked?: boolean
   ): Promise<{ 
     success: boolean; 
     dislikesCount: number; 
@@ -675,7 +677,7 @@ export class PublicationService {
     likedBy: string[];
     isDisliked: boolean 
   }> {
-    return PublicationRepository.toggleDislike(publicationId, userId, _altUserId);
+    return PublicationRepository.toggleDislike(publicationId, userId, _altUserId, desiredDisliked);
   }
 
   /**

@@ -726,7 +726,12 @@ export class PublicationRepository {
    * Empêche strictement les doublons, retire l'UID de la liste opposée (Dislike) si présent,
    * et met à jour Firestore de façon groupée.
    */
-  static async toggleLike(publicationId: string, userId: string, altUserId?: string): Promise<{ 
+  static async toggleLike(
+    publicationId: string,
+    userId: string,
+    altUserId?: string,
+    desiredLiked?: boolean
+  ): Promise<{ 
     success: boolean; 
     likesCount: number; 
     likedBy: string[]; 
@@ -793,11 +798,12 @@ export class PublicationRepository {
     const currentLikedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
     const currentDislikedBy = Array.isArray(pub.dislikedBy) ? [...pub.dislikedBy] : [];
     const isAlreadyLiked = currentLikedBy.includes(userId) || Boolean(altUserId && currentLikedBy.includes(altUserId));
+    const shouldLike = typeof desiredLiked === 'boolean' ? desiredLiked : !isAlreadyLiked;
 
     let updatedLikedBy: string[];
     let updatedDislikedBy = [...currentDislikedBy];
 
-    if (isAlreadyLiked) {
+    if (!shouldLike) {
       updatedLikedBy = currentLikedBy.filter(id => id !== userId && id !== altUserId);
     } else {
       updatedLikedBy = [...currentLikedBy.filter(id => id !== userId && id !== altUserId), userId];
@@ -843,7 +849,7 @@ export class PublicationRepository {
         likedBy: updatedLikedBy,
         dislikesCount: newDislikesCount,
         dislikedBy: updatedDislikedBy,
-        isLiked: !isAlreadyLiked
+        isLiked: shouldLike
       };
     } catch (err) {
       console.error('[PublicationRepository] Firestore toggleLike failed:', err);
@@ -865,7 +871,8 @@ export class PublicationRepository {
   static async toggleDislike(
     publicationId: string,
     userId: string,
-    altUserId?: string
+    altUserId?: string,
+    desiredDisliked?: boolean
   ): Promise<{ 
     success: boolean; 
     dislikesCount: number; 
@@ -933,11 +940,12 @@ export class PublicationRepository {
     const currentDislikedBy = Array.isArray(pub.dislikedBy) ? [...pub.dislikedBy] : [];
     const currentLikedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
     const isAlreadyDisliked = currentDislikedBy.includes(userId) || Boolean(altUserId && currentDislikedBy.includes(altUserId));
+    const shouldDislike = typeof desiredDisliked === 'boolean' ? desiredDisliked : !isAlreadyDisliked;
 
     let updatedDislikedBy: string[];
     let updatedLikedBy = [...currentLikedBy];
 
-    if (isAlreadyDisliked) {
+    if (!shouldDislike) {
       updatedDislikedBy = currentDislikedBy.filter(id => id !== userId && id !== altUserId);
     } else {
       updatedDislikedBy = [...currentDislikedBy.filter(id => id !== userId && id !== altUserId), userId];
@@ -983,7 +991,7 @@ export class PublicationRepository {
         dislikedBy: updatedDislikedBy,
         likesCount: newLikesCount,
         likedBy: updatedLikedBy,
-        isDisliked: !isAlreadyDisliked
+        isDisliked: shouldDislike
       };
     } catch (err) {
       console.error('[PublicationRepository] Firestore toggleDislike failed:', err);

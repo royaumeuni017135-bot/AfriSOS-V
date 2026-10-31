@@ -162,6 +162,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       }
     } finally {
       updatingRef.current = false;
+      if (!isIncidentItem) setOptimisticState(null);
     }
   };
 
@@ -229,6 +230,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       }
     } finally {
       updatingRef.current = false;
+      if (!isIncidentItem) setOptimisticState(null);
     }
   };
 
