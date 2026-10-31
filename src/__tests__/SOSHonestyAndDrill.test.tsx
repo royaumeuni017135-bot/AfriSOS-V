@@ -29,13 +29,14 @@ vi.mock('../context/ModuleRegistryContext', () => ({
   useModuleStatus: () => ({ active: true, visible: true, status: 'ACTIVE' })
 }));
 
-vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({
-    currentUser: { uid: 'test_citizen_uid', email: 'citizen@afrisos.ci' },
-    userProfile: { id: 'test_citizen_uid', name: 'Kouadio Marc', role: 'CITIZEN' },
-    isGuest: false
-  })
-}));
+vi.mock('../config/founder', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../config/founder')>();
+  return {
+    ...actual,
+    useSupremeFounderClaim: () => true,
+    isSupremeFounder: () => true
+  };
+});
 
 import { SOSModal, SOS_NO_AUTO_SMS_MESSAGE, formatSosSentSmsMessage } from '../components/SOSModal';
 import { SOSRepository } from '../repositories/SOSRepository';

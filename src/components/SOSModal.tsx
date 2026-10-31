@@ -37,6 +37,7 @@ import { TerritoryEmergencyResolver, ResolvedEmergencyResult } from '../services
 import { NotificationService } from '../services/NotificationService';
 import { useSubFeature } from '../context/ModuleRegistryContext';
 import { useAuth } from '../context/AuthContext';
+import { useSupremeFounderClaim } from '../config/founder';
 
 export const SOS_NO_AUTO_SMS_MESSAGE =
   "Alerte enregistrée. Aucun SMS automatique n'a été envoyé. Prévenez vos proches avec les boutons ci-dessous et appelez les secours (180, 185, 170)";
@@ -63,6 +64,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   // Sub-feature state hooks
   const triggerSub = useSubFeature('sos_trigger');
   const broadcastSub = useSubFeature('sos_broadcast');
+  const isFounder = useSupremeFounderClaim();
 
   // SOS State
   const [activeSOS, setActiveSOS] = useState<SOSAlertData | null>(null);
@@ -299,7 +301,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
   // Start 3-second countdown for Drill Mode (Mode Exercice à blanc)
   const startDrillCountdown = () => {
-    if (isTriggering || isCountingDown || activeSOS) return;
+    if (!isFounder || isTriggering || isCountingDown || activeSOS) return;
 
     isDrillCountdownRef.current = true;
     setIsDrillMode(true);
@@ -1244,16 +1246,18 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 </span>
               </button>
 
-              <button
-                type="button"
-                onClick={startDrillCountdown}
-                disabled={isTriggering || isCountingDown || isLoadingStatus}
-                className="w-full py-3 rounded-2xl font-bold text-xs border border-[#D4AF37]/40 bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D14] flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer min-h-[44px]"
-              >
-                <span>🧪 Tester le SOS à blanc (aucun envoi)</span>
-              </button>
+              {isFounder && (
+                <button
+                  type="button"
+                  onClick={startDrillCountdown}
+                  disabled={isTriggering || isCountingDown || isLoadingStatus}
+                  className="w-full py-3 rounded-2xl font-bold text-xs border border-[#D4AF37]/40 bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D14] flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer min-h-[44px]"
+                >
+                  <span>🧪 Tester le SOS à blanc (aucun envoi)</span>
+                </button>
+              )}
 
-              {drillReport && (
+              {isFounder && drillReport && (
                 <div
                   data-testid="sos-drill-report"
                   className="p-3.5 rounded-2xl bg-amber-950/40 light:bg-amber-50 border-2 border-amber-500/70 space-y-2.5 text-xs animate-in fade-in"
