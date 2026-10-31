@@ -3668,7 +3668,7 @@ export function subscribeToSosAlerts() {
             const sosId = change.doc.id;
 
             // Ignorer tout document créé il y a plus de 10 minutes
-            const docCreatedMs = data?.createdAt ? new Date(data.createdAt).getTime() : 0;
+            const docCreatedMs = (data?.syncedAt || data?.createdAt) ? new Date(data.syncedAt || data.createdAt).getTime() : 0;
             if (docCreatedMs > 0 && docCreatedMs < (Date.now() - tenMinutesMs)) {
               return;
             }
@@ -10249,15 +10249,20 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
-    const recentLogs = await adminDb.collection("deploymentAuditLogs")
-      .where("who", "==", authUser.email)
-      .where("action", "==", "SMS_NOTIFY_CONTACTS")
-      .where("timestamp", ">=", todayStart.toISOString())
-      .get();
+    const whoKey = authUser.email || authUser.uid;
+    try {
+      const recentLogs = await adminDb.collection("deploymentAuditLogs")
+        .where("who", "==", whoKey)
+        .where("action", "==", "SMS_NOTIFY_CONTACTS")
+        .where("timestamp", ">=", todayStart.toISOString())
+        .get();
 
-    if (recentLogs.size >= dailyLimit) {
-      res.status(429).json({ error: "Limite de 3 SOS notifiés par jour par le serveur dépassée." });
-      return;
+      if (recentLogs.size >= dailyLimit) {
+        res.status(429).json({ error: "Limite de 3 SOS notifiés par jour par le serveur dépassée." });
+        return;
+      }
+    } catch (limitErr) {
+      console.warn("[SOS Notify] Vérification limite quotidienne indisponible, envoi maintenu:", limitErr);
     }
 
     // 8. Choose SmsProvider
@@ -10383,7 +10388,7 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
     // 12. Log in deploymentAuditLogs
     await adminDb.collection("deploymentAuditLogs").add({
       timestamp: notifiedAt,
-      who: authUser.email || "unknown",
+      who: authUser.email || authUser.uid || "unknown",
       action: "SMS_NOTIFY_CONTACTS",
       sosId,
       sentCount: smsSentCount,

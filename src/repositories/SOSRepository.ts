@@ -131,12 +131,15 @@ export class SOSRepository {
       for (const sos of queue) {
         try {
           const docRef = doc(db, 'sosAlerts', sos.id);
+          const keepFinalStatus = sos.status === 'RESOLVED' || sos.status === 'CANCELLED';
+          const syncNowIso = new Date().toISOString();
           const syncedSos: SOSAlertData = { 
             ...sos, 
-            status: 'RECEIVED',
+            status: keepFinalStatus ? sos.status : 'RECEIVED',
             syncedToCloud: true, 
-            updatedAt: new Date().toISOString() 
-          };
+            syncedAt: syncNowIso,
+            updatedAt: syncNowIso 
+          } as SOSAlertData;
           await setDoc(docRef, syncedSos, { merge: true });
           
           // Update active or history
@@ -147,7 +150,7 @@ export class SOSRepository {
             this.addToHistory(syncedSos);
           }
 
-          NotificationService.dispatchNotification({
+          if (!keepFinalStatus) NotificationService.dispatchNotification({
             title: `🔄 SOS Synchronisé #${sos.id.slice(-6)}`,
             message: `L'alerte SOS précédemment hors-ligne a été synchronisée au réseau central.`,
             type: 'security',

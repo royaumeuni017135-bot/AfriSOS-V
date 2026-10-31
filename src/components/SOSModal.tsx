@@ -77,6 +77,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [isResolving, setIsResolving] = useState(false);
   const [countdown, setCountdown] = useState(3);
   const countdownTimerRef = useRef<any>(null);
+  const executeTriggerRef = useRef<() => void>(() => {});
 
   // Live Position & Device Status
   const [positionResult, setPositionResult] = useState<PositionResult | null>(null);
@@ -141,6 +142,18 @@ export const SOSModal: React.FC<SOSModalProps> = ({
     // Fetch initial device & location status
     refreshStatus();
   }, [isOpen, selectedCity]);
+
+  useEffect(() => {
+    if (isOpen) return;
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    isDrillCountdownRef.current = false;
+    setIsCountingDown(false);
+    setCountdown(3);
+    setIsDrillMode(false);
+  }, [isOpen]);
 
   // Clean timer on unmount
   useEffect(() => {
@@ -293,8 +306,9 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       setCountdown(current);
       if (current <= 0) {
         clearInterval(countdownTimerRef.current);
+        countdownTimerRef.current = null;
         setIsCountingDown(false);
-        executeTriggerSOS();
+        executeTriggerRef.current();
       }
     }, 1000);
   };
@@ -531,6 +545,8 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       setIsTriggering(false);
     }
   };
+
+  executeTriggerRef.current = executeTriggerSOS;
 
   // Retry offline SOS synchronization
   const handleRetrySync = async () => {
@@ -1124,6 +1140,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                         </div>
                       ))}
                   </div>
+                )}
+                {!auth?.currentUser && (
+                  <p data-testid="sos-guest-warning" className="text-[9px] font-mono text-amber-500 bg-amber-500/10 p-1.5 rounded-xl border border-amber-500/30 text-center font-bold">
+                    ⚠️ Vous n'êtes pas connecté : l'alerte reste sur ce téléphone et n'est pas transmise au réseau. Utilisez les boutons SMS/WhatsApp et appelez les secours.
+                  </p>
                 )}
                 {!hasRealGps && (
                   <p className="text-[9px] font-mono text-amber-500 bg-amber-500/10 p-1.5 rounded-xl border border-amber-500/30 text-center font-bold">

@@ -209,6 +209,7 @@ export type SOSStatus =
 export type SOSEmergencyType = 'GENERIC' | 'MEDICAL' | 'SECURITY' | 'FIRE' | 'ACCIDENT';
 
 export interface SOSAlertData {
+  syncedAt?: string;
   id: string;
   userId: string;
   userName: string;
