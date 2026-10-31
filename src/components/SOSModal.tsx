@@ -30,12 +30,22 @@ import { DeviceStatusService, DeviceStatus } from '../services/DeviceStatusServi
 import { SOSRepository } from '../repositories/SOSRepository';
 import { EmergencyContactRepository } from '../repositories/EmergencyContactRepository';
 import { UserRepository } from '../repositories/UserRepository';
-import { auth } from '../config/firebase';
+import { auth, db } from '../config/firebase';
+import { collection, onSnapshot } from 'firebase/firestore';
 import { ShareLocationService } from '../services/ShareLocationService';
 import { TerritoryEmergencyResolver, ResolvedEmergencyResult } from '../services/TerritoryEmergencyResolver';
 import { NotificationService } from '../services/NotificationService';
 import { useSubFeature } from '../context/ModuleRegistryContext';
 import { useAuth } from '../context/AuthContext';
+
+export const SOS_NO_AUTO_SMS_MESSAGE =
+  "Alerte enregistrée. Aucun SMS automatique n'a été envoyé. Prévenez vos proches avec les boutons ci-dessous et appelez les secours (180, 185, 170)";
+
+export function formatSosSentSmsMessage(count: number): string {
+  return `Alerte enregistrée. SMS envoyés à ${count} contact(s)`;
+}
+
+const SOS_NOTIFY_TIMEOUT_MS = 5000;
 
 interface SOSModalProps {
   isOpen: boolean;
@@ -85,6 +95,18 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [copiedGps, setCopiedGps] = useState(false);
   const [isSharingLocation, setIsSharingLocation] = useState(false);
   const [activeShareId, setActiveShareId] = useState<string | null>(null);
+  const [contactNotifications, setContactNotifications] = useState<Record<string, 'livré' | 'échec'>>({});
+
+  // Drill mode (Mode Exercice à blanc : 0 écriture, 0 envoi)
+  const isDrillCountdownRef = useRef(false);
+  const [isDrillMode, setIsDrillMode] = useState(false);
+  const [drillReport, setDrillReport] = useState<{
+    gpsAvailable: boolean;
+    gpsText: string;
+    batteryText: string;
+    contactsCount: number;
+    messagePreview: string;
+  } | null>(null);
 
   // Official Emergency Services resolved per territory
   const [resolvedServices, setResolvedServices] = useState<{
@@ -124,6 +146,43 @@ export const SOSModal: React.FC<SOSModalProps> = ({
       if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
     };
   }, []);
+
+  // Listen to sosAlerts/{id}/notifications subcollection for live delivery status (livré / échec)
+  useEffect(() => {
+    if (!activeSOS?.id || !db) return;
+    try {
+      const notifColRef = collection(db, 'sosAlerts', activeSOS.id, 'notifications');
+      const unsub = onSnapshot(
+        notifColRef,
+        (snapshot) => {
+          const nextStatuses: Record<string, 'livré' | 'échec'> = {};
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data() || {};
+            const key = data.contactId || docSnap.id;
+            const rawStatus = String(data.status || '').toLowerCase().trim();
+            nextStatuses[key] =
+              rawStatus === 'livré' ||
+              rawStatus === 'livre' ||
+              rawStatus === 'delivered' ||
+              rawStatus === 'envoyé' ||
+              rawStatus === 'envoye' ||
+              rawStatus === 'sent'
+                ? 'livré'
+                : 'échec';
+          });
+          setContactNotifications((prev) => ({ ...prev, ...nextStatuses }));
+        },
+        (err) => {
+          console.warn('[SOSModal] notifications listener warning:', err);
+        }
+      );
+      return () => {
+        if (typeof unsub === 'function') unsub();
+      };
+    } catch (err) {
+      console.warn('[SOSModal] notifications listener setup warning:', err);
+    }
+  }, [activeSOS?.id]);
 
   const refreshStatus = async () => {
     setIsLoadingStatus(true);
@@ -218,6 +277,9 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       return;
     }
 
+    isDrillCountdownRef.current = false;
+    setIsDrillMode(false);
+    setDrillReport(null);
     setIsCountingDown(true);
     setCountdown(3);
 
@@ -235,12 +297,93 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     }, 1000);
   };
 
+  // Start 3-second countdown for Drill Mode (Mode Exercice à blanc)
+  const startDrillCountdown = () => {
+    if (isTriggering || isCountingDown || activeSOS) return;
+
+    isDrillCountdownRef.current = true;
+    setIsDrillMode(true);
+    setDrillReport(null);
+    setNoticeMessage(null);
+    setIsCountingDown(true);
+    setCountdown(3);
+
+    if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
+
+    let current = 3;
+    countdownTimerRef.current = setInterval(() => {
+      current -= 1;
+      setCountdown(current);
+      if (current <= 0) {
+        clearInterval(countdownTimerRef.current);
+        setIsCountingDown(false);
+        executeDrillSOS();
+      }
+    }, 1000);
+  };
+
   const cancelCountdown = () => {
     if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
     setIsCountingDown(false);
     setCountdown(3);
+    isDrillCountdownRef.current = false;
+    setIsDrillMode(false);
     setNoticeMessage("Déclenchement du SOS annulé.");
     setTimeout(() => setNoticeMessage(null), 3000);
+  };
+
+  // Execute Drill Mode SOS: checks GPS, battery, contacts, previews message, ZERO writes and ZERO sends
+  const executeDrillSOS = async () => {
+    setIsLoadingStatus(true);
+    try {
+      const pos = positionResult || await LocationService.getCurrentPosition();
+      const dev = deviceStatus || await DeviceStatusService.getDeviceStatus();
+      setPositionResult(pos);
+      setDeviceStatus(dev);
+
+      const gpsOk = Boolean(
+        pos &&
+        pos.locationAvailable &&
+        typeof pos.lat === 'number' &&
+        typeof pos.lng === 'number' &&
+        !(pos.lat === 0 && pos.lng === 0)
+      );
+
+      const gpsText = gpsOk && pos
+        ? `GPS réel actif (±${pos.accuracy ?? 0}m) — ${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)}`
+        : 'Position GPS indisponible';
+
+      const batteryText =
+        dev?.batteryAvailable && dev.batteryLevel !== null
+          ? `${dev.batteryLevel}%`
+          : '—';
+
+      const previewMsg = `🚨 SOS AFRISOS - ALERTE D'URGENCE DE SÉCURITÉ 🚨
+
+Prénom : ${firstNameOnly}
+Ville/Territoire : ${selectedCity.name}
+📍 Position : ${gpsOk ? (pos?.addressName || 'Position GPS en direct') : 'Position GPS indisponible'}
+Portail : https://afrisos.online
+
+🕒 Heure : ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+🔋 Batterie : ${dev?.batteryAvailable && dev.batteryLevel !== null ? `${dev.batteryLevel}%` : '—'}
+📡 Connexion : ${dev?.networkStatus === 'online' ? 'Connecté 📡' : 'Hors Ligne 📴'}
+
+Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'intervenir ou de contacter les secours.`;
+
+      setDrillReport({
+        gpsAvailable: gpsOk,
+        gpsText,
+        batteryText,
+        contactsCount: contacts.length,
+        messagePreview: previewMsg
+      });
+    } catch (e) {
+      console.warn('[SOSModal] Drill check warning:', e);
+    } finally {
+      setIsLoadingStatus(false);
+      isDrillCountdownRef.current = false;
+    }
   };
 
   // Execute SOS Triggering with anti-double-tap protection
@@ -275,14 +418,36 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       });
 
       setActiveSOS(created);
-      const isGuest = !auth?.currentUser || user.id === 'guest_user';
-      if (!isGuest && auth?.currentUser && created.syncedToCloud) {
-        auth.currentUser.getIdToken().then((token) => {
-          fetch('/api/sos/notify-contacts', {
+      setContactNotifications({});
+
+      let sentCount = 0;
+      const isOnlineNow = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+
+      if (isOnlineNow) {
+        let token = '';
+        if (auth?.currentUser && typeof auth.currentUser.getIdToken === 'function') {
+          try {
+            token = await auth.currentUser.getIdToken();
+          } catch {
+            token = '';
+          }
+        }
+
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        let timeoutId: any = null;
+        const timeoutPromise = new Promise<null>((resolve) => {
+          timeoutId = setTimeout(() => {
+            if (controller) controller.abort();
+            resolve(null);
+          }, SOS_NOTIFY_TIMEOUT_MS);
+        });
+
+        try {
+          const fetchPromise = fetch('/api/sos/notify-contacts', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
+              ...(token ? { 'Authorization': `Bearer ${token}` } : {})
             },
             body: JSON.stringify({
               sosId: created.id,
@@ -293,22 +458,67 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 relation: c.relation,
                 phone: c.phone
               }))
-            })
-          }).catch((err) => {
-            console.warn('[SOSModal] Server SMS notify-contacts warning (non-blocking):', err);
+            }),
+            ...(controller ? { signal: controller.signal } : {})
           });
-        }).catch(() => {});
+
+          const res = await Promise.race([fetchPromise, timeoutPromise]);
+          if (res && typeof (res as Response).json === 'function') {
+            const response = res as Response;
+            const data = await response.json().catch(() => null);
+            const initialStatuses: Record<string, 'livré' | 'échec'> = {};
+
+            if (
+              response.ok &&
+              response.status !== 403 &&
+              response.status !== 429 &&
+              data &&
+              data.disabled !== true
+            ) {
+              const resultsList: any[] = Array.isArray(data.results) ? data.results : [];
+              for (const r of resultsList) {
+                if (!r || typeof r !== 'object') continue;
+                const cid = r.contactId || r.id;
+                const st = String(r.status || '').toLowerCase().trim();
+                const isSuccess =
+                  r.ok === true ||
+                  r.success === true ||
+                  st === 'envoyé' ||
+                  st === 'envoye' ||
+                  st === 'sent' ||
+                  st === 'livré' ||
+                  st === 'livre' ||
+                  st === 'delivered';
+                if (isSuccess) {
+                  sentCount += 1;
+                  if (cid) initialStatuses[cid] = 'livré';
+                } else if (cid) {
+                  initialStatuses[cid] = 'échec';
+                }
+              }
+            } else if (data && Array.isArray(data.results)) {
+              for (const r of data.results) {
+                const cid = r?.contactId || r?.id;
+                if (cid) initialStatuses[cid] = 'échec';
+              }
+            }
+
+            if (Object.keys(initialStatuses).length > 0) {
+              setContactNotifications((prev) => ({ ...prev, ...initialStatuses }));
+            }
+          }
+        } catch (err) {
+          console.warn('[SOSModal] Server SMS notify-contacts warning:', err);
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId);
+        }
       }
-      if (isGuest) {
-        setNoticeMessage("⚠️ Mode Invité : Alerte SOS sauvegardée localement. Veuillez vous connecter pour alerter la communauté, ou appeler directement un numéro ci-dessous.");
+
+      if (sentCount > 0 && contacts.length > 0) {
+        setNoticeMessage(formatSosSentSmsMessage(sentCount));
       } else {
-        setNoticeMessage(
-          created.status === 'RECEIVED'
-            ? "🚨 SOS ACTIF ! Alerte transmise avec succès au réseau."
-            : "📴 SOS ACTIF (HORS LIGNE) ! Alerte enregistrée localement, synchro dès retour réseau."
-        );
+        setNoticeMessage(SOS_NO_AUTO_SMS_MESSAGE);
       }
-      setTimeout(() => setNoticeMessage(null), 6000);
     } catch (e) {
       console.error('[SOSModal] Trigger error:', e);
       setNoticeMessage("Échec du déclenchement SOS. Veuillez réessayer.");
@@ -819,6 +1029,18 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                             <span className="text-[10px] text-gray-400 font-mono font-bold block truncate">
                               {c.phone} {!isPhoneOk && <span className="text-red-500 ml-1 font-bold font-sans">(Invalide)</span>}
                             </span>
+                            {contactNotifications[c.id] && (
+                              <span
+                                data-testid={`sos-notif-status-${c.id}`}
+                                className={`text-[10px] font-mono font-bold inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded ${
+                                  contactNotifications[c.id] === 'livré'
+                                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                                    : 'bg-red-500/20 text-red-400 border border-red-500/40'
+                                }`}
+                              >
+                                SMS : {contactNotifications[c.id]}
+                              </span>
+                            )}
                             {isProposed && (
                               <span className="text-[9px] text-emerald-400 light:text-emerald-700 font-bold flex items-center gap-0.5 mt-0.5 animate-pulse font-sans">
                                 <Check className="w-3.5 h-3.5" /> Alerte proposée ({new Date((activeSOS as any).proposedContactsNotified[c.id]).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})
@@ -884,6 +1106,20 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                         </div>
                       );
                     })}
+                  </div>
+                )}
+                {Object.entries(contactNotifications).filter(([cid]) => !contacts.some((c) => c.id === cid)).length > 0 && (
+                  <div className="p-2.5 rounded-xl bg-black/40 border border-white/10 space-y-1 text-xs font-mono">
+                    {Object.entries(contactNotifications)
+                      .filter(([cid]) => !contacts.some((c) => c.id === cid))
+                      .map(([cid, st]) => (
+                        <div key={cid} data-testid={`sos-notif-status-${cid}`} className="flex items-center justify-between">
+                          <span className="text-gray-300">Notification #{cid}</span>
+                          <span className={st === 'livré' ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>
+                            {st}
+                          </span>
+                        </div>
+                      ))}
                   </div>
                 )}
                 {!hasRealGps && (
@@ -1006,6 +1242,59 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                       : 'DÉCLENCHER LE SOS RÉEL'}
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={startDrillCountdown}
+                disabled={isTriggering || isCountingDown || isLoadingStatus}
+                className="w-full py-3 rounded-2xl font-bold text-xs border border-[#D4AF37]/40 bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D14] flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer min-h-[44px]"
+              >
+                <span>🧪 Tester le SOS à blanc (aucun envoi)</span>
+              </button>
+
+              {drillReport && (
+                <div
+                  data-testid="sos-drill-report"
+                  className="p-3.5 rounded-2xl bg-amber-950/40 light:bg-amber-50 border-2 border-amber-500/70 space-y-2.5 text-xs animate-in fade-in"
+                >
+                  <div className="px-2.5 py-1.5 rounded-xl bg-amber-500 text-black font-black text-center uppercase tracking-wider text-[11px] font-mono">
+                    EXERCICE — AUCUNE ALERTE ENVOYÉE
+                  </div>
+                  <div className="space-y-1 font-mono text-[11px] text-gray-200 light:text-[#171513]">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-gray-400 light:text-[#57524D]">GPS :</span>
+                      <span className="font-bold text-right">{drillReport.gpsText}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-gray-400 light:text-[#57524D]">Batterie :</span>
+                      <span className="font-bold">{drillReport.batteryText}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-gray-400 light:text-[#57524D]">Contacts configurés :</span>
+                      <span className="font-bold">{drillReport.contactsCount} contact(s)</span>
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-black/50 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-1">
+                    <span className="text-[10px] font-mono uppercase text-[#D4AF37] light:text-[#8C6D14] font-bold block">
+                      Aperçu du message d'urgence :
+                    </span>
+                    <pre className="text-[10px] text-gray-300 light:text-[#171513] whitespace-pre-wrap font-mono leading-relaxed">
+                      {drillReport.messagePreview}
+                    </pre>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrillReport(null);
+                      setIsDrillMode(false);
+                    }}
+                    className="w-full py-2 rounded-xl bg-white/10 light:bg-[#EAE5D9] text-gray-200 light:text-[#171513] font-bold text-[11px] hover:bg-white/20 cursor-pointer"
+                  >
+                    Fermer l'exercice
+                  </button>
+                </div>
+              )}
+
               <p className="text-[10px] text-gray-400 light:text-[#57524D] text-center italic">
                 {hasRealGps ? `GPS réel actif (±${positionResult?.accuracy}m).` : `⚠️ GPS indisponible. Activez la géolocalisation pour inclure vos coordonnées.`}
               </p>

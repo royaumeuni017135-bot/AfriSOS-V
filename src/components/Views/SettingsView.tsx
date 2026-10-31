@@ -361,15 +361,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Configuration et ordre des Actions rapides (Accueil)
   const isQuickActionAvailable = (moduleId: string, parentSectionId: string): { visible: boolean; isComingSoon: boolean } => {
-    if (!isModuleVisible(parentSectionId, 'drawer')) {
+    if (typeof isModuleVisible === 'function' && !isModuleVisible(parentSectionId, 'drawer')) {
       return { visible: false, isComingSoon: false };
     }
-    const mod = getModule(moduleId);
-    const status = getModuleStatus(moduleId);
+    const mod = typeof getModule === 'function' ? getModule(moduleId) : undefined;
+    const status = typeof getModuleStatus === 'function' ? getModuleStatus(moduleId) : 'ACTIVE';
     if (status === 'HIDDEN' || status === 'INACTIVE' || mod?.isCitizenVisible === false) {
       return { visible: false, isComingSoon: false };
     }
-    if (!isModuleVisible(moduleId, 'drawer')) {
+    if (typeof isModuleVisible === 'function' && !isModuleVisible(moduleId, 'drawer')) {
       return { visible: false, isComingSoon: false };
     }
     return { visible: true, isComingSoon: status === 'COMING_SOON' };

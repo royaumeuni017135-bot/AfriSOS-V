@@ -509,10 +509,14 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
 
     const { unmount } = render(
       <SettingsView
+        onBack={vi.fn()}
         user={mockUser}
         theme="dark"
-        onToggleTheme={vi.fn()}
-        onClose={vi.fn()}
+        onSelectTheme={vi.fn()}
+        textSize="standard"
+        onSelectTextSize={vi.fn()}
+        fontFamily="inter"
+        onSelectFontFamily={vi.fn()}
       />
     );
 
@@ -572,10 +576,14 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
     mockFamilyStatus = 'ACTIVE';
     const { unmount: unmountSettings4 } = render(
       <SettingsView
+        onBack={vi.fn()}
         user={mockUser}
         theme="dark"
-        onToggleTheme={vi.fn()}
-        onClose={vi.fn()}
+        onSelectTheme={vi.fn()}
+        textSize="standard"
+        onSelectTextSize={vi.fn()}
+        fontFamily="inter"
+        onSelectFontFamily={vi.fn()}
       />
     );
 

@@ -52,6 +52,8 @@ import {
   buildCopilotAvailableFeaturesLines,
   buildCopilotVisibilityDirective,
   isCopilotModuleOperationalForUser,
+  DEFAULT_PRIMARY_GEMINI_MODEL,
+  DEFAULT_GEMINI_FALLBACK_MODELS,
   getPrimaryGeminiModel,
   buildGeminiModelsFallbackChain,
   executeWithGeminiModelFallback,
@@ -227,6 +229,7 @@ app.get("/api/health", (_req, res) => {
       CLOUDFLARE_R2_SECRET_ACCESS_KEY: Boolean(process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY?.trim()),
       CLOUDFLARE_R2_BUCKET_NAME: Boolean(process.env.CLOUDFLARE_R2_BUCKET_NAME?.trim()),
       GEMINI_API_KEY: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      GEMINI_MODEL: getPrimaryGeminiModel(process.env.GEMINI_MODEL),
       APP_ORIGIN: Boolean(process.env.APP_ORIGIN?.trim())
     }
   });
@@ -2828,7 +2831,7 @@ let activeEngineConfig: {
   conversationModel: getPrimaryGeminiModel(),
   territoryAnalysisModel: getPrimaryGeminiModel(),
   photoAnalysisModel: 'gemini-3.1-flash-lite-image',
-  fallbackChain: ['gemini-flash-latest', 'gemini-3.1-flash-lite', 'gemini-3.7-flash'],
+  fallbackChain: DEFAULT_GEMINI_FALLBACK_MODELS.filter((m) => m !== DEFAULT_PRIMARY_GEMINI_MODEL),
   temperature: 0.7,
   smsUssdEnabled: false,
   updatedAt: new Date().toISOString(),
@@ -3476,9 +3479,9 @@ function subscribeToActiveEngineConfig() {
             primaryModel: data.primaryModel || getPrimaryGeminiModel(),
             defaultModel: data.defaultModel || data.primaryModel || getPrimaryGeminiModel(),
             conversationModel: data.conversationModel || data.primaryModel || getPrimaryGeminiModel(),
-            territoryAnalysisModel: data.territoryAnalysisModel || 'gemini-3.7-flash',
+            territoryAnalysisModel: data.territoryAnalysisModel || getPrimaryGeminiModel(),
             photoAnalysisModel: data.photoAnalysisModel || 'gemini-3.1-flash-lite-image',
-            fallbackChain: Array.isArray(data.fallbackChain) ? data.fallbackChain : ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
+            fallbackChain: Array.isArray(data.fallbackChain) ? data.fallbackChain : DEFAULT_GEMINI_FALLBACK_MODELS.filter((m) => m !== DEFAULT_PRIMARY_GEMINI_MODEL),
             temperature: typeof data.temperature === 'number' ? data.temperature : 0.7,
             smsUssdEnabled: typeof data.smsUssdEnabled === 'boolean' ? data.smsUssdEnabled : false,
             updatedAt: data.updatedAt || new Date().toISOString(),
@@ -3556,13 +3559,13 @@ const notifiedSosCache = new Set<string>();
  * Envoi transactionnel atomique dédoublonné du push SOS au Fondateur.
  * Écrit founderNotifiedAt dans sosAlerts/{sosId}. Si déjà notifié, la transaction s'interrompt immédiatement.
  */
-async function triggerFounderSosPushWithDeduplication(
+export async function triggerFounderSosPushWithDeduplication(
   sosId: string,
   sosData: any,
   shareUrl: string,
-  source: 'LISTENER' | 'REST_NOTIFY'
+  source: 'LISTENER' | 'REST_NOTIFY' | 'REST_TRIGGER'
 ): Promise<boolean> {
-  if (isBackgroundJobsDisabled) {
+  if (isBackgroundJobsDisabled || process.env.DISABLE_BACKGROUND_JOBS === "true") {
     console.log(`[SOS Push] Envoi push désactivé via DISABLE_BACKGROUND_JOBS=true.`);
     return false;
   }
@@ -3637,8 +3640,8 @@ async function triggerFounderSosPushWithDeduplication(
   }
 }
 
-function subscribeToSosAlerts() {
-  if (isBackgroundJobsDisabled) {
+export function subscribeToSosAlerts() {
+  if (isBackgroundJobsDisabled || process.env.DISABLE_BACKGROUND_JOBS === "true") {
     console.log("[SOS Live Monitor] Écouteur Firestore des alertes SOS désactivé via DISABLE_BACKGROUND_JOBS=true.");
     return;
   }
@@ -3649,7 +3652,7 @@ function subscribeToSosAlerts() {
     const tenMinutesMs = 10 * 60 * 1000;
 
     adminDb.collection("sosAlerts")
-      .where("status", "==", "ACTIVE")
+      .where("status", "in", ["ACTIVE", "RECEIVED"])
       .onSnapshot((snapshot) => {
         // Ignorer le snapshot initial à l'ouverture pour éviter de re-notifier d'anciennes alertes lors d'un redémarrage
         if (isInitialSnapshot) {
@@ -3701,7 +3704,7 @@ setTimeout(() => {
 let modelCacheTime = 0;
 let cachedModelsList: any[] = [];
 const knownModelIdsSnapshot: Set<string> = new Set([
-  'gemini-3.8-flash',
+  DEFAULT_PRIMARY_GEMINI_MODEL,
   'gemini-3.7-flash',
   'gemini-3.1-flash-lite',
   'gemini-flash-latest',
@@ -3765,7 +3768,7 @@ async function fetchEngineModelsList(forceRefresh: boolean = false): Promise<any
   }
 
   const standardGeminiAliases = [
-    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (Souverain)', family: 'Flash', cost: 0.0001 },
+    { id: DEFAULT_PRIMARY_GEMINI_MODEL, name: 'Gemini 3.8 Flash (Souverain)', family: 'Flash', cost: 0.0001 },
     { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', family: 'Lite', cost: 0.00005 },
     { id: 'gemini-flash-latest', name: 'Gemini Flash Latest', family: 'Flash', cost: 0.0001 },
     { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash', family: 'Flash', cost: 0.00015 },
@@ -3962,7 +3965,7 @@ app.post("/api/admin/engine/save-config", async (req, res) => {
       primaryModel: config.primaryModel || activeEngineConfig.primaryModel,
       defaultModel: config.defaultModel || config.primaryModel || activeEngineConfig.defaultModel || getPrimaryGeminiModel(),
       conversationModel: config.conversationModel || config.primaryModel || activeEngineConfig.conversationModel || getPrimaryGeminiModel(),
-      territoryAnalysisModel: config.territoryAnalysisModel || activeEngineConfig.territoryAnalysisModel || 'gemini-3.7-flash',
+      territoryAnalysisModel: config.territoryAnalysisModel || activeEngineConfig.territoryAnalysisModel || getPrimaryGeminiModel(),
       photoAnalysisModel: config.photoAnalysisModel || activeEngineConfig.photoAnalysisModel || 'gemini-3.1-flash-lite-image',
       fallbackChain: Array.isArray(config.fallbackChain) ? config.fallbackChain : activeEngineConfig.fallbackChain,
       temperature: typeof config.temperature === 'number' ? config.temperature : activeEngineConfig.temperature,
@@ -10097,6 +10100,52 @@ function normalizePhoneNumber(phone: string): string {
   return clean;
 }
 
+// 7b. POST /api/sos/notify-founder (Dedicated authenticated route to guarantee founder SOS push regardless of SMS/contacts state)
+app.post("/api/sos/notify-founder", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+
+  const { sosId, shareId: bodyShareId } = req.body || {};
+  if (!sosId) {
+    res.status(400).json({ error: "sosId manquant." });
+    return;
+  }
+
+  try {
+    if (!adminDb) {
+      res.status(500).json({ error: "Base de données non disponible." });
+      return;
+    }
+
+    const sosDocRef = adminDb.collection("sosAlerts").doc(sosId);
+    const sosSnap = await sosDocRef.get();
+    if (!sosSnap.exists) {
+      res.status(404).json({ error: "Alerte SOS introuvable." });
+      return;
+    }
+
+    const sosData = sosSnap.data();
+    if (sosData?.userId !== authUser.uid) {
+      res.status(403).json({ error: "Vous n'êtes pas l'auteur de ce SOS." });
+      return;
+    }
+
+    const shareId = bodyShareId || sosData?.shareId;
+    const shareUrl = shareId
+      ? `https://afrisos.online/s/${shareId}`
+      : `https://afrisos.online/?route=sos_monitoring&sosId=${sosId}`;
+
+    const founderNotified = await triggerFounderSosPushWithDeduplication(sosId, sosData, shareUrl, 'REST_TRIGGER');
+    res.status(200).json({ success: true, founderNotified });
+  } catch (err: any) {
+    console.error("[Notify Founder SOS error]:", err);
+    res.status(500).json({ error: "Erreur serveur lors de la notification du fondateur." });
+  }
+});
+
 // 8. POST /api/sos/notify-contacts (Phase B Full Server-Side Envoi)
 app.post("/api/sos/notify-contacts", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
@@ -10131,6 +10180,13 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       return;
     }
 
+    // Always notify the Founder on SOS trigger with strict deduplication, regardless of SMS or contacts state
+    const shareId = req.body?.shareId || sosData?.shareId;
+    const shareUrl = shareId ? `https://afrisos.online/s/${shareId}` : `https://afrisos.online/?route=sos_monitoring&sosId=${sosId}`;
+    triggerFounderSosPushWithDeduplication(sosId, sosData, shareUrl, 'REST_NOTIFY').catch((pushErr) => {
+      console.warn("[SOS Notify Push Notification Warning]:", pushErr);
+    });
+
     // 2. Idempotence Check
     if (sosData?.serverContactsNotifiedAt) {
       res.status(400).json({ error: "Les contacts de confiance ont déjà été notifiés par le serveur pour ce SOS." });
@@ -10156,6 +10212,8 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       res.status(200).json({
         success: false,
         disabled: true,
+        results: [],
+        sentCount: 0,
         message: "L'envoi automatique de SMS par le serveur est actuellement désactivé ou non configuré."
       });
       return;
@@ -10184,6 +10242,8 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
     if (contacts.length === 0) {
       res.status(200).json({
         success: true,
+        results: [],
+        sentCount: 0,
         message: "Aucun contact de confiance valide fourni."
       });
       return;
@@ -10223,21 +10283,49 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
     const serverSmsNotified = sosData?.serverSmsNotified || {};
     const notifiedIds: string[] = sosData?.serverSmsNotifiedIds || [];
     let smsSentCount = 0;
+    const results: Array<{
+      contactId: string;
+      phone: string;
+      providerMessageId?: string;
+      status: string;
+      ok: boolean;
+    }> = [];
 
     for (const c of contacts) {
       if (!c.phone) continue;
       const cleanPhone = normalizePhoneNumber(c.phone);
 
       const smsResult = await smsProvider.send(cleanPhone, messageToSend, { sosId, contactId: c.id });
+      const nowEntryIso = new Date().toISOString();
+      const deliveryLabel = smsResult.status === 'envoyé' ? 'livré' : 'échec';
       serverSmsNotified[c.id] = {
         providerMessageId: smsResult.id,
         status: smsResult.status,
-        timestamp: new Date().toISOString()
+        timestamp: nowEntryIso
       };
       if (smsResult.id) notifiedIds.push(smsResult.id);
 
       if (smsResult.status === 'envoyé') {
         smsSentCount++;
+      }
+
+      results.push({
+        contactId: c.id,
+        phone: cleanPhone,
+        providerMessageId: smsResult.id,
+        status: smsResult.status,
+        ok: smsResult.status === 'envoyé'
+      });
+
+      if (typeof sosDocRef.collection === "function") {
+        await sosDocRef.collection("notifications").doc(c.id).set({
+          contactId: c.id,
+          phone: cleanPhone,
+          providerMessageId: smsResult.id || null,
+          status: deliveryLabel,
+          rawStatus: smsResult.status,
+          timestamp: nowEntryIso
+        }, { merge: true }).catch(() => {});
       }
 
       // Automatic Retry Sequence after 20 seconds on failures
@@ -10250,16 +10338,27 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
             if (freshSnap.exists) {
               const freshData = freshSnap.data();
               const freshNotified = { ...freshData?.serverSmsNotified };
+              const retryIso = new Date().toISOString();
               freshNotified[c.id] = {
                 providerMessageId: retryResult.id,
                 status: retryResult.status,
-                timestamp: new Date().toISOString()
+                timestamp: retryIso
               };
               const freshIds = Array.from(new Set([...(freshData?.serverSmsNotifiedIds || []), retryResult.id]));
               await sosDocRef.update({
                 serverSmsNotified: freshNotified,
                 serverSmsNotifiedIds: freshIds
               });
+              if (typeof sosDocRef.collection === "function") {
+                await sosDocRef.collection("notifications").doc(c.id).set({
+                  contactId: c.id,
+                  phone: cleanPhone,
+                  providerMessageId: retryResult.id || null,
+                  status: 'livré',
+                  rawStatus: retryResult.status,
+                  timestamp: retryIso
+                }, { merge: true }).catch(() => {});
+              }
               // Increment monthly counts on retry success
               await configDocRef.update({
                 smsMonthlyCount: FieldValue.increment(1)
@@ -10296,15 +10395,10 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       warningAt80: isCeilingAlertActive
     });
 
-    // 13. Envoi Push VAPID au Fondateur avec dédoublonnage transactionnel strict
-    const shareId = req.body?.shareId || sosData?.shareId;
-    const shareUrl = shareId ? `https://afrisos.online/s/${shareId}` : `https://afrisos.online/?route=sos_monitoring&sosId=${sosId}`;
-    triggerFounderSosPushWithDeduplication(sosId, sosData, shareUrl, 'REST_NOTIFY').catch((pushErr) => {
-      console.warn("[SOS Notify Push Notification Warning]:", pushErr);
-    });
-
     res.json({
-      success: true,
+      success: smsSentCount > 0,
+      results,
+      sentCount: smsSentCount,
       message: `${smsSentCount} SMS envoyé(s) avec succès par le serveur.`,
       warningAt80: isCeilingAlertActive
     });
@@ -10355,8 +10449,18 @@ app.post("/api/sms/delivery-status", async (req, res) => {
 
     for (const contactId in updatedNotified) {
       if (updatedNotified[contactId].providerMessageId === providerMessageId) {
-        updatedNotified[contactId].status = status === 'delivered' ? 'livré' : 'échec';
-        updatedNotified[contactId].timestamp = new Date().toISOString();
+        const normalizedDelivery = status === 'delivered' ? 'livré' : 'échec';
+        const updatedAtIso = new Date().toISOString();
+        updatedNotified[contactId].status = normalizedDelivery;
+        updatedNotified[contactId].timestamp = updatedAtIso;
+        if (typeof sosDoc.ref.collection === "function") {
+          await sosDoc.ref.collection("notifications").doc(contactId).set({
+            contactId,
+            providerMessageId,
+            status: normalizedDelivery,
+            timestamp: updatedAtIso
+          }, { merge: true }).catch(() => {});
+        }
       }
     }
 
