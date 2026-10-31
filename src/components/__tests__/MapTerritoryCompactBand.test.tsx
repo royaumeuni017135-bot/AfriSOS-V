@@ -93,6 +93,7 @@ describe('MapView compact territorial band & details panel vs Raphaël button', 
     lat: 5.359952,
     lng: -4.008256,
     zoom: 12,
+    districts: ['Cocody', 'Plateau'],
   };
 
   beforeEach(() => {

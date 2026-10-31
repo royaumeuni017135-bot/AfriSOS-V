@@ -92,7 +92,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
   return (
     <div className="w-full pb-28 space-y-4 animate-in fade-in duration-150" id="my-publications-view-root">
       {/* 1. Header dédié */}
-      <header className="afrisos-safe-header flex items-center justify-between pt-[calc(0.5rem+var(--safe-top,0px))] pb-2 border-b border-gray-200 dark:border-gray-800">
+      <header className="afrisos-safe-header flex items-center justify-between py-2 border-b border-gray-200 dark:border-gray-800">
         <div className="flex items-center gap-3">
           <AndroidBackButton onClick={onBack} />
           <div>

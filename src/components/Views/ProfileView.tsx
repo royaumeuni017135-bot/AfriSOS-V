@@ -251,7 +251,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const showAvatarShop = checkVisible('avatar_shop');
   const showWallet = checkVisible('wallet');
   const showFamily = checkVisible('family');
-  const showSentinel = checkVisible('sentinel');
+  const showSentinel = typeof registry.isModuleOperationalForCitizen === 'function'
+    ? registry.isModuleOperationalForCitizen('sentinel')
+    : checkVisible('sentinel');
   const showMonetization = checkVisible('monetization');
   const showProgression = checkVisible('profile_progression');
   const showMyPublications = checkVisible('profile_my_publications') && checkVisible('publications');

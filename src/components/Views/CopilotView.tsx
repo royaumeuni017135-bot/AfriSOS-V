@@ -1975,7 +1975,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         }
         icon={Bot}
         onBack={onBack}
-        className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20 pt-[calc(0.75rem+var(--safe-top,0px))] pb-2"
+        className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20 py-2"
         rightAction={
           <div className="flex flex-col items-end gap-1">
             <div className="flex items-center gap-1.5">

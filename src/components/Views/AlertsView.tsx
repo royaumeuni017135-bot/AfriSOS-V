@@ -490,11 +490,11 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   };
 
   return (
-    <div className="w-full pt-[var(--safe-top,0px)] pb-[calc(var(--afrisos-bottom-nav-h,0px)+var(--safe-bottom,0px)+24px)] space-y-4 animate-in fade-in duration-200 font-sans">
+    <div className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+var(--safe-bottom,0px)+24px)] space-y-4 animate-in fade-in duration-200 font-sans">
       
       {/* Alert Detail View Overlay (Modal / Fullsheet) */}
       {selectedAlert && (
-        <div className="fixed inset-0 z-50 bg-[#070709] light:bg-[#FAF8F5] overflow-y-auto px-4 pt-[calc(1.25rem+var(--safe-top,0px))] pb-[calc(1.25rem+var(--safe-bottom,0px))] flex flex-col font-sans text-[#F5F1E6] light:text-[#171513]">
+        <div className="afrisos-safe-header fixed inset-0 z-50 bg-[#070709] light:bg-[#FAF8F5] overflow-y-auto px-4 py-5 flex flex-col font-sans text-[#F5F1E6] light:text-[#171513]">
           
           {/* Header Bar */}
           <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3 mb-4 max-w-lg mx-auto w-full">

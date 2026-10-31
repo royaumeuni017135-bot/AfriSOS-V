@@ -700,12 +700,22 @@ function MainAppContent() {
 
   // Support Deep-linking & Clic Notifications Système (Phase 13.1)
   useEffect(() => {
-    // 1. Détection via paramètre d'URL (?route=... ou ?notification=...)
+    // 1. Détection via chemin d'URL (/sentinel, /sentinelle, /sentinelles) ou paramètre (?route=... / ?tab=... / ?view=...)
     try {
+      const path = window.location.pathname || '';
+      if (/^\/(?:sentinel|sentinelle|sentinelles)(?:\/|$)/i.test(path)) {
+        window.history.replaceState({}, '', '/');
+        setActiveTab('sentinel');
+        setSecondaryView('none');
+      }
+
       const urlParams = new URLSearchParams(window.location.search);
-      const targetRoute = urlParams.get('route') || urlParams.get('notification');
+      const targetRoute = (urlParams.get('route') || urlParams.get('notification') || urlParams.get('tab') || urlParams.get('view') || '').toLowerCase();
       if (targetRoute) {
-        if (targetRoute === 'notifications') {
+        if (targetRoute === 'sentinel' || targetRoute === 'sentinelle' || targetRoute === 'sentinelles' || targetRoute.startsWith('sentinel')) {
+          setActiveTab('sentinel');
+          setSecondaryView('none');
+        } else if (targetRoute === 'notifications') {
           setActiveTab('alerts');
           setSecondaryView('none');
         } else if (targetRoute === 'alerts') {
@@ -1292,14 +1302,28 @@ function MainAppContent() {
 
       {/* SENTINEL PASS VERIFICATION ROUTE (/verify-pass/{userId}) */}
       {isVerifyPassRoute && (
-        <div className="fixed inset-0 z-50 bg-[#0A0A0A]">
-           <SentinelPassVerificationView 
-             onBack={() => {
+        <div className="fixed inset-0 z-50 bg-[#0A0A0A] overflow-y-auto">
+          <ModuleStatusGuard
+            moduleId="sentinel"
+            onBack={() => {
+              window.history.pushState({}, '', '/');
+              setIsVerifyPassRoute(false);
+              refreshAppData();
+            }}
+            onGoHome={() => {
+              window.history.pushState({}, '', '/');
+              setIsVerifyPassRoute(false);
+              refreshAppData();
+            }}
+          >
+            <SentinelPassVerificationView 
+              onBack={() => {
                 window.history.pushState({}, '', '/');
                 setIsVerifyPassRoute(false);
                 refreshAppData();
-             }}
-           />
+              }}
+            />
+          </ModuleStatusGuard>
         </div>
       )}
 

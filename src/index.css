@@ -72,11 +72,11 @@
   --text-primary: var(--afrisos-text);
   --text-secondary: var(--afrisos-text-secondary);
 
-  /* Safe Area Global CSS Variables (env() with 0px fallback — 0px on Android) */
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
+  /* Safe Area Global CSS Variables (0px fallback outside iOS @supports) */
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+  --safe-left: 0px;
+  --safe-right: 0px;
 
   /* Navigation Bar Shared Height & Floating Bottom Metric (--afrisos-bottom-nav-h = 0px when dormant) */
   --afrisos-bottom-nav-h: 0px;
@@ -1189,26 +1189,24 @@ body.light .btn-delete-account:hover *,
 }
 
 /* ==========================================================================
-   Stabilité horizontale du Flux Communautaire & Garde-fou iOS (Safari / PWA)
+   Isolation stricte iOS (Safari / PWA) — Aucune règle hors @supports ne modifie Android
    ========================================================================== */
-#publications-view-root,
-#view-scroll-container-sec_publications {
-  overflow-x: hidden;
-  overflow-x: clip;
-  overscroll-behavior-x: none;
-  touch-action: pan-y;
-  max-width: 100%;
-}
-
-#publications-view-root img,
-#publications-view-root video {
-  max-width: 100%;
-}
-
 @supports (-webkit-touch-callout: none) {
-  #android-page-layout {
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+
+  #android-page-layout,
+  .afrisos-ios-dvh {
     height: 100vh;
     height: 100dvh;
+  }
+
+  .afrisos-ios-min-dvh {
+    min-height: 100dvh;
   }
 
   #publications-view-root,
@@ -1217,7 +1215,19 @@ body.light .btn-delete-account:hover *,
     overflow-x: clip;
     overscroll-behavior-x: none;
     touch-action: pan-y;
+    max-width: 100%;
     -webkit-overflow-scrolling: touch;
+  }
+
+  #publications-view-root img,
+  #publications-view-root video {
+    max-width: 100%;
+  }
+
+  .afrisos-page-header-bleed {
+    margin-left: -0.75rem;
+    margin-right: -0.75rem;
+    margin-top: -0.75rem;
   }
 
   .afrisos-safe-header {
@@ -1225,6 +1235,19 @@ body.light .btn-delete-account:hover *,
     padding-left: calc(1rem + var(--safe-left, 0px));
     padding-right: calc(1rem + var(--safe-right, 0px));
   }
+
+  .afrisos-safe-drawer-header {
+    padding-top: calc(1rem + var(--safe-top, 0px));
+    padding-left: calc(1rem + var(--safe-left, 0px));
+  }
+
+  .afrisos-safe-drawer-footer {
+    padding-bottom: calc(0.75rem + var(--safe-bottom, 0px));
+    padding-left: calc(0.75rem + var(--safe-left, 0px));
+  }
+
+  .afrisos-ios-sos-sheet {
+    padding-bottom: calc(1rem + var(--safe-bottom, 0px));
+    max-height: 100dvh;
+  }
 }
-
-

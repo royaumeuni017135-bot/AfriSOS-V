@@ -98,9 +98,9 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
   };
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#FAF7F0] dark:bg-[#06080D] text-[#171513] dark:text-white flex flex-col">
+    <div className="min-h-screen afrisos-ios-min-dvh bg-[#FAF7F0] dark:bg-[#06080D] text-[#171513] dark:text-white flex flex-col">
       {/* Top Bar */}
-      <div className="afrisos-safe-header sticky top-0 z-30 bg-white/90 dark:bg-[#0A0D14]/90 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-4 pt-[calc(0.75rem+var(--safe-top,0px))] pb-3 flex items-center justify-between">
+      <div className="afrisos-safe-header sticky top-0 z-30 bg-white/90 dark:bg-[#0A0D14]/90 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <AndroidBackButton onClick={onBack} />
           <div>

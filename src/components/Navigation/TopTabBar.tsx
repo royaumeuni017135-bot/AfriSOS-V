@@ -1,5 +1,7 @@
 import React from 'react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useAuth } from '../../context/AuthContext';
+import { isSupremeFounder } from '../../config/founder';
 import { MainTab } from './BottomNav';
 import {
   NAV_TAB_ICONS,
@@ -20,12 +22,22 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
   onTabChange,
   unreadAlertsCount = 0
 }) => {
-  const { isModuleVisible } = useModuleRegistry();
+  const { isModuleVisible, getModuleStatus, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
+  const authCtx = useAuth() as { user?: any; firebaseUser?: any; isSuperFounder?: boolean };
+  const { user, firebaseUser, isSuperFounder: authIsSuperFounder } = authCtx;
 
-  // Lorsqu'on choisit que la barre de navigation soit en haut, elle contient toujours les 4 menus : Accueil, Carte, Sentinelles et Notifications
+  const isFounder = Boolean(
+    authIsSuperFounder ||
+    registryIsSuperFounder ||
+    isSupremeFounder(firebaseUser || user) ||
+    user?.role === 'FOUNDER' ||
+    user?.role === 'SUPER_ADMIN'
+  );
+  const sentinelStatus = typeof getModuleStatus === 'function' ? getModuleStatus('sentinel') : 'ACTIVE';
+
   const showHome = isModuleVisible('home', 'nav') || true;
   const showMap = isModuleVisible('map', 'nav') || true;
-  const showSentinel = true;
+  const showSentinel = isModuleVisible('sentinel', 'nav') || true;
   const showAlerts = isModuleVisible('alerts', 'nav') || true;
 
   const HomeIcon = NAV_TAB_ICONS.home;

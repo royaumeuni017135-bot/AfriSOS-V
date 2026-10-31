@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
+import { isSupremeFounder } from '../../config/founder';
 import {
   HomeStudioService,
   DEFAULT_HOME_STUDIO_CONFIG,
@@ -40,8 +41,24 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onOpenSovereignSignal,
   overrideNavConfig
 }) => {
-  const { isModuleVisible } = useModuleRegistry();
-  const { systemConfig, updateSystemConfig } = useAuth();
+  const { isModuleVisible, getModuleStatus, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
+  const authCtx = useAuth() as {
+    user?: any;
+    firebaseUser?: any;
+    isSuperFounder?: boolean;
+    systemConfig?: any;
+    updateSystemConfig?: (partial: any) => void;
+  };
+  const { user, firebaseUser, isSuperFounder: authIsSuperFounder, systemConfig, updateSystemConfig } = authCtx;
+  const isFounder = Boolean(
+    isSuperFounder ||
+    authIsSuperFounder ||
+    registryIsSuperFounder ||
+    isSupremeFounder(firebaseUser || user) ||
+    user?.role === 'FOUNDER' ||
+    user?.role === 'SUPER_ADMIN'
+  );
+  const sentinelStatus = typeof getModuleStatus === 'function' ? getModuleStatus('sentinel') : 'ACTIVE';
   const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
   const [showFounderMenu, setShowFounderMenu] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -127,7 +144,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const showHome = isModuleVisible('home', 'nav') || true;
   const showMap = isModuleVisible('map', 'nav') || true;
   const showReport = isModuleVisible('report', 'nav') || true;
-  const showSentinel = true;
+  const showSentinel = isModuleVisible('sentinel', 'nav') || true;
   const showAlerts = isModuleVisible('alerts', 'nav') || true;
   const showProfileFallback = false;
 

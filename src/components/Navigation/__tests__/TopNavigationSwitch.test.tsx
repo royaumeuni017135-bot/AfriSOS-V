@@ -405,14 +405,54 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
     }
   });
 
-  it('affiche toujours les 4 menus dans la barre du haut (Accueil, Carte, Sentinelle(s), Notifications) même si le statut du module sentinel change', () => {
-    mockSentinelStatus = 'INACTIVE';
-    const { unmount } = render(<NavigationHarness barPosition="top" />);
+  it('module sentinel dans TopTabBar et BottomNav : toujours présent dans la barre et affiche "Bientôt disponible" avec blocage quand non actif', () => {
+    // 1. Module sentinel COMING_SOON / INACTIVE pour un citoyen -> onglet toujours présent dans TopTabBar et BottomNav
+    mockIsSuperFounder = false;
+    mockSentinelStatus = 'COMING_SOON';
+
+    const { unmount: unmountTopComingSoon } = render(<NavigationHarness barPosition="top" />);
     expect(screen.getByTestId('top-tab-home')).toBeTruthy();
     expect(screen.getByTestId('top-tab-map')).toBeTruthy();
     expect(screen.getByTestId('top-tab-sentinel')).toBeTruthy();
     expect(screen.getByTestId('top-tab-alerts')).toBeTruthy();
-    unmount();
+    unmountTopComingSoon();
+
+    const { unmount: unmountBottomComingSoon } = render(<NavigationHarness barPosition="bottom" />);
+    expect(screen.getByTestId('bottom-tab-home')).toBeTruthy();
+    expect(screen.getByTestId('bottom-tab-map')).toBeTruthy();
+    expect(screen.getByTestId('bottom-tab-sentinel')).toBeTruthy();
+    expect(screen.getByTestId('bottom-tab-alerts')).toBeTruthy();
+    unmountBottomComingSoon();
+
+    // Même si le statut est INACTIVE, l'onglet Sentinelles ne disparaît jamais
+    mockSentinelStatus = 'INACTIVE';
+    const { unmount: unmountBottomInactive } = render(<NavigationHarness barPosition="bottom" />);
+    expect(screen.getByTestId('bottom-tab-sentinel')).toBeTruthy();
+    unmountBottomInactive();
+
+    // 2. Module sentinel actif pour un citoyen -> onglet présent dans TopTabBar et BottomNav
+    mockIsSuperFounder = false;
+    mockSentinelStatus = 'ACTIVE';
+
+    const { unmount: unmountTopActive } = render(<NavigationHarness barPosition="top" />);
+    expect(screen.getByTestId('top-tab-sentinel')).toBeTruthy();
+    unmountTopActive();
+
+    const { unmount: unmountBottomActive } = render(<NavigationHarness barPosition="bottom" />);
+    expect(screen.getByTestId('bottom-tab-sentinel')).toBeTruthy();
+    unmountBottomActive();
+
+    // 3. Fondateur -> onglet toujours présent dans TopTabBar et BottomNav
+    mockIsSuperFounder = true;
+    mockSentinelStatus = 'COMING_SOON';
+
+    const { unmount: unmountTopFounder } = render(<NavigationHarness barPosition="top" />);
+    expect(screen.getByTestId('top-tab-sentinel')).toBeTruthy();
+    unmountTopFounder();
+
+    const { unmount: unmountBottomFounder } = render(<NavigationHarness barPosition="bottom" />);
+    expect(screen.getByTestId('bottom-tab-sentinel')).toBeTruthy();
+    unmountBottomFounder();
   });
 
   it('pour tout nouveau compte (localStorage vide), maintient la barre collée en bas (position="bottom", style="fixed") par défaut tant que l’utilisateur ne change pas dans les Paramètres', () => {

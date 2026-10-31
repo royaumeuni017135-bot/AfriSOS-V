@@ -40,7 +40,8 @@ import {
   SentinelStatus
 } from '../../types';
 import { useAuth } from '../../context/AuthContext';
-import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { ModuleStatusGuard } from '../ModuleStatusGuard';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { 
   SentinelService, 
@@ -67,6 +68,8 @@ interface SentinelViewProps {
 
 export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboard, onBack }) => {
   const { user, firebaseUser, isGuest, signInWithGoogle, triggerAuthRequiredModal } = useAuth();
+  const { getModuleStatus } = useModuleRegistry();
+  const sentinelModuleStatus = typeof getModuleStatus === 'function' ? getModuleStatus('sentinel') : 'COMING_SOON';
 
   // Sub-feature hooks
   const leaderboardSub = useSubFeature('sentinel_leaderboard');
@@ -630,6 +633,14 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       };
     });
   }, [publishedReportsCount, confirmedReportsCount, completedMissionsCount, trustScore, profile]);
+
+  if (sentinelModuleStatus !== 'ACTIVE') {
+    return (
+      <ModuleStatusGuard moduleId="sentinel" onBack={onBack}>
+        <div />
+      </ModuleStatusGuard>
+    );
+  }
 
   // --------------------------------------------------------------------------
   // ÉTAT 1 : Conditions non remplies (4 barres + formulaire verrouillé)

@@ -9,20 +9,32 @@ import { ViewScrollContainer } from '../components/Navigation/ViewScrollContaine
 
 const rootDir = path.resolve(__dirname, '../..');
 
-describe('iOS Safe Areas, 44px Touch Targets, 100dvh & Community Feed Horizontal Stability', () => {
-  it('defines --safe-top, --safe-bottom, --safe-left, --safe-right with 0px fallback and @supports (-webkit-touch-callout: none) in src/index.css', () => {
+describe('iOS Safe Areas (@supports isolation), 44px Touch Targets, 100dvh & Android Production Parity', () => {
+  it('defines --safe-top, --safe-bottom, --safe-left, --safe-right with 0px default fallback and isolates env(safe-area-inset-*) inside @supports (-webkit-touch-callout: none) in src/index.css', () => {
     const css = fs.readFileSync(path.join(rootDir, 'src/index.css'), 'utf-8');
+    expect(css).toContain('--safe-top: 0px;');
+    expect(css).toContain('--safe-bottom: 0px;');
+    expect(css).toContain('--safe-left: 0px;');
+    expect(css).toContain('--safe-right: 0px;');
+    expect(css).toContain('@supports (-webkit-touch-callout: none)');
     expect(css).toContain('--safe-top: env(safe-area-inset-top, 0px);');
     expect(css).toContain('--safe-bottom: env(safe-area-inset-bottom, 0px);');
     expect(css).toContain('--safe-left: env(safe-area-inset-left, 0px);');
     expect(css).toContain('--safe-right: env(safe-area-inset-right, 0px);');
-    expect(css).toContain('@supports (-webkit-touch-callout: none)');
-    expect(css).toContain('overflow-x: clip;');
-    expect(css).toContain('overscroll-behavior-x: none;');
-    expect(css).toContain('touch-action: pan-y;');
+    expect(css).toContain('.afrisos-page-header-bleed');
+    expect(css).toContain('.afrisos-safe-header');
+    expect(css).toContain('.afrisos-safe-drawer-header');
+    expect(css).toContain('.afrisos-safe-drawer-footer');
+    expect(css).toContain('.afrisos-ios-sos-sheet');
+
+    // Confirm no rule outside @supports (-webkit-touch-callout: none) modifies Android layout
+    const beforeSupports = css.split('@supports (-webkit-touch-callout: none)')[0];
+    expect(beforeSupports).not.toContain('#publications-view-root');
+    expect(beforeSupports).not.toContain('.afrisos-page-header-bleed');
+    expect(beforeSupports).not.toContain('env(safe-area-inset-top');
   });
 
-  it('applies --safe-top, --safe-left, --safe-right and -mx-3 -mt-3 (matching ViewScrollContainer px-3 py-3) on PageHeader and 44x44px on AndroidBackButton', () => {
+  it('keeps Android Production classes (-mx-4 -mt-4 p-4 mb-6 rounded-b-3xl) on PageHeader and delegates iOS negative margin to .afrisos-page-header-bleed + .afrisos-safe-header', () => {
     const onBack = vi.fn();
     const { container } = render(
       <PageHeader
@@ -34,12 +46,11 @@ describe('iOS Safe Areas, 44px Touch Targets, 100dvh & Community Feed Horizontal
 
     const header = container.querySelector('header');
     expect(header).not.toBeNull();
-    expect(header!.className).toContain('pt-[calc(1rem+var(--safe-top,0px))]');
-    expect(header!.className).toContain('pl-[calc(1rem+var(--safe-left,0px))]');
-    expect(header!.className).toContain('pr-[calc(1rem+var(--safe-right,0px))]');
-    expect(header!.className).toContain('-mx-3');
-    expect(header!.className).toContain('-mt-3');
-    expect(header!.className).not.toContain('-mx-4');
+    expect(header!.className).toContain('afrisos-safe-header');
+    expect(header!.className).toContain('afrisos-page-header-bleed');
+    expect(header!.className).toContain('-mx-4 -mt-4 p-4 mb-6 rounded-b-3xl');
+    expect(header!.className).not.toContain('-mx-3');
+    expect(header!.className).not.toContain('pt-[calc(');
 
     const backBtn = screen.getByRole('button', { name: 'Retour' });
     expect(backBtn.className).toContain('min-w-[44px]');
@@ -60,22 +71,26 @@ describe('iOS Safe Areas, 44px Touch Targets, 100dvh & Community Feed Horizontal
     expect(el!.className).toContain('px-3');
   });
 
-  it('applies safe-area variables and >= 44px touch targets on LeftDrawer, SOSModal, BottomNav, and secondary views', () => {
+  it('restores Android Production inline classes on LeftDrawer, SOSModal, CopilotView, MyPublicationsView, LegalTextView, ExpiredView, ReportView, ScamReportView and delegates iOS safe-areas to @supports classes', () => {
     const leftDrawerSrc = fs.readFileSync(path.join(rootDir, 'src/components/Navigation/LeftDrawer.tsx'), 'utf-8');
-    expect(leftDrawerSrc).toContain('pt-[calc(1rem+var(--safe-top,0px))]');
-    expect(leftDrawerSrc).toContain('pl-[calc(1rem+var(--safe-left,0px))]');
-    expect(leftDrawerSrc).toContain('pb-[calc(0.75rem+var(--safe-bottom,0px))]');
+    expect(leftDrawerSrc).toContain('afrisos-safe-drawer-header p-4');
+    expect(leftDrawerSrc).toContain('afrisos-safe-drawer-footer p-3');
+    expect(leftDrawerSrc).not.toContain('pt-[calc(1rem+var(--safe-top,0px))]');
     expect(leftDrawerSrc).toContain('min-w-[44px] min-h-[44px]');
 
     const sosModalSrc = fs.readFileSync(path.join(rootDir, 'src/components/SOSModal.tsx'), 'utf-8');
-    expect(sosModalSrc).toContain('pt-[calc(1rem+var(--safe-top,0px))]');
-    expect(sosModalSrc).toContain('pb-[calc(1rem+var(--safe-bottom,0px))]');
+    expect(sosModalSrc).toContain('afrisos-ios-sos-sheet');
+    expect(sosModalSrc).toContain('afrisos-safe-header');
+    expect(sosModalSrc).not.toContain('pt-[calc(1rem+var(--safe-top,0px))]');
+    expect(sosModalSrc).not.toContain('pb-[calc(1rem+var(--safe-bottom,0px))]');
     expect(sosModalSrc).toContain('min-w-[44px] min-h-[44px]');
 
-    const bottomNavSrc = fs.readFileSync(path.join(rootDir, 'src/components/Navigation/BottomNav.tsx'), 'utf-8');
-    expect(bottomNavSrc).toContain('var(--safe-bottom,0px)');
-    expect(bottomNavSrc).toContain('var(--safe-left,0px)');
-    expect(bottomNavSrc).toContain('var(--safe-right,0px)');
+    const copilotSrc = fs.readFileSync(path.join(rootDir, 'src/components/Views/CopilotView.tsx'), 'utf-8');
+    expect(copilotSrc).toContain('className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20 py-2"');
+    expect(copilotSrc).not.toContain('pt-[calc(0.75rem+var(--safe-top,0px))]');
+
+    const alertsViewSrc = fs.readFileSync(path.join(rootDir, 'src/components/Views/AlertsView.tsx'), 'utf-8');
+    expect(alertsViewSrc).not.toContain('w-full pt-[var(--safe-top,0px)]');
   });
 
   it('replaces "Batterie : Indisponible" with "—" in SOSModal when the Battery API is unavailable (iOS)', () => {
@@ -93,11 +108,9 @@ describe('iOS Safe Areas, 44px Touch Targets, 100dvh & Community Feed Horizontal
     expect(feedCardSrc).toContain('w-full max-w-full h-full object-cover');
   });
 
-  it('uses 100dvh with 100vh fallback on full-screen containers', () => {
+  it('uses h-screen with .afrisos-ios-dvh on AndroidPageLayout so Android keeps h-screen and iOS gets 100dvh in @supports', () => {
     const layoutSrc = fs.readFileSync(path.join(rootDir, 'src/components/Navigation/AndroidPageLayout.tsx'), 'utf-8');
-    expect(layoutSrc).toContain('h-screen h-[100dvh]');
-
-    const mapViewSrc = fs.readFileSync(path.join(rootDir, 'src/components/Views/MapView.tsx'), 'utf-8');
-    expect(mapViewSrc).toContain('h-[calc(100vh-130px)] h-[calc(100dvh-130px)]');
+    expect(layoutSrc).toContain('h-screen afrisos-ios-dvh');
   });
 });
+

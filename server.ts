@@ -4900,6 +4900,11 @@ app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
       res.status(401).json({ error: "Non authentifié" });
       return;
     }
+    const founderAuth = await verifyFounderAuth(req);
+    if (!founderAuth.authorized) {
+      res.status(403).json({ error: founderAuth.error || "403 Forbidden : Ce compte n'a pas les droits Fondateur." });
+      return;
+    }
     const result = await evaluateProactiveAlerts(adminDb, vapidKeys);
     res.json({ success: true, ...result });
   } catch (err: any) {
@@ -13247,9 +13252,6 @@ async function startServer() {
     }
   });
 
-  // 4. Note de sécurité : La route /api/alerts/evaluate-incident a été supprimée (Option a).
-  // Les comptes USER ne créent pas d'alerte officielle dans alerts/ (réservé aux Sentinelles et Admins).
-
   // ==========================================
   // SERVER ROUTES FOR ACCOUNT TRASH & DELETION
   // ==========================================
@@ -13734,8 +13736,8 @@ async function startServer() {
   });
 }
 
-// Only start standalone server when running directly, not in Vercel Serverless environment
-if (!process.env.VERCEL && !process.env.NOW_REGION) {
+// Only start standalone server when running directly, not in Vercel Serverless or Vitest environment
+if (!process.env.VERCEL && !process.env.NOW_REGION && !process.env.VITEST) {
   startServer();
 }
 

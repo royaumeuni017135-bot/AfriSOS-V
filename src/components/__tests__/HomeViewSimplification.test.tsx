@@ -2,10 +2,12 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { HomeView } from '../Views/HomeView';
+import { SettingsView } from '../Views/SettingsView';
 import { Header } from '../Navigation/Header';
 import { LeftDrawer } from '../Navigation/LeftDrawer';
 import { Alert, CityPreset, SentinelleUser } from '../../types';
 import { AlertRepository } from '../../repositories/AlertRepository';
+import { getStoredPreferences, savePreferences } from '../../utils/storage';
 
 vi.mock('firebase/auth', () => ({
   getAuth: () => ({}),
@@ -29,6 +31,7 @@ vi.mock('firebase/firestore', () => ({
 
 vi.mock('../../config/firebase', () => ({
   isFirebaseConfigured: false,
+  isFirestore: () => false,
   auth: { currentUser: { uid: 'citizen_123', email: 'citizen@afrisos.org' } },
   db: {}
 }));
@@ -243,6 +246,30 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
     const onOpenFamily = vi.fn();
     const onOpenServices = vi.fn();
     const onOpenCopilot = vi.fn();
+
+    // Par défaut, les Actions Rapides sont désactivées
+    expect(getStoredPreferences().quickActionsEnabled).toBe(false);
+    const { unmount: unmountDefaultDisabled } = render(
+      <HomeView
+        user={mockUser}
+        incidents={[]}
+        selectedCity={mockCity}
+        onNavigateTab={onNavigateTab}
+        onOpenSOS={vi.fn()}
+        onOpenCopilot={onOpenCopilot}
+        onOpenExplore={vi.fn()}
+        onOpenTripProtection={onOpenTripProtection}
+        onOpenFamily={onOpenFamily}
+        onOpenServices={onOpenServices}
+        onVoteIncident={vi.fn()}
+        onShareIncident={vi.fn()}
+      />
+    );
+    expect(screen.queryByTestId('home-quick-actions')).toBeNull();
+    unmountDefaultDisabled();
+
+    // Une fois activées dans les paramètres
+    savePreferences({ quickActionsEnabled: true });
 
     for (const width of [390, 980, 1440]) {
       window.innerWidth = width;
@@ -473,5 +500,114 @@ describe('Étape 1 : Simplification de l’Accueil (mobile 390px, PC 980px et 14
     fireEvent.click(playBtn);
     const videoAfterClick = container.querySelector('video')!;
     expect(videoAfterClick.hasAttribute('controls')).toBe(true);
+  });
+
+  it('place le bloc Actions rapides dans les paramètres juste avant la barre de navigation, désactivé par défaut, filtre les modules désactivés et permet de réorganiser les 3 ou 4 éléments', () => {
+    localStorage.clear();
+    mockTripStatus = 'COMING_SOON';
+    mockFamilyStatus = 'HIDDEN';
+
+    const { unmount } = render(
+      <SettingsView
+        user={mockUser}
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const quickActionsSection = screen.getByTestId('settings-quick-actions-section');
+    const navPositionSection = screen.getByTestId('settings-nav-position-section');
+
+    // Le bloc Actions rapides est placé juste avant la section Position de la barre de navigation
+    expect(
+      quickActionsSection.compareDocumentPosition(navPositionSection) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    // Désactivé par défaut
+    const toggleBtn = screen.getByTestId('settings-quick-actions-toggle');
+    expect(toggleBtn.getAttribute('aria-checked')).toBe('false');
+
+    // Cercle familial étant désactivé (HIDDEN), seuls 3 éléments apparaissent (Mon trajet avec Bientôt, Services & Dépannage, Raphaël IA)
+    const orderList = screen.getByTestId('settings-quick-actions-order-list');
+    expect(orderList.children).toHaveLength(3);
+    expect(screen.queryByTestId('settings-quick-action-item-family')).toBeNull();
+    expect(screen.getByTestId('settings-quick-action-item-trip_protection').textContent).toContain('Bientôt');
+
+    // L'utilisateur met Raphaël IA en 1er et active les Actions rapides
+    fireEvent.click(screen.getByTestId('quick-action-move-first-raphael_ia'));
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn.getAttribute('aria-checked')).toBe('true');
+
+    // Vérifie que Raphaël IA est maintenant en 1ère position dans la liste des 3 éléments
+    expect(orderList.children[0].getAttribute('data-testid')).toBe('settings-quick-action-item-raphael_ia');
+
+    unmount();
+
+    // À l'accueil, les Actions rapides s'affichent avec Raphaël IA en premier et sans Cercle familial
+    const { unmount: unmountHome } = render(
+      <HomeView
+        user={mockUser}
+        incidents={[]}
+        selectedCity={mockCity}
+        onNavigateTab={vi.fn()}
+        onOpenSOS={vi.fn()}
+        onOpenCopilot={vi.fn()}
+        onOpenExplore={vi.fn()}
+        onOpenTripProtection={vi.fn()}
+        onOpenFamily={vi.fn()}
+        onOpenServices={vi.fn()}
+        onVoteIncident={vi.fn()}
+        onShareIncident={vi.fn()}
+      />
+    );
+
+    const homeRow = screen.getByTestId('home-quick-actions-row');
+    expect(homeRow.children).toHaveLength(3);
+    expect(homeRow.children[0].getAttribute('data-testid')).toBe('home-quick-action-raphael_ia');
+    expect(screen.queryByTestId('home-quick-action-family')).toBeNull();
+    unmountHome();
+
+    // Si Cercle familial est réaffiché (ACTIVE ou COMING_SOON), les 4 éléments apparaissent et peuvent être réorganisés
+    mockFamilyStatus = 'ACTIVE';
+    const { unmount: unmountSettings4 } = render(
+      <SettingsView
+        user={mockUser}
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const orderList4 = screen.getByTestId('settings-quick-actions-order-list');
+    expect(orderList4.children).toHaveLength(4);
+    expect(screen.getByTestId('settings-quick-action-item-family')).toBeTruthy();
+
+    // Mettre Cercle familial en 1er parmi les 4
+    fireEvent.click(screen.getByTestId('quick-action-move-first-family'));
+    expect(orderList4.children[0].getAttribute('data-testid')).toBe('settings-quick-action-item-family');
+    unmountSettings4();
+
+    const { unmount: unmountHome4 } = render(
+      <HomeView
+        user={mockUser}
+        incidents={[]}
+        selectedCity={mockCity}
+        onNavigateTab={vi.fn()}
+        onOpenSOS={vi.fn()}
+        onOpenCopilot={vi.fn()}
+        onOpenExplore={vi.fn()}
+        onOpenTripProtection={vi.fn()}
+        onOpenFamily={vi.fn()}
+        onOpenServices={vi.fn()}
+        onVoteIncident={vi.fn()}
+        onShareIncident={vi.fn()}
+      />
+    );
+
+    const homeRow4 = screen.getByTestId('home-quick-actions-row');
+    expect(homeRow4.children).toHaveLength(4);
+    expect(homeRow4.children[0].getAttribute('data-testid')).toBe('home-quick-action-family');
+    unmountHome4();
   });
 });

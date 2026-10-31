@@ -168,7 +168,7 @@ export class AlertRepository {
         // Option (a) : Pour un compte USER (citoyen), AlertRepository ne tente plus d'écrire dans alerts/
         // Les règles Firestore l'interdisent volontairement. L'alerte issue du signalement reste
         // visible localement dans le cache (localStorage) pour le citoyen déclarant, sans tenter
-        // d'écriture dans alerts/ ni appeler /api/alerts/evaluate-incident.
+        // d'écriture distante dans alerts/.
         return updated;
       }
 

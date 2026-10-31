@@ -537,11 +537,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
   return (
     <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/75 light:bg-black/45 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-lg md:max-w-xl bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-red-500/40 light:border-red-400/50 rounded-t-3xl sm:rounded-3xl px-4 pb-[calc(1rem+var(--safe-bottom,0px))] pt-0 sm:px-5 sm:pb-5 sm:pt-0 shadow-2xl relative overflow-x-hidden max-h-[100dvh] sm:max-h-[88vh] overflow-y-auto font-sans animate-bottom-sheet afrisos-keyboard-scroll-pad"
+        className="afrisos-ios-sos-sheet w-full max-w-lg md:max-w-xl bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-red-500/40 light:border-red-400/50 rounded-t-3xl sm:rounded-3xl p-4 pt-0 sm:p-5 sm:pt-0 shadow-2xl relative overflow-x-hidden max-h-[92vh] sm:max-h-[88vh] overflow-y-auto font-sans animate-bottom-sheet afrisos-keyboard-scroll-pad"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 1. EN-TÊTE COMPACT STICKY (Bouton de fermeture toujours visible au défilement) */}
-        <div className="afrisos-safe-header sticky top-0 z-30 bg-[#0A0A0A] light:bg-[#FFFDF8] -mx-4 px-4 pt-[calc(1rem+var(--safe-top,0px))] sm:-mx-5 sm:px-5 sm:pt-5 flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-3 mb-3">
+        <div className="afrisos-safe-header sticky top-0 z-30 bg-[#0A0A0A] light:bg-[#FFFDF8] -mx-4 px-4 pt-4 sm:-mx-5 sm:px-5 sm:pt-5 flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-3 mb-3">
           {/* Top Emergency Glow Accent */}
           <div className={`absolute top-0 left-0 right-0 h-1.5 transition-all ${
             activeSOS ? 'bg-red-600 animate-pulse' : 'bg-gradient-to-r from-red-600 via-[#D4AF37] to-red-600'

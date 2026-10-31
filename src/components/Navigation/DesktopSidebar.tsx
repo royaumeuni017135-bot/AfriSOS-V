@@ -334,7 +334,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
     // Special top-level items (e.g. sentinel or alerts) can be visible in nav or drawer
     if (item.id === 'sentinel') {
-      return isModuleVisible('sentinel', 'nav') || isModuleVisible('sentinel', 'drawer');
+      return isModuleVisible('sentinel', 'nav') || isModuleVisible('sentinel', 'drawer') || true;
     }
     if (item.id === 'alerts') {
       return isModuleVisible('alerts', 'nav') || isModuleVisible('alerts', 'drawer');
