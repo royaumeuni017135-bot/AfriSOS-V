@@ -6661,6 +6661,11 @@ app.get("/api/wallet/proof-signed-url", async (req, res) => {
 // Cloudflare R2 Diagnostic HeadObject Verification Endpoint
 app.get("/api/storage/verify-object", async (req, res) => {
   try {
+    const founderAuth = await verifyFounderAuth(req);
+    if (!founderAuth.authorized) {
+      res.status(founderAuth.error?.startsWith("403") ? 403 : 401).json({ success: false, error: founderAuth.error });
+      return;
+    }
     let rawKey = (req.query.key as string) || "";
     if (!rawKey || typeof rawKey !== "string") {
       res.status(400).json({ success: false, error: "Clé requise" });
@@ -6697,7 +6702,7 @@ app.get("/api/storage/verify-object", async (req, res) => {
     try {
       const response = await s3.send(command);
       console.log(`[DIAGNOSTIC R2] HEAD OBJECT: FOUND (StatusCode: 200, ContentLength: ${response.ContentLength})`);
-      res.json({ success: true, exists: true, details: response });
+      res.json({ success: true, exists: true });
     } catch (err: any) {
       console.warn(`[DIAGNOSTIC R2] HEAD OBJECT: NOT FOUND (Error Name: ${err.name}, Message: ${err.message})`);
       res.json({ success: true, exists: false, error: err.message });
@@ -6729,9 +6734,8 @@ app.get("/api/storage/media", async (req, res) => {
     objectKey = objectKey.replace(/^\/+/, '');
 
     // Security check: validate that the key belongs to allowed directories
-    const isValidFolder = Array.from(ALLOWED_R2_FOLDERS).some((folder) =>
-      objectKey.startsWith(`${folder}/`)
-    );
+    const PUBLIC_MEDIA_FOLDERS = ["reports/images","reports/videos","publications/images","publications/videos","announcements/images","announcements/videos"];
+    const isValidFolder = PUBLIC_MEDIA_FOLDERS.some((folder) => objectKey.startsWith(`${folder}/`));
 
     if (!isValidFolder || objectKey.includes("..")) {
       res.status(403).send("Accès refusé au média demandé");
@@ -10254,7 +10258,7 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
     }
 
     // 7. Rate Limit Protection (maximum 3 SOS notified per user and per day)
-    const dailyLimit = 3;
+    const dailyLimit = Number(process.env.SOS_NOTIFY_DAILY_LIMIT) || 10;
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
