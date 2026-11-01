@@ -711,7 +711,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
           )}
 
           {/* Menu « ⋯ » déplacé dans l'en-tête (en haut à droite) */}
-          <div className="relative shrink-0 z-30" ref={menuRef} onClick={(e) => e.stopPropagation()}>
+          <div className={`relative shrink-0 ${isMenuOpen ? 'z-30' : 'z-[1]'}`} ref={menuRef} onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               id={`feed-more-btn-${pub.id}`}

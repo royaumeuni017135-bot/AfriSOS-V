@@ -4,7 +4,7 @@ import {
   Wallet as WalletIcon, ArrowDownRight, ArrowUpRight, CheckCircle2, XCircle, 
   Clock, AlertTriangle, ShieldCheck, DollarSign, X, Eye, PlusCircle, 
   UserCheck, ShieldAlert, Sparkles, RefreshCw, FileText, Smartphone, Settings,
-  Save, CheckCircle, Archive, ArchiveRestore, Palette, Coins, Sliders, Lock, Check, Search, User, Wrench, ChevronDown, ChevronUp
+  Save, CheckCircle, Archive, ArchiveRestore, Palette, Coins, Sliders, Lock, Check, Search, User, Wrench, ChevronDown, ChevronUp, Hash
 } from 'lucide-react';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 import { db } from '../../config/firebase';
@@ -15,6 +15,7 @@ import { useModuleRegistry, ModuleStatus } from '../../context/ModuleRegistryCon
 import { FOUNDER_EMAIL, useSupremeFounderClaim } from '../../config/founder';
 import { TokenPricingManagerPanel } from './TokenPricingManagerPanel';
 import { SecurityPacksManagerPanel } from './SecurityPacksManagerPanel';
+import { WatcherNumbersManagerPanel } from './WatcherNumbersManagerPanel';
 
 const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: string }> = ({ objectKeyOrUrl, alt, className }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -109,7 +110,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const [walletConfig, setWalletConfig] = useState<WalletAppConfig>(DEFAULT_WALLET_CONFIG);
   const [isLoading, setIsLoading] = useState(true);
   
-  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'ledger' | 'config' | 'metrics' | 'avatars' | 'security_packs'>('deposits');
+  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'ledger' | 'config' | 'metrics' | 'avatars' | 'security_packs' | 'watcher_numbers'>('deposits');
   const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
   const [depositFilter, setDepositFilter] = useState<'PENDING' | 'VALIDATED' | 'REJECTED' | 'ARCHIVED' | 'ALL'>('PENDING');
 
@@ -683,6 +684,12 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               className={`flex-1 min-w-[140px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'security_packs' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
             >
               🛡️ Pack Sécurité
+            </button>
+            <button
+              onClick={() => setActiveSubTab('watcher_numbers')}
+              className={`flex-1 min-w-[170px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'watcher_numbers' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+            >
+              🔢 Numéros de Veilleur
             </button>
           </>
         )}
@@ -1642,6 +1649,42 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             </div>
 
             <SecurityPacksManagerPanel
+              currentUserEmail={auth?.currentUser?.email || user?.email}
+              onNotify={(msg) => onAddAuditLog(msg, 'system')}
+            />
+          </div>
+        )
+      )}
+
+      {/* SUB-TAB: WATCHER NUMBERS (SOUS-MODULE DÉDIÉ AUX NUMÉROS DE VEILLEUR) */}
+      {activeSubTab === 'watcher_numbers' && (
+        !isStrictFounderEmail ? (
+          <div className="p-6 rounded-3xl bg-amber-50 dark:bg-[#12100B] border-2 border-amber-400 dark:border-[#D4AF37]/50 text-center space-y-2">
+            <Lock className="w-8 h-8 text-amber-600 dark:text-[#D4AF37] mx-auto" />
+            <h3 className="text-sm font-serif font-black uppercase text-gray-900 dark:text-white">
+              Accès Strictement Réservé au Fondateur Suprême
+            </h3>
+            <p className="text-xs text-gray-600 dark:text-gray-400">
+              Seul le Fondateur Suprême peut administrer la liste vendable des Numéros de Veilleur et leurs tarifs.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <div className="p-5 rounded-3xl bg-amber-50/90 dark:bg-[#0D1017] border-2 border-amber-400/70 dark:border-[var(--afrisos-gold)]/60 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-amber-800 dark:text-[var(--afrisos-gold)]">
+                  <Hash className="w-5 h-5" />
+                  <h3 className="text-sm font-serif font-black uppercase tracking-wider">
+                    Sous-Module Souverain : Numéros de Veilleur Personnalisés
+                  </h3>
+                </div>
+                <p className="text-xs text-gray-700 dark:text-gray-300">
+                  Administration souveraine des numéros vendables : liste de numéros, tarifs par catégorie et par numéro, offres spéciales et visibilité citoyenne.
+                </p>
+              </div>
+            </div>
+
+            <WatcherNumbersManagerPanel
               currentUserEmail={auth?.currentUser?.email || user?.email}
               onNotify={(msg) => onAddAuditLog(msg, 'system')}
             />

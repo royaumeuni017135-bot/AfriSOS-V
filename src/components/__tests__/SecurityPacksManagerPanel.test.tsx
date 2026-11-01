@@ -51,7 +51,7 @@ describe('SecurityPacksManagerPanel & Module security_pack', () => {
     expect(mod?.shortDescription).toBe('Limite SOS et contacts SMS plus élevés, payés avec le Wallet.');
     expect(mod?.parentId).toBe('monetization');
     expect(mod?.status).toBe('COMING_SOON');
-    expect(mod?.isCitizenVisible).toBe(true);
+    expect(mod?.isCitizenVisible).toBe(false);
     expect(mod?.allowGuest).toBe(false);
     expect(mod?.allowUser).toBe(true);
     expect(mod?.showInDrawer).toBe(false);
