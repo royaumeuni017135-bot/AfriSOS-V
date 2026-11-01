@@ -476,16 +476,8 @@ export class IncidentRepository {
             }
           });
           await updateDoc(incidentRef, cleanUpdates);
-          console.log('[VOTE_DIAG] updateDoc OK', incidentId);
-        } else if ('confirmerIds' in updates || 'contesterIds' in updates) {
-          console.error('[VOTE_DIAG] incident absent de Firestore', incidentId);
-          try { window.alert(`DIAGNOSTIC VOTE\nL'incident ${incidentId} n'existe pas dans Firestore : vote local uniquement.`); } catch {}
         }
       } catch (err: any) {
-        if ('confirmerIds' in updates || 'contesterIds' in updates) {
-          console.error('[VOTE_DIAG] updateDoc refusé', incidentId, err?.code, err?.message);
-          try { window.alert(`DIAGNOSTIC VOTE\nCode: ${err?.code || 'inconnu'}\nMessage: ${err?.message || String(err)}`); } catch {}
-        }
         if (err?.code !== 'not-found' && err?.code !== 'permission-denied') {
           console.warn('[IncidentRepository] Firestore update warning (mis à jour en local uniquement):', err?.message || err);
         }

@@ -1,5 +1,4 @@
 import React, { useState, useRef } from 'react';
-import { voteDiag } from '../utils/voteDiag';
 import { ThumbsUp, ThumbsDown } from 'lucide-react';
 
 export type PublicationReactionType = 'like' | 'dislike';
@@ -112,7 +111,6 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       );
       return;
     }
-    voteDiag(`LIKE clic | enCours=${updatingRef.current} bloqueParent=${isVotePending} dejaLike=${effectiveIsLiked} signalement=${isIncidentItem} id=${itemId}`);
     if (updatingRef.current) return;
     updatingRef.current = true;
 
@@ -153,9 +151,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
 
     try {
       await serviceToggleLike(itemId, userId);
-      voteDiag('LIKE terminé OK');
     } catch (err: any) {
-      voteDiag('LIKE ERREUR ' + (err?.code || '') + ' ' + (err?.message || ''));
       setOptimisticState(prevSnapshot);
       if (onVoteChange) {
         onVoteChange(prevSnapshot.likesCount, prevSnapshot.likedBy, prevSnapshot.dislikesCount, prevSnapshot.dislikedBy);
@@ -183,7 +179,6 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       return;
     }
     if (!serviceToggleDislike) return;
-    voteDiag(`DISLIKE clic | enCours=${updatingRef.current} bloqueParent=${isVotePending} dejaDisliked=${effectiveIsDisliked} signalement=${isIncidentItem} id=${itemId}`);
     if (updatingRef.current) return;
     updatingRef.current = true;
 
@@ -224,9 +219,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
 
     try {
       await serviceToggleDislike(itemId, userId);
-      voteDiag('DISLIKE terminé OK');
     } catch (err: any) {
-      voteDiag('DISLIKE ERREUR ' + (err?.code || '') + ' ' + (err?.message || ''));
       setOptimisticState(prevSnapshot);
       if (onVoteChange) {
         onVoteChange(prevSnapshot.likesCount, prevSnapshot.likedBy, prevSnapshot.dislikesCount, prevSnapshot.dislikedBy);

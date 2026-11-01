@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { voteDiag } from './utils/voteDiag';
 import { X } from 'lucide-react';
 import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
 import { SentinelPassVerificationView } from './components/Views/SentinelPassVerificationView';
@@ -997,7 +996,6 @@ function MainAppContent() {
       triggerAuthRequiredModal('Connectez-vous avec Google pour confirmer ou contester des incidents et cumuler du score de confiance.');
       return;
     }
-    voteDiag(`APP vote signalement ${voteType} ${incidentId}`);
 
     // MISE À JOUR OPTIMISTE LOCALE ET IMMUABLE (sans clignotement)
     const originalIncidents = [...incidents];
@@ -1058,16 +1056,12 @@ function MainAppContent() {
 
     try {
       const res = await voteIncident(incidentId, voteType, firebaseUser.uid);
-      voteDiag('APP vote signalement terminé');
       setIncidents(res.incidents);
       const notifs = getStoredNotifications();
       setUnreadNotifsCount(notifs.filter(n => !n.read).length);
     } catch (err: any) {
-      voteDiag('APP ERREUR ' + (err?.code || '') + ' ' + (err?.message || ''));
       // ANNULATION de la mise à jour optimiste en cas d'échec
       setIncidents(originalIncidents);
-      console.error('[VOTE_DIAG] échec du vote', { incidentId, voteType, code: err?.code, message: err?.message, err });
-      try { window.alert(`DIAGNOSTIC VOTE\nCode: ${err?.code || 'inconnu'}\nMessage: ${err?.message || String(err)}`); } catch {}
       
       // On ajoute une notification système non intrusive pour l'utilisateur
       NotificationRepository.add({

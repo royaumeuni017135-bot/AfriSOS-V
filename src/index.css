@@ -1251,3 +1251,16 @@ body.light .btn-delete-account:hover *,
     max-height: 100dvh;
   }
 }
+
+/* Anti-hachures Android Chrome : allège les effets GPU (rendu quasi identique) */
+[class~="blur-xl"],
+[class~="blur-2xl"],
+[class~="blur-3xl"] {
+  display: none !important;
+}
+[aria-label="Barre de navigation inférieure"] {
+  box-shadow: none !important;
+}
+.animate-ping {
+  animation: none !important;
+}
