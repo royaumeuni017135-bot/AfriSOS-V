@@ -70,6 +70,18 @@ export function isMockIncident(incident: Incident | string | null | undefined): 
   // Drapeaux explicites
   if (incident.isDemo || incident.simulation) return true;
 
+  // Un incident créé par un vrai utilisateur (authorId = un UID Firebase réel,
+  // id au format inc_ suivi d'un horodatage à 13 chiffres, sans isDemo ni simulation)
+  // ne subit JAMAIS les heuristiques sur le texte (titre / description).
+  const authorId = (incident.authorId || '').trim();
+  const isRealIncidentTimestampId = /^inc_\d{13}$/.test(id);
+  const isRealFirebaseUid =
+    /^[A-Za-z0-9]{20,36}$/.test(authorId) &&
+    !/^(user_|usr_|sentinel_guest|guest|demo|mock|test)/i.test(authorId);
+  if (isRealIncidentTimestampId && isRealFirebaseUid) {
+    return false;
+  }
+
   // Filtrage sémantique par titre et description (filet de sécurité absolu contre les résidus de test)
   const titleNorm = (incident.title || '').trim().toLowerCase();
   if (titleNorm) {
