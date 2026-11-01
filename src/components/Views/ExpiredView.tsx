@@ -341,13 +341,13 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#08080A] light:bg-[#FAF8F5] text-[#171513] dark:text-white pb-36">
+    <div className="min-h-screen afrisos-ios-min-dvh bg-[#08080A] light:bg-[#FAF8F5] text-[#171513] dark:text-white pb-36">
       {/* Top Header Fixe */}
-      <div className="sticky top-0 z-30 bg-[#0E0E10]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md border-b border-gray-800 light:border-[#E5E0D5] px-4 py-3">
+      <div className="afrisos-safe-header sticky top-0 z-30 bg-[#0E0E10]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md border-b border-gray-800 light:border-[#E5E0D5] px-4 py-3">
         <div className="max-w-2xl mx-auto flex items-center justify-between">
           <button
             onClick={onBack}
-            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-white/10 light:bg-gray-100 hover:bg-white/20 light:hover:bg-gray-200 flex items-center justify-center transition-all active:scale-95 text-[#171513] dark:text-white shrink-0 cursor-pointer"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white/10 light:bg-gray-100 hover:bg-white/20 light:hover:bg-gray-200 flex items-center justify-center transition-all active:scale-95 text-[#171513] dark:text-white shrink-0 cursor-pointer"
             aria-label="Retour"
           >
             <ArrowLeft className="w-5 h-5 stroke-[2.2]" />

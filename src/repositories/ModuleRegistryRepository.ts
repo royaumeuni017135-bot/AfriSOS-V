@@ -68,6 +68,17 @@ export class ModuleRegistryRepository {
                 ...({ offresWalletDisabledV1: true } as any)
               };
             }
+            const cachedSentinel = parsed.modules['sentinel'] as (SystemModuleConfig & { sentinelComingSoonV1?: boolean }) | undefined;
+            if (cachedSentinel && !cachedSentinel.sentinelComingSoonV1) {
+              parsed.modules['sentinel'] = {
+                ...cachedSentinel,
+                status: 'COMING_SOON',
+                isCitizenVisible: true,
+                showInNav: true,
+                comingSoonMessage: 'Bientôt disponible — Le Réseau des Sentinelles AfriSOS est en cours de déploiement.',
+                ...({ sentinelComingSoonV1: true } as any)
+              };
+            }
             const merged: Record<string, SystemModuleConfig> = {};
             CANONICAL_DEFAULT_MODULES.forEach(defMod => {
               if (parsed.modules[defMod.id]) {
@@ -173,6 +184,32 @@ export class ModuleRegistryRepository {
                 setDoc(doc(db, COLLECTION_NAME, 'drawer_my_space_offers'), {
                   ...remoteConfigs['drawer_my_space_offers'],
                   offresWalletDisabledV1: true,
+                  updatedAt: new Date().toISOString()
+                }, { merge: true }).catch(() => {});
+              } catch {
+                // Ignore
+              }
+            }
+          }
+
+          // Migration ponctuelle : la page Sentinelles doit toujours exister à l'accueil et afficher Bientôt disponible (COMING_SOON)
+          const remoteSentinel = remoteConfigs['sentinel'] as (Partial<SystemModuleConfig> & { sentinelComingSoonV1?: boolean }) | undefined;
+          if (!remoteSentinel || !remoteSentinel.sentinelComingSoonV1) {
+            remoteConfigs['sentinel'] = {
+              ...(remoteSentinel || {}),
+              id: 'sentinel',
+              status: 'COMING_SOON',
+              isCitizenVisible: true,
+              showInNav: true,
+              comingSoonMessage: 'Bientôt disponible — Le Réseau des Sentinelles AfriSOS est en cours de déploiement.',
+              ...({ sentinelComingSoonV1: true } as any)
+            };
+
+            if (isSupremeFounder()) {
+              try {
+                setDoc(doc(db, COLLECTION_NAME, 'sentinel'), {
+                  ...remoteConfigs['sentinel'],
+                  sentinelComingSoonV1: true,
                   updatedAt: new Date().toISOString()
                 }, { merge: true }).catch(() => {});
               } catch {

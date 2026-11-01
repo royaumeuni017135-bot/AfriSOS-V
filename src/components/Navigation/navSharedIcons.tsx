@@ -4,6 +4,7 @@ import {
   PlusCircle,
   SatelliteDish,
   Bell,
+  User,
   MapPin,
   ChevronDown,
   ChevronUp,
@@ -13,7 +14,7 @@ import {
 
 /**
  * Module partagé des icônes et styles de navigation (BottomNav, TopTabBar, ReportSquareButton).
- * Garantit que les 4 onglets (Accueil, Carte, Sentinelles, Notifications) et le bouton Signaler
+ * Garantit que les 4 onglets (Accueil, Carte, Sentinelles, Notifications, Profil) et le bouton Signaler
  * utilisent exactement les mêmes composants d'icônes, tailles, épaisseurs de trait, couleurs et badge rouge.
  */
 export const NAV_TAB_ICONS = {
@@ -22,6 +23,7 @@ export const NAV_TAB_ICONS = {
   report: PlusCircle,
   sentinel: SatelliteDish,
   alerts: Bell,
+  profile: User,
 } as const;
 
 export const NAV_FOUNDER_MENU_ICONS = {

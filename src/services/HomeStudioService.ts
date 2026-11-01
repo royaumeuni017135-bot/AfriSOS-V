@@ -234,8 +234,8 @@ export const DEFAULT_HOME_STUDIO_CONFIG: HomeStudioConfig = {
     items: DEFAULT_COMPLEMENTARY_MODULES_ITEMS.map(i => ({ ...i }))
   },
   navigation: {
-    mode: 'floating',
-    showCollapseToggle: true,
+    mode: 'fixed',
+    showCollapseToggle: false,
     pcRightDrawerDefault: 'auto'
   },
   version: 1,
@@ -351,11 +351,11 @@ function normalizeNavigation(
   incoming: Partial<HomeNavigationConfig> | undefined
 ): HomeNavigationConfig {
   const mode: BottomNavPresentationMode =
-    incoming?.mode === 'fixed' ? 'fixed' : 'floating';
+    incoming?.mode === 'floating' ? 'floating' : 'fixed';
   const showCollapseToggle =
     typeof incoming?.showCollapseToggle === 'boolean'
       ? incoming.showCollapseToggle
-      : true;
+      : mode === 'floating';
   const pcRightDrawerDefault: PcRightDrawerDefaultMode =
     incoming?.pcRightDrawerDefault === 'open' ||
     incoming?.pcRightDrawerDefault === 'collapsed'

@@ -494,19 +494,8 @@ export class RaphaelProgressService {
   }
 
   static async unlockSkill(skillId: string): Promise<boolean> {
-    const progress = await this.getProgress();
-    const skillTree = await this.getSkillTree();
-    const node = skillTree.find(n => n.id === skillId);
-    if (!node || node.partnershipRequired) return false;
-
-    const status = this.evaluateSkillStatus(node, progress);
-    if (status === 'AVAILABLE' || status === 'UNLOCKED') {
-      progress.skills[node.id] = true;
-      const cacheKey = `${PROGRESS_STORAGE_KEY_PREFIX}_${progress.userId}`;
-      localStorage.setItem(cacheKey, JSON.stringify(progress));
-      return true;
-    }
-    return false;
+    const updated = await this.callBackendAction({ action: 'unlock_skill' });
+    return Boolean(updated && updated.skills && updated.skills[skillId] === true);
   }
 
   /**
@@ -532,7 +521,7 @@ export class RaphaelProgressService {
     if (db && progress.userId) {
       try {
         const { doc, setDoc } = await import('firebase/firestore');
-        const docRef = doc(db, 'users', progress.userId, 'raphaelData', 'progress');
+        const docRef = doc(db, 'users', progress.userId, 'raphaelProgress', 'state');
         await setDoc(docRef, {
           skills: progress.skills,
           level: progress.level,

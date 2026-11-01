@@ -128,8 +128,16 @@ describe('Partie 1 — Signal souverain pour le fondateur uniquement', () => {
 });
 
 describe('Partie 2 — Page Paramètres en « Android first »', () => {
-  it('utilise toute la largeur avec marges réduites (p-3.5 sm:p-4) sur téléphone et conserve max-w-2xl en mode desktop, sans changer l’ordre des réglages', () => {
-    render(
+  const setViewport = (width: number, height: number) => {
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: width });
+    Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: height });
+    window.dispatchEvent(new Event('resize'));
+  };
+
+  it('utilise toute la largeur avec marges réduites (p-3.5 sm:p-4) sur téléphone/tablette et rend les paramètres de barre fonctionnels sur Android, iPhone et tablette', () => {
+    // Test sur Android (360x800)
+    setViewport(360, 800);
+    const { unmount } = render(
       <SettingsView
         user={{
           id: 'citizen-1',
@@ -169,6 +177,7 @@ describe('Partie 2 — Page Paramètres en « Android first »', () => {
     const idxApparence = fullText.indexOf('Apparence & Accessibilité');
     const idxAlertes = fullText.indexOf('Alertes & Notifications');
     const idxConfidentialite = fullText.indexOf('Confidentialité & Sécurité');
+    const idxNavPosition = fullText.indexOf('Position de la barre de navigation');
     const idxApp = fullText.indexOf('Application & Données');
 
     expect(idxCompte).toBeGreaterThanOrEqual(0);
@@ -176,6 +185,86 @@ describe('Partie 2 — Page Paramètres en « Android first »', () => {
     expect(idxApparence).toBeGreaterThan(idxUrgence);
     expect(idxAlertes).toBeGreaterThan(idxApparence);
     expect(idxConfidentialite).toBeGreaterThan(idxAlertes);
-    expect(idxApp).toBeGreaterThan(idxConfidentialite);
+    expect(idxNavPosition).toBeGreaterThan(idxConfidentialite);
+    expect(idxApp).toBeGreaterThan(idxNavPosition);
+
+    // Sur Android / iPhone / Tablette, la section n'est pas grisée
+    const navSection = screen.getByTestId('settings-nav-position-section');
+    expect(navSection.getAttribute('data-pc-disabled')).toBe('false');
+
+    const btnBottom = screen.getByTestId('settings-nav-pos-bottom') as HTMLButtonElement;
+    const btnTop = screen.getByTestId('settings-nav-pos-top') as HTMLButtonElement;
+    const btnFixed = screen.getByTestId('settings-nav-style-fixed') as HTMLButtonElement;
+    const btnFloating = screen.getByTestId('settings-nav-style-floating') as HTMLButtonElement;
+    expect(btnBottom.disabled).toBe(false);
+    expect(btnTop.disabled).toBe(false);
+    expect(btnFixed.disabled).toBe(false);
+    expect(btnFloating.disabled).toBe(false);
+
+    fireEvent.click(btnTop);
+    expect(window.localStorage.getItem('afrisos_appconfig_navigation_v2')).toBe('top');
+
+    fireEvent.click(btnBottom);
+    expect(window.localStorage.getItem('afrisos_appconfig_navigation_v2')).toBe('bottom');
+
+    fireEvent.click(btnFloating);
+    expect(window.localStorage.getItem('afrisos_appconfig_navigation_style_v1')).toBe('floating');
+
+    fireEvent.click(btnFixed);
+    expect(window.localStorage.getItem('afrisos_appconfig_navigation_style_v1')).toBe('fixed');
+
+    // Test sur Tablette (768x1024) -> reste fonctionnel
+    setViewport(768, 1024);
+    expect(navSection.getAttribute('data-pc-disabled')).toBe('false');
+    expect(btnFloating.disabled).toBe(false);
+    unmount();
+  });
+
+  it('grise et désactive les paramètres de la barre de navigation lorsqu’on est en mode PC (1280x800)', () => {
+    window.localStorage.setItem('afrisos_appconfig_navigation_v2', 'bottom');
+    window.localStorage.setItem('afrisos_appconfig_navigation_style_v1', 'fixed');
+    setViewport(1280, 800);
+
+    const { unmount } = render(
+      <SettingsView
+        user={{
+          id: 'citizen-1',
+          name: 'Citoyen Test',
+          email: 'citoyen@example.com',
+          role: 'SENTINEL',
+          trustScore: 80
+        } as any}
+        selectedCity={IVORIAN_COMMUNES_AND_CITIES[0]}
+        theme="dark"
+        onSelectTheme={vi.fn()}
+        textSize={'default' as any}
+        onSelectTextSize={vi.fn()}
+        fontFamily="inter"
+        onSelectFontFamily={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+
+    const navSection = screen.getByTestId('settings-nav-position-section');
+    expect(navSection.getAttribute('data-pc-disabled')).toBe('true');
+    expect(navSection.className).toContain('opacity-50');
+    expect(screen.getByTestId('settings-nav-pc-disabled-notice')).toBeTruthy();
+
+    const btnBottom = screen.getByTestId('settings-nav-pos-bottom') as HTMLButtonElement;
+    const btnTop = screen.getByTestId('settings-nav-pos-top') as HTMLButtonElement;
+    const btnFixed = screen.getByTestId('settings-nav-style-fixed') as HTMLButtonElement;
+    const btnFloating = screen.getByTestId('settings-nav-style-floating') as HTMLButtonElement;
+
+    expect(btnBottom.disabled).toBe(true);
+    expect(btnTop.disabled).toBe(true);
+    expect(btnFixed.disabled).toBe(true);
+    expect(btnFloating.disabled).toBe(true);
+
+    // Clic ignoré en mode PC
+    fireEvent.click(btnTop);
+    expect(window.localStorage.getItem('afrisos_appconfig_navigation_v2')).toBe('bottom');
+    fireEvent.click(btnFloating);
+    expect(window.localStorage.getItem('afrisos_appconfig_navigation_style_v1')).toBe('fixed');
+    unmount();
   });
 });

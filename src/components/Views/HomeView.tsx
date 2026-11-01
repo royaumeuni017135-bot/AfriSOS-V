@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { reuseUnchangedPublications } from '../../utils/stablePublications';
 import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { 
   AlertTriangle, 
@@ -175,23 +176,51 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const showMap = isModuleOperationalForCitizen('map');
   const showIntelligence = isModuleOperationalForCitizen('intelligence');
   const showCopilot = isModuleOperationalForCitizen('copilot');
+  const tripMod = getModule('trip_protection');
+  const tripStatus = getModuleStatus('trip_protection');
   const showTripProtection =
     isModuleVisible('drawer_security_vigilance', 'drawer') &&
-    isModuleVisible('trip_protection', 'drawer');
+    isModuleVisible('trip_protection', 'drawer') &&
+    tripStatus !== 'HIDDEN' &&
+    tripStatus !== 'INACTIVE' &&
+    tripMod?.isCitizenVisible !== false;
   const familyMod = getModule('family');
   const familyStatus = getModuleStatus('family');
   const showFamily =
-    registryIsSuperFounder ||
-    (isModuleVisible('drawer_security_vigilance', 'drawer') &&
+    isModuleVisible('drawer_security_vigilance', 'drawer') &&
     isModuleVisible('family', 'drawer') &&
     familyStatus !== 'HIDDEN' &&
     familyStatus !== 'INACTIVE' &&
-    familyMod?.isCitizenVisible !== false);
+    familyMod?.isCitizenVisible !== false;
   const showPublications = isModuleVisible('publications');
+  const servicesMod = getModule('services');
+  const servicesStatus = getModuleStatus('services');
   const showServicesShortcut =
     isModuleVisible('drawer_discovery_services', 'drawer') &&
-    isModuleVisible('services', 'drawer');
+    isModuleVisible('services', 'drawer') &&
+    servicesStatus !== 'HIDDEN' &&
+    servicesStatus !== 'INACTIVE' &&
+    servicesMod?.isCitizenVisible !== false;
+  const copilotMod = getModule('copilot');
+  const copilotStatus = getModuleStatus('copilot');
+  const showCopilotQuickAction =
+    isModuleVisible('drawer_security_vigilance', 'drawer') &&
+    isModuleVisible('copilot', 'drawer') &&
+    copilotStatus !== 'HIDDEN' &&
+    copilotStatus !== 'INACTIVE' &&
+    copilotMod?.isCitizenVisible !== false;
   const quickReportSub = useSubFeature('quick_report');
+
+  const [appPrefs, setAppPrefs] = useState(() => getStoredPreferences());
+  useEffect(() => {
+    const syncPrefs = () => setAppPrefs(getStoredPreferences());
+    window.addEventListener('afrisos_preferences_updated', syncPrefs);
+    window.addEventListener('afrisos_cloud_settings_restored', syncPrefs);
+    return () => {
+      window.removeEventListener('afrisos_preferences_updated', syncPrefs);
+      window.removeEventListener('afrisos_cloud_settings_restored', syncPrefs);
+    };
+  }, []);
 
   // États du fil et des données réelles
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
@@ -382,7 +411,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         const allowed = PublicationService.getUnifiedPublications(user, firebaseUser, incidents);
         if (isMounted) {
           setPublications(prev => {
-            return allowed.map(newPub => {
+            const mergedPubs = allowed.map(newPub => {
               if (pendingVotesRef.current.has(newPub.id)) {
                 const existing = prev.find(p => p.id === newPub.id);
                 if (existing) {
@@ -397,6 +426,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               }
               return newPub;
             });
+            return reuseUnchangedPublications(prev, mergedPubs);
           });
           setSelectedCommentPub(prev => {
             if (!prev) return null;
@@ -1194,7 +1224,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     } : p));
 
     try {
-      const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+      const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id, !isAlreadyLiked);
       if (res && res.success) {
         const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;
         const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
@@ -1266,7 +1296,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     } : p));
 
     try {
-      const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id);
+      const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id, !isAlreadyDisliked);
       if (res && res.success) {
         const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
         const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;
@@ -1396,14 +1426,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // 3. ACTIONS RAPIDES (même composant, MÊMES dimensions, même forme de pastilles, même défilement sur mobile et PC)
   const renderQuickActionsSection = () => {
+    if (!appPrefs.quickActionsEnabled) return null;
+
     const qaCfg = homeStudioConfig.quickActions || DEFAULT_HOME_STUDIO_CONFIG.quickActions;
     const isCompact = qaCfg.density !== 'comfortable';
 
-    const tripStatus = getModuleStatus('trip_protection');
     const isTripComingSoon = tripStatus === 'COMING_SOON';
     const isFamilyComingSoon = familyStatus === 'COMING_SOON';
-    const servicesStatus = getModuleStatus('services');
     const isServicesComingSoon = servicesStatus === 'COMING_SOON';
+    const isCopilotComingSoon = copilotStatus === 'COMING_SOON';
 
     const quickActionPills: {
       id: 'trip_protection' | 'family' | 'services' | 'raphael_ia';
@@ -1437,11 +1468,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
         id: 'raphael_ia',
         label: 'Raphaël IA',
         subtitle: 'Copilote de sécurité',
-        visible: showCopilot
+        visible: showCopilotQuickAction,
+        isComingSoon: isCopilotComingSoon
       }
     ];
 
-    const enabledItems = quickActionPills.filter((item) => item.visible);
+    const orderMap = new Map(
+      (appPrefs.quickActionsOrder || []).map((id, idx) => [id, idx])
+    );
+
+    const enabledItems = quickActionPills
+      .filter((item) => item.visible)
+      .sort((a, b) => (orderMap.get(a.id) ?? 99) - (orderMap.get(b.id) ?? 99));
     if (enabledItems.length === 0) return null;
 
     const triggerAction = (item: (typeof quickActionPills)[number]) => {
@@ -1502,6 +1540,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 key={item.id}
                 type="button"
+                data-testid={`home-quick-action-${item.id}`}
                 onClick={() => triggerAction(item)}
                 className={`shrink-0 ${
                   isCompact ? 'py-2 px-3 rounded-2xl' : 'py-2.5 px-3.5 rounded-2xl'

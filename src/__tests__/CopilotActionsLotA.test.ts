@@ -11,6 +11,18 @@ import {
   buildPerformAppActionToolDeclaration,
   normalizeAndValidateGeminiToolCall,
   executeRegisteredCopilotAction,
+  buildCopilotAvailableFeaturesLines,
+  buildCopilotVisibilityDirective,
+  isCopilotModuleOperationalForUser,
+  DEFAULT_PRIMARY_GEMINI_MODEL,
+  getPrimaryGeminiModel,
+  buildGeminiModelsFallbackChain,
+  executeWithGeminiModelFallback,
+  buildSecondTurnToolContents,
+  buildLocalActionConfirmationText,
+  synthesizeSecondTurnWithFallback,
+  ModelFailureCooldownEntry,
+  ModelAttemptRecord,
   CopilotClientActionHandlers
 } from '../services/copilotActions';
 
@@ -428,4 +440,378 @@ describe('Lot A — Registre d’actions typées sécurisées Raphaël', () => {
       }
     });
   });
+
+  describe('9. Construction du prompt (availableFeaturesLines) et validation (settings, fondateur, déconnexion)', () => {
+    const baseModulesMap: Record<string, any> = {
+      drawer_app_support: {
+        id: 'drawer_app_support',
+        name: 'Application & Support',
+        status: 'ACTIVE',
+        isCitizenVisible: true
+      },
+      settings: {
+        id: 'settings',
+        name: 'Paramètres',
+        parentId: 'drawer_app_support',
+        status: 'ACTIVE',
+        isCitizenVisible: true
+      },
+      profile: {
+        id: 'profile',
+        name: 'Profil',
+        status: 'ACTIVE',
+        isCitizenVisible: true
+      },
+      report: {
+        id: 'report',
+        name: 'Signaler un Incident',
+        status: 'ACTIVE',
+        isCitizenVisible: true
+      },
+      sos: {
+        id: 'sos',
+        name: 'SOS Urgence',
+        status: 'ACTIVE',
+        isCitizenVisible: true
+      }
+    };
+
+    it('module settings actif -> ligne Paramètres (SET_THEME, SET_SOUND_VIBRATION) présente dans le prompt et SET_THEME dans l’enum', () => {
+      const isOp = (modId: string) =>
+        isCopilotModuleOperationalForUser(modId, baseModulesMap, { isUserFounder: false, disabledModulesList: [] });
+
+      const lines = buildCopilotAvailableFeaturesLines(isOp);
+      const joined = lines.join('\n');
+
+      expect(joined).toContain('Paramètres (thème clair/sombre, son, vibration)');
+      expect(joined).toContain('"SET_THEME"');
+      expect(joined).toContain('"SET_SOUND_VIBRATION"');
+      expect(joined).toContain('Profil (compte, publications ; pour se déconnecter, guider vers Profil > Se déconnecter)');
+      expect(joined).toContain('"PREFILL_REPORT_DRAFT"');
+      expect(joined).toContain('"OPEN_SOS_MODAL"');
+
+      const tool = buildPerformAppActionToolDeclaration(isOp);
+      expect(tool).not.toBeNull();
+      const enumValues = (tool?.parameters as any)?.properties?.actionId?.enum || [];
+      expect(enumValues).toContain('SET_THEME');
+      expect(enumValues).toContain('SET_SOUND_VIBRATION');
+    });
+
+    it('module settings désactivé pour un citoyen -> ligne Paramètres absente et SET_THEME absent de l’enum', () => {
+      const modulesWithSettingsDisabled = {
+        ...baseModulesMap,
+        settings: {
+          ...baseModulesMap.settings,
+          status: 'INACTIVE',
+          isCitizenVisible: false
+        }
+      };
+
+      const isOp = (modId: string) =>
+        isCopilotModuleOperationalForUser(modId, modulesWithSettingsDisabled, {
+          isUserFounder: false,
+          disabledModulesList: ['Paramètres']
+        });
+
+      expect(isOp('settings')).toBe(false);
+
+      const lines = buildCopilotAvailableFeaturesLines(isOp);
+      const joined = lines.join('\n');
+
+      expect(joined).not.toContain('Paramètres (thème clair/sombre, son, vibration)');
+      expect(joined).not.toContain('"SET_THEME"');
+      expect(joined).not.toContain('"SET_SOUND_VIBRATION"');
+
+      const tool = buildPerformAppActionToolDeclaration(isOp);
+      expect(tool).not.toBeNull();
+      const enumValues = (tool?.parameters as any)?.properties?.actionId?.enum || [];
+      expect(enumValues).not.toContain('SET_THEME');
+      expect(enumValues).not.toContain('SET_SOUND_VIBRATION');
+
+      const rejectedCall = normalizeAndValidateGeminiToolCall(
+        { actionId: 'SET_THEME', theme: 'dark' },
+        'change le thème en sombre',
+        isOp,
+        true
+      );
+      expect(rejectedCall.valid).toBe(false);
+    });
+
+    it('fondateur (isUserFounder = true) -> settings présent dans le prompt et dans l’enum même si désactivé pour les citoyens', () => {
+      const modulesWithSettingsAndParentDisabled = {
+        ...baseModulesMap,
+        drawer_app_support: {
+          ...baseModulesMap.drawer_app_support,
+          status: 'INACTIVE',
+          isCitizenVisible: false
+        },
+        settings: {
+          ...baseModulesMap.settings,
+          status: 'INACTIVE',
+          isCitizenVisible: false
+        }
+      };
+
+      const isOpFounder = (modId: string) =>
+        isCopilotModuleOperationalForUser(modId, modulesWithSettingsAndParentDisabled, {
+          isUserFounder: true,
+          disabledModulesList: ['Paramètres', 'settings', 'drawer_app_support']
+        });
+
+      expect(isOpFounder('settings')).toBe(true);
+
+      const lines = buildCopilotAvailableFeaturesLines(isOpFounder);
+      const joined = lines.join('\n');
+      expect(joined).toContain('Paramètres (thème clair/sombre, son, vibration)');
+      expect(joined).toContain('"SET_THEME"');
+
+      const tool = buildPerformAppActionToolDeclaration(isOpFounder);
+      expect(tool).not.toBeNull();
+      const enumValues = (tool?.parameters as any)?.properties?.actionId?.enum || [];
+      expect(enumValues).toContain('SET_THEME');
+    });
+
+    it('« déconnecte-moi » -> hasActionIntent vrai et seule l’action NAVIGATE_TAB profile est autorisée, jamais de déconnexion directe', () => {
+      expect(hasActionIntent('déconnecte-moi')).toBe(true);
+      expect(hasActionIntent('je veux me déconnecter')).toBe(true);
+      expect(hasActionIntent('déconnexion')).toBe(true);
+
+      expect(ALLOWED_COPILOT_ACTION_IDS).not.toContain('LOGOUT');
+      expect(ALLOWED_COPILOT_ACTION_IDS).not.toContain('SIGN_OUT');
+
+      const isOp = (modId: string) =>
+        isCopilotModuleOperationalForUser(modId, baseModulesMap, { isUserFounder: false, disabledModulesList: [] });
+
+      // Toute tentative d'action LOGOUT directe est rejetée
+      const directLogoutValidation = validateCopilotActionCall('LOGOUT', {});
+      expect(directLogoutValidation.valid).toBe(false);
+
+      const directLogoutToolCall = normalizeAndValidateGeminiToolCall(
+        { actionId: 'LOGOUT' },
+        'déconnecte-moi',
+        isOp,
+        true
+      );
+      expect(directLogoutToolCall.valid).toBe(false);
+
+      // Seule l'ouverture du Profil (NAVIGATE_TAB profile) est autorisée pour guider vers Profil > Se déconnecter
+      const profileNavToolCall = normalizeAndValidateGeminiToolCall(
+        { actionId: 'NAVIGATE_TAB', tab: 'profile' },
+        'déconnecte-moi',
+        isOp,
+        true
+      );
+      expect(profileNavToolCall.valid).toBe(true);
+      if (profileNavToolCall.valid) {
+        expect(profileNavToolCall.data.id).toBe('NAVIGATE_TAB');
+        expect(profileNavToolCall.data.params).toEqual({ tab: 'profile' });
+      }
+
+      const directive = buildCopilotVisibilityDirective(false, true);
+      expect(directive).toContain('Profil > Se déconnecter');
+      expect(directive).toContain('NAVIGATE_TAB');
+    });
+  });
+
+  describe('10. Résilience Gemini 3.8 : thoughtSignature au 2e tour, repli 404 sans boucle et confirmation locale', () => {
+    it('le contenu renvoyé au 2e tour conserve exactement candidates[0].content avec toutes ses parts et thoughtSignature', () => {
+      const originalModelContent = {
+        role: 'model',
+        parts: [
+          {
+            text: "L'utilisateur souhaite passer en thème sombre.",
+            thought: true,
+            thoughtSignature: 'sig_thought_part_001'
+          },
+          {
+            functionCall: {
+              name: 'performAppAction',
+              args: { actionId: 'SET_THEME', theme: 'dark' }
+            },
+            thoughtSignature: 'sig_fc_part_002',
+            thought_signature: 'sig_fc_part_002'
+          }
+        ]
+      };
+
+      const firstTurnResponse = {
+        text: '',
+        functionCalls: [{ name: 'performAppAction', args: { actionId: 'SET_THEME', theme: 'dark' } }],
+        candidates: [{ content: originalModelContent }]
+      };
+
+      const functionResponses = [
+        {
+          functionResponse: {
+            name: 'performAppAction',
+            response: {
+              output: {
+                success: true,
+                actionId: 'SET_THEME',
+                requiredModule: 'settings'
+              }
+            }
+          }
+        }
+      ];
+
+      const secondTurnContents = buildSecondTurnToolContents(
+        'change le thème en sombre',
+        firstTurnResponse,
+        functionResponses
+      );
+
+      expect(secondTurnContents).toHaveLength(3);
+      expect(secondTurnContents[0]).toEqual({
+        role: 'user',
+        parts: [{ text: 'change le thème en sombre' }]
+      });
+
+      // Exactement l'objet candidates[0].content tel que reçu (référence et toutes ses parts)
+      expect(secondTurnContents[1]).toBe(originalModelContent);
+      expect(secondTurnContents[1].parts).toHaveLength(2);
+      expect(secondTurnContents[1].parts[0].thought).toBe(true);
+      expect(secondTurnContents[1].parts[0].thoughtSignature).toBe('sig_thought_part_001');
+      expect(secondTurnContents[1].parts[1].thoughtSignature).toBe('sig_fc_part_002');
+      expect(secondTurnContents[1].parts[1].thought_signature).toBe('sig_fc_part_002');
+      expect(secondTurnContents[1].parts[1].functionCall).toEqual({
+        name: 'performAppAction',
+        args: { actionId: 'SET_THEME', theme: 'dark' }
+      });
+
+      expect(secondTurnContents[2]).toEqual({
+        role: 'user',
+        parts: functionResponses
+      });
+    });
+
+    it('un 404 sur le modèle principal passe proprement au suivant dans la chaîne de repli sans boucler', async () => {
+      expect(getPrimaryGeminiModel('')).toBe(DEFAULT_PRIMARY_GEMINI_MODEL);
+      expect(getPrimaryGeminiModel(undefined)).toBe('gemini-3.8-flash');
+      expect(getPrimaryGeminiModel('models/gemini-3.8-flash')).toBe('gemini-3.8-flash');
+
+      const chain = buildGeminiModelsFallbackChain('gemini-3.8-flash', [
+        'gemini-3.1-flash-lite',
+        'gemini-flash-latest'
+      ]);
+      expect(chain[0]).toBe('gemini-3.8-flash');
+      expect(chain[1]).toBe('gemini-3.1-flash-lite');
+      expect(chain).not.toContain('gemini-2.5-flash');
+
+      const cooldowns: Record<string, ModelFailureCooldownEntry> = {};
+      const attemptsRecord: ModelAttemptRecord[] = [];
+
+      const callModelMock = vi.fn(async (modelName: string) => {
+        if (modelName === 'gemini-3.8-flash') {
+          const err: any = new Error(
+            'models/gemini-2.5-flash is no longer available to new users. Please use models/gemini-3.8-flash'
+          );
+          err.status = 404;
+          throw err;
+        }
+        return {
+          text: 'Réponse du modèle de repli',
+          candidates: [{ content: { role: 'model', parts: [{ text: 'Réponse du modèle de repli' }] } }]
+        };
+      });
+
+      const result = await executeWithGeminiModelFallback({
+        modelsChain: chain,
+        callModel: callModelMock,
+        cooldowns,
+        attemptsRecord
+      });
+
+      expect(result).not.toBeNull();
+      expect(callModelMock).toHaveBeenCalledTimes(2);
+      expect(callModelMock.mock.calls[0][0]).toBe('gemini-3.8-flash');
+      expect(callModelMock.mock.calls[1][0]).toBe('gemini-3.1-flash-lite');
+
+      expect(result?.modelUsed).toBe('gemini-3.1-flash-lite');
+      expect(result?.fallbackUsed).toBe(true);
+      expect(result?.totalAttempts).toBe(2);
+      expect(attemptsRecord).toHaveLength(2);
+      expect(attemptsRecord[0].model).toBe('gemini-3.8-flash');
+      expect(attemptsRecord[0].result).toBe('404');
+      expect(attemptsRecord[1].model).toBe('gemini-3.1-flash-lite');
+      expect(attemptsRecord[1].result).toBe('ok');
+      expect(cooldowns['gemini-3.8-flash']?.reason).toBe('404');
+    });
+
+    it('l’action validée est renvoyée et exécutable avec la confirmation locale même si le 2e tour échoue', async () => {
+      const validated = normalizeAndValidateGeminiToolCall(
+        { actionId: 'SET_THEME', theme: 'dark' },
+        'change le thème en sombre',
+        () => true,
+        true
+      );
+      expect(validated.valid).toBe(true);
+      if (!validated.valid) return;
+
+      const firstTurnResponse = {
+        text: '',
+        functionCalls: [{ name: 'performAppAction', args: { actionId: 'SET_THEME', theme: 'dark' } }],
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [
+                {
+                  functionCall: {
+                    name: 'performAppAction',
+                    args: { actionId: 'SET_THEME', theme: 'dark' }
+                  },
+                  thoughtSignature: 'sig_123'
+                }
+              ]
+            }
+          }
+        ]
+      };
+
+      const synthesis = await synthesizeSecondTurnWithFallback({
+        userContentPayload: 'change le thème en sombre',
+        firstTurnResponse,
+        functionResponses: [
+          {
+            functionResponse: {
+              name: 'performAppAction',
+              response: { output: { success: true, actionId: 'SET_THEME' } }
+            }
+          }
+        ],
+        validatedClientActions: [validated.data],
+        allowClientActions: true,
+        initialText: '',
+        callSecondTurn: async () => {
+          throw new Error(
+            'Function call is missing a thought_signature in functionCall parts... default_api:performAppAction'
+          );
+        }
+      });
+
+      expect(synthesis.secondTurnSucceeded).toBe(false);
+      expect(synthesis.usedLocalActionFallback).toBe(true);
+      expect(synthesis.text).toBe("C'est fait : thème sombre activé");
+      expect(synthesis.text).not.toContain('pas disponible');
+      expect(synthesis.actions).toHaveLength(1);
+      expect(synthesis.actions[0]).toEqual(validated.data);
+
+      // Vérifie que l'action renvoyée s'exécute bien côté client
+      const onSelectTheme = vi.fn();
+      const showToast = vi.fn();
+      const execResult = executeRegisteredCopilotAction(
+        {
+          id: synthesis.actions[0].id,
+          params: synthesis.actions[0].params
+        },
+        { onSelectTheme, showToast },
+        { isModuleAvailable: () => true }
+      );
+      expect(execResult.executed).toBe(true);
+      expect(onSelectTheme).toHaveBeenCalledWith('dark');
+    });
+  });
 });
+
+

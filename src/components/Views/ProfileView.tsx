@@ -64,6 +64,7 @@ import { getUserStatusLabel } from '../../utils/userStatus';
 import { CITY_PRESETS } from '../../data/locations';
 import { useSentinelPass } from '../../hooks/useSentinelPass';
 import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
+import { useHeaderSync } from '../../hooks/useHeaderSync';
 
 import { AvatarShopModal } from '../profile/AvatarShopModal';
 import { AvatarShopItem, INITIAL_AVATAR_CATALOG } from '../../config/avatarShop';
@@ -250,7 +251,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const showAvatarShop = checkVisible('avatar_shop');
   const showWallet = checkVisible('wallet');
   const showFamily = checkVisible('family');
-  const showSentinel = checkVisible('sentinel');
+  const showSentinel = typeof registry.isModuleOperationalForCitizen === 'function'
+    ? registry.isModuleOperationalForCitizen('sentinel')
+    : checkVisible('sentinel');
   const showMonetization = checkVisible('monetization');
   const showProgression = checkVisible('profile_progression');
   const showMyPublications = checkVisible('profile_my_publications') && checkVisible('publications');
@@ -261,12 +264,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const isAvatarShopActiveAndVisible = showAvatarShop;
 
   const sentinelPass = useSentinelPass();
+  const headerSync = useHeaderSync();
   
   const isSentinelModuleActive = showSentinel;
   const userStatusLabel = getUserStatusLabel(user, {
     isSentinelModuleActive,
     authCreationTime: firebaseUser?.metadata?.creationTime
   });
+
+  // Résolution honnête de la localisation du profil :
+  // - En mode invité : toujours "Indisponible"
+  // - Connecté : position GPS réelle si disponible, sinon territoire explicitement choisi par l'utilisateur, sinon "Indisponible" (sans jamais inventer Cocody, Plateau ou Korhogo)
+  const resolvedProfileLocation = useMemo(() => {
+    if (isGuest || !user || user.id === 'guest_user_id') {
+      return 'Indisponible';
+    }
+    if (headerSync.locationStatus === 'AVAILABLE' && headerSync.detectedCommune) {
+      const comm = headerSync.detectedCommune.trim();
+      const metro = headerSync.detectedMetropole?.trim();
+      if (metro && metro.toLowerCase() !== comm.toLowerCase()) {
+        return `${comm}, ${metro}`;
+      }
+      return comm;
+    }
+    if ((user as any).locationExplicitlySet === true) {
+      const parts = [user.district?.trim(), user.city?.trim()].filter(Boolean);
+      if (parts.length > 0) {
+        return parts.join(', ');
+      }
+    }
+    return 'Indisponible';
+  }, [isGuest, user, headerSync.locationStatus, headerSync.detectedCommune, headerSync.detectedMetropole]);
   
   const [isInitializing, setIsInitializing] = useState(true);
   useEffect(() => {
@@ -350,8 +378,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editPseudo, setEditPseudo] = useState(user.pseudo || '');
   const [editBio, setEditBio] = useState(user.bio || '');
   const [editPhone, setEditPhone] = useState(user.emergencyContacts?.[0]?.phone || '');
-  const [editDistrict, setEditDistrict] = useState(user.district || 'Cocody');
-  const [editCity, setEditCity] = useState(user.city || 'Abidjan');
+  const [editDistrict, setEditDistrict] = useState((user as any).locationExplicitlySet ? (user.district || '') : '');
+  const [editCity, setEditCity] = useState((user as any).locationExplicitlySet ? (user.city || '') : '');
   const [editAvatar, setEditAvatar] = useState(user.avatar || PRESET_AVATARS[0]);
   const [avatarChangedInForm, setAvatarChangedInForm] = useState(false);
   const [avatarTab, setAvatarTab] = useState<'3d' | 'real'>('3d');
@@ -533,8 +561,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditName(user.name || '');
       setEditPseudo(user.pseudo || (user.name ? user.name.toLowerCase().replace(/\s+/g, '_') : ''));
       setEditBio(user.bio || '');
-      setEditCity(user.city || 'Abidjan');
-      setEditDistrict(user.district || 'Cocody');
+      setEditCity((user as any).locationExplicitlySet ? (user.city || '') : '');
+      setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
       setEditAvatar(user.avatar || PRESET_AVATARS[0]);
       setAvatarChangedInForm(false);
     } else if (!avatarChangedInForm) {
@@ -548,8 +576,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditName(user.name || '');
       setEditPseudo(user.pseudo || (user.name ? user.name.toLowerCase().replace(/\s+/g, '_') : ''));
       setEditBio(user.bio || '');
-      setEditCity(user.city || 'Abidjan');
-      setEditDistrict(user.district || 'Cocody');
+      setEditCity((user as any).locationExplicitlySet ? (user.city || '') : '');
+      setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
       setEditAvatar(user.avatar || PRESET_AVATARS[0]);
       setAvatarChangedInForm(false);
       setValidationErrors({});
@@ -726,8 +754,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setEditName(user.name || '');
     setEditPseudo(user.pseudo || (user.name ? user.name.toLowerCase().replace(/\s+/g, '_') : ''));
     setEditBio(user.bio || '');
-    setEditCity(user.city || 'Abidjan');
-    setEditDistrict(user.district || 'Cocody');
+    setEditCity((user as any).locationExplicitlySet ? (user.city || '') : '');
+    setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
     setEditAvatar(user.avatar || PRESET_AVATARS[0]);
     setAvatarChangedInForm(false);
     setValidationErrors({});
@@ -760,16 +788,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
 
     const trimmedCity = editCity.trim();
-    if (!trimmedCity) {
-      errors.city = 'La ville est obligatoire.';
-    } else if (trimmedCity.length > 50) {
+    if (trimmedCity.length > 50) {
       errors.city = 'La ville est trop longue (max 50 caractères).';
     }
 
     const trimmedDistrict = editDistrict.trim();
-    if (!trimmedDistrict) {
-      errors.district = 'Le quartier est obligatoire.';
-    } else if (trimmedDistrict.length > 50) {
+    if (trimmedDistrict.length > 50) {
       errors.district = 'Le quartier est trop long (max 50 caractères).';
     }
 
@@ -791,14 +815,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setSaveErrorMessage(null);
 
     try {
+      const hasChosenLocation = Boolean(editCity.trim() || editDistrict.trim());
       await updateUserProfile({
         name: editName.trim(),
         pseudo: editPseudo.trim().replace(/^@/, '') || '',
         bio: editBio.trim() || '',
-        city: editCity.trim() || 'Abidjan',
-        district: editDistrict.trim() || 'Cocody',
+        city: hasChosenLocation ? editCity.trim() : '',
+        district: hasChosenLocation ? editDistrict.trim() : '',
+        locationExplicitlySet: hasChosenLocation,
         ...(avatarChangedInForm ? { avatar: editAvatar || PRESET_AVATARS[0] } : {})
-      });
+      } as any);
       
       setShowEditSuccess(true);
       setTimeout(() => {
@@ -1208,23 +1234,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
-                      Commune d'Abidjan *
+                      Commune (Optionnel)
                     </label>
                     <select
-                      required
                       value={editCity}
                       onChange={(e) => {
                         const newCommune = e.target.value;
                         setEditCity(newCommune);
-                        const avail = getQuartiersForCommune(newCommune);
-                        if (avail.length > 0) {
-                          setEditDistrict(avail[0]);
+                        if (!newCommune) {
+                          setEditDistrict('');
+                        } else {
+                          const avail = getQuartiersForCommune(newCommune);
+                          if (avail.length > 0) {
+                            setEditDistrict(avail[0]);
+                          }
                         }
                         if (validationErrors.city) setValidationErrors(prev => ({ ...prev, city: '' }));
                         if (validationErrors.district) setValidationErrors(prev => ({ ...prev, district: '' }));
                       }}
                       className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-medium outline-none focus:border-[#D4AF37] min-h-[44px] cursor-pointer"
                     >
+                      <option value="" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
+                        Non renseigné (Position GPS réelle)
+                      </option>
                       {ABIDJAN_COMMUNES.map((commune) => (
                         <option key={commune} value={commune} className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
                           {commune}
@@ -1235,18 +1267,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                   <div>
                     <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
-                      Quartier / Secteur *
+                      Quartier / Secteur (Optionnel)
                     </label>
                     <select
-                      required
                       value={editDistrict}
+                      disabled={!editCity}
                       onChange={(e) => {
                         setEditDistrict(e.target.value);
                         if (validationErrors.district) setValidationErrors(prev => ({ ...prev, district: '' }));
                       }}
-                      className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-medium outline-none focus:border-[#D4AF37] min-h-[44px] cursor-pointer"
+                      className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-medium outline-none focus:border-[#D4AF37] min-h-[44px] cursor-pointer disabled:opacity-50"
                     >
-                      {getQuartiersForCommune(editCity).map((q) => (
+                      <option value="" className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
+                        Non renseigné
+                      </option>
+                      {editCity && getQuartiersForCommune(editCity).map((q) => (
                         <option key={q} value={q} className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
                           {q}
                         </option>
@@ -1257,7 +1292,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                 <div className="p-2.5 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-[11px] flex items-center justify-between">
                   <span className="text-gray-500 dark:text-gray-400 font-semibold">Territoire sélectionné :</span>
-                  <span className="font-bold text-[#D4AF37]">{editDistrict}, {editCity}</span>
+                  <span className="font-bold text-[#D4AF37]">
+                    {editDistrict || editCity
+                      ? [editDistrict, editCity].filter(Boolean).join(', ')
+                      : resolvedProfileLocation}
+                  </span>
                 </div>
               </div>
 
@@ -1518,7 +1557,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {/* Location */}
             <p className="text-[11px] text-gray-500 dark:text-gray-400 flex items-center gap-1 mt-0.5">
               <MapPin className="w-3.5 h-3.5 text-gray-400 dark:text-[#8C867E] shrink-0" />
-              <span className="truncate">{user.district}, {user.city}</span>
+              <span data-testid="profile-location-text" className="truncate">{resolvedProfileLocation}</span>
             </p>
 
             {/* Live Synced Avatar Tokens Badge - Disparaît complètement si avatar_shop ou wallet est non actif/visible */}
@@ -1752,7 +1791,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-gray-500 dark:text-gray-400">Territoire :</span>
-                <span className="font-bold text-gray-900 dark:text-white">{user.district || 'Abidjan'}, {user.city || 'Côte d\'Ivoire'}</span>
+                <span data-testid="profile-public-territory" className="font-bold text-gray-900 dark:text-white">{resolvedProfileLocation}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-gray-500 dark:text-gray-400">Statut Réseau :</span>
@@ -2167,7 +2206,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="grid grid-cols-2 gap-2 text-[10px] border-t border-gray-200 dark:border-gray-850 pt-2.5">
                   <div>
                     <span className="text-gray-500 dark:text-gray-400 block">Secteur de garde :</span>
-                    <span className="font-bold text-[#D4AF37]">{user.district}</span>
+                    <span className="font-bold text-[#D4AF37]">{resolvedProfileLocation}</span>
                   </div>
                   <div>
                     <span className="text-gray-500 dark:text-gray-400 block">Accréditation :</span>

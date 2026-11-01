@@ -1,217 +1,130 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { handleEvaluateIncidentRequest, clearAlertEvalRateLimits } from '../../../server/alertEvaluation';
+// @vitest-environment node
+import { describe, it, expect, vi, afterAll } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import type { Server } from 'http';
 
-describe('SÉCURITÉ : Évaluation des incidents et création d\'alertes (POST /api/alerts/evaluate-incident)', () => {
-  let mockAuth: any;
-  let mockDb: any;
-  let firestoreData: Record<string, any>;
-  let alertsData: Record<string, any>;
+process.env.DISABLE_BACKGROUND_JOBS = 'true';
+process.env.VERCEL = '1';
 
-  const authorUid = 'user_author_123';
-  const attackerUid = 'user_attacker_999';
-  const validIncidentId = 'inc_2026_test_001';
+vi.mock('vite', () => ({
+  createServer: vi.fn(),
+}));
 
-  beforeEach(() => {
-    clearAlertEvalRateLimits();
+vi.mock('firebase-admin/app', () => ({
+  initializeApp: vi.fn(),
+  getApps: vi.fn(() => [{}]),
+  cert: vi.fn((c) => c),
+}));
 
-    firestoreData = {
-      [validIncidentId]: {
-        id: validIncidentId,
-        authorId: authorUid,
-        title: 'Accident grave carrefour',
-        description: 'Collision deux véhicules',
-        type: 'accident',
-        severity: 'critique',
-        createdAt: '2026-10-28T12:00:00.000Z',
-        location: {
-          lat: 5.3601,
-          lng: -4.0083,
-          city: 'Abidjan',
-          district: 'Cocody',
-          addressName: 'Carrefour Duncan'
-        }
-      }
+const mockVerifyIdToken = vi.fn(async (token: string) => {
+  if (token === 'citizen_token') {
+    return {
+      uid: 'citizen-uid-001',
+      email: 'citoyen@example.com',
+      email_verified: true,
+      supremeFounder: false,
     };
-
-    alertsData = {};
-
-    mockAuth = {
-      verifyIdToken: vi.fn(async (token: string) => {
-        if (token === 'valid_token_author') {
-          return { uid: authorUid, email: 'author@afrisos.org' };
-        }
-        if (token === 'valid_token_attacker') {
-          return { uid: attackerUid, email: 'attacker@evil.org' };
-        }
-        throw new Error('Firebase ID token has expired or is invalid.');
-      })
+  }
+  if (token === 'founder_token') {
+    return {
+      uid: 'founder-uid-001',
+      email: 'founder@example.com',
+      email_verified: true,
+      supremeFounder: true,
     };
+  }
+  throw new Error('Invalid token');
+});
 
-    mockDb = {
-      collection: (col: string) => ({
-        doc: (docId: string) => ({
-          get: async () => {
-            if (col === 'incidents' && firestoreData[docId]) {
-              return { exists: true, data: () => firestoreData[docId] };
-            }
-            return { exists: false, data: () => null };
-          },
-          set: async (payload: any, options?: any) => {
-            if (col === 'alerts') {
-              alertsData[docId] = { ...(alertsData[docId] || {}), ...payload };
-            }
-            return Promise.resolve();
-          }
-        })
-      })
-    };
+vi.mock('firebase-admin/auth', () => ({
+  getAuth: vi.fn(() => ({
+    verifyIdToken: mockVerifyIdToken,
+  })),
+}));
+
+vi.mock('firebase-admin/firestore', () => ({
+  getFirestore: vi.fn(() => null),
+  FieldValue: {
+    serverTimestamp: vi.fn(),
+    increment: vi.fn(),
+    delete: vi.fn(),
+  },
+  Timestamp: {
+    now: vi.fn(),
+    fromDate: vi.fn(),
+  },
+}));
+
+describe('SÉCURITÉ : Suppression de POST /api/alerts/evaluate-incident (404) & Protection Fondateur sur trigger-proactive-alerts', () => {
+  let serverInstance: Server | null = null;
+  let port = 0;
+
+  afterAll(async () => {
+    if (serverInstance) {
+      await new Promise<void>((resolve) => serverInstance!.close(() => resolve()));
+      serverInstance = null;
+    }
   });
 
-  function createMockResponse() {
-    const res: any = {
-      statusCode: 200,
-      jsonBody: null,
-      status: vi.fn(function (code: number) {
-        res.statusCode = code;
-        return res;
-      }),
-      json: vi.fn(function (body: any) {
-        res.jsonBody = body;
-        return res;
-      })
-    };
-    return res;
+  async function ensureServer(): Promise<number> {
+    if (serverInstance && port > 0) return port;
+    const { app } = await import('../../../server');
+    await new Promise<void>((resolve) => {
+      serverInstance = app.listen(0, '127.0.0.1', () => resolve());
+    });
+    const address = serverInstance!.address();
+    port = typeof address === 'object' && address ? address.port : 0;
+    return port;
   }
 
-  it('1. Test sans jeton = 401', async () => {
-    const req = {
-      headers: {},
-      body: { incidentId: validIncidentId }
-    };
-    const res = createMockResponse();
+  it('POST /api/alerts/evaluate-incident répond 404 sur l’application Express', async () => {
+    const activePort = await ensureServer();
+    expect(activePort).toBeGreaterThan(0);
 
-    await handleEvaluateIncidentRequest(req as any, res as any, { auth: mockAuth, db: mockDb });
+    const response = await fetch(`http://127.0.0.1:${activePort}/api/alerts/evaluate-incident`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer citizen_token',
+      },
+      body: JSON.stringify({ incidentId: 'inc_2026_test_001' }),
+    });
 
-    expect(res.statusCode).toBe(401);
-    expect(res.jsonBody.success).toBe(false);
-    expect(res.jsonBody.error).toMatch(/Jeton d'authentification manquant/i);
-    expect(Object.keys(alertsData).length).toBe(0);
+    expect(response.status).toBe(404);
   });
 
-  it('2. Test jeton invalide ou expiré = 401', async () => {
-    const req = {
-      headers: { authorization: 'Bearer invalid_or_expired_token' },
-      body: { incidentId: validIncidentId }
-    };
-    const res = createMockResponse();
+  it('le fichier server/alertEvaluation.ts est supprimé et server.ts ne contient aucun enregistrement evaluate-incident', () => {
+    const alertEvaluationPath = path.resolve(process.cwd(), 'server/alertEvaluation.ts');
+    expect(fs.existsSync(alertEvaluationPath)).toBe(false);
 
-    await handleEvaluateIncidentRequest(req as any, res as any, { auth: mockAuth, db: mockDb });
-
-    expect(res.statusCode).toBe(401);
-    expect(res.jsonBody.success).toBe(false);
-    expect(res.jsonBody.error).toMatch(/Jeton d'authentification invalide ou expiré/i);
+    const serverSource = fs.readFileSync(path.resolve(process.cwd(), 'server.ts'), 'utf-8');
+    expect(serverSource).not.toContain('evaluate-incident');
+    expect(serverSource).not.toContain('alertEvaluation');
   });
 
-  it('3. Test jeton d\'un autre utilisateur = 403 (usurpation bloquée)', async () => {
-    const req = {
-      headers: { authorization: 'Bearer valid_token_attacker' },
-      body: { incidentId: validIncidentId }
-    };
-    const res = createMockResponse();
+  it('POST /api/admin/workers/trigger-proactive-alerts refuse un citoyen authentifié (403) et autorise un fondateur (200)', async () => {
+    const activePort = await ensureServer();
 
-    await handleEvaluateIncidentRequest(req as any, res as any, { auth: mockAuth, db: mockDb });
+    const citizenRes = await fetch(`http://127.0.0.1:${activePort}/api/admin/workers/trigger-proactive-alerts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer citizen_token',
+      },
+    });
+    expect(citizenRes.status).toBe(403);
 
-    expect(res.statusCode).toBe(403);
-    expect(res.jsonBody.success).toBe(false);
-    expect(res.jsonBody.error).toMatch(/Accès refusé : vous n'êtes pas l'auteur/i);
-    expect(Object.keys(alertsData).length).toBe(0);
-  });
-
-  it('4. Test objet alert forgé = refusé (400) - Seul incidentId est accepté', async () => {
-    // Cas 4a : Le client envoie directement un objet { alert: { ... } } forgé
-    const reqForgedAlert = {
-      headers: { authorization: 'Bearer valid_token_author' },
-      body: {
-        alert: {
-          alertId: 'alert_forged_fake',
-          severity: 'critique',
-          status: 'ACTIVE',
-          title: 'Fausse alerte injectée par client malveillant'
-        }
-      }
-    };
-    const res1 = createMockResponse();
-
-    await handleEvaluateIncidentRequest(reqForgedAlert as any, res1 as any, { auth: mockAuth, db: mockDb });
-
-    expect(res1.statusCode).toBe(400);
-    expect(res1.jsonBody.success).toBe(false);
-    expect(res1.jsonBody.error).toContain("Champs non autorisés détectés : [alert]");
-    expect(Object.keys(alertsData).length).toBe(0);
-
-    // Cas 4b : Le client essaie d'envoyer incidentId avec des champs supplémentaires forgés
-    const reqForgedExtra = {
-      headers: { authorization: 'Bearer valid_token_author' },
-      body: {
-        incidentId: validIncidentId,
-        customSeverity: 'critique_extreme',
-        bypassSecurity: true
-      }
-    };
-    const res2 = createMockResponse();
-
-    await handleEvaluateIncidentRequest(reqForgedExtra as any, res2 as any, { auth: mockAuth, db: mockDb });
-
-    expect(res2.statusCode).toBe(400);
-    expect(res2.jsonBody.success).toBe(false);
-    expect(res2.jsonBody.error).toContain("Champs non autorisés détectés");
-    expect(Object.keys(alertsData).length).toBe(0);
-  });
-
-  it('5. Test incidentId valide et auteur authentifié = alerte créée (200) avec recalcul serveur', async () => {
-    const req = {
-      headers: { authorization: 'Bearer valid_token_author' },
-      body: { incidentId: validIncidentId }
-    };
-    const res = createMockResponse();
-
-    await handleEvaluateIncidentRequest(req as any, res as any, { auth: mockAuth, db: mockDb });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.jsonBody.success).toBe(true);
-    expect(res.jsonBody.alertId).toBe(`alert_${validIncidentId}`);
-
-    // Vérification de l'alerte recalculée et stockée côté serveur
-    const storedAlert = alertsData[`alert_${validIncidentId}`];
-    expect(storedAlert).toBeDefined();
-    expect(storedAlert.alertId).toBe(`alert_${validIncidentId}`);
-    expect(storedAlert.createdBy).toBe(authorUid);
-    expect(storedAlert.severity).toBe('critique');
-    expect(storedAlert.status).toBe('ACTIVE');
-    expect(storedAlert.riskScore).toBe(90);
-    expect(storedAlert.sourceEventIds).toEqual([validIncidentId]);
-    expect(storedAlert.location.city).toBe('Abidjan');
-    expect(storedAlert.location.district).toBe('Cocody');
-  });
-
-  it('6. Test limite de débit par utilisateur = 429 après 5 requêtes en 1 minute', async () => {
-    const req = {
-      headers: { authorization: 'Bearer valid_token_author' },
-      body: { incidentId: validIncidentId }
-    };
-
-    // 5 premières requêtes autorisées
-    for (let i = 0; i < 5; i++) {
-      const res = createMockResponse();
-      await handleEvaluateIncidentRequest(req as any, res as any, { auth: mockAuth, db: mockDb });
-      expect(res.statusCode).toBe(200);
-    }
-
-    // 6ème requête : 429 Rate Limit
-    const resBlocked = createMockResponse();
-    await handleEvaluateIncidentRequest(req as any, resBlocked as any, { auth: mockAuth, db: mockDb });
-    expect(resBlocked.statusCode).toBe(429);
-    expect(resBlocked.jsonBody.success).toBe(false);
-    expect(resBlocked.jsonBody.error).toMatch(/Trop de requêtes/i);
+    const founderRes = await fetch(`http://127.0.0.1:${activePort}/api/admin/workers/trigger-proactive-alerts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer founder_token',
+      },
+    });
+    expect(founderRes.status).toBe(200);
+    const founderBody = await founderRes.json();
+    expect(founderBody.success).toBe(true);
   });
 });
+

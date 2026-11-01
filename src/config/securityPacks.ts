@@ -1,0 +1,324 @@
+import { getEffectivePrice } from './avatarShop';
+
+export interface SecurityPackConfig {
+  id: string;
+  label: string;
+  description?: string | null;
+  priceXof: number;
+  originalPriceXof?: number | null;
+  basePrice?: number;
+  offerPrice?: number | null;
+  offerEndsAt?: string | null;
+  durationDays: number;
+  dailySosSmsLimit: number;
+  maxAutoContacts: number;
+  badge?: string | null;
+  popular?: boolean;
+  isSpecialOffer?: boolean;
+  specialOfferLabel?: string | null;
+  active: boolean;
+  sortOrder: number;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface SecuritySettingsConfig {
+  freeDailySosSmsLimit: number;
+  freeMaxAutoContacts: number;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface SecurityPackEntitlement {
+  packId: string;
+  label: string;
+  dailySosSmsLimit: number;
+  maxAutoContacts: number;
+  startsAt: string;
+  expiresAt: string;
+  updatedAt: string;
+}
+
+export const DEFAULT_SECURITY_SETTINGS: SecuritySettingsConfig = {
+  freeDailySosSmsLimit: 2,
+  freeMaxAutoContacts: 3
+};
+
+export const DEFAULT_SECURITY_PACKS: SecurityPackConfig[] = [
+  {
+    id: 'sec_monthly',
+    label: 'Pack Sécurité Mensuel',
+    description: 'Jusqu\'à 6 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 30 jours.',
+    priceXof: 1000,
+    originalPriceXof: null,
+    durationDays: 30,
+    dailySosSmsLimit: 6,
+    maxAutoContacts: 5,
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    offerEndsAt: null,
+    active: true,
+    sortOrder: 1
+  },
+  {
+    id: 'sec_quarterly',
+    label: 'Pack Sécurité Trimestriel',
+    description: 'Jusqu\'à 6 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 90 jours.',
+    priceXof: 2500,
+    originalPriceXof: 3000,
+    durationDays: 90,
+    dailySosSmsLimit: 6,
+    maxAutoContacts: 5,
+    badge: '-17%',
+    popular: false,
+    isSpecialOffer: true,
+    specialOfferLabel: null,
+    offerEndsAt: null,
+    active: true,
+    sortOrder: 2
+  },
+  {
+    id: 'sec_yearly',
+    label: 'Pack Sécurité Annuel',
+    description: 'Jusqu\'à 6 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 365 jours.',
+    priceXof: 9000,
+    originalPriceXof: 12000,
+    durationDays: 365,
+    dailySosSmsLimit: 6,
+    maxAutoContacts: 5,
+    badge: null,
+    popular: true,
+    isSpecialOffer: true,
+    specialOfferLabel: null,
+    offerEndsAt: null,
+    active: true,
+    sortOrder: 3
+  }
+];
+
+export function getUtcDateString(now: Date | number | string = new Date()): string {
+  const d = now instanceof Date ? now : new Date(now);
+  return d.toISOString().slice(0, 10);
+}
+
+export function isSecurityPackEntitlementActive(
+  entitlement: Partial<SecurityPackEntitlement> | null | undefined,
+  now: number | string | Date = Date.now()
+): boolean {
+  if (!entitlement || !entitlement.expiresAt) return false;
+  const nowMs = typeof now === 'number' ? now : (now instanceof Date ? now.getTime() : new Date(now).getTime());
+  const expMs = new Date(entitlement.expiresAt).getTime();
+  return Number.isFinite(expMs) && expMs > nowMs;
+}
+
+export function computeEffectiveSecurityLimits(params: {
+  entitlement?: Partial<SecurityPackEntitlement> | null;
+  settings?: Partial<SecuritySettingsConfig> | null;
+  envDailyLimit?: number | string | null;
+  now?: number | string | Date;
+}): {
+  activeEntitlement: SecurityPackEntitlement | null;
+  effective: {
+    plan: 'free' | 'pack';
+    dailySosSmsLimit: number;
+    maxAutoContacts: number;
+  };
+} {
+  const { entitlement, settings, envDailyLimit, now = Date.now() } = params;
+  if (entitlement && isSecurityPackEntitlementActive(entitlement, now)) {
+    const dailySosSmsLimit = Number.isInteger(Number(entitlement.dailySosSmsLimit)) && Number(entitlement.dailySosSmsLimit) >= 1
+      ? Number(entitlement.dailySosSmsLimit)
+      : 6;
+    const maxAutoContacts = Number.isInteger(Number(entitlement.maxAutoContacts)) && Number(entitlement.maxAutoContacts) >= 1
+      ? Math.min(5, Number(entitlement.maxAutoContacts))
+      : 5;
+    return {
+      activeEntitlement: {
+        packId: String(entitlement.packId || 'sec_monthly'),
+        label: String(entitlement.label || 'Pack Sécurité'),
+        dailySosSmsLimit,
+        maxAutoContacts,
+        startsAt: String(entitlement.startsAt || new Date(now).toISOString()),
+        expiresAt: String(entitlement.expiresAt),
+        updatedAt: String(entitlement.updatedAt || new Date(now).toISOString())
+      },
+      effective: {
+        plan: 'pack',
+        dailySosSmsLimit,
+        maxAutoContacts
+      }
+    };
+  }
+
+  const fallbackDaily = Number(envDailyLimit) || DEFAULT_SECURITY_SETTINGS.freeDailySosSmsLimit;
+  const fallbackContacts = DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts;
+
+  const hasSettings = settings && (settings.freeDailySosSmsLimit !== undefined || settings.freeMaxAutoContacts !== undefined);
+  const dailySosSmsLimit = hasSettings && Number.isInteger(Number(settings?.freeDailySosSmsLimit)) && Number(settings?.freeDailySosSmsLimit) >= 0
+    ? Number(settings!.freeDailySosSmsLimit)
+    : fallbackDaily;
+  const maxAutoContacts = hasSettings && Number.isInteger(Number(settings?.freeMaxAutoContacts)) && Number(settings?.freeMaxAutoContacts) >= 0
+    ? Math.min(5, Number(settings!.freeMaxAutoContacts))
+    : fallbackContacts;
+
+  return {
+    activeEntitlement: null,
+    effective: {
+      plan: 'free',
+      dailySosSmsLimit,
+      maxAutoContacts
+    }
+  };
+}
+
+export function getSecurityPackEffectivePriceXof(
+  pack: Partial<SecurityPackConfig>,
+  now: number | string | Date = Date.now()
+): number {
+  const hasFutureTimedOffer = Boolean(pack.offerEndsAt && Number.isFinite(new Date(pack.offerEndsAt).getTime()));
+  if (hasFutureTimedOffer) {
+    return getEffectivePrice(pack, now);
+  }
+  return Number(pack.priceXof ?? pack.basePrice ?? 0);
+}
+
+export function evaluateSecurityPackPurchaseTx(params: {
+  uid: string;
+  packId: string;
+  expectedPriceXof: number;
+  idempotencyKey: string;
+  existingIdempotencyData?: { response?: any } | null;
+  packData?: Partial<SecurityPackConfig> | null;
+  currentXofBalance: number;
+  existingEntitlement?: Partial<SecurityPackEntitlement> | null;
+  now?: Date | number | string;
+}): {
+  alreadyProcessed: boolean;
+  response: any;
+  writes?: {
+    newXofBalance: number;
+    priceXofPaid: number;
+    entitlement: SecurityPackEntitlement;
+    ledgerDescription: string;
+    idempotencyDocId: string;
+  };
+} {
+  const {
+    uid,
+    packId,
+    expectedPriceXof,
+    idempotencyKey,
+    existingIdempotencyData,
+    packData,
+    currentXofBalance,
+    existingEntitlement,
+    now = new Date()
+  } = params;
+
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const nowMs = nowDate.getTime();
+  const nowIso = nowDate.toISOString();
+  const idempotencyDocId = `secpack_buy_${uid}_${idempotencyKey}`;
+
+  if (existingIdempotencyData) {
+    return {
+      alreadyProcessed: true,
+      response: existingIdempotencyData.response || {
+        success: true,
+        message: 'Transaction déjà traitée (idempotence).'
+      }
+    };
+  }
+
+  if (!packData) {
+    throw new Error('PACK_NOT_FOUND');
+  }
+  if (packData.active === false) {
+    throw new Error('PACK_INACTIVE');
+  }
+
+  const serverPriceXof = getSecurityPackEffectivePriceXof(packData, nowMs);
+  const durationDays = Number(packData.durationDays);
+  const packDailyLimit = Number(packData.dailySosSmsLimit);
+  const packMaxContacts = Number(packData.maxAutoContacts);
+  const packLabel = String(packData.label || packId);
+
+  if (
+    !Number.isInteger(serverPriceXof) ||
+    serverPriceXof <= 0 ||
+    !Number.isInteger(durationDays) ||
+    durationDays < 1 ||
+    durationDays > 3650 ||
+    !Number.isInteger(packDailyLimit) ||
+    packDailyLimit < 1 ||
+    packDailyLimit > 50 ||
+    !Number.isInteger(packMaxContacts) ||
+    packMaxContacts < 1 ||
+    packMaxContacts > 5
+  ) {
+    throw new Error('INVALID_SERVER_PACK_AMOUNTS');
+  }
+
+  if (serverPriceXof !== expectedPriceXof) {
+    const mismatchErr: any = new Error('PRICE_CHANGED');
+    mismatchErr.serverPriceXof = serverPriceXof;
+    throw mismatchErr;
+  }
+
+  if (!Number.isFinite(currentXofBalance) || currentXofBalance < serverPriceXof) {
+    throw new Error('INSUFFICIENT_XOF_BALANCE');
+  }
+
+  const newXofBalance = Math.floor(currentXofBalance) - serverPriceXof;
+
+  const isExistingActive = isSecurityPackEntitlementActive(existingEntitlement, nowMs);
+  const baseExpiryMs = isExistingActive
+    ? new Date(existingEntitlement!.expiresAt!).getTime()
+    : nowMs;
+  const newExpiresAt = new Date(baseExpiryMs + durationDays * 24 * 60 * 60 * 1000).toISOString();
+  const startsAt = isExistingActive && existingEntitlement?.startsAt
+    ? String(existingEntitlement.startsAt)
+    : nowIso;
+
+  const finalDailyLimit = isExistingActive
+    ? Math.max(Number(existingEntitlement?.dailySosSmsLimit || 0), packDailyLimit)
+    : packDailyLimit;
+  const finalMaxContacts = isExistingActive
+    ? Math.max(Number(existingEntitlement?.maxAutoContacts || 0), packMaxContacts)
+    : packMaxContacts;
+
+  const newEntitlement: SecurityPackEntitlement = {
+    packId,
+    label: packLabel,
+    dailySosSmsLimit: finalDailyLimit,
+    maxAutoContacts: finalMaxContacts,
+    startsAt,
+    expiresAt: newExpiresAt,
+    updatedAt: nowIso
+  };
+
+  const ledgerDescription = `Achat Pack Sécurité (${packLabel})`;
+
+  const responsePayload = {
+    success: true,
+    packId,
+    priceXofPaid: serverPriceXof,
+    newXofBalance,
+    entitlement: newEntitlement,
+    message: `Pack Sécurité '${packLabel}' activé avec succès jusqu'au ${new Date(newExpiresAt).toLocaleDateString('fr-FR')}.`
+  };
+
+  return {
+    alreadyProcessed: false,
+    response: responsePayload,
+    writes: {
+      newXofBalance,
+      priceXofPaid: serverPriceXof,
+      entitlement: newEntitlement,
+      ledgerDescription,
+      idempotencyDocId
+    }
+  };
+}

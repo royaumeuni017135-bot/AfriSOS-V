@@ -31,7 +31,14 @@ import {
   Globe,
   Share2,
   ExternalLink,
-  MessageCircle
+  MessageCircle,
+  Zap,
+  Sparkles,
+  Navigation,
+  Users,
+  PhoneCall,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import { SentinelleUser, CityPreset } from '../../types';
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
@@ -43,6 +50,8 @@ import {
   TextSize, 
   FontFamily,
   getDisabledFonts,
+  HomeQuickActionId,
+  normalizeQuickActionsOrder,
   setDisabledFonts
 } from '../../utils/storage';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -57,6 +66,7 @@ import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { getUserStatusLabel } from '../../utils/userStatus';
+import { NavigationConfigService, NavBarPosition, NavBarStyle } from '../../services/NavigationConfigService';
 
 export interface SettingsViewProps {
   onBack: () => void;
@@ -230,7 +240,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const appVersionState = useAppVersion();
   const { user: authUser, firebaseUser, isGuest, signInWithGoogle, signOutUser, updateUserProfile } = useAuth();
-  const { getModuleStatus, isModuleVisible } = useModuleRegistry();
+  const { getModule, getModuleStatus, isModuleVisible } = useModuleRegistry();
   const isSentinelModuleActive = isModuleVisible('sentinel');
   const showCopilot = isModuleVisible('copilot');
   const showSupport = isModuleVisible('support');
@@ -245,6 +255,59 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
+  const [navBarPosition, setNavBarPosition] = useState<NavBarPosition>(() =>
+    NavigationConfigService.getInitialPosition()
+  );
+  const [navBarStyle, setNavBarStyle] = useState<NavBarStyle>(() =>
+    NavigationConfigService.getInitialStyle()
+  );
+  const [isPcMode, setIsPcMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+    const isMobileOrTabletUa = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua);
+    if (isMobileOrTabletUa && window.innerWidth <= 1024) return false;
+    return window.innerWidth >= 900 && window.innerHeight >= 600;
+  });
+
+  useEffect(() => {
+    const updatePcMode = () => {
+      if (typeof window === 'undefined') return;
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      const isMobileOrTabletUa = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua);
+      if (isMobileOrTabletUa && window.innerWidth <= 1024) {
+        setIsPcMode(false);
+        return;
+      }
+      setIsPcMode(window.innerWidth >= 900 && window.innerHeight >= 600);
+    };
+    window.addEventListener('resize', updatePcMode);
+    return () => window.removeEventListener('resize', updatePcMode);
+  }, []);
+
+  useEffect(() => {
+    const unsubNav = NavigationConfigService.subscribeBarPosition((pos) => {
+      setNavBarPosition(pos);
+    });
+    const unsubStyle = NavigationConfigService.subscribeBarStyle((style) => {
+      setNavBarStyle(style);
+    });
+    return () => {
+      unsubNav();
+      unsubStyle();
+    };
+  }, []);
+
+  const handleSelectNavBarPosition = (pos: NavBarPosition) => {
+    if (isPcMode) return;
+    setNavBarPosition(pos);
+    NavigationConfigService.setUserBarPosition(pos);
+  };
+
+  const handleSelectNavBarStyle = (style: NavBarStyle) => {
+    if (isPcMode) return;
+    setNavBarStyle(style);
+    NavigationConfigService.setUserBarStyle(style);
+  };
 
   useEffect(() => {
     const unsubscribe = subscribeToContactSettings((settings) => {
@@ -293,6 +356,107 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleTogglePref = (key: keyof AppPreferences) => {
     const updatedValue = !prefs[key];
     const newPrefs = savePreferences({ [key]: updatedValue });
+    setPrefs(newPrefs);
+  };
+
+  // Configuration et ordre des Actions rapides (Accueil)
+  const isQuickActionAvailable = (moduleId: string, parentSectionId: string): { visible: boolean; isComingSoon: boolean } => {
+    if (typeof isModuleVisible === 'function' && !isModuleVisible(parentSectionId, 'drawer')) {
+      return { visible: false, isComingSoon: false };
+    }
+    const mod = typeof getModule === 'function' ? getModule(moduleId) : undefined;
+    const status = typeof getModuleStatus === 'function' ? getModuleStatus(moduleId) : 'ACTIVE';
+    if (status === 'HIDDEN' || status === 'INACTIVE' || mod?.isCitizenVisible === false) {
+      return { visible: false, isComingSoon: false };
+    }
+    if (typeof isModuleVisible === 'function' && !isModuleVisible(moduleId, 'drawer')) {
+      return { visible: false, isComingSoon: false };
+    }
+    return { visible: true, isComingSoon: status === 'COMING_SOON' };
+  };
+
+  const quickActionCatalog: Array<{
+    id: HomeQuickActionId;
+    label: string;
+    subtitle: string;
+    icon: React.ReactNode;
+    iconColorClass: string;
+    visible: boolean;
+    isComingSoon: boolean;
+  }> = [
+    {
+      id: 'trip_protection',
+      label: 'Mon trajet',
+      subtitle: 'Protection itinéraire',
+      icon: <Navigation className="w-4 h-4 text-sky-400 light:text-sky-600" />,
+      iconColorClass: 'bg-sky-500/10 border-sky-500/20',
+      ...isQuickActionAvailable('trip_protection', 'drawer_security_vigilance')
+    },
+    {
+      id: 'family',
+      label: 'Cercle familial',
+      subtitle: 'Suivi & sécurité proches',
+      icon: <Users className="w-4 h-4 text-purple-400 light:text-purple-600" />,
+      iconColorClass: 'bg-purple-500/10 border-purple-500/20',
+      ...isQuickActionAvailable('family', 'drawer_security_vigilance')
+    },
+    {
+      id: 'services',
+      label: 'Services & Dépannage',
+      subtitle: "Numéros d'urgence & secours 24/7",
+      icon: <PhoneCall className="w-4 h-4 text-emerald-400 light:text-emerald-600" />,
+      iconColorClass: 'bg-emerald-500/10 border-emerald-500/20',
+      ...isQuickActionAvailable('services', 'drawer_discovery_services')
+    },
+    {
+      id: 'raphael_ia',
+      label: 'Raphaël IA',
+      subtitle: 'Copilote de sécurité',
+      icon: <Sparkles className="w-4 h-4 text-[#D4AF37]" />,
+      iconColorClass: 'bg-[#D4AF37]/10 border-[#D4AF37]/25',
+      ...isQuickActionAvailable('copilot', 'drawer_security_vigilance')
+    }
+  ];
+
+  const currentQuickActionsOrder = normalizeQuickActionsOrder(prefs.quickActionsOrder);
+  const visibleQuickActions = quickActionCatalog
+    .filter((item) => item.visible)
+    .sort((a, b) => currentQuickActionsOrder.indexOf(a.id) - currentQuickActionsOrder.indexOf(b.id));
+
+  const handleMoveQuickAction = (targetId: HomeQuickActionId, action: 'up' | 'down' | 'first') => {
+    const visibleIds = visibleQuickActions.map((item) => item.id);
+    const currentIndex = visibleIds.indexOf(targetId);
+    if (currentIndex === -1) return;
+
+    const nextVisibleIds = [...visibleIds];
+    if (action === 'first') {
+      if (currentIndex === 0) return;
+      nextVisibleIds.splice(currentIndex, 1);
+      nextVisibleIds.unshift(targetId);
+    } else if (action === 'up') {
+      if (currentIndex === 0) return;
+      const temp = nextVisibleIds[currentIndex - 1];
+      nextVisibleIds[currentIndex - 1] = nextVisibleIds[currentIndex];
+      nextVisibleIds[currentIndex] = temp;
+    } else if (action === 'down') {
+      if (currentIndex >= nextVisibleIds.length - 1) return;
+      const temp = nextVisibleIds[currentIndex + 1];
+      nextVisibleIds[currentIndex + 1] = nextVisibleIds[currentIndex];
+      nextVisibleIds[currentIndex] = temp;
+    }
+
+    const visibleSet = new Set(visibleIds);
+    let visibleCursor = 0;
+    const updatedOrder = currentQuickActionsOrder.map((id) => {
+      if (visibleSet.has(id)) {
+        const replacement = nextVisibleIds[visibleCursor];
+        visibleCursor += 1;
+        return replacement;
+      }
+      return id;
+    });
+
+    const newPrefs = savePreferences({ quickActionsOrder: normalizeQuickActionsOrder(updatedOrder) });
     setPrefs(newPrefs);
   };
 
@@ -1277,6 +1441,329 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-relaxed pt-1 border-t border-gray-800/30 light:border-[#E5E0D5]/30">
               Pour ajuster ou révoquer les autorisations système, consultez les paramètres d'application de votre navigateur ou de votre appareil Android.
             </p>
+          </div>
+        </div>
+      </div>
+
+      {/* ==========================================
+          ACTIONS RAPIDES (ACCUEIL)
+          (Placé juste avant la barre de navigation)
+          ========================================== */}
+      <div
+        data-testid="settings-quick-actions-section"
+        className="p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-4"
+      >
+        <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2 gap-2">
+          <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
+            <Zap className="w-4 h-4" />
+            <span>Actions rapides (Accueil)</span>
+          </span>
+          <span className="text-[11px] font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
+            {prefs.quickActionsEnabled ? 'Activées' : 'Désactivées par défaut'}
+          </span>
+        </div>
+
+        {/* Toggle d'activation / désactivation */}
+        <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-900/50 light:bg-[#F5F2EB] border border-gray-800/70 light:border-[#E5E0D5]">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-white light:text-[#171513]">
+              Afficher les actions rapides à l'accueil
+            </p>
+            <p className="text-[11px] text-gray-400 light:text-[#57524D] mt-0.5 leading-snug">
+              Désactivé par défaut. Activez ce bloc pour accéder rapidement à vos raccourcis favoris sur l'écran d'accueil.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="settings-quick-actions-toggle"
+            role="switch"
+            aria-checked={Boolean(prefs.quickActionsEnabled)}
+            onClick={() => handleTogglePref('quickActionsEnabled')}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+              prefs.quickActionsEnabled ? 'bg-[#D4AF37]' : 'bg-gray-700 light:bg-gray-300'
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                prefs.quickActionsEnabled ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Organisation de l'ordre des éléments disponibles */}
+        <div className="space-y-2.5 pt-1">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-gray-200 light:text-[#171513]">
+                Ordre d'affichage ({visibleQuickActions.length} {visibleQuickActions.length > 1 ? 'éléments disponibles' : 'élément disponible'})
+              </p>
+              <p className="text-[10px] text-gray-400 light:text-[#57524D]">
+                Choisissez quel élément apparaît en premier dans les actions rapides. Seuls les modules actifs ou bientôt disponibles sont affichés.
+              </p>
+            </div>
+          </div>
+
+          <div
+            data-testid="settings-quick-actions-order-list"
+            className={`space-y-2 transition-opacity ${
+              !prefs.quickActionsEnabled ? 'opacity-75' : ''
+            }`}
+          >
+            {visibleQuickActions.map((item, idx) => {
+              const isFirst = idx === 0;
+              const isLast = idx === visibleQuickActions.length - 1;
+              return (
+                <div
+                  key={item.id}
+                  data-testid={`settings-quick-action-item-${item.id}`}
+                  data-order-index={idx}
+                  className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-gray-900/40 light:bg-[#FAF8F5] border border-gray-800/80 light:border-[#E5E0D5]"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-5 h-5 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] text-[10px] font-black flex items-center justify-center shrink-0">
+                      {idx + 1}
+                    </span>
+                    <div className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${item.iconColorClass}`}>
+                      {item.icon}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-bold text-white light:text-[#171513] truncate">
+                          {item.label}
+                        </span>
+                        {item.isComingSoon && (
+                          <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 light:text-amber-700 border border-amber-500/30">
+                            Bientôt
+                          </span>
+                        )}
+                        {isFirst && (
+                          <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30">
+                            En 1er
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-gray-400 light:text-[#57524D] truncate">
+                        {item.subtitle}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {!isFirst && (
+                      <button
+                        type="button"
+                        data-testid={`quick-action-move-first-${item.id}`}
+                        onClick={() => handleMoveQuickAction(item.id, 'first')}
+                        title="Mettre en première position"
+                        className="px-2 py-1 rounded-lg text-[10px] font-bold bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 transition-colors"
+                      >
+                        En 1er
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      data-testid={`quick-action-move-up-${item.id}`}
+                      disabled={isFirst}
+                      onClick={() => handleMoveQuickAction(item.id, 'up')}
+                      title="Monter"
+                      aria-label={`Monter ${item.label}`}
+                      className={`p-1.5 rounded-lg border transition-colors ${
+                        isFirst
+                          ? 'opacity-30 cursor-not-allowed border-gray-800 text-gray-600'
+                          : 'border-gray-700 light:border-[#D5CFC2] bg-gray-800/60 light:bg-white text-gray-200 light:text-[#171513] hover:border-[#D4AF37]/50'
+                      }`}
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`quick-action-move-down-${item.id}`}
+                      disabled={isLast}
+                      onClick={() => handleMoveQuickAction(item.id, 'down')}
+                      title="Descendre"
+                      aria-label={`Descendre ${item.label}`}
+                      className={`p-1.5 rounded-lg border transition-colors ${
+                        isLast
+                          ? 'opacity-30 cursor-not-allowed border-gray-800 text-gray-600'
+                          : 'border-gray-700 light:border-[#D5CFC2] bg-gray-800/60 light:bg-white text-gray-200 light:text-[#171513] hover:border-[#D4AF37]/50'
+                      }`}
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* ==========================================
+          POSITION ET STYLE DE LA BARRE DE NAVIGATION
+          (Juste après le module Actions rapides)
+          ========================================== */}
+      <div
+        data-testid="settings-nav-position-section"
+        data-pc-disabled={isPcMode ? 'true' : 'false'}
+        aria-disabled={isPcMode}
+        className={`p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-4 transition-opacity ${
+          isPcMode ? 'opacity-50 grayscale select-none' : ''
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2 gap-2">
+          <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
+            <Sliders className="w-4 h-4" />
+            <span>Position de la barre de navigation</span>
+          </span>
+          <span className="text-[11px] font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
+            {isPcMode
+              ? 'Indisponible sur PC'
+              : navBarPosition === 'bottom'
+              ? `En bas • ${navBarStyle === 'floating' ? 'Flottante' : 'Collée au bas'}`
+              : 'En haut'}
+          </span>
+        </div>
+
+        {isPcMode && (
+          <p
+            data-testid="settings-nav-pc-disabled-notice"
+            className="text-[11px] text-gray-400 light:text-[#57524D] bg-gray-900/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] rounded-xl px-3 py-2"
+          >
+            Ces paramètres sont grisés en mode PC (la navigation latérale est utilisée sur ordinateur). Ils sont actifs sur téléphone (Android, iPhone) et tablette.
+          </p>
+        )}
+
+        {/* Choix 1 : Position En bas / En haut */}
+        <div className="space-y-2">
+          <label className="text-[11px] font-bold text-gray-400 light:text-[#57524D] uppercase tracking-wider block">
+            Emplacement de la barre
+          </label>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              data-testid="settings-nav-pos-bottom"
+              disabled={isPcMode}
+              aria-disabled={isPcMode}
+              onClick={() => handleSelectNavBarPosition('bottom')}
+              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[68px] ${
+                isPcMode ? 'cursor-not-allowed' : 'cursor-pointer'
+              } ${
+                navBarPosition === 'bottom'
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white light:text-[#171513] shadow-sm'
+                  : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="text-xs font-black text-[#171513] dark:text-white">En bas</span>
+                {navBarPosition === 'bottom' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                )}
+              </div>
+              <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
+                Accueil, Carte, Signaler au centre, Sentinelle, Notifications
+              </p>
+            </button>
+
+            <button
+              type="button"
+              data-testid="settings-nav-pos-top"
+              disabled={isPcMode}
+              aria-disabled={isPcMode}
+              onClick={() => handleSelectNavBarPosition('top')}
+              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[68px] ${
+                isPcMode ? 'cursor-not-allowed' : 'cursor-pointer'
+              } ${
+                navBarPosition === 'top'
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white light:text-[#171513] shadow-sm'
+                  : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="text-xs font-black text-[#171513] dark:text-white">En haut</span>
+                {navBarPosition === 'top' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                )}
+              </div>
+              <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
+                Barre d&apos;onglets en haut + bouton Signaler dans l&apos;en-tête
+              </p>
+            </button>
+          </div>
+        </div>
+
+        {/* Choix 2 : Style de la barre du bas (Collée au bas vs Flottante) */}
+        <div className="space-y-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]/60">
+          <div className="flex items-center justify-between">
+            <label className="text-[11px] font-bold text-gray-400 light:text-[#57524D] uppercase tracking-wider">
+              Style de la barre du bas
+            </label>
+            <span className="text-[10px] font-mono text-gray-400 light:text-[#57524D]">
+              {navBarStyle === 'floating' ? 'Mode flottant (pliable)' : 'Collée au bas (fixe)'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              data-testid="settings-nav-style-fixed"
+              disabled={isPcMode}
+              aria-disabled={isPcMode}
+              onClick={() => {
+                if (isPcMode) return;
+                if (navBarPosition !== 'bottom') {
+                  handleSelectNavBarPosition('bottom');
+                }
+                handleSelectNavBarStyle('fixed');
+              }}
+              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[64px] ${
+                isPcMode ? 'cursor-not-allowed' : 'cursor-pointer'
+              } ${
+                navBarStyle === 'fixed'
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white light:text-[#171513] shadow-sm'
+                  : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="text-xs font-black text-[#171513] dark:text-white">Collée au bas</span>
+                {navBarStyle === 'fixed' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                )}
+              </div>
+              <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
+                Fixée bord à bord au bas de l&apos;application (sans bouton plier)
+              </p>
+            </button>
+
+            <button
+              type="button"
+              data-testid="settings-nav-style-floating"
+              disabled={isPcMode}
+              aria-disabled={isPcMode}
+              onClick={() => {
+                if (isPcMode) return;
+                if (navBarPosition !== 'bottom') {
+                  handleSelectNavBarPosition('bottom');
+                }
+                handleSelectNavBarStyle('floating');
+              }}
+              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[64px] ${
+                isPcMode ? 'cursor-not-allowed' : 'cursor-pointer'
+              } ${
+                navBarStyle === 'floating'
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white light:text-[#171513] shadow-sm'
+                  : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="text-xs font-black text-[#171513] dark:text-white">Flottante</span>
+                {navBarStyle === 'floating' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                )}
+              </div>
+              <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
+                Capsule flottante au-dessus du bas (pliable et dépliable)
+              </p>
+            </button>
           </div>
         </div>
       </div>

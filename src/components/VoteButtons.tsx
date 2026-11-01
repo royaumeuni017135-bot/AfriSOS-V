@@ -111,7 +111,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       );
       return;
     }
-    if (updatingRef.current || isVotePending) return;
+    if (updatingRef.current) return;
     updatingRef.current = true;
 
     const prevSnapshot = {
@@ -162,6 +162,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       }
     } finally {
       updatingRef.current = false;
+      if (!isIncidentItem) setOptimisticState(null);
     }
   };
 
@@ -178,7 +179,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       return;
     }
     if (!serviceToggleDislike) return;
-    if (updatingRef.current || isVotePending) return;
+    if (updatingRef.current) return;
     updatingRef.current = true;
 
     const prevSnapshot = {
@@ -229,6 +230,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       }
     } finally {
       updatingRef.current = false;
+      if (!isIncidentItem) setOptimisticState(null);
     }
   };
 

@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { AfriSOSLogo } from './branding/AfriSOSLogo';
 import { acceptLegalConsent } from '../services/legalDocumentsService';
 
+const LEGAL_ACCEPTED_KEY = 'afrisos_legal_accepted_v1';
+
 interface OnboardingScreenProps {
   onOpenLegalTexts?: () => void;
 }
@@ -12,7 +14,10 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
   const { showOnboarding, signInWithGoogle, signInWithApple, continueAsGuest, authError, systemConfig, firebaseUser } = useAuth();
   const [isSigningInGoogle, setIsSigningInGoogle] = useState(false);
   const [isSigningInApple, setIsSigningInApple] = useState(false);
-  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [rememberedAcceptance] = useState<boolean>(() => {
+    try { return localStorage.getItem(LEGAL_ACCEPTED_KEY) === 'true'; } catch { return false; }
+  });
+  const [acceptedTerms, setAcceptedTerms] = useState<boolean>(rememberedAcceptance);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   if (!showOnboarding) return null;
@@ -115,20 +120,46 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
         </div>
 
         {/* Mandatory Legal Acceptance Checkbox */}
-        <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 text-left space-y-1.5">
-          <div className="flex items-start space-x-2.5">
-            <input
-              type="checkbox"
-              id="onboardingLegalConsent"
-              checked={acceptedTerms}
-              onChange={(e) => {
-                setAcceptedTerms(e.target.checked);
-                if (e.target.checked) setValidationError(null);
-              }}
-              className="mt-0.5 w-4 h-4 rounded text-[#D4AF37] focus:ring-[#D4AF37] cursor-pointer"
-            />
-            <label htmlFor="onboardingLegalConsent" className="text-[11px] text-gray-700 dark:text-gray-300 leading-snug select-none cursor-pointer">
-              J'accepte la{' '}
+        {!rememberedAcceptance ? (
+          <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 text-left space-y-1.5">
+            <div className="flex items-start space-x-2.5">
+              <input
+                type="checkbox"
+                id="onboardingLegalConsent"
+                checked={acceptedTerms}
+                onChange={(e) => {
+                  setAcceptedTerms(e.target.checked);
+                  if (e.target.checked) {
+                    setValidationError(null);
+                    try { localStorage.setItem(LEGAL_ACCEPTED_KEY, 'true'); } catch {}
+                  }
+                }}
+                className="mt-0.5 w-4 h-4 rounded text-[#D4AF37] focus:ring-[#D4AF37] cursor-pointer"
+              />
+              <label htmlFor="onboardingLegalConsent" className="text-[11px] text-gray-700 dark:text-gray-300 leading-snug select-none cursor-pointer">
+                J'accepte la{' '}
+                <button
+                  type="button"
+                  onClick={(e) => { e.preventDefault(); if (onOpenLegalTexts) onOpenLegalTexts(); }}
+                  className="text-[#A98720] dark:text-[#D4AF37] underline font-bold cursor-pointer"
+                >
+                  Politique de confidentialité
+                </button>{' '}
+                et les{' '}
+                <button
+                  type="button"
+                  onClick={(e) => { e.preventDefault(); if (onOpenLegalTexts) onOpenLegalTexts(); }}
+                  className="text-[#A98720] dark:text-[#D4AF37] underline font-bold cursor-pointer"
+                >
+                  Conditions d'utilisation
+                </button>. <span className="text-red-500 font-bold">*</span>
+              </label>
+            </div>
+          </div>
+        ) : (
+          <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 text-left space-y-1.5">
+            <p className="text-[11px] text-gray-700 dark:text-gray-300 leading-snug">
+              En continuant, vous acceptez la{' '}
               <button
                 type="button"
                 onClick={(e) => { e.preventDefault(); if (onOpenLegalTexts) onOpenLegalTexts(); }}
@@ -143,10 +174,10 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
                 className="text-[#A98720] dark:text-[#D4AF37] underline font-bold cursor-pointer"
               >
                 Conditions d'utilisation
-              </button>. <span className="text-red-500 font-bold">*</span>
-            </label>
+              </button>.
+            </p>
           </div>
-        </div>
+        )}
 
         {/* Validation or Auth Error */}
         {(validationError || authError) && (

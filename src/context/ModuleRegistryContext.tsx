@@ -174,7 +174,11 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
 
   const getModuleStatus = (id: string): ModuleStatus => {
     const mod = getModule(id);
-    return mod ? mod.status : 'ACTIVE';
+    if (!mod) return 'ACTIVE';
+    if (id === 'sentinel' && (mod.status === 'INACTIVE' || mod.status === 'HIDDEN')) {
+      return 'COMING_SOON';
+    }
+    return mod.status;
   };
 
   const updateModule = async (
@@ -283,6 +287,11 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
    * - Le Fondateur (isSuperFounder) conserve la visibilité complète de TOUS les modules, qu'ils soient désactivés ou non.
    */
   const isModuleVisible = (id: string, surface?: AppSurface): boolean => {
+    // La page Sentinelles doit toujours exister dans la navigation principale d'accueil
+    if (id === 'sentinel' && surface === 'nav') {
+      return true;
+    }
+
     // Le Fondateur voit tous les modules et toutes les sections, qu'ils soient désactivés ou non
     if (isSuperFounder) {
       return true;
@@ -454,6 +463,16 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     if (!mod) return { allowed: true, status: 'ACTIVE' };
 
     const status = mod.status;
+
+    // Règle stricte pour Sentinelles : la page existe toujours, mais tant que le module n'est pas ACTIVE,
+    // elle affiche uniquement "Bientôt disponible" et bloque toute route ou contournement.
+    if ((id === 'sentinel' || mod.parentId === 'sentinel') && status !== 'ACTIVE') {
+      return {
+        allowed: false,
+        status: status === 'MAINTENANCE' ? 'MAINTENANCE' : 'COMING_SOON',
+        reason: mod.comingSoonMessage || 'Bientôt disponible — Le Réseau des Sentinelles AfriSOS est en cours de déploiement.'
+      };
+    }
 
     // Super founder always bypasses operational blocks for inspection
     if (isSuperFounder) {

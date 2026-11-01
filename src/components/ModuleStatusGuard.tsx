@@ -32,14 +32,17 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
   const { allowed, status, reason } = canAccessModule(moduleId);
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // If the module is ACTIVE or if the user is Supreme Founder (and not CRITICAL_MAINTENANCE), render directly
-  if ((allowed && status === 'ACTIVE') || isSuperFounder) {
+  const isStrictBlockedSentinel = (moduleId === 'sentinel' || mod?.parentId === 'sentinel') && status !== 'ACTIVE';
+
+  // If the module is ACTIVE or if the user is Supreme Founder (and not a strictly blocked sentinel module), render directly
+  if ((allowed && status === 'ACTIVE') || (isSuperFounder && !isStrictBlockedSentinel)) {
     return <>{children}</>;
   }
 
   // SUPER FOUNDER INSPECTION MODE (SUPREME_FOUNDER):
   // Gives total visibility of the module interface with a persistent state banner & instant control
-  if (isSuperFounder) {
+  // (Except for sentinel when not ACTIVE, which strictly displays "Bientôt disponible" without exposing children)
+  if (isSuperFounder && !isStrictBlockedSentinel) {
     let statusLabel = 'DÉSACTIVÉ';
     let statusBg = 'bg-red-950/80 border-red-500/40 text-red-200';
     let badgeColor = 'bg-red-500/30 text-red-100 border-red-500/50';
@@ -163,10 +166,10 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
   }
 
   // 2. COMING SOON STATE VIEW (FOR REGULAR CITIZENS - PRESTIGIOUS LUXURY GOLD THEMING)
-  if (status === 'COMING_SOON') {
+  if (status === 'COMING_SOON' || isStrictBlockedSentinel) {
     const handleBackClick = onBack || onGoHome;
     return (
-      <div className="w-full min-h-[78vh] flex flex-col items-center justify-center p-6 text-center space-y-7 animate-in fade-in zoom-in-95 duration-300">
+      <div data-testid={`module-coming-soon-${moduleId}`} className="w-full min-h-[78vh] flex flex-col items-center justify-center p-6 text-center space-y-7 animate-in fade-in zoom-in-95 duration-300">
         {/* Glowing Crown / Sparkles Prestige Emblem */}
         <div className="relative">
           <div className="absolute -inset-6 rounded-full bg-gradient-to-r from-[#D4AF37]/30 via-amber-500/20 to-[#AA7C11]/30 blur-3xl animate-pulse" />
@@ -180,7 +183,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
         <div className="space-y-3 max-w-lg mx-auto">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#D4AF37]/15 dark:bg-gradient-to-r dark:from-[#D4AF37]/15 dark:via-[#D4AF37]/25 dark:to-[#D4AF37]/15 text-[#7A5B00] dark:text-[#FFE58F] font-mono text-[10.5px] font-black uppercase tracking-[0.22em] border border-[#D4AF37]/60 dark:border-[#D4AF37]/40 shadow-xs">
             <Sparkles className="w-3.5 h-3.5 text-[#8C6B10] dark:text-[#D4AF37]" />
-            <span>Exclusivité souveraine</span>
+            <span>Bientôt disponible</span>
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-black font-serif bg-clip-text text-transparent bg-gradient-to-r from-[#7A5B00] via-[#B8860B] to-[#5C4400] dark:from-[#FFE58F] dark:via-[#D4AF37] dark:to-[#AA7C11] tracking-tight leading-snug">

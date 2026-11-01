@@ -105,9 +105,34 @@ export function addNotification(notifData: Omit<NotificationItem, 'id' | 'timeAg
 
 export type ThemeMode = 'dark' | 'light' | 'system';
 
+import {
+  getInitialNavBarPosition,
+  getInitialNavBarStyle,
+  NavigationConfigService,
+  NavBarPosition,
+  NavBarStyle
+} from '../services/NavigationConfigService';
+
 export let cloudSettingsReady = false;
 let isRestoringFromCloud = false;
 let cloudSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function getUserCloudPrefsCacheKey(uid: string): string {
+  return `afrisos_user_cloud_prefs_${uid}`;
+}
+
+export function buildCurrentUserPreferences() {
+  return JSON.parse(JSON.stringify({
+    theme: getStoredTheme(),
+    fontFamily: getStoredFontFamily(),
+    textSize: getStoredTextSize(),
+    navBarPosition: getInitialNavBarPosition(),
+    navBarStyle: getInitialNavBarStyle(),
+    appPrefs: getStoredPreferences(),
+    notifPrefs: NotificationService.getPreferences(),
+    updatedAt: new Date().toISOString()
+  }));
+}
 
 export function setCloudSettingsReady(ready: boolean): void {
   cloudSettingsReady = ready;
@@ -117,30 +142,54 @@ export function setCloudSettingsReady(ready: boolean): void {
   }
 }
 
+export async function flushCloudSettingsSync(explicitUid?: string): Promise<void> {
+  if (cloudSyncTimer) {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+  }
+  if (isRestoringFromCloud) return;
+
+  const currentUid = explicitUid || auth?.currentUser?.uid || UserRepository.get()?.id;
+  if (!currentUid || currentUid === 'guest_user_id') return;
+
+  const preferences = buildCurrentUserPreferences();
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(getUserCloudPrefsCacheKey(currentUid), JSON.stringify(preferences));
+    }
+  } catch {
+    // Ignore storage write errors
+  }
+
+  if (!db) return;
+  try {
+    await setDoc(doc(db, 'users', currentUid), { preferences }, { merge: true });
+  } catch (err) {
+    console.warn('[Storage] Cloud preferences sync warning (non-blocking):', err);
+  }
+}
+
 export function scheduleCloudSettingsSync(): void {
-  if (!cloudSettingsReady || isRestoringFromCloud) return;
-  const uid = auth?.currentUser?.uid;
-  if (!uid || !db) return;
+  if (isRestoringFromCloud) return;
+  const uid = auth?.currentUser?.uid || UserRepository.get()?.id;
+  if (!uid || uid === 'guest_user_id') return;
+
+  // Sauvegarde locale immédiate indexée par UID pour garantir zéro perte même en cas de déconnexion immédiate
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(getUserCloudPrefsCacheKey(uid), JSON.stringify(buildCurrentUserPreferences()));
+    }
+  } catch {
+    // Ignore storage errors
+  }
 
   if (cloudSyncTimer) {
     clearTimeout(cloudSyncTimer);
   }
   cloudSyncTimer = setTimeout(() => {
     cloudSyncTimer = null;
-    const currentUid = auth?.currentUser?.uid;
-    if (!cloudSettingsReady || isRestoringFromCloud || !currentUid || !db) return;
-    const preferences = JSON.parse(JSON.stringify({
-      theme: getStoredTheme(),
-      fontFamily: getStoredFontFamily(),
-      textSize: getStoredTextSize(),
-      appPrefs: getStoredPreferences(),
-      notifPrefs: NotificationService.getPreferences(),
-      updatedAt: new Date().toISOString()
-    }));
-    setDoc(doc(db, 'users', currentUid), { preferences }, { merge: true }).catch((err) => {
-      console.warn('[Storage] Cloud preferences sync warning (non-blocking):', err);
-    });
-  }, 800);
+    flushCloudSettingsSync(uid).catch(() => {});
+  }, 150);
 }
 
 if (typeof window !== 'undefined' && !(window as any).__afrisosNotifPrefsListenerBound) {
@@ -148,44 +197,88 @@ if (typeof window !== 'undefined' && !(window as any).__afrisosNotifPrefsListene
   window.addEventListener('afrisos_notif_prefs_updated', () => {
     scheduleCloudSettingsSync();
   });
+  window.addEventListener('afrisos:nav-bar-position-changed', () => {
+    scheduleCloudSettingsSync();
+  });
+  window.addEventListener('afrisos:nav-bar-style-changed', () => {
+    scheduleCloudSettingsSync();
+  });
 }
 
 export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
-  if (!uid) return;
-  if (cloudPrefs && typeof cloudPrefs === 'object') {
+  if (!uid || uid === 'guest_user_id') return;
+
+  let effectivePrefs = (cloudPrefs && typeof cloudPrefs === 'object') ? cloudPrefs : null;
+  if (!effectivePrefs && typeof localStorage !== 'undefined') {
+    try {
+      const cachedRaw = localStorage.getItem(getUserCloudPrefsCacheKey(uid));
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw);
+        if (parsed && typeof parsed === 'object') {
+          effectivePrefs = parsed;
+        }
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }
+
+  if (effectivePrefs && typeof effectivePrefs === 'object') {
     isRestoringFromCloud = true;
     try {
-      if (cloudPrefs.theme === 'dark' || cloudPrefs.theme === 'light' || cloudPrefs.theme === 'system') {
-        localStorage.setItem('afrisos_theme_v1', cloudPrefs.theme);
+      if (effectivePrefs.theme === 'dark' || effectivePrefs.theme === 'light' || effectivePrefs.theme === 'system') {
+        localStorage.setItem('afrisos_theme_v1', effectivePrefs.theme);
       }
-      if (typeof cloudPrefs.fontFamily === 'string' && cloudPrefs.fontFamily) {
-        localStorage.setItem('afrisos_font_family', cloudPrefs.fontFamily);
+      if (typeof effectivePrefs.fontFamily === 'string' && effectivePrefs.fontFamily) {
+        localStorage.setItem('afrisos_font_family', effectivePrefs.fontFamily);
       }
-      if (cloudPrefs.textSize === 'compact' || cloudPrefs.textSize === 'standard' || cloudPrefs.textSize === 'grand') {
-        localStorage.setItem('afrisos_text_size', cloudPrefs.textSize);
+      if (effectivePrefs.textSize === 'compact' || effectivePrefs.textSize === 'standard' || effectivePrefs.textSize === 'grand') {
+        localStorage.setItem('afrisos_text_size', effectivePrefs.textSize);
       }
-      if (cloudPrefs.appPrefs && typeof cloudPrefs.appPrefs === 'object') {
+      const restoredNavPos: NavBarPosition =
+        effectivePrefs.navBarPosition === 'top' || effectivePrefs.navBarPosition === 'bottom'
+          ? effectivePrefs.navBarPosition
+          : 'bottom';
+      const restoredNavStyle: NavBarStyle =
+        effectivePrefs.navBarStyle === 'floating' || effectivePrefs.navBarStyle === 'fixed'
+          ? effectivePrefs.navBarStyle
+          : 'fixed';
+      NavigationConfigService.setUserBarPosition(restoredNavPos);
+      NavigationConfigService.setUserBarStyle(restoredNavStyle);
+
+      if (effectivePrefs.appPrefs && typeof effectivePrefs.appPrefs === 'object') {
         const currentApp = getStoredPreferences();
-        const mergedApp = { ...currentApp, ...cloudPrefs.appPrefs };
+        const mergedApp: AppPreferences = {
+          ...currentApp,
+          ...effectivePrefs.appPrefs,
+          quickActionsEnabled:
+            typeof effectivePrefs.appPrefs.quickActionsEnabled === 'boolean'
+              ? effectivePrefs.appPrefs.quickActionsEnabled
+              : currentApp.quickActionsEnabled,
+          quickActionsOrder: normalizeQuickActionsOrder(
+            effectivePrefs.appPrefs.quickActionsOrder ?? currentApp.quickActionsOrder
+          )
+        };
+        inMemoryPrefsFallback = mergedApp;
         localStorage.setItem('afrisos_preferences_v1', JSON.stringify(mergedApp));
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('afrisos_preferences_updated', { detail: mergedApp }));
         }
       }
-      if (cloudPrefs.notifPrefs && typeof cloudPrefs.notifPrefs === 'object') {
+      if (effectivePrefs.notifPrefs && typeof effectivePrefs.notifPrefs === 'object') {
         const currentNotif = NotificationService.getPreferences();
-        const mergedNotif = { ...currentNotif, ...cloudPrefs.notifPrefs };
+        const mergedNotif = { ...currentNotif, ...effectivePrefs.notifPrefs };
         NotificationService.savePreferences(mergedNotif);
       }
+
+      const fullRestored = buildCurrentUserPreferences();
+      try {
+        localStorage.setItem(getUserCloudPrefsCacheKey(uid), JSON.stringify(fullRestored));
+      } catch {}
+
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('afrisos_cloud_settings_restored', {
-          detail: {
-            theme: getStoredTheme(),
-            fontFamily: getStoredFontFamily(),
-            textSize: getStoredTextSize(),
-            appPrefs: getStoredPreferences(),
-            notifPrefs: NotificationService.getPreferences()
-          }
+          detail: fullRestored
         }));
       }
     } catch (e) {
@@ -197,15 +290,13 @@ export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
   } else {
     isRestoringFromCloud = false;
     cloudSettingsReady = true;
+    const preferences = buildCurrentUserPreferences();
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(getUserCloudPrefsCacheKey(uid), JSON.stringify(preferences));
+      }
+    } catch {}
     if (db) {
-      const preferences = JSON.parse(JSON.stringify({
-        theme: getStoredTheme(),
-        fontFamily: getStoredFontFamily(),
-        textSize: getStoredTextSize(),
-        appPrefs: getStoredPreferences(),
-        notifPrefs: NotificationService.getPreferences(),
-        updatedAt: new Date().toISOString()
-      }));
       setDoc(doc(db, 'users', uid), { preferences }, { merge: true }).catch((err) => {
         console.warn('[Storage] Initial cloud preferences sync warning (non-blocking):', err);
       });
@@ -234,20 +325,50 @@ export function saveTheme(theme: ThemeMode): void {
   }
 }
 
+export type HomeQuickActionId = 'trip_protection' | 'family' | 'services' | 'raphael_ia';
+
+export const DEFAULT_QUICK_ACTIONS_ORDER: HomeQuickActionId[] = [
+  'trip_protection',
+  'family',
+  'services',
+  'raphael_ia'
+];
+
+export function normalizeQuickActionsOrder(rawOrder: unknown): HomeQuickActionId[] {
+  const validIds: HomeQuickActionId[] = ['trip_protection', 'family', 'services', 'raphael_ia'];
+  const result: HomeQuickActionId[] = [];
+  if (Array.isArray(rawOrder)) {
+    for (const item of rawOrder) {
+      if (
+        typeof item === 'string' &&
+        validIds.includes(item as HomeQuickActionId) &&
+        !result.includes(item as HomeQuickActionId)
+      ) {
+        result.push(item as HomeQuickActionId);
+      }
+    }
+  }
+  for (const id of validIds) {
+    if (!result.includes(id)) {
+      result.push(id);
+    }
+  }
+  return result;
+}
+
 export interface AppPreferences {
   soundAlerts: boolean;
   hapticFeedback: boolean;
   assistanceNotifs: boolean;
   emergencyAlerts: boolean;
   raphaelSummary: boolean;
+  quickActionsEnabled: boolean;
+  quickActionsOrder: HomeQuickActionId[];
 }
 
 let inMemoryPrefsFallback: AppPreferences | null = null;
 
 export function getStoredPreferences(): AppPreferences {
-  if (inMemoryPrefsFallback) {
-    return { ...inMemoryPrefsFallback };
-  }
   try {
     if (typeof localStorage !== 'undefined') {
       const raw = localStorage.getItem('afrisos_preferences_v1');
@@ -259,11 +380,34 @@ export function getStoredPreferences(): AppPreferences {
           assistanceNotifs: parsed.assistanceNotifs ?? true,
           emergencyAlerts: parsed.emergencyAlerts ?? true,
           raphaelSummary: parsed.raphaelSummary ?? true,
+          quickActionsEnabled: typeof parsed.quickActionsEnabled === 'boolean' ? parsed.quickActionsEnabled : false,
+          quickActionsOrder: normalizeQuickActionsOrder(parsed.quickActionsOrder)
         };
       }
+      inMemoryPrefsFallback = null;
+      return {
+        soundAlerts: true,
+        hapticFeedback: true,
+        assistanceNotifs: true,
+        emergencyAlerts: true,
+        raphaelSummary: true,
+        quickActionsEnabled: false,
+        quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER]
+      };
     }
   } catch {
-    // Fallback to defaults
+    if (inMemoryPrefsFallback) {
+      return {
+        ...inMemoryPrefsFallback,
+        quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder)
+      };
+    }
+  }
+  if (inMemoryPrefsFallback) {
+    return {
+      ...inMemoryPrefsFallback,
+      quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder)
+    };
   }
   return {
     soundAlerts: true,
@@ -271,12 +415,20 @@ export function getStoredPreferences(): AppPreferences {
     assistanceNotifs: true,
     emergencyAlerts: true,
     raphaelSummary: true,
+    quickActionsEnabled: false,
+    quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER]
   };
 }
 
 export function savePreferences(prefs: Partial<AppPreferences>): AppPreferences {
   const current = getStoredPreferences();
-  const updated = { ...current, ...prefs };
+  const updated: AppPreferences = {
+    ...current,
+    ...prefs,
+    quickActionsOrder: normalizeQuickActionsOrder(
+      prefs.quickActionsOrder !== undefined ? prefs.quickActionsOrder : current.quickActionsOrder
+    )
+  };
   inMemoryPrefsFallback = updated;
   try {
     if (typeof localStorage !== 'undefined') {
@@ -671,7 +823,7 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
         confirmerIds: targetIncident.confirmerIds || [],
         sentinelConfirmerIds: targetIncident.sentinelConfirmerIds || [],
         contesterIds: targetIncident.contesterIds || []
-      });
+      }, { strict: true });
     } catch (err) {
       // Rollback vote personnel en local en cas d'échec
       savePersonalVote(userId, incidentId, currentVote);
@@ -825,7 +977,7 @@ export async function resolveIncident(incidentId: string, resolvedByUserId?: str
         confidenceStatus: 'resolu',
         intelligenceStatus: 'RESOLVED',
         updatedAt: nowIso
-      });
+      }, { strict: true });
     } catch (e) {
       console.warn('[storage] Firestore resolution sync failed (saved in local store):', e);
     }

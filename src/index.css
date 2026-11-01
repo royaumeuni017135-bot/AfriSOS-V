@@ -72,12 +72,18 @@
   --text-primary: var(--afrisos-text);
   --text-secondary: var(--afrisos-text-secondary);
 
+  /* Safe Area Global CSS Variables (0px fallback outside iOS @supports) */
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+  --safe-left: 0px;
+  --safe-right: 0px;
+
   /* Navigation Bar Shared Height & Floating Bottom Metric (--afrisos-bottom-nav-h = 0px when dormant) */
   --afrisos-bottom-nav-h: 0px;
   --afrisos-top-chrome-h: 53px;
   --bottom-nav-height: var(--afrisos-bottom-nav-h, 0px);
-  --bottom-nav-total: calc(var(--afrisos-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px));
-  --sos-bottom: calc(var(--afrisos-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px) + 16px);
+  --bottom-nav-total: calc(var(--afrisos-bottom-nav-h, 0px) + var(--safe-bottom, 0px));
+  --sos-bottom: calc(var(--afrisos-bottom-nav-h, 0px) + var(--safe-bottom, 0px) + 16px);
 }
 
 /* THÈME 1: 🌑 NOIR PREMIUM */
@@ -576,7 +582,7 @@ body {
 
 /* Safe Area Spacing Support for Mobile Devices */
 .safe-pb {
-  padding-bottom: env(safe-area-inset-bottom, 16px);
+  padding-bottom: max(16px, var(--safe-bottom, 0px));
 }
 
 /* Masquage global des barres de défilement pour éviter les traits gris / hachures sur mobile et PC */
@@ -1150,6 +1156,7 @@ body.light .btn-delete-account:hover *,
     bottom: 0px !important;
     width: 100vw !important;
     height: 100vh !important;
+    height: 100dvh !important;
     z-index: 100 !important;
     padding-left: 0px !important;
     padding-right: 0px !important;
@@ -1181,3 +1188,79 @@ body.light .btn-delete-account:hover *,
   }
 }
 
+/* ==========================================================================
+   Isolation stricte iOS (Safari / PWA) — Aucune règle hors @supports ne modifie Android
+   ========================================================================== */
+@supports (-webkit-touch-callout: none) {
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+
+  #android-page-layout,
+  .afrisos-ios-dvh {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .afrisos-ios-min-dvh {
+    min-height: 100dvh;
+  }
+
+  #publications-view-root,
+  #view-scroll-container-sec_publications {
+    overflow-x: hidden;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    touch-action: pan-y;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #publications-view-root img,
+  #publications-view-root video {
+    max-width: 100%;
+  }
+
+  .afrisos-page-header-bleed {
+    margin-left: -0.75rem;
+    margin-right: -0.75rem;
+    margin-top: -0.75rem;
+  }
+
+  .afrisos-safe-header {
+    padding-top: calc(1rem + var(--safe-top, 0px));
+    padding-left: calc(1rem + var(--safe-left, 0px));
+    padding-right: calc(1rem + var(--safe-right, 0px));
+  }
+
+  .afrisos-safe-drawer-header {
+    padding-top: calc(1rem + var(--safe-top, 0px));
+    padding-left: calc(1rem + var(--safe-left, 0px));
+  }
+
+  .afrisos-safe-drawer-footer {
+    padding-bottom: calc(0.75rem + var(--safe-bottom, 0px));
+    padding-left: calc(0.75rem + var(--safe-left, 0px));
+  }
+
+  .afrisos-ios-sos-sheet {
+    padding-bottom: calc(1rem + var(--safe-bottom, 0px));
+    max-height: 100dvh;
+  }
+}
+
+/* Anti-hachures Android Chrome : allège les effets GPU (rendu quasi identique) */
+[class~="blur-xl"],
+[class~="blur-2xl"],
+[class~="blur-3xl"] {
+  display: none !important;
+}
+[aria-label="Barre de navigation inférieure"] {
+  box-shadow: none !important;
+}
+.animate-ping {
+  animation: none !important;
+}

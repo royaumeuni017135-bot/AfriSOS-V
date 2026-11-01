@@ -165,10 +165,10 @@ export class AlertRepository {
       const isPrivileged = role === 'ADMIN' || role === 'SENTINEL' || role === 'SENIOR_SENTINEL' || role === 'LEAD_SENTINEL' || role === 'FOUNDER' || role === 'COFOUNDER';
 
       if (!isPrivileged) {
-        // Déplacer la création d'alerte côté serveur (Admin SDK) pour éviter l'erreur permission-denied client
-        this.syncAlertViaServer(alert).catch(err => {
-          console.warn('[AlertRepository] syncAlertViaServer non-blocking warning:', err?.message || err);
-        });
+        // Option (a) : Pour un compte USER (citoyen), AlertRepository ne tente plus d'écrire dans alerts/
+        // Les règles Firestore l'interdisent volontairement. L'alerte issue du signalement reste
+        // visible localement dans le cache (localStorage) pour le citoyen déclarant, sans tenter
+        // d'écriture distante dans alerts/.
         return updated;
       }
 
@@ -238,27 +238,6 @@ export class AlertRepository {
     return updated;
   }
 
-  private static async syncAlertViaServer(alert: Alert): Promise<void> {
-    try {
-      if (typeof window === 'undefined' || !window.location?.origin) return;
-      const incidentId = alert.sourceEventIds?.[0] || (alert.alertId.startsWith('alert_inc_') ? alert.alertId.replace(/^alert_/, '') : undefined);
-      if (!incidentId) return;
-
-      const token = await auth?.currentUser?.getIdToken().catch(() => null);
-      if (!token) return;
-
-      await fetch('/api/alerts/evaluate-incident', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ incidentId })
-      });
-    } catch (e) {
-      console.warn('[AlertRepository] syncAlertViaServer non-blocking error:', e);
-    }
-  }
 
   static deleteAlert(alertId: string): Alert[] {
     const alerts = this.getAll();

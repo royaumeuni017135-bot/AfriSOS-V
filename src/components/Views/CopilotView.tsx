@@ -34,6 +34,7 @@ import {
   X,
   Copy,
   Check,
+  ClipboardPaste,
   Zap
 } from 'lucide-react';
 import { 
@@ -297,27 +298,55 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
   });
 
-  // --- COPIE DE MESSAGE (Presse-papiers avec feedback visuel éphémère) ---
+  // --- COPIE DE MESSAGE & PRESSE-PAPIERS DU CHAMP DE SAISIE (Appui long Coller / Copier) ---
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const copyTimeoutRef = useRef<any>(null);
+  const COPILOT_CLIPBOARD_KEY = 'afrisos_copilot_clipboard_buffer';
+  const lastCopiedTextRef = useRef<string>('');
+  const [showComposerClipboardMenu, setShowComposerClipboardMenu] = useState<boolean>(false);
+  const [composerCopiedFeedback, setComposerCopiedFeedback] = useState<boolean>(false);
+  const composerLongPressTimerRef = useRef<any>(null);
+  const composerTouchStartPosRef = useRef<{ x: number; y: number } | null>(null);
+  const composerMenuContainerRef = useRef<HTMLDivElement>(null);
 
-  const handleCopyMessage = async (messageId: string, text: string) => {
+  const saveToClipboardBuffer = (text: string) => {
+    if (!text) return;
+    lastCopiedTextRef.current = text;
+    try {
+      localStorage.setItem(COPILOT_CLIPBOARD_KEY, text);
+    } catch {}
+  };
+
+  const writeTextToClipboard = async (text: string): Promise<boolean> => {
+    if (!text) return false;
+    saveToClipboardBuffer(text);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
-      } else {
-        // Repli fallback textarea pour les environnements plus anciens
-        const textArea = document.createElement('textarea');
-        textArea.value = text;
-        textArea.style.position = 'fixed';
-        textArea.style.left = '-999999px';
-        textArea.style.top = '-999999px';
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        document.execCommand('copy');
-        textArea.remove();
+        return true;
       }
+    } catch {}
+    try {
+      const textArea = document.createElement('textarea');
+      textArea.value = text;
+      textArea.style.position = 'fixed';
+      textArea.style.left = '-999999px';
+      textArea.style.top = '-999999px';
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      document.execCommand('copy');
+      textArea.remove();
+      return true;
+    } catch (err) {
+      console.error('[CopilotView] Fallback copy error:', err);
+      return false;
+    }
+  };
+
+  const handleCopyMessage = async (messageId: string, text: string) => {
+    try {
+      await writeTextToClipboard(text);
 
       setCopiedMessageId(messageId);
       if (copyTimeoutRef.current) {
@@ -329,6 +358,172 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     } catch (err) {
       console.error('[CopilotView] Failed to copy message:', err);
     }
+  };
+
+  // Capture globale des événements copy/cut pour alimenter le presse-papiers interne de secours
+  useEffect(() => {
+    try {
+      const savedClip = localStorage.getItem(COPILOT_CLIPBOARD_KEY);
+      if (savedClip) {
+        lastCopiedTextRef.current = savedClip;
+      }
+    } catch {}
+
+    const handleGlobalCopyOrCut = () => {
+      try {
+        const activeEl = document.activeElement;
+        if (
+          activeEl &&
+          (activeEl instanceof HTMLTextAreaElement || activeEl instanceof HTMLInputElement) &&
+          typeof activeEl.selectionStart === 'number' &&
+          typeof activeEl.selectionEnd === 'number' &&
+          activeEl.selectionStart !== activeEl.selectionEnd
+        ) {
+          const selected = activeEl.value.slice(activeEl.selectionStart, activeEl.selectionEnd);
+          if (selected) saveToClipboardBuffer(selected);
+          return;
+        }
+        const selection = window.getSelection()?.toString();
+        if (selection) {
+          saveToClipboardBuffer(selection);
+        }
+      } catch {}
+    };
+
+    document.addEventListener('copy', handleGlobalCopyOrCut);
+    document.addEventListener('cut', handleGlobalCopyOrCut);
+    return () => {
+      document.removeEventListener('copy', handleGlobalCopyOrCut);
+      document.removeEventListener('cut', handleGlobalCopyOrCut);
+    };
+  }, []);
+
+  // Fermeture du menu contextuel Coller/Copier lors d'un clic/toucher à l'extérieur
+  useEffect(() => {
+    if (!showComposerClipboardMenu) return;
+    const handlePointerDownOutside = (e: MouseEvent | TouchEvent) => {
+      if (
+        composerMenuContainerRef.current &&
+        !composerMenuContainerRef.current.contains(e.target as Node)
+      ) {
+        setShowComposerClipboardMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDownOutside);
+    document.addEventListener('touchstart', handlePointerDownOutside);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDownOutside);
+      document.removeEventListener('touchstart', handlePointerDownOutside);
+    };
+  }, [showComposerClipboardMenu]);
+
+  const clearComposerLongPressTimer = () => {
+    if (composerLongPressTimerRef.current) {
+      clearTimeout(composerLongPressTimerRef.current);
+      composerLongPressTimerRef.current = null;
+    }
+  };
+
+  const startComposerLongPress = (clientX?: number, clientY?: number) => {
+    if (isTyping) return;
+    clearComposerLongPressTimer();
+    if (typeof clientX === 'number' && typeof clientY === 'number') {
+      composerTouchStartPosRef.current = { x: clientX, y: clientY };
+    } else {
+      composerTouchStartPosRef.current = null;
+    }
+    composerLongPressTimerRef.current = setTimeout(() => {
+      setShowComposerClipboardMenu(true);
+    }, 420);
+  };
+
+  const handleComposerTouchMove = (e: React.TouchEvent<HTMLTextAreaElement>) => {
+    if (!composerTouchStartPosRef.current || !e.touches[0]) return;
+    const dx = Math.abs(e.touches[0].clientX - composerTouchStartPosRef.current.x);
+    const dy = Math.abs(e.touches[0].clientY - composerTouchStartPosRef.current.y);
+    if (dx > 12 || dy > 12) {
+      clearComposerLongPressTimer();
+    }
+  };
+
+  const handlePasteIntoComposer = async () => {
+    let textToPaste = '';
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        textToPaste = await navigator.clipboard.readText();
+      }
+    } catch {
+      // Permission refusée ou environnement restreint : repli sur le tampon interne
+    }
+
+    if (!textToPaste) {
+      textToPaste = lastCopiedTextRef.current;
+      if (!textToPaste) {
+        try {
+          textToPaste = localStorage.getItem(COPILOT_CLIPBOARD_KEY) || '';
+        } catch {}
+      }
+    } else {
+      saveToClipboardBuffer(textToPaste);
+    }
+
+    if (!textToPaste) {
+      showActionToast('Presse-papiers vide — copiez d’abord un texte.');
+      setShowComposerClipboardMenu(false);
+      return;
+    }
+
+    const textarea = textareaRef.current;
+    const currentVal = inputQuery;
+    const start = textarea && typeof textarea.selectionStart === 'number' ? textarea.selectionStart : currentVal.length;
+    const end = textarea && typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : currentVal.length;
+
+    const nextValue = currentVal.slice(0, start) + textToPaste + currentVal.slice(end);
+    setInputQuery(nextValue);
+    latestQueryRef.current = nextValue;
+    setShowComposerClipboardMenu(false);
+    showActionToast('Texte collé');
+
+    setTimeout(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        const cursorPos = start + textToPaste.length;
+        try {
+          textareaRef.current.setSelectionRange(cursorPos, cursorPos);
+        } catch {}
+      }
+    }, 20);
+  };
+
+  const handleCopyFromComposer = async () => {
+    const textarea = textareaRef.current;
+    let textToCopy = inputQuery;
+
+    if (
+      textarea &&
+      typeof textarea.selectionStart === 'number' &&
+      typeof textarea.selectionEnd === 'number' &&
+      textarea.selectionStart !== textarea.selectionEnd
+    ) {
+      const selectedPart = inputQuery.slice(textarea.selectionStart, textarea.selectionEnd);
+      if (selectedPart.trim().length > 0) {
+        textToCopy = selectedPart;
+      }
+    }
+
+    if (!textToCopy.trim()) {
+      showActionToast('Aucun texte à copier dans le champ.');
+      setShowComposerClipboardMenu(false);
+      return;
+    }
+
+    await writeTextToClipboard(textToCopy);
+    setComposerCopiedFeedback(true);
+    showActionToast('Texte copié dans le presse-papiers');
+    setTimeout(() => {
+      setComposerCopiedFeedback(false);
+      setShowComposerClipboardMenu(false);
+    }, 900);
   };
 
   const [showVoiceSettingsModal, setShowVoiceSettingsModal] = useState(false);
@@ -1408,6 +1603,19 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         } else {
           setMessages(prev => prev.some(m => m.id === aiMsg.id) ? prev : [...prev, aiMsg]);
         }
+
+        if (aiMsg.allowClientActions !== false && Array.isArray(aiMsg.clientActions) && aiMsg.clientActions.length > 0) {
+          for (const clientAct of aiMsg.clientActions) {
+            if (clientAct && clientAct.id) {
+              handleExecuteAction({
+                label: clientAct.label || `Action ${clientAct.id}`,
+                actionType: clientAct.id,
+                action: clientAct.id,
+                payload: clientAct.params
+              });
+            }
+          }
+        }
       }
 
       setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
@@ -1767,7 +1975,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         }
         icon={Bot}
         onBack={onBack}
-        className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20 pt-[calc(0.4rem+env(safe-area-inset-top,0px))] pb-2"
+        className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20 py-2"
         rightAction={
           <div className="flex flex-col items-end gap-1">
             <div className="flex items-center gap-1.5">

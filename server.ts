@@ -1,4 +1,5 @@
 import express from "express";
+import helmet from "helmet";
 import path from "path";
 import crypto from "crypto";
 import fs from "fs";
@@ -24,10 +25,14 @@ import {
   hashOtp 
 } from "./server/ussd/menuEngine";
 import { evaluateProactiveAlerts } from "./server/workers/proactiveAlertWorker";
-import { handleEvaluateIncidentRequest } from "./server/alertEvaluation";
 
 // Load environment variables
 dotenv.config();
+
+// Contrôle souverain des tâches d'arrière-plan : si DISABLE_BACKGROUND_JOBS vaut "true",
+// le serveur ne lance NI les crons (expiration, abonnements, purge, alertes proactives),
+// NI le moniteur SOS, NI l'envoi de notifications push. Si absente, comportement inchangé.
+export const isBackgroundJobsDisabled = process.env.DISABLE_BACKGROUND_JOBS === "true";
 
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -45,6 +50,21 @@ import {
   isThirdPartyAnalysisContext,
   buildPerformAppActionToolDeclaration,
   normalizeAndValidateGeminiToolCall,
+  buildCopilotAvailableFeaturesLines,
+  buildCopilotVisibilityDirective,
+  isCopilotModuleOperationalForUser,
+  DEFAULT_PRIMARY_GEMINI_MODEL,
+  DEFAULT_GEMINI_FALLBACK_MODELS,
+  getPrimaryGeminiModel,
+  buildGeminiModelsFallbackChain,
+  executeWithGeminiModelFallback,
+  buildLocalActionConfirmationText,
+  synthesizeSecondTurnWithFallback,
+  stripCopilotToolSyntax,
+  inferActionFromPrompt,
+  isSimpleDeterministicAction,
+  canExtractRaphaelMemory,
+  recordUserMemoryExtraction,
   ValidatedCopilotAppAction
 } from "./src/services/copilotActions";
 export type { RaphaelMemory };
@@ -148,6 +168,15 @@ function setupRaphaelSkillsModeListener() {
 setupRaphaelSkillsModeListener();
 
 const app = express();
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginEmbedderPolicy: false,
+  crossOriginOpenerPolicy: false,
+  crossOriginResourcePolicy: false,
+  frameguard: process.env.NODE_ENV === "production" ? { action: "sameorigin" } : false,
+  referrerPolicy: false,
+  strictTransportSecurity: { maxAge: 15552000, includeSubDomains: false }
+}));
 app.set("trust proxy", 1);
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -210,6 +239,7 @@ app.get("/api/health", (_req, res) => {
       CLOUDFLARE_R2_SECRET_ACCESS_KEY: Boolean(process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY?.trim()),
       CLOUDFLARE_R2_BUCKET_NAME: Boolean(process.env.CLOUDFLARE_R2_BUCKET_NAME?.trim()),
       GEMINI_API_KEY: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      GEMINI_MODEL: getPrimaryGeminiModel(process.env.GEMINI_MODEL),
       APP_ORIGIN: Boolean(process.env.APP_ORIGIN?.trim())
     }
   });
@@ -285,55 +315,59 @@ export function sanitizeSensitiveData(text: string): string {
 }
 
 // Tâche CRON quotidienne (4 h du matin) : Nettoyage des messages de chat Raphaël et des journaux d'observabilité expirés
-cron.schedule("0 4 * * *", async () => {
-  if (!adminDb) return;
-  console.log("[Raphael Cleanup Cron] Démarrage du nettoyage des messages et logs expirés...");
-  let totalDeletedMessages = 0;
-  let totalDeletedLogs = 0;
-  try {
-    const nowTs = Timestamp.fromDate(new Date());
-    
-    // 1. Nettoyage raphaelChat
-    while (true) {
-      const expiredSnap = await adminDb
-        .collectionGroup("raphaelChat")
-        .where("expiresAt", "<", nowTs)
-        .limit(400)
-        .get();
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("0 4 * * *", async () => {
+    if (!adminDb) return;
+    console.log("[Raphael Cleanup Cron] Démarrage du nettoyage des messages et logs expirés...");
+    let totalDeletedMessages = 0;
+    let totalDeletedLogs = 0;
+    try {
+      const nowTs = Timestamp.fromDate(new Date());
+      
+      // 1. Nettoyage raphaelChat
+      while (true) {
+        const expiredSnap = await adminDb
+          .collectionGroup("raphaelChat")
+          .where("expiresAt", "<", nowTs)
+          .limit(400)
+          .get();
 
-      if (expiredSnap.empty) break;
+        if (expiredSnap.empty) break;
 
-      const batch = adminDb.batch();
-      expiredSnap.docs.forEach((doc) => batch.delete(doc.ref));
-      await batch.commit();
+        const batch = adminDb.batch();
+        expiredSnap.docs.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
 
-      totalDeletedMessages += expiredSnap.size;
-      if (expiredSnap.size < 400) break;
+        totalDeletedMessages += expiredSnap.size;
+        if (expiredSnap.size < 400) break;
+      }
+
+      // 2. Nettoyage raphael_logs
+      while (true) {
+        const expiredLogsSnap = await adminDb
+          .collection("raphael_logs")
+          .where("expiresAt", "<", nowTs)
+          .limit(400)
+          .get();
+
+        if (expiredLogsSnap.empty) break;
+
+        const batch = adminDb.batch();
+        expiredLogsSnap.docs.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
+
+        totalDeletedLogs += expiredLogsSnap.size;
+        if (expiredLogsSnap.size < 400) break;
+      }
+
+      console.log(`[Raphael Cleanup Cron] Nettoyage terminé. ${totalDeletedMessages} message(s) et ${totalDeletedLogs} log(s) expiré(s) supprimé(s).`);
+    } catch (err: any) {
+      console.error("[Raphael Cleanup Cron Error]:", err?.message || err);
     }
-
-    // 2. Nettoyage raphael_logs
-    while (true) {
-      const expiredLogsSnap = await adminDb
-        .collection("raphael_logs")
-        .where("expiresAt", "<", nowTs)
-        .limit(400)
-        .get();
-
-      if (expiredLogsSnap.empty) break;
-
-      const batch = adminDb.batch();
-      expiredLogsSnap.docs.forEach((doc) => batch.delete(doc.ref));
-      await batch.commit();
-
-      totalDeletedLogs += expiredLogsSnap.size;
-      if (expiredLogsSnap.size < 400) break;
-    }
-
-    console.log(`[Raphael Cleanup Cron] Nettoyage terminé. ${totalDeletedMessages} message(s) et ${totalDeletedLogs} log(s) expiré(s) supprimé(s).`);
-  } catch (err: any) {
-    console.error("[Raphael Cleanup Cron Error]:", err?.message || err);
-  }
-});
+  });
+} else {
+  console.log("[Raphael Cleanup Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
 
 function isIncidentExpired(inc: any): boolean {
   if (!inc.expiresAt) return false;
@@ -1589,6 +1623,10 @@ app.post("/api/wallet/spend", async (req, res) => {
           throw new Error("Cette compétence n'est pas mise en vente par le Fondateur.");
         }
 
+        if (progressSnap && progressSnap.exists && progressSnap.data()?.skills?.[itemId] === true) {
+          throw new Error("ALREADY_UNLOCKED: Cette compétence est déjà débloquée, aucun débit n'a été effectué.");
+        }
+
         if (!skillData.price || typeof skillData.price !== "number" || skillData.price <= 0) {
           throw new Error("Le tarif de cette compétence n'est pas configuré.");
         }
@@ -2802,12 +2840,12 @@ let activeEngineConfig: {
   version: number;
 } = {
   primaryProvider: 'gemini',
-  primaryModel: 'gemini-3.8-flash',
-  defaultModel: 'gemini-3.8-flash',
-  conversationModel: 'gemini-3.8-flash',
-  territoryAnalysisModel: 'gemini-3.8-flash',
+  primaryModel: getPrimaryGeminiModel(),
+  defaultModel: getPrimaryGeminiModel(),
+  conversationModel: getPrimaryGeminiModel(),
+  territoryAnalysisModel: getPrimaryGeminiModel(),
   photoAnalysisModel: 'gemini-3.1-flash-lite-image',
-  fallbackChain: ['gemini-flash-latest', 'gemini-3.1-flash-lite', 'gemini-3.7-flash'],
+  fallbackChain: DEFAULT_GEMINI_FALLBACK_MODELS.filter((m) => m !== DEFAULT_PRIMARY_GEMINI_MODEL),
   temperature: 0.7,
   smsUssdEnabled: false,
   updatedAt: new Date().toISOString(),
@@ -3279,6 +3317,11 @@ export async function extractAndUpdateRaphaelMemory(
 ): Promise<void> {
   if (!uid || uid === "guest" || !adminDb || !aiClient) return;
 
+  // Règle 5 : au plus 1 extraction par utilisateur toutes les 5 min, jamais sur commande d'action, jamais pendant cooldown quota
+  if (!canExtractRaphaelMemory(uid, userMessage, modelFailureCooldowns)) {
+    return;
+  }
+
   const trimmed = (userMessage || '').trim();
   if (trimmed.length < 8) return;
   const lowerMsg = trimmed.toLowerCase();
@@ -3330,7 +3373,7 @@ Format de sortie JSON obligatoire :
 }`;
 
     const extractRes = await aiClient.models.generateContent({
-      model: "gemini-3.8-flash",
+      model: getPrimaryGeminiModel(),
       contents: extractionPrompt,
       config: {
         responseMimeType: "application/json",
@@ -3447,12 +3490,12 @@ function subscribeToActiveEngineConfig() {
         if (data) {
           activeEngineConfig = {
             primaryProvider: data.primaryProvider || 'gemini',
-            primaryModel: data.primaryModel || 'gemini-3.8-flash',
-            defaultModel: data.defaultModel || data.primaryModel || 'gemini-3.8-flash',
-            conversationModel: data.conversationModel || data.primaryModel || 'gemini-3.8-flash',
-            territoryAnalysisModel: data.territoryAnalysisModel || 'gemini-3.7-flash',
+            primaryModel: data.primaryModel || getPrimaryGeminiModel(),
+            defaultModel: data.defaultModel || data.primaryModel || getPrimaryGeminiModel(),
+            conversationModel: data.conversationModel || data.primaryModel || getPrimaryGeminiModel(),
+            territoryAnalysisModel: data.territoryAnalysisModel || getPrimaryGeminiModel(),
             photoAnalysisModel: data.photoAnalysisModel || 'gemini-3.1-flash-lite-image',
-            fallbackChain: Array.isArray(data.fallbackChain) ? data.fallbackChain : ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
+            fallbackChain: Array.isArray(data.fallbackChain) ? data.fallbackChain : DEFAULT_GEMINI_FALLBACK_MODELS.filter((m) => m !== DEFAULT_PRIMARY_GEMINI_MODEL),
             temperature: typeof data.temperature === 'number' ? data.temperature : 0.7,
             smsUssdEnabled: typeof data.smsUssdEnabled === 'boolean' ? data.smsUssdEnabled : false,
             updatedAt: data.updatedAt || new Date().toISOString(),
@@ -3530,12 +3573,16 @@ const notifiedSosCache = new Set<string>();
  * Envoi transactionnel atomique dédoublonné du push SOS au Fondateur.
  * Écrit founderNotifiedAt dans sosAlerts/{sosId}. Si déjà notifié, la transaction s'interrompt immédiatement.
  */
-async function triggerFounderSosPushWithDeduplication(
+export async function triggerFounderSosPushWithDeduplication(
   sosId: string,
   sosData: any,
   shareUrl: string,
-  source: 'LISTENER' | 'REST_NOTIFY'
+  source: 'LISTENER' | 'REST_NOTIFY' | 'REST_TRIGGER'
 ): Promise<boolean> {
+  if (isBackgroundJobsDisabled || process.env.DISABLE_BACKGROUND_JOBS === "true") {
+    console.log(`[SOS Push] Envoi push désactivé via DISABLE_BACKGROUND_JOBS=true.`);
+    return false;
+  }
   if (!adminDb) return false;
   const sosDocRef = adminDb.collection("sosAlerts").doc(sosId);
 
@@ -3607,7 +3654,11 @@ async function triggerFounderSosPushWithDeduplication(
   }
 }
 
-function subscribeToSosAlerts() {
+export function subscribeToSosAlerts() {
+  if (isBackgroundJobsDisabled || process.env.DISABLE_BACKGROUND_JOBS === "true") {
+    console.log("[SOS Live Monitor] Écouteur Firestore des alertes SOS désactivé via DISABLE_BACKGROUND_JOBS=true.");
+    return;
+  }
   if (!adminDb) return;
   try {
     let isInitialSnapshot = true;
@@ -3615,7 +3666,7 @@ function subscribeToSosAlerts() {
     const tenMinutesMs = 10 * 60 * 1000;
 
     adminDb.collection("sosAlerts")
-      .where("status", "==", "ACTIVE")
+      .where("status", "in", ["ACTIVE", "RECEIVED"])
       .onSnapshot((snapshot) => {
         // Ignorer le snapshot initial à l'ouverture pour éviter de re-notifier d'anciennes alertes lors d'un redémarrage
         if (isInitialSnapshot) {
@@ -3631,7 +3682,7 @@ function subscribeToSosAlerts() {
             const sosId = change.doc.id;
 
             // Ignorer tout document créé il y a plus de 10 minutes
-            const docCreatedMs = data?.createdAt ? new Date(data.createdAt).getTime() : 0;
+            const docCreatedMs = (data?.syncedAt || data?.createdAt) ? new Date(data.syncedAt || data.createdAt).getTime() : 0;
             if (docCreatedMs > 0 && docCreatedMs < (Date.now() - tenMinutesMs)) {
               return;
             }
@@ -3667,7 +3718,7 @@ setTimeout(() => {
 let modelCacheTime = 0;
 let cachedModelsList: any[] = [];
 const knownModelIdsSnapshot: Set<string> = new Set([
-  'gemini-3.8-flash',
+  DEFAULT_PRIMARY_GEMINI_MODEL,
   'gemini-3.7-flash',
   'gemini-3.1-flash-lite',
   'gemini-flash-latest',
@@ -3731,7 +3782,7 @@ async function fetchEngineModelsList(forceRefresh: boolean = false): Promise<any
   }
 
   const standardGeminiAliases = [
-    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (Souverain)', family: 'Flash', cost: 0.0001 },
+    { id: DEFAULT_PRIMARY_GEMINI_MODEL, name: 'Gemini 3.8 Flash (Souverain)', family: 'Flash', cost: 0.0001 },
     { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', family: 'Lite', cost: 0.00005 },
     { id: 'gemini-flash-latest', name: 'Gemini Flash Latest', family: 'Flash', cost: 0.0001 },
     { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash', family: 'Flash', cost: 0.00015 },
@@ -3862,7 +3913,7 @@ app.post("/api/admin/engine/test-model", async (req, res) => {
     }
 
     const testRes = await ai.models.generateContent({
-      model: modelId || "gemini-3.8-flash",
+      model: modelId || getPrimaryGeminiModel(),
       contents: testPrompt,
       config: {
         systemInstruction: testInstruction,
@@ -3926,9 +3977,9 @@ app.post("/api/admin/engine/save-config", async (req, res) => {
       ...activeEngineConfig,
       primaryProvider: config.primaryProvider || activeEngineConfig.primaryProvider,
       primaryModel: config.primaryModel || activeEngineConfig.primaryModel,
-      defaultModel: config.defaultModel || config.primaryModel || activeEngineConfig.defaultModel || 'gemini-3.8-flash',
-      conversationModel: config.conversationModel || config.primaryModel || activeEngineConfig.conversationModel || 'gemini-3.8-flash',
-      territoryAnalysisModel: config.territoryAnalysisModel || activeEngineConfig.territoryAnalysisModel || 'gemini-3.7-flash',
+      defaultModel: config.defaultModel || config.primaryModel || activeEngineConfig.defaultModel || getPrimaryGeminiModel(),
+      conversationModel: config.conversationModel || config.primaryModel || activeEngineConfig.conversationModel || getPrimaryGeminiModel(),
+      territoryAnalysisModel: config.territoryAnalysisModel || activeEngineConfig.territoryAnalysisModel || getPrimaryGeminiModel(),
       photoAnalysisModel: config.photoAnalysisModel || activeEngineConfig.photoAnalysisModel || 'gemini-3.1-flash-lite-image',
       fallbackChain: Array.isArray(config.fallbackChain) ? config.fallbackChain : activeEngineConfig.fallbackChain,
       temperature: typeof config.temperature === 'number' ? config.temperature : activeEngineConfig.temperature,
@@ -4551,9 +4602,17 @@ async function runIncidentExpirationCron() {
 }
 
 // Planification automatique de la tâche toutes les 30 minutes
-cron.schedule("*/30 * * * *", () => {
-  runIncidentExpirationCron();
-});
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("*/30 * * * *", () => {
+    runIncidentExpirationCron();
+  });
+  // Exécution au démarrage du serveur après 5 secondes
+  setTimeout(() => {
+    runIncidentExpirationCron();
+  }, 5000);
+} else {
+  console.log("[Incident Expiration Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
 
 // Tâche d'expiration planifiée des abonnements Pro (Toutes les heures avec garde anti-doublon)
 let isSubscriptionExpirationCronRunning = false;
@@ -4627,27 +4686,31 @@ async function runSubscriptionExpirationCron() {
 }
 
 // Planification automatique de la tâche d'expiration des abonnements toutes les heures
-cron.schedule("0 * * * *", () => {
-  runSubscriptionExpirationCron();
-});
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("0 * * * *", () => {
+    runSubscriptionExpirationCron();
+  });
+  // Exécution au démarrage du serveur après 10 secondes
+  setTimeout(() => {
+    runSubscriptionExpirationCron();
+  }, 10000);
+} else {
+  console.log("[Subscription Expiration Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
 
 // Planification automatique du Worker d'Alertes Proactives de Raphaël (toutes les 15 minutes)
-cron.schedule("*/15 * * * *", () => {
-  evaluateProactiveAlerts(adminDb, vapidKeys).catch((err) => {
-    console.warn("[Proactive Alert Worker Cron Warning]:", err?.message || err);
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("*/15 * * * *", () => {
+    evaluateProactiveAlerts(adminDb, vapidKeys).catch((err) => {
+      console.warn("[Proactive Alert Worker Cron Warning]:", err?.message || err);
+    });
   });
-});
-
-// Exécution au démarrage du serveur après 10 secondes
-setTimeout(() => {
-  runSubscriptionExpirationCron();
-}, 10000);
-
-
-// Exécution au démarrage du serveur après 5 secondes
-setTimeout(() => {
-  runIncidentExpirationCron();
-}, 5000);
+  setTimeout(() => {
+    evaluateProactiveAlerts(adminDb, vapidKeys).catch(() => {});
+  }, 15000);
+} else {
+  console.log("[Proactive Alert Worker Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
 
 // Tâche de purge quotidienne des fichiers de vérification expirés (R2 et Firestore)
 let isVerificationPurgeCronRunning = false;
@@ -4838,22 +4901,20 @@ async function purgeExpiredVerificationFiles() {
 }
 
 // Planification automatique de la purge tous les jours à 03h00 du matin
-cron.schedule("0 3 * * *", () => {
-  purgeExpiredVerificationFiles();
-});
-
-
-// Déclenchement initial du worker d'alertes proactives après 15 secondes
-setTimeout(() => {
-  evaluateProactiveAlerts(adminDb, vapidKeys).catch(() => {});
-}, 15000);
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("0 3 * * *", () => {
+    purgeExpiredVerificationFiles();
+  });
+} else {
+  console.log("[Verification Purge Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
 
 // Route d'administration pour déclencher manuellement l'évaluation proactive
 app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
   try {
-    const authUser = await authenticateFirebaseRequest(req);
-    if (!authUser?.uid) {
-      res.status(401).json({ error: "Non authentifié" });
+    const founderAuth = await verifyFounderAuth(req);
+    if (!founderAuth.authorized) {
+      res.status(403).json({ error: founderAuth.error || "403 Forbidden : Ce compte n'a pas les droits Fondateur." });
       return;
     }
     const result = await evaluateProactiveAlerts(adminDb, vapidKeys);
@@ -6610,6 +6671,11 @@ app.get("/api/wallet/proof-signed-url", async (req, res) => {
 // Cloudflare R2 Diagnostic HeadObject Verification Endpoint
 app.get("/api/storage/verify-object", async (req, res) => {
   try {
+    const founderAuth = await verifyFounderAuth(req);
+    if (!founderAuth.authorized) {
+      res.status(founderAuth.error?.startsWith("403") ? 403 : 401).json({ success: false, error: founderAuth.error });
+      return;
+    }
     let rawKey = (req.query.key as string) || "";
     if (!rawKey || typeof rawKey !== "string") {
       res.status(400).json({ success: false, error: "Clé requise" });
@@ -6646,7 +6712,7 @@ app.get("/api/storage/verify-object", async (req, res) => {
     try {
       const response = await s3.send(command);
       console.log(`[DIAGNOSTIC R2] HEAD OBJECT: FOUND (StatusCode: 200, ContentLength: ${response.ContentLength})`);
-      res.json({ success: true, exists: true, details: response });
+      res.json({ success: true, exists: true });
     } catch (err: any) {
       console.warn(`[DIAGNOSTIC R2] HEAD OBJECT: NOT FOUND (Error Name: ${err.name}, Message: ${err.message})`);
       res.json({ success: true, exists: false, error: err.message });
@@ -6678,9 +6744,8 @@ app.get("/api/storage/media", async (req, res) => {
     objectKey = objectKey.replace(/^\/+/, '');
 
     // Security check: validate that the key belongs to allowed directories
-    const isValidFolder = Array.from(ALLOWED_R2_FOLDERS).some((folder) =>
-      objectKey.startsWith(`${folder}/`)
-    );
+    const PUBLIC_MEDIA_FOLDERS = ["reports/images","reports/videos","publications/images","publications/videos","announcements/images","announcements/videos"];
+    const isValidFolder = PUBLIC_MEDIA_FOLDERS.some((folder) => objectKey.startsWith(`${folder}/`));
 
     if (!isValidFolder || objectKey.includes("..")) {
       res.status(403).send("Accès refusé au média demandé");
@@ -6903,6 +6968,29 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
 
     const disabledModulesList: string[] = Array.isArray(req.body?.disabledModules) ? req.body.disabledModules : [];
 
+    // SERVEUR (Fichier server.ts:6924) : Si le module du copilote ('copilot' ou 'drawer_app_support') est désactivé
+    // pour l'utilisateur (non fondateur), /api/copilot/query répond tout de suite sans AUCUN appel Gemini ni lecture inutile.
+    if (!isUserFounder) {
+      const isCopilotDisabledByClient = disabledModulesList.includes('copilot') ||
+        disabledModulesList.includes('drawer_app_support') ||
+        disabledModulesList.includes('Copilote Raphaël') ||
+        disabledModulesList.includes('Application & Support');
+
+      if (isCopilotDisabledByClient) {
+        const tTotal = Date.now() - reqStartTime;
+        return res.status(200).json({
+          success: true,
+          text: "Cette fonctionnalité n'est pas disponible pour le moment.",
+          reply: "Cette fonctionnalité n'est pas disponible pour le moment.",
+          clientActions: [],
+          actions: [],
+          modelUsed: "copilot_disabled_interceptor",
+          useLocalEngine: true,
+          timings: { tAuth, tFirestoreReads: 0, tContextBuild: 0, tAiCall: 0, tTotal }
+        });
+      }
+    }
+
     // Exécution simultanée de toutes les lectures Firestore et configurations (avec cache 60s sur config/modules/features/compétences/FAQ)
     const [
       progressSnap,
@@ -6970,32 +7058,13 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
 
     // --- MODULE ISOLATION & AVAILABILITY EVALUATION (PARTIE B - SERVEUR) ---
     // Évaluation stricte pour chaque module de son statut, sa visibilité citoyenne et son parent (parentId)
-    const isModuleOperationalForUser = (mKey: string, visited = new Set<string>()): boolean => {
-      if (isUserFounder) return true;
-      if (visited.has(mKey)) return true;
-      visited.add(mKey);
-      const mData = effectiveModulesMap[mKey];
-      if (!mData) return false;
-      if (Array.isArray(mData.allowedRoles) && mData.allowedRoles.length === 1 && mData.allowedRoles[0] === 'FOUNDER') {
-        return false;
-      }
-      if (mData.allowUser === false && mData.allowGuest === false) {
-        return false;
-      }
-      // La sous-section profil "Progression & Badges Sentinelle" dépend du module sentinel
-      if (mKey === 'profile_progression' && !isModuleOperationalForUser('sentinel', new Set(visited))) {
-        return false;
-      }
-      const mStatus = String(mData.status || mData.mode || '').toUpperCase();
-      const isActive = mStatus === 'ACTIVE';
-      const isVisible = mData.isCitizenVisible !== false;
-      const isClientDisabled = disabledModulesList.includes(mData.name) || disabledModulesList.includes(mKey);
-      if (!isActive || !isVisible || isClientDisabled) return false;
-      if (mData.parentId && effectiveModulesMap[mData.parentId]) {
-        return isModuleOperationalForUser(mData.parentId, visited);
-      }
-      return true;
-    };
+    const isModuleOperationalForUser = (mKey: string, visited = new Set<string>()): boolean =>
+      isCopilotModuleOperationalForUser(
+        mKey,
+        effectiveModulesMap,
+        { isUserFounder, disabledModulesList },
+        visited
+      );
 
     const availableModuleIds = new Set<string>();
     const availableModuleNames: string[] = [];
@@ -7012,6 +7081,21 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         if (mData?.name) unavailableModuleKeys.add(String(mData.name).toLowerCase());
       }
     });
+
+    if (!isUserFounder && !availableModuleIds.has('copilot')) {
+      const tContextBuild = Date.now() - tContextStart;
+      const tTotal = Date.now() - reqStartTime;
+      return res.status(200).json({
+        success: true,
+        text: "Cette fonctionnalité n'est pas disponible pour le moment.",
+        reply: "Cette fonctionnalité n'est pas disponible pour le moment.",
+        clientActions: [],
+        actions: [],
+        modelUsed: "copilot_disabled_interceptor",
+        useLocalEngine: true,
+        timings: { tAuth, tFirestoreReads, tContextBuild, tAiCall: 0, tTotal }
+      });
+    }
 
     // Synonymes de fonctionnalités liées aux modules de systemModules (évalués dynamiquement selon availableModuleIds)
     const LOCKED_FEATURE_PATTERNS: Array<{ moduleId: string; regex: RegExp }> = [
@@ -7041,6 +7125,9 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         res.status(200).json({
           success: true,
           text: "Cette fonctionnalité n'est pas disponible pour le moment.",
+          reply: "Cette fonctionnalité n'est pas disponible pour le moment.",
+          clientActions: [],
+          actions: [],
           smartActions: [],
           useLocalEngine: false,
           modelUsed: "fast_interceptor",
@@ -7152,8 +7239,12 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     const topFaq = findTopFaqEntries(prompt, filteredFaqItems, 2);
 
     // Construction du bloc de données officielles (condensé et rapide, contenant UNIQUEMENT les fonctions disponibles)
+    const availableFeaturesLines = buildCopilotAvailableFeaturesLines((mId: string) => isModuleOperationalForUser(mId));
     let officialDataBlock = `\n\nFONCTIONS DISPONIBLES POUR CET UTILISATEUR :\n`;
     officialDataBlock += `- Modules actifs : ${availableModuleNames.join(', ')}\n`;
+    if (availableFeaturesLines.length > 0) {
+      officialDataBlock += `${availableFeaturesLines.join('\n')}\n`;
+    }
     if (availableRaphaelFeatures.length > 0) {
       officialDataBlock += `- Capacités Raphaël actives : ${availableRaphaelFeatures.slice(0, 6).map(f => f.title).join(', ')}\n`;
     }
@@ -7217,11 +7308,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       `- Si le message du citoyen est amical, humoristique, affectueux ou une conversation du quotidien (ex: "Je viens te déclarer ma flamme", "Raconte-moi une blague", "Il fait chaud", "Salut"), réponds avec un ton chaleureux, complice, naturel et très court (1 à 3 phrases). N'ajoute AUCUNE consigne de sécurité ni numéro d'urgence pour ces échanges quotidiens.\n` +
       temporalDirective +
       identityDirective +
-      (isUserFounder
-        ? `- L'utilisateur connecté est le FONDATEUR SUPRÊME d'AfriSOS (titre officiel : "Fondateur Suprême"). Ne l'appelle ou ne le qualifie JAMAIS de "cofondateur" ni "co-fondateur". Tu as accès à l'intégralité des modules et fonctions.\n`
-        : `- Tu ne connais et ne proposes QUE les fonctions listées dans "FONCTIONS DISPONIBLES POUR CET UTILISATEUR".\n` +
-          `- Ne parle JAMAIS, ne propose JAMAIS et n'explique JAMAIS une fonctionnalité absente de cette liste (ni les sections du Profil qui y sont liées).\n` +
-          `- Si l'utilisateur demande une fonction non disponible dans cette liste, réponds uniquement qu'elle n'est pas disponible pour le moment, sans la décrire ni promettre de date.\n`);
+      buildCopilotVisibilityDirective(isUserFounder, isModuleOperationalForUser('profile'));
 
     const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS +
       '\n\nTu es Raphaël, copilote intelligent et protecteur de sécurité territoriale d\'AfriSOS.\n' +
@@ -7233,6 +7320,104 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     const isThirdPartyQuery = isThirdPartyAnalysisContext(prompt);
     const allowClientActions = !isThirdPartyQuery;
     const userHasActionIntent = allowClientActions && hasActionIntent(prompt);
+
+    // ----------------------------------------------------------------------------
+    // POINT 2 : CHEMIN DÉTERMINISTE SANS GEMINI (COMMANDES SIMPLES ET SÛRES UNIQUEMENT)
+    // « thème sombre/clair », « ouvre l'onglet X », « ouvre la vue X », « coupe/active le son/la vibration »
+    // Si la commande correspond clairement et que le module est actif -> action validée + confirmation locale, 0 appel Gemini.
+    // Si le module est désactivé -> refus déterministe immédiat sans Gemini.
+    // PREFILL_REPORT_DRAFT et OPEN_SOS_MODAL restent traités par Gemini.
+    // ----------------------------------------------------------------------------
+    if (userHasActionIntent) {
+      const deterministicCandidate = inferActionFromPrompt(prompt);
+      if (deterministicCandidate && isSimpleDeterministicAction(deterministicCandidate.actionId)) {
+        const deterministicValidation = normalizeAndValidateGeminiToolCall(
+          deterministicCandidate,
+          prompt,
+          (mId: string) => isModuleOperationalForUser(mId),
+          allowClientActions
+        );
+
+        const tContextBuild = Date.now() - tContextStart;
+        const tTotal = Date.now() - reqStartTime;
+        const userMessageId: string = `msg_u_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const assistantMessageId: string = `msg_a_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const timings = {
+          tAuth,
+          tFirestoreReads,
+          tContextBuild,
+          tAiCall: 0,
+          tWrite: 0,
+          attempts: [],
+          tSecondTurn: 0,
+          tTotal
+        };
+
+        if (deterministicValidation.valid) {
+          const clientAction = deterministicValidation.data;
+          const confirmationText = buildLocalActionConfirmationText([clientAction], prompt);
+
+          if (adminDb) {
+            adminDb.collection("raphael_logs").add({
+              userId: verifiedUserId,
+              guestId: verifiedUserId === 'guest' ? guestId : null,
+              sessionId,
+              userName,
+              expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
+              userMessage: sanitizeSensitiveData(prompt),
+              raphaelResponse: sanitizeSensitiveData(confirmationText),
+              timestamp: new Date().toISOString(),
+              selectedCity: userCity,
+              contextPayload: {
+                city: userCity,
+                gpsPosition: sanitizeGpsForLog(userLocation),
+                timestamp: new Date().toISOString()
+              },
+              smartActionsTriggered: [],
+              modelUsed: "deterministic_bypass",
+              fallbackUsed: false,
+              totalAttempts: 0,
+              timings,
+              flagged: false,
+              source: 'local_deterministic'
+            }).catch(() => {});
+          }
+
+          res.status(200).json({
+            success: true,
+            text: confirmationText,
+            reply: confirmationText,
+            userMessageId,
+            assistantMessageId,
+            modelUsed: "deterministic_bypass",
+            fallbackUsed: false,
+            tokenUsage: { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 },
+            actions: [clientAction],
+            clientActions: [clientAction],
+            allowClientActions: true,
+            timings
+          });
+          return;
+        } else {
+          // Module requis désactivé ou verrouillé pour cet utilisateur -> refus déterministe immédiat
+          res.status(200).json({
+            success: true,
+            text: "Cette fonctionnalité n'est pas disponible pour le moment.",
+            reply: "Cette fonctionnalité n'est pas disponible pour le moment.",
+            userMessageId,
+            assistantMessageId,
+            modelUsed: "deterministic_bypass_disabled",
+            fallbackUsed: false,
+            tokenUsage: { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 },
+            actions: [],
+            clientActions: [],
+            allowClientActions: true,
+            timings
+          });
+          return;
+        }
+      }
+    }
 
     const isHowToUsageQuestion = Boolean(
       prompt.toLowerCase().match(/^(comment (faire|d[ée]clencher|utiliser|signaler|envoyer|appeler|marche|fonctionne)|quels sont les (num[ée]ros|services de secours))/i)
@@ -7271,26 +7456,22 @@ QUESTION :
 
     const tContextBuild = Date.now() - tContextStart;
 
-    // Chaîne de modèles : Modèle stable GA en tête ("gemini-2.5-flash"), puis replis légers rapides ("gemini-3.1-flash-lite-preview", "gemini-3-flash-preview")
-    const GEMINI_MODELS_FALLBACK_CHAIN = [
-      "gemini-2.5-flash",
-      "gemini-3.1-flash-lite-preview",
-      "gemini-3-flash-preview"
-    ];
+    // Chaîne de modèles : Modèle principal configurable via GEMINI_MODEL (défaut "gemini-3.8-flash"), suivi du repli ordonné
+    const GEMINI_MODELS_FALLBACK_CHAIN = buildGeminiModelsFallbackChain(
+      process.env.GEMINI_MODEL,
+      activeEngineConfig?.fallbackChain
+    );
 
-    const isGeminiTransientError = (err: any): boolean => {
-      if (!err) return false;
-      const status = err?.status || err?.statusCode || err?.httpStatusCode || err?.response?.status;
-      return status === 429 || status === 503;
-    };
+    let contentPayload: any = promptWithContext;
+    if (imageBase64) {
+      const base64Data = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
+      contentPayload = [
+        promptWithContext,
+        { inlineData: { data: base64Data, mimeType: imageMimeType || 'image/jpeg' } }
+      ];
+    }
 
-    const isQuotaExhaustedError = (err: any): boolean => {
-      if (!err) return false;
-      const msg = (err?.message || String(err)).toLowerCase();
-      return msg.includes("resource_exhausted") || msg.includes("quota exceeded");
-    };
-
-    // Appel Gemini optimisé à 6s max et maxOutputTokens 400
+    // Appel Gemini optimisé à 6s max et conservation exacte de candidates[0].content (avec thoughtSignature)
     const callGeminiWithTimeout = async (modelName: string, timeoutMs: number = 6000): Promise<any> => {
       let timeoutTimer: NodeJS.Timeout | null = null;
       const timeoutPromise = new Promise<never>((_, reject) => {
@@ -7300,15 +7481,6 @@ QUESTION :
       });
 
       try {
-        let contentPayload: any = promptWithContext;
-        if (imageBase64) {
-          const base64Data = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
-          contentPayload = [
-            promptWithContext,
-            { inlineData: { data: base64Data, mimeType: imageMimeType || 'image/jpeg' } }
-          ];
-        }
-
         // Pour gemini-3.1-flash-lite, conserver le défaut MINIMAL (aucune latence de réflexion)
         const thinkingConfig = modelName.includes("flash-lite")
           ? undefined
@@ -7334,6 +7506,7 @@ QUESTION :
           let fullText = '';
           let functionCalls: any[] = [];
           let usageMetadata: any = null;
+          const streamedCandidateContents: any[] = [];
           for await (const chunk of responseStream) {
             if (chunk.text) fullText += chunk.text;
             if (chunk.functionCalls && chunk.functionCalls.length > 0) {
@@ -7342,11 +7515,29 @@ QUESTION :
             if (chunk.usageMetadata) {
               usageMetadata = chunk.usageMetadata;
             }
+            const chunkContent = chunk.candidates?.[0]?.content;
+            if (chunkContent) {
+              streamedCandidateContents.push(chunkContent);
+            }
           }
+          const preservedModelContent =
+            streamedCandidateContents.length === 1
+              ? streamedCandidateContents[0]
+              : streamedCandidateContents.length > 1
+                ? {
+                    ...streamedCandidateContents[0],
+                    role: streamedCandidateContents[0].role || 'model',
+                    parts: streamedCandidateContents.flatMap((c: any) =>
+                      Array.isArray(c.parts) ? c.parts : []
+                    )
+                  }
+                : undefined;
+
           return {
             text: fullText,
             functionCalls: functionCalls.length > 0 ? functionCalls : undefined,
-            usageMetadata
+            usageMetadata,
+            candidates: preservedModelContent ? [{ content: preservedModelContent }] : undefined
           };
         })();
 
@@ -7356,148 +7547,20 @@ QUESTION :
       }
     };
 
-    // Boucle d'exécution sans réessais inutiles
-    let executionResult: {
-      response: any;
-      modelUsed: string;
-      fallbackUsed: boolean;
-      totalAttempts: number;
-    } | null = null;
-
-    let totalAttempts = 0;
     const tAiCallStart = Date.now();
+    const executionResult = await executeWithGeminiModelFallback({
+      modelsChain: GEMINI_MODELS_FALLBACK_CHAIN,
+      callModel: callGeminiWithTimeout,
+      cooldowns: modelFailureCooldowns,
+      attemptsRecord,
+      primaryTimeoutMs: 10000,
+      fallbackTimeoutMs: 6000
+    });
+    const totalAttempts = executionResult ? executionResult.totalAttempts : attemptsRecord.length;
 
-    for (let mIdx = 0; mIdx < GEMINI_MODELS_FALLBACK_CHAIN.length; mIdx++) {
-      const currentModel = GEMINI_MODELS_FALLBACK_CHAIN[mIdx];
-      const isFallbackModel = mIdx > 0;
-      const maxRetries = 0; // Aucun réessai inutile sur le même modèle : bascule directe sur le suivant si erreur
-
-      const now = Date.now();
-      for (const [mName, cd] of Object.entries(modelFailureCooldowns)) {
-        if (cd.disabledUntil <= now) {
-          delete modelFailureCooldowns[mName];
-        }
-      }
-
-      const isCooldownActive = Boolean(modelFailureCooldowns[currentModel] && modelFailureCooldowns[currentModel].disabledUntil > now);
-      const hasAlternativeLater = GEMINI_MODELS_FALLBACK_CHAIN.slice(mIdx + 1).some(
-        m => !modelFailureCooldowns[m] || modelFailureCooldowns[m].disabledUntil <= now
-      );
-
-      if (isCooldownActive && hasAlternativeLater) {
-        const remainingSec = Math.round((modelFailureCooldowns[currentModel].disabledUntil - now) / 1000);
-        console.log(`[Copilot CircuitBreaker] Saut du modèle ${currentModel} (en pause pour encore ${remainingSec}s suite à erreur ${modelFailureCooldowns[currentModel].reason})`);
-        attemptsRecord.push({
-          model: currentModel,
-          attempt: 0,
-          durationMs: 0,
-          result: `skipped_cooldown_${modelFailureCooldowns[currentModel].reason}`
-        });
-        continue;
-      }
-
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        totalAttempts++;
-        const attemptStart = Date.now();
-        const elapsedSinceAiStart = Date.now() - tAiCallStart;
-        const remainingBudget = 13500 - elapsedSinceAiStart;
-        if (remainingBudget <= 1000) {
-          console.warn(`[Copilot Resilience] Budget temps restant insuffisant (${remainingBudget}ms), passage au repli honnête immédiat.`);
-          break;
-        }
-        const callTimeout = Math.min(6000, remainingBudget);
-        try {
-          const res = await callGeminiWithTimeout(currentModel, callTimeout);
-          const durationMs = Date.now() - attemptStart;
-          if (res) {
-            attemptsRecord.push({
-              model: currentModel,
-              attempt: attempt + 1,
-              durationMs,
-              result: 'ok'
-            });
-            delete modelFailureCooldowns[currentModel];
-            executionResult = {
-              response: res,
-              modelUsed: currentModel,
-              fallbackUsed: isFallbackModel || attempt > 0,
-              totalAttempts
-            };
-            break;
-          }
-        } catch (callErr: any) {
-          const durationMs = Date.now() - attemptStart;
-          const isQuota = isQuotaExhaustedError(callErr);
-          const isTransient = isGeminiTransientError(callErr);
-          
-          const status = callErr?.status || callErr?.statusCode || callErr?.httpStatusCode || callErr?.response?.status;
-          const errMsg = (callErr?.message || String(callErr)).toLowerCase();
-
-          let errCodeStr = 'error';
-          if (status === 404 || errMsg.includes('404') || errMsg.includes('not_found')) {
-            errCodeStr = '404';
-            modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 30 * 60 * 1000,
-              reason: '404',
-              statusCode: 404
-            };
-          } else if (status === 400 || errMsg.includes('400') || errMsg.includes('invalid_argument')) {
-            errCodeStr = '400';
-            modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 30 * 60 * 1000,
-              reason: '400',
-              statusCode: 400
-            };
-          } else if (status === 403 || errMsg.includes('403') || errMsg.includes('permission_denied')) {
-            errCodeStr = '403';
-            modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 30 * 60 * 1000,
-              reason: '403',
-              statusCode: 403
-            };
-          } else if (status === 429 || isQuota || errMsg.includes('429') || errMsg.includes('resource_exhausted') || errMsg.includes('quota')) {
-            errCodeStr = '429';
-            modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 15 * 60 * 1000,
-              reason: '429_quota',
-              statusCode: 429
-            };
-          } else if (status === 503 || errMsg.includes('503') || errMsg.includes('unavailable') || errMsg.includes('overloaded')) {
-            errCodeStr = '503';
-            modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 2 * 60 * 1000,
-              reason: '503_overloaded',
-              statusCode: 503
-            };
-          } else if (errMsg.includes('timeout') || errMsg.includes('timed out')) {
-            errCodeStr = 'timeout_8s';
-          } else if (status) {
-            errCodeStr = String(status);
-          }
-
-          attemptsRecord.push({
-            model: currentModel,
-            attempt: attempt + 1,
-            durationMs,
-            result: errCodeStr
-          });
-
-          console.warn(`[Copilot Resilience] Échec appel ${currentModel} (tentative ${attempt + 1}/${maxRetries + 1}, ${durationMs}ms, code: ${errCodeStr}):`, callErr?.message || callErr);
-
-          if (isQuota || !isTransient || errCodeStr === '429' || errCodeStr === '404' || errCodeStr === '400' || errCodeStr === '403') {
-            break;
-          }
-        }
-      }
-
-      if (executionResult) {
-        break; // Succès obtenu
-      }
-    }
-
-    // Si tous les modèles échouent ou dépassent 8s -> Message de repli court et honnête (jamais de pavé d'urgence)
+    // Si tous les modèles échouent (ou 429 quota épuisé) -> Message de repli honnête + action locale si applicable
     if (!executionResult) {
-      console.warn(`[Copilot Resilience] Tous les modèles Gemini (${GEMINI_MODELS_FALLBACK_CHAIN.join(', ')}) ont échoué. Message de repli honnête.`);
+      console.warn(`[Copilot Resilience] Tous les modèles Gemini (${GEMINI_MODELS_FALLBACK_CHAIN.join(', ')}) ont échoué ou sont en pause quota. Message de repli honnête.`);
       const tAiCall = Date.now() - tAiCallStart;
       const tTotal = Date.now() - reqStartTime;
       const timings = {
@@ -7510,6 +7573,28 @@ QUESTION :
         tSecondTurn: 0,
         tTotal
       };
+
+      // Si l'utilisateur avait une intention d'action, tenter d'inférer l'action locale (Règle 4)
+      let fallbackClientActions: ValidatedCopilotAppAction[] = [];
+      if (userHasActionIntent) {
+        const inferred = inferActionFromPrompt(prompt);
+        if (inferred) {
+          const validated = normalizeAndValidateGeminiToolCall(
+            inferred,
+            prompt,
+            (mId: string) => isModuleOperationalForUser(mId),
+            allowClientActions
+          );
+          if (validated.valid) {
+            fallbackClientActions.push(validated.data);
+          }
+        }
+      }
+
+      const fallbackText = fallbackClientActions.length > 0
+        ? buildLocalActionConfirmationText(fallbackClientActions)
+        : "Je n'ai pas pu répondre, réessaie dans un instant.";
+
       if (adminDb) {
         adminDb.collection("raphael_logs").add({
           userId: verifiedUserId,
@@ -7518,7 +7603,7 @@ QUESTION :
           userName,
           expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
           userMessage: sanitizeSensitiveData(prompt),
-          raphaelResponse: sanitizeSensitiveData("Repli honnête suite à dépassement de délai ou indisponibilité Gemini."),
+          raphaelResponse: sanitizeSensitiveData(fallbackText),
           timestamp: new Date().toISOString(),
           selectedCity: userCity,
           contextPayload: {
@@ -7538,8 +7623,10 @@ QUESTION :
 
       res.status(200).json({
         success: true,
-        text: "Je n'ai pas pu répondre, réessaie dans un instant.",
-        useLocalEngine: false,
+        text: fallbackText,
+        actions: fallbackClientActions,
+        allowClientActions: true,
+        useLocalEngine: fallbackClientActions.length > 0,
         modelUsed: "fallback_timeout",
         fallbackUsed: true,
         tokenUsage: { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 },
@@ -8589,54 +8676,73 @@ QUESTION :
         });
       }
 
-      // Deuxième tour : Gemini synthétise la réponse finale avec le résultat des outils
-      try {
-        const candidateContent = {
-          role: 'model',
-          parts: functionCalls.map((fc: any) => ({
-            functionCall: {
-              name: fc.name,
-              args: fc.args
-            }
-          }))
-        };
+      // POINT 3 : Si tous les appels d'outil du 1er tour sont des actions typées déjà validées, saute le 2e tour Gemini et utilise buildLocalActionConfirmationText
+      const allCallsAreValidatedActions =
+        functionCalls.length > 0 &&
+        functionCalls.every((fc) => fc.name === "performAppAction") &&
+        validatedClientActions.length === functionCalls.length;
+
+      if (allCallsAreValidatedActions) {
+        responseText = buildLocalActionConfirmationText(validatedClientActions);
+        tSecondTurn = 0;
+      } else {
+        // Deuxième tour : Gemini synthétise la réponse finale avec candidates[0].content EXACTEMENT tel que reçu (y compris thoughtSignature)
         const secondTurnStart = Date.now();
-        const secondTurnRes = await ai.models.generateContent({
-          model: modelUsed,
-          contents: [
-            { role: 'user', parts: [{ text: promptWithContext }] },
-            candidateContent,
-            {
-              role: 'user',
-              parts: functionResponses
-            }
-          ],
-          config: {
-            systemInstruction,
-            temperature: 0.2
+        const synthesisResult = await synthesizeSecondTurnWithFallback({
+          userContentPayload: contentPayload,
+          firstTurnResponse: response,
+          functionResponses,
+          validatedClientActions,
+          allowClientActions,
+          initialText: responseText,
+          callSecondTurn: async (secondTurnContents) => {
+            return await ai.models.generateContent({
+              model: modelUsed,
+              contents: secondTurnContents,
+              config: {
+                systemInstruction,
+                temperature: 0.2
+              }
+            });
           }
         });
         tSecondTurn = Date.now() - secondTurnStart;
-        if (secondTurnRes?.text) {
-          responseText = secondTurnRes.text;
-        }
-      } catch (toolTurnErr) {
-        console.warn('[Copilot Tools API] Second turn synthesis error:', toolTurnErr);
-      }
+        responseText = synthesisResult.text;
 
-      if (!responseText && triggeredSentinelArgs) {
-        responseText = `🚨 **URGENCE SÉCURITÉ SIGNALÉE (${(triggeredSentinelArgs.incidentType || 'Agression').toUpperCase()}) :**\n\n1. Mettez-vous immédiatement à l'abri dans un endroit sécurisé ou fréquenté.\n2. Ne tentez pas d'affronter directement une menace physique.\n3. **Le réseau de Sentinelles citoyennes à proximité a été alerté.**\n\n📞 **Numéros d'urgence officiels immédiats :**\n- **Police Secours :** 170 / 110\n- **Sapeurs-Pompiers (GSPM) :** 180\n- **SAMU :** 185`;
-      } else if (!responseText && validatedClientActions.length > 0) {
-        responseText = `C'est noté, je prépare cela : ${validatedClientActions[0].label}.`;
+        if (!responseText && triggeredSentinelArgs) {
+          responseText = `🚨 **URGENCE SÉCURITÉ SIGNALÉE (${(triggeredSentinelArgs.incidentType || 'Agression').toUpperCase()}) :**\n\n1. Mettez-vous immédiatement à l'abri dans un endroit sécurisé ou fréquenté.\n2. Ne tentez pas d'affronter directement une menace physique.\n3. **Le réseau de Sentinelles citoyennes à proximité a été alerté.**\n\n📞 **Numéros d'urgence officiels immédiats :**\n- **Police Secours :** 170 / 110\n- **Sapeurs-Pompiers (GSPM) :** 180\n- **SAMU :** 185`;
+        } else if (!responseText && validatedClientActions.length > 0) {
+          responseText = buildLocalActionConfirmationText(validatedClientActions);
+        }
       }
+    }
+
+    // POINT 1 : Si aucun vrai functionCall n'a été reçu mais que hasActionIntent est vrai et que inferActionFromPrompt trouve une action valide
+    if (validatedClientActions.length === 0 && userHasActionIntent) {
+      const inferred = inferActionFromPrompt(prompt);
+      if (inferred) {
+        const validated = normalizeAndValidateGeminiToolCall(
+          inferred,
+          prompt,
+          (mId: string) => isModuleOperationalForUser(mId),
+          allowClientActions
+        );
+        if (validated.valid) {
+          validatedClientActions.push(validated.data);
+        }
+      }
+    }
+
+    // POINT 1 : Ne jamais afficher de syntaxe d'outil à l'utilisateur : retire performAppAction(...), default_api:... ou appel écrit en texte
+    responseText = stripCopilotToolSyntax(responseText);
+
+    if (!responseText && validatedClientActions.length > 0) {
+      responseText = buildLocalActionConfirmationText(validatedClientActions);
     }
 
     if (!responseText) {
       responseText = "Je suis à votre écoute. Comment puis-je vous aider aujourd'hui ?";
     }
-
-    // Nettoyage de balises internes superflues entre crochets
-    responseText = responseText.replace(/\[RAPHAËL_[A-Z_]+\]/g, '').replace(/\[ACTION:[^\]]+\]/g, '').trim();
 
     const smartActions: string[] = Array.isArray(req.body.smartActionsTriggered) ? [...req.body.smartActionsTriggered] : [];
     if (triggeredSentinelArgs) {
@@ -8692,6 +8798,7 @@ QUESTION :
     res.json({
       success: true,
       text: responseText,
+      reply: responseText,
       userMessageId,
       assistantMessageId,
       modelUsed,
@@ -8702,6 +8809,7 @@ QUESTION :
       confidenceLevel: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'HIGH' : 'MODERATE') : null,
       smartActionsTriggered: smartActions,
       actions: validatedClientActions,
+      clientActions: validatedClientActions,
       allowClientActions,
       sentinelDispatchTriggered: triggeredSentinelArgs,
       timings: {
@@ -8760,15 +8868,20 @@ QUESTION :
       });
     }
 
-    // Extraction Asynchrone de la Mémoire à Long Terme (Tâche de fond non-bloquante V2.0)
+    // Extraction Asynchrone de la Mémoire à Long Terme (Règle 5 : max 1/5min, pas sur commande action, pas pendant cooldown quota)
     // Exécutée après la réponse HTTP pour ne pas ralentir l'interaction du citoyen
     if (isAuth && verifiedUserId !== 'guest' && ai) {
-      setImmediate(() => {
-        extractAndUpdateRaphaelMemory(verifiedUserId, prompt, responseText, userMemory, ai)
-          .catch((memErr) => {
-            console.warn("[Raphaël Memory Background Task Error]:", memErr?.message || memErr);
-          });
-      });
+      if (canExtractRaphaelMemory(verifiedUserId, prompt, modelFailureCooldowns)) {
+        recordUserMemoryExtraction(verifiedUserId);
+        setImmediate(() => {
+          extractAndUpdateRaphaelMemory(verifiedUserId, prompt, responseText, userMemory, ai)
+            .catch((memErr) => {
+              console.warn("[Raphaël Memory Background Task Error]:", memErr?.message || memErr);
+            });
+        });
+      } else {
+        console.log(`[Raphaël Memory] Extraction passée pour ${verifiedUserId} (règle 5min / commande action / cooldown quota).`);
+      }
     }
   } catch (error: any) {
     console.error("[Copilot API Error - Bascule gracieuse sur moteur local]:", error?.message || error);
@@ -9207,22 +9320,27 @@ app.post("/api/raphael/action", async (req, res) => {
     // 5. SERVEUR : tant que mode n'est pas 'ACTIVE', refuse tout déblocage de compétence ou feature.
     if (currentRaphaelSkillsMode === 'ACTIVE') {
       // Auto unlock skills corresponding to the new state / prerequisites
-      globalSkills.forEach(node => {
-        if (node.enabled !== false && node.partnershipRequired !== true) {
-          const meetsLevel = progress.level >= (node.requiredLevel || 1);
-          const meetsXp = progress.xp >= (node.requiredXp || 0);
-          const hasPrereqs = Array.isArray(node.prerequisiteSkillIds)
-            ? node.prerequisiteSkillIds.every((prereqId: string) => progress.skills[prereqId] === true)
-            : true;
-          const hasMissions = Array.isArray(node.requiredMissions)
-            ? node.requiredMissions.every((mId: string) => progress.missionsCompleted.includes(mId))
-            : true;
+      for (let pass = 0; pass < 10; pass++) {
+        let changed = false;
+        globalSkills.forEach(node => {
+          if (node.enabled !== false && node.partnershipRequired !== true) {
+            const meetsLevel = progress.level >= (node.requiredLevel || 1);
+            const meetsXp = progress.xp >= (node.requiredXp || 0);
+            const hasPrereqs = Array.isArray(node.prerequisiteSkillIds)
+              ? node.prerequisiteSkillIds.every((prereqId: string) => progress.skills[prereqId] === true)
+              : true;
+            const hasMissions = Array.isArray(node.requiredMissions)
+              ? node.requiredMissions.every((mId: string) => progress.missionsCompleted.includes(mId))
+              : true;
 
-          if (meetsLevel && meetsXp && hasPrereqs && hasMissions) {
-            progress.skills[node.id] = true;
+            if (meetsLevel && meetsXp && hasPrereqs && hasMissions) {
+              if (progress.skills[node.id] !== true) changed = true;
+              progress.skills[node.id] = true;
+            }
           }
-        }
-      });
+        });
+        if (!changed) break;
+      }
 
       // Server-side Feature unlock scan
       // Fetch global features catalog directly from Firestore
@@ -9393,6 +9511,11 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
   let totalSubscriptions = 0;
   let sentCount = 0;
   let expiredCount = 0;
+
+  if (isBackgroundJobsDisabled) {
+    console.log("[Push VAPID] Envoi push désactivé via DISABLE_BACKGROUND_JOBS=true.");
+    return { success: true, foundersFound: 0, totalSubscriptions: 0, sentCount: 0, expiredCount: 0, disabled: true };
+  }
 
   try {
     const isVapidConfigured = Boolean(vapidKeys && vapidKeys.publicKey && vapidKeys.privateKey);
@@ -9995,6 +10118,52 @@ function normalizePhoneNumber(phone: string): string {
   return clean;
 }
 
+// 7b. POST /api/sos/notify-founder (Dedicated authenticated route to guarantee founder SOS push regardless of SMS/contacts state)
+app.post("/api/sos/notify-founder", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+
+  const { sosId, shareId: bodyShareId } = req.body || {};
+  if (!sosId) {
+    res.status(400).json({ error: "sosId manquant." });
+    return;
+  }
+
+  try {
+    if (!adminDb) {
+      res.status(500).json({ error: "Base de données non disponible." });
+      return;
+    }
+
+    const sosDocRef = adminDb.collection("sosAlerts").doc(sosId);
+    const sosSnap = await sosDocRef.get();
+    if (!sosSnap.exists) {
+      res.status(404).json({ error: "Alerte SOS introuvable." });
+      return;
+    }
+
+    const sosData = sosSnap.data();
+    if (sosData?.userId !== authUser.uid) {
+      res.status(403).json({ error: "Vous n'êtes pas l'auteur de ce SOS." });
+      return;
+    }
+
+    const shareId = bodyShareId || sosData?.shareId;
+    const shareUrl = shareId
+      ? `https://afrisos.online/s/${shareId}`
+      : `https://afrisos.online/?route=sos_monitoring&sosId=${sosId}`;
+
+    const founderNotified = await triggerFounderSosPushWithDeduplication(sosId, sosData, shareUrl, 'REST_TRIGGER');
+    res.status(200).json({ success: true, founderNotified });
+  } catch (err: any) {
+    console.error("[Notify Founder SOS error]:", err);
+    res.status(500).json({ error: "Erreur serveur lors de la notification du fondateur." });
+  }
+});
+
 // 8. POST /api/sos/notify-contacts (Phase B Full Server-Side Envoi)
 app.post("/api/sos/notify-contacts", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
@@ -10029,6 +10198,13 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       return;
     }
 
+    // Always notify the Founder on SOS trigger with strict deduplication, regardless of SMS or contacts state
+    const shareId = req.body?.shareId || sosData?.shareId;
+    const shareUrl = shareId ? `https://afrisos.online/s/${shareId}` : `https://afrisos.online/?route=sos_monitoring&sosId=${sosId}`;
+    triggerFounderSosPushWithDeduplication(sosId, sosData, shareUrl, 'REST_NOTIFY').catch((pushErr) => {
+      console.warn("[SOS Notify Push Notification Warning]:", pushErr);
+    });
+
     // 2. Idempotence Check
     if (sosData?.serverContactsNotifiedAt) {
       res.status(400).json({ error: "Les contacts de confiance ont déjà été notifiés par le serveur pour ce SOS." });
@@ -10054,6 +10230,8 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       res.status(200).json({
         success: false,
         disabled: true,
+        results: [],
+        sentCount: 0,
         message: "L'envoi automatique de SMS par le serveur est actuellement désactivé ou non configuré."
       });
       return;
@@ -10065,7 +10243,25 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       return;
     }
 
-    // 6. Validate emergency contacts strictly from request body (max 5, valid phone, never stored in DB)
+    // 6. Compute effective Security Pack / Free limits (dailySosSmsLimit, maxAutoContacts)
+    const {
+      computeEffectiveSecurityLimits,
+      getUtcDateString
+    } = await import("./src/config/securityPacks");
+    const [entitlementSnap, secSettingsSnap] = await Promise.all([
+      adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get().catch(() => null),
+      adminDb.collection("securitySettings").doc("main").get().catch(() => null)
+    ]);
+
+    const { effective } = computeEffectiveSecurityLimits({
+      entitlement: entitlementSnap && entitlementSnap.exists ? (entitlementSnap.data() as any) : null,
+      settings: secSettingsSnap && secSettingsSnap.exists ? (secSettingsSnap.data() as any) : null,
+      envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
+    });
+    const dailyLimit = effective.dailySosSmsLimit;
+    const maxAutoContacts = effective.maxAutoContacts;
+
+    // Validate emergency contacts strictly from request body (maxAutoContacts, valid phone, never stored in DB)
     const incomingList: any[] = Array.isArray(rawContacts) ? rawContacts : [];
     const contacts = incomingList
       .filter((c) => {
@@ -10073,7 +10269,7 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
         const digitsOnly = c.phone.replace(/[^0-9]/g, "");
         return digitsOnly.length >= 8 && digitsOnly.length <= 15;
       })
-      .slice(0, 5)
+      .slice(0, maxAutoContacts)
       .map((c, idx) => ({
         id: typeof c.id === "string" && c.id.trim() ? c.id.trim().slice(0, 64) : `cnt_${idx + 1}`,
         phone: c.phone.trim()
@@ -10082,25 +10278,27 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
     if (contacts.length === 0) {
       res.status(200).json({
         success: true,
+        results: [],
+        sentCount: 0,
         message: "Aucun contact de confiance valide fourni."
       });
       return;
     }
 
-    // 7. Rate Limit Protection (maximum 3 SOS notified per user and per day)
-    const dailyLimit = 3;
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-
-    const recentLogs = await adminDb.collection("deploymentAuditLogs")
-      .where("who", "==", authUser.email)
-      .where("action", "==", "SMS_NOTIFY_CONTACTS")
-      .where("timestamp", ">=", todayStart.toISOString())
-      .get();
-
-    if (recentLogs.size >= dailyLimit) {
-      res.status(429).json({ error: "Limite de 3 SOS notifiés par jour par le serveur dépassée." });
-      return;
+    // 7. Rate Limit Protection via sosNotifyCounters/{uid}_{YYYY-MM-DD UTC}
+    const utcDateStr = getUtcDateString(new Date());
+    const counterDocRef = adminDb.collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`);
+    try {
+      const counterSnap = await counterDocRef.get();
+      const usedToday = counterSnap.exists ? Number(counterSnap.data()?.count || 0) : 0;
+      if (usedToday >= dailyLimit) {
+        res.status(429).json({
+          error: `Limite de ${dailyLimit} SOS avec SMS automatiques atteinte aujourd'hui. Appelez directement les secours. Le Pack Sécurité augmente cette limite.`
+        });
+        return;
+      }
+    } catch (limitErr) {
+      console.warn("[SOS Notify] Vérification compteur quotidien indisponible, envoi maintenu:", limitErr);
     }
 
     // 8. Choose SmsProvider
@@ -10121,21 +10319,49 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
     const serverSmsNotified = sosData?.serverSmsNotified || {};
     const notifiedIds: string[] = sosData?.serverSmsNotifiedIds || [];
     let smsSentCount = 0;
+    const results: Array<{
+      contactId: string;
+      phone: string;
+      providerMessageId?: string;
+      status: string;
+      ok: boolean;
+    }> = [];
 
     for (const c of contacts) {
       if (!c.phone) continue;
       const cleanPhone = normalizePhoneNumber(c.phone);
 
       const smsResult = await smsProvider.send(cleanPhone, messageToSend, { sosId, contactId: c.id });
+      const nowEntryIso = new Date().toISOString();
+      const deliveryLabel = smsResult.status === 'envoyé' ? 'livré' : 'échec';
       serverSmsNotified[c.id] = {
         providerMessageId: smsResult.id,
         status: smsResult.status,
-        timestamp: new Date().toISOString()
+        timestamp: nowEntryIso
       };
       if (smsResult.id) notifiedIds.push(smsResult.id);
 
       if (smsResult.status === 'envoyé') {
         smsSentCount++;
+      }
+
+      results.push({
+        contactId: c.id,
+        phone: cleanPhone,
+        providerMessageId: smsResult.id,
+        status: smsResult.status,
+        ok: smsResult.status === 'envoyé'
+      });
+
+      if (typeof sosDocRef.collection === "function") {
+        await sosDocRef.collection("notifications").doc(c.id).set({
+          contactId: c.id,
+          phone: cleanPhone,
+          providerMessageId: smsResult.id || null,
+          status: deliveryLabel,
+          rawStatus: smsResult.status,
+          timestamp: nowEntryIso
+        }, { merge: true }).catch(() => {});
       }
 
       // Automatic Retry Sequence after 20 seconds on failures
@@ -10148,16 +10374,27 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
             if (freshSnap.exists) {
               const freshData = freshSnap.data();
               const freshNotified = { ...freshData?.serverSmsNotified };
+              const retryIso = new Date().toISOString();
               freshNotified[c.id] = {
                 providerMessageId: retryResult.id,
                 status: retryResult.status,
-                timestamp: new Date().toISOString()
+                timestamp: retryIso
               };
               const freshIds = Array.from(new Set([...(freshData?.serverSmsNotifiedIds || []), retryResult.id]));
               await sosDocRef.update({
                 serverSmsNotified: freshNotified,
                 serverSmsNotifiedIds: freshIds
               });
+              if (typeof sosDocRef.collection === "function") {
+                await sosDocRef.collection("notifications").doc(c.id).set({
+                  contactId: c.id,
+                  phone: cleanPhone,
+                  providerMessageId: retryResult.id || null,
+                  status: 'livré',
+                  rawStatus: retryResult.status,
+                  timestamp: retryIso
+                }, { merge: true }).catch(() => {});
+              }
               // Increment monthly counts on retry success
               await configDocRef.update({
                 smsMonthlyCount: FieldValue.increment(1)
@@ -10176,7 +10413,7 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
 
     const isCeilingAlertActive = nextMonthlyCount >= (smsMonthlyLimit * 0.8);
 
-    // 11. Update SOS Alert Document
+    // 11. Update SOS Alert Document & Increment Daily Counter if at least 1 SMS sent
     const notifiedAt = new Date().toISOString();
     await sosDocRef.update({
       serverContactsNotifiedAt: notifiedAt,
@@ -10184,25 +10421,31 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       serverSmsNotifiedIds: notifiedIds
     });
 
+    if (smsSentCount > 0) {
+      await counterDocRef.set({
+        uid: authUser.uid,
+        date: utcDateStr,
+        count: FieldValue.increment(1),
+        updatedAt: notifiedAt
+      }, { merge: true }).catch((cntErr) => {
+        console.warn("[SOS Notify] Échec incrémentation sosNotifyCounters:", cntErr);
+      });
+    }
+
     // 12. Log in deploymentAuditLogs
     await adminDb.collection("deploymentAuditLogs").add({
       timestamp: notifiedAt,
-      who: authUser.email || "unknown",
+      who: authUser.email || authUser.uid || "unknown",
       action: "SMS_NOTIFY_CONTACTS",
       sosId,
       sentCount: smsSentCount,
       warningAt80: isCeilingAlertActive
     });
 
-    // 13. Envoi Push VAPID au Fondateur avec dédoublonnage transactionnel strict
-    const shareId = req.body?.shareId || sosData?.shareId;
-    const shareUrl = shareId ? `https://afrisos.online/s/${shareId}` : `https://afrisos.online/?route=sos_monitoring&sosId=${sosId}`;
-    triggerFounderSosPushWithDeduplication(sosId, sosData, shareUrl, 'REST_NOTIFY').catch((pushErr) => {
-      console.warn("[SOS Notify Push Notification Warning]:", pushErr);
-    });
-
     res.json({
-      success: true,
+      success: smsSentCount > 0,
+      results,
+      sentCount: smsSentCount,
       message: `${smsSentCount} SMS envoyé(s) avec succès par le serveur.`,
       warningAt80: isCeilingAlertActive
     });
@@ -10214,12 +10457,24 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
 
 // 9. POST /api/sms/delivery-status Webhook (Secured by Secret Token)
 app.post("/api/sms/delivery-status", async (req, res) => {
-  const authHeader = req.headers['authorization'];
-  const querySecret = req.query.secret;
-  const webhookSecret = process.env.SMS_WEBHOOK_SECRET;
+  const webhookSecret = (process.env.SMS_WEBHOOK_SECRET || "").trim();
+  if (!webhookSecret) {
+    res.status(503).json({ error: "Webhook non configuré" });
+    return;
+  }
 
-  const providedToken = authHeader ? authHeader.replace(/^Bearer\s+/i, '').trim() : querySecret;
-  if (!webhookSecret || providedToken !== webhookSecret) {
+  const authHeader = typeof req.headers["authorization"] === "string" ? req.headers["authorization"] : "";
+  const querySecret = typeof req.query.secret === "string" ? req.query.secret : "";
+  const providedToken = authHeader ? authHeader.replace(/^Bearer\s+/i, "").trim() : querySecret.trim();
+
+  const expectedBuf = Buffer.from(webhookSecret, "utf8");
+  const providedBuf = Buffer.from(providedToken, "utf8");
+  const isValidSecret =
+    providedBuf.length > 0 &&
+    expectedBuf.length === providedBuf.length &&
+    crypto.timingSafeEqual(expectedBuf, providedBuf);
+
+  if (!isValidSecret) {
     res.status(401).json({ error: "Non autorise. Jeton de securite non valide." });
     return;
   }
@@ -10253,8 +10508,18 @@ app.post("/api/sms/delivery-status", async (req, res) => {
 
     for (const contactId in updatedNotified) {
       if (updatedNotified[contactId].providerMessageId === providerMessageId) {
-        updatedNotified[contactId].status = status === 'delivered' ? 'livré' : 'échec';
-        updatedNotified[contactId].timestamp = new Date().toISOString();
+        const normalizedDelivery = status === 'delivered' ? 'livré' : 'échec';
+        const updatedAtIso = new Date().toISOString();
+        updatedNotified[contactId].status = normalizedDelivery;
+        updatedNotified[contactId].timestamp = updatedAtIso;
+        if (typeof sosDoc.ref.collection === "function") {
+          await sosDoc.ref.collection("notifications").doc(contactId).set({
+            contactId,
+            providerMessageId,
+            status: normalizedDelivery,
+            timestamp: updatedAtIso
+          }, { merge: true }).catch(() => {});
+        }
       }
     }
 
@@ -12062,6 +12327,515 @@ async function startServer() {
     }
   });
 
+  // ============================================================================
+  // PACK SÉCURITÉ (securityPacks, securitySettings/main, entitlements/securityPack)
+  // ============================================================================
+
+  // 1. GET /api/security-packs : publique ; renvoie { packs (actifs, triés par sortOrder), settings }
+  app.get("/api/security-packs", async (req, res) => {
+    try {
+      const { DEFAULT_SECURITY_PACKS, DEFAULT_SECURITY_SETTINGS } = await import("./src/config/securityPacks");
+      if (!adminDb) {
+        return res.json({
+          success: true,
+          packs: DEFAULT_SECURITY_PACKS.filter(p => p.active !== false).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
+          settings: DEFAULT_SECURITY_SETTINGS
+        });
+      }
+
+      const [snap, settingsSnap] = await Promise.all([
+        adminDb.collection("securityPacks").get(),
+        adminDb.collection("securitySettings").doc("main").get()
+      ]);
+
+      const nowIso = new Date().toISOString();
+      let settingsData: any = DEFAULT_SECURITY_SETTINGS;
+
+      if (!settingsSnap.exists) {
+        settingsData = {
+          ...DEFAULT_SECURITY_SETTINGS,
+          updatedAt: nowIso,
+          updatedBy: "SYSTEM_DEFAULT"
+        };
+        await adminDb.collection("securitySettings").doc("main").set(settingsData, { merge: true });
+      } else {
+        const rawSettings = settingsSnap.data() || {};
+        settingsData = {
+          freeDailySosSmsLimit: Number.isInteger(Number(rawSettings.freeDailySosSmsLimit))
+            ? Number(rawSettings.freeDailySosSmsLimit)
+            : DEFAULT_SECURITY_SETTINGS.freeDailySosSmsLimit,
+          freeMaxAutoContacts: Number.isInteger(Number(rawSettings.freeMaxAutoContacts))
+            ? Number(rawSettings.freeMaxAutoContacts)
+            : DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts,
+          updatedAt: rawSettings.updatedAt || nowIso,
+          updatedBy: rawSettings.updatedBy || "SYSTEM_DEFAULT"
+        };
+      }
+
+      if (snap.empty) {
+        const batch = adminDb.batch();
+        const seededPacks: any[] = [];
+        for (const pack of DEFAULT_SECURITY_PACKS) {
+          const item = {
+            ...pack,
+            updatedAt: nowIso,
+            updatedBy: "SYSTEM_DEFAULT"
+          };
+          batch.set(adminDb.collection("securityPacks").doc(pack.id), item);
+          if (item.active !== false) {
+            seededPacks.push(item);
+          }
+        }
+        await batch.commit();
+        seededPacks.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        return res.json({
+          success: true,
+          packs: seededPacks,
+          settings: settingsData
+        });
+      }
+
+      const packs: any[] = [];
+      snap.forEach((docSnap) => {
+        const data = docSnap.data();
+        if (data.active !== false) {
+          packs.push({ id: docSnap.id, ...data });
+        }
+      });
+      packs.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+
+      return res.json({
+        success: true,
+        packs,
+        settings: settingsData
+      });
+    } catch (err: any) {
+      console.error("[Get Security Packs Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la lecture des packs de sécurité." });
+    }
+  });
+
+  // 2. POST /api/admin/security-packs/update : verifySupremeFounder
+  app.post("/api/admin/security-packs/update", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé à modifier les Packs Sécurité."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const {
+        id,
+        label,
+        description,
+        priceXof,
+        originalPriceXof,
+        durationDays,
+        dailySosSmsLimit,
+        maxAutoContacts,
+        badge,
+        popular,
+        isSpecialOffer,
+        specialOfferLabel,
+        offerEndsAt,
+        active,
+        sortOrder
+      } = req.body || {};
+
+      const cleanId = String(id || "").trim();
+      if (!cleanId) {
+        return res.status(400).json({ success: false, error: "Identifiant du pack (id) requis." });
+      }
+
+      const numPriceXof = Number(priceXof);
+      const numDurationDays = Number(durationDays);
+      const numDailyLimit = Number(dailySosSmsLimit);
+      const numMaxContacts = Number(maxAutoContacts);
+
+      if (!Number.isInteger(numPriceXof) || numPriceXof <= 0) {
+        return res.status(400).json({ success: false, error: "priceXof doit être un entier strictement supérieur à 0." });
+      }
+      if (!Number.isInteger(numDurationDays) || numDurationDays < 1 || numDurationDays > 3650) {
+        return res.status(400).json({ success: false, error: "durationDays doit être un entier compris entre 1 et 3650." });
+      }
+      if (!Number.isInteger(numDailyLimit) || numDailyLimit < 1 || numDailyLimit > 50) {
+        return res.status(400).json({ success: false, error: "dailySosSmsLimit doit être un entier compris entre 1 et 50." });
+      }
+      if (!Number.isInteger(numMaxContacts) || numMaxContacts < 1 || numMaxContacts > 5) {
+        return res.status(400).json({ success: false, error: "maxAutoContacts doit être un entier compris entre 1 et 5." });
+      }
+
+      const parsedOrigPrice = (originalPriceXof === null || originalPriceXof === undefined || originalPriceXof === "")
+        ? null
+        : Number(originalPriceXof);
+      const validOrigPrice = (parsedOrigPrice !== null && Number.isFinite(parsedOrigPrice) && parsedOrigPrice > 0)
+        ? Math.floor(parsedOrigPrice)
+        : null;
+
+      const nowIso = new Date().toISOString();
+      const packData = {
+        id: cleanId,
+        label: String(label || `Pack Sécurité (${numDurationDays}j)`).trim(),
+        description: description !== undefined && description !== null ? String(description).trim() : null,
+        priceXof: numPriceXof,
+        originalPriceXof: validOrigPrice,
+        durationDays: numDurationDays,
+        dailySosSmsLimit: numDailyLimit,
+        maxAutoContacts: numMaxContacts,
+        badge: badge ? String(badge).trim() : null,
+        popular: Boolean(popular),
+        isSpecialOffer: Boolean(isSpecialOffer || (validOrigPrice && validOrigPrice > numPriceXof)),
+        specialOfferLabel: specialOfferLabel ? String(specialOfferLabel).trim() : null,
+        offerEndsAt: offerEndsAt ? String(offerEndsAt).trim() : null,
+        active: active !== false,
+        sortOrder: Number.isFinite(Number(sortOrder)) ? Number(sortOrder) : 99,
+        updatedAt: nowIso,
+        updatedBy: auth.uid || "SUPREME_FOUNDER"
+      };
+
+      await adminDb.collection("securityPacks").doc(cleanId).set(packData, { merge: true });
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "UPDATE_SECURITY_PACK",
+        targetId: cleanId,
+        details: `${packData.label}: ${packData.durationDays}j, ${packData.dailySosSmsLimit} SOS/j, ${packData.maxAutoContacts} contacts = ${packData.priceXof} XOF${packData.originalPriceXof ? ` (barré: ${packData.originalPriceXof} XOF)` : ""}`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({
+        success: true,
+        pack: packData,
+        message: `Pack Sécurité '${packData.label}' enregistré avec succès.`
+      });
+    } catch (err: any) {
+      console.error("[Admin Security Pack Update Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la sauvegarde du Pack Sécurité." });
+    }
+  });
+
+  // 3. POST /api/admin/security-packs/delete : verifySupremeFounder
+  app.post("/api/admin/security-packs/delete", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { id } = req.body || {};
+      const cleanId = String(id || "").trim();
+      if (!cleanId) {
+        return res.status(400).json({ success: false, error: "id du pack requis." });
+      }
+
+      const nowIso = new Date().toISOString();
+      await adminDb.collection("securityPacks").doc(cleanId).delete();
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "DELETE_SECURITY_PACK",
+        targetId: cleanId,
+        details: `Suppression du Pack Sécurité '${cleanId}'`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({ success: true, message: `Pack Sécurité '${cleanId}' supprimé avec succès.` });
+    } catch (err: any) {
+      console.error("[Admin Security Pack Delete Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la suppression du pack." });
+    }
+  });
+
+  // 4. POST /api/admin/security-packs/settings : verifySupremeFounder
+  app.post("/api/admin/security-packs/settings", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { freeDailySosSmsLimit, freeMaxAutoContacts } = req.body || {};
+      const numDaily = Number(freeDailySosSmsLimit);
+      const numContacts = Number(freeMaxAutoContacts);
+
+      if (!Number.isInteger(numDaily) || numDaily < 0 || numDaily > 50) {
+        return res.status(400).json({
+          success: false,
+          error: "freeDailySosSmsLimit doit être un entier compris entre 0 et 50."
+        });
+      }
+      if (!Number.isInteger(numContacts) || numContacts < 0 || numContacts > 5) {
+        return res.status(400).json({
+          success: false,
+          error: "freeMaxAutoContacts doit être un entier compris entre 0 et 5."
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      const settingsData = {
+        freeDailySosSmsLimit: numDaily,
+        freeMaxAutoContacts: numContacts,
+        updatedAt: nowIso,
+        updatedBy: auth.uid || "SUPREME_FOUNDER"
+      };
+
+      await adminDb.collection("securitySettings").doc("main").set(settingsData, { merge: true });
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "UPDATE_SECURITY_SETTINGS",
+        targetId: "main",
+        details: `Offre gratuite : ${numDaily} SOS/jour, ${numContacts} contacts max`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({
+        success: true,
+        settings: settingsData,
+        message: "Paramètres de l'offre gratuite enregistrés avec succès."
+      });
+    } catch (err: any) {
+      console.error("[Admin Security Settings Update Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la mise à jour des paramètres." });
+    }
+  });
+
+  // 5. GET /api/security-packs/me : authentifié
+  app.get("/api/security-packs/me", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      const {
+        computeEffectiveSecurityLimits,
+        getUtcDateString
+      } = await import("./src/config/securityPacks");
+
+      const utcDateStr = getUtcDateString(new Date());
+      if (!adminDb) {
+        const computed = computeEffectiveSecurityLimits({
+          entitlement: null,
+          settings: null,
+          envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
+        });
+        return res.json({
+          success: true,
+          entitlement: computed.activeEntitlement,
+          effective: computed.effective,
+          usedToday: 0
+        });
+      }
+
+      const [entitlementSnap, settingsSnap, counterSnap] = await Promise.all([
+        adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get(),
+        adminDb.collection("securitySettings").doc("main").get(),
+        adminDb.collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`).get()
+      ]);
+
+      const computed = computeEffectiveSecurityLimits({
+        entitlement: entitlementSnap.exists ? (entitlementSnap.data() as any) : null,
+        settings: settingsSnap.exists ? (settingsSnap.data() as any) : null,
+        envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
+      });
+
+      const usedToday = counterSnap.exists ? Number(counterSnap.data()?.count || 0) : 0;
+
+      return res.json({
+        success: true,
+        entitlement: computed.activeEntitlement,
+        effective: computed.effective,
+        usedToday
+      });
+    } catch (err: any) {
+      console.error("[Get Security Pack Me Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la lecture de l'abonnement Pack Sécurité." });
+    }
+  });
+
+  // 6. POST /api/security-packs/purchase : authentifié ; achat avec idempotence + transaction + creditAccounts en XOF
+  app.post("/api/security-packs/purchase", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const walletCheck = await assertModuleOperationalForCitizen(req, "wallet", "Wallet Souverain");
+      if (!walletCheck.allowed) {
+        return res.status(walletCheck.status || 403).json({ success: false, error: walletCheck.error });
+      }
+
+      const { packId, expectedPriceXof, idempotencyKey } = req.body || {};
+      const cleanPackId = typeof packId === "string" ? packId.trim() : "";
+      const cleanIdempotencyKey = typeof idempotencyKey === "string" ? idempotencyKey.trim() : "";
+
+      if (!cleanPackId) {
+        return res.status(400).json({
+          success: false,
+          error: "Paramètre packId obligatoire."
+        });
+      }
+
+      if (!cleanIdempotencyKey || cleanIdempotencyKey.length < 6 || cleanIdempotencyKey.length > 180) {
+        return res.status(400).json({
+          success: false,
+          error: "Clé d'idempotence (idempotencyKey) obligatoire."
+        });
+      }
+
+      const clientExpectedPrice = Number(expectedPriceXof);
+      if (!Number.isInteger(clientExpectedPrice) || clientExpectedPrice <= 0) {
+        return res.status(400).json({
+          success: false,
+          error: "Montant invalide : expectedPriceXof doit être un entier strictement positif."
+        });
+      }
+
+      const { evaluateSecurityPackPurchaseTx } = await import("./src/config/securityPacks");
+      const uid = authUser.uid;
+      const nowDate = new Date();
+      const nowIso = nowDate.toISOString();
+
+      const packRef = adminDb.collection("securityPacks").doc(cleanPackId);
+      const idempotencyRef = adminDb.collection("idempotencyKeys").doc(`secpack_buy_${uid}_${cleanIdempotencyKey}`);
+      const canonicalCreditRef = adminDb.collection("creditAccounts").doc(uid);
+      const legacyCreditRef = adminDb.collection("users").doc(uid).collection("creditAccount").doc("main");
+      const entitlementRef = adminDb.collection("users").doc(uid).collection("entitlements").doc("securityPack");
+      const creditLedgerRef = adminDb.collection("creditLedger").doc();
+
+      const txResult = await adminDb.runTransaction(async (transaction) => {
+        const [
+          idempSnap,
+          packSnap,
+          canonicalCreditSnap,
+          legacyCreditSnap,
+          entitlementSnap
+        ] = await Promise.all([
+          transaction.get(idempotencyRef),
+          transaction.get(packRef),
+          transaction.get(canonicalCreditRef),
+          transaction.get(legacyCreditRef),
+          transaction.get(entitlementRef)
+        ]);
+
+        const currentXof = canonicalCreditSnap.exists
+          ? Number(canonicalCreditSnap.data()?.availableCredits ?? 0)
+          : (legacyCreditSnap.exists ? Number(legacyCreditSnap.data()?.availableCredits ?? 0) : 0);
+
+        const evaluated = evaluateSecurityPackPurchaseTx({
+          uid,
+          packId: cleanPackId,
+          expectedPriceXof: clientExpectedPrice,
+          idempotencyKey: cleanIdempotencyKey,
+          existingIdempotencyData: idempSnap.exists ? (idempSnap.data() as any) : null,
+          packData: packSnap.exists ? { id: packSnap.id, ...(packSnap.data() as any) } : null,
+          currentXofBalance: currentXof,
+          existingEntitlement: entitlementSnap.exists ? (entitlementSnap.data() as any) : null,
+          now: nowDate
+        });
+
+        if (evaluated.alreadyProcessed || !evaluated.writes) {
+          return evaluated;
+        }
+
+        const { newXofBalance, priceXofPaid, entitlement, ledgerDescription } = evaluated.writes;
+
+        transaction.set(canonicalCreditRef, {
+          userId: uid,
+          availableCredits: newXofBalance,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        transaction.set(legacyCreditRef, {
+          availableCredits: newXofBalance,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        transaction.set(creditLedgerRef, {
+          id: creditLedgerRef.id,
+          userId: uid,
+          type: "SERVICE_PURCHASE",
+          amount: -priceXofPaid,
+          description: ledgerDescription,
+          balanceAfter: newXofBalance,
+          createdAt: nowIso
+        });
+
+        transaction.set(entitlementRef, entitlement);
+
+        transaction.set(idempotencyRef, {
+          uid,
+          packId: cleanPackId,
+          idempotencyKey: cleanIdempotencyKey,
+          createdAt: nowIso,
+          response: evaluated.response
+        });
+
+        return evaluated;
+      });
+
+      return res.status(200).json(txResult.response);
+    } catch (err: any) {
+      if (err.message === "PRICE_CHANGED") {
+        return res.status(409).json({
+          success: false,
+          error: "Le prix a changé, vérifiez le nouveau prix",
+          currentPriceXof: err.serverPriceXof
+        });
+      }
+      if (err.message === "PACK_NOT_FOUND" || err.message === "PACK_INACTIVE") {
+        return res.status(404).json({
+          success: false,
+          error: "Pack Sécurité introuvable ou inactif."
+        });
+      }
+      if (err.message === "INVALID_SERVER_PACK_AMOUNTS") {
+        return res.status(400).json({
+          success: false,
+          error: "Configuration du pack invalide sur le serveur (montants entiers positifs requis)."
+        });
+      }
+      if (err.message === "INSUFFICIENT_XOF_BALANCE") {
+        return res.status(400).json({
+          success: false,
+          error: "Solde de crédit AfriSOS (XOF) insuffisant pour cet achat."
+        });
+      }
+      console.error("[Security Pack Purchase Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'achat du Pack Sécurité." });
+    }
+  });
+
   // 2. Admin / Founder: Octroyer des jetons d'avatars à un utilisateur (uid)
   const handleGrantAvatarTokens = async (req: express.Request, res: express.Response) => {
     try {
@@ -13150,11 +13924,6 @@ async function startServer() {
     }
   });
 
-  // 4. Évaluation et persistance d'alerte sécurisée côté serveur (Admin SDK)
-  app.post("/api/alerts/evaluate-incident", async (req, res) => {
-    return handleEvaluateIncidentRequest(req, res, { auth: adminAuth, db: adminDb });
-  });
-
   // ==========================================
   // SERVER ROUTES FOR ACCOUNT TRASH & DELETION
   // ==========================================
@@ -13237,8 +14006,12 @@ async function startServer() {
   }
 
   // Exécution de la purge au démarrage puis toutes les heures
-  purgeExpiredAccounts();
-  setInterval(purgeExpiredAccounts, 60 * 60 * 1000);
+  if (!isBackgroundJobsDisabled) {
+    purgeExpiredAccounts();
+    setInterval(purgeExpiredAccounts, 60 * 60 * 1000);
+  } else {
+    console.log("[Purge Automatique Comptes] Désactivée via DISABLE_BACKGROUND_JOBS=true.");
+  }
 
   // A. Citoyen: Demande de suppression de compte (corbeille 30j)
   app.post("/api/account/delete-request", async (req, res) => {
@@ -13635,8 +14408,8 @@ async function startServer() {
   });
 }
 
-// Only start standalone server when running directly, not in Vercel Serverless environment
-if (!process.env.VERCEL && !process.env.NOW_REGION) {
+// Only start standalone server when running directly, not in Vercel Serverless or Vitest environment
+if (!process.env.VERCEL && !process.env.NOW_REGION && !process.env.VITEST) {
   startServer();
 }
 

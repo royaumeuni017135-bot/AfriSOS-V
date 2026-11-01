@@ -14,6 +14,7 @@ import { GrantAvatarTokensModal, UserForTokenGrant } from './GrantAvatarTokensMo
 import { useModuleRegistry, ModuleStatus } from '../../context/ModuleRegistryContext';
 import { FOUNDER_EMAIL, useSupremeFounderClaim } from '../../config/founder';
 import { TokenPricingManagerPanel } from './TokenPricingManagerPanel';
+import { SecurityPacksManagerPanel } from './SecurityPacksManagerPanel';
 
 const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: string }> = ({ objectKeyOrUrl, alt, className }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -1283,6 +1284,10 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
           {/* PANNEAU SOUVERAIN : PRIX DYNAMIQUES DES PACKS DE JETONS & OFFRES SPÉCIALES (MONTANTS BARRÉS) */}
           <TokenPricingManagerPanel
+            currentUserEmail={auth?.currentUser?.email || user?.email}
+            onNotify={(msg) => onAddAuditLog(msg, 'system')}
+          />
+          <SecurityPacksManagerPanel
             currentUserEmail={auth?.currentUser?.email || user?.email}
             onNotify={(msg) => onAddAuditLog(msg, 'system')}
           />

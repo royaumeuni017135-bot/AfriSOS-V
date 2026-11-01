@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { reuseUnchangedPublications } from '../../utils/stablePublications';
 import { useUnifiedFeed, sortFeedItems } from '../../hooks/useUnifiedFeed';
 import { 
   MapPin, 
@@ -216,7 +217,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       const merged = PublicationService.getUnifiedPublications(user, firebaseUser, incidents);
 
       setPublications(prev => {
-        return merged.map(newPub => {
+        const mergedPubs = merged.map(newPub => {
           // Si un vote est en cours sur cette publication, préserver ses compteurs locaux optimistes
           if (pendingVotesRef.current.has(newPub.id)) {
             const existing = prev.find(p => p.id === newPub.id);
@@ -232,6 +233,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           }
           return newPub;
         });
+        return reuseUnchangedPublications(prev, mergedPubs);
       });
       console.log('[PUB_LIFECYCLE] FEED_STATE', { count: merged.length, ids: merged.map(p => p.id) });
 
@@ -375,7 +377,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     } : p));
 
     try {
-      const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+      const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id, !isAlreadyLiked);
       if (res && res.success) {
         const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;
         const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
@@ -447,7 +449,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     } : p));
 
     try {
-      const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id);
+      const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id, !isAlreadyDisliked);
       if (res && res.success) {
         const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
         const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;
@@ -733,7 +735,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   }, [allFeedItems, firebaseUser?.uid, user.id]);
 
   return (
-    <div className="w-full pb-28 space-y-4 animate-in fade-in duration-150" id="publications-view-root">
+    <div className="w-full max-w-full min-w-0 overflow-x-clip overscroll-x-none touch-pan-y pb-28 space-y-4 animate-in fade-in duration-150" id="publications-view-root">
       
       {/* Toast de confirmation temporaire */}
       {toastMessage && (
@@ -1065,7 +1067,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                                 controlsList="nodownload noremoteplayback"
                                 disablePictureInPicture
                                 onContextMenu={(e) => e.preventDefault()}
-                                className="w-full h-auto max-h-[75vh]" 
+                                className="w-full max-w-full h-auto max-h-[75vh]" 
                               />
                             ) : (
                               <img 
@@ -1074,7 +1076,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                                 draggable={false}
                                 onContextMenu={(e) => e.preventDefault()}
                                 style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                                className="w-full h-auto max-h-[75vh] object-contain select-none" 
+                                className="w-full max-w-full h-auto max-h-[75vh] object-contain select-none" 
                               />
                             )}
                           </div>

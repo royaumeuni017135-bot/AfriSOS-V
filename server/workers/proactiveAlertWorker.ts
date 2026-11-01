@@ -20,6 +20,9 @@ export async function sendUserProactivePushNotification(
   body: string,
   notifData: any = {}
 ): Promise<{ success: boolean; sentCount: number }> {
+  if (process.env.DISABLE_BACKGROUND_JOBS === "true") {
+    return { success: true, sentCount: 0 };
+  }
   if (!adminDb || !vapidKeys || !vapidKeys.publicKey || !vapidKeys.privateKey) {
     return { success: false, sentCount: 0 };
   }
@@ -108,6 +111,10 @@ export async function evaluateProactiveAlerts(
     matchedIncidents: 0,
     timestamp: new Date().toISOString()
   };
+
+  if (process.env.DISABLE_BACKGROUND_JOBS === "true") {
+    return result;
+  }
 
   if (!adminDb) return result;
 

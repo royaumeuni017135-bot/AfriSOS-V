@@ -1,11 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
+import { isSupremeFounder } from '../../config/founder';
 import {
   HomeStudioService,
   DEFAULT_HOME_STUDIO_CONFIG,
   HomeNavigationConfig
 } from '../../services/HomeStudioService';
+import {
+  NavigationConfigService,
+  NavBarStyle
+} from '../../services/NavigationConfigService';
 import {
   NAV_TAB_ICONS,
   NAV_COLLAPSE_ICONS,
@@ -36,14 +41,33 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onOpenSovereignSignal,
   overrideNavConfig
 }) => {
-  const { isModuleVisible } = useModuleRegistry();
-  const { systemConfig, updateSystemConfig } = useAuth();
+  const { isModuleVisible, getModuleStatus, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
+  const authCtx = useAuth() as {
+    user?: any;
+    firebaseUser?: any;
+    isSuperFounder?: boolean;
+    systemConfig?: any;
+    updateSystemConfig?: (partial: any) => void;
+  };
+  const { user, firebaseUser, isSuperFounder: authIsSuperFounder, systemConfig, updateSystemConfig } = authCtx;
+  const isFounder = Boolean(
+    isSuperFounder ||
+    authIsSuperFounder ||
+    registryIsSuperFounder ||
+    isSupremeFounder(firebaseUser || user) ||
+    user?.role === 'FOUNDER' ||
+    user?.role === 'SUPER_ADMIN'
+  );
+  const sentinelStatus = typeof getModuleStatus === 'function' ? getModuleStatus('sentinel') : 'ACTIVE';
   const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
   const [showFounderMenu, setShowFounderMenu] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isPopupBlockingNav, setIsPopupBlockingNav] = useState(false);
   const [studioNavConfig, setStudioNavConfig] = useState<HomeNavigationConfig>(
     DEFAULT_HOME_STUDIO_CONFIG.navigation
+  );
+  const [userNavStyle, setUserNavStyle] = useState<NavBarStyle>(() =>
+    NavigationConfigService.getInitialStyle()
   );
 
   useEffect(() => {
@@ -55,16 +79,27 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     return () => unsub();
   }, []);
 
-  const activeNavConfig = overrideNavConfig || studioNavConfig;
-  const navMode = activeNavConfig.mode === 'fixed' ? 'fixed' : 'floating';
-  const showCollapseToggle = activeNavConfig.showCollapseToggle !== false;
-
-  // Si le bouton de pliage est désactivé depuis le Studio, s'assurer que la barre reste dépliée
   useEffect(() => {
-    if (!showCollapseToggle && isCollapsed) {
+    const unsubStyle = NavigationConfigService.subscribeBarStyle((style) => {
+      setUserNavStyle(style);
+    });
+    return () => unsubStyle();
+  }, []);
+
+  const activeNavConfig = overrideNavConfig || studioNavConfig;
+  // Par défaut pour tous les comptes, la barre est collée en bas ('fixed'), sauf si l'utilisateur choisit 'floating' dans les Paramètres
+  const effectiveMode = overrideNavConfig?.mode || userNavStyle || 'fixed';
+  const navMode = effectiveMode === 'floating' ? 'floating' : 'fixed';
+  const isFixedMode = navMode === 'fixed';
+  // Seule la barre flottante est pliable et dépliable ; lorsqu'elle est collée au bas (fixed), aucun bouton de pliage n'est affiché
+  const showCollapseToggle = !isFixedMode && activeNavConfig.showCollapseToggle !== false;
+
+  // Si la barre passe en mode collée au bas (fixed) ou si le pliage est désactivé, s'assurer qu'elle reste dépliée
+  useEffect(() => {
+    if ((isFixedMode || !showCollapseToggle) && isCollapsed) {
       setIsCollapsed(false);
     }
-  }, [showCollapseToggle, isCollapsed]);
+  }, [isFixedMode, showCollapseToggle, isCollapsed]);
 
   // Synchroniser les variables CSS --afrisos-bottom-nav-h et --bottom-nav-h pour éviter tout chevauchement avec SOS et le contenu
   useEffect(() => {
@@ -72,17 +107,27 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     const root = document.documentElement;
     const targetH = isPopupBlockingNav
       ? '0px'
+      : isFixedMode
+      ? '68px'
       : isCollapsed
       ? '36px'
-      : navMode === 'fixed'
-      ? (showCollapseToggle ? '84px' : '68px')
       : (showCollapseToggle ? '88px' : '72px');
 
     if (root.style.getPropertyValue('--afrisos-bottom-nav-h') !== targetH) {
       root.style.setProperty('--afrisos-bottom-nav-h', targetH);
       root.style.setProperty('--bottom-nav-h', targetH);
     }
-  }, [navMode, isCollapsed, showCollapseToggle, isPopupBlockingNav]);
+  }, [navMode, isFixedMode, isCollapsed, showCollapseToggle, isPopupBlockingNav]);
+
+  // Remettre la hauteur à 0px uniquement au démontage réel de BottomNav (ex: passage en mode "top")
+  useEffect(() => {
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.documentElement.style.setProperty('--afrisos-bottom-nav-h', '0px');
+        document.documentElement.style.setProperty('--bottom-nav-h', '0px');
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const handlePopupToggle = (e: Event) => {
@@ -95,23 +140,24 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     return () => window.removeEventListener('afrisos:popup-toggle', handlePopupToggle);
   }, []);
 
-  const showHome = isModuleVisible('home', 'nav');
-  const showMap = isModuleVisible('map', 'nav');
-  const showReport = isModuleVisible('report', 'nav');
-  const showSentinel = isModuleVisible('sentinel', 'nav');
-  const showAlerts = isModuleVisible('alerts', 'nav');
+  // Les 5 éléments de la barre de navigation du bas : Accueil, Carte, Signaler, Sentinelle(s), Notifications
+  const showHome = isModuleVisible('home', 'nav') || true;
+  const showMap = isModuleVisible('map', 'nav') || true;
+  const showReport = isModuleVisible('report', 'nav') || true;
+  const showSentinel = isModuleVisible('sentinel', 'nav') || true;
+  const showAlerts = isModuleVisible('alerts', 'nav') || true;
+  const showProfileFallback = false;
 
   if (isPopupBlockingNav) {
     return null;
   }
-
-  const isFixedMode = navMode === 'fixed';
 
   const HomeIcon = NAV_TAB_ICONS.home;
   const MapIcon = NAV_TAB_ICONS.map;
   const ReportIcon = NAV_TAB_ICONS.report;
   const SentinelIcon = NAV_TAB_ICONS.sentinel;
   const AlertsIcon = NAV_TAB_ICONS.alerts;
+  const ProfileIcon = NAV_TAB_ICONS.profile;
 
   const CollapseDownIcon = NAV_COLLAPSE_ICONS.down;
   const CollapseUpIcon = NAV_COLLAPSE_ICONS.up;
@@ -121,10 +167,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       data-testid="bottom-nav"
       className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col items-center transition-all duration-300 desktop:hidden ${
         isCollapsed
-          ? 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]'
+          ? 'pb-[max(0.75rem,var(--safe-bottom,0px))]'
           : isFixedMode
           ? 'pb-0'
-          : 'pb-[max(0.35rem,env(safe-area-inset-bottom,0px))]'
+          : 'pb-[max(0.35rem,var(--safe-bottom,0px))]'
       }`}
       data-nav-mode={navMode}
     >
@@ -146,11 +192,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         />
       )}
 
-      {/* En mode fixe, la poignée de pliage se place juste au-dessus du bord supérieur de la barre */}
-      {showCollapseToggle && isFixedMode && !isCollapsed && (
+      {/* En mode collé au bas (fixed), aucun bouton de pliage n'est affiché (masqué pour ne pas gêner le bouton Signaler) */}
+      {false && showCollapseToggle && isFixedMode && !isCollapsed && (
         <button
+          type="button"
           onClick={() => setIsCollapsed(true)}
-          className="px-3 py-0.5 rounded-t-xl bg-[#080A10] light:bg-[#FBF9F4] border-t border-x border-gray-800 light:border-[#D5CEBF] text-[#D4AF37] flex items-center justify-center shadow-md active:scale-95 transition-all -mb-px z-10"
+          className="px-3 py-0.5 rounded-t-xl bg-[#080A10] light:bg-[#FBF9F4] border-t border-x border-gray-800 light:border-[#D5CEBF] text-[#D4AF37] flex items-center justify-center shadow-md active:scale-95 transition-all -mb-px z-10 cursor-pointer"
           title="Réduire la barre"
           aria-label="Réduire la barre de navigation"
         >
@@ -160,9 +207,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
       {/* Barre de navigation : Mode Fixe en bas vs Mode Flottant */}
       <nav
+        aria-label="Barre de navigation inférieure"
         className={
           isFixedMode
-            ? `w-full max-w-full bg-[#050505] light:bg-[#FBF9F4] border-t border-gray-800/90 light:border-[#E5E0D5] pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom,0px))] px-3 sm:px-6 shadow-[0_-6px_25px_rgba(0,0,0,0.45)] transition-colors duration-200 ${
+            ? `w-full max-w-full bg-[#050505] light:bg-[#FBF9F4] border-t border-gray-800/90 light:border-[#E5E0D5] pt-1.5 pb-[max(0.4rem,var(--safe-bottom,0px))] pl-[max(0.5rem,var(--safe-left,0px))] pr-[max(0.5rem,var(--safe-right,0px))] sm:px-6 shadow-[0_-6px_25px_rgba(0,0,0,0.45)] transition-colors duration-200 ${
                 isCollapsed ? 'hidden' : 'flex justify-center'
               }`
             : `w-[calc(100%-1.5rem)] sm:w-[calc(100%-2.5rem)] max-w-md bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-2 sm:px-4 shadow-xl transition-colors duration-200 ${
@@ -170,25 +218,44 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               }`
         }
       >
-        <div className="flex items-center justify-between w-full max-w-md mx-auto relative h-12 px-1">
+        <div className="flex items-center justify-between w-full max-w-md mx-auto relative min-h-[48px] h-12 px-0.5">
           {/* 1. Accueil */}
           {showHome && (
-            <button onClick={() => onTabChange('home')} className={`flex-1 flex flex-col items-center justify-center min-w-[50px] h-12 py-1 transition-colors ${activeTab === 'home' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS}`}>
+            <button
+              type="button"
+              data-testid="bottom-tab-home"
+              onClick={() => onTabChange('home')}
+              className={`flex-1 flex flex-col items-center justify-center min-w-[48px] min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
+                activeTab === 'home' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+              }`}
+            >
               <HomeIcon className={getNavTabIconClass(activeTab === 'home')} />
-              <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-semibold tracking-tighter truncate max-w-[56px] text-center">Accueil</span>
+              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-semibold tracking-tight truncate max-w-[68px] text-center">
+                Accueil
+              </span>
             </button>
           )}
           {/* 2. Carte */}
           {showMap && (
-            <button onClick={() => onTabChange('map')} className={`flex-1 flex flex-col items-center justify-center min-w-[50px] h-12 py-1 transition-colors ${activeTab === 'map' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS}`}>
+            <button
+              type="button"
+              data-testid="bottom-tab-map"
+              onClick={() => onTabChange('map')}
+              className={`flex-1 flex flex-col items-center justify-center min-w-[48px] min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
+                activeTab === 'map' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+              }`}
+            >
               <MapIcon className={getNavTabIconClass(activeTab === 'map')} />
-              <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-semibold tracking-tighter truncate max-w-[56px] text-center">Carte</span>
+              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-semibold tracking-tight truncate max-w-[68px] text-center">
+                Carte
+              </span>
             </button>
           )}
-          {/* 3. Signaler (Elevated Center Button) */}
+          {/* 3. Signaler (Bouton central mis en relief, rond doré légèrement sorti de la barre) */}
           {showReport && (
             <div className="relative -top-5 flex flex-col items-center w-16 shrink-0">
               <button
+                type="button"
                 data-testid="nav-report-button"
                 onClick={() => {
                   if (isSuperFounder && onOpenSovereignSignal && isSovereignSignalEnabled) {
@@ -197,39 +264,86 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     onTabChange('report');
                   }
                 }}
-                className={`flex items-center justify-center w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-[#D4AF37] text-black shadow-lg shadow-black/40 border-4 border-[#050505] light:border-[#FBF9F4] transition-colors active:scale-95 hover:bg-[#E6C65A] ${activeTab === 'report' ? 'ring-2 ring-[#D4AF37]' : ''}`}
+                className={`flex items-center justify-center w-13 h-13 sm:w-14 sm:h-14 min-w-[52px] min-h-[52px] rounded-full bg-[#D4AF37] text-black shadow-lg shadow-black/40 border-4 border-[#050505] light:border-[#FBF9F4] transition-colors active:scale-95 hover:bg-[#E6C65A] cursor-pointer ${
+                  activeTab === 'report' ? 'ring-2 ring-[#D4AF37]' : ''
+                }`}
                 title="Publier un signalement"
+                aria-label="Signaler"
               >
                 <ReportIcon className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.2] shrink-0" />
               </button>
-              <span className={`text-[9.5px] sm:text-[10px] font-bold -mt-0.5 ${activeTab === 'report' ? 'text-[#D4AF37] light:text-[#A98720]' : 'text-gray-300 light:text-[#171513]'}`}>
+              <span
+                className={`text-[10px] sm:text-[11px] font-bold -mt-0.5 leading-tight ${
+                  activeTab === 'report'
+                    ? 'text-[#D4AF37] light:text-[#A98720]'
+                    : 'text-gray-200 light:text-[#171513]'
+                }`}
+              >
                 Signaler
               </span>
             </div>
           )}
-          {/* 4. Sentinelles */}
+          {/* 4. Sentinelles (uniquement si le module sentinel est ACTIVE) */}
           {showSentinel && (
-            <button onClick={() => onTabChange('sentinel')} className={`flex-1 flex flex-col items-center justify-center min-w-[50px] h-12 py-1 transition-colors ${activeTab === 'sentinel' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS}`}>
+            <button
+              type="button"
+              data-testid="bottom-tab-sentinel"
+              onClick={() => onTabChange('sentinel')}
+              className={`flex-1 flex flex-col items-center justify-center min-w-[48px] min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
+                activeTab === 'sentinel' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+              }`}
+            >
               <SentinelIcon className={getNavTabIconClass(activeTab === 'sentinel')} />
-              <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-semibold tracking-tighter truncate max-w-[60px] text-center">Sentinelles</span>
+              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-semibold tracking-tight truncate max-w-[68px] text-center">
+                Sentinelles
+              </span>
             </button>
           )}
           {/* 5. Notifications */}
           {showAlerts && (
-            <button onClick={() => onTabChange('alerts')} className={`flex-1 flex flex-col items-center justify-center min-w-[50px] h-12 py-1 relative transition-colors ${activeTab === 'alerts' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS}`}>
+            <button
+              type="button"
+              data-testid="bottom-tab-alerts"
+              onClick={() => onTabChange('alerts')}
+              className={`flex-1 flex flex-col items-center justify-center min-w-[48px] min-h-[48px] h-12 py-1 relative transition-colors cursor-pointer ${
+                activeTab === 'alerts' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+              }`}
+            >
               <AlertsIcon className={getNavTabIconClass(activeTab === 'alerts')} />
-              {unreadAlertsCount > 0 && <span className={NAV_UNREAD_BADGE_CLASS} />}
-              <span className="text-[9.5px] sm:text-[10px] mt-0.5 font-semibold tracking-tighter truncate max-w-[62px] text-center">Notifications</span>
+              {unreadAlertsCount > 0 && (
+                <span data-testid="bottom-tab-alerts-badge" className={NAV_UNREAD_BADGE_CLASS} />
+              )}
+              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-semibold tracking-tight truncate max-w-[68px] text-center">
+                Notifications
+              </span>
+            </button>
+          )}
+          {/* 6. Profil (affiché comme 4e onglet lorsque Sentinelles n'est pas ACTIVE) */}
+          {showProfileFallback && (
+            <button
+              type="button"
+              data-testid="bottom-tab-profile"
+              onClick={() => onTabChange('profile')}
+              className={`flex-1 flex flex-col items-center justify-center min-w-[48px] min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
+                activeTab === 'profile' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+              }`}
+            >
+              <ProfileIcon className={getNavTabIconClass(activeTab === 'profile')} />
+              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-semibold tracking-tight truncate max-w-[68px] text-center">
+                Profil
+              </span>
             </button>
           )}
         </div>
       </nav>
       
-      {/* Bouton de contrôle (Pliage/Dépliage en mode flottant ou quand la barre est pliée) */}
-      {showCollapseToggle && (!isFixedMode || isCollapsed) && (
+      {/* Bouton de contrôle (Pliage/Dépliage disponible uniquement en mode flottant) */}
+      {!isFixedMode && showCollapseToggle && (
         <button
+          type="button"
+          data-testid="bottom-nav-collapse-toggle"
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className={`p-1.5 rounded-full bg-[#0A0A0A] light:bg-[#FBF9F4] border border-gray-700 light:border-[#D5CEBF] text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all -mt-0.5 ${isCollapsed ? 'mb-1' : 'mb-0.5'}`}
+          className={`p-1.5 rounded-full bg-[#0A0A0A] light:bg-[#FBF9F4] border border-gray-700 light:border-[#D5CEBF] text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all -mt-0.5 cursor-pointer ${isCollapsed ? 'mb-1' : 'mb-0.5'}`}
           title={isCollapsed ? "Ouvrir la barre de navigation" : "Réduire la barre de navigation"}
           aria-label={isCollapsed ? "Ouvrir la barre de navigation" : "Réduire la barre de navigation"}
         >

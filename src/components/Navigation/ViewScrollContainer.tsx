@@ -83,7 +83,7 @@ export const ViewScrollContainer: React.FC<ViewScrollContainerProps> = ({
       ref={containerRef}
       onScroll={handleScroll}
       className={`h-full w-full ${
-        scrollable ? 'overflow-y-auto no-scrollbar' : 'overflow-hidden'
+        scrollable ? 'overflow-y-auto overflow-x-hidden no-scrollbar' : 'overflow-hidden'
       } ${padding ? 'px-3 py-3' : ''} ${isActive ? 'block' : 'hidden'} ${className}`}
       id={`view-scroll-container-${viewKey}`}
     >

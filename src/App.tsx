@@ -700,12 +700,22 @@ function MainAppContent() {
 
   // Support Deep-linking & Clic Notifications Système (Phase 13.1)
   useEffect(() => {
-    // 1. Détection via paramètre d'URL (?route=... ou ?notification=...)
+    // 1. Détection via chemin d'URL (/sentinel, /sentinelle, /sentinelles) ou paramètre (?route=... / ?tab=... / ?view=...)
     try {
+      const path = window.location.pathname || '';
+      if (/^\/(?:sentinel|sentinelle|sentinelles)(?:\/|$)/i.test(path)) {
+        window.history.replaceState({}, '', '/');
+        setActiveTab('sentinel');
+        setSecondaryView('none');
+      }
+
       const urlParams = new URLSearchParams(window.location.search);
-      const targetRoute = urlParams.get('route') || urlParams.get('notification');
+      const targetRoute = (urlParams.get('route') || urlParams.get('notification') || urlParams.get('tab') || urlParams.get('view') || '').toLowerCase();
       if (targetRoute) {
-        if (targetRoute === 'notifications') {
+        if (targetRoute === 'sentinel' || targetRoute === 'sentinelle' || targetRoute === 'sentinelles' || targetRoute.startsWith('sentinel')) {
+          setActiveTab('sentinel');
+          setSecondaryView('none');
+        } else if (targetRoute === 'notifications') {
           setActiveTab('alerts');
           setSecondaryView('none');
         } else if (targetRoute === 'alerts') {
@@ -826,11 +836,14 @@ function MainAppContent() {
       if (!d) return;
       isRestoringCloudSettingsRef.current = true;
       if (d.theme) {
-        applyThemeSynchronously(d.theme);
+        applyThemeSynchronously(d.theme, false);
         setTheme(d.theme);
       }
       if (d.fontFamily) setFontFamily(d.fontFamily);
       if (d.textSize) setTextSize(d.textSize);
+      if (d.navBarPosition === 'top' || d.navBarPosition === 'bottom') {
+        setNavBarPosition(d.navBarPosition);
+      }
       setTimeout(() => {
         isRestoringCloudSettingsRef.current = false;
       }, 0);
@@ -1068,8 +1081,18 @@ function MainAppContent() {
   };
 
   const handleSelectTheme = (mode: ThemeMode) => {
-    applyThemeSynchronously(mode);
+    applyThemeSynchronously(mode, true);
     setTheme(mode);
+  };
+
+  const handleSelectTextSize = (size: TextSize) => {
+    setTextSize(size);
+    saveTextSize(size);
+  };
+
+  const handleSelectFontFamily = (font: FontFamily) => {
+    setFontFamily(font);
+    saveFontFamily(font);
   };
 
   // PWA Install action
@@ -1279,14 +1302,28 @@ function MainAppContent() {
 
       {/* SENTINEL PASS VERIFICATION ROUTE (/verify-pass/{userId}) */}
       {isVerifyPassRoute && (
-        <div className="fixed inset-0 z-50 bg-[#0A0A0A]">
-           <SentinelPassVerificationView 
-             onBack={() => {
+        <div className="fixed inset-0 z-50 bg-[#0A0A0A] overflow-y-auto">
+          <ModuleStatusGuard
+            moduleId="sentinel"
+            onBack={() => {
+              window.history.pushState({}, '', '/');
+              setIsVerifyPassRoute(false);
+              refreshAppData();
+            }}
+            onGoHome={() => {
+              window.history.pushState({}, '', '/');
+              setIsVerifyPassRoute(false);
+              refreshAppData();
+            }}
+          >
+            <SentinelPassVerificationView 
+              onBack={() => {
                 window.history.pushState({}, '', '/');
                 setIsVerifyPassRoute(false);
                 refreshAppData();
-             }}
-           />
+              }}
+            />
+          </ModuleStatusGuard>
         </div>
       )}
 
@@ -1764,9 +1801,9 @@ function MainAppContent() {
                 theme={theme}
                 onSelectTheme={handleSelectTheme}
                 textSize={textSize}
-                onSelectTextSize={setTextSize}
+                onSelectTextSize={handleSelectTextSize}
                 fontFamily={fontFamily}
-                onSelectFontFamily={setFontFamily}
+                onSelectFontFamily={handleSelectFontFamily}
                 onBack={navigateBack}
                 isSuperFounder={isSuperFounder}
                 onOpenFounderDashboard={() => changeView('founder')}
@@ -1777,6 +1814,7 @@ function MainAppContent() {
                 }}
                 onOpenHelp={() => changeView('help')}
                 onOpenSupportChat={() => changeView('support-chat')}
+                onOpenLegalTexts={() => changeView('legal')}
                 deferredPrompt={deferredPrompt}
                 onInstallPwa={() => {
                   if (deferredPrompt) {
@@ -2135,9 +2173,9 @@ function MainAppContent() {
         theme={theme}
         onSelectTheme={handleSelectTheme}
         textSize={textSize}
-        onSelectTextSize={setTextSize}
+        onSelectTextSize={handleSelectTextSize}
         fontFamily={fontFamily}
-        onSelectFontFamily={setFontFamily}
+        onSelectFontFamily={handleSelectFontFamily}
         onOpenFounderDashboard={isSuperFounder ? () => {
           setIsSettingsOpen(false);
           setSecondaryView('founder');

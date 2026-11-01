@@ -540,7 +540,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
     <article
       id={`feed-card-${pub.id}`}
       data-testid={isPinned ? "pinned-official-announcement" : `feed-card-${pub.id}`}
-      className={`relative p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 transition-colors mb-3.5 last:mb-24 ${
+      className={`relative w-full max-w-full min-w-0 p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 transition-colors mb-3.5 last:mb-24 ${
         isPinned
           ? 'border-[var(--afrisos-gold)]/70 shadow-md ring-1 ring-[var(--afrisos-gold)]/30'
           : pub.deliveryStatus === 'failed'
@@ -877,8 +877,8 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
         const displayTitle = parsed.cleanTitle || pub.title || 'Signalement citoyen';
         const hasDuplicateCaption = pub.caption && (pub.caption.trim() === displayTitle.trim() || displayTitle.includes(pub.caption.trim()) || pub.caption.startsWith('📋 Précisions'));
         return (
-          <div className="space-y-1.5">
-            <h3 className="text-xs font-black text-gray-900 dark:text-white line-clamp-2 leading-snug">
+          <div className="space-y-1.5 min-w-0 break-words">
+            <h3 className="text-xs font-black text-gray-900 dark:text-white line-clamp-2 leading-snug break-words">
               {displayTitle}
             </h3>
             {parsed.pastilles.length > 0 && (
@@ -1013,7 +1013,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                       KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
                     }
                   }}
-                  className="w-full h-full object-cover bg-zinc-950"
+                  className="w-full max-w-full h-full object-cover bg-zinc-950"
                   style={{ backgroundColor: '#09090b' }}
                 />
               ) : (
@@ -1032,7 +1032,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                         }
                       }}
                       style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                      className="w-full h-full object-cover select-none" 
+                      className="w-full max-w-full h-full object-cover select-none" 
                     />
                   ) : (
                     <video
@@ -1047,7 +1047,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                           KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
                         }
                       }}
-                      className="w-full h-full object-cover bg-zinc-950 pointer-events-none"
+                      className="w-full max-w-full h-full object-cover bg-zinc-950 pointer-events-none"
                       style={{ backgroundColor: '#09090b' }}
                     />
                   )}
@@ -1083,7 +1083,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                   }
                 }}
                 style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                className="w-full h-full object-cover select-none group-hover:scale-[1.01] transition-transform duration-200"
+                className="w-full max-w-full h-full object-cover select-none group-hover:scale-[1.01] transition-transform duration-200"
                 onError={(e) => {
                   console.warn('Image loading error:', firstMedia.url);
                   e.currentTarget.onerror = null;
