@@ -173,7 +173,7 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
   crossOriginOpenerPolicy: false,
   crossOriginResourcePolicy: false,
-  frameguard: false,
+  frameguard: process.env.NODE_ENV === "production" ? { action: "sameorigin" } : false,
   referrerPolicy: false,
   strictTransportSecurity: { maxAge: 15552000, includeSubDomains: false }
 }));

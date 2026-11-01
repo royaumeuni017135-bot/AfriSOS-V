@@ -903,6 +903,23 @@ service cloud.firestore {
       allow write: if isSupremeFounder();
     }
 
+    // Packs Sécurité (securityPacks) & Paramètres de l'offre gratuite (securitySettings)
+    match /securityPacks/{packId} {
+      allow read: if true;
+      allow write: if isSupremeFounder();
+    }
+
+    match /securitySettings/{docId} {
+      allow read: if true;
+      allow write: if isSupremeFounder();
+    }
+
+    // Droits d'abonnement Pack Sécurité (users/{uid}/entitlements/{docId}) : écriture serveur uniquement
+    match /users/{uid}/entitlements/{docId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == uid);
+      allow write: if false;
+    }
+
     // Catégories d'avatars
     match /avatarCategories/{catId} {
       allow read: if isAuthenticated();

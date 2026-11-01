@@ -1,0 +1,928 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isSupremeFounder() {
+      return isAuthenticated() && request.auth.token.supremeFounder == true;
+    }
+
+    function isFounder() {
+      return isAuthenticated() && (
+        isSupremeFounder() ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "SUPER_FOUNDER" ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "FOUNDER"
+        )) ||
+        request.auth.token.role == "SUPER_FOUNDER" ||
+        request.auth.token.role == "FOUNDER"
+      );
+    }
+
+    function isModuleActive(moduleId) {
+      let modPath = /databases/$(database)/documents/systemModules/$(moduleId);
+      return !exists(modPath) || (
+        get(modPath).data.get('status', 'ACTIVE') == 'ACTIVE' &&
+        get(modPath).data.get('isCitizenVisible', true) != false && (
+          !('parentId' in get(modPath).data) ||
+          get(modPath).data.parentId == null ||
+          get(modPath).data.parentId == '' ||
+          !exists(/databases/$(database)/documents/systemModules/$(get(modPath).data.parentId)) || (
+            get(/databases/$(database)/documents/systemModules/$(get(modPath).data.parentId)).data.get('status', 'ACTIVE') == 'ACTIVE' &&
+            get(/databases/$(database)/documents/systemModules/$(get(modPath).data.parentId)).data.get('isCitizenVisible', true) != false
+          )
+        )
+      );
+    }
+
+    function isValidLikeDislikeUpdate() {
+      let diffKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let oldLikedBy = resource.data.get('likedBy', []).toSet();
+      let newLikedBy = request.resource.data.get('likedBy', []).toSet();
+      let oldDislikedBy = resource.data.get('dislikedBy', []).toSet();
+      let newDislikedBy = request.resource.data.get('dislikedBy', []).toSet();
+      let selfSet = [request.auth.uid].toSet();
+
+      let likedDiffAdd = newLikedBy.difference(oldLikedBy);
+      let likedDiffRemove = oldLikedBy.difference(newLikedBy);
+      let dislikedDiffAdd = newDislikedBy.difference(oldDislikedBy);
+      let dislikedDiffRemove = oldDislikedBy.difference(newDislikedBy);
+
+      return diffKeys.hasOnly(['likesCount', 'likedBy', 'dislikesCount', 'dislikedBy', 'updatedAt'])
+        && request.resource.data.likesCount == request.resource.data.likedBy.size()
+        && request.resource.data.dislikesCount == request.resource.data.dislikedBy.size()
+        && !request.resource.data.likedBy.hasAny(request.resource.data.dislikedBy)
+        && (likedDiffAdd.size() == 0 || likedDiffAdd == selfSet)
+        && (likedDiffRemove.size() == 0 || likedDiffRemove == selfSet)
+        && (dislikedDiffAdd.size() == 0 || dislikedDiffAdd == selfSet)
+        && (dislikedDiffRemove.size() == 0 || dislikedDiffRemove == selfSet);
+    }
+
+    function isValidCommentsCountUpdate() {
+      let diffKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let oldCount = resource.data.get('commentsCount', 0);
+      let newCount = request.resource.data.get('commentsCount', 0);
+      return diffKeys.hasOnly(['commentsCount', 'updatedAt'])
+        && (newCount == oldCount + 1 || newCount == oldCount - 1);
+    }
+
+    function isSelfOnlySetDiff(field) {
+      let oldSet = resource.data.get(field, []).toSet();
+      let newSet = request.resource.data.get(field, []).toSet();
+      let selfSet = [request.auth.uid].toSet();
+      let added = newSet.difference(oldSet);
+      let removed = oldSet.difference(newSet);
+      return (added.size() == 0 || added == selfSet)
+        && (removed.size() == 0 || removed == selfSet);
+    }
+
+    function isSelfOnlyVoteAndCounterValid(listField, countField) {
+      let oldSet = resource.data.get(listField, []).toSet();
+      let newSet = request.resource.data.get(listField, []).toSet();
+      let selfSet = [request.auth.uid].toSet();
+      let added = newSet.difference(oldSet);
+      let removed = oldSet.difference(newSet);
+      let newCount = request.resource.data.get(countField, 0);
+      let delta = newCount - resource.data.get(countField, 0);
+      return (
+        (added == selfSet && removed.size() == 0 && (delta == 1 || newCount == newSet.size())) ||
+        (removed == selfSet && added.size() == 0 && (delta == -1 || newCount == newSet.size())) ||
+        (added.size() == 0 && removed.size() == 0 && (delta == 0 || newCount == newSet.size()))
+      );
+    }
+
+    function isValidIncidentVoteUpdate() {
+      let diffKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let oldConfirmers = resource.data.get('confirmerIds', []).toSet();
+      let newConfirmers = request.resource.data.get('confirmerIds', []).toSet();
+      let oldContesters = resource.data.get('contesterIds', []).toSet();
+      let newContesters = request.resource.data.get('contesterIds', []).toSet();
+      let confirmDelta = request.resource.data.get('confirmationsCount', 0) - resource.data.get('confirmationsCount', 0);
+      let contestDelta = request.resource.data.get('contestationsCount', 0) - resource.data.get('contestationsCount', 0);
+
+      return diffKeys.hasOnly(['confirmationsCount', 'contestationsCount', 'confidenceStatus', 'expiresAt', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds', 'updatedAt'])
+        && !(request.auth.uid in newConfirmers && request.auth.uid in newContesters)
+        && isSelfOnlyVoteAndCounterValid('confirmerIds', 'confirmationsCount')
+        && isSelfOnlyVoteAndCounterValid('contesterIds', 'contestationsCount')
+        && isSelfOnlySetDiff('sentinelConfirmerIds')
+        && (confirmDelta != 0 || contestDelta != 0 || newConfirmers != oldConfirmers || newContesters != oldContesters);
+    }
+
+    function isValidSituation(data) {
+      return data.keys().hasAll(['situationId', 'type', 'title', 'latitude', 'longitude', 'status', 'confidenceScore', 'severity']) &&
+             data.situationId is string && data.situationId.size() <= 128 &&
+             data.type is string && data.type.size() <= 100 &&
+             data.title is string && data.title.size() <= 200 &&
+             data.status is string && (data.status == 'DETECTED' || data.status == 'CONFIRMING' || data.status == 'ACTIVE' || data.status == 'RESOLVED' || data.status == 'UNKNOWN') &&
+             data.confidenceScore is int && data.confidenceScore >= 0 && data.confidenceScore <= 100 &&
+             data.severity is string && (data.severity == 'faible' || data.severity == 'modere' || data.severity == 'eleve' || data.severity == 'critique') &&
+             data.latitude is number && data.longitude is number;
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll(['alertId', 'type', 'severity', 'status', 'title', 'description', 'createdAt', 'updatedAt']) &&
+             data.alertId is string && data.alertId.size() <= 128 &&
+             data.type is string && data.type.size() <= 100 &&
+             data.title is string && data.title.size() <= 300 &&
+             data.description is string && data.description.size() <= 3000 &&
+             data.severity is string && (data.severity == 'faible' || data.severity == 'modere' || data.severity == 'eleve' || data.severity == 'critique') &&
+             data.status is string && (data.status == 'DRAFT' || data.status == 'PENDING_REVIEW' || data.status == 'ACTIVE' || data.status == 'ACKNOWLEDGED' || data.status == 'UPDATED' || data.status == 'RESOLVED' || data.status == 'EXPIRED' || data.status == 'CANCELLED');
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      allow create: if isAuthenticated() && request.auth.uid == userId && (
+        isFounder() || (
+          !request.resource.data.keys().hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor'])
+          && (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*'))
+        )
+      );
+      allow update: if isAuthenticated() && (
+        isFounder() || (
+          request.auth.uid == userId
+          && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor'])
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoURL']) || (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*')))
+        )
+      );
+
+      // Subcollection tokenWallet (lecture propriétaire/fondateur uniquement, écriture client interdite)
+      match /tokenWallet/{docId} {
+        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+        allow write: if false;
+      }
+
+      // Subcollection creditAccount (lecture propriétaire/fondateur uniquement, écriture client interdite)
+      match /creditAccount/{docId} {
+        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+        allow write: if false;
+      }
+
+      // Subcollection avatarInventory (lecture propriétaire/fondateur uniquement, écriture client interdite)
+      match /avatarInventory/{avatarId} {
+        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+        allow write: if false;
+      }
+
+      // Subcollection raphaelChat (lecture propriétaire/fondateur uniquement, écriture client interdite)
+      match /raphaelChat/{messageId} {
+        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+        allow write: if false;
+      }
+
+      // Subcollection savedRoutes (lecture et écriture propriétaire/fondateur)
+      match /savedRoutes/{routeId} {
+        allow read, write: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      }
+
+      // Subcollection favoritePlaces (lecture et écriture propriétaire/fondateur)
+      match /favoritePlaces/{placeId} {
+        allow read, write: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      }
+
+      // Subcollection raphaelData (lecture et écriture propriétaire/fondateur)
+      match /raphaelData/{docId} {
+        allow read, write: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      }
+    }
+
+    // Account Trash collection (Corbeille des comptes en cours de suppression)
+    match /accountTrash/{trashUid} {
+      allow read: if isFounder();
+      allow write: if false;
+    }
+
+    // avatarPremiumAssets collection (lecture et écriture client strictement interdites)
+    match /avatarPremiumAssets/{avatarId} {
+      allow read, write: if false;
+    }
+
+    // Incidents collection
+    match /incidents/{incidentId} {
+      allow read: if true;
+
+      // 1. Création réservée à un utilisateur connecté (authorId = son propre uid obligatoire)
+      // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
+      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
+        isFounder() || (
+          isModuleActive('report_desc') &&
+          request.resource.data.authorName == request.resource.data.get('authorPseudo', '')
+        )
+      );
+
+      // 2. Mise à jour :
+      // - Admin/Founder : accès complet (y compris intelligenceStatus et expiresAt)
+      // - Auteur : modification de son propre incident (hors intelligenceStatus et hors manipulation directe des listes/compteurs de votes)
+      // - Utilisateur connecté (communauté) : uniquement ajout/retrait de SON propre uid et variation de ±1 du compteur (isValidIncidentVoteUpdate)
+      allow update: if isFounder() || (
+        isAuthenticated() && (
+          // Modification par l'auteur
+          (resource.data.authorId == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['intelligenceStatus', 'confirmationsCount', 'contestationsCount', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds'])) ||
+          // Votes & confirmations communautaires (self-only set diff + ±1 compteur)
+          isValidIncidentVoteUpdate()
+        )
+      );
+
+      // 3. Suppression réservée à l'auteur ou à un admin
+      allow delete: if isFounder() || (
+        isAuthenticated() && resource.data.authorId == request.auth.uid
+      );
+    }
+
+    // Citizen Publications collection (Community Feed)
+    match /publications/{publicationId} {
+      // 1. All users can read community publications
+      allow read: if true;
+
+      // 2. Authenticated users can create their own publication (authorId = son propre uid obligatoire)
+      // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
+      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
+        isFounder() || (
+          isModuleActive('publications_feed') &&
+          request.resource.data.authorName == request.resource.data.get('authorPseudo', '')
+        )
+      );
+
+      // 3. Strict deletion: ONLY original author or Founder
+      allow delete: if isFounder() || (
+        isAuthenticated() && resource.data.authorId == request.auth.uid
+      );
+
+      // 4. Update: Author can update their own post, Founder can moderate, 
+      // or community members can toggle like/dislike (self-only set diff) or update commentsCount (+/- 1)
+      allow update: if isFounder() || (
+        isAuthenticated() && (
+          // Author modifying caption, media, settings, etc.
+          (resource.data.authorId == request.auth.uid) ||
+          // Community member liking / disliking IF allowLikes is not false and likesDisabled is not true
+          (resource.data.get('allowLikes', true) != false && resource.data.get('likesDisabled', false) != true && isValidLikeDislikeUpdate()) ||
+          // Community member commenting IF allowComments is not false and commentsDisabled is not true
+          (resource.data.get('allowComments', true) != false && resource.data.get('commentsDisabled', false) != true && isValidCommentsCountUpdate())
+        )
+      );
+
+      // Comments subcollection
+      match /comments/{commentId} {
+        allow read: if true;
+        // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
+        allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
+          isFounder() || (
+            isModuleActive('publications_comments') &&
+            request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
+            get(/databases/$(database)/documents/publications/$(publicationId)).data.get('allowComments', true) != false &&
+            get(/databases/$(database)/documents/publications/$(publicationId)).data.get('commentsDisabled', false) != true
+          )
+        );
+        allow update, delete: if isFounder() || (
+          isAuthenticated() && resource.data.authorId == request.auth.uid
+        );
+      }
+    }
+
+    // Situations / Clusters collection (AfriSOS Intelligence Engine)
+    match /situations/{situationId} {
+      allow read: if true;
+      allow create: if isFounder() && isValidSituation(request.resource.data);
+      allow update: if isFounder() && isValidSituation(request.resource.data);
+      allow delete: if isFounder();
+    }
+
+    // Official Alerts collection (AfriSOS Alerts Phase B5)
+    match /alerts/{alertId} {
+      allow get, list: if true;
+      allow create: if isFounder() || (
+        isAuthenticated() && 
+        isValidAlert(request.resource.data) &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "ADMIN" ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "SENTINEL" ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "SENIOR_SENTINEL" ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "LEAD_SENTINEL"
+        )
+      );
+      // Citizens can no longer update alerts directly. Only Founder (or Server Admin) writes.
+      allow update: if isFounder();
+      allow delete: if isFounder();
+
+      // Subcollections acks and doubts (Founder read, client write false)
+      match /acks/{ackId} {
+        allow read: if isFounder();
+        allow write: if false;
+      }
+
+      match /doubts/{doubtId} {
+        allow read: if isFounder();
+        allow write: if false;
+      }
+    }
+
+    // Alert Audits collection (AfriSOS Alert Governance Audit Trail - Lecture Fondateur uniquement, création userId == auth.uid)
+    match /alertAudits/{auditId} {
+      allow read: if isFounder();
+      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
+      allow update, delete: if isFounder();
+    }
+
+    // System / Founder Audit & Broadcasts
+    match /founder/{document=**} {
+      allow read, write: if isFounder();
+    }
+
+    // Sentinel Applications collection
+    match /sentinelApplications/{appId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && (isFounder() || isModuleActive('sentinel_application'));
+      allow update, delete: if isFounder();
+    }
+
+    // Sentinel Profiles collection
+    match /sentinelProfiles/{userId} {
+      allow read: if true;
+      allow create, delete: if isFounder();
+      allow update: if isFounder() || (
+        isAuthenticated() 
+        && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['role', 'rankTitle', 'xp', 'trustScore', 'status', 'founderBadgeGranted'])
+      );
+    }
+
+    // Sentinel Actions Log collection
+    match /sentinelActions/{actionId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isFounder();
+    }
+
+    // Sentinel Missions collection
+    match /sentinelMissions/{missionId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isFounder();
+    }
+
+    // Sentinel Appeals collection
+    match /sentinelAppeals/{appealId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isFounder();
+    }
+
+    // Partners collection (Profil public, coordonnées privées isolées dans /private/contact)
+    match /partners/{partnerId} {
+      allow read: if isAuthenticated();
+      allow create: if isFounder();
+      allow update: if isFounder() || (
+        isAuthenticated() && 
+        resource.data.userId == request.auth.uid &&
+        !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['status', 'verificationStatus', 'trustScore', 'rating', 'serviceCategories', 'commissionRate', 'contactPhone'])
+      );
+      allow delete: if isFounder();
+
+      match /private/{docId} {
+        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/partners/$(partnerId)) && get(/databases/$(database)/documents/partners/$(partnerId)).data.userId == request.auth.uid);
+        allow write: if isFounder();
+      }
+    }
+
+    // Service Catalog collection (Catalogue Souverain des Services)
+    match /serviceCatalog/{serviceId} {
+      allow read: if isFounder() || resource.data.status != 'HIDDEN';
+      allow write: if isFounder();
+    }
+
+    // Service Requests collection (Demandes de Service)
+    match /serviceRequests/{requestId} {
+      // Lecture : le citoyen lit ses demandes, le Fondateur lit tout
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      
+      // Création réservée au Fondateur ou aux citoyens connectés si le module est actif
+      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid && isModuleActive('services_quote'));
+      
+      // Modification : le Fondateur peut tout modifier ; le propriétaire peut uniquement passer status à CANCELLED
+      allow update: if isFounder() || (
+        isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'CANCELLED' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+      );
+
+      // Suppression réservée au Fondateur
+      allow delete: if isFounder();
+    }
+
+    // SOS Alerts collection (SOS Intelligent)
+    match /sosAlerts/{sosId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && (isFounder() || isModuleActive('sos_trigger'));
+      allow update: if isFounder() || (
+        isAuthenticated() && 
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == request.auth.uid
+      );
+      allow delete: if isFounder();
+    }
+
+    // Shared Locations collection (Partage souverain de position GPS - /s/:shareId)
+    match /sharedLocations/{shareId} {
+      allow get: if true;
+      allow list: if isFounder();
+      allow create: if isAuthenticated() &&
+                    request.resource.data.keys().hasAll(['shareId', 'userId', 'coordinates', 'createdAt', 'expiresAt', 'status']) &&
+                    request.resource.data.shareId == shareId &&
+                    request.resource.data.userId == request.auth.uid &&
+                    request.resource.data.status == 'ACTIVE';
+      allow update: if isAuthenticated() &&
+                    resource.data.userId == request.auth.uid &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'coordinates', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Family Circles collection
+    match /familyCircles/{circleId} {
+      allow read: if isAuthenticated() && (
+        isFounder() ||
+        resource.data.ownerId == request.auth.uid ||
+        request.auth.uid in resource.data.memberIds
+      );
+      allow create: if isFounder() || (
+        isAuthenticated() &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.plan == 'FREE' &&
+        (!('maxMembers' in request.resource.data) || request.resource.data.maxMembers == 2) &&
+        (!('active' in request.resource.data) || request.resource.data.active == false) &&
+        (!('expiryDate' in request.resource.data) || request.resource.data.expiryDate == null) &&
+        (!('status' in request.resource.data) || request.resource.data.status == 'ACTIVE')
+      );
+      allow update: if isAuthenticated() && (
+        isFounder() ||
+        (
+          resource.data.status != 'BLOCKED' && (
+            (
+              resource.data.ownerId == request.auth.uid &&
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId', 'status', 'blockedAt', 'blockedBy', 'blockedReason'])
+            ) ||
+            (
+              request.auth.uid in resource.data.memberIds &&
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId', 'status', 'blockedAt', 'blockedBy', 'blockedReason'])
+            )
+          )
+        )
+      );
+      allow delete: if isAuthenticated() && (isFounder() || (resource.data.ownerId == request.auth.uid && resource.data.status != 'BLOCKED'));
+    }
+
+    // Family Audit Logs collection (Journal des actions du fondateur)
+    match /family_audit_logs/{logId} {
+      allow read, write: if isFounder();
+    }
+
+    // Pricing Config collection (Tarifs et abonnements éditables)
+    match /pricing_config/{configId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
+    // System Module Registry (Founder Deployment Center)
+    match /systemModules/{moduleId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
+    // System Countries Registry (Founder Deployment Center)
+    match /systemCountries/{countryCode} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
+    // Registre Territorial (Phase 9)
+    match /territories/{territoryId} {
+      allow read: if true;
+      allow create, update: if isFounder();
+      allow delete: if false; // Pas de suppression physique autorisée !
+    }
+
+    // Modes de paiement système (Numéros de paiement configurés par le Fondateur)
+    match /systemPaymentMethods/{methodId} {
+      allow read: if isAuthenticated();
+      allow write: if isFounder();
+    }
+
+    // Demandes d'abonnement manuel Bêta
+    match /subscriptionRequests/{requestId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if false;
+      allow update: if isFounder();
+      allow delete: if false;
+    }
+
+    // Abonnements actifs (Source de vérité)
+    match /subscriptions/{userId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      allow write: if isFounder();
+    }
+
+    // Badges publics (Pro & Entreprises Vérifiées)
+    match /publicBadges/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isFounder();
+    }
+
+
+    // Espace Pro & Entreprises
+    match /businesses/{bizId} {
+      allow read: if isFounder() || (isAuthenticated() && (resource == null || resource.data.ownerUserId == request.auth.uid));
+      allow create: if isFounder() || (
+        isAuthenticated() &&
+        request.resource.data.ownerUserId == request.auth.uid &&
+        (!('status' in request.resource.data) || request.resource.data.status == 'active') &&
+        (!('verificationStatus' in request.resource.data) || request.resource.data.verificationStatus == 'none')
+      );
+      allow update: if isFounder() || (
+        isAuthenticated() &&
+        resource.data.ownerUserId == request.auth.uid &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'verificationStatus', 'ownerUserId'])
+      );
+      allow delete: if isFounder() || (isAuthenticated() && resource.data.ownerUserId == request.auth.uid);
+
+      match /fleets/{fleetId} {
+        allow read, write: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+      }
+      match /vehicles/{vehicleId} {
+        allow read, write: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+      }
+      match /members/{memberId} {
+        allow read, write: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+      }
+    }
+
+
+    // Deployment Audit Logs (Immutable security trail, Founder only)
+    match /deploymentAuditLogs/{logId} {
+      allow read: if isFounder();
+      allow create: if isFounder();
+      allow update, delete: if false;
+    }
+
+    // Registre central des versions applicatives et historiques
+    match /appVersionRegistry/{componentId} {
+      allow read: if true;
+      allow write: if isFounder();
+
+      match /history/{historyId} {
+        allow read: if isFounder();
+        allow write: if isFounder();
+      }
+    }
+
+    // ========================================================
+    // CONFIGURATION DE L'APPLICATION (APP CONFIG)
+    // ========================================================
+    match /appConfig/languages {
+      // Lecture publique autorisée pour tous (invités et connectés)
+      allow read: if true;
+      // Écriture strictement réservée au Fondateur
+      allow write: if isFounder();
+    }
+
+    match /appConfig/navigation {
+      // Lecture publique autorisée pour tous (invités et connectés)
+      allow read: if true;
+      // Écriture strictement réservée au Fondateur
+      allow write: if isFounder();
+    }
+
+    match /appConfig/{configId} {
+      // Lecture réservée aux utilisateurs connectés
+      allow read: if isAuthenticated();
+      // Écriture strictement réservée au Fondateur
+      allow write: if isFounder();
+    }
+
+    match /publicConfig/{docId} {
+      // Lecture publique (invités inclus)
+      allow read: if true;
+      // Écriture strictement réservée au Fondateur
+      allow write: if isFounder();
+    }
+
+    match /founderAnnouncements/{announcementId} {
+      // Lecture publique des annonces publiées (invités inclus) ; le Fondateur peut tout lire
+      allow read: if isFounder() || resource.data.status == 'published';
+      // Écriture strictement réservée au Fondateur
+      allow write: if isFounder();
+    }
+
+
+    // ========================================================
+    // SYSTÈME DE CRÉDIT PRÉPAYÉ SOUVERAIN AFRISOS
+    // ========================================================
+
+    // Comptes de crédit utilisateur
+    // Source de vérité : Le client ne peut JAMAIS modifier lui-même availableCredits ou heldCredits
+    match /creditAccounts/{userId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      // Écriture strictement restreinte au Fondateur ou fonction serveur autoritaire
+      allow write: if isFounder();
+    }
+
+    // Grand Livre comptable immuable (Ledger)
+    match /creditLedger/{entryId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      // Écritures comptables réservées exclusivement au Fondateur
+      allow create, update, delete: if isFounder();
+    }
+
+    // Demandes de recharge Mobile Money
+    match /creditTopups/{topupId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      // Création directe client STRICTEMENT interdite : toutes les demandes passent obligatoirement par /api/wallet/topup-request
+      allow create: if isFounder();
+      // Seul le Fondateur peut valider ou rejeter une demande de recharge
+      allow update, delete: if isFounder();
+    }
+
+    // ========================================================
+    // SUPPORT CONVERSATIONS & MESSAGES (SERVEUR SOUVERAIN)
+    // ========================================================
+    match /supportConversations/{convId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow write: if false;
+
+      match /messages/{msgId} {
+        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/supportConversations/$(convId)) && get(/databases/$(database)/documents/supportConversations/$(convId)).data.userId == request.auth.uid);
+        allow write: if false;
+      }
+    }
+
+    // Notifications System (In-App & Push Alerts)
+    match /notifications/{notifId} {
+      allow read: if isFounder() || (isAuthenticated() && (resource.data.userId == request.auth.uid || resource.data.userId == "FOUNDER_BROADCAST"));
+      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
+      allow update, delete: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+    }
+
+    // Push Subscriptions & Tokens (Phase 13.1)
+    match /users/{userId}/push_tokens/{tokenId} {
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Purchased Services (Shop)
+    match /users/{userId}/purchasedServices/{serviceId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      allow write: if isFounder(); // Only server Admin SDK or Founder can write
+    }
+
+    // Sentinel Pass (Privileges)
+    match /users/{userId}/sentinelPass/{passId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      allow write: if isFounder(); // Only server Admin SDK or Founder can write
+    }
+
+    // Raphaël Synchronized Chat (Comptes connectés - Confidentialité stricte, sans accès fondateur)
+    match /users/{userId}/raphaelChat/{docId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+    }
+
+    // Raphaël Personal Progress & Evolution System (Fondation)
+    // Sécurisation stricte : users/{uid}/raphaelProgress/state ne peut PAS être modifié par le client
+    // sur les champs skills, xp, level, unlockedFeatures (écriture serveur Admin SDK uniquement)
+    match /users/{userId}/raphaelProgress/{documentId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      allow create: if isFounder() || (
+        isAuthenticated() && request.auth.uid == userId
+        && !request.resource.data.keys().hasAny(['skills', 'xp', 'level', 'unlockedFeatures'])
+      );
+      allow update: if isFounder() || (
+        isAuthenticated() && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['skills', 'xp', 'level', 'unlockedFeatures'])
+      );
+      allow delete: if isFounder();
+    }
+
+    // Raphaël Global Features Catalog (Founder Control)
+    match /raphaelFeatures/{featureId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
+    // Raphaël Global Skill Tree Configuration (Founder Control)
+    match /raphaelSkillTree/{skillId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
+    // Registre Feedback & Bugs Citoyens
+    match /afrisos_feedbacks/{feedbackId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
+      allow update, delete: if isFounder();
+    }
+
+    // Raphaël AI Observability Logs (Founder Only)
+    match /raphael_logs/{logId} {
+      allow read: if isFounder();
+      allow create, update, delete: if isFounder();
+    }
+
+    // Admin Permissions & Delegations (Founder Control)
+    match /adminPermissions/{adminId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == adminId);
+      allow write: if isFounder();
+    }
+
+    // Admin Audit Logs (Founder Control)
+    match /adminAuditLogs/{logId} {
+      allow read: if isFounder();
+      allow create: if isFounder();
+      allow update, delete: if false;
+    }
+
+    // Moteur AI Configuration & Secrets (CRITICAL SECURITY: Server Admin SDK Only, Deny Client Access!)
+    match /engine_config/{docId} {
+      allow read, write: if false;
+    }
+    match /engine_secrets/{docId} {
+      allow read, write: if false;
+    }
+    match /engine_history/{docId} {
+      allow read, write: if false;
+    }
+
+    // System Config / Fonts (Founder Control, anyone can read)
+    match /systemConfig/{docId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
+    // Nouvelles collections pour les compétences (walkSessions & rideRecords)
+    match /walkSessions/{sessionId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                    !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'expiresAt', 'createdAt']);
+      allow delete: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+    }
+
+    match /rideRecords/{recordId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                    !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'expiresAt', 'createdAt']);
+      allow delete: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+    }
+
+    match /idempotencyKeys/{keyId} {
+      allow read, write: if false;
+    }
+
+    match /founder_notifications/{notifId} {
+      allow read, write: if isFounder();
+    }
+
+    match /partnerDues/{dueId} {
+      allow read, write: if isFounder();
+    }
+
+    match /scamReports/{reportId} {
+      allow read: if isFounder();
+      allow create: if false;
+      allow update, delete: if isFounder();
+    }
+
+    match /outageReports/{reportId} {
+      allow read: if isFounder();
+      allow create: if false;
+      allow update, delete: if isFounder();
+    }
+
+    match /referenceData/{docId} {
+      allow read: if false;
+      allow write: if isFounder();
+    }
+
+    match /vendorProfiles/{vendorId} {
+      allow read: if isAuthenticated();
+      allow write: if isFounder();
+    }
+
+    match /proofRecords/{proofId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow write: if isFounder();
+    }
+
+    match /schoolTrips/{tripId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow write: if isFounder();
+    }
+
+    match /smsSessions/{sessionId} {
+      allow read, write: if isFounder();
+    }
+
+    // USSD Sessions (Serveur Admin SDK uniquement, aucun accès direct client)
+    match /ussdSessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    // Phone Links - Liaison sécurisée compte / hash téléphone (Admin SDK uniquement)
+    match /phoneLinks/{phoneHash} {
+      allow read, write: if false;
+    }
+
+    // OTP Challenges - Défis de liaison téléphonique chiffrés (Admin SDK uniquement)
+    match /otpChallenges/{challengeId} {
+      allow read, write: if false;
+    }
+
+    // État des notifications et accusés de lecture/archivage du Fondateur
+    match /founderNotificationState/{founderUid} {
+      allow read, write: if isFounder();
+    }
+
+    // Paramètres généraux de l'application (contact, horaires, support)
+    match /appSettings/{docId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
+    // Documents légaux (Confidentialité et Conditions) et sous-collections de versions
+    match /legalDocuments/{docId} {
+      allow read: if resource == null || resource.data.published == true || isFounder();
+      allow create, update: if isFounder();
+      allow delete: if false;
+      match /versions/{versionId} {
+        allow read: if isFounder();
+        allow create: if isFounder();
+        allow update, delete: if false;
+      }
+    }
+
+    // Demandes de vérification d'identité et d'entreprise (verificationRequests)
+    match /verificationRequests/{requestId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // Catalogue d'avatars de la boutique (avatarCatalog)
+    match /avatarCatalog/{avatarId} {
+      allow read: if isAuthenticated();
+      allow write: if isSupremeFounder();
+    }
+
+    // Entrées de la FAQ (faqEntries)
+    match /faqEntries/{entryId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
+    // Configuration système et éligibilité (config)
+    match /config/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isFounder();
+    }
+
+    // Dossiers de dispatch Sentinelles (sentinel_dispatches)
+    match /sentinel_dispatches/{dispatchId} {
+      allow read: if isFounder();
+      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
+      allow update, delete: if isFounder();
+    }
+
+    // Packs de jetons cosmétiques & Offres spéciales (tokenPacks)
+    // Lecture publique/authentifiée, écriture strictement réservée au Fondateur Suprême (claim supremeFounder)
+    match /tokenPacks/{packId} {
+      allow read: if true;
+      allow write: if isSupremeFounder();
+    }
+
+    // Catégories d'avatars
+    match /avatarCategories/{catId} {
+      allow read: if isAuthenticated();
+      allow write: if isSupremeFounder();
+    }
+
+    // Registre des mouvements de jetons (tokenLedger)
+    match /tokenLedger/{ledgerId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // systemBootstrap collection (lecture et écriture client strictement interdites)
+    match /systemBootstrap/{docId} {
+      allow read, write: if false;
+    }
+
+    // auditLogs collection (lecture et écriture client strictement interdites)
+    match /auditLogs/{docId} {
+      allow read, write: if false;
+    }
+  }
+}
