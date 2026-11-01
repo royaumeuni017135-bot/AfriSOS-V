@@ -951,9 +951,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const candidateAvatar = cleanedData.avatar || '';
       const isOfficialUser = isFounderOrCofounder(updatedProfile) || isSupremeUser;
-      if (candidateAvatar && (isOfficialUser || isSimplePublicAvatarUrl(candidateAvatar))) {
-        cleanedData.publicAvatar = candidateAvatar;
-        updatedProfile.publicAvatar = candidateAvatar;
+      if (isOfficialUser) {
+        if (candidateAvatar) {
+          cleanedData.publicAvatar = candidateAvatar;
+          updatedProfile.publicAvatar = candidateAvatar;
+        }
+      } else {
+        // Citoyen : le nom anonyme public est non modifiable
+        const stablePublicPseudo =
+          (safePrev.publicPseudo && /^Veilleur[\s-]\d+/i.test(safePrev.publicPseudo.trim()))
+            ? safePrev.publicPseudo.trim()
+            : generateStablePublicPseudo(updatedProfile.id, updatedProfile.role, updatedProfile.name, updatedProfile.email);
+        updatedProfile.publicPseudo = stablePublicPseudo;
+
+        if ('publicAvatar' in cleanedData) {
+          const requestedPublic = (cleanedData.publicAvatar || '').trim();
+          updatedProfile.publicAvatar = isSimplePublicAvatarUrl(requestedPublic)
+            ? requestedPublic
+            : DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+        } else {
+          updatedProfile.publicAvatar = isSimplePublicAvatarUrl(safePrev.publicAvatar)
+            ? safePrev.publicAvatar!.trim()
+            : DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+        }
       }
 
       try {
@@ -974,7 +994,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const profileToSync: Record<string, any> = {
           displayName: (candidateName && candidateName.trim() !== '') ? candidateName.trim() : 'Citoyen AfriSOS',
           pseudo: updatedProfile.pseudo || '',
-          publicPseudo: updatedProfile.publicPseudo || updatedProfile.pseudo || '',
+          publicPseudo: updatedProfile.publicPseudo || generateStablePublicPseudo(updatedProfile.id, updatedProfile.role, updatedProfile.name, updatedProfile.email),
           bio: updatedProfile.bio !== undefined ? updatedProfile.bio : '',
           city: updatedProfile.city || '',
           district: updatedProfile.district || '',
@@ -982,12 +1002,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...(isSupremeUser ? { trustScore: 99 } : {}),
           updatedAt: new Date().toISOString()
         };
-        const safePublicAvatar = getSafePublicAvatar(updatedProfile, updatedProfile.publicAvatar || candidateAvatar);
+        const safePublicAvatar = getSafePublicAvatar(updatedProfile, updatedProfile.publicAvatar);
         if (safePublicAvatar && !safePublicAvatar.startsWith('data:')) {
           profileToSync.publicAvatar = safePublicAvatar;
         }
         const forbiddenMarker = ['afrisos', 'premium'].join('-');
-        if (candidateAvatar && !candidateAvatar.includes(forbiddenMarker) && !candidateAvatar.startsWith('data:')) {
+        if (isOfficialUser && candidateAvatar && !candidateAvatar.includes(forbiddenMarker) && !candidateAvatar.startsWith('data:')) {
           profileToSync.photoURL = candidateAvatar;
         }
         await setDoc(userRef, profileToSync, { merge: true });

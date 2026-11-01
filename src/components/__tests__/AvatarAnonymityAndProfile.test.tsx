@@ -210,4 +210,44 @@ describe('Audit Anonymat et Profil Citoyen', () => {
     expect(isSentinelOrFounder({ authorId: FOUNDER_UID })).toBe(true);
     expect(isSentinelOrFounder({ authorId: 'uid_with_claim', claims: { supremeFounder: true } } as any)).toBe(true);
   });
+
+  it('Point 7 : Dans Modifier le profil, affiche le nom anonyme public en lecture seule avec "Ce nom est visible par les autres." et la galerie "Avatar public" (robots/icônes + Aucun)', async () => {
+    const { generateStablePublicPseudo, PUBLIC_ROBOT_AVATARS } = await import('../../utils/publicIdentity');
+
+    render(
+      <AuthProvider>
+        <ModuleRegistryProvider>
+          <ProfileView
+            user={mockCitizenUser}
+            openEditMode={true}
+          />
+        </ModuleRegistryProvider>
+      </AuthProvider>
+    );
+
+    const readOnlyPseudoInput = await screen.findByTestId('public-anonymous-name-input') as HTMLInputElement;
+    const expectedAnonymousName = generateStablePublicPseudo(
+      mockCitizenUser.id,
+      mockCitizenUser.role,
+      mockCitizenUser.name,
+      mockCitizenUser.email
+    );
+    expect(readOnlyPseudoInput.value).toBe(expectedAnonymousName);
+    expect(readOnlyPseudoInput.readOnly).toBe(true);
+    expect(readOnlyPseudoInput.disabled).toBe(true);
+
+    const caption = await screen.findByTestId('public-anonymous-name-caption');
+    expect(caption.textContent).toBe('Ce nom est visible par les autres.');
+
+    expect(screen.getByText('Avatar public')).toBeDefined();
+    const noneOption = screen.getByTestId('public-avatar-option-none');
+    expect(noneOption.textContent).toContain('Aucun');
+
+    for (const robot of PUBLIC_ROBOT_AVATARS) {
+      const btn = screen.getByTestId(`public-avatar-option-${robot.id}`);
+      expect(btn).toBeDefined();
+      expect(robot.url.includes('unsplash.com')).toBe(false);
+    }
+  });
 });
+

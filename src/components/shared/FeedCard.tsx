@@ -603,7 +603,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                 <FounderNameBadge />
               ) : (
                 <span className="text-xs font-black truncate text-gray-900 dark:text-white group-hover:text-[#D4AF37] transition-colors">
-                  {pub.authorPseudo?.trim() || 'Citoyen'}
+                  {getPublicAuthorName(pub)}
                 </span>
               )}
               {isOfficialPinnedPublication(pub) && (

@@ -41,7 +41,7 @@ import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistr
 import { OfflineReportQueue, QueuedReportPayload } from '../../services/OfflineReportQueue';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 import { LocationSearchModal } from '../Publications/LocationSearchModal';
-import { isFounderOrCofounder } from '../../utils/publicIdentity';
+import { isFounderOrCofounder, getPublicAuthorName, getSafePublicAvatar } from '../../utils/publicIdentity';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { UserAvatar } from '../shared/UserAvatar';
 
@@ -562,9 +562,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         <div className="space-y-2.5">
           <div className="flex items-center gap-3">
             <UserAvatar
-              user={user}
-              src={user?.avatar}
-              name={user?.name}
+              src={getSafePublicAvatar(user, user?.publicAvatar)}
+              name={getPublicAuthorName(user)}
               frameId={user?.avatarFrameId}
               auraId={user?.avatarAuraId}
               accessoryId={user?.avatarAccessoryId}
@@ -572,7 +571,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             />
             <div className="min-w-0">
               <span className="text-xs font-black text-white light:text-[#171513] block truncate">
-                {user?.name || 'Citoyen #Anonyme'}
+                {getPublicAuthorName(user)}
               </span>
               <span className="text-[10px] text-gray-400 light:text-[#6B6661] block flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />

@@ -69,7 +69,16 @@ import { useHeaderSync } from '../../hooks/useHeaderSync';
 import { AvatarShopModal } from '../profile/AvatarShopModal';
 import { AvatarShopItem, INITIAL_AVATAR_CATALOG } from '../../config/avatarShop';
 import { UserAvatar } from '../shared/UserAvatar';
-import { isReservedPseudo, isReservedTextTitle } from '../../utils/publicIdentity';
+import {
+  isReservedPseudo,
+  isReservedTextTitle,
+  generateStablePublicPseudo,
+  getPublicAuthorName,
+  getSafePublicAvatar,
+  DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+  PUBLIC_ROBOT_AVATARS,
+  isSimplePublicAvatarUrl
+} from '../../utils/publicIdentity';
 import { isSupremeFounder } from '../../config/founder';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
@@ -382,6 +391,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editCity, setEditCity] = useState((user as any).locationExplicitlySet ? (user.city || '') : '');
   const [editAvatar, setEditAvatar] = useState(user.avatar || PRESET_AVATARS[0]);
   const [avatarChangedInForm, setAvatarChangedInForm] = useState(false);
+  const [editPublicAvatar, setEditPublicAvatar] = useState<string>(() =>
+    isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
+      ? user.publicAvatar!
+      : ''
+  );
+  const [publicAvatarChangedInForm, setPublicAvatarChangedInForm] = useState(false);
+  const stablePublicAnonymousName = useMemo(
+    () =>
+      user.publicPseudo && /^Veilleur[\s-]\d+/i.test(user.publicPseudo.trim())
+        ? user.publicPseudo.trim()
+        : generateStablePublicPseudo(user.id, user.role, user.name, user.email),
+    [user.id, user.publicPseudo, user.role, user.name, user.email]
+  );
   const [avatarTab, setAvatarTab] = useState<'3d' | 'real'>('3d');
   const [showAvatarShopModal, setShowAvatarShopModal] = useState<boolean>(false);
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(new Set());
@@ -565,10 +587,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
       setEditAvatar(user.avatar || PRESET_AVATARS[0]);
       setAvatarChangedInForm(false);
-    } else if (!avatarChangedInForm) {
-      setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+      setEditPublicAvatar(
+        isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
+          ? user.publicAvatar!
+          : ''
+      );
+      setPublicAvatarChangedInForm(false);
+    } else {
+      if (!avatarChangedInForm) {
+        setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+      }
+      if (!publicAvatarChangedInForm) {
+        setEditPublicAvatar(
+          isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
+            ? user.publicAvatar!
+            : ''
+        );
+      }
     }
-  }, [user, viewingEditProfile, avatarChangedInForm]);
+  }, [user, viewingEditProfile, avatarChangedInForm, publicAvatarChangedInForm]);
 
   // Handle external request to open profile edit screen
   React.useEffect(() => {
@@ -580,6 +617,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
       setEditAvatar(user.avatar || PRESET_AVATARS[0]);
       setAvatarChangedInForm(false);
+      setEditPublicAvatar(
+        isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
+          ? user.publicAvatar!
+          : ''
+      );
+      setPublicAvatarChangedInForm(false);
       setValidationErrors({});
       setSaveErrorMessage(null);
       setViewingEditProfile(true);
@@ -758,6 +801,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
     setEditAvatar(user.avatar || PRESET_AVATARS[0]);
     setAvatarChangedInForm(false);
+    setEditPublicAvatar(
+      isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
+        ? user.publicAvatar!
+        : ''
+    );
+    setPublicAvatarChangedInForm(false);
     setValidationErrors({});
     setSaveErrorMessage(null);
     setViewingEditProfile(true);
@@ -819,6 +868,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       await updateUserProfile({
         name: editName.trim(),
         pseudo: editPseudo.trim().replace(/^@/, '') || '',
+        publicPseudo: stablePublicAnonymousName,
+        publicAvatar: editPublicAvatar ? editPublicAvatar : DEFAULT_NEUTRAL_PUBLIC_AVATAR,
         bio: editBio.trim() || '',
         city: hasChosenLocation ? editCity.trim() : '',
         district: hasChosenLocation ? editDistrict.trim() : '',
@@ -887,9 +938,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
                 <Camera className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Photo / Avatar Citoyen</span>
+                <span>Photo de Profil (Privée)</span>
               </h3>
-              <span className="text-[10px] text-gray-400 dark:text-gray-300">Public</span>
+              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">Visible uniquement par vous</span>
             </div>
             
             <div className="flex flex-col items-center gap-3">
@@ -1168,8 +1219,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
-          {/* 2. Public Identity */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-3.5">
+          {/* 2. Public Identity (Nom anonyme lecture seule + Avatar public robot/icône) */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -1178,11 +1229,131 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span className="text-[10px] text-gray-400 dark:text-gray-300">Visible par la communauté</span>
             </div>
 
-            <div className="space-y-3">
+            {/* Nom anonyme public en lecture seule */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block">
+                Nom anonyme public
+              </label>
+              <div className="relative flex items-center">
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  data-testid="public-anonymous-name-input"
+                  value={stablePublicAnonymousName}
+                  className="w-full p-3 pr-10 rounded-xl bg-gray-100 dark:bg-black/70 border border-gray-300 dark:border-[#D4AF37]/40 text-gray-900 dark:text-[#D4AF37] font-mono font-bold text-xs cursor-not-allowed select-all outline-none"
+                />
+                <Lock className="w-4 h-4 text-[#D4AF37] absolute right-3 pointer-events-none" />
+              </div>
+              <p data-testid="public-anonymous-name-caption" className="text-[11px] text-gray-600 dark:text-gray-300 font-medium">
+                Ce nom est visible par les autres.
+              </p>
+            </div>
+
+            {/* Choix d'Avatar public (robots / icônes + option Aucun) */}
+            <div className="space-y-2 pt-1 border-t border-gray-100 dark:border-gray-800/80">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
+                  <ShieldIcon className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Avatar public</span>
+                </label>
+                <span className="text-[10px] text-gray-400 dark:text-gray-400">
+                  Robots &amp; icônes (sans photo réelle)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2" data-testid="public-avatar-gallery">
+                {/* Option "Aucun" -> utilise l'avatar par défaut */}
+                {(() => {
+                  const isNoneSelected = !editPublicAvatar || editPublicAvatar === DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+                  return (
+                    <button
+                      type="button"
+                      data-testid="public-avatar-option-none"
+                      onClick={() => {
+                        setEditPublicAvatar('');
+                        setPublicAvatarChangedInForm(true);
+                      }}
+                      className={`flex flex-col items-center gap-1 p-2 rounded-2xl border transition-all min-h-[44px] cursor-pointer ${
+                        isNoneSelected
+                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] ring-2 ring-[#D4AF37]/50 shadow-sm'
+                          : 'bg-gray-50 dark:bg-black/40 border-gray-200 dark:border-gray-800 hover:border-[#D4AF37]/50'
+                      }`}
+                      title="Aucun (Avatar par défaut)"
+                    >
+                      <div className="relative w-11 h-11 rounded-full overflow-hidden bg-gray-900 border border-[#D4AF37]/40 flex items-center justify-center">
+                        <img
+                          src={DEFAULT_NEUTRAL_PUBLIC_AVATAR}
+                          alt="Aucun"
+                          className="w-full h-full object-cover"
+                        />
+                        {isNoneSelected && (
+                          <span className="absolute inset-0 bg-[#D4AF37]/30 flex items-center justify-center">
+                            <Check className="w-4 h-4 text-[#D4AF37] stroke-[3]" />
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] font-bold text-gray-800 dark:text-gray-200 text-center">
+                        Aucun
+                      </span>
+                    </button>
+                  );
+                })()}
+
+                {/* Galerie d'avatars simples de style robot/icône */}
+                {PUBLIC_ROBOT_AVATARS.map((item) => {
+                  const isSelected = editPublicAvatar === item.url;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`public-avatar-option-${item.id}`}
+                      onClick={() => {
+                        setEditPublicAvatar(item.url);
+                        setPublicAvatarChangedInForm(true);
+                      }}
+                      className={`flex flex-col items-center gap-1 p-2 rounded-2xl border transition-all min-h-[44px] cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] ring-2 ring-[#D4AF37]/50 shadow-sm'
+                          : 'bg-gray-50 dark:bg-black/40 border-gray-200 dark:border-gray-800 hover:border-[#D4AF37]/50'
+                      }`}
+                      title={item.label}
+                    >
+                      <div className="relative w-11 h-11 rounded-full overflow-hidden bg-gray-900 border border-[#D4AF37]/40 flex items-center justify-center">
+                        <img
+                          src={item.url}
+                          alt={item.label}
+                          className="w-full h-full object-cover"
+                        />
+                        {isSelected && (
+                          <span className="absolute inset-0 bg-[#D4AF37]/30 flex items-center justify-center">
+                            <Check className="w-4 h-4 text-[#D4AF37] stroke-[3]" />
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] font-bold text-gray-800 dark:text-gray-200 truncate w-full text-center">
+                        {item.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-800/80">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  Informations Personnelles (Privé)
+                </span>
+                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                  Visible uniquement dans votre profil
+                </span>
+              </div>
+
               {/* Display Name */}
               <div>
                 <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
-                  Nom Complet Affiché *
+                  Nom Complet Affiché (Privé) *
                 </label>
                 <input
                   type="text"
@@ -2151,13 +2322,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       #{index + 1}
                     </span>
 
-                    <div className="w-10 h-10 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center font-bold text-xs text-[#D4AF37]">
-                      {(sent.name || sent.fullName || 'S')[0]}
+                    <div className="w-10 h-10 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] overflow-hidden flex items-center justify-center font-bold text-xs text-[#D4AF37]">
+                      <img
+                        src={getSafePublicAvatar(sent.userId === user.id ? user : sent, sent.publicAvatar || sent.avatar)}
+                        alt={getPublicAuthorName(sent.userId === user.id ? user : sent)}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
 
                     <div>
                       <h3 className="text-xs font-bold text-gray-950 dark:text-white flex items-center gap-1">
-                        {sent.name || sent.fullName || 'Sentinelle'} {sent.userId === user.id && <span className="text-[9px] text-[#D4AF37] font-black">(Vous)</span>}
+                        {getPublicAuthorName(sent.userId === user.id ? user : sent)} {sent.userId === user.id && <span className="text-[9px] text-[#D4AF37] font-black">(Vous)</span>}
                       </h3>
                       <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-none mt-0.5">{sent.rankTitle || 'Sentinelle Active'} • {sent.primaryZone || 'Abidjan'}</p>
                     </div>

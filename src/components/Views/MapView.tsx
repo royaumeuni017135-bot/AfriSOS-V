@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { getPublicAuthorName } from '../../utils/publicIdentity';
+import { getPublicAuthorName, getSafePublicAvatar } from '../../utils/publicIdentity';
 import { 
   Filter, 
   MapPin, 
@@ -1871,16 +1871,14 @@ export const MapView: React.FC<MapViewProps> = ({
           {/* Author & Date metadata */}
           <div className="flex items-center justify-between text-[10px] text-gray-400 light:text-[#7A746E] font-mono mb-2">
             <div className="flex items-center gap-1.5 truncate">
-              {selectedIncident.authorAvatar && (
-                <img 
-                  src={selectedIncident.authorAvatar} 
-                  alt="" 
-                  draggable={false}
-                  onContextMenu={(e) => e.preventDefault()}
-                  style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                  className="w-4 h-4 rounded-full object-cover shrink-0 select-none" 
-                />
-              )}
+              <img 
+                src={getSafePublicAvatar(selectedIncident as any, selectedIncident.authorAvatar)} 
+                alt="" 
+                draggable={false}
+                onContextMenu={(e) => e.preventDefault()}
+                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                className="w-4 h-4 rounded-full object-cover shrink-0 select-none" 
+              />
               <span className="truncate">Signalé par : <strong className="text-[#171513] dark:text-white">{getPublicAuthorName(selectedIncident)}</strong> ({selectedIncident.authorLevel || 'Sentinelle'})</span>
             </div>
             <span className="shrink-0 flex items-center gap-1">
@@ -2123,7 +2121,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 </span>
               </div>
               <h3 className="text-sm font-bold text-[#171513] dark:text-white mt-1.5 leading-snug">
-                Détresse signalée : {selectedSOS.userName || 'Citoyen en danger'}
+                Détresse signalée : {getPublicAuthorName({ userId: selectedSOS.userId, userName: selectedSOS.userName })}
               </h3>
             </div>
             <button
@@ -2204,18 +2202,14 @@ export const MapView: React.FC<MapViewProps> = ({
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-full bg-[#1A1A1A] light:bg-[#E8E4DB] border border-[#D4AF37]/40 flex items-center justify-center text-sm font-black text-[#D4AF37] light:text-[#A98720] overflow-hidden shrink-0">
-                {selectedPublication.authorAvatar ? (
-                  <img 
-                    src={selectedPublication.authorAvatar} 
-                    alt="" 
-                    draggable={false}
-                    onContextMenu={(e) => e.preventDefault()}
-                    style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                    className="w-full h-full object-cover select-none" 
-                  />
-                ) : (
-                  <span>{getPublicAuthorName(selectedPublication).charAt(0).toUpperCase()}</span>
-                )}
+                <img 
+                  src={getSafePublicAvatar(selectedPublication as any, selectedPublication.authorAvatar)} 
+                  alt="" 
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                  className="w-full h-full object-cover select-none" 
+                />
               </div>
               <div>
                 <div className="flex items-center gap-1.5 flex-wrap">

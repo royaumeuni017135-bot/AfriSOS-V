@@ -1,7 +1,7 @@
 import { CitizenPublication, CitizenPublicationComment, PublicationDeliveryStatus } from '../types';
 import { auth, db } from '../config/firebase';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
-import { getSafePublicAvatar, isFounderOrCofounder } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, getPublicAuthorName } from '../utils/publicIdentity';
 import { isSupremeFounder, isFounderAuthor } from '../config/founder';
 import { UserRepository } from './UserRepository';
 import { 
@@ -236,7 +236,7 @@ export class PublicationRepository {
 
   /**
    * Harmonise l'avatar de toutes les publications des comptes officiels (Fondateur / Cofondateur)
-   * avec leur photo de profil la plus récente, et applique l'anonymat strict aux citoyens.
+   * avec leur photo de profil la plus récente, et applique l'anonymat strict et le nouvel avatar public aux citoyens.
    */
   static normalizeAuthorAvatars(publications: CitizenPublication[]): CitizenPublication[] {
     if (!Array.isArray(publications) || publications.length === 0) return publications;
@@ -248,16 +248,21 @@ export class PublicationRepository {
     });
 
     const latestByAuthor = new Map<string, string>();
+    const latestCitizenAvatarByAuthor = new Map<string, string>();
+    const latestCitizenNameByAuthor = new Map<string, string>();
     try {
       const localUser = UserRepository.get();
-      if (
-        localUser &&
-        localUser.id &&
-        isFounderOrCofounder(localUser) &&
-        localUser.avatar &&
-        !localUser.avatar.includes('dicebear')
-      ) {
-        latestByAuthor.set(localUser.id, localUser.avatar);
+      if (localUser && localUser.id) {
+        if (
+          isFounderOrCofounder(localUser) &&
+          localUser.avatar &&
+          !localUser.avatar.includes('dicebear')
+        ) {
+          latestByAuthor.set(localUser.id, localUser.avatar);
+        } else if (!isFounderOrCofounder(localUser)) {
+          latestCitizenAvatarByAuthor.set(localUser.id, getSafePublicAvatar(localUser, localUser.publicAvatar));
+          latestCitizenNameByAuthor.set(localUser.id, getPublicAuthorName(localUser));
+        }
       }
     } catch {
       // ignore
@@ -277,6 +282,19 @@ export class PublicationRepository {
         latestByAuthor.set(pub.authorId, pub.authorAvatar);
       }
     }
+    // 3e passage (Citoyens) : propager le nouvel avatar public (robot/icône) et le nom anonyme aux anciennes publications à l'affichage
+    for (const pub of sorted) {
+      if (!pub.authorId || isFounderOrCofounder(pub)) continue;
+      if (!latestCitizenAvatarByAuthor.has(pub.authorId) && pub.authorAvatar && isSimplePublicAvatarUrl(pub.authorAvatar)) {
+        latestCitizenAvatarByAuthor.set(pub.authorId, pub.authorAvatar);
+      }
+      if (!latestCitizenNameByAuthor.has(pub.authorId)) {
+        const candidateName = getPublicAuthorName(pub);
+        if (candidateName && /^Veilleur[\s-]\d+/i.test(candidateName)) {
+          latestCitizenNameByAuthor.set(pub.authorId, candidateName);
+        }
+      }
+    }
 
     return sorted.map((pub) => {
       if (isFounderOrCofounder(pub)) {
@@ -288,10 +306,24 @@ export class PublicationRepository {
         }
         return pub;
       }
-      // Citoyen ordinaire : anonymat strict, jamais de photo de galerie ni Google
-      const safeCitizenAvatar = getSafePublicAvatar(pub as any, pub.authorAvatar);
-      if (pub.authorAvatar !== safeCitizenAvatar) {
-        return { ...pub, authorAvatar: safeCitizenAvatar };
+      // Citoyen ordinaire : anonymat strict + nouvel avatar public propagé à l'affichage sans modifier en ligne
+      const safeCitizenAvatar =
+        (pub.authorId && latestCitizenAvatarByAuthor.get(pub.authorId)) ||
+        getSafePublicAvatar(pub as any, pub.authorAvatar);
+      const safeCitizenName =
+        (pub.authorId && latestCitizenNameByAuthor.get(pub.authorId)) ||
+        getPublicAuthorName(pub);
+      if (
+        pub.authorAvatar !== safeCitizenAvatar ||
+        pub.authorName !== safeCitizenName ||
+        pub.authorPseudo !== safeCitizenName
+      ) {
+        return {
+          ...pub,
+          authorAvatar: safeCitizenAvatar,
+          authorName: safeCitizenName,
+          authorPseudo: safeCitizenName
+        };
       }
       return pub;
     });

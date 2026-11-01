@@ -7,7 +7,7 @@ import { collection, doc, setDoc, updateDoc, getDoc, deleteDoc, onSnapshot, getD
 import { NotificationRepository } from './NotificationRepository';
 import { sanitizeForFirestore } from './PublicationRepository';
 import { UserRepository } from './UserRepository';
-import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo, isSimplePublicAvatarUrl, getPublicAuthorName } from '../utils/publicIdentity';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
 const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
@@ -614,16 +614,21 @@ export class IncidentRepository {
       new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
     );
     const latestByAuthor = new Map<string, string>();
+    const latestCitizenAvatarByAuthor = new Map<string, string>();
+    const latestCitizenNameByAuthor = new Map<string, string>();
     try {
       const localUser = UserRepository.get();
-      if (
-        localUser &&
-        localUser.id &&
-        isFounderOrCofounder(localUser) &&
-        localUser.avatar &&
-        !localUser.avatar.includes('dicebear')
-      ) {
-        latestByAuthor.set(localUser.id, localUser.avatar);
+      if (localUser && localUser.id) {
+        if (
+          isFounderOrCofounder(localUser) &&
+          localUser.avatar &&
+          !localUser.avatar.includes('dicebear')
+        ) {
+          latestByAuthor.set(localUser.id, localUser.avatar);
+        } else if (!isFounderOrCofounder(localUser)) {
+          latestCitizenAvatarByAuthor.set(localUser.id, getSafePublicAvatar(localUser, localUser.publicAvatar));
+          latestCitizenNameByAuthor.set(localUser.id, getPublicAuthorName(localUser));
+        }
       }
     } catch {
       // ignore
@@ -640,6 +645,18 @@ export class IncidentRepository {
         latestByAuthor.set(inc.authorId, inc.authorAvatar);
       }
     }
+    for (const inc of sorted) {
+      if (!inc.authorId || isFounderOrCofounder(inc)) continue;
+      if (!latestCitizenAvatarByAuthor.has(inc.authorId) && inc.authorAvatar && isSimplePublicAvatarUrl(inc.authorAvatar)) {
+        latestCitizenAvatarByAuthor.set(inc.authorId, inc.authorAvatar);
+      }
+      if (!latestCitizenNameByAuthor.has(inc.authorId)) {
+        const candidateName = getPublicAuthorName(inc);
+        if (candidateName && /^Veilleur[\s-]\d+/i.test(candidateName)) {
+          latestCitizenNameByAuthor.set(inc.authorId, candidateName);
+        }
+      }
+    }
     return sorted.map((rawInc) => {
       const inc = (!isMockIncident(rawInc) && rawInc.confirmationsCount === 1 && rawInc.confirmerIds === undefined)
         ? { ...rawInc, confirmationsCount: 0, confirmerIds: [], contesterIds: rawInc.contesterIds || [] }
@@ -653,10 +670,24 @@ export class IncidentRepository {
         }
         return inc;
       }
-      // Citoyen ordinaire : anonymat strict, jamais de photo de galerie ni Google
-      const safeCitizenAvatar = getSafePublicAvatar(inc as any, inc.authorAvatar);
-      if (inc.authorAvatar !== safeCitizenAvatar) {
-        return { ...inc, authorAvatar: safeCitizenAvatar };
+      // Citoyen ordinaire : anonymat strict + nouvel avatar public propagé à l'affichage sans modifier en ligne
+      const safeCitizenAvatar =
+        (inc.authorId && latestCitizenAvatarByAuthor.get(inc.authorId)) ||
+        getSafePublicAvatar(inc as any, inc.authorAvatar);
+      const safeCitizenName =
+        (inc.authorId && latestCitizenNameByAuthor.get(inc.authorId)) ||
+        getPublicAuthorName(inc);
+      if (
+        inc.authorAvatar !== safeCitizenAvatar ||
+        inc.authorName !== safeCitizenName ||
+        inc.authorPseudo !== safeCitizenName
+      ) {
+        return {
+          ...inc,
+          authorAvatar: safeCitizenAvatar,
+          authorName: safeCitizenName,
+          authorPseudo: safeCitizenName
+        };
       }
       return inc;
     });
