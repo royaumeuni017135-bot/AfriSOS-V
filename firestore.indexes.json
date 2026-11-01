@@ -22,15 +22,6 @@
       "fields": [
         { "fieldPath": "expiresAt", "order": "ASCENDING" }
       ]
-    },
-    {
-      "collectionGroup": "deploymentAuditLogs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "who", "order": "ASCENDING" },
-        { "fieldPath": "action", "order": "ASCENDING" },
-        { "fieldPath": "timestamp", "order": "ASCENDING" }
-      ]
     }
   ],
   "fieldOverrides": []

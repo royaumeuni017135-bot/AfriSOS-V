@@ -1,9 +1,15 @@
 import React, { useState, useEffect } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { 
   getPublishedLegalDocument, 
   acceptLegalConsent 
 } from '../services/legalDocumentsService';
+
+const ackKey = (uid: string) => `afrisos_legal_ack_${uid}`;
+const readAck = (uid: string) => { try { const raw = localStorage.getItem(ackKey(uid)); return raw ? JSON.parse(raw) : null; } catch { return null; } };
+const writeAck = (uid: string, privacy: number, terms: number) => { try { localStorage.setItem(ackKey(uid), JSON.stringify({ privacy, terms })); } catch {} };
 
 // Variable en mémoire pour fermer l'avis pour toute la session en cas d'erreur ou de statut 409
 let sessionConsentDismissed = false;
@@ -27,6 +33,7 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
 }) => {
   const [visible, setVisible] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [publishedVersions, setPublishedVersions] = useState<{ privacy: number; terms: number } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -52,8 +59,26 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
         }
 
         // 3. Comparaison avec les versions acceptées par l'utilisateur
-        const userPrivacyVer = typeof user.privacyVersion === 'number' ? user.privacyVersion : 0;
-        const userTermsVer = typeof user.termsVersion === 'number' ? user.termsVersion : 0;
+        let userPrivacyVer = typeof user.privacyVersion === 'number' ? user.privacyVersion : 0;
+        let userTermsVer = typeof user.termsVersion === 'number' ? user.termsVersion : 0;
+        // Lecture directe du profil (évite un état local périmé juste après la connexion)
+        try {
+          if (db) {
+            const snap = await getDoc(doc(db, 'users', firebaseUser.uid));
+            if (snap.exists()) {
+              const d: any = snap.data();
+              if (typeof d.privacyVersion === 'number') userPrivacyVer = Math.max(userPrivacyVer, d.privacyVersion);
+              if (typeof d.termsVersion === 'number') userTermsVer = Math.max(userTermsVer, d.termsVersion);
+            }
+          }
+        } catch { /* on garde les valeurs locales */ }
+        const ack = readAck(firebaseUser.uid);
+        if (ack) {
+          userPrivacyVer = Math.max(userPrivacyVer, Number(ack.privacy) || 0);
+          userTermsVer = Math.max(userTermsVer, Number(ack.terms) || 0);
+        }
+        if (isMounted) setPublishedVersions({ privacy: privacyDoc.version, terms: termsDoc.version });
+        console.log('[LegalConsentBanner] versions', { userPrivacyVer, userTermsVer, publishedPrivacy: privacyDoc.version, publishedTerms: termsDoc.version });
 
         // Afficher seulement si privacyVersion ou termsVersion absentes ou inférieures
         const needsConsent = userPrivacyVer < privacyDoc.version || userTermsVer < termsDoc.version;
@@ -84,6 +109,7 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
 
     try {
       await acceptLegalConsent(firebaseUser);
+      if (publishedVersions) writeAck(firebaseUser.uid, publishedVersions.privacy, publishedVersions.terms);
       // Rechargement immédiat du profil utilisateur pour faire disparaître l'avis définitivement
       await refreshUserProfile();
       setVisible(false);

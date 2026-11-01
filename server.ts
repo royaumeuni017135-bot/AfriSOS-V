@@ -1,4 +1,5 @@
 import express from "express";
+import helmet from "helmet";
 import path from "path";
 import crypto from "crypto";
 import fs from "fs";
@@ -167,6 +168,15 @@ function setupRaphaelSkillsModeListener() {
 setupRaphaelSkillsModeListener();
 
 const app = express();
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginEmbedderPolicy: false,
+  crossOriginOpenerPolicy: false,
+  crossOriginResourcePolicy: false,
+  frameguard: false,
+  referrerPolicy: false,
+  strictTransportSecurity: { maxAge: 15552000, includeSubDomains: false }
+}));
 app.set("trust proxy", 1);
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -10233,7 +10243,25 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       return;
     }
 
-    // 6. Validate emergency contacts strictly from request body (max 5, valid phone, never stored in DB)
+    // 6. Compute effective Security Pack / Free limits (dailySosSmsLimit, maxAutoContacts)
+    const {
+      computeEffectiveSecurityLimits,
+      getUtcDateString
+    } = await import("./src/config/securityPacks");
+    const [entitlementSnap, secSettingsSnap] = await Promise.all([
+      adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get().catch(() => null),
+      adminDb.collection("securitySettings").doc("main").get().catch(() => null)
+    ]);
+
+    const { effective } = computeEffectiveSecurityLimits({
+      entitlement: entitlementSnap && entitlementSnap.exists ? (entitlementSnap.data() as any) : null,
+      settings: secSettingsSnap && secSettingsSnap.exists ? (secSettingsSnap.data() as any) : null,
+      envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
+    });
+    const dailyLimit = effective.dailySosSmsLimit;
+    const maxAutoContacts = effective.maxAutoContacts;
+
+    // Validate emergency contacts strictly from request body (maxAutoContacts, valid phone, never stored in DB)
     const incomingList: any[] = Array.isArray(rawContacts) ? rawContacts : [];
     const contacts = incomingList
       .filter((c) => {
@@ -10241,7 +10269,7 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
         const digitsOnly = c.phone.replace(/[^0-9]/g, "");
         return digitsOnly.length >= 8 && digitsOnly.length <= 15;
       })
-      .slice(0, 5)
+      .slice(0, maxAutoContacts)
       .map((c, idx) => ({
         id: typeof c.id === "string" && c.id.trim() ? c.id.trim().slice(0, 64) : `cnt_${idx + 1}`,
         phone: c.phone.trim()
@@ -10257,25 +10285,20 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       return;
     }
 
-    // 7. Rate Limit Protection (maximum 3 SOS notified per user and per day)
-    const dailyLimit = Number(process.env.SOS_NOTIFY_DAILY_LIMIT) || 10;
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-
-    const whoKey = authUser.email || authUser.uid;
+    // 7. Rate Limit Protection via sosNotifyCounters/{uid}_{YYYY-MM-DD UTC}
+    const utcDateStr = getUtcDateString(new Date());
+    const counterDocRef = adminDb.collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`);
     try {
-      const recentLogs = await adminDb.collection("deploymentAuditLogs")
-        .where("who", "==", whoKey)
-        .where("action", "==", "SMS_NOTIFY_CONTACTS")
-        .where("timestamp", ">=", todayStart.toISOString())
-        .get();
-
-      if (recentLogs.size >= dailyLimit) {
-        res.status(429).json({ error: `Limite de ${dailyLimit} SOS notifiés par jour par le serveur dépassée. Appelez directement les secours.` });
+      const counterSnap = await counterDocRef.get();
+      const usedToday = counterSnap.exists ? Number(counterSnap.data()?.count || 0) : 0;
+      if (usedToday >= dailyLimit) {
+        res.status(429).json({
+          error: `Limite de ${dailyLimit} SOS avec SMS automatiques atteinte aujourd'hui. Appelez directement les secours. Le Pack Sécurité augmente cette limite.`
+        });
         return;
       }
     } catch (limitErr) {
-      console.warn("[SOS Notify] Vérification limite quotidienne indisponible, envoi maintenu:", limitErr);
+      console.warn("[SOS Notify] Vérification compteur quotidien indisponible, envoi maintenu:", limitErr);
     }
 
     // 8. Choose SmsProvider
@@ -10390,13 +10413,24 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
 
     const isCeilingAlertActive = nextMonthlyCount >= (smsMonthlyLimit * 0.8);
 
-    // 11. Update SOS Alert Document
+    // 11. Update SOS Alert Document & Increment Daily Counter if at least 1 SMS sent
     const notifiedAt = new Date().toISOString();
     await sosDocRef.update({
       serverContactsNotifiedAt: notifiedAt,
       serverSmsNotified,
       serverSmsNotifiedIds: notifiedIds
     });
+
+    if (smsSentCount > 0) {
+      await counterDocRef.set({
+        uid: authUser.uid,
+        date: utcDateStr,
+        count: FieldValue.increment(1),
+        updatedAt: notifiedAt
+      }, { merge: true }).catch((cntErr) => {
+        console.warn("[SOS Notify] Échec incrémentation sosNotifyCounters:", cntErr);
+      });
+    }
 
     // 12. Log in deploymentAuditLogs
     await adminDb.collection("deploymentAuditLogs").add({
@@ -12290,6 +12324,515 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Admin Token Pack Seed Error]:", err);
       return res.status(500).json({ success: false, error: err.message || "Erreur lors de la réinitialisation des packs." });
+    }
+  });
+
+  // ============================================================================
+  // PACK SÉCURITÉ (securityPacks, securitySettings/main, entitlements/securityPack)
+  // ============================================================================
+
+  // 1. GET /api/security-packs : publique ; renvoie { packs (actifs, triés par sortOrder), settings }
+  app.get("/api/security-packs", async (req, res) => {
+    try {
+      const { DEFAULT_SECURITY_PACKS, DEFAULT_SECURITY_SETTINGS } = await import("./src/config/securityPacks");
+      if (!adminDb) {
+        return res.json({
+          success: true,
+          packs: DEFAULT_SECURITY_PACKS.filter(p => p.active !== false).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
+          settings: DEFAULT_SECURITY_SETTINGS
+        });
+      }
+
+      const [snap, settingsSnap] = await Promise.all([
+        adminDb.collection("securityPacks").get(),
+        adminDb.collection("securitySettings").doc("main").get()
+      ]);
+
+      const nowIso = new Date().toISOString();
+      let settingsData: any = DEFAULT_SECURITY_SETTINGS;
+
+      if (!settingsSnap.exists) {
+        settingsData = {
+          ...DEFAULT_SECURITY_SETTINGS,
+          updatedAt: nowIso,
+          updatedBy: "SYSTEM_DEFAULT"
+        };
+        await adminDb.collection("securitySettings").doc("main").set(settingsData, { merge: true });
+      } else {
+        const rawSettings = settingsSnap.data() || {};
+        settingsData = {
+          freeDailySosSmsLimit: Number.isInteger(Number(rawSettings.freeDailySosSmsLimit))
+            ? Number(rawSettings.freeDailySosSmsLimit)
+            : DEFAULT_SECURITY_SETTINGS.freeDailySosSmsLimit,
+          freeMaxAutoContacts: Number.isInteger(Number(rawSettings.freeMaxAutoContacts))
+            ? Number(rawSettings.freeMaxAutoContacts)
+            : DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts,
+          updatedAt: rawSettings.updatedAt || nowIso,
+          updatedBy: rawSettings.updatedBy || "SYSTEM_DEFAULT"
+        };
+      }
+
+      if (snap.empty) {
+        const batch = adminDb.batch();
+        const seededPacks: any[] = [];
+        for (const pack of DEFAULT_SECURITY_PACKS) {
+          const item = {
+            ...pack,
+            updatedAt: nowIso,
+            updatedBy: "SYSTEM_DEFAULT"
+          };
+          batch.set(adminDb.collection("securityPacks").doc(pack.id), item);
+          if (item.active !== false) {
+            seededPacks.push(item);
+          }
+        }
+        await batch.commit();
+        seededPacks.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        return res.json({
+          success: true,
+          packs: seededPacks,
+          settings: settingsData
+        });
+      }
+
+      const packs: any[] = [];
+      snap.forEach((docSnap) => {
+        const data = docSnap.data();
+        if (data.active !== false) {
+          packs.push({ id: docSnap.id, ...data });
+        }
+      });
+      packs.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+
+      return res.json({
+        success: true,
+        packs,
+        settings: settingsData
+      });
+    } catch (err: any) {
+      console.error("[Get Security Packs Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la lecture des packs de sécurité." });
+    }
+  });
+
+  // 2. POST /api/admin/security-packs/update : verifySupremeFounder
+  app.post("/api/admin/security-packs/update", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé à modifier les Packs Sécurité."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const {
+        id,
+        label,
+        description,
+        priceXof,
+        originalPriceXof,
+        durationDays,
+        dailySosSmsLimit,
+        maxAutoContacts,
+        badge,
+        popular,
+        isSpecialOffer,
+        specialOfferLabel,
+        offerEndsAt,
+        active,
+        sortOrder
+      } = req.body || {};
+
+      const cleanId = String(id || "").trim();
+      if (!cleanId) {
+        return res.status(400).json({ success: false, error: "Identifiant du pack (id) requis." });
+      }
+
+      const numPriceXof = Number(priceXof);
+      const numDurationDays = Number(durationDays);
+      const numDailyLimit = Number(dailySosSmsLimit);
+      const numMaxContacts = Number(maxAutoContacts);
+
+      if (!Number.isInteger(numPriceXof) || numPriceXof <= 0) {
+        return res.status(400).json({ success: false, error: "priceXof doit être un entier strictement supérieur à 0." });
+      }
+      if (!Number.isInteger(numDurationDays) || numDurationDays < 1 || numDurationDays > 3650) {
+        return res.status(400).json({ success: false, error: "durationDays doit être un entier compris entre 1 et 3650." });
+      }
+      if (!Number.isInteger(numDailyLimit) || numDailyLimit < 1 || numDailyLimit > 50) {
+        return res.status(400).json({ success: false, error: "dailySosSmsLimit doit être un entier compris entre 1 et 50." });
+      }
+      if (!Number.isInteger(numMaxContacts) || numMaxContacts < 1 || numMaxContacts > 5) {
+        return res.status(400).json({ success: false, error: "maxAutoContacts doit être un entier compris entre 1 et 5." });
+      }
+
+      const parsedOrigPrice = (originalPriceXof === null || originalPriceXof === undefined || originalPriceXof === "")
+        ? null
+        : Number(originalPriceXof);
+      const validOrigPrice = (parsedOrigPrice !== null && Number.isFinite(parsedOrigPrice) && parsedOrigPrice > 0)
+        ? Math.floor(parsedOrigPrice)
+        : null;
+
+      const nowIso = new Date().toISOString();
+      const packData = {
+        id: cleanId,
+        label: String(label || `Pack Sécurité (${numDurationDays}j)`).trim(),
+        description: description !== undefined && description !== null ? String(description).trim() : null,
+        priceXof: numPriceXof,
+        originalPriceXof: validOrigPrice,
+        durationDays: numDurationDays,
+        dailySosSmsLimit: numDailyLimit,
+        maxAutoContacts: numMaxContacts,
+        badge: badge ? String(badge).trim() : null,
+        popular: Boolean(popular),
+        isSpecialOffer: Boolean(isSpecialOffer || (validOrigPrice && validOrigPrice > numPriceXof)),
+        specialOfferLabel: specialOfferLabel ? String(specialOfferLabel).trim() : null,
+        offerEndsAt: offerEndsAt ? String(offerEndsAt).trim() : null,
+        active: active !== false,
+        sortOrder: Number.isFinite(Number(sortOrder)) ? Number(sortOrder) : 99,
+        updatedAt: nowIso,
+        updatedBy: auth.uid || "SUPREME_FOUNDER"
+      };
+
+      await adminDb.collection("securityPacks").doc(cleanId).set(packData, { merge: true });
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "UPDATE_SECURITY_PACK",
+        targetId: cleanId,
+        details: `${packData.label}: ${packData.durationDays}j, ${packData.dailySosSmsLimit} SOS/j, ${packData.maxAutoContacts} contacts = ${packData.priceXof} XOF${packData.originalPriceXof ? ` (barré: ${packData.originalPriceXof} XOF)` : ""}`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({
+        success: true,
+        pack: packData,
+        message: `Pack Sécurité '${packData.label}' enregistré avec succès.`
+      });
+    } catch (err: any) {
+      console.error("[Admin Security Pack Update Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la sauvegarde du Pack Sécurité." });
+    }
+  });
+
+  // 3. POST /api/admin/security-packs/delete : verifySupremeFounder
+  app.post("/api/admin/security-packs/delete", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { id } = req.body || {};
+      const cleanId = String(id || "").trim();
+      if (!cleanId) {
+        return res.status(400).json({ success: false, error: "id du pack requis." });
+      }
+
+      const nowIso = new Date().toISOString();
+      await adminDb.collection("securityPacks").doc(cleanId).delete();
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "DELETE_SECURITY_PACK",
+        targetId: cleanId,
+        details: `Suppression du Pack Sécurité '${cleanId}'`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({ success: true, message: `Pack Sécurité '${cleanId}' supprimé avec succès.` });
+    } catch (err: any) {
+      console.error("[Admin Security Pack Delete Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la suppression du pack." });
+    }
+  });
+
+  // 4. POST /api/admin/security-packs/settings : verifySupremeFounder
+  app.post("/api/admin/security-packs/settings", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { freeDailySosSmsLimit, freeMaxAutoContacts } = req.body || {};
+      const numDaily = Number(freeDailySosSmsLimit);
+      const numContacts = Number(freeMaxAutoContacts);
+
+      if (!Number.isInteger(numDaily) || numDaily < 0 || numDaily > 50) {
+        return res.status(400).json({
+          success: false,
+          error: "freeDailySosSmsLimit doit être un entier compris entre 0 et 50."
+        });
+      }
+      if (!Number.isInteger(numContacts) || numContacts < 0 || numContacts > 5) {
+        return res.status(400).json({
+          success: false,
+          error: "freeMaxAutoContacts doit être un entier compris entre 0 et 5."
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      const settingsData = {
+        freeDailySosSmsLimit: numDaily,
+        freeMaxAutoContacts: numContacts,
+        updatedAt: nowIso,
+        updatedBy: auth.uid || "SUPREME_FOUNDER"
+      };
+
+      await adminDb.collection("securitySettings").doc("main").set(settingsData, { merge: true });
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "UPDATE_SECURITY_SETTINGS",
+        targetId: "main",
+        details: `Offre gratuite : ${numDaily} SOS/jour, ${numContacts} contacts max`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({
+        success: true,
+        settings: settingsData,
+        message: "Paramètres de l'offre gratuite enregistrés avec succès."
+      });
+    } catch (err: any) {
+      console.error("[Admin Security Settings Update Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la mise à jour des paramètres." });
+    }
+  });
+
+  // 5. GET /api/security-packs/me : authentifié
+  app.get("/api/security-packs/me", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      const {
+        computeEffectiveSecurityLimits,
+        getUtcDateString
+      } = await import("./src/config/securityPacks");
+
+      const utcDateStr = getUtcDateString(new Date());
+      if (!adminDb) {
+        const computed = computeEffectiveSecurityLimits({
+          entitlement: null,
+          settings: null,
+          envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
+        });
+        return res.json({
+          success: true,
+          entitlement: computed.activeEntitlement,
+          effective: computed.effective,
+          usedToday: 0
+        });
+      }
+
+      const [entitlementSnap, settingsSnap, counterSnap] = await Promise.all([
+        adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get(),
+        adminDb.collection("securitySettings").doc("main").get(),
+        adminDb.collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`).get()
+      ]);
+
+      const computed = computeEffectiveSecurityLimits({
+        entitlement: entitlementSnap.exists ? (entitlementSnap.data() as any) : null,
+        settings: settingsSnap.exists ? (settingsSnap.data() as any) : null,
+        envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
+      });
+
+      const usedToday = counterSnap.exists ? Number(counterSnap.data()?.count || 0) : 0;
+
+      return res.json({
+        success: true,
+        entitlement: computed.activeEntitlement,
+        effective: computed.effective,
+        usedToday
+      });
+    } catch (err: any) {
+      console.error("[Get Security Pack Me Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la lecture de l'abonnement Pack Sécurité." });
+    }
+  });
+
+  // 6. POST /api/security-packs/purchase : authentifié ; achat avec idempotence + transaction + creditAccounts en XOF
+  app.post("/api/security-packs/purchase", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const walletCheck = await assertModuleOperationalForCitizen(req, "wallet", "Wallet Souverain");
+      if (!walletCheck.allowed) {
+        return res.status(walletCheck.status || 403).json({ success: false, error: walletCheck.error });
+      }
+
+      const { packId, expectedPriceXof, idempotencyKey } = req.body || {};
+      const cleanPackId = typeof packId === "string" ? packId.trim() : "";
+      const cleanIdempotencyKey = typeof idempotencyKey === "string" ? idempotencyKey.trim() : "";
+
+      if (!cleanPackId) {
+        return res.status(400).json({
+          success: false,
+          error: "Paramètre packId obligatoire."
+        });
+      }
+
+      if (!cleanIdempotencyKey || cleanIdempotencyKey.length < 6 || cleanIdempotencyKey.length > 180) {
+        return res.status(400).json({
+          success: false,
+          error: "Clé d'idempotence (idempotencyKey) obligatoire."
+        });
+      }
+
+      const clientExpectedPrice = Number(expectedPriceXof);
+      if (!Number.isInteger(clientExpectedPrice) || clientExpectedPrice <= 0) {
+        return res.status(400).json({
+          success: false,
+          error: "Montant invalide : expectedPriceXof doit être un entier strictement positif."
+        });
+      }
+
+      const { evaluateSecurityPackPurchaseTx } = await import("./src/config/securityPacks");
+      const uid = authUser.uid;
+      const nowDate = new Date();
+      const nowIso = nowDate.toISOString();
+
+      const packRef = adminDb.collection("securityPacks").doc(cleanPackId);
+      const idempotencyRef = adminDb.collection("idempotencyKeys").doc(`secpack_buy_${uid}_${cleanIdempotencyKey}`);
+      const canonicalCreditRef = adminDb.collection("creditAccounts").doc(uid);
+      const legacyCreditRef = adminDb.collection("users").doc(uid).collection("creditAccount").doc("main");
+      const entitlementRef = adminDb.collection("users").doc(uid).collection("entitlements").doc("securityPack");
+      const creditLedgerRef = adminDb.collection("creditLedger").doc();
+
+      const txResult = await adminDb.runTransaction(async (transaction) => {
+        const [
+          idempSnap,
+          packSnap,
+          canonicalCreditSnap,
+          legacyCreditSnap,
+          entitlementSnap
+        ] = await Promise.all([
+          transaction.get(idempotencyRef),
+          transaction.get(packRef),
+          transaction.get(canonicalCreditRef),
+          transaction.get(legacyCreditRef),
+          transaction.get(entitlementRef)
+        ]);
+
+        const currentXof = canonicalCreditSnap.exists
+          ? Number(canonicalCreditSnap.data()?.availableCredits ?? 0)
+          : (legacyCreditSnap.exists ? Number(legacyCreditSnap.data()?.availableCredits ?? 0) : 0);
+
+        const evaluated = evaluateSecurityPackPurchaseTx({
+          uid,
+          packId: cleanPackId,
+          expectedPriceXof: clientExpectedPrice,
+          idempotencyKey: cleanIdempotencyKey,
+          existingIdempotencyData: idempSnap.exists ? (idempSnap.data() as any) : null,
+          packData: packSnap.exists ? { id: packSnap.id, ...(packSnap.data() as any) } : null,
+          currentXofBalance: currentXof,
+          existingEntitlement: entitlementSnap.exists ? (entitlementSnap.data() as any) : null,
+          now: nowDate
+        });
+
+        if (evaluated.alreadyProcessed || !evaluated.writes) {
+          return evaluated;
+        }
+
+        const { newXofBalance, priceXofPaid, entitlement, ledgerDescription } = evaluated.writes;
+
+        transaction.set(canonicalCreditRef, {
+          userId: uid,
+          availableCredits: newXofBalance,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        transaction.set(legacyCreditRef, {
+          availableCredits: newXofBalance,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        transaction.set(creditLedgerRef, {
+          id: creditLedgerRef.id,
+          userId: uid,
+          type: "SERVICE_PURCHASE",
+          amount: -priceXofPaid,
+          description: ledgerDescription,
+          balanceAfter: newXofBalance,
+          createdAt: nowIso
+        });
+
+        transaction.set(entitlementRef, entitlement);
+
+        transaction.set(idempotencyRef, {
+          uid,
+          packId: cleanPackId,
+          idempotencyKey: cleanIdempotencyKey,
+          createdAt: nowIso,
+          response: evaluated.response
+        });
+
+        return evaluated;
+      });
+
+      return res.status(200).json(txResult.response);
+    } catch (err: any) {
+      if (err.message === "PRICE_CHANGED") {
+        return res.status(409).json({
+          success: false,
+          error: "Le prix a changé, vérifiez le nouveau prix",
+          currentPriceXof: err.serverPriceXof
+        });
+      }
+      if (err.message === "PACK_NOT_FOUND" || err.message === "PACK_INACTIVE") {
+        return res.status(404).json({
+          success: false,
+          error: "Pack Sécurité introuvable ou inactif."
+        });
+      }
+      if (err.message === "INVALID_SERVER_PACK_AMOUNTS") {
+        return res.status(400).json({
+          success: false,
+          error: "Configuration du pack invalide sur le serveur (montants entiers positifs requis)."
+        });
+      }
+      if (err.message === "INSUFFICIENT_XOF_BALANCE") {
+        return res.status(400).json({
+          success: false,
+          error: "Solde de crédit AfriSOS (XOF) insuffisant pour cet achat."
+        });
+      }
+      console.error("[Security Pack Purchase Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'achat du Pack Sécurité." });
     }
   });
 
