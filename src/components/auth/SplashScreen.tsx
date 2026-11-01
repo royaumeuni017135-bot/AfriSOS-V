@@ -113,7 +113,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     : -100;
   const shimmerOpacity = displayPercent >= 40 && displayPercent <= 70 ? 0.75 : 0;
   const sloganOpacity = Math.max(0, Math.min(1, (displayPercent - 45) / 20));
-  const letterSpacingClass = displayPercent >= 50 ? 'tracking-[0.1em]' : 'tracking-[0.3em]';
+  const letterSpacingClass = 'tracking-[0.1em]';
 
   return (
     <div
@@ -142,7 +142,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
         .splash-halo-breathing {
           animation: goldGlowPulse 2.8s ease-in-out infinite;
-          will-change: transform, opacity;
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -162,7 +161,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           }`}
         >
           {/* Halo doré inspirant et respirant */}
-          <div className="absolute -inset-10 rounded-full bg-gradient-to-r from-[#D4AF37]/30 via-[#F3D98B]/45 to-[#9A7B1C]/25 blur-3xl pointer-events-none splash-halo-breathing" />
+          <div
+            className="absolute -inset-10 rounded-full pointer-events-none splash-halo-breathing"
+            style={{
+              background: 'radial-gradient(circle, rgba(243,217,139,0.40) 0%, rgba(212,175,55,0.18) 45%, rgba(212,175,55,0) 72%)'
+            }}
+          />
 
           <div className="relative flex flex-col items-center gap-3">
             {/* Emblème Bouclier Doré avec tracé SVG stroke-dashoffset + Reflet Sheen */}
@@ -198,7 +202,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
                 {/* Reflet lumineux de lumière (Sheen traverse une fois) */}
                 <div
-                  className="absolute top-0 bottom-0 w-10 bg-gradient-to-r from-transparent via-white/80 to-transparent transform -skew-x-20 pointer-events-none transition-all duration-75 ease-linear"
+                  className="absolute top-0 bottom-0 w-10 bg-gradient-to-r from-transparent via-white/80 to-transparent transform -skew-x-20 pointer-events-none"
                   style={{
                     transform: `translateX(${shimmerTranslate}%) skewX(-20deg)`,
                     opacity: shimmerOpacity
@@ -209,7 +213,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
             {/* Nom "AfriSOS" lettre par lettre & Slogan */}
             <div className="flex flex-col items-center text-center mt-1">
-              <div className={`flex items-center text-3xl sm:text-4xl font-black font-serif text-[#F3D98B] drop-shadow-md transition-all duration-300 ease-out ${letterSpacingClass}`}>
+              <div className={`flex items-center text-3xl sm:text-4xl font-black font-serif text-[#F3D98B] drop-shadow-md ${letterSpacingClass}`}>
                 {BRAND_NAME.map((letter, idx) => {
                   const letterThreshold = 18 + idx * 5;
                   const isVisible = displayPercent >= letterThreshold;
@@ -245,9 +249,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
         {/* CONTENEUR SYNCHRONISÉ VILLE (DE GAUCHE À DROITE PAR POLYGON / CLIP-PATH) */}
         <div
-          className="relative w-full h-[140px] overflow-hidden transition-all duration-75 ease-linear"
+          className="relative w-full h-[140px] overflow-hidden"
           style={{
-            clipPath: `polygon(0 0, ${displayPercent}% 0, ${displayPercent}% 100%, 0 100%)`
+            clipPath: `inset(0 ${100 - displayPercent}% 0 0)`
           }}
         >
           <svg viewBox="0 0 360 140" className="w-full h-full" preserveAspectRatio="none">
@@ -282,17 +286,18 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               fill="none"
               stroke="url(#goldLineGrad)"
               strokeWidth="1.2"
+              vectorEffect="non-scaling-stroke"
             />
 
             {/* Pylône & Haubans du Pont HKB */}
-            <path d="M 270 120 L 274 22 L 278 120" fill="none" stroke="#F3D98B" strokeWidth="1.5" />
-            <line x1="274" y1="26" x2="245" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" />
-            <line x1="274" y1="38" x2="254" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" />
-            <line x1="274" y1="50" x2="263" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" />
-            <line x1="274" y1="26" x2="303" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" />
-            <line x1="274" y1="38" x2="294" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" />
-            <line x1="274" y1="50" x2="285" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" />
-            <line x1="235" y1="105" x2="335" y2="105" stroke="#F3D98B" strokeWidth="1.5" />
+            <path d="M 270 120 L 274 22 L 278 120" fill="none" stroke="#F3D98B" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+            <line x1="274" y1="26" x2="245" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
+            <line x1="274" y1="38" x2="254" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
+            <line x1="274" y1="50" x2="263" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
+            <line x1="274" y1="26" x2="303" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
+            <line x1="274" y1="38" x2="294" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
+            <line x1="274" y1="50" x2="285" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
+            <line x1="235" y1="105" x2="335" y2="105" stroke="#F3D98B" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
           </svg>
         </div>
 
@@ -300,7 +305,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         <div className="w-full h-[1px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent opacity-80" />
 
         {/* REFLET LAGUNAIRE */}
-        <div className="w-full h-5 overflow-hidden relative opacity-15 pointer-events-none scale-y-[-1] blur-[0.5px]">
+        <div className="w-full h-5 overflow-hidden relative opacity-15 pointer-events-none scale-y-[-1]">
           <div className="w-full h-full bg-gradient-to-b from-[#D4AF37] via-transparent to-transparent" />
         </div>
       </div>
@@ -311,13 +316,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         <div className="relative w-full max-w-md h-2.5 bg-[#050811] border border-[#D4AF37]/30 rounded-full overflow-hidden flex items-center shadow-inner">
           {/* Ligne dorée se remplissant de 0% à 100% */}
           <div
-            className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-[#6E550E] via-[#D4AF37] to-[#F3D98B] rounded-full transition-all duration-75 ease-linear"
+            className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-[#6E550E] via-[#D4AF37] to-[#F3D98B] rounded-full"
             style={{ width: `${displayPercent}%` }}
           />
 
           {/* Curseur avec tête lumineuse parfaitement synchronisé */}
           <div
-            className="absolute top-1/2 pointer-events-none flex items-center justify-end transition-all duration-75 ease-linear"
+            className="absolute top-1/2 pointer-events-none flex items-center justify-end"
             style={{
               left: `${displayPercent}%`,
               transform: `translate3d(calc(-100% * (${displayPercent} / 100)), -50%, 0)`
