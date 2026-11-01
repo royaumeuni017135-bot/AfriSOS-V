@@ -270,7 +270,11 @@ export class MediaJobQueueService {
           const photoFile = await this.getFile(p.storageKey);
           if (!photoFile) {
             console.warn('[MediaJobQueue] Photo introuvable dans le stockage local:', p.storageKey);
-            continue;
+            job.state = 'échec';
+            job.errorMessage = "La photo n'a pas pu être envoyée";
+            job.updatedAt = Date.now();
+            this.saveToStorage();
+            return;
           }
 
           const folder = job.payload.sourceForm === 'REPORT' ? 'reports/images' : 'publications/images';
@@ -467,6 +471,19 @@ export class MediaJobQueueService {
       }
     }
 
+    const hadSelectedPhoto = Boolean(
+      (job.payload.photosToUpload && job.payload.photosToUpload.length > 0) ||
+      (job.payload.photos && job.payload.photos.length > 0)
+    );
+    const hasUploadedPhoto = allFinalMedia.some(m => m.type === 'PHOTO' && Boolean(m.url));
+    if (hadSelectedPhoto && !hasUploadedPhoto) {
+      job.state = 'échec';
+      job.errorMessage = "La photo n'a pas pu être envoyée";
+      job.updatedAt = Date.now();
+      this.saveToStorage();
+      return;
+    }
+
     if (job.payload.sourceForm === 'REPORT') {
       const primaryMedia = allFinalMedia[0];
       const isVideo = primaryMedia?.type === 'VIDEO' || primaryMedia?.url?.includes('/videos/') || primaryMedia?.url?.endsWith('.mp4');
@@ -498,6 +515,11 @@ export class MediaJobQueueService {
         allowComments: job.payload.allowComments !== false
       };
 
+      console.log('[MediaJobQueue] Création incident :', {
+        mediaUrl: reportPayload.mediaUrl,
+        mediaType: reportPayload.mediaType
+      });
+
       const result = addIncident(reportPayload as any);
 
       // Timeout maximal de 45s sur la synchronisation Firestore
@@ -525,6 +547,11 @@ export class MediaJobQueueService {
       const primaryMedia = allFinalMedia[0];
       const isVideo = primaryMedia?.type === 'VIDEO' || primaryMedia?.url?.includes('/videos/') || primaryMedia?.url?.endsWith('.mp4');
       const dynamicMediaType = isVideo ? 'VIDEO' : (primaryMedia?.url ? 'PHOTO' : 'TEXT');
+
+      console.log('[MediaJobQueue] Création publication (HOME_QUICK) :', {
+        mediaUrl: primaryMedia?.url,
+        mediaType: dynamicMediaType
+      });
 
       const result = await PublicationService.createPublication({
         authorId: job.payload.authorId || 'citizen',
@@ -568,6 +595,11 @@ export class MediaJobQueueService {
       const primaryMedia = allFinalMedia[0];
       const isVideo = primaryMedia?.type === 'VIDEO' || primaryMedia?.url?.includes('/videos/') || primaryMedia?.url?.endsWith('.mp4');
       const dynamicMediaType = isVideo ? 'VIDEO' : (primaryMedia?.url ? 'PHOTO' : 'TEXT');
+
+      console.log('[MediaJobQueue] Création publication (SOVEREIGN_REPORT) :', {
+        mediaUrl: primaryMedia?.url,
+        mediaType: dynamicMediaType
+      });
 
       const result = await PublicationService.createPublication({
         authorId: job.payload.authorId || 'founder',

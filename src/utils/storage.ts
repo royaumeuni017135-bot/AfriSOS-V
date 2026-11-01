@@ -597,6 +597,12 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {})
   };
 
+  console.log('[INCIDENT_CREATE] Création incident :', {
+    id: newIncident.id,
+    mediaUrl: newIncident.mediaUrl,
+    mediaType: newIncident.mediaType
+  });
+
   const updatedIncidents = IncidentRepository.add(newIncident);
 
   // Trigger C6 Central Alert evaluation pipeline

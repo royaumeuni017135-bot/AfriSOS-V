@@ -1,0 +1,613 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  X,
+  ShieldCheck,
+  Sparkles,
+  RefreshCw,
+  CheckCircle,
+  AlertTriangle,
+  Wallet,
+  Plus,
+  Tag,
+  MessageSquare,
+  Users,
+  Calendar,
+  Info
+} from 'lucide-react';
+import { auth } from '../config/firebase';
+import { useWalletBalance } from '../hooks/useWalletBalance';
+import { ModuleStatusGuard } from './ModuleStatusGuard';
+import {
+  SecurityPackConfig,
+  SecuritySettingsConfig,
+  DEFAULT_SECURITY_PACKS,
+  DEFAULT_SECURITY_SETTINGS
+} from '../config/securityPacks';
+import {
+  getPacks,
+  getMyPlan,
+  purchasePack,
+  getSecurityPackEffectivePriceXof,
+  resetSecurityPackPurchaseAttempt,
+  MySecurityPlanResponse
+} from '../services/securityPackService';
+
+export interface SecurityPackModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  currentUserId?: string;
+  availableXofBalance?: number;
+  onOpenRecharge?: () => void;
+}
+
+export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
+  isOpen,
+  onClose,
+  currentUserId,
+  availableXofBalance,
+  onOpenRecharge
+}) => {
+  const resolvedUserId = currentUserId || auth?.currentUser?.uid || '';
+  const { creditAccount } = useWalletBalance(resolvedUserId || undefined);
+  const walletBalanceXof =
+    typeof availableXofBalance === 'number'
+      ? availableXofBalance
+      : creditAccount?.availableCredits ?? 0;
+
+  const [packs, setPacks] = useState<SecurityPackConfig[]>(DEFAULT_SECURITY_PACKS);
+  const [settings, setSettings] = useState<SecuritySettingsConfig>(DEFAULT_SECURITY_SETTINGS);
+  const [myPlan, setMyPlan] = useState<MySecurityPlanResponse>({
+    entitlement: null,
+    effective: {
+      plan: 'free',
+      dailySosSmsLimit: DEFAULT_SECURITY_SETTINGS.freeDailySosSmsLimit,
+      maxAutoContacts: DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts
+    },
+    usedToday: 0
+  });
+
+  const [loadingData, setLoadingData] = useState<boolean>(false);
+  const [confirmingPack, setConfirmingPack] = useState<SecurityPackConfig | null>(null);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [insufficientBalanceState, setInsufficientBalanceState] = useState<boolean>(false);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error' | 'warning';
+    message: string;
+  } | null>(null);
+
+  const loadPacksAndPlan = useCallback(async () => {
+    setLoadingData(true);
+    try {
+      const packsData = await getPacks();
+      const activeSorted = (packsData.packs || [])
+        .filter((p) => p.active !== false)
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      setPacks(activeSorted);
+      if (packsData.settings) {
+        setSettings(packsData.settings);
+      }
+
+      if (auth?.currentUser) {
+        try {
+          const planData = await getMyPlan();
+          setMyPlan(planData);
+        } catch {
+          setMyPlan((prev) => ({
+            ...prev,
+            effective: {
+              plan: 'free',
+              dailySosSmsLimit:
+                packsData.settings?.freeDailySosSmsLimit ??
+                DEFAULT_SECURITY_SETTINGS.freeDailySosSmsLimit,
+              maxAutoContacts:
+                packsData.settings?.freeMaxAutoContacts ??
+                DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts
+            }
+          }));
+        }
+      } else {
+        setMyPlan({
+          entitlement: null,
+          effective: {
+            plan: 'free',
+            dailySosSmsLimit:
+              packsData.settings?.freeDailySosSmsLimit ??
+              DEFAULT_SECURITY_SETTINGS.freeDailySosSmsLimit,
+            maxAutoContacts:
+              packsData.settings?.freeMaxAutoContacts ??
+              DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts
+          },
+          usedToday: 0
+        });
+      }
+    } catch {
+      // Garde les valeurs par défaut en cas d'indisponibilité réseau initiale
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setConfirmingPack(null);
+      setInsufficientBalanceState(false);
+      setFeedback(null);
+      return;
+    }
+    loadPacksAndPlan();
+  }, [isOpen, loadPacksAndPlan]);
+
+  if (!isOpen) return null;
+
+  const activePacks = packs
+    .filter((p) => p.active !== false)
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+
+  const effectiveDailyLimit =
+    myPlan.effective.plan === 'pack'
+      ? myPlan.effective.dailySosSmsLimit
+      : settings.freeDailySosSmsLimit ?? myPlan.effective.dailySosSmsLimit;
+
+  const effectiveMaxContacts =
+    myPlan.effective.plan === 'pack'
+      ? myPlan.effective.maxAutoContacts
+      : settings.freeMaxAutoContacts ?? myPlan.effective.maxAutoContacts;
+
+  const handleClickActivate = (pack: SecurityPackConfig) => {
+    setFeedback(null);
+    const effectivePrice = getSecurityPackEffectivePriceXof(pack);
+    if (walletBalanceXof < effectivePrice) {
+      setInsufficientBalanceState(true);
+      setConfirmingPack(pack);
+      setFeedback({
+        type: 'error',
+        message: `Solde insuffisant (${walletBalanceXof.toLocaleString('fr-FR')} FCFA disponibles pour ${effectivePrice.toLocaleString('fr-FR')} FCFA requis).`
+      });
+      return;
+    }
+    setInsufficientBalanceState(false);
+    setConfirmingPack(pack);
+  };
+
+  const handleConfirmPurchase = async () => {
+    if (!confirmingPack || submitting) return;
+    const expectedPrice = getSecurityPackEffectivePriceXof(confirmingPack);
+
+    if (walletBalanceXof < expectedPrice) {
+      setInsufficientBalanceState(true);
+      setFeedback({
+        type: 'error',
+        message: `Solde insuffisant (${walletBalanceXof.toLocaleString('fr-FR')} FCFA disponibles).`
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const result = await purchasePack(confirmingPack.id, expectedPrice);
+
+      if (result.status === 'SUCCESS') {
+        setConfirmingPack(null);
+        setInsufficientBalanceState(false);
+        setFeedback({
+          type: 'success',
+          message:
+            result.message ||
+            `Pack Sécurité « ${confirmingPack.label} » activé avec succès !`
+        });
+        try {
+          const updatedPlan = await getMyPlan();
+          setMyPlan(updatedPlan);
+        } catch {
+          if (result.entitlement) {
+            setMyPlan((prev) => ({
+              ...prev,
+              entitlement: result.entitlement!,
+              effective: {
+                plan: 'pack',
+                dailySosSmsLimit: result.entitlement!.dailySosSmsLimit,
+                maxAutoContacts: result.entitlement!.maxAutoContacts
+              }
+            }));
+          }
+        }
+        return;
+      }
+
+      if (result.status === 'PRICE_CHANGED') {
+        setConfirmingPack(null);
+        await loadPacksAndPlan();
+        setFeedback({
+          type: 'warning',
+          message:
+            result.error ||
+            'Le tarif de ce pack a été mis à jour. La liste des packs a été actualisée, veuillez vérifier le nouveau prix.'
+        });
+        return;
+      }
+
+      if (result.status === 'INSUFFICIENT_BALANCE') {
+        setInsufficientBalanceState(true);
+        setFeedback({
+          type: 'error',
+          message:
+            result.error ||
+            'Solde insuffisant dans votre portefeuille AfriSOS.'
+        });
+        return;
+      }
+
+      setFeedback({
+        type: 'error',
+        message: result.error || 'Une erreur est survenue lors de l\'activation.'
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOpenRechargeWallet = () => {
+    resetSecurityPackPurchaseAttempt();
+    onClose();
+    if (onOpenRecharge) {
+      onOpenRecharge();
+    }
+  };
+
+  return (
+    <div
+      data-desktop-overlay="true"
+      className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-0 sm:p-4 animate-in fade-in select-none"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg bg-white dark:bg-[#0E0E0E] text-gray-900 dark:text-white rounded-t-[2.5rem] sm:rounded-3xl border-2 border-amber-400 dark:border-[#D4AF37]/50 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] font-sans afrisos-desktop-modal"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <ModuleStatusGuard moduleId="security_pack" onBack={onClose} onGoHome={onClose}>
+          {/* EN-TÊTE */}
+          <div className="p-4 sm:p-5 bg-[#FAF7F2] dark:bg-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-700 dark:text-[#D4AF37] shadow-xs shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="px-2 py-0.5 rounded-full text-[8.5px] font-mono font-black uppercase bg-amber-500/15 text-amber-800 dark:text-[#D4AF37] border border-amber-500/30">
+                  PROTECTION CITOYENNE
+                </span>
+                <h2 className="text-base sm:text-lg font-black font-serif text-gray-900 dark:text-white tracking-wide mt-0.5">
+                  Pack Sécurité AfriSOS
+                </h2>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer"
+              className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer"
+              title="Fermer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* MON OFFRE ACTUELLE, MON SOLDE & UTILISATION DU JOUR */}
+          <div className="p-4 bg-gradient-to-r from-amber-50/60 via-amber-100/20 to-amber-50/60 dark:from-[#141414] dark:via-[#1A1813] dark:to-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] space-y-3 shrink-0">
+            {/* Mon offre actuelle */}
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-black/60 border border-amber-300 dark:border-[#D4AF37]/35 shadow-xs space-y-1">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[10px] font-mono font-extrabold uppercase text-amber-800 dark:text-[#D4AF37] flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
+                  Mon offre actuelle
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase border ${
+                    myPlan.effective.plan === 'pack'
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                      : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700'
+                  }`}
+                >
+                  {myPlan.effective.plan === 'pack' && myPlan.entitlement
+                    ? myPlan.entitlement.label
+                    : 'Offre Gratuite'}
+                </span>
+              </div>
+
+              {myPlan.effective.plan === 'pack' && myPlan.entitlement ? (
+                <div className="space-y-0.5 pt-0.5">
+                  <p className="text-xs font-bold text-gray-900 dark:text-white">
+                    {effectiveDailyLimit} SOS avec SMS automatiques par jour, {effectiveMaxContacts} contacts
+                  </p>
+                  <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                    <Calendar className="w-3 h-3" />
+                    <span>
+                      Actif jusqu'au{' '}
+                      {new Date(myPlan.entitlement.expiresAt).toLocaleDateString('fr-FR')}
+                    </span>
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs font-bold text-gray-900 dark:text-white pt-0.5">
+                  {effectiveDailyLimit} SOS avec SMS automatiques par jour, {effectiveMaxContacts} contacts
+                </p>
+              )}
+            </div>
+
+            {/* Solde & Utilisation du jour */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
+                <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
+                  <Wallet className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Mon solde Wallet
+                </span>
+                <div className="flex items-baseline gap-1 mt-1">
+                  <span className="text-xl font-serif font-black text-gray-900 dark:text-white">
+                    {walletBalanceXof.toLocaleString('fr-FR')}
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">
+                    FCFA
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
+                <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
+                  <MessageSquare className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Utilisation du jour
+                </span>
+                <div className="flex items-baseline gap-1 mt-1">
+                  <span className="text-xl font-serif font-black text-amber-600 dark:text-[#D4AF37]">
+                    {myPlan.usedToday} / {effectiveDailyLimit}
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">
+                    SOS
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* BANNIÈRE DE RETOUR (SUCCÈS / ERREUR / PRIX CHANGÉ / SOLDE INSUFFISANT) */}
+          {feedback && (
+            <div
+              className={`mx-4 mt-3 p-3.5 rounded-2xl text-xs space-y-2.5 ${
+                feedback.type === 'success'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-500/40'
+                  : feedback.type === 'warning'
+                    ? 'bg-amber-50 dark:bg-amber-950/80 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-500/40'
+                    : 'bg-rose-50 dark:bg-rose-950/80 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-500/40'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                {feedback.type === 'success' ? (
+                  <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                )}
+                <div className="flex-1 text-[11px] font-semibold leading-relaxed">
+                  {feedback.message}
+                </div>
+              </div>
+
+              {insufficientBalanceState && (
+                <button
+                  type="button"
+                  onClick={handleOpenRechargeWallet}
+                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Recharger mon portefeuille</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* FENÊTRE DE CONFIRMATION D'ACTIVATION */}
+          {confirmingPack && (
+            <div className="mx-4 mt-3 p-4 rounded-2xl bg-amber-50/90 dark:bg-[#18150E] border-2 border-amber-400 dark:border-[#D4AF37] space-y-3 text-xs shadow-md">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-serif font-black uppercase text-amber-900 dark:text-[#D4AF37] flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4" /> Confirmation d'activation
+                </h4>
+                <span className="font-mono font-bold text-[10px] text-gray-600 dark:text-gray-400">
+                  {confirmingPack.durationDays} jours
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-600 dark:text-gray-400">Pack choisi :</span>
+                  <span className="font-bold text-gray-900 dark:text-white">{confirmingPack.label}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-600 dark:text-gray-400">Montant à débiter :</span>
+                  <span className="font-mono font-black text-amber-700 dark:text-[#D4AF37]">
+                    {getSecurityPackEffectivePriceXof(confirmingPack).toLocaleString('fr-FR')} FCFA
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-600 dark:text-gray-400">Votre solde actuel :</span>
+                  <span className="font-mono font-bold text-gray-900 dark:text-white">
+                    {walletBalanceXof.toLocaleString('fr-FR')} FCFA
+                  </span>
+                </div>
+              </div>
+
+              {walletBalanceXof < getSecurityPackEffectivePriceXof(confirmingPack) ? (
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    onClick={handleOpenRechargeWallet}
+                    className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Recharger mon portefeuille</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmingPack(null);
+                      setInsufficientBalanceState(false);
+                    }}
+                    className="min-h-[44px] py-2.5 px-4 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-bold text-xs cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleConfirmPurchase}
+                    disabled={submitting}
+                    className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    {submitting ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4" />
+                    )}
+                    <span>
+                      {submitting ? 'Activation en cours...' : 'Confirmer l\'activation'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingPack(null)}
+                    disabled={submitting}
+                    className="min-h-[44px] py-2.5 px-4 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-bold text-xs cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* LISTE DES PACKS ACTIFS */}
+          <div className="p-4 overflow-y-auto flex-1 space-y-3 bg-[#FAF8F5] dark:bg-[#0A0A0A]">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black uppercase text-gray-800 dark:text-gray-300 font-serif tracking-wider">
+                Choisissez votre Pack Sécurité :
+              </span>
+              {loadingData && (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-600 dark:text-[#D4AF37]" />
+              )}
+            </div>
+
+            <div className="space-y-3">
+              {activePacks.map((pack) => {
+                const effectivePrice = getSecurityPackEffectivePriceXof(pack);
+                const isOfferNotExpired =
+                  !pack.offerEndsAt || new Date(pack.offerEndsAt).getTime() > Date.now();
+                const hasCrossedPrice = Boolean(
+                  isOfferNotExpired &&
+                    pack.originalPriceXof &&
+                    pack.originalPriceXof > effectivePrice
+                );
+                const discountPct =
+                  hasCrossedPrice && pack.originalPriceXof
+                    ? Math.round((1 - effectivePrice / pack.originalPriceXof) * 100)
+                    : null;
+
+                return (
+                  <div
+                    key={pack.id}
+                    className={`p-4 rounded-2xl border-2 transition-all relative space-y-3 ${
+                      pack.popular
+                        ? 'bg-amber-50/70 dark:bg-gradient-to-br dark:from-[#1E1B13] dark:to-[#11100C] border-amber-400 dark:border-[#D4AF37] shadow-sm'
+                        : 'bg-white dark:bg-[#141414] border-gray-200 dark:border-gray-800'
+                    }`}
+                  >
+                    {/* Badges d'offre spéciale / populaire / réduction */}
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-sm font-serif font-black text-gray-900 dark:text-white">
+                          {pack.label}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/15 text-amber-800 dark:text-[#D4AF37] border border-amber-500/30">
+                          {pack.durationDays} jours
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {pack.popular && (
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black">
+                            Populaire
+                          </span>
+                        )}
+                        {(pack.isSpecialOffer || hasCrossedPrice) &&
+                          (pack.specialOfferLabel || discountPct) && (
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase bg-rose-600 text-white flex items-center gap-0.5">
+                              <Tag className="w-2.5 h-2.5" />
+                              {pack.specialOfferLabel ||
+                                (discountPct ? `-${discountPct}%` : 'Offre spéciale')}
+                            </span>
+                          )}
+                        {pack.badge && (
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase bg-gray-100 dark:bg-gray-800 text-amber-800 dark:text-[#D4AF37] border border-amber-300 dark:border-[#D4AF37]/30">
+                            {pack.badge}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {pack.description && (
+                      <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+                        {pack.description}
+                      </p>
+                    )}
+
+                    {/* Avantages */}
+                    <div className="flex items-center gap-3 flex-wrap text-[11px] font-bold text-gray-800 dark:text-gray-200">
+                      <span className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gray-100 dark:bg-black/50 border border-gray-200 dark:border-gray-800">
+                        <MessageSquare className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
+                        {pack.dailySosSmsLimit} SOS / jour
+                      </span>
+                      <span className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gray-100 dark:bg-black/50 border border-gray-200 dark:border-gray-800">
+                        <Users className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
+                        {pack.maxAutoContacts} contacts SMS
+                      </span>
+                    </div>
+
+                    {/* Prix et bouton Activer */}
+                    <div className="pt-2 border-t border-gray-200/80 dark:border-gray-800/80 flex items-center justify-between gap-3">
+                      <div>
+                        {hasCrossedPrice && pack.originalPriceXof && (
+                          <span className="text-xs font-mono font-bold line-through text-rose-500 dark:text-rose-400 block">
+                            {pack.originalPriceXof.toLocaleString('fr-FR')} FCFA
+                          </span>
+                        )}
+                        <span className="text-base font-mono font-black text-amber-600 dark:text-[#D4AF37] block">
+                          {effectivePrice.toLocaleString('fr-FR')} FCFA
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleClickActivate(pack)}
+                        disabled={submitting}
+                        className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        <Sparkles className="w-4 h-4" />
+                        <span>Activer</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* TEXTE PERMANENT DE GRATUITÉ DES FONCTIONS VITALES */}
+          <div className="p-3.5 bg-[#FAF7F2] dark:bg-[#141414] border-t border-amber-200/60 dark:border-[#2A2A2A] flex items-start gap-2 text-[11px] text-gray-700 dark:text-gray-300 shrink-0">
+            <Info className="w-4 h-4 text-amber-600 dark:text-[#D4AF37] shrink-0 mt-0.5" />
+            <p className="font-medium leading-snug">
+              Toujours gratuits : alerte au fondateur, numéros d'urgence, envoi manuel par SMS ou WhatsApp.
+            </p>
+          </div>
+        </ModuleStatusGuard>
+      </div>
+    </div>
+  );
+};
