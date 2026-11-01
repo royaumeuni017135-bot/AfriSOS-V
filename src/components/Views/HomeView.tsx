@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { reuseUnchangedPublications } from '../../utils/stablePublications';
+import { voteDiag } from '../../utils/voteDiag';
 import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { 
   AlertTriangle, 
@@ -1181,13 +1182,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
       triggerAuthRequiredModal("Pour aimer et soutenir une publication citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
+    voteDiag(`HOME like ${pubId}`);
 
     if (pendingVotesRef.current.has(pubId)) {
+      voteDiag('HOME like BLOQUÉ : vote précédent encore en cours');
       return; // Ignore les clics rapides répétés
     }
 
     const pubToLike = publications.find(p => p.id === pubId);
     if (pubToLike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
+      voteDiag('HOME like -> chemin SIGNALEMENT');
       const targetIncId = pubToLike?.incidentId || pubToLike?.emergencyEventId || pubId;
       onVoteIncident(targetIncId, 'confirm');
       return;
@@ -1224,7 +1228,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     } : p));
 
     try {
+      voteDiag('HOME like -> chemin PUBLICATION');
       const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id, !isAlreadyLiked);
+      voteDiag(`HOME like réponse: success=${res?.success} nbLikes=${res?.likesCount} dejaLike=${isAlreadyLiked}`);
       if (res && res.success) {
         const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;
         const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
@@ -1253,13 +1259,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
       triggerAuthRequiredModal("Pour contester ou voter sur une publication citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
+    voteDiag(`HOME dislike ${pubId}`);
 
     if (pendingVotesRef.current.has(pubId)) {
+      voteDiag('HOME dislike BLOQUÉ : vote précédent encore en cours');
       return; // Ignore les clics rapides répétés
     }
 
     const pubToDislike = publications.find(p => p.id === pubId);
     if (pubToDislike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
+      voteDiag('HOME dislike -> chemin SIGNALEMENT');
       const targetIncId = pubToDislike?.incidentId || pubToDislike?.emergencyEventId || pubId;
       onVoteIncident(targetIncId, 'contest');
       return;
@@ -1296,7 +1305,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     } : p));
 
     try {
+      voteDiag('HOME dislike -> chemin PUBLICATION');
       const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id, !isAlreadyDisliked);
+      voteDiag(`HOME dislike réponse: success=${res?.success} nbDislikes=${res?.dislikesCount} dejaDisliked=${isAlreadyDisliked}`);
       if (res && res.success) {
         const finalDislikesCount = typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length;
         const finalLikesCount = typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length;
