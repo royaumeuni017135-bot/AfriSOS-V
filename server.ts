@@ -1613,6 +1613,10 @@ app.post("/api/wallet/spend", async (req, res) => {
           throw new Error("Cette compétence n'est pas mise en vente par le Fondateur.");
         }
 
+        if (progressSnap && progressSnap.exists && progressSnap.data()?.skills?.[itemId] === true) {
+          throw new Error("ALREADY_UNLOCKED: Cette compétence est déjà débloquée, aucun débit n'a été effectué.");
+        }
+
         if (!skillData.price || typeof skillData.price !== "number" || skillData.price <= 0) {
           throw new Error("Le tarif de cette compétence n'est pas configuré.");
         }
@@ -9302,22 +9306,27 @@ app.post("/api/raphael/action", async (req, res) => {
     // 5. SERVEUR : tant que mode n'est pas 'ACTIVE', refuse tout déblocage de compétence ou feature.
     if (currentRaphaelSkillsMode === 'ACTIVE') {
       // Auto unlock skills corresponding to the new state / prerequisites
-      globalSkills.forEach(node => {
-        if (node.enabled !== false && node.partnershipRequired !== true) {
-          const meetsLevel = progress.level >= (node.requiredLevel || 1);
-          const meetsXp = progress.xp >= (node.requiredXp || 0);
-          const hasPrereqs = Array.isArray(node.prerequisiteSkillIds)
-            ? node.prerequisiteSkillIds.every((prereqId: string) => progress.skills[prereqId] === true)
-            : true;
-          const hasMissions = Array.isArray(node.requiredMissions)
-            ? node.requiredMissions.every((mId: string) => progress.missionsCompleted.includes(mId))
-            : true;
+      for (let pass = 0; pass < 10; pass++) {
+        let changed = false;
+        globalSkills.forEach(node => {
+          if (node.enabled !== false && node.partnershipRequired !== true) {
+            const meetsLevel = progress.level >= (node.requiredLevel || 1);
+            const meetsXp = progress.xp >= (node.requiredXp || 0);
+            const hasPrereqs = Array.isArray(node.prerequisiteSkillIds)
+              ? node.prerequisiteSkillIds.every((prereqId: string) => progress.skills[prereqId] === true)
+              : true;
+            const hasMissions = Array.isArray(node.requiredMissions)
+              ? node.requiredMissions.every((mId: string) => progress.missionsCompleted.includes(mId))
+              : true;
 
-          if (meetsLevel && meetsXp && hasPrereqs && hasMissions) {
-            progress.skills[node.id] = true;
+            if (meetsLevel && meetsXp && hasPrereqs && hasMissions) {
+              if (progress.skills[node.id] !== true) changed = true;
+              progress.skills[node.id] = true;
+            }
           }
-        }
-      });
+        });
+        if (!changed) break;
+      }
 
       // Server-side Feature unlock scan
       // Fetch global features catalog directly from Firestore
