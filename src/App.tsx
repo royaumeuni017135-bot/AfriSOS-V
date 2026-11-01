@@ -1062,6 +1062,8 @@ function MainAppContent() {
     } catch (err: any) {
       // ANNULATION de la mise à jour optimiste en cas d'échec
       setIncidents(originalIncidents);
+      console.error('[VOTE_DIAG] échec du vote', { incidentId, voteType, code: err?.code, message: err?.message, err });
+      try { window.alert(`DIAGNOSTIC VOTE\nCode: ${err?.code || 'inconnu'}\nMessage: ${err?.message || String(err)}`); } catch {}
       
       // On ajoute une notification système non intrusive pour l'utilisateur
       NotificationRepository.add({
