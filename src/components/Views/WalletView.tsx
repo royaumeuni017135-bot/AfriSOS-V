@@ -215,11 +215,14 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
   const shouldShowSatchelCard = !isSatchelDeactivatedOrHidden;
 
-  const securityPackStatus = getModuleStatus('security_pack') || 'COMING_SOON';
-  const isSecurityPackCitizenVisible = isModuleCitizenVisible('security_pack');
+  const rawSecurityPackStatus = getModuleStatus('security_pack') || 'COMING_SOON';
+  const rawMonetizationStatus = getModuleStatus('monetization') || 'ACTIVE';
+  const securityPackStatus = rawSecurityPackStatus !== 'ACTIVE' ? rawSecurityPackStatus : rawMonetizationStatus;
+  const isSecurityPackCitizenVisible = isModuleCitizenVisible('security_pack') && isModuleCitizenVisible('monetization');
   const shouldShowSecurityPackCard =
     securityPackStatus !== 'INACTIVE' &&
-    ((securityPackStatus !== 'HIDDEN' && isSecurityPackCitizenVisible) || userIsFounder);
+    rawMonetizationStatus !== 'INACTIVE' &&
+    ((securityPackStatus !== 'HIDDEN' && rawMonetizationStatus !== 'HIDDEN' && isSecurityPackCitizenVisible) || userIsFounder);
 
   const isRechargeVisible = rechargeSub.visible && (systemConfig?.topupEnabled !== false || isFounder);
 

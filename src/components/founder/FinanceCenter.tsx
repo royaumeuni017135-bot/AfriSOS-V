@@ -4,7 +4,7 @@ import {
   Wallet as WalletIcon, ArrowDownRight, ArrowUpRight, CheckCircle2, XCircle, 
   Clock, AlertTriangle, ShieldCheck, DollarSign, X, Eye, PlusCircle, 
   UserCheck, ShieldAlert, Sparkles, RefreshCw, FileText, Smartphone, Settings,
-  Save, CheckCircle, Archive, ArchiveRestore, Palette, Coins, Sliders, Lock, Check, Search, User, Wrench
+  Save, CheckCircle, Archive, ArchiveRestore, Palette, Coins, Sliders, Lock, Check, Search, User, Wrench, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 import { db } from '../../config/firebase';
@@ -109,7 +109,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const [walletConfig, setWalletConfig] = useState<WalletAppConfig>(DEFAULT_WALLET_CONFIG);
   const [isLoading, setIsLoading] = useState(true);
   
-  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'ledger' | 'config' | 'metrics' | 'avatars'>('deposits');
+  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'ledger' | 'config' | 'metrics' | 'avatars' | 'security_packs'>('deposits');
   const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
   const [depositFilter, setDepositFilter] = useState<'PENDING' | 'VALIDATED' | 'REJECTED' | 'ARCHIVED' | 'ALL'>('PENDING');
 
@@ -122,6 +122,11 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const [editAvatarPrice, setEditAvatarPrice] = useState<number>(10);
   const [editAvatarStatus, setEditAvatarStatus] = useState<'ACTIVE' | 'FROZEN' | 'HIDDEN' | 'DRAFT'>('ACTIVE');
   const [editAvatarBadge, setEditAvatarBadge] = useState<'NOUVEAU' | 'POPULAIRE' | null>(null);
+  const [expandedAvatarIds, setExpandedAvatarIds] = useState<Record<string, boolean>>({});
+
+  const toggleAvatarExpanded = (id: string) => {
+    setExpandedAvatarIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   // Token direct credit form
   const [avatarCreditUid, setAvatarCreditUid] = useState('');
@@ -666,12 +671,20 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
           📜 Grand Livre ({ledger.length})
         </button>
         {isStrictFounderEmail && (
-          <button
-            onClick={() => setActiveSubTab('avatars')}
-            className={`flex-1 min-w-[160px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'avatars' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
-          >
-            🎨 Jetons, Offres & Avatars ({avatarCatalog.length})
-          </button>
+          <>
+            <button
+              onClick={() => setActiveSubTab('avatars')}
+              className={`flex-1 min-w-[160px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'avatars' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+            >
+              🎨 Jetons, Offres & Avatars ({avatarCatalog.length})
+            </button>
+            <button
+              onClick={() => setActiveSubTab('security_packs')}
+              className={`flex-1 min-w-[140px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'security_packs' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+            >
+              🛡️ Pack Sécurité
+            </button>
+          </>
         )}
         <button
           onClick={() => setActiveSubTab('config')}
@@ -1287,10 +1300,6 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             currentUserEmail={auth?.currentUser?.email || user?.email}
             onNotify={(msg) => onAddAuditLog(msg, 'system')}
           />
-          <SecurityPacksManagerPanel
-            currentUserEmail={auth?.currentUser?.email || user?.email}
-            onNotify={(msg) => onAddAuditLog(msg, 'system')}
-          />
 
           {/* Modal Sélection & Octroi de Jetons */}
           <GrantAvatarTokensModal
@@ -1311,12 +1320,48 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   <Palette className="w-4 h-4 text-[var(--afrisos-gold)]" /> Catalogue des Avatars Payants & Offres Spéciales
                 </h4>
                 <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                  Modifiez les prix en jetons, ajoutez un ancien montant barré, activez des offres spéciales et gérez le statut (`ACTIVE`, `FROZEN`, `HIDDEN`).
+                  Cliquez sur « Déplier » sur un avatar pour modifier ses prix en jetons, ancien montant barré, statut ou fin d'offre.
                 </p>
               </div>
 
-              {/* Status Filter */}
+              {/* Status Filter + Fold/Unfold All */}
               <div className="flex items-center gap-1.5 flex-wrap">
+                {(() => {
+                  const visibleAvatars = avatarCatalog.filter(
+                    (item) => avatarStatusFilter === 'ALL' || item.status === avatarStatusFilter
+                  );
+                  const areAllVisibleExpanded =
+                    visibleAvatars.length > 0 && visibleAvatars.every((a) => Boolean(expandedAvatarIds[a.id]));
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (areAllVisibleExpanded) {
+                          setExpandedAvatarIds({});
+                        } else {
+                          const next: Record<string, boolean> = { ...expandedAvatarIds };
+                          visibleAvatars.forEach((a) => {
+                            next[a.id] = true;
+                          });
+                          setExpandedAvatarIds(next);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-[var(--afrisos-gold)] border border-amber-500/30 text-[10px] font-mono font-black flex items-center gap-1 transition-all cursor-pointer"
+                    >
+                      {areAllVisibleExpanded ? (
+                        <>
+                          <ChevronUp className="w-3.5 h-3.5" />
+                          <span>Tout plier</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="w-3.5 h-3.5" />
+                          <span>Tout déplier</span>
+                        </>
+                      )}
+                    </button>
+                  );
+                })()}
                 {(['ALL', 'ACTIVE', 'FROZEN', 'HIDDEN', 'DRAFT'] as const).map(st => (
                   <button
                     key={st}
@@ -1342,6 +1387,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   const avatarDiscountPct = hasCrossedAvatarTokens && item.originalPriceTokens
                     ? Math.round((1 - item.priceTokens / item.originalPriceTokens) * 100)
                     : null;
+                  const isExpanded = Boolean(expandedAvatarIds[item.id]);
 
                   return (
                   <div key={item.id} className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-gray-200 dark:border-gray-800 space-y-3 relative group hover:border-[var(--afrisos-gold)]/60 transition-all">
@@ -1365,32 +1411,53 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                       </div>
                     </div>
 
-                    {/* Preview + Info */}
-                    <div className="flex items-center gap-3">
-                      <div className="w-16 h-16 rounded-2xl bg-gray-900 border-2 border-[var(--afrisos-gold)]/40 p-1 flex items-center justify-center shrink-0">
-                        <img src={item.previewUrl} alt={item.name} className="w-full h-full object-contain rounded-xl" />
-                      </div>
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <h5 className="text-xs font-black text-[var(--afrisos-text)] truncate">{item.name}</h5>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {hasCrossedAvatarTokens && (
-                            <span className="text-[10px] font-mono font-bold line-through text-rose-500 dark:text-rose-400">
-                              {item.originalPriceTokens} Jetons
+                    {/* Preview + Info + Bouton Plier / Déplier */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-16 h-16 rounded-2xl bg-gray-900 border-2 border-[var(--afrisos-gold)]/40 p-1 flex items-center justify-center shrink-0">
+                          <img src={item.previewUrl} alt={item.name} className="w-full h-full object-contain rounded-xl" />
+                        </div>
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <h5 className="text-xs font-black text-[var(--afrisos-text)] truncate">{item.name}</h5>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {hasCrossedAvatarTokens && (
+                              <span className="text-[10px] font-mono font-bold line-through text-rose-500 dark:text-rose-400">
+                                {item.originalPriceTokens} Jetons
+                              </span>
+                            )}
+                            <span className="text-xs font-mono font-black text-amber-700 dark:text-[var(--afrisos-gold)]">
+                              {item.priceTokens} Jetons
+                            </span>
+                          </div>
+                          {item.badge && (
+                            <span className="inline-block px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40">
+                              {item.badge}
                             </span>
                           )}
-                          <span className="text-xs font-mono font-black text-amber-700 dark:text-[var(--afrisos-gold)]">
-                            {item.priceTokens} Jetons
-                          </span>
                         </div>
-                        {item.badge && (
-                          <span className="inline-block px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40">
-                            {item.badge}
-                          </span>
-                        )}
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => toggleAvatarExpanded(item.id)}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-[var(--afrisos-gold)] border border-amber-500/30 text-[10px] font-mono font-black flex items-center gap-1 shrink-0 transition-all cursor-pointer"
+                      >
+                        {isExpanded ? (
+                          <>
+                            <ChevronUp className="w-3 h-3" />
+                            <span>Plier</span>
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="w-3 h-3" />
+                            <span>Déplier</span>
+                          </>
+                        )}
+                      </button>
                     </div>
 
-                    {/* Editable Controls */}
+                    {/* Editable Controls (visibles uniquement quand déplié) */}
+                    {isExpanded && (
                     <div className="pt-2 border-t border-gray-200 dark:border-gray-800/80 space-y-2 text-xs">
                       <div className="grid grid-cols-2 gap-2">
                         <div>
@@ -1466,6 +1533,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                         </div>
                       </div>
                     </div>
+                    )}
                   </div>
                   );
                 })}
@@ -1542,6 +1610,42 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             </div>
           </div>
         </div>
+        )
+      )}
+
+      {/* SUB-TAB: SECURITY PACKS (SOUS-MODULE DÉDIÉ EXCLUSIVEMENT AU PACK SÉCURITÉ) */}
+      {activeSubTab === 'security_packs' && (
+        !isStrictFounderEmail ? (
+          <div className="p-6 rounded-3xl bg-amber-50 dark:bg-[#12100B] border-2 border-amber-400 dark:border-[#D4AF37]/50 text-center space-y-2">
+            <Lock className="w-8 h-8 text-amber-600 dark:text-[#D4AF37] mx-auto" />
+            <h3 className="text-sm font-serif font-black uppercase text-gray-900 dark:text-white">
+              Accès Strictement Réservé au Fondateur Suprême
+            </h3>
+            <p className="text-xs text-gray-600 dark:text-gray-400">
+              Personne d'autre ne peut consulter ou modifier les Packs Sécurité, les quotas SOS/SMS automatiques ou l'offre gratuite.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <div className="p-5 rounded-3xl bg-amber-50/90 dark:bg-[#0D1017] border-2 border-amber-400/70 dark:border-[var(--afrisos-gold)]/60 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-amber-800 dark:text-[var(--afrisos-gold)]">
+                  <ShieldCheck className="w-5 h-5" />
+                  <h3 className="text-sm font-serif font-black uppercase tracking-wider">
+                    Sous-Module Souverain : Pack Sécurité & Quotas SOS / SMS
+                  </h3>
+                </div>
+                <p className="text-xs text-gray-700 dark:text-gray-300">
+                  Administration souveraine dédiée au Pack Sécurité : offre gratuite par défaut, formules payantes en FCFA, offres spéciales et visibilité citoyenne.
+                </p>
+              </div>
+            </div>
+
+            <SecurityPacksManagerPanel
+              currentUserEmail={auth?.currentUser?.email || user?.email}
+              onNotify={(msg) => onAddAuditLog(msg, 'system')}
+            />
+          </div>
         )
       )}
 

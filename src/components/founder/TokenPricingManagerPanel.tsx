@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Coins, Tag, Sparkles, Save, RefreshCw, Plus, Trash2, Lock, CheckCircle2,
-  AlertTriangle, ShoppingBag, Wrench, Eye, EyeOff
+  AlertTriangle, ShoppingBag, Wrench, Eye, EyeOff, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../../config/firebase';
@@ -35,6 +35,25 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
   const [seeding, setSeeding] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [showNewPackForm, setShowNewPackForm] = useState(false);
+  const [expandedPackIds, setExpandedPackIds] = useState<Record<string, boolean>>({});
+
+  const togglePackExpanded = (id: string) => {
+    setExpandedPackIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const areAllPacksExpanded = packs.length > 0 && packs.every((p) => Boolean(expandedPackIds[p.id]));
+
+  const toggleAllPacksExpanded = () => {
+    if (areAllPacksExpanded) {
+      setExpandedPackIds({});
+    } else {
+      const next: Record<string, boolean> = {};
+      packs.forEach((p) => {
+        next[p.id] = true;
+      });
+      setExpandedPackIds(next);
+    }
+  };
 
   const [newPack, setNewPack] = useState<TokenPackConfig>({
     id: `pack_promo_${Date.now().toString().slice(-4)}`,
@@ -517,6 +536,30 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
         </form>
       )}
 
+      {/* BARRE PLIER / DÉPLIER LES OFFRES DE JETONS */}
+      <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+        <span className="text-[11px] font-mono font-bold text-gray-600 dark:text-gray-400">
+          {packs.length} offres de jetons • Cliquez sur « Déplier » sur une offre pour modifier tous ses paramètres
+        </span>
+        <button
+          type="button"
+          onClick={toggleAllPacksExpanded}
+          className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-[#D4AF37] border border-amber-500/30 font-mono font-black text-[11px] flex items-center gap-1.5 transition-all cursor-pointer"
+        >
+          {areAllPacksExpanded ? (
+            <>
+              <ChevronUp className="w-3.5 h-3.5" />
+              <span>Tout plier</span>
+            </>
+          ) : (
+            <>
+              <ChevronDown className="w-3.5 h-3.5" />
+              <span>Tout déplier</span>
+            </>
+          )}
+        </button>
+      </div>
+
       {/* LISTE DES PACKS DE JETONS & OFFRES SPÉCIALES */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {packs.map((pack) => {
@@ -527,6 +570,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
             hasCrossedPrice && pack.originalPriceXof
               ? Math.round((1 - pack.priceXof / pack.originalPriceXof) * 100)
               : null;
+          const isExpanded = Boolean(expandedPackIds[pack.id]);
 
           return (
             <div
@@ -539,12 +583,19 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                     : 'bg-gray-50 dark:bg-[#121620] border-gray-200 dark:border-gray-800'
               }`}
             >
-              {/* APERÇU EN DIRECT DU RENDU CITOYEN */}
+              {/* APERÇU ESSENTIEL DU PACK + BOUTON PLIER / DÉPLIER */}
               <div className="p-3 rounded-xl bg-white dark:bg-[#181818] border border-amber-300/70 dark:border-[#D4AF37]/30 flex items-center justify-between gap-2 shadow-2xs">
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-[#D4AF37] font-bold">
                       Aperçu Citoyen
+                    </span>
+                    <span className={`text-[8.5px] font-mono font-black uppercase px-1.5 py-0.5 rounded ${
+                      pack.active === false
+                        ? 'bg-gray-500/20 text-gray-500 dark:text-gray-400'
+                        : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                    }`}>
+                      {pack.active === false ? 'Masqué' : 'Actif'}
                     </span>
                     {(pack.isSpecialOffer || hasCrossedPrice) && (
                       <span className="px-2 py-0.5 rounded-full text-[8.5px] font-mono font-black uppercase bg-rose-600 text-white flex items-center gap-0.5">
@@ -558,7 +609,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                       </span>
                     )}
                   </div>
-                  <div className="flex items-baseline gap-1.5 mt-1">
+                  <div className="flex items-baseline gap-1.5 mt-1 flex-wrap">
                     <Coins className="w-4 h-4 text-amber-600 dark:text-[#D4AF37] self-center" />
                     {hasCrossedTokens && (
                       <span className="text-xs font-mono line-through text-gray-400">
@@ -574,26 +625,48 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                   </div>
                 </div>
 
-                <div className="text-right">
-                  {hasCrossedPrice && pack.originalPriceXof && (
-                    <div className="flex items-center justify-end gap-1">
-                      <span className="text-[11px] font-mono font-bold line-through text-rose-500 dark:text-rose-400">
-                        {pack.originalPriceXof.toLocaleString('fr-FR')} XOF
-                      </span>
-                      {discountPct && discountPct > 0 && (
-                        <span className="text-[9px] font-mono font-black px-1 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300">
-                          -{discountPct}%
+                <div className="text-right shrink-0 flex flex-col items-end gap-1.5">
+                  <div>
+                    {hasCrossedPrice && pack.originalPriceXof && (
+                      <div className="flex items-center justify-end gap-1">
+                        <span className="text-[11px] font-mono font-bold line-through text-rose-500 dark:text-rose-400">
+                          {pack.originalPriceXof.toLocaleString('fr-FR')} XOF
                         </span>
-                      )}
-                    </div>
-                  )}
-                  <span className="text-sm font-mono font-black text-amber-600 dark:text-[#D4AF37] block">
-                    {pack.priceXof.toLocaleString('fr-FR')} XOF
-                  </span>
+                        {discountPct && discountPct > 0 && (
+                          <span className="text-[9px] font-mono font-black px-1 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300">
+                            -{discountPct}%
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <span className="text-sm font-mono font-black text-amber-600 dark:text-[#D4AF37] block">
+                      {pack.priceXof.toLocaleString('fr-FR')} XOF
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => togglePackExpanded(pack.id)}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-[#D4AF37] border border-amber-500/30 text-[10px] font-mono font-black flex items-center gap-1 transition-all cursor-pointer"
+                  >
+                    {isExpanded ? (
+                      <>
+                        <ChevronUp className="w-3 h-3" />
+                        <span>Plier</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="w-3 h-3" />
+                        <span>Déplier</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
 
-              {/* CHAMPS D'ÉDITION DU PACK */}
+              {/* CHAMPS D'ÉDITION DU PACK (VISIBLES QUAND DÉPLIÉ) */}
+              {isExpanded && (
+              <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                 <div className="col-span-2">
                   <label className="block text-[9px] font-mono font-bold text-gray-600 dark:text-gray-400 mb-0.5">
@@ -765,6 +838,8 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                   </button>
                 </div>
               </div>
+              </>
+              )}
             </div>
           );
         })}

@@ -683,7 +683,7 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     status: 'ACTIVE',
     route: 'monetization',
     componentName: 'MonetizationDrawer',
-    childrenIds: ['monetization_plans', 'monetization_sentinel_pass'],
+    childrenIds: ['monetization_plans', 'monetization_sentinel_pass', 'security_pack'],
     allowGuest: true,
     allowUser: true,
     allowedRoles: ['GUEST', 'USER', 'SENTINEL', 'ADMIN', 'FOUNDER'],
