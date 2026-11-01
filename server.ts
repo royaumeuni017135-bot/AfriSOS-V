@@ -10271,7 +10271,7 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
         .get();
 
       if (recentLogs.size >= dailyLimit) {
-        res.status(429).json({ error: "Limite de 3 SOS notifiés par jour par le serveur dépassée." });
+        res.status(429).json({ error: `Limite de ${dailyLimit} SOS notifiés par jour par le serveur dépassée. Appelez directement les secours.` });
         return;
       }
     } catch (limitErr) {

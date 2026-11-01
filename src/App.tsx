@@ -1814,6 +1814,7 @@ function MainAppContent() {
                 }}
                 onOpenHelp={() => changeView('help')}
                 onOpenSupportChat={() => changeView('support-chat')}
+                onOpenLegalTexts={() => changeView('legal')}
                 deferredPrompt={deferredPrompt}
                 onInstallPwa={() => {
                   if (deferredPrompt) {

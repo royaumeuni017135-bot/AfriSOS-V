@@ -823,7 +823,7 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
         confirmerIds: targetIncident.confirmerIds || [],
         sentinelConfirmerIds: targetIncident.sentinelConfirmerIds || [],
         contesterIds: targetIncident.contesterIds || []
-      });
+      }, { strict: true });
     } catch (err) {
       // Rollback vote personnel en local en cas d'échec
       savePersonalVote(userId, incidentId, currentVote);
@@ -977,7 +977,7 @@ export async function resolveIncident(incidentId: string, resolvedByUserId?: str
         confidenceStatus: 'resolu',
         intelligenceStatus: 'RESOLVED',
         updatedAt: nowIso
-      });
+      }, { strict: true });
     } catch (e) {
       console.warn('[storage] Firestore resolution sync failed (saved in local store):', e);
     }

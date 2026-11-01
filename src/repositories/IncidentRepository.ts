@@ -459,7 +459,7 @@ export class IncidentRepository {
     setTimeout(() => { this.retryPendingSync(); }, 12000);
   }
 
-  static async update(incidentId: string, updates: Partial<Incident>): Promise<Incident[]> {
+  static async update(incidentId: string, updates: Partial<Incident>, options?: { strict?: boolean }): Promise<Incident[]> {
     const all = this.getAll();
     const updated = all.map(inc => inc.id === incidentId ? { ...inc, ...updates, updatedAt: new Date().toISOString() } : inc);
     this.saveAll(updated);
@@ -478,6 +478,10 @@ export class IncidentRepository {
           await updateDoc(incidentRef, cleanUpdates);
         }
       } catch (err: any) {
+        if (options?.strict && err?.code !== 'not-found') {
+          this.saveAll(all);   // annule la mise à jour locale : Firebase a refusé
+          throw err;
+        }
         if (err?.code !== 'not-found' && err?.code !== 'permission-denied') {
           console.warn('[IncidentRepository] Firestore update warning (mis à jour en local uniquement):', err?.message || err);
         }

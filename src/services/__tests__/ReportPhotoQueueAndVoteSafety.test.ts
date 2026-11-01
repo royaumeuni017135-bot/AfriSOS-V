@@ -197,6 +197,13 @@ describe('ReportPhotoQueueAndVoteSafety Tests', () => {
       confirmerIds: ['initial_author_uid']
     };
 
+    vi.spyOn(IncidentRepository, 'update').mockImplementation(async (incidentId, updates) => {
+      const all = IncidentRepository.getAll();
+      const updated = all.map(inc => inc.id === incidentId ? { ...inc, ...updates, updatedAt: new Date().toISOString() } : inc);
+      IncidentRepository.saveAll(updated);
+      return updated;
+    });
+
     IncidentRepository.add(testIncident);
 
     // Vote 'confirm' (pouce levé) sur l'identifiant 'inc_...'
@@ -227,6 +234,13 @@ describe('ReportPhotoQueueAndVoteSafety Tests', () => {
 
   // 7. Signalement photo/vidéo : compteurs initiaux à 0 et l'auteur peut liker/disliker lui-même
   it('7. Signalement photo/vidéo : démarre à 0 like / 0 dislike et permet à l’auteur de liker ou disliker lui-même', async () => {
+    vi.spyOn(IncidentRepository, 'update').mockImplementation(async (incidentId, updates) => {
+      const all = IncidentRepository.getAll();
+      const updated = all.map(inc => inc.id === incidentId ? { ...inc, ...updates, updatedAt: new Date().toISOString() } : inc);
+      IncidentRepository.saveAll(updated);
+      return updated;
+    });
+
     const { addIncident, voteIncident, getPersonalVotes } = await import('../../utils/storage');
     const authorId = `author_self_vote_${Date.now()}`;
 
