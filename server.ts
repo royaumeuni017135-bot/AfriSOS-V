@@ -183,7 +183,9 @@ function setupRaphaelSkillsModeListener() {
   }
 }
 
-setupRaphaelSkillsModeListener();
+if (!process.env.VITEST) {
+  setupRaphaelSkillsModeListener();
+}
 
 function getInlineScriptHashes(): string[] {
   try {
@@ -14462,13 +14464,8 @@ async function startServer() {
       }
 
       const userRef = adminDb.collection("users").doc(authUser.uid);
-      const userSnap = await userRef.get();
-
-      if (userSnap.exists) {
-        return res.json({ success: true, created: false });
-      }
-
-      // Création initiale sécurisée du document profil via Admin SDK
+      
+      // Valeurs par défaut pour la création ou le complément
       const authUserAny = authUser as any;
       const displayName = authUserAny.displayName || authUserAny.name || authUser.email?.split('@')[0] || 'Membre AfriSOS';
       const photoURL = authUserAny.photoURL || authUserAny.picture || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
@@ -14478,11 +14475,10 @@ async function startServer() {
         .slice(0, 20);
 
       const nowIso = new Date().toISOString();
-      const initialProfile = {
+      const initialProfile: Record<string, any> = {
         displayName,
         email: authUser.email || '',
         pseudo: generatedPseudo,
-        // Souveraineté : publicPseudo est désormais exclusivement attribué par l'endpoint dédié
         bio: 'Membre de la communauté de vigilance AfriSOS.',
         photoURL,
         city: 'Abidjan',
@@ -14499,12 +14495,42 @@ async function startServer() {
         updatedAt: nowIso
       };
 
-      await userRef.set(initialProfile);
+      const result = await adminDb.runTransaction(async (transaction) => {
+        const snap = await transaction.get(userRef);
+        
+        if (!snap.exists) {
+          // Création complète
+          transaction.set(userRef, initialProfile);
+          return { created: true, completed: false };
+        }
 
-      return res.json({ success: true, created: true });
+        const uData = snap.data() || {};
+        const missing: Record<string, any> = {};
+        const coreFields = [
+          'role', 'level', 'trustScore', 'points', 'contributions', 
+          'status', 'sentinelStatus', 'sentinelRankTitle', 'createdAt', 
+          'email', 'photoURL'
+        ];
+
+        coreFields.forEach(field => {
+          if (uData[field] === undefined || uData[field] === null) {
+            missing[field] = initialProfile[field];
+          }
+        });
+
+        if (Object.keys(missing).length > 0) {
+          missing.updatedAt = nowIso;
+          transaction.update(userRef, missing);
+          return { created: false, completed: true };
+        }
+
+        return { created: false, completed: false };
+      });
+
+      return res.json({ success: true, ...result });
     } catch (err: any) {
       console.error("[Profile Ensure Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la vérification du profil." });
+      return res.status(500).json({ success: false, error: "Erreur lors de la vérification du profil." });
     }
   });
 

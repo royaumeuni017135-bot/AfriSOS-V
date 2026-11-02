@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { 
   signInWithPopup, 
   signInWithRedirect,
@@ -141,6 +141,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
   const [showSignOutModal, setShowSignOutModal] = useState<boolean>(false);
   const [pendingSignOutCallback, setPendingSignOutCallback] = useState<(() => void) | null>(null);
+  
+  // Ref to track if ensurePublicPseudo has been called in the current session to avoid loops
+  const ensurePseudoCalledInSession = useRef<string | null>(null);
 
   const updateSystemConfig = async (updatedData: Partial<SystemConfig>) => {
     const isBlacklisted = isBlacklistedFounderEmail(firebaseUser?.email || user?.email);
@@ -378,6 +381,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             (memberProfile as any).locationExplicitlySet = hasExplicitLocation;
             UserRepository.save(memberProfile);
             setUser(memberProfile);
+
+            // SOUVERAINETÉ : Si le pseudo public manque, on demande l'attribution
+            if (!uData.publicPseudo) {
+              ensureServerProfile(fUser).then(() => ensurePublicPseudo(fUser));
+            }
           } else {
             restoreOrInitCloudSettings(fUser.uid, null);
             ensureServerProfile(fUser).then(() => {
@@ -385,7 +393,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 displayName: memberProfile.name,
                 email: fUser.email || '',
                 pseudo: memberProfile.pseudo,
-                // SOUVERAINETÉ : publicPseudo est désormais exclusivement attribué par l'endpoint dédié
                 publicAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
                 bio: memberProfile.bio || '',
                 city: memberProfile.city || '',
@@ -577,6 +584,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 acceptedAt: uData?.acceptedAt || currentSaved.acceptedAt
               };
               (mergedProfile as any).locationExplicitlySet = hasExplicitLoc;
+
+              // SOUVERAINETÉ : Si le pseudo public manque, on demande l'attribution (UNE SEULE FOIS par session pour ce document)
+              if (uSnap.exists() && !uData?.publicPseudo && ensurePseudoCalledInSession.current !== fUser.uid) {
+                ensurePseudoCalledInSession.current = fUser.uid;
+                ensureServerProfile(fUser).then(() => ensurePublicPseudo(fUser));
+              }
 
               if (!isSupreme && (uData?.accountStatus === 'PENDING_DELETION' || uData?.isDeleted === true)) {
                 console.warn('[AuthContext] Compte en cours de suppression. Déconnexion immédiate.');
