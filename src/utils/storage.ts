@@ -542,7 +542,10 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
   const initialExpiresAt = calculateInitialExpiresAt(nowIso, newIncidentData.type);
 
   const isFounderUser = currentUser ? PublicationService.isFounder(currentUser.email, currentUser) : false;
-  const authorPseudo = currentUser?.publicPseudo || currentUser?.pseudo || generateStablePublicPseudo(effectiveAuthorId, currentUser?.role, currentUser?.name, currentUser?.email);
+  const authorPseudo =
+    currentUser?.publicPseudo && /^Veilleur[\s-]\d+/i.test(currentUser.publicPseudo.trim())
+      ? currentUser.publicPseudo.trim()
+      : generateStablePublicPseudo(effectiveAuthorId, currentUser?.role, currentUser?.name, currentUser?.email);
   const publicAuthorName = isFounderUser ? (currentUser?.name || 'AfriSOS officiel') : authorPseudo;
 
   const rawMedia = (newIncidentData as any).media;
@@ -590,12 +593,18 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     authorId: effectiveAuthorId,
     authorName: publicAuthorName,
     authorPseudo: authorPseudo,
-    authorAvatar: currentUser ? getSafePublicAvatar(currentUser, currentUser.avatar) : undefined,
+    authorAvatar: currentUser ? getSafePublicAvatar(currentUser, currentUser.publicAvatar) : undefined,
     authorLevel: currentUser?.level || 'Nouveau',
     ...(mediaUrl ? { mediaUrl } : {}),
     mediaType: mediaType as any,
     ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {})
   };
+
+  console.log('[INCIDENT_CREATE] Création incident :', {
+    id: newIncident.id,
+    mediaUrl: newIncident.mediaUrl,
+    mediaType: newIncident.mediaType
+  });
 
   const updatedIncidents = IncidentRepository.add(newIncident);
 

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { X, Crown, Car, Shield, Store, Zap, Check, Sparkles } from 'lucide-react';
+import { X, Crown, Car, Shield, Store, Zap, Check, Sparkles, ShieldCheck } from 'lucide-react';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
+import { SecurityPackModal } from './SecurityPackModal';
 import { ModuleStatusGuard } from './ModuleStatusGuard';
+import { useModuleRegistry } from '../context/ModuleRegistryContext';
 
 interface MonetizationDrawerProps {
   isOpen: boolean;
@@ -10,6 +12,14 @@ interface MonetizationDrawerProps {
 
 export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, onClose }) => {
   const [showSubModal, setShowSubModal] = useState(false);
+  const [showSecurityPackModal, setShowSecurityPackModal] = useState(false);
+
+  const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
+  const securityPackStatus = getModuleStatus('security_pack') || 'COMING_SOON';
+  const isSecurityPackCitizenVisible = isModuleCitizenVisible('security_pack');
+  const shouldShowSecurityPackCard =
+    securityPackStatus !== 'INACTIVE' &&
+    ((securityPackStatus !== 'HIDDEN' && isSecurityPackCitizenVisible) || isSuperFounder);
 
   if (!isOpen) return null;
 
@@ -94,6 +104,38 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
               </p>
             </div>
 
+            {/* 4. Pack Sécurité (visible selon le registre de modules) */}
+            {shouldShowSecurityPackCard && (
+              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] light:from-[#FFFDF8] light:to-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/40 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Pack Sécurité
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {securityPackStatus === 'COMING_SOON' && (
+                      <span className="text-[9px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 light:text-amber-800 font-mono font-bold border border-amber-500/30">
+                        🚀 Bientôt disponible
+                      </span>
+                    )}
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] font-bold border border-[#D4AF37]/30 font-mono">
+                      Dès 1 000 FCFA
+                    </span>
+                  </div>
+                </div>
+                <p className="text-xs text-gray-300 light:text-[#171513]">
+                  Augmentez votre limite quotidienne de SOS avec SMS automatiques et le nombre de contacts de confiance notifiés.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowSecurityPackModal(true)}
+                  className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-white/10 light:bg-[#FFFDF8] hover:bg-white/15 light:hover:bg-[#F2ECE0] text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Voir les packs</span>
+                </button>
+              </div>
+            )}
+
           </div>
 
           <div className="space-y-2">
@@ -119,6 +161,11 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
       <SubscriptionPlansModal 
         isOpen={showSubModal}
         onClose={() => setShowSubModal(false)}
+      />
+
+      <SecurityPackModal
+        isOpen={showSecurityPackModal}
+        onClose={() => setShowSecurityPackModal(false)}
       />
     </>
   );

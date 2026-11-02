@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { getSafePublicAvatar, isFounderOrCofounder } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl } from '../utils/publicIdentity';
 import { UserRepository } from '../repositories/UserRepository';
 import { PublicationRepository } from '../repositories/PublicationRepository';
 
@@ -48,8 +48,13 @@ export function useLiveAvatar(
         return getSafePublicAvatar(localUser as any, fallbackAvatar);
       }
       const latestPubAvatar = PublicationRepository.getLatestAuthorAvatar(authorId);
-      if (latestPubAvatar && !latestPubAvatar.includes('dicebear')) {
-        return latestPubAvatar;
+      if (latestPubAvatar) {
+        if (isFounderOrCofounder(authorId) && !latestPubAvatar.includes('dicebear')) {
+          return latestPubAvatar;
+        }
+        if (!isFounderOrCofounder(authorId) && isSimplePublicAvatarUrl(latestPubAvatar)) {
+          return latestPubAvatar;
+        }
       }
     }
     return getSafePublicAvatar(authorId ? { id: authorId, authorId } : undefined, fallbackAvatar);

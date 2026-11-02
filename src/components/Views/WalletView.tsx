@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { PublicationService } from '../../services/PublicationService';
 import { CosmeticTokenSatchelModal } from '../Wallet/CosmeticTokenSatchelModal';
+import { SecurityPackModal } from '../SecurityPackModal';
 import { isSupremeFounder } from '../../config/founder';
 
 const UserProofImage: React.FC<{ topupId: string; proofMediaUrl?: string }> = ({ topupId, proofMediaUrl }) => {
@@ -214,6 +215,15 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
   const shouldShowSatchelCard = !isSatchelDeactivatedOrHidden;
 
+  const rawSecurityPackStatus = getModuleStatus('security_pack') || 'COMING_SOON';
+  const rawMonetizationStatus = getModuleStatus('monetization') || 'ACTIVE';
+  const securityPackStatus = rawSecurityPackStatus !== 'ACTIVE' ? rawSecurityPackStatus : rawMonetizationStatus;
+  const isSecurityPackCitizenVisible = isModuleCitizenVisible('security_pack') && isModuleCitizenVisible('monetization');
+  const shouldShowSecurityPackCard =
+    securityPackStatus !== 'INACTIVE' &&
+    rawMonetizationStatus !== 'INACTIVE' &&
+    ((securityPackStatus !== 'HIDDEN' && rawMonetizationStatus !== 'HIDDEN' && isSecurityPackCitizenVisible) || userIsFounder);
+
   const isRechargeVisible = rechargeSub.visible && (systemConfig?.topupEnabled !== false || isFounder);
 
   const { creditAccount: rawAccount } = useWalletBalance(userId);
@@ -229,6 +239,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const [isBetaInfoOpen, setIsBetaInfoOpen] = useState(false);
   const [isDepositNumbersOpen, setIsDepositNumbersOpen] = useState(false);
   const [isSatchelOpen, setIsSatchelOpen] = useState(false);
+  const [isSecurityPackOpen, setIsSecurityPackOpen] = useState(false);
   const [tokenBalance, setTokenBalance] = useState<number>(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -852,6 +863,51 @@ export const WalletView: React.FC<WalletViewProps> = ({
         availableXofBalance={creditAccount.availableCredits}
         onOpenRecharge={() => setActiveTab('recharge')}
         isFounder={userIsFounder}
+      />
+
+      {/* CARD 3 : PACK SÉCURITÉ (SOS & SMS AUTOMATIQUES) */}
+      {shouldShowSecurityPackCard && (
+        <div className="p-4 rounded-3xl bg-gradient-to-r from-amber-50/80 via-orange-50/40 to-amber-50/80 dark:bg-gradient-to-r dark:from-[#171513] dark:via-[#1C180E] dark:to-[#12110D] border border-amber-300 dark:border-[#D4AF37]/40 shadow-md flex items-center justify-between gap-3 mt-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-700 dark:text-[#D4AF37] shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h3 className="text-xs font-black text-gray-900 dark:text-white font-serif">Pack Sécurité</h3>
+                <span className="px-2 py-0.2 rounded-full text-[8px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-[#D4AF37] border border-amber-500/30">
+                  SOS & SMS
+                </span>
+                {securityPackStatus === 'COMING_SOON' && (
+                  <span className="px-2 py-0.2 rounded-full text-[8px] font-mono font-bold bg-amber-500/15 text-amber-700 dark:text-[#D4AF37] border border-amber-500/30">
+                    🚀 Bientôt disponible
+                  </span>
+                )}
+              </div>
+              <p className="text-[10px] text-gray-600 dark:text-gray-400">
+                Limite SOS et contacts SMS plus élevés, payés avec le Wallet
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsSecurityPackOpen(true)}
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-extrabold text-xs flex items-center gap-1.5 active:scale-95 transition-all shadow-md cursor-pointer shrink-0"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Voir les packs</span>
+          </button>
+        </div>
+      )}
+
+      {/* POP-UP PACK SÉCURITÉ */}
+      <SecurityPackModal
+        isOpen={isSecurityPackOpen}
+        onClose={() => setIsSecurityPackOpen(false)}
+        currentUserId={userId}
+        availableXofBalance={creditAccount.availableCredits}
+        onOpenRecharge={() => setActiveTab('recharge')}
       />
  
       {/* TABS */}

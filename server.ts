@@ -44,6 +44,15 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { RaphaelMemory } from "./src/types/raphaelMemory";
 import { CANONICAL_DEFAULT_MODULES } from "./src/config/defaultModules";
 import {
+  DEFAULT_SELLABLE_WATCHER_NUMBERS,
+  DEFAULT_WATCHER_CATEGORY_PRICES,
+  isForbiddenWatcherNumber,
+  normalizeWatcherNumber,
+  WatcherNumberCategory,
+  WatcherNumberConfig,
+  WatcherNumberStatus
+} from "./src/config/watcherNumbersConfig";
+import {
   formatUntrustedCommunityDataBlock,
   sanitizeUntrustedCommunityText,
   hasActionIntent,
@@ -12833,6 +12842,399 @@ async function startServer() {
       }
       console.error("[Security Pack Purchase Error]:", err);
       return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'achat du Pack Sécurité." });
+    }
+  });
+
+  // ============================================================================
+  // MODULE : NUMÉROS DE VEILLEUR PERSONNALISÉS (GESTION SOUVERAINE FONDATEUR)
+  // ============================================================================
+
+  // 1. GET /api/watcher-numbers/catalog : Catalogue public/fondateur des numéros et tarifs
+  app.get("/api/watcher-numbers/catalog", async (_req, res) => {
+    try {
+      let numbers: WatcherNumberConfig[] = [...DEFAULT_SELLABLE_WATCHER_NUMBERS];
+      let categoryPrices: Record<WatcherNumberCategory, number> = { ...DEFAULT_WATCHER_CATEGORY_PRICES };
+
+      if (adminDb) {
+        try {
+          const [numSnap, catSnap] = await Promise.all([
+            adminDb.collection("watcherNumbers").get(),
+            adminDb.collection("watcherNumberSettings").doc("categories").get()
+          ]);
+
+          if (!numSnap.empty) {
+            const remoteMap = new Map<string, WatcherNumberConfig>();
+            numSnap.forEach(d => {
+              remoteMap.set(d.id, { ...(d.data() as WatcherNumberConfig), number: d.id });
+            });
+            // Fusion avec les valeurs par défaut
+            const merged = new Map<string, WatcherNumberConfig>();
+            numbers.forEach(n => merged.set(n.number, n));
+            remoteMap.forEach((val, key) => merged.set(key, val));
+            numbers = Array.from(merged.values());
+          }
+
+          if (catSnap.exists) {
+            const data = catSnap.data();
+            if (data?.prices) {
+              categoryPrices = { ...categoryPrices, ...data.prices };
+            }
+          }
+        } catch (dbErr) {
+          console.warn("[Watcher Numbers API] Erreur lecture Firestore, utilisation des valeurs par défaut:", dbErr);
+        }
+      }
+
+      return res.json({
+        success: true,
+        numbers,
+        categoryPrices
+      });
+    } catch (err: any) {
+      console.error("[Watcher Numbers Catalog Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lecture catalogue numéros." });
+    }
+  });
+
+  // 2. POST /api/admin/watcher-numbers/update-category-price : verifySupremeFounder
+  app.post("/api/admin/watcher-numbers/update-category-price", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { category, priceXof } = req.body || {};
+      const numPrice = Number(priceXof);
+      if (!category || typeof category !== "string") {
+        return res.status(400).json({ success: false, error: "Catégorie requise." });
+      }
+      if (!Number.isInteger(numPrice) || numPrice <= 0) {
+        return res.status(400).json({ success: false, error: "Le prix doit être un entier strictement positif." });
+      }
+
+      const cleanCat = category.trim() as WatcherNumberCategory;
+      const nowIso = new Date().toISOString();
+
+      await adminDb.collection("watcherNumberSettings").doc("categories").set({
+        prices: {
+          [cleanCat]: numPrice
+        },
+        updatedAt: nowIso,
+        updatedBy: auth.uid || "SUPREME_FOUNDER"
+      }, { merge: true });
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "UPDATE_WATCHER_CATEGORY_PRICE",
+        targetId: cleanCat,
+        details: `Tarif de base de la catégorie '${cleanCat}' mis à jour : ${numPrice} XOF`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({
+        success: true,
+        category: cleanCat,
+        priceXof: numPrice,
+        message: `Tarif de base de la catégorie '${cleanCat}' mis à jour avec succès.`
+      });
+    } catch (err: any) {
+      console.error("[Admin Update Category Price Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur mise à jour tarif catégorie." });
+    }
+  });
+
+  // 3. POST /api/admin/watcher-numbers/update-number : verifySupremeFounder
+  app.post("/api/admin/watcher-numbers/update-number", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const {
+        number,
+        priceXof,
+        originalPriceXof,
+        offerPriceXof,
+        offerEndsAt,
+        badge,
+        specialOfferLabel,
+        isSpecialOffer
+      } = req.body || {};
+
+      const norm = normalizeWatcherNumber(String(number || ""));
+      if (!norm) {
+        return res.status(400).json({ success: false, error: "Numéro de Veilleur invalide." });
+      }
+
+      const numPrice = Number(priceXof);
+      if (!Number.isInteger(numPrice) || numPrice <= 0) {
+        return res.status(400).json({ success: false, error: "priceXof doit être un entier strictement positif." });
+      }
+
+      const parsedOrigPrice = (originalPriceXof === null || originalPriceXof === undefined || originalPriceXof === "")
+        ? null
+        : Number(originalPriceXof);
+      const validOrigPrice = (parsedOrigPrice !== null && Number.isFinite(parsedOrigPrice) && parsedOrigPrice > 0)
+        ? Math.floor(parsedOrigPrice)
+        : null;
+
+      const parsedOfferPrice = (offerPriceXof === null || offerPriceXof === undefined || offerPriceXof === "")
+        ? null
+        : Number(offerPriceXof);
+      const validOfferPrice = (parsedOfferPrice !== null && Number.isFinite(parsedOfferPrice) && parsedOfferPrice > 0)
+        ? Math.floor(parsedOfferPrice)
+        : null;
+
+      const nowIso = new Date().toISOString();
+      const updateData = {
+        number: norm,
+        formattedPseudo: `Veilleur-${norm}`,
+        priceXof: numPrice,
+        originalPriceXof: validOrigPrice,
+        offerPriceXof: validOfferPrice,
+        offerEndsAt: offerEndsAt ? String(offerEndsAt).trim() : null,
+        badge: badge ? String(badge).trim() : null,
+        specialOfferLabel: specialOfferLabel ? String(specialOfferLabel).trim() : null,
+        isSpecialOffer: Boolean(isSpecialOffer || validOfferPrice !== null),
+        updatedAt: nowIso,
+        updatedBy: auth.uid || "SUPREME_FOUNDER"
+      };
+
+      await adminDb.collection("watcherNumbers").doc(norm).set(updateData, { merge: true });
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "UPDATE_WATCHER_NUMBER",
+        targetId: norm,
+        details: `Numéro ${norm} mis à jour : ${numPrice} XOF${validOrigPrice ? ` (barré ${validOrigPrice} XOF)` : ""}${validOfferPrice ? ` (remise ${validOfferPrice} XOF)` : ""}`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({
+        success: true,
+        number: updateData,
+        message: `Numéro ${norm} mis à jour avec succès.`
+      });
+    } catch (err: any) {
+      console.error("[Admin Update Watcher Number Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur mise à jour numéro." });
+    }
+  });
+
+  // 4. POST /api/admin/watcher-numbers/add-number : verifySupremeFounder avec exclusion stricte
+  app.post("/api/admin/watcher-numbers/add-number", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { number, category, priceXof, badge, specialOfferLabel } = req.body || {};
+      const norm = normalizeWatcherNumber(String(number || ""));
+      if (!norm) {
+        return res.status(400).json({
+          success: false,
+          error: "Format de numéro invalide. Doit être 6 chiffres au format XXX-XXX."
+        });
+      }
+
+      // VALIDATION STRICTE INDÉPASSIBLE (même pour le Fondateur Suprême)
+      const check = isForbiddenWatcherNumber(norm);
+      if (check.forbidden) {
+        return res.status(400).json({
+          success: false,
+          error: check.reason || "Ce numéro fait partie des numéros exclus à jamais et ne peut être mis en vente."
+        });
+      }
+
+      const numPrice = Number(priceXof);
+      if (!Number.isInteger(numPrice) || numPrice <= 0) {
+        return res.status(400).json({ success: false, error: "priceXof doit être un entier strictement positif." });
+      }
+
+      const cleanCategory = (typeof category === "string" && category.trim())
+        ? (category.trim() as WatcherNumberCategory)
+        : "prestige";
+
+      const nowIso = new Date().toISOString();
+      const newDoc: WatcherNumberConfig = {
+        number: norm,
+        formattedPseudo: `Veilleur-${norm}`,
+        category: cleanCategory,
+        priceXof: numPrice,
+        originalPriceXof: null,
+        offerPriceXof: null,
+        offerEndsAt: null,
+        status: "AVAILABLE",
+        isSpecialOffer: false,
+        specialOfferLabel: specialOfferLabel ? String(specialOfferLabel).trim() : null,
+        badge: badge ? String(badge).trim() : null,
+        currentOwnerUid: null,
+        currentOwnerPseudo: null,
+        soldAt: null,
+        pricePaidXof: null,
+        blockedReason: null,
+        updatedAt: nowIso,
+        updatedBy: auth.uid || "SUPREME_FOUNDER"
+      };
+
+      await adminDb.collection("watcherNumbers").doc(norm).set(newDoc, { merge: true });
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "ADD_WATCHER_NUMBER",
+        targetId: norm,
+        details: `Nouveau numéro ajouté au catalogue : ${norm} (${cleanCategory}) à ${numPrice} XOF`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({
+        success: true,
+        number: newDoc,
+        message: `Numéro ${norm} ajouté avec succès à la liste vendable.`
+      });
+    } catch (err: any) {
+      console.error("[Admin Add Watcher Number Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur ajout numéro." });
+    }
+  });
+
+  // 5. POST /api/admin/watcher-numbers/delete-number : verifySupremeFounder
+  app.post("/api/admin/watcher-numbers/delete-number", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { number } = req.body || {};
+      const norm = normalizeWatcherNumber(String(number || ""));
+      if (!norm) {
+        return res.status(400).json({ success: false, error: "Numéro requis." });
+      }
+
+      const docSnap = await adminDb.collection("watcherNumbers").doc(norm).get();
+      if (docSnap.exists) {
+        const data = docSnap.data();
+        if (data?.status === "SOLD") {
+          return res.status(400).json({
+            success: false,
+            error: "Impossible de supprimer un numéro déjà vendu à un citoyen."
+          });
+        }
+      }
+
+      await adminDb.collection("watcherNumbers").doc(norm).delete();
+
+      const nowIso = new Date().toISOString();
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "DELETE_WATCHER_NUMBER",
+        targetId: norm,
+        details: `Numéro retiré de la liste vendable : ${norm}`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({
+        success: true,
+        message: `Numéro ${norm} retiré avec succès de la liste vendable.`
+      });
+    } catch (err: any) {
+      console.error("[Admin Delete Watcher Number Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur suppression numéro." });
+    }
+  });
+
+  // 6. POST /api/admin/watcher-numbers/toggle-block : verifySupremeFounder
+  app.post("/api/admin/watcher-numbers/toggle-block", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { number, status, reason } = req.body || {};
+      const norm = normalizeWatcherNumber(String(number || ""));
+      if (!norm) {
+        return res.status(400).json({ success: false, error: "Numéro requis." });
+      }
+
+      const targetStatus: WatcherNumberStatus = (status === "AVAILABLE" || status === "BLOCKED")
+        ? status
+        : "BLOCKED";
+
+      const nowIso = new Date().toISOString();
+      await adminDb.collection("watcherNumbers").doc(norm).set({
+        status: targetStatus,
+        blockedReason: targetStatus === "BLOCKED" ? (reason ? String(reason).trim() : "Blocage administratif souverain") : null,
+        updatedAt: nowIso,
+        updatedBy: auth.uid || "SUPREME_FOUNDER"
+      }, { merge: true });
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: targetStatus === "BLOCKED" ? "BLOCK_WATCHER_NUMBER" : "UNBLOCK_WATCHER_NUMBER",
+        targetId: norm,
+        details: `Statut du numéro ${norm} passé à ${targetStatus}`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({
+        success: true,
+        number: norm,
+        status: targetStatus,
+        message: `Statut du numéro ${norm} mis à jour : ${targetStatus}.`
+      });
+    } catch (err: any) {
+      console.error("[Admin Toggle Block Watcher Number Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur verrouillage numéro." });
     }
   });
 

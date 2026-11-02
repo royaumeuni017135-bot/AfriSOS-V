@@ -34,7 +34,7 @@ import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryCo
 import { auth } from '../../config/firebase';
 import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
-import { getSafePublicAvatar } from '../../utils/publicIdentity';
+import { getSafePublicAvatar, getPublicAuthorName } from '../../utils/publicIdentity';
 import { voteIncident } from '../../utils/storage';
 import { getVoteErrorMessage } from '../VoteButtons';
 
@@ -485,8 +485,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       commentModalPub.id,
       {
         id: firebaseUser?.uid || auth?.currentUser?.uid || user.id,
-        name: user.name,
-        avatar: getSafePublicAvatar(user, user.avatar),
+        name: getPublicAuthorName(user),
+        avatar: getSafePublicAvatar(user, user.publicAvatar),
         level: user.level
       },
       trimmed

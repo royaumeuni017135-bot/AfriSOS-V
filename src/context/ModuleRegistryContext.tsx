@@ -431,6 +431,12 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     if (drawerParentId && !isDrawerSectionEnabled(drawerParentId)) {
       return false;
     }
+    if (mod.parentId) {
+      const parent = getModule(mod.parentId);
+      if (parent && (parent.status === 'HIDDEN' || parent.status === 'INACTIVE' || parent.isCitizenVisible === false)) {
+        return false;
+      }
+    }
     return mod.status !== 'HIDDEN' && mod.status !== 'INACTIVE' && mod.isCitizenVisible !== false;
   };
 

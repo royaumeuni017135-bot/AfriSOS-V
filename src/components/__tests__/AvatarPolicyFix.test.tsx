@@ -1,12 +1,20 @@
-import { describe, test, expect } from 'vitest';
+import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { 
   getSafePublicAvatar, 
+  getPublicAuthorName,
   DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+  PUBLIC_ROBOT_AVATARS,
   isReservedPseudo,
   isReservedTextTitle
 } from '../../utils/publicIdentity';
+import { PublicationRepository } from '../../repositories/PublicationRepository';
+import { IncidentRepository } from '../../repositories/IncidentRepository';
+import { UserRepository } from '../../repositories/UserRepository';
 
 describe('Politique d\'Affichage des Avatars - Fondateur, Cofondateur & Citoyens', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
 
   test('1. FONDATEUR (avec photo Google ou Galerie) -> Doit afficher sa VRAIE PHOTO', () => {
     const founderUser = {
@@ -67,16 +75,25 @@ describe('Politique d\'Affichage des Avatars - Fondateur, Cofondateur & Citoyens
     expect(avatar).toBe(DEFAULT_NEUTRAL_PUBLIC_AVATAR);
   });
 
-  test('5. CITOYEN avec avatar simple gratuit (Unsplash) -> Doit CONSERVER son avatar simple', () => {
-    const simpleAvatarUrl = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb';
-    const citizenSimpleUser = {
-      authorId: 'citizen_789',
+  test('5. CITOYEN avec avatar public robot/icône choisi -> Conserve son robot public, mais toute photo réelle (Unsplash ou galerie) reste privée', () => {
+    const chosenRobotUrl = PUBLIC_ROBOT_AVATARS[0].url;
+    const citizenWithRobot = {
+      id: 'citizen_789',
       role: 'CITIZEN',
-      authorAvatar: simpleAvatarUrl
+      avatar: 'data:image/jpeg;base64,private_photo_only_for_owner',
+      publicAvatar: chosenRobotUrl
     };
 
-    const avatar = getSafePublicAvatar(citizenSimpleUser, citizenSimpleUser.authorAvatar);
-    expect(avatar).toBe(simpleAvatarUrl);
+    expect(getSafePublicAvatar(citizenWithRobot, citizenWithRobot.avatar)).toBe(chosenRobotUrl);
+
+    // Option "Aucun" (publicAvatar vide) -> utilise l'avatar par défaut
+    const citizenWithNone = {
+      id: 'citizen_789',
+      role: 'CITIZEN',
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb',
+      publicAvatar: ''
+    };
+    expect(getSafePublicAvatar(citizenWithNone, citizenWithNone.avatar)).toBe(DEFAULT_NEUTRAL_PUBLIC_AVATAR);
   });
 
   test('6. Pseudos et Titres Réservés -> Doivent être systématiquement rejetés pour un citoyen', () => {
@@ -105,4 +122,93 @@ describe('Politique d\'Affichage des Avatars - Fondateur, Cofondateur & Citoyens
     expect(isReservedPseudo('raphael')).toBe(true);
   });
 
+  test('7. Nom public : citoyen et sentinelle citoyenne utilisent uniquement le nom anonyme Veilleur, comptes officiels inchangés', () => {
+    const citizenSentinel = {
+      authorId: 'citizen_sentinel_42',
+      authorName: 'Kouassi Jean',
+      authorPseudo: 'jean_k',
+      authorLevel: 'Sentinelle',
+      role: 'SENTINEL'
+    };
+    const publicName = getPublicAuthorName(citizenSentinel);
+    expect(publicName).toMatch(/^Veilleur-\d{3}-\d{3}$/);
+    expect(publicName).not.toBe('Kouassi Jean');
+    expect(publicName).not.toBe('jean_k');
+
+    // Comptes officiels inchangés
+    expect(
+      getPublicAuthorName({
+        authorId: 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2',
+        role: 'FOUNDER',
+        isOfficial: true
+      })
+    ).toBe('Fondateur Suprême');
+
+    expect(
+      getPublicAuthorName({
+        authorId: 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2',
+        authorName: 'AfriSOS officiel',
+        isOfficial: true
+      })
+    ).toBe('AfriSOS officiel');
+  });
+
+  test('8. Anciennes publications et anciens signalements prennent automatiquement le nouvel avatar public à l\'affichage', () => {
+    const newRobotAvatar = PUBLIC_ROBOT_AVATARS[2].url;
+    vi.spyOn(UserRepository, 'get').mockReturnValue({
+      id: 'citizen_old_pubs',
+      name: 'Awa Koné',
+      pseudo: 'awa_k',
+      publicPseudo: 'Veilleur-482-109',
+      role: 'USER',
+      avatar: 'data:image/jpeg;base64,private_uploaded_photo',
+      publicAvatar: newRobotAvatar
+    } as any);
+
+    const oldPublications = [
+      {
+        id: 'pub_old_1',
+        authorId: 'citizen_old_pubs',
+        authorName: 'Awa Koné',
+        authorPseudo: 'awa_k',
+        authorAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+        caption: 'Ancienne publication 1',
+        createdAt: '2026-01-10T10:00:00.000Z'
+      },
+      {
+        id: 'pub_old_2',
+        authorId: 'citizen_old_pubs',
+        authorName: 'Awa Koné',
+        authorPseudo: 'Veilleur-482-109',
+        authorAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb',
+        caption: 'Ancienne publication 2',
+        createdAt: '2026-02-15T12:00:00.000Z'
+      }
+    ] as any;
+
+    const normalizedPubs = PublicationRepository.normalizeAuthorAvatars(oldPublications);
+    expect(normalizedPubs[0].authorAvatar).toBe(newRobotAvatar);
+    expect(normalizedPubs[1].authorAvatar).toBe(newRobotAvatar);
+    expect(normalizedPubs[0].authorName).toBe('Veilleur-482-109');
+    expect(normalizedPubs[1].authorName).toBe('Veilleur-482-109');
+
+    const oldIncidents = [
+      {
+        id: 'inc_1776000000001',
+        authorId: 'citizen_old_pubs',
+        authorName: 'Awa Koné',
+        authorPseudo: 'awa_k',
+        authorAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+        title: 'Ancien signalement',
+        description: 'Signalement test',
+        createdAt: '2026-01-10T10:00:00.000Z'
+      }
+    ] as any;
+
+    const normalizedIncs = IncidentRepository.normalizeAuthorAvatars(oldIncidents);
+    expect(normalizedIncs[0].authorAvatar).toBe(newRobotAvatar);
+    expect(normalizedIncs[0].authorName).toBe('Veilleur-482-109');
+  });
+
 });
+

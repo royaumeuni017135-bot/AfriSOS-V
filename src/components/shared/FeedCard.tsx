@@ -239,6 +239,10 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
 
   // Lecture vidéo locale et ratio adaptatif sans décalage (mémorisé avant le chargement si disponible)
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
+  const [imageLoadError, setImageLoadError] = useState(false);
+  useEffect(() => {
+    setImageLoadError(false);
+  }, [pub.id, pub.mediaUrl]);
   const mediaContainerRef = useRef<HTMLDivElement | null>(null);
   const initialFirstMedia = (pub.media && pub.media[0]) || (pub.mediaUrl ? { type: pub.mediaType, url: pub.mediaUrl, posterUrl: pub.posterUrl } : null);
   const [mediaAspectRatio] = useState<number | null>(() => resolveKnownMediaAspectRatio(initialFirstMedia, pub));
@@ -599,7 +603,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                 <FounderNameBadge />
               ) : (
                 <span className="text-xs font-black truncate text-gray-900 dark:text-white group-hover:text-[#D4AF37] transition-colors">
-                  {pub.authorPseudo?.trim() || 'Citoyen'}
+                  {getPublicAuthorName(pub)}
                 </span>
               )}
               {isOfficialPinnedPublication(pub) && (
@@ -707,7 +711,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
           )}
 
           {/* Menu « ⋯ » déplacé dans l'en-tête (en haut à droite) */}
-          <div className="relative shrink-0 z-30" ref={menuRef} onClick={(e) => e.stopPropagation()}>
+          <div className={`relative shrink-0 ${isMenuOpen ? 'z-30' : 'z-[1]'}`} ref={menuRef} onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               id={`feed-more-btn-${pub.id}`}
@@ -1069,6 +1073,14 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                   </button>
                 </>
               )
+            ) : imageLoadError ? (
+              <div
+                data-testid={`feed-photo-unavailable-${pub.id}`}
+                className="w-full h-full flex flex-col items-center justify-center gap-2 p-4 bg-zinc-900 text-zinc-400 text-xs font-bold select-none"
+              >
+                <Camera className="w-6 h-6 text-zinc-500" />
+                <span>Photo indisponible</span>
+              </div>
             ) : (
               <img
                 src={firstMedia.url}
@@ -1087,7 +1099,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                 onError={(e) => {
                   console.warn('Image loading error:', firstMedia.url);
                   e.currentTarget.onerror = null;
-                  e.currentTarget.style.display = 'none';
+                  setImageLoadError(true);
                 }}
               />
             )}
@@ -1117,7 +1129,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
             )}
           </div>
         );
-      }, [pub.id, pub.mediaUrl, pub.posterUrl, pub.mediaType, pub.media?.length, pub.photos?.length, isPlayingVideo, density, mediaAspectRatio])}
+      }, [pub.id, pub.mediaUrl, pub.posterUrl, pub.mediaType, pub.media?.length, pub.photos?.length, isPlayingVideo, density, mediaAspectRatio, imageLoadError])}
 
       {/* 5. Bannière d'urgence liée */}
       {pub.emergencyEventId && (

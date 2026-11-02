@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { CitizenPublication, CitizenPublicationComment } from '../../types';
 import { PublicationService } from '../../services/PublicationService';
+import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { formatTimeAgo } from '../../utils/storage';
@@ -144,8 +145,8 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
         publication.id,
         {
           id: firebaseUser.uid,
-          name: user.name || 'Citoyen AfriSOS',
-          avatar: getSafePublicAvatar(user, user.avatar),
+          name: getPublicAuthorName(user),
+          avatar: getSafePublicAvatar(user, user.publicAvatar),
           avatarFrameId: user.avatarFrameId,
           avatarAuraId: user.avatarAuraId,
           avatarAccessoryId: user.avatarAccessoryId,
@@ -307,7 +308,10 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                   <div className="flex items-start gap-2.5">
                     {/* Avatar rond 32px */}
                     <UserAvatar 
-                      src={getSafePublicAvatar(comm as any, comm.authorAvatar)} 
+                      src={getSafePublicAvatar(
+                        isCurrentUser || (user && comm.authorId === user.id) ? user : (comm as any),
+                        PublicationRepository.getLatestAuthorAvatar(comm.authorId) || comm.authorAvatar
+                      )} 
                       frameId={comm.authorAvatarFrameId}
                       auraId={comm.authorAvatarAuraId}
                       accessoryId={comm.authorAvatarAccessoryId}

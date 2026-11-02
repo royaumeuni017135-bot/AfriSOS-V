@@ -317,26 +317,37 @@ export function isSentinelOrFounder(author: {
  * - Sentinels / Founders / Officials -> Real Name (authorName)
  * - Citizens -> Permanent Pseudonym (authorPseudo or publicPseudo or generated)
  */
-export function getPublicAuthorName(author: {
+export function getPublicAuthorName(author?: {
   authorId?: string;
+  id?: string;
+  userId?: string;
+  uid?: string;
   authorName?: string;
+  name?: string;
+  userName?: string;
   authorPseudo?: string;
+  pseudo?: string;
   publicPseudo?: string;
   authorLevel?: string;
+  level?: string;
   role?: string;
   displayRole?: string;
   isCoFounder?: boolean;
   authorEmail?: string;
   userEmail?: string;
+  email?: string;
   isOfficialNeighborhoodSentinelle?: boolean;
   isOfficial?: boolean;
-}): string {
+} | null): string {
   if (!author) return 'Citoyen AfriSOS';
 
   // 1. Pour le Fondateur Suprême UNIQUEMENT (détecté par UID ou claim supremeFounder) :
   // Ne renvoie JAMAIS un vrai nom stocké.
   if (isSupremeFounder(author)) {
     if (author.isOfficial === true || author.role === 'FOUNDER' || author.authorLevel === 'Fondateur' || author.authorLevel === 'Fondateur Suprême') {
+      if (author.authorName === 'AfriSOS officiel' || author.name === 'AfriSOS officiel' || author.userName === 'AfriSOS officiel') {
+        return 'AfriSOS officiel';
+      }
       return 'Fondateur Suprême';
     }
     return FOUNDER_FIXED_CITIZEN_PSEUDO;
@@ -353,44 +364,90 @@ export function getPublicAuthorName(author: {
     (author as any).authClaims?.isCoFounder === true ||
     (author as any).customClaims?.isCoFounder === true;
 
+  const resolvedUid = author.authorId || author.id || author.userId || author.uid;
+  const resolvedRawName = author.authorName || author.name || author.userName;
+  const resolvedEmail = author.authorEmail || author.userEmail || author.email;
+
   if (isCofounder) {
-    return author.publicPseudo || author.authorPseudo || generateStablePublicPseudo(author.authorId, undefined, undefined);
+    return author.publicPseudo || author.authorPseudo || generateStablePublicPseudo(resolvedUid, undefined, undefined);
   }
 
-  // 3. Pour une Sentinelle accréditée :
-  if (isSentinelOrFounder(author)) {
-    return author.authorName || author.publicPseudo || author.authorPseudo || 'Sentinelle Officielle';
+  // 3. Pour tout citoyen (y compris Sentinelle citoyenne) : uniquement le nom anonyme public (Veilleur ...)
+  if (author.publicPseudo && /^Veilleur[\s-]\d+/i.test(author.publicPseudo.trim())) {
+    return author.publicPseudo.trim();
+  }
+  if (author.authorPseudo && /^Veilleur[\s-]\d+/i.test(author.authorPseudo.trim())) {
+    return author.authorPseudo.trim();
   }
 
-  // Regular citizen -> Pseudonym only
-  if (author.publicPseudo) return author.publicPseudo;
-  if (author.authorPseudo) return author.authorPseudo;
-
-  return generateStablePublicPseudo(author.authorId, author.role, author.authorName);
+  return generateStablePublicPseudo(resolvedUid, author.role, resolvedRawName, resolvedEmail);
 }
 
 /**
- * Avatar public neutre par défaut (utilisé pour tout nouveau compte et comme repli).
+ * Avatar public neutre par défaut (utilisé pour tout nouveau compte, l'option "Aucun" et comme repli).
  */
 export const DEFAULT_NEUTRAL_PUBLIC_AVATAR =
   'https://api.dicebear.com/7.x/bottts/svg?seed=AfriSOSCitizen&backgroundColor=111827,0f172a,1e1b4b';
 
+export interface PublicRobotAvatarOption {
+  id: string;
+  label: string;
+  url: string;
+}
+
 /**
- * Liste canonique des identifiants Unsplash des photos simples gratuites du Profil (AVATARS_REAL).
+ * Galerie d'avatars publics simples de style robot / icône (sans aucune photo réelle).
  */
-export const SIMPLE_PUBLIC_AVATAR_IDS = [
-  'photo-1522529599102-193c0d76b5b6',
-  'photo-1531746020798-e6953c6e8e04',
-  'photo-1506277886164-e25aa3f4ef7f',
-  'photo-1531123897727-8f129e1688ce',
-  'photo-1560250097-0b93528c311a',
-  'photo-1534528741775-53994a69daeb',
-  'photo-1507003211169-0a1dd7228f2d',
-  'photo-1573496359142-b8d87734a5a2'
+export const PUBLIC_ROBOT_AVATARS: readonly PublicRobotAvatarOption[] = [
+  {
+    id: 'robot-alpha',
+    label: 'Sentinelle Alpha',
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=AlphaSentinel&backgroundColor=b6e3f4,c0aede,d1d4f9'
+  },
+  {
+    id: 'robot-raphael',
+    label: 'Gardien Raphaël',
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=RaphaelGuardian&backgroundColor=ffdfbf,ffd5dc'
+  },
+  {
+    id: 'robot-shield',
+    label: "Bouclier d'Or",
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=ShieldProtector&backgroundColor=c0aede,d1d4f9'
+  },
+  {
+    id: 'robot-radar',
+    label: 'Veilleur Radar',
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=RadarWatcher&backgroundColor=1e293b,0f172a'
+  },
+  {
+    id: 'robot-nova',
+    label: 'Éclaireur Nova',
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=NovaScout&backgroundColor=064e3b,022c22'
+  },
+  {
+    id: 'robot-kora',
+    label: 'Robot Kora',
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=KoraBot&backgroundColor=31102f,1f2937'
+  },
+  {
+    id: 'icon-beacon',
+    label: 'Icône Balise',
+    url: 'https://api.dicebear.com/7.x/shapes/svg?seed=AfriSOSBeacon&backgroundColor=0f172a,1e1b4b'
+  },
+  {
+    id: 'icon-crest',
+    label: 'Icône Écusson',
+    url: 'https://api.dicebear.com/7.x/identicon/svg?seed=AfriSOSCrest&backgroundColor=111827,1f2937'
+  }
 ] as const;
 
 /**
- * Détecte si une URL correspond à une vraie photo personnelle (Google, galerie téléphone base64/blob, R2, etc.).
+ * Liste conservée pour compatibilité d'export (les photos réelles ne sont plus jamais autorisées comme avatar public citoyen).
+ */
+export const SIMPLE_PUBLIC_AVATAR_IDS = PUBLIC_ROBOT_AVATARS.map((a) => a.id);
+
+/**
+ * Détecte si une URL correspond à une vraie photo personnelle (Google, galerie téléphone base64/blob, R2, Unsplash, etc.).
  */
 export function isPersonalPhotoUrl(url?: string | null): boolean {
   if (!url || typeof url !== 'string') return false;
@@ -398,7 +455,7 @@ export function isPersonalPhotoUrl(url?: string | null): boolean {
   if (!trimmed) return false;
   const lower = trimmed.toLowerCase();
 
-  // Photos Google / Apple / Facebook / Gravatar
+  // Photos Google / Apple / Facebook / Gravatar / Unsplash (photos humaines)
   if (
     lower.includes('googleusercontent.com') ||
     lower.includes('ggpht.com') ||
@@ -406,7 +463,8 @@ export function isPersonalPhotoUrl(url?: string | null): boolean {
     lower.includes('fbsbx.com') ||
     lower.includes('fbcdn.net') ||
     lower.includes('appleid.cdn-apple.com') ||
-    lower.includes('gravatar.com')
+    lower.includes('gravatar.com') ||
+    lower.includes('images.unsplash.com')
   ) {
     return true;
   }
@@ -421,6 +479,7 @@ export function isPersonalPhotoUrl(url?: string | null): boolean {
     lower.startsWith('data:image/heic') ||
     lower.startsWith('blob:') ||
     lower.includes('/api/storage/media') ||
+    lower.includes('/avatars/') ||
     lower.includes('r2.dev') ||
     lower.includes('r2.cloudflarestorage.com') ||
     lower.includes('firebasestorage.googleapis.com')
@@ -432,22 +491,18 @@ export function isPersonalPhotoUrl(url?: string | null): boolean {
 }
 
 /**
- * Vérifie si une URL est un avatar simple gratuit autorisé en public ou un avatar neutre non-personnel.
+ * Vérifie si une URL est un avatar public robot/icône autorisé en public (sans aucune photo réelle).
  */
 export function isSimplePublicAvatarUrl(url?: string | null): boolean {
   if (!url || typeof url !== 'string') return false;
   const trimmed = url.trim();
   if (!trimmed || isPersonalPhotoUrl(trimmed)) return false;
 
-  // Avatar simple gratuit de la grille Photos (Unsplash)
-  if (
-    trimmed.startsWith('https://images.unsplash.com/') &&
-    SIMPLE_PUBLIC_AVATAR_IDS.some((id) => trimmed.includes(id))
-  ) {
+  if (PUBLIC_ROBOT_AVATARS.some((item) => item.url === trimmed)) {
     return true;
   }
 
-  // Avatar neutre par défaut (DiceBear)
+  // Avatar robot / icône DiceBear uniquement (pas de photo réelle)
   if (trimmed.startsWith('https://api.dicebear.com/')) {
     return true;
   }
@@ -515,7 +570,8 @@ export function isFounderOrCofounder(author?: any): boolean {
 /**
  * Retourne l'avatar public sûr.
  * - FONDATEUR & COFONDATEUR (Comptes officiels) : Leur vraie photo (galerie, Google, R2) s'affiche intégralement.
- * - CITOYENS : Avatar simple choisi (Unsplash) ou avatar neutre (DiceBear robot). Jamais de photo Google ni galerie.
+ * - CITOYENS : Uniquement l'avatar public robot/icône choisi (publicAvatar / authorAvatar) ou l'avatar par défaut (DEFAULT_NEUTRAL_PUBLIC_AVATAR).
+ *   La vraie photo de profil privée (avatar / photoURL) n'est JAMAIS utilisée en public.
  */
 export function getSafePublicAvatar(
   userOrCandidate?:
@@ -585,34 +641,51 @@ export function getSafePublicAvatar(
     return fallbackUrl.trim();
   }
 
-  // 2. Pour les citoyens ordinaires : filtrage anonymat strict (JAMAIS de photo Google ni galerie)
-  const candidates: Array<string | null | undefined> = [];
-
+  // 2. Pour les citoyens ordinaires : séparation stricte entre photo privée (avatar/photoURL) et avatar public (publicAvatar/authorAvatar)
   if (typeof userOrCandidate === 'string') {
-    candidates.push(userOrCandidate);
-  } else if (userOrCandidate && typeof userOrCandidate === 'object') {
-    candidates.push(
-      userOrCandidate.publicAvatar,
-      userOrCandidate.authorAvatar,
-      userOrCandidate.userAvatar,
-      userOrCandidate.avatar,
-      userOrCandidate.photoURL
-    );
-  }
-
-  if (fallbackUrl) {
-    candidates.push(fallbackUrl);
-  }
-
-  for (const raw of candidates) {
-    if (!raw || typeof raw !== 'string') continue;
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
+    const trimmed = userOrCandidate.trim();
     if (isSimplePublicAvatarUrl(trimmed)) {
       return trimmed;
     }
+    if (fallbackUrl && isSimplePublicAvatarUrl(fallbackUrl.trim())) {
+      return fallbackUrl.trim();
+    }
+    return DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+  }
+
+  if (userOrCandidate && typeof userOrCandidate === 'object') {
+    // Si l'objet possède explicitement le champ publicAvatar (profil citoyen), c'est la seule source de vérité publique
+    if ('publicAvatar' in userOrCandidate && userOrCandidate.publicAvatar !== undefined) {
+      const chosenPublic = typeof userOrCandidate.publicAvatar === 'string' ? userOrCandidate.publicAvatar.trim() : '';
+      if (chosenPublic && isSimplePublicAvatarUrl(chosenPublic)) {
+        return chosenPublic;
+      }
+      return DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+    }
+
+    const publicCandidates = [
+      userOrCandidate.authorAvatar,
+      userOrCandidate.userAvatar,
+      fallbackUrl
+    ];
+
+    for (const raw of publicCandidates) {
+      if (!raw || typeof raw !== 'string') continue;
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      if (isSimplePublicAvatarUrl(trimmed)) {
+        return trimmed;
+      }
+    }
+
+    return DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+  }
+
+  if (fallbackUrl && isSimplePublicAvatarUrl(fallbackUrl.trim())) {
+    return fallbackUrl.trim();
   }
 
   return DEFAULT_NEUTRAL_PUBLIC_AVATAR;
 }
+
 

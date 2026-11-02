@@ -60,6 +60,7 @@ import { isIncidentExpired, getIncidentExpirationDate } from '../../services/Inc
 import { useSentinelPass } from '../../hooks/useSentinelPass';
 import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { getPublicAuthorName, getSafePublicAvatar } from '../../utils/publicIdentity';
 
 interface SentinelViewProps {
   onOpenFounderDashboard?: () => void;
@@ -2170,7 +2171,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                           </span>
 
                           <UserAvatar 
-                            src={sentinel.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}
+                            src={getSafePublicAvatar(isMe ? user : (sentinel as any), sentinel.avatar)}
                             frameId={sentinel.avatarFrameId}
                             auraId={sentinel.avatarAuraId}
                             accessoryId={sentinel.avatarAccessoryId}
@@ -2181,7 +2182,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span className="font-extrabold text-gray-200 light:text-[#171513] truncate">
-                                {sentinel.userName} {isMe && <span className="text-[10px] text-[#D4AF37] font-black">(Vous)</span>}
+                                {getPublicAuthorName(isMe ? user : sentinel)} {isMe && <span className="text-[10px] text-[#D4AF37] font-black">(Vous)</span>}
                               </span>
                             </div>
                             <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
@@ -2308,8 +2309,8 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                       
                       {/* Author Info & Pass Badge */}
                       <div className="flex items-center gap-2 mt-2">
-                         <img src={inc.authorAvatar || 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?w=50'} alt={inc.authorName} className="w-5 h-5 rounded-full object-cover border border-white/10" />
-                         <span className="text-[10px] font-bold text-gray-400">{inc.authorName}</span>
+                         <img src={getSafePublicAvatar(isMyIncident ? user : (inc as any), inc.authorAvatar)} alt={getPublicAuthorName(inc)} className="w-5 h-5 rounded-full object-cover border border-white/10" />
+                         <span className="text-[10px] font-bold text-gray-400">{getPublicAuthorName(inc)}</span>
                          {inc.authorHasPass && (
                             <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-500 text-[8px] font-black uppercase flex items-center gap-0.5 border border-amber-500/30">
                                <ShieldCheck className="w-2 h-2" /> Pass
