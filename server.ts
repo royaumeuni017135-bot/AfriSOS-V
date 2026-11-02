@@ -14463,78 +14463,14 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
-      const userRef = adminDb.collection("users").doc(authUser.uid);
-      
-      // Valeurs par défaut pour la création ou le complément
-      const authUserAny = authUser as any;
-      const displayName = authUserAny.displayName || authUserAny.name || authUser.email?.split('@')[0] || 'Membre AfriSOS';
-      const photoURL = authUserAny.photoURL || authUserAny.picture || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
-      const generatedPseudo = (displayName || 'citoyen')
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, '_')
-        .slice(0, 20);
-
-      const nowIso = new Date().toISOString();
-      const initialProfile: Record<string, any> = {
-        displayName,
-        email: authUser.email || '',
-        pseudo: generatedPseudo,
-        bio: 'Membre de la communauté de vigilance AfriSOS.',
-        photoURL,
-        city: 'Abidjan',
-        district: 'Cocody',
-        level: 'Nouveau',
-        points: 0,
-        trustScore: 10,
-        contributions: 0,
-        status: 'Membre AfriSOS',
-        role: 'USER',
-        sentinelStatus: 'NONE',
-        sentinelRankTitle: '',
-        createdAt: nowIso,
-        updatedAt: nowIso
-      };
-
-      const result = await adminDb.runTransaction(async (transaction) => {
-        const snap = await transaction.get(userRef);
-        
-        if (!snap.exists) {
-          // Création complète
-          transaction.set(userRef, initialProfile);
-          return { created: true, completed: false };
-        }
-
-        const uData = snap.data() || {};
-        const missing: Record<string, any> = {};
-        const coreFields = [
-          'role', 'level', 'trustScore', 'points', 'contributions', 
-          'status', 'sentinelStatus', 'sentinelRankTitle', 'createdAt', 
-          'email', 'photoURL'
-        ];
-
-        coreFields.forEach(field => {
-          if (uData[field] === undefined || uData[field] === null) {
-            missing[field] = initialProfile[field];
-          }
-        });
-
-        if (Object.keys(missing).length > 0) {
-          missing.updatedAt = nowIso;
-          transaction.update(userRef, missing);
-          return { created: false, completed: true };
-        }
-
-        return { created: false, completed: false };
-      });
-
-      return res.json({ success: true, ...result });
+      const result = await executeEnsureUserProfile(adminDb, authUser);
+      return res.json(result);
     } catch (err: any) {
       console.error("[Profile Ensure Error]:", err);
       return res.status(500).json({ success: false, error: "Erreur lors de la vérification du profil." });
     }
   });
 
-  // 11. POST /api/identity/ensure-public-pseudo : Attribution souveraine du pseudonyme public (contourne restrictions client)
   // 11. POST /api/identity/ensure-public-pseudo : Attribution souveraine du pseudonyme public (contourne restrictions client)
   app.post("/api/identity/ensure-public-pseudo", async (req, res) => {
     try {
@@ -14545,82 +14481,8 @@ async function startServer() {
 
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
 
-      const userRef = adminDb.collection("users").doc(authUser.uid);
-      const userSnap = await userRef.get();
-      const userData = userSnap.data();
-
-      // ANTI-CHANGEMENT DE NOM : Si déjà présent, on renvoie tel quel (le stocké gagne toujours)
-      if (userData?.publicPseudo) {
-        return res.json({ success: true, publicPseudo: userData.publicPseudo, alreadySet: true });
-      }
-
-      let finalPseudo = '';
-      let alreadySetInTx = false;
-
-      // TENTATIVE D'ATTRIBUTION ATOMIQUE (Transaction)
-      await adminDb.runTransaction(async (transaction) => {
-        // 1. Relire l'utilisateur à l'intérieur de la transaction pour garantir l'état le plus frais
-        const freshSnap = await transaction.get(userRef);
-        if (!freshSnap.exists) {
-          // Si le profil n'existe pas encore (synchro serveur non terminée), on demande au client de réessayer plus tard (409 Conflict)
-          throw new Error("TX_DOC_MISSING");
-        }
-        const freshData = freshSnap.data();
-
-        // Double verrou : si un appel concurrent a déjà écrit le pseudo
-        if (freshData?.publicPseudo) {
-          finalPseudo = freshData.publicPseudo;
-          alreadySetInTx = true;
-          return;
-        }
-
-        // 2. Déterminer le candidat initial
-        let candidate = generateStablePublicPseudo(authUser.uid, freshData?.role, freshData?.displayName || freshData?.name, authUser.email);
-        let match = candidate.match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
-        let normalized = match ? match[1] : null;
-
-        if (normalized) {
-          const ownerRef = adminDb.collection("watcherNumberOwners").doc(normalized);
-          const ownerSnap = await transaction.get(ownerRef);
-          
-          if (ownerSnap.exists && ownerSnap.data()?.uid !== authUser.uid) {
-            // Collision sur le déterministe -> Basculement sur Aléatoire avec retry
-            let assigned = false;
-            for (let i = 0; i < 5; i++) {
-              candidate = generateRandomCitizenPseudo();
-              match = candidate.match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
-              normalized = match ? match[1] : null;
-              if (normalized) {
-                const retryRef = adminDb.collection("watcherNumberOwners").doc(normalized);
-                const retrySnap = await transaction.get(retryRef);
-                if (!retrySnap.exists) {
-                  assigned = true;
-                  break;
-                }
-              }
-            }
-            if (!assigned) throw new Error("Impossible de générer un numéro unique après 5 tentatives.");
-          }
-        }
-
-        // 3. Écritures atomiques (update strict : le document DOIT exister)
-        transaction.update(userRef, { 
-          publicPseudo: candidate,
-          updatedAt: new Date().toISOString()
-        });
-
-        if (normalized) {
-          transaction.set(adminDb.collection("watcherNumberOwners").doc(normalized), {
-            uid: authUser.uid,
-            assignedAt: new Date().toISOString(),
-            source: 'ensure-public-pseudo'
-          });
-        }
-        
-        finalPseudo = candidate;
-      });
-
-      return res.json({ success: true, publicPseudo: finalPseudo, alreadySet: alreadySetInTx });
+      const result = await executeEnsurePublicPseudo(adminDb, authUser);
+      return res.json(result);
     } catch (err: any) {
       if (err.message === "TX_DOC_MISSING") {
         return res.status(409).json({ success: false, retry: true });
@@ -15796,6 +15658,158 @@ async function startServer() {
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`AfriSOS Server running on http://0.0.0.0:${PORT}`);
   });
+}
+
+export const SKELETON_PROFILE_CORE_FIELDS = [
+  'role', 'level', 'trustScore', 'points', 'contributions',
+  'status', 'sentinelStatus', 'sentinelRankTitle', 'createdAt',
+  'email', 'photoURL'
+] as const;
+
+export async function executeEnsureUserProfile(
+  db: any,
+  authUser: { uid: string; email?: string | null; displayName?: string; name?: string; photoURL?: string; picture?: string }
+): Promise<{ success: boolean; created: boolean; completed: boolean }> {
+  const userRef = db.collection("users").doc(authUser.uid);
+
+  const authUserAny = authUser as any;
+  const displayName = authUserAny.displayName || authUserAny.name || authUser.email?.split('@')[0] || 'Membre AfriSOS';
+  const photoURL = authUserAny.photoURL || authUserAny.picture || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
+  const generatedPseudo = (displayName || 'citoyen')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '_')
+    .slice(0, 20);
+
+  const nowIso = new Date().toISOString();
+  const initialProfile: Record<string, any> = {
+    displayName,
+    email: authUser.email || '',
+    pseudo: generatedPseudo,
+    bio: 'Membre de la communauté de vigilance AfriSOS.',
+    photoURL,
+    city: 'Abidjan',
+    district: 'Cocody',
+    level: 'Nouveau',
+    points: 0,
+    trustScore: 10,
+    contributions: 0,
+    status: 'Membre AfriSOS',
+    role: 'USER',
+    sentinelStatus: 'NONE',
+    sentinelRankTitle: '',
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
+
+  const result = await db.runTransaction(async (transaction: any) => {
+    const snap = await transaction.get(userRef);
+
+    if (!snap.exists) {
+      transaction.set(userRef, initialProfile);
+      return { created: true, completed: false };
+    }
+
+    const uData = snap.data() || {};
+    const missing: Record<string, any> = {};
+
+    SKELETON_PROFILE_CORE_FIELDS.forEach((field) => {
+      if (uData[field] === undefined || uData[field] === null) {
+        missing[field] = initialProfile[field];
+      }
+    });
+
+    if (Object.keys(missing).length > 0) {
+      missing.updatedAt = nowIso;
+      transaction.update(userRef, missing);
+      return { created: false, completed: true };
+    }
+
+    return { created: false, completed: false };
+  });
+
+  return { success: true, ...result };
+}
+
+export async function executeEnsurePublicPseudo(
+  db: any,
+  authUser: { uid: string; email?: string | null }
+): Promise<{ success: boolean; publicPseudo: string; alreadySet: boolean }> {
+  const userRef = db.collection("users").doc(authUser.uid);
+  const userSnap = await userRef.get();
+  const userData = userSnap.data();
+
+  // ANTI-CHANGEMENT DE NOM : Si déjà présent, on renvoie tel quel (le stocké gagne toujours)
+  if (userData?.publicPseudo) {
+    return { success: true, publicPseudo: userData.publicPseudo, alreadySet: true };
+  }
+
+  let finalPseudo = '';
+  let alreadySetInTx = false;
+
+  // TENTATIVE D'ATTRIBUTION ATOMIQUE (Transaction)
+  await db.runTransaction(async (transaction: any) => {
+    // 1. Relire l'utilisateur à l'intérieur de la transaction pour garantir l'état le plus frais
+    const freshSnap = await transaction.get(userRef);
+    if (!freshSnap.exists) {
+      // Si le profil n'existe pas encore (synchro serveur non terminée), on demande au client de réessayer plus tard (409 Conflict)
+      throw new Error("TX_DOC_MISSING");
+    }
+    const freshData = freshSnap.data();
+
+    // Double verrou : si un appel concurrent a déjà écrit le pseudo
+    if (freshData?.publicPseudo) {
+      finalPseudo = freshData.publicPseudo;
+      alreadySetInTx = true;
+      return;
+    }
+
+    // 2. Déterminer le candidat initial
+    let candidate = generateStablePublicPseudo(authUser.uid, freshData?.role, freshData?.displayName || freshData?.name, authUser.email);
+    let match = candidate.match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
+    let normalized = match ? match[1] : null;
+
+    if (normalized) {
+      const ownerRef = db.collection("watcherNumberOwners").doc(normalized);
+      const ownerSnap = await transaction.get(ownerRef);
+      
+      if (ownerSnap.exists && ownerSnap.data()?.uid !== authUser.uid) {
+        // Collision sur le déterministe -> Basculement sur Aléatoire avec retry
+        let assigned = false;
+        for (let i = 0; i < 5; i++) {
+          candidate = generateRandomCitizenPseudo();
+          match = candidate.match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
+          normalized = match ? match[1] : null;
+          if (normalized) {
+            const retryRef = db.collection("watcherNumberOwners").doc(normalized);
+            const retrySnap = await transaction.get(retryRef);
+            if (!retrySnap.exists) {
+              assigned = true;
+              break;
+            }
+          }
+        }
+        if (!assigned) throw new Error("Impossible de générer un numéro unique après 5 tentatives.");
+      }
+    }
+
+    // 3. Écritures atomiques (update strict : le document DOIT exister)
+    transaction.update(userRef, { 
+      publicPseudo: candidate,
+      updatedAt: new Date().toISOString()
+    });
+
+    if (normalized) {
+      transaction.set(db.collection("watcherNumberOwners").doc(normalized), {
+        uid: authUser.uid,
+        assignedAt: new Date().toISOString(),
+        source: 'ensure-public-pseudo'
+      });
+    }
+    
+    finalPseudo = candidate;
+  });
+
+  return { success: true, publicPseudo: finalPseudo, alreadySet: alreadySetInTx };
 }
 
 // Only start standalone server when running directly, not in Vercel Serverless or Vitest environment

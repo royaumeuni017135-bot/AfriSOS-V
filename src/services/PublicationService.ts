@@ -764,11 +764,22 @@ export class PublicationService {
     } catch (err: any) {
       console.error('[PublicationService] Error adding comment:', err);
       const isPermission = err?.code === 'permission-denied' || String(err?.message || '').toLowerCase().includes('permission');
+      if (isPermission) {
+        console.warn('[PublicationService] addComment permission-denied:', publicationId, err?.code, err?.message);
+        if (!auth?.currentUser) {
+          return {
+            success: false,
+            error: 'Permission refusée. Vous devez être connecté avec un compte Google vérifié pour commenter.'
+          };
+        }
+        return {
+          success: false,
+          error: "Ce commentaire n'a pas pu être publié (accès refusé par le serveur). Réessayez plus tard."
+        };
+      }
       return { 
         success: false, 
-        error: isPermission 
-          ? 'Permission refusée. Vous devez être connecté avec un compte Google vérifié pour commenter.' 
-          : (err?.message || 'Erreur lors de l\'enregistrement du commentaire.') 
+        error: err?.message || 'Erreur lors de l\'enregistrement du commentaire.' 
       };
     }
   }

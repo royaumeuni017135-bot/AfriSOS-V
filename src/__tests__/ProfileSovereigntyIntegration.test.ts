@@ -230,6 +230,7 @@ describe('Intégration réelle : executeEnsureUserProfile, executeEnsurePublicPs
 
     await waitFor(() => {
       expect(mockStore.users[uid].publicPseudo).toMatch(/^Veilleur-\d{3}-\d{3}$/);
+      expect(callOrder.filter((u) => u === '/api/identity/ensure-public-pseudo').length).toBe(2);
     });
 
     // Vérifie l'enchaînement ensureServerProfile -> ensurePublicPseudo
