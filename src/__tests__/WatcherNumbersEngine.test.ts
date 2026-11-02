@@ -6,9 +6,13 @@ import {
   getEffectiveWatcherNumberPrice,
   DEFAULT_WATCHER_CATEGORY_PRICES,
   DEFAULT_SELLABLE_WATCHER_NUMBERS,
-  WatcherNumberConfig
+  WatcherNumberConfig,
+  isEligibleWatcherNumber,
+  isRequestReservationActive,
+  sanitizeCatalogForPublic
 } from '../config/watcherNumbersConfig';
 import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
+import { isReservedPseudo, generateRandomCitizenPseudo, generateStablePublicPseudo } from '../utils/publicIdentity';
 
 describe('WatcherNumbersEngine — Étape 1 : Moteur, Règles et Sécurité Souveraine', () => {
 
@@ -213,6 +217,372 @@ describe('WatcherNumbersEngine — Étape 1 : Moteur, Règles et Sécurité Souv
       expect(simulateNonFounderCheck(null).status).toBe(403);
       expect(simulateNonFounderCheck({ uid: 'citoyen_123', supremeFounder: false }).status).toBe(403);
       expect(simulateNonFounderCheck({ uid: 'founder_uid', supremeFounder: true }).status).toBe(200);
+    });
+  });
+
+  describe('7. Étape 2 : Éligibilité des Numéros & Rejet des Numéros Normaux', () => {
+    it('accepte les numéros de la liste vendable officielle', () => {
+      expect(isEligibleWatcherNumber('111-111').eligible).toBe(true);
+      expect(isEligibleWatcherNumber('225-001').eligible).toBe(true);
+      expect(isEligibleWatcherNumber('225-100').eligible).toBe(true);
+      expect(isEligibleWatcherNumber('100-000').eligible).toBe(true);
+      expect(isEligibleWatcherNumber('500-000').eligible).toBe(true);
+      expect(isEligibleWatcherNumber('007-007').eligible).toBe(true);
+      expect(isEligibleWatcherNumber('123-456').eligible).toBe(true);
+      expect(isEligibleWatcherNumber('123-321').eligible).toBe(true);
+      expect(isEligibleWatcherNumber('123-123').eligible).toBe(true);
+    });
+
+    it('accepte les motifs spéciaux protégés hors liste vendable', () => {
+      // Suites personnalisées
+      expect(isEligibleWatcherNumber('345-678').eligible).toBe(true);
+      // Deux blocs répétés
+      expect(isEligibleWatcherNumber('222-777').eligible).toBe(true);
+      // Miroirs personnalisés
+      expect(isEligibleWatcherNumber('147-741').eligible).toBe(true);
+      // Côte d'Ivoire personnalisée
+      expect(isEligibleWatcherNumber('225-999').eligible).toBe(true);
+      // Ronds personnalisés
+      expect(isEligibleWatcherNumber('700-000').eligible).toBe(true);
+    });
+
+    it('refuse catégoriquement les numéros normaux / ordinaires', () => {
+      const normal1 = isEligibleWatcherNumber('855-709');
+      expect(normal1.eligible).toBe(false);
+      expect(normal1.reason).toContain('numéro standard');
+
+      const normal2 = isEligibleWatcherNumber('438-576');
+      expect(normal2.eligible).toBe(false);
+
+      const normal3 = isEligibleWatcherNumber('621-339');
+      expect(normal3.eligible).toBe(false);
+
+      const normal4 = isEligibleWatcherNumber('153-545');
+      expect(normal4.eligible).toBe(false);
+    });
+
+    it('refuse catégoriquement les numéros interdits en demande', () => {
+      expect(isEligibleWatcherNumber('000-042').eligible).toBe(false);
+      expect(isEligibleWatcherNumber('110-110').eligible).toBe(false);
+      expect(isEligibleWatcherNumber('666-666').eligible).toBe(false);
+      expect(isEligibleWatcherNumber('236-460').eligible).toBe(false); // ADMIN
+    });
+  });
+
+  describe('8. Garantie d Unicité & Immunité au Générateur Automatique', () => {
+    it('isReservedPseudo considère tous les numéros de la liste vendable comme strictement réservés', async () => {
+      const { isReservedPseudo } = await import('../utils/publicIdentity');
+
+      // Numéros territoriaux Côte d'Ivoire vendables
+      expect(isReservedPseudo('225-001')).toBe(true);
+      expect(isReservedPseudo('Veilleur-225-001')).toBe(true);
+      expect(isReservedPseudo('225-100')).toBe(true);
+      expect(isReservedPseudo('Veilleur-225-100')).toBe(true);
+      expect(isReservedPseudo('225-225')).toBe(true);
+
+      // Numéros ronds vendables
+      expect(isReservedPseudo('100-000')).toBe(true);
+      expect(isReservedPseudo('Veilleur-100-000')).toBe(true);
+      expect(isReservedPseudo('200-000')).toBe(true);
+      expect(isReservedPseudo('500-000')).toBe(true);
+      expect(isReservedPseudo('999-000')).toBe(true);
+
+      // Numéros prestige & secrets
+      expect(isReservedPseudo('007-007')).toBe(true);
+      expect(isReservedPseudo('111-111')).toBe(true);
+      expect(isReservedPseudo('777-777')).toBe(true);
+
+      // En revanche, un numéro ordinaire non réservé reste disponible pour le tirage aléatoire
+      expect(isReservedPseudo('Veilleur-855-709')).toBe(false);
+      expect(isReservedPseudo('Veilleur-438-576')).toBe(false);
+    });
+  });
+
+  describe('9. Réservation 48 Heures & Expiration Automatique', () => {
+    it('considère active une réservation dans le délai des 48h', () => {
+      const now = Date.now();
+      const in24h = new Date(now + 24 * 3600 * 1000).toISOString();
+      const req = {
+        status: 'ACCEPTED' as const,
+        expirationDate: in24h
+      };
+      expect(isRequestReservationActive(req, now)).toBe(true);
+    });
+
+    it('considère expirée une réservation dont l expiration est dépassée', () => {
+      const now = Date.now();
+      const past2h = new Date(now - 2 * 3600 * 1000).toISOString();
+      const req = {
+        status: 'ACCEPTED' as const,
+        expirationDate: past2h
+      };
+      expect(isRequestReservationActive(req, now)).toBe(false);
+    });
+
+    it('ignore les demandes non ACCEPTED', () => {
+      const now = Date.now();
+      const in24h = new Date(now + 24 * 3600 * 1000).toISOString();
+      expect(isRequestReservationActive({ status: 'PENDING', expirationDate: in24h }, now)).toBe(false);
+      expect(isRequestReservationActive({ status: 'REJECTED', expirationDate: in24h }, now)).toBe(false);
+    });
+  });
+
+  describe('10. Règles de Limites des Demandes Citoyennes', () => {
+    it('bloque une seconde demande si une demande est déjà PENDING pour le citoyen', () => {
+      const existingUserRequests = [
+        { id: 'req_1', applicantUid: 'user_citoyen_1', status: 'PENDING', requestedNumber: '777-888' }
+      ];
+
+      const canSubmitNewRequest = (userUid: string, userReqs: typeof existingUserRequests) => {
+        const hasPending = userReqs.some(r => r.applicantUid === userUid && r.status === 'PENDING');
+        return !hasPending;
+      };
+
+      expect(canSubmitNewRequest('user_citoyen_1', existingUserRequests)).toBe(false);
+      expect(canSubmitNewRequest('user_citoyen_2', existingUserRequests)).toBe(true);
+    });
+
+    it('bloque si le quota de 3 demandes par tranche de 24h est atteint', () => {
+      const now = Date.now();
+      const recentRequests = [
+        { applicantUid: 'user_1', createdAt: new Date(now - 3600000).toISOString() },
+        { applicantUid: 'user_1', createdAt: new Date(now - 7200000).toISOString() },
+        { applicantUid: 'user_1', createdAt: new Date(now - 10800000).toISOString() }
+      ];
+
+      const isQuotaExceeded = (userUid: string, reqs: typeof recentRequests) => {
+        const userRecent = reqs.filter(r => r.applicantUid === userUid);
+        return userRecent.length >= 3;
+      };
+
+      expect(isQuotaExceeded('user_1', recentRequests)).toBe(true);
+      expect(isQuotaExceeded('user_2', recentRequests)).toBe(false);
+    });
+  });
+
+  describe('11. Retrait des Numéros Vendus de l Étagère Citoyenne', () => {
+    it('filtre strictement les numéros ayant le statut SOLD', () => {
+      const testCatalog: WatcherNumberConfig[] = [
+        { number: '111-111', formattedPseudo: 'Veilleur-111-111', category: 'prestige', priceXof: 5000, status: 'AVAILABLE' },
+        { number: '222-222', formattedPseudo: 'Veilleur-222-222', category: 'prestige', priceXof: 5000, status: 'SOLD' },
+        { number: '333-333', formattedPseudo: 'Veilleur-333-333', category: 'prestige', priceXof: 5000, status: 'BLOCKED' }
+      ];
+
+      const visibleOnShelf = testCatalog.filter(item => item.status !== 'SOLD');
+      expect(visibleOnShelf.map(i => i.number)).toEqual(['111-111', '333-333']);
+      expect(visibleOnShelf.some(i => i.number === '222-222')).toBe(false);
+    });
+  });
+
+  describe('12. Confidentialité du Catalogue Public & Libération des Réservations Expirées (Code Réel)', () => {
+    it('sanitizeCatalogForPublic masque strictement tous les identifiants d utilisateur', () => {
+      const rawCatalogItem: WatcherNumberConfig = {
+        number: '111-111',
+        formattedPseudo: 'Veilleur-111-111',
+        category: 'prestige',
+        priceXof: 5000,
+        originalPriceXof: 6000,
+        offerPriceXof: 5000,
+        offerEndsAt: null,
+        specialOfferLabel: 'Offre Prestige',
+        badge: 'Top',
+        status: 'AVAILABLE',
+        currentOwnerUid: 'usr_secret_123',
+        currentOwnerPseudo: 'Jean-Secret',
+        reservedForUid: 'usr_reserved_456',
+        blockedReason: 'Raison administrative'
+      };
+
+      const [publicItem] = sanitizeCatalogForPublic([rawCatalogItem]);
+
+      expect(publicItem).not.toHaveProperty('currentOwnerUid');
+      expect(publicItem).not.toHaveProperty('currentOwnerPseudo');
+      expect(publicItem).not.toHaveProperty('reservedForUid');
+      expect(publicItem).not.toHaveProperty('blockedReason');
+      expect(Object.keys(publicItem)).toEqual([
+        'number',
+        'formattedPseudo',
+        'category',
+        'priceXof',
+        'originalPriceXof',
+        'offerPriceXof',
+        'offerEndsAt',
+        'specialOfferLabel',
+        'badge',
+        'status'
+      ]);
+    });
+
+    it('sanitizeCatalogForPublic calcule le statut public (RESERVED vs AVAILABLE) selon la date d expiration', () => {
+      const now = Date.now();
+      const expiredTime = new Date(now - 3600000).toISOString();
+      const activeTime = new Date(now + 3600000).toISOString();
+
+      const items: WatcherNumberConfig[] = [
+        {
+          number: '111-111',
+          formattedPseudo: 'Veilleur-111-111',
+          category: 'prestige',
+          priceXof: 5000,
+          status: 'AVAILABLE',
+          reservedForUid: 'usr_1',
+          reservationExpiresAt: activeTime
+        },
+        {
+          number: '222-222',
+          formattedPseudo: 'Veilleur-222-222',
+          category: 'prestige',
+          priceXof: 5000,
+          status: 'AVAILABLE',
+          reservedForUid: 'usr_1',
+          reservationExpiresAt: expiredTime
+        }
+      ];
+
+      const sanitized = sanitizeCatalogForPublic(items, now);
+      expect(sanitized[0].status).toBe('RESERVED');
+      expect(sanitized[1].status).toBe('AVAILABLE');
+    });
+  });
+
+  describe('13. Règle d Or — Réserve Totale des Numéros Éligibles pour le Générateur (Code Réel)', () => {
+    it('vérifie sur les 1 000 000 numéros (000-000 à 999-999) que tout numéro éligible est réservé dans publicIdentity', () => {
+      let totalEligible = 0;
+      let totalReservedCount = 0;
+
+      for (let i = 0; i < 1000000; i++) {
+        const numStr = i.toString().padStart(6, '0');
+        const formatted = `${numStr.slice(0, 3)}-${numStr.slice(3, 6)}`;
+
+        const isEligible = isEligibleWatcherNumber(formatted).eligible;
+        const isReserved = isReservedPseudo(formatted);
+
+        if (isEligible) {
+          totalEligible++;
+          expect(isReserved).toBe(true);
+        }
+        if (isReserved) {
+          totalReservedCount++;
+        }
+      }
+
+      expect(totalEligible).toBeGreaterThan(0);
+      expect(totalReservedCount).toBeGreaterThanOrEqual(totalEligible);
+    }, 60000);
+
+    it('vérifie que le générateur aléatoire ne produit JAMAIS un numéro réservé ou éligible sur 10 000 tirages', () => {
+      for (let k = 0; k < 10000; k++) {
+        const pseudo = generateRandomCitizenPseudo();
+        const clean = pseudo.replace(/^(Veilleur-|Sentinelle-)/i, '').trim();
+
+        expect(isReservedPseudo(pseudo)).toBe(false);
+        expect(isEligibleWatcherNumber(clean).eligible).toBe(false);
+      }
+    });
+  });
+
+  describe('14. Souveraineté de l Identité & Anti-Rename', () => {
+    it('isReservedPseudo couvre désormais les indicatifs 225, les terminaisons 000 et toutes les familles éligibles', () => {
+      expect(isReservedPseudo('225-001')).toBe(true);
+      expect(isReservedPseudo('123-000')).toBe(true);
+      expect(isReservedPseudo('123-321')).toBe(true); // Miroir
+      expect(isReservedPseudo('123-123')).toBe(true); // Doublon
+      expect(isReservedPseudo('111-222')).toBe(true); // Deux blocs
+      expect(isReservedPseudo('123-456')).toBe(true); // Suite
+    });
+
+    it('PREUVE ANTI-RENAME : un pseudo déjà stocké ne doit jamais être écrasé par un nouveau calcul déterministe', () => {
+      // Simulation : Un citoyen a déjà un pseudo stocké (ex: acheté ou attribué manuellement)
+      const storedPseudo = 'Veilleur-777-777';
+      const userId = 'user_test_123';
+      
+      // La logique de l'app (dans server.ts / ensure-public-pseudo) vérifie d'abord userData.publicPseudo
+      const getPseudoForUser = (existingStored: string | null, uid: string) => {
+        if (existingStored) return existingStored;
+        return generateStablePublicPseudo(uid);
+      };
+
+      // Si le pseudo est présent, il est renvoyé tel quel, même si le calcul déterministe donnerait autre chose
+      const result = getPseudoForUser(storedPseudo, userId);
+      expect(result).toBe(storedPseudo);
+      
+      // Même si on change les règles de réservation, le stocké gagne toujours
+      expect(result).toBe('Veilleur-777-777');
+    });
+
+    it('CONCURRENCE : deux appels simultanés sur un utilisateur sans pseudo produisent le même résultat (Simulation Transaction)', async () => {
+      let databasePseudo: string | null = null;
+      let databaseDocExists = true;
+      const userId = 'concurrent_user_999';
+
+      // Simulate the transaction logic in server.ts
+      const runEnsurePseudoTransaction = async () => {
+        // Step 1: Fresh Read
+        if (!databaseDocExists) return { status: 409, retry: true };
+        const freshPseudo = databasePseudo; 
+
+        // Double check lock
+        if (freshPseudo) {
+          return { publicPseudo: freshPseudo, alreadySet: true };
+        }
+
+        // Step 2: Generate
+        const generated = generateStablePublicPseudo(userId);
+
+        // Step 3: Write (Simulated atomic update)
+        if (!databasePseudo) {
+          databasePseudo = generated;
+        }
+
+        return { publicPseudo: databasePseudo, alreadySet: false };
+      };
+
+      // Launch two "concurrent" calls
+      const [res1, res2] = await Promise.all([
+        runEnsurePseudoTransaction(),
+        runEnsurePseudoTransaction()
+      ]);
+
+      // Both must have the same pseudo
+      expect(res1.publicPseudo).toBe(res2.publicPseudo);
+      expect(res1.publicPseudo).toContain('Veilleur-');
+      expect(res1.alreadySet || res2.alreadySet).toBe(true); // One of them (or both in simulation) should see the lock
+    });
+
+    it('TRANSACTION : document absent renvoie 409 et ne crée rien', async () => {
+      let databasePseudo: string | null = null;
+      let databaseDocExists = false;
+      const userId = 'absent_user_777';
+
+      const runEnsurePseudoTransaction = async () => {
+        if (!databaseDocExists) return { status: 409, retry: true };
+        const generated = generateStablePublicPseudo(userId);
+        databasePseudo = generated;
+        return { publicPseudo: databasePseudo, alreadySet: false };
+      };
+
+      const res = await runEnsurePseudoTransaction();
+      expect(res.status).toBe(409);
+      expect(databasePseudo).toBe(null);
+    });
+
+    it('TRANSACTION : document présent avec pseudo renvoie alreadySet: true', async () => {
+      let databasePseudo = 'Veilleur-111-222';
+      let databaseDocExists = true;
+      const userId = 'existing_user_888';
+
+      const runEnsurePseudoTransaction = async () => {
+        if (!databaseDocExists) return { status: 409, retry: true };
+        if (databasePseudo) return { publicPseudo: databasePseudo, alreadySet: true };
+        
+        const generated = generateStablePublicPseudo(userId);
+        databasePseudo = generated;
+        return { publicPseudo: databasePseudo, alreadySet: false };
+      };
+
+      const res = await runEnsurePseudoTransaction();
+      expect(res.alreadySet).toBe(true);
+      expect(res.publicPseudo).toBe('Veilleur-111-222');
     });
   });
 

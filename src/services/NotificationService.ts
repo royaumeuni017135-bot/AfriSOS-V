@@ -3,6 +3,7 @@ import { NotificationRepository } from '../repositories/NotificationRepository';
 import { SmartAlertDistributionEngine, SEVERITY_POLICIES, SIMULATION_USERS } from './SmartAlertDistributionEngine';
 import { getStoredPreferences } from '../utils/storage';
 import { triggerHapticVibration } from '../utils/haptic';
+import { auth } from '../config/firebase';
 
 export interface NotificationPreferences {
   categories: Record<string, boolean>;
@@ -78,6 +79,71 @@ export class NotificationService {
   private static notifyListeners(): void {
     const all = NotificationRepository.getAll();
     this.listeners.forEach(l => l(all));
+  }
+
+  /**
+   * Synchronise les notifications serveur déposées pour l'utilisateur connecté (/api/citizen/notifications)
+   * et les fusionne dans le localStorage (afrisos_notifs_v2) SANS doublon (clé = id).
+   */
+  public static async syncCitizenNotifications(): Promise<void> {
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) return;
+      const token = await currentUser.getIdToken();
+      if (!token) return;
+
+      const res = await fetch('/api/citizen/notifications', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+
+      const data = await res.json();
+      if (data && data.success && Array.isArray(data.notifications) && data.notifications.length > 0) {
+        const SYNCED_IDS_KEY = 'afrisos_synced_server_notif_ids';
+        let syncedIds: string[] = [];
+        try {
+          const raw = localStorage.getItem(SYNCED_IDS_KEY);
+          syncedIds = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(syncedIds)) syncedIds = [];
+        } catch {
+          syncedIds = [];
+        }
+
+        const syncedIdsSet = new Set(syncedIds);
+        const existingInRepo = NotificationRepository.getAll();
+        const existingInRepoIds = new Set(existingInRepo.map(n => n.id));
+        let addedCount = 0;
+
+        for (const remoteNotif of data.notifications) {
+          if (!remoteNotif.id || syncedIdsSet.has(remoteNotif.id)) continue;
+          
+          NotificationRepository.add({
+            title: remoteNotif.title || 'Notification',
+            message: remoteNotif.message || '',
+            type: remoteNotif.type || 'system',
+            severity: remoteNotif.severity || 'faible',
+            incidentId: remoteNotif.metadata?.incidentId,
+            deepLink: remoteNotif.metadata?.actionUrl
+          });
+          
+          syncedIds.unshift(remoteNotif.id);
+          addedCount++;
+        }
+
+        if (addedCount > 0) {
+          // Limiter à 200 IDs max
+          const finalIds = syncedIds.slice(0, 200);
+          try {
+            localStorage.setItem(SYNCED_IDS_KEY, JSON.stringify(finalIds));
+          } catch (e) {
+            console.warn('[NotificationService] Failed to save synced IDs', e);
+          }
+          this.notifyListeners();
+        }
+      }
+    } catch {
+      // Erreur réseau = silence, aucune boucle
+    }
   }
 
   // ==========================================

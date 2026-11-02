@@ -48,10 +48,19 @@ import {
   DEFAULT_WATCHER_CATEGORY_PRICES,
   isForbiddenWatcherNumber,
   normalizeWatcherNumber,
+  isEligibleWatcherNumber,
+  isRequestReservationActive,
   WatcherNumberCategory,
   WatcherNumberConfig,
-  WatcherNumberStatus
+  WatcherNumberStatus,
+  WatcherNumberRequest,
+  WatcherNumberRequestStatus,
+  sanitizeCatalogForPublic
 } from "./src/config/watcherNumbersConfig";
+import {
+  generateStablePublicPseudo,
+  generateRandomCitizenPseudo
+} from "./src/utils/publicIdentity";
 import {
   formatUntrustedCommunityDataBlock,
   sanitizeUntrustedCommunityText,
@@ -176,9 +185,83 @@ function setupRaphaelSkillsModeListener() {
 
 setupRaphaelSkillsModeListener();
 
+function getInlineScriptHashes(): string[] {
+  try {
+    const distPath = path.join(process.cwd(), 'dist');
+    const indexPath = path.join(distPath, 'index.html');
+    if (!fs.existsSync(indexPath)) return [];
+    
+    const html = fs.readFileSync(indexPath, 'utf8');
+    const scriptRegex = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+    const hashes: string[] = [];
+    
+    let match;
+    while ((match = scriptRegex.exec(html)) !== null) {
+      const content = match[1].trim();
+      if (content) {
+        const hash = crypto.createHash('sha256').update(content).digest('base64');
+        hashes.push(`'sha256-${hash}'`);
+      }
+    }
+    return hashes;
+  } catch (err) {
+    console.warn("[CSP] Error extracting script hashes:", err);
+    return [];
+  }
+}
+
 const app = express();
+
+let cspReportCount = 0;
+let cspReportMinute = new Date().getMinutes();
+
+app.post("/api/csp-report", express.json({ type: ["application/json", "application/csp-report", "application/reports+json"], limit: "20kb" }), (req, res) => {
+  const currentMinute = new Date().getMinutes();
+  if (currentMinute !== cspReportMinute) {
+    cspReportMinute = currentMinute;
+    cspReportCount = 0;
+  }
+
+  if (cspReportCount < 100) {
+    const report = req.body?.["csp-report"] || req.body?.[0]?.body || req.body;
+    if (report) {
+      const reduced = {
+        directive: report["violated-directive"] || report.effectiveDirective,
+        blockedUri: report["blocked-uri"] || report.blockedURL,
+        documentUri: (report["document-uri"] || report.documentURL || "").split("?")[0],
+        sourceFile: report["source-file"] || report.sourceFile
+      };
+      console.warn("[CSP_REPORT]", JSON.stringify(reduced));
+      cspReportCount++;
+    }
+  }
+  res.sendStatus(204);
+});
+
+const inlineScriptHashes = process.env.NODE_ENV === "production" ? getInlineScriptHashes() : [];
+
 app.use(helmet({
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: process.env.NODE_ENV === "production" ? {
+    useDefaults: false,
+    reportOnly: true,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "https://apis.google.com", ...inlineScriptHashes],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://unpkg.com"],
+      fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+      imgSrc: ["'self'", "data:", "blob:", "https:"],
+      mediaSrc: ["'self'", "blob:", "https:"],
+      connectSrc: ["'self'", "https://*.googleapis.com", "https://*.firebaseio.com", "wss://*.firebaseio.com", "https://*.firebaseapp.com", "https://*.cloudflarestorage.com", "https://*.r2.dev", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://api.open-meteo.com", "https://api.dicebear.com", "https://*.tile.openstreetmap.org", "https://server.arcgisonline.com"],
+      frameSrc: ["https://*.firebaseapp.com", "https://accounts.google.com"],
+      workerSrc: ["'self'", "blob:"],
+      manifestSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'self'"],
+      reportUri: ["/api/csp-report"]
+    }
+  } : false,
   crossOriginEmbedderPolicy: false,
   crossOriginOpenerPolicy: false,
   crossOriginResourcePolicy: false,
@@ -12850,8 +12933,41 @@ async function startServer() {
   // ============================================================================
 
   // 1. GET /api/watcher-numbers/catalog : Catalogue public/fondateur des numéros et tarifs
-  app.get("/api/watcher-numbers/catalog", async (_req, res) => {
+  app.get("/api/watcher-numbers/catalog", async (req, res) => {
     try {
+      const authUser = await authenticateFirebaseRequest(req);
+      const isFounderCaller = Boolean(authUser && authUser.supremeFounder);
+
+      // Pour un citoyen (non-fondateur), exige que le module custom_watcher_numbers soit actif
+      if (!isFounderCaller) {
+        let isModuleActive = false;
+        if (adminDb) {
+          try {
+            const modSnap = await adminDb.collection("system_modules").doc("custom_watcher_numbers").get();
+            if (modSnap.exists) {
+              const data = modSnap.data();
+              isModuleActive = data?.status === 'ACTIVE' && data?.isCitizenVisible !== false;
+            } else {
+              const defaultMod = CANONICAL_DEFAULT_MODULES.find(m => m.id === 'custom_watcher_numbers');
+              isModuleActive = defaultMod?.status === 'ACTIVE' && defaultMod?.isCitizenVisible !== false;
+            }
+          } catch (errMod) {
+            console.warn("[Watcher Numbers API] Module check error:", errMod);
+            isModuleActive = false;
+          }
+        } else {
+          const defaultMod = CANONICAL_DEFAULT_MODULES.find(m => m.id === 'custom_watcher_numbers');
+          isModuleActive = defaultMod?.status === 'ACTIVE' && defaultMod?.isCitizenVisible !== false;
+        }
+
+        if (!isModuleActive) {
+          return res.status(403).json({
+            success: false,
+            error: "Le module de numéros de Veilleur personnalisés n'est pas actif pour les citoyens."
+          });
+        }
+      }
+
       let numbers: WatcherNumberConfig[] = [...DEFAULT_SELLABLE_WATCHER_NUMBERS];
       let categoryPrices: Record<WatcherNumberCategory, number> = { ...DEFAULT_WATCHER_CATEGORY_PRICES };
 
@@ -12883,6 +12999,19 @@ async function startServer() {
         } catch (dbErr) {
           console.warn("[Watcher Numbers API] Erreur lecture Firestore, utilisation des valeurs par défaut:", dbErr);
         }
+      }
+
+      const now = Date.now();
+
+      // Pour un non-fondateur, assainissement strict : ne renvoie JAMAIS currentOwnerUid, currentOwnerPseudo, reservedForUid, blockedReason ni aucun identifiant d'utilisateur
+      if (!isFounderCaller) {
+        const sanitizedNumbers = sanitizeCatalogForPublic(numbers, now);
+
+        return res.json({
+          success: true,
+          numbers: sanitizedNumbers,
+          categoryPrices
+        });
       }
 
       return res.json({
@@ -13235,6 +13364,743 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Admin Toggle Block Watcher Number Error]:", err);
       return res.status(500).json({ success: false, error: err.message || "Erreur verrouillage numéro." });
+    }
+  });
+
+  // Helper interne pour déposer une notification in-app et Web Push à un citoyen précis via Admin SDK
+  async function depositCitizenNotification(
+    targetUid: string,
+    notification: {
+      title: string;
+      message: string;
+      type?: string;
+      metadata?: any;
+    }
+  ): Promise<boolean> {
+    if (!adminDb || !targetUid) return false;
+    try {
+      const notifId = `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+      const notifDoc = {
+        id: notifId,
+        title: notification.title,
+        message: notification.message,
+        type: notification.type || 'system',
+        read: false,
+        createdAt: new Date().toISOString(),
+        metadata: notification.metadata || null
+      };
+
+      // 1. Écriture sans restriction via Admin SDK dans users/{targetUid}/notifications/{notifId}
+      await adminDb.collection("users").doc(targetUid).collection("notifications").doc(notifId).set(notifDoc);
+
+      // 2. Envoi Web Push (VAPID) si des tokens sont enregistrés
+      if (vapidKeys && vapidKeys.publicKey && vapidKeys.privateKey && !isBackgroundJobsDisabled) {
+        try {
+          const tokensSnap = await adminDb.collection("users").doc(targetUid).collection("push_tokens").get();
+          if (!tokensSnap.empty) {
+            webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+            const pushPayload = JSON.stringify({
+              title: notification.title,
+              body: notification.message,
+              icon: "/icons/icon-192.png",
+              badge: "/icons/icon-192.png",
+              tag: `afrisos_notif_${notifId}`,
+              data: { url: "/notifications", ...notification.metadata }
+            });
+
+            for (const docSnap of tokensSnap.docs) {
+              const sub = docSnap.data();
+              if (sub && sub.endpoint && sub.keys) {
+                try {
+                  await webpush.sendNotification({
+                    endpoint: sub.endpoint,
+                    keys: sub.keys
+                  }, pushPayload);
+                } catch (pushErr: any) {
+                  if (pushErr.statusCode === 404 || pushErr.statusCode === 410) {
+                    await docSnap.ref.delete().catch(() => {});
+                  }
+                }
+              }
+            }
+          }
+        } catch (pushEx) {
+          console.warn("[Push Citizen Warning] Envoi push non bloquant:", pushEx);
+        }
+      }
+      return true;
+    } catch (err) {
+      console.warn("[Deposit Citizen Notification Error]:", err);
+      return false;
+    }
+  }
+
+  // 7. POST /api/watcher-numbers/request : Soumission d'une demande de numéro citoyen
+  app.post("/api/watcher-numbers/request", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise pour demander un numéro." });
+      }
+
+      // Vérification activation du module custom_watcher_numbers
+      let isModuleActive = false;
+      if (authUser.supremeFounder) {
+        isModuleActive = true;
+      } else if (adminDb) {
+        try {
+          const modSnap = await adminDb.collection("system_modules").doc("custom_watcher_numbers").get();
+          if (modSnap.exists) {
+            const data = modSnap.data();
+            isModuleActive = data?.status === 'ACTIVE' && data?.isCitizenVisible !== false;
+          } else {
+            const defaultMod = CANONICAL_DEFAULT_MODULES.find(m => m.id === 'custom_watcher_numbers');
+            isModuleActive = defaultMod?.status === 'ACTIVE' && defaultMod?.isCitizenVisible !== false;
+          }
+        } catch (errMod) {
+          console.warn("[Watcher Numbers Request] Module check error:", errMod);
+          isModuleActive = false;
+        }
+      }
+
+      if (!isModuleActive) {
+        return res.status(403).json({
+          success: false,
+          error: "Le module de numéros de Veilleur personnalisés n'est pas actif pour les citoyens."
+        });
+      }
+
+      const { requestedNumber, message } = req.body || {};
+      const normalized = normalizeWatcherNumber(String(requestedNumber || ''));
+      if (!normalized) {
+        return res.status(400).json({
+          success: false,
+          error: "Numéro invalide. Format requis : exactement 6 chiffres au format XXX-XXX."
+        });
+      }
+
+      // Rejet des numéros interdits (000-xxx, urgences, ADMIN/MODER/RAPHAEL, offensants)
+      const forbiddenCheck = isForbiddenWatcherNumber(normalized);
+      if (forbiddenCheck.forbidden) {
+        return res.status(400).json({
+          success: false,
+          error: forbiddenCheck.reason
+        });
+      }
+
+      // Rejet des numéros normaux : seuls la liste vendable ou les familles d'exception sont acceptés
+      const eligibility = isEligibleWatcherNumber(normalized);
+      if (!eligibility.eligible) {
+        return res.status(400).json({
+          success: false,
+          error: eligibility.reason
+        });
+      }
+
+      let catalogPriceXof: number | undefined = undefined;
+
+      if (adminDb) {
+        const now = Date.now();
+        const oneDayAgo = new Date(now - 24 * 3600 * 1000).toISOString();
+
+        // Limite 1 : une seule demande en attente (PENDING) par citoyen
+        const pendingSnap = await adminDb.collection("watcherNumberRequests")
+          .where("applicantUid", "==", authUser.uid)
+          .where("status", "==", "PENDING")
+          .limit(1)
+          .get();
+
+        if (!pendingSnap.empty) {
+          return res.status(400).json({
+            success: false,
+            error: "Vous avez déjà une demande en attente de traitement par le Fondateur."
+          });
+        }
+
+        // Limite 2 : maximum 3 demandes par tranche glissante de 24 heures (filtrage en mémoire pour éviter tout index composite Firestore)
+        const userAllReqSnap = await adminDb.collection("watcherNumberRequests")
+          .where("applicantUid", "==", authUser.uid)
+          .get();
+
+        const recentRequests = userAllReqSnap.docs.filter(docSnap => {
+          const createdAt = docSnap.data()?.createdAt;
+          return createdAt && createdAt >= oneDayAgo;
+        });
+
+        if (recentRequests.length >= 3) {
+          return res.status(429).json({
+            success: false,
+            error: "Limite de 3 demandes par tranche de 24 heures atteinte. Veuillez patienter."
+          });
+        }
+
+        // Vérification d'unicité via la collection serveur dédiée "watcherNumberOwners"
+        const ownerSnap = await adminDb.collection("watcherNumberOwners").doc(normalized).get();
+        if (ownerSnap.exists) {
+          return res.status(400).json({
+            success: false,
+            error: "Ce numéro est déjà attribué et possède un propriétaire enregistré."
+          });
+        }
+
+        // Vérification complémentaire dans users
+        const pseudosToCheck = [
+          `Veilleur-${normalized}`,
+          `Sentinelle-${normalized}`,
+          normalized
+        ];
+        const usersSnap = await adminDb.collection("users")
+          .where("publicPseudo", "in", pseudosToCheck)
+          .limit(1)
+          .get();
+
+        if (!usersSnap.empty) {
+          return res.status(400).json({
+            success: false,
+            error: "Ce numéro est déjà attribué et utilisé par un citoyen."
+          });
+        }
+
+        // Vérification catalogue : prix personnalisé, vendu ou bloqué ?
+        const catSnap = await adminDb.collection("watcherNumbers").doc(normalized).get();
+        if (catSnap.exists) {
+          const catData = catSnap.data();
+          if (catData?.status === 'SOLD') {
+            return res.status(400).json({
+              success: false,
+              error: "Ce numéro a déjà été acheté et attribué."
+            });
+          }
+          if (catData?.status === 'BLOCKED') {
+            return res.status(400).json({
+              success: false,
+              error: "Ce numéro est temporairement bloqué par l'administration."
+            });
+          }
+          if (typeof catData?.priceXof === 'number' && catData.priceXof > 0) {
+            catalogPriceXof = catData.priceXof;
+          }
+        }
+
+        // Vérification réservation 48h active pour un autre citoyen
+        const nowIso = new Date().toISOString();
+        const activeResSnap = await adminDb.collection("watcherNumberRequests")
+          .where("requestedNumber", "==", normalized)
+          .where("status", "==", "ACCEPTED")
+          .get();
+
+        for (const docSnap of activeResSnap.docs) {
+          const d = docSnap.data();
+          if (d.expirationDate && d.expirationDate > nowIso && d.applicantUid !== authUser.uid) {
+            return res.status(400).json({
+              success: false,
+              error: "Ce numéro fait l'objet d'une réservation active (48h) pour un autre citoyen."
+            });
+          }
+        }
+      }
+
+      // Enregistrement de la demande : Priorité au prix configuré dans le catalogue (watcherNumbers/{n}.priceXof)
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const baseCategoryPrice = DEFAULT_WATCHER_CATEGORY_PRICES[eligibility.category || 'prestige'];
+      const finalProposedPrice = catalogPriceXof || baseCategoryPrice;
+      const nowIso = new Date().toISOString();
+
+      const newRequest: WatcherNumberRequest = {
+        id: reqId,
+        applicantUid: authUser.uid,
+        applicantName: (authUser as any).name || (authUser as any).displayName || 'Citoyen',
+        applicantEmail: authUser.email || '',
+        requestedNumber: normalized,
+        message: message ? String(message).trim().slice(0, 300) : '',
+        status: 'PENDING',
+        proposedPriceXof: finalProposedPrice,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+
+      if (adminDb) {
+        await adminDb.collection("watcherNumberRequests").doc(reqId).set(newRequest);
+      }
+
+      return res.json({
+        success: true,
+        message: `Votre demande pour le numéro Veilleur-${normalized} a été soumise avec succès au Fondateur.`,
+        request: newRequest
+      });
+    } catch (err: any) {
+      console.error("[Watcher Numbers Request Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur soumission demande." });
+    }
+  });
+
+  // 8. GET /api/watcher-numbers/my-requests : Liste des demandes du citoyen connecté (avec expiration automatique)
+  app.get("/api/watcher-numbers/my-requests", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+
+      let requests: WatcherNumberRequest[] = [];
+      if (adminDb) {
+        const snap = await adminDb.collection("watcherNumberRequests")
+          .where("applicantUid", "==", authUser.uid)
+          .get();
+
+        const now = Date.now();
+        const batch = adminDb.batch();
+        let batchNeedsCommit = false;
+
+        requests = snap.docs.map(docSnap => {
+          const d = docSnap.data() as WatcherNumberRequest;
+          // Expiration automatique après 48h si ACCEPTED
+          if (d.status === 'ACCEPTED' && d.expirationDate && new Date(d.expirationDate).getTime() <= now) {
+            d.status = 'EXPIRED';
+            d.updatedAt = new Date().toISOString();
+            batch.update(docSnap.ref, { status: 'EXPIRED', updatedAt: d.updatedAt });
+            batchNeedsCommit = true;
+          }
+          return d;
+        });
+
+        if (batchNeedsCommit) {
+          await batch.commit().catch(e => console.warn("[Auto-expire batch error]:", e));
+        }
+
+        // Tri par date de création descendante
+        requests.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      }
+
+      return res.json({
+        success: true,
+        requests
+      });
+    } catch (err: any) {
+      console.error("[My Watcher Number Requests Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur récupération de vos demandes." });
+    }
+  });
+
+  // 9. GET /api/admin/watcher-numbers/requests : Liste complète des demandes pour le Fondateur Suprême
+  app.get("/api/admin/watcher-numbers/requests", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès réservé au Fondateur Suprême."
+        });
+      }
+
+      let requests: Array<WatcherNumberRequest & {
+        numberRegistryStatus?: 'FREE' | 'TAKEN' | 'BLOCKED' | 'RESERVED';
+        takenByPseudo?: string | null;
+        remainingHours?: number;
+      }> = [];
+
+      if (adminDb) {
+        const [reqSnap, catSnap, ownersSnap] = await Promise.all([
+          adminDb.collection("watcherNumberRequests").get(),
+          adminDb.collection("watcherNumbers").get(),
+          adminDb.collection("watcherNumberOwners").get()
+        ]);
+
+        const ownersMap = new Map<string, string>();
+        ownersSnap.forEach(oDoc => {
+          ownersMap.set(oDoc.id, oDoc.data()?.uid);
+        });
+
+        // Requêtes ciblées sur "users" pour les seuls numéros demandés (évite un scan complet de la collection)
+        const requestedNumbersSet = new Set<string>();
+        reqSnap.forEach(d => {
+          const num = (d.data() as WatcherNumberRequest).requestedNumber;
+          if (num) requestedNumbersSet.add(num);
+        });
+
+        const usersByPseudo = new Map<string, string>();
+        const numbersArray = Array.from(requestedNumbersSet);
+        if (numbersArray.length > 0) {
+          const pseudosToQuery = numbersArray.flatMap(num => [`Veilleur-${num}`, `Sentinelle-${num}`, num]);
+          for (let i = 0; i < pseudosToQuery.length; i += 10) {
+            const chunk = pseudosToQuery.slice(i, i + 10);
+            const uSnap = await adminDb.collection("users").where("publicPseudo", "in", chunk).get();
+            uSnap.forEach(uDoc => {
+              const p = uDoc.data()?.publicPseudo;
+              if (p) {
+                const m = String(p).match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
+                if (m) usersByPseudo.set(m[1], p);
+              }
+            });
+          }
+        }
+
+        // Map du catalogue
+        const catalogStatusMap = new Map<string, WatcherNumberStatus>();
+        catSnap.forEach(cDoc => {
+          catalogStatusMap.set(cDoc.id, (cDoc.data()?.status as WatcherNumberStatus) || 'AVAILABLE');
+        });
+
+        const now = Date.now();
+        const batch = adminDb.batch();
+        let batchNeedsCommit = false;
+
+        requests = reqSnap.docs.map(docSnap => {
+          const d = docSnap.data() as WatcherNumberRequest;
+
+          // Expiration automatique de réservation
+          if (d.status === 'ACCEPTED' && d.expirationDate && new Date(d.expirationDate).getTime() <= now) {
+            d.status = 'EXPIRED';
+            d.updatedAt = new Date().toISOString();
+            batch.update(docSnap.ref, { status: 'EXPIRED', updatedAt: d.updatedAt });
+            batchNeedsCommit = true;
+          }
+
+          // Détermination de l'état réel du numéro demandé
+          const norm = d.requestedNumber;
+          let numberRegistryStatus: 'FREE' | 'TAKEN' | 'BLOCKED' | 'RESERVED' = 'FREE';
+          let takenByPseudo: string | null = null;
+          let remainingHours: number | undefined = undefined;
+
+          if (ownersMap.has(norm) || usersByPseudo.has(norm)) {
+            numberRegistryStatus = 'TAKEN';
+            takenByPseudo = usersByPseudo.get(norm) || (ownersMap.has(norm) ? `Propriétaire (${ownersMap.get(norm)})` : null);
+          } else if (catalogStatusMap.get(norm) === 'SOLD') {
+            numberRegistryStatus = 'TAKEN';
+          } else if (catalogStatusMap.get(norm) === 'BLOCKED') {
+            numberRegistryStatus = 'BLOCKED';
+          } else if (d.status === 'ACCEPTED' && d.expirationDate && new Date(d.expirationDate).getTime() > now) {
+            numberRegistryStatus = 'RESERVED';
+            remainingHours = Math.max(0, Math.round((new Date(d.expirationDate).getTime() - now) / 3600000));
+          }
+
+          return {
+            ...d,
+            numberRegistryStatus,
+            takenByPseudo,
+            remainingHours
+          };
+        });
+
+        if (batchNeedsCommit) {
+          await batch.commit().catch(e => console.warn("[Batch commit expire error]:", e));
+        }
+
+        requests.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      }
+
+      return res.json({
+        success: true,
+        requests
+      });
+    } catch (err: any) {
+      console.error("[Admin Watcher Number Requests Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur récupération des demandes." });
+    }
+  });
+
+  // 10. POST /api/admin/watcher-numbers/process-request : Accepter (avec prix et réservation 48h) ou Refuser
+  app.post("/api/admin/watcher-numbers/process-request", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({
+          success: false,
+          error: auth.error || "Accès réservé au Fondateur Suprême."
+        });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { requestId, action, priceXof, reason } = req.body || {};
+      if (!requestId || !action || (action !== 'ACCEPT' && action !== 'REJECT')) {
+        return res.status(400).json({
+          success: false,
+          error: "Requête invalide : requestId et action ('ACCEPT' ou 'REJECT') sont requis."
+        });
+      }
+
+      const reqRef = adminDb.collection("watcherNumberRequests").doc(requestId);
+      const reqSnap = await reqRef.get();
+      if (!reqSnap.exists) {
+        return res.status(404).json({ success: false, error: "Demande introuvable." });
+      }
+
+      const requestData = reqSnap.data() as WatcherNumberRequest;
+      const normalizedNumber = requestData.requestedNumber;
+      const now = new Date();
+      const nowIso = now.toISOString();
+
+      if (action === 'ACCEPT') {
+        const finalPrice = typeof priceXof === 'number' && priceXof >= 0
+          ? Math.round(priceXof)
+          : (requestData.proposedPriceXof || 5000);
+
+        // 1. Refus si une réservation ACCEPTED active existe déjà pour ce numéro pour un autre citoyen
+        const activeOtherResSnap = await adminDb.collection("watcherNumberRequests")
+          .where("requestedNumber", "==", normalizedNumber)
+          .where("status", "==", "ACCEPTED")
+          .get();
+
+        for (const docSnap of activeOtherResSnap.docs) {
+          const d = docSnap.data();
+          if (d.expirationDate && d.expirationDate > nowIso && d.applicantUid !== requestData.applicantUid) {
+            return res.status(400).json({
+              success: false,
+              error: `Le numéro ${normalizedNumber} fait déjà l'objet d'une réservation active (48h) pour un autre citoyen.`
+            });
+          }
+        }
+
+        // 2. Refus si le numéro est déjà enregistré dans watcherNumberOwners
+        const ownerSnap = await adminDb.collection("watcherNumberOwners").doc(normalizedNumber).get();
+        if (ownerSnap.exists) {
+          return res.status(400).json({
+            success: false,
+            error: `Le numéro ${normalizedNumber} est déjà attribué à un propriétaire enregistré.`
+          });
+        }
+
+        // 3. Vérification préalable que le numéro n'est pas déjà porté dans users
+        const pseudosToCheck = [
+          `Veilleur-${normalizedNumber}`,
+          `Sentinelle-${normalizedNumber}`,
+          normalizedNumber
+        ];
+        const usersSnap = await adminDb.collection("users")
+          .where("publicPseudo", "in", pseudosToCheck)
+          .limit(1)
+          .get();
+
+        if (!usersSnap.empty) {
+          return res.status(400).json({
+            success: false,
+            error: `Le numéro ${normalizedNumber} est déjà porté par un citoyen existant. Impossible d'accepter.`
+          });
+        }
+
+        // Vérification catalogue (non vendu, non bloqué)
+        const catRef = adminDb.collection("watcherNumbers").doc(normalizedNumber);
+        const catSnap = await catRef.get();
+        if (catSnap.exists) {
+          const cd = catSnap.data();
+          if (cd?.status === 'SOLD') {
+            return res.status(400).json({
+              success: false,
+              error: `Le numéro ${normalizedNumber} a déjà été vendu. Impossible d'accepter.`
+            });
+          }
+          if (cd?.status === 'BLOCKED') {
+            return res.status(400).json({
+              success: false,
+              error: `Le numéro ${normalizedNumber} est actuellement bloqué. Débloquez-le d'abord.`
+            });
+          }
+        }
+
+        // Réservation 48 heures (48 * 3600 * 1000 ms)
+        const expirationDate = new Date(now.getTime() + 48 * 3600 * 1000).toISOString();
+
+        // Enregistrement dans watcherNumberOwners
+        await adminDb.collection("watcherNumberOwners").doc(normalizedNumber).set({
+          uid: requestData.applicantUid,
+          assignedAt: nowIso
+        }, { merge: true });
+
+        // Mise à jour de la demande
+        await reqRef.update({
+          status: 'ACCEPTED',
+          proposedPriceXof: finalPrice,
+          reservationDate: nowIso,
+          expirationDate,
+          processedBy: auth.uid || 'SUPREME_FOUNDER',
+          updatedAt: nowIso
+        });
+
+        // Enregistrement de la réservation dans le catalogue
+        await catRef.set({
+          number: normalizedNumber,
+          formattedPseudo: `Veilleur-${normalizedNumber}`,
+          priceXof: finalPrice,
+          status: 'AVAILABLE',
+          reservedForUid: requestData.applicantUid,
+          reservationDate: nowIso,
+          reservationExpiresAt: expirationDate,
+          updatedAt: nowIso,
+          updatedBy: auth.uid || 'SUPREME_FOUNDER'
+        }, { merge: true });
+
+        // Envoi de la notification au citoyen
+        const notifTitle = "🎉 Votre numéro Veilleur est disponible !";
+        const notifMessage = `Votre demande pour le numéro Veilleur-${normalizedNumber} a été acceptée au tarif de ${finalPrice.toLocaleString('fr-FR')} XOF. Ce numéro vous est réservé pendant 48 heures.`;
+
+        await depositCitizenNotification(requestData.applicantUid, {
+          title: notifTitle,
+          message: notifMessage,
+          type: 'system',
+          metadata: {
+            type: 'WATCHER_NUMBER_ACCEPTED',
+            requestId,
+            requestedNumber: normalizedNumber,
+            priceXof: finalPrice,
+            reservationDate: nowIso,
+            expirationDate
+          }
+        });
+
+        // Log d'audit Fondateur
+        const auditRef = adminDb.collection("adminAuditLogs").doc();
+        await auditRef.set({
+          id: auditRef.id,
+          action: "ACCEPT_WATCHER_NUMBER_REQUEST",
+          targetId: requestId,
+          details: `Demande acceptée pour le ${normalizedNumber} au prix de ${finalPrice} XOF (réservé 48h jusqu'au ${expirationDate}) pour ${requestData.applicantUid}`,
+          performedBy: auth.uid,
+          performedByUid: auth.uid,
+          timestamp: nowIso
+        });
+
+        return res.json({
+          success: true,
+          message: `Demande acceptée. Numéro Veilleur-${normalizedNumber} réservé 48h au tarif de ${finalPrice} XOF. Notification transmise au citoyen.`,
+          requestId,
+          status: 'ACCEPTED',
+          proposedPriceXof: finalPrice,
+          expirationDate
+        });
+      } else {
+        // action === 'REJECT'
+        const rejectReason = reason ? String(reason).trim() : 'Numéro non disponible ou refus souverain';
+
+        await reqRef.update({
+          status: 'REJECTED',
+          rejectReason,
+          processedBy: auth.uid || 'SUPREME_FOUNDER',
+          updatedAt: nowIso
+        });
+
+        // Notification de refus au citoyen
+        const notifTitle = "Demande de numéro Veilleur";
+        const notifMessage = `Votre demande pour le numéro Veilleur-${normalizedNumber} n'a pas pu être acceptée. Motif : ${rejectReason}`;
+
+        await depositCitizenNotification(requestData.applicantUid, {
+          title: notifTitle,
+          message: notifMessage,
+          type: 'system',
+          metadata: {
+            type: 'WATCHER_NUMBER_REJECTED',
+            requestId,
+            requestedNumber: normalizedNumber,
+            rejectReason
+          }
+        });
+
+        const auditRef = adminDb.collection("adminAuditLogs").doc();
+        await auditRef.set({
+          id: auditRef.id,
+          action: "REJECT_WATCHER_NUMBER_REQUEST",
+          targetId: requestId,
+          details: `Demande rejetée pour ${normalizedNumber}. Motif: ${rejectReason}`,
+          performedBy: auth.uid,
+          performedByUid: auth.uid,
+          timestamp: nowIso
+        });
+
+        return res.json({
+          success: true,
+          message: `Demande rejetée. Notification envoyée au citoyen.`,
+          requestId,
+          status: 'REJECTED',
+          rejectReason
+        });
+      }
+    } catch (err: any) {
+      console.error("[Admin Process Watcher Number Request Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur traitement de la demande." });
+    }
+  });
+
+  // 12. POST /api/admin/watcher-numbers/backfill-owners : Script de rattrapage (Fondateur uniquement)
+  app.post("/api/admin/watcher-numbers/backfill-owners", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) return res.status(403).json({ success: false, error: auth.error || "Accès réservé au Fondateur Suprême." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+
+      const { dryRun = true } = req.body || {};
+      const usersSnap = await adminDb.collection("users").get();
+      const results: any[] = [];
+      const collisions: any[] = [];
+      const now = new Date().toISOString();
+
+      for (const uDoc of usersSnap.docs) {
+        const u = uDoc.data();
+        const p = u.publicPseudo;
+        if (!p) continue;
+
+        const m = String(p).match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
+        if (!m) continue;
+
+        const norm = m[1];
+        const ownerSnap = await adminDb.collection("watcherNumberOwners").doc(norm).get();
+        
+        if (ownerSnap.exists) {
+          if (ownerSnap.data()?.uid !== uDoc.id) {
+            collisions.push({ uid: uDoc.id, pseudo: p, existingOwner: ownerSnap.data()?.uid });
+          }
+        } else {
+          results.push({ uid: uDoc.id, pseudo: p, number: norm });
+          if (!dryRun) {
+            await adminDb.collection("watcherNumberOwners").doc(norm).set({
+              uid: uDoc.id,
+              assignedAt: now,
+              isBackfilled: true
+            });
+          }
+        }
+      }
+
+      return res.json({
+        success: true,
+        dryRun,
+        processedCount: results.length,
+        collisionsCount: collisions.length,
+        collisions,
+        backfilled: dryRun ? [] : results
+      });
+    } catch (err: any) {
+      console.error("[Backfill Owners Error]:", err);
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 11. GET /api/citizen/notifications : Récupère les notifications serveur récentes déposées pour l'utilisateur
+  app.get("/api/citizen/notifications", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.json({ success: true, notifications: [] });
+      }
+
+      const snap = await adminDb.collection("users")
+        .doc(authUser.uid)
+        .collection("notifications")
+        .orderBy("createdAt", "desc")
+        .limit(30)
+        .get();
+
+      const notifications = snap.docs.map(d => d.data());
+      return res.json({
+        success: true,
+        notifications
+      });
+    } catch (err: any) {
+      console.warn("[Get Citizen Notifications Warning]:", err);
+      return res.json({ success: true, notifications: [] });
     }
   });
 
@@ -13616,7 +14482,7 @@ async function startServer() {
         displayName,
         email: authUser.email || '',
         pseudo: generatedPseudo,
-        publicPseudo: generatedPseudo,
+        // Souveraineté : publicPseudo est désormais exclusivement attribué par l'endpoint dédié
         bio: 'Membre de la communauté de vigilance AfriSOS.',
         photoURL,
         city: 'Abidjan',
@@ -13639,6 +14505,102 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Profile Ensure Error]:", err);
       return res.status(500).json({ success: false, error: err.message || "Erreur lors de la vérification du profil." });
+    }
+  });
+
+  // 11. POST /api/identity/ensure-public-pseudo : Attribution souveraine du pseudonyme public (contourne restrictions client)
+  // 11. POST /api/identity/ensure-public-pseudo : Attribution souveraine du pseudonyme public (contourne restrictions client)
+  app.post("/api/identity/ensure-public-pseudo", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+
+      const userRef = adminDb.collection("users").doc(authUser.uid);
+      const userSnap = await userRef.get();
+      const userData = userSnap.data();
+
+      // ANTI-CHANGEMENT DE NOM : Si déjà présent, on renvoie tel quel (le stocké gagne toujours)
+      if (userData?.publicPseudo) {
+        return res.json({ success: true, publicPseudo: userData.publicPseudo, alreadySet: true });
+      }
+
+      let finalPseudo = '';
+      let alreadySetInTx = false;
+
+      // TENTATIVE D'ATTRIBUTION ATOMIQUE (Transaction)
+      await adminDb.runTransaction(async (transaction) => {
+        // 1. Relire l'utilisateur à l'intérieur de la transaction pour garantir l'état le plus frais
+        const freshSnap = await transaction.get(userRef);
+        if (!freshSnap.exists) {
+          // Si le profil n'existe pas encore (synchro serveur non terminée), on demande au client de réessayer plus tard (409 Conflict)
+          throw new Error("TX_DOC_MISSING");
+        }
+        const freshData = freshSnap.data();
+
+        // Double verrou : si un appel concurrent a déjà écrit le pseudo
+        if (freshData?.publicPseudo) {
+          finalPseudo = freshData.publicPseudo;
+          alreadySetInTx = true;
+          return;
+        }
+
+        // 2. Déterminer le candidat initial
+        let candidate = generateStablePublicPseudo(authUser.uid, freshData?.role, freshData?.displayName || freshData?.name, authUser.email);
+        let match = candidate.match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
+        let normalized = match ? match[1] : null;
+
+        if (normalized) {
+          const ownerRef = adminDb.collection("watcherNumberOwners").doc(normalized);
+          const ownerSnap = await transaction.get(ownerRef);
+          
+          if (ownerSnap.exists && ownerSnap.data()?.uid !== authUser.uid) {
+            // Collision sur le déterministe -> Basculement sur Aléatoire avec retry
+            let assigned = false;
+            for (let i = 0; i < 5; i++) {
+              candidate = generateRandomCitizenPseudo();
+              match = candidate.match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
+              normalized = match ? match[1] : null;
+              if (normalized) {
+                const retryRef = adminDb.collection("watcherNumberOwners").doc(normalized);
+                const retrySnap = await transaction.get(retryRef);
+                if (!retrySnap.exists) {
+                  assigned = true;
+                  break;
+                }
+              }
+            }
+            if (!assigned) throw new Error("Impossible de générer un numéro unique après 5 tentatives.");
+          }
+        }
+
+        // 3. Écritures atomiques (update strict : le document DOIT exister)
+        transaction.update(userRef, { 
+          publicPseudo: candidate,
+          updatedAt: new Date().toISOString()
+        });
+
+        if (normalized) {
+          transaction.set(adminDb.collection("watcherNumberOwners").doc(normalized), {
+            uid: authUser.uid,
+            assignedAt: new Date().toISOString(),
+            source: 'ensure-public-pseudo'
+          });
+        }
+        
+        finalPseudo = candidate;
+      });
+
+      return res.json({ success: true, publicPseudo: finalPseudo, alreadySet: alreadySetInTx });
+    } catch (err: any) {
+      if (err.message === "TX_DOC_MISSING") {
+        return res.status(409).json({ success: false, retry: true });
+      }
+      console.error("[Ensure Public Pseudo Error]:", err);
+      return res.status(500).json({ success: false, error: "Impossible d'attribuer le pseudo pour le moment." });
     }
   });
 

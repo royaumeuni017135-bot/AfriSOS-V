@@ -80,11 +80,12 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
   // Sync notifications on mount and subscribe
   useEffect(() => {
     setNotifications(NotificationRepository.getAll());
-    
+    NotificationService.syncCitizenNotifications();
+
     const unsubscribe = NotificationService.subscribe((updatedNotifs) => {
       setNotifications(updatedNotifs);
     });
-    
+
     return () => unsubscribe();
   }, []);
 

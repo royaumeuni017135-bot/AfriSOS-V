@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Hash, Tag, Sparkles, Save, RefreshCw, Plus, Trash2, Lock, CheckCircle2,
   AlertTriangle, Wrench, Eye, EyeOff, Ban, Check, Clock, DollarSign,
-  ChevronDown, ChevronUp, Search, Filter, ShieldAlert, Award
+  ChevronDown, ChevronUp, Search, Filter, ShieldAlert, Award, Send, User, MessageSquare
 } from 'lucide-react';
 import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../../config/firebase';
@@ -16,7 +16,9 @@ import {
   isForbiddenWatcherNumber,
   normalizeWatcherNumber,
   formatFullWatcherPseudo,
-  getEffectiveWatcherNumberPrice
+  getEffectiveWatcherNumberPrice,
+  WatcherNumberRequest,
+  isRequestReservationActive
 } from '../../config/watcherNumbersConfig';
 import { useSupremeFounderClaim } from '../../config/founder';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -80,6 +82,120 @@ export const WatcherNumbersManagerPanel: React.FC<WatcherNumbersManagerPanelProp
         next[n.number] = true;
       });
       setExpandedIds(next);
+    }
+  };
+
+  // Sous-onglets : Catalogue vs Demandes
+  const [activeSubTab, setActiveSubTab] = useState<'CATALOG' | 'REQUESTS'>('CATALOG');
+  const [requests, setRequests] = useState<Array<WatcherNumberRequest & {
+    numberRegistryStatus?: 'FREE' | 'TAKEN' | 'BLOCKED' | 'RESERVED';
+    takenByPseudo?: string | null;
+    remainingHours?: number;
+  }>>([]);
+  const [loadingRequests, setLoadingRequests] = useState(false);
+  const [processingReqId, setProcessingReqId] = useState<string | null>(null);
+  const [customPricesByReq, setCustomPricesByReq] = useState<Record<string, number>>({});
+  const [rejectionReasonByReq, setRejectionReasonByReq] = useState<Record<string, string>>({});
+  const [requestsFilter, setRequestsFilter] = useState<string>('ALL');
+
+  const pendingRequestsCount = useMemo(() => {
+    return requests.filter(r => r.status === 'PENDING').length;
+  }, [requests]);
+
+  const loadRequests = async () => {
+    try {
+      setLoadingRequests(true);
+      const token = await auth?.currentUser?.getIdToken();
+      if (!token) return;
+      const res = await fetch('/api/admin/watcher-numbers/requests', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.requests && Array.isArray(data.requests)) {
+          setRequests(data.requests);
+          // Initialisation des prix proposés personnalisés
+          const initialPrices: Record<string, number> = {};
+          data.requests.forEach((r: WatcherNumberRequest) => {
+            initialPrices[r.id] = r.proposedPriceXof || 5000;
+          });
+          setCustomPricesByReq(prev => ({ ...initialPrices, ...prev }));
+        }
+      }
+    } catch (err) {
+      console.warn('[Requests Load Error]:', err);
+    } finally {
+      setLoadingRequests(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isStrictFounder) {
+      loadRequests();
+    }
+  }, [isStrictFounder, activeSubTab]);
+
+  const handleAcceptRequest = async (requestId: string, price: number) => {
+    try {
+      setProcessingReqId(requestId);
+      const token = await auth?.currentUser?.getIdToken();
+      const res = await fetch('/api/admin/watcher-numbers/process-request', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          requestId,
+          action: 'ACCEPT',
+          priceXof: price
+        })
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setFeedback({ type: 'success', message: data.message });
+        if (onNotify) onNotify(data.message);
+        await loadRequests();
+      } else {
+        setFeedback({ type: 'error', message: data.error || 'Erreur acceptation demande.' });
+      }
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err.message || 'Erreur réseau.' });
+    } finally {
+      setProcessingReqId(null);
+    }
+  };
+
+  const handleRejectRequest = async (requestId: string, reason: string) => {
+    try {
+      setProcessingReqId(requestId);
+      const token = await auth?.currentUser?.getIdToken();
+      const res = await fetch('/api/admin/watcher-numbers/process-request', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          requestId,
+          action: 'REJECT',
+          reason: reason.trim()
+        })
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setFeedback({ type: 'success', message: data.message });
+        if (onNotify) onNotify(data.message);
+        await loadRequests();
+      } else {
+        setFeedback({ type: 'error', message: data.error || 'Erreur refus demande.' });
+      }
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err.message || 'Erreur réseau.' });
+    } finally {
+      setProcessingReqId(null);
     }
   };
 
@@ -492,8 +608,43 @@ export const WatcherNumbersManagerPanel: React.FC<WatcherNumbersManagerPanelProp
         </div>
       )}
 
-      {/* 2. Cartes Synthèse (KPIs & Revenu Total) */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      {/* Navigation des sous-onglets : Catalogue & Tarifs vs Demandes Citoyennes */}
+      <div className="flex border-b border-gray-200 dark:border-gray-800 gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('CATALOG')}
+          className={`px-4 py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+            activeSubTab === 'CATALOG'
+              ? 'border-[var(--afrisos-gold)] text-[var(--afrisos-gold)]'
+              : 'border-transparent text-gray-500 hover:text-gray-300'
+          }`}
+        >
+          <Tag className="w-4 h-4" />
+          <span>Catalogue &amp; Tarifs ({numbers.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('REQUESTS')}
+          className={`px-4 py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+            activeSubTab === 'REQUESTS'
+              ? 'border-[var(--afrisos-gold)] text-[var(--afrisos-gold)]'
+              : 'border-transparent text-gray-500 hover:text-gray-300'
+          }`}
+        >
+          <Send className="w-4 h-4" />
+          <span>Demandes de Numéros</span>
+          {pendingRequestsCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-black animate-pulse">
+              {pendingRequestsCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {activeSubTab === 'CATALOG' && (
+        <>
+          {/* 2. Cartes Synthèse (KPIs & Revenu Total) */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0E0E0E] border border-gray-200 dark:border-gray-800 space-y-1">
           <span className="text-[10px] font-mono uppercase text-gray-500">Catalogue Total</span>
           <div className="text-lg font-black text-gray-900 dark:text-white">{stats.total}</div>
@@ -993,6 +1144,269 @@ export const WatcherNumbersManagerPanel: React.FC<WatcherNumbersManagerPanelProp
               </div>
             ))}
           </div>
+        </div>
+      )}
+        </>
+      )}
+
+      {/* SOUS-ONGLET 2 : Demandes Citoyennes de Numéros */}
+      {activeSubTab === 'REQUESTS' && (
+        <div className="space-y-4 animate-fadeIn">
+          {/* En-tête des demandes et KPI */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0E0E0E] border border-gray-200 dark:border-gray-800 space-y-1">
+              <span className="text-[10px] font-mono uppercase text-gray-500">Total Demandes</span>
+              <div className="text-lg font-black text-gray-900 dark:text-white">{requests.length}</div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 space-y-1">
+              <span className="text-[10px] font-mono uppercase text-amber-500">En Attente</span>
+              <div className="text-lg font-black text-amber-500">{pendingRequestsCount}</div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 space-y-1">
+              <span className="text-[10px] font-mono uppercase text-emerald-500">Réservations 48h</span>
+              <div className="text-lg font-black text-emerald-500">
+                {requests.filter(r => r.status === 'ACCEPTED' && isRequestReservationActive(r)).length}
+              </div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/20 space-y-1">
+              <span className="text-[10px] font-mono uppercase text-red-500">Refusées</span>
+              <div className="text-lg font-black text-red-500">
+                {requests.filter(r => r.status === 'REJECTED').length}
+              </div>
+            </div>
+          </div>
+
+          {/* Filtres par statut */}
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {[
+                { id: 'ALL', label: 'Toutes', count: requests.length },
+                { id: 'PENDING', label: 'En attente', count: pendingRequestsCount },
+                { id: 'ACCEPTED', label: 'Acceptées & Réservées', count: requests.filter(r => r.status === 'ACCEPTED').length },
+                { id: 'REJECTED', label: 'Refusées', count: requests.filter(r => r.status === 'REJECTED').length },
+                { id: 'EXPIRED', label: 'Expirées', count: requests.filter(r => r.status === 'EXPIRED').length }
+              ].map(f => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setRequestsFilter(f.id)}
+                  className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    requestsFilter === f.id
+                      ? 'bg-[var(--afrisos-gold)] text-black shadow-sm'
+                      : 'bg-gray-100 dark:bg-stone-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-stone-700'
+                  }`}
+                >
+                  {f.label} ({f.count})
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={loadRequests}
+              disabled={loadingRequests}
+              className="px-3 py-1.5 rounded-xl border border-gray-300 dark:border-stone-700 hover:border-[var(--afrisos-gold)] text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingRequests ? 'animate-spin text-[var(--afrisos-gold)]' : ''}`} />
+              <span>Actualiser</span>
+            </button>
+          </div>
+
+          {/* Liste des demandes */}
+          {loadingRequests && requests.length === 0 ? (
+            <div className="p-8 text-center text-xs text-gray-500 dark:text-gray-400">
+              <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[var(--afrisos-gold)]" />
+              Chargement des demandes souveraines...
+            </div>
+          ) : requests.length === 0 ? (
+            <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800 space-y-2">
+              <Send className="w-8 h-8 text-gray-400 mx-auto opacity-50" />
+              <p className="text-sm font-bold text-gray-700 dark:text-gray-300">Aucune demande enregistrée</p>
+              <p className="text-xs text-gray-500">Les demandes citoyennes soumises apparaîtront en direct dans cet espace.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {requests
+                .filter(r => requestsFilter === 'ALL' || r.status === requestsFilter)
+                .map(req => {
+                  const isProcessing = processingReqId === req.id;
+                  const currentProposedPrice = customPricesByReq[req.id] ?? req.proposedPriceXof ?? 5000;
+                  const currentRejectReason = rejectionReasonByReq[req.id] ?? '';
+
+                  return (
+                    <div
+                      key={req.id}
+                      className={`p-4 sm:p-5 rounded-3xl border transition-all space-y-3.5 ${
+                        req.status === 'PENDING'
+                          ? 'bg-amber-500/[0.04] dark:bg-amber-500/[0.03] border-amber-500/40 shadow-sm'
+                          : req.status === 'ACCEPTED'
+                          ? 'bg-emerald-500/[0.04] dark:bg-emerald-500/[0.03] border-emerald-500/30'
+                          : req.status === 'REJECTED'
+                          ? 'bg-red-500/[0.04] dark:bg-red-500/[0.03] border-red-500/30'
+                          : 'bg-white dark:bg-[#0A0A0A] border-gray-200 dark:border-gray-800'
+                      }`}
+                    >
+                      {/* En-tête de la carte */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-gray-200/60 dark:border-gray-800/80">
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-mono text-xl font-black text-gray-900 dark:text-white tracking-widest text-[var(--afrisos-gold)]">
+                            Veilleur-{req.requestedNumber}
+                          </span>
+
+                          {/* Statut du numéro dans le registre */}
+                          {req.numberRegistryStatus === 'FREE' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3" /> Libre
+                            </span>
+                          )}
+                          {req.numberRegistryStatus === 'TAKEN' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30 flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3" /> Pris {req.takenByPseudo ? `(${req.takenByPseudo})` : ''}
+                            </span>
+                          )}
+                          {req.numberRegistryStatus === 'BLOCKED' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-500/15 text-gray-600 dark:text-gray-400 border border-gray-500/30 flex items-center gap-1">
+                              <Ban className="w-3 h-3" /> Bloqué
+                            </span>
+                          )}
+                          {req.numberRegistryStatus === 'RESERVED' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 flex items-center gap-1">
+                              <Clock className="w-3 h-3" /> Réservé ({req.remainingHours ?? 48}h)
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Statut de la demande */}
+                        <div className="flex items-center gap-2 text-xs">
+                          {req.status === 'PENDING' && (
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500 text-black flex items-center gap-1.5 shadow-sm">
+                              <Clock className="w-3.5 h-3.5" /> En attente de décision
+                            </span>
+                          )}
+                          {req.status === 'ACCEPTED' && (
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500 text-black flex items-center gap-1.5 shadow-sm">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Acceptée (Réservé 48h)
+                            </span>
+                          )}
+                          {req.status === 'REJECTED' && (
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-red-500 text-white flex items-center gap-1.5 shadow-sm">
+                              <Ban className="w-3.5 h-3.5" /> Refusée
+                            </span>
+                          )}
+                          {req.status === 'EXPIRED' && (
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-gray-500 text-white flex items-center gap-1.5">
+                              <Clock className="w-3.5 h-3.5" /> Réservation Expirée
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Informations sur le demandeur et message */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 text-gray-500">
+                            <User className="w-3.5 h-3.5" />
+                            <span>Demandeur : <strong className="text-gray-900 dark:text-white">{req.applicantName || 'Citoyen'}</strong></span>
+                          </div>
+                          {req.applicantEmail && (
+                            <p className="text-[11px] text-gray-400 pl-5">{req.applicantEmail}</p>
+                          )}
+                          <p className="text-[10px] text-gray-400 pl-5 font-mono">UID: {req.applicantUid}</p>
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 text-gray-500">
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>Date demande : {new Date(req.createdAt).toLocaleString('fr-FR')}</span>
+                          </div>
+                          {req.message && (
+                            <div className="p-2 rounded-xl bg-gray-100 dark:bg-stone-800 text-[11px] text-gray-700 dark:text-gray-300 italic flex items-start gap-1.5">
+                              <MessageSquare className="w-3 h-3 shrink-0 mt-0.5 text-gray-400" />
+                              <span>« {req.message} »</span>
+                            </div>
+                          )}
+                          {req.rejectReason && (
+                            <p className="text-[11px] text-red-500 font-bold pl-5">
+                              Motif de refus : {req.rejectReason}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Actions Souveraines du Fondateur (si PENDING) */}
+                      {req.status === 'PENDING' && (
+                        <div className="pt-2 border-t border-gray-200/60 dark:border-gray-800/80 space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                            {/* Option 1 : Accepter avec un prix personnalisé (réserve 48h) */}
+                            <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 space-y-2">
+                              <label className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 block">
+                                Fixer le prix d'attribution (XOF)
+                              </label>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="number"
+                                  min="100"
+                                  step="100"
+                                  value={currentProposedPrice}
+                                  onChange={(e) => {
+                                    const val = Number(e.target.value);
+                                    setCustomPricesByReq(prev => ({ ...prev, [req.id]: val }));
+                                  }}
+                                  className="w-full p-2 rounded-xl bg-white dark:bg-black border border-emerald-500/40 text-xs font-mono font-bold text-gray-900 dark:text-white"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={isProcessing || req.numberRegistryStatus === 'TAKEN' || req.numberRegistryStatus === 'BLOCKED'}
+                                  onClick={() => handleAcceptRequest(req.id, currentProposedPrice)}
+                                  className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>{isProcessing ? 'Envoi...' : 'Accepter (48h)'}</span>
+                                </button>
+                              </div>
+                              <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80">
+                                Le numéro sera réservé 48h pour ce citoyen. Une notification in-app &amp; push lui sera transmise.
+                              </p>
+                            </div>
+
+                            {/* Option 2 : Refuser avec motif */}
+                            <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/20 space-y-2">
+                              <label className="text-[11px] font-bold text-red-600 dark:text-red-400 block">
+                                Motif de refus (facultatif)
+                              </label>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="text"
+                                  placeholder="Ex. Réservé pour un événement spécial"
+                                  value={currentRejectReason}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setRejectionReasonByReq(prev => ({ ...prev, [req.id]: val }));
+                                  }}
+                                  className="w-full p-2 rounded-xl bg-white dark:bg-black border border-red-500/40 text-xs text-gray-900 dark:text-white placeholder-gray-500"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={isProcessing}
+                                  onClick={() => handleRejectRequest(req.id, currentRejectReason)}
+                                  className="px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white font-bold text-xs whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                  <span>Refuser</span>
+                                </button>
+                              </div>
+                              <p className="text-[10px] text-red-600/80 dark:text-red-400/80">
+                                Le citoyen recevra une notification lui expliquant le refus.
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          )}
         </div>
       )}
     </div>
