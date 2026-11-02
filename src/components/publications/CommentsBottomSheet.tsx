@@ -30,7 +30,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
   const { user, firebaseUser, isGuest, triggerAuthRequiredModal } = useAuth();
   const commentsSub = useSubFeature('publications_comments');
   const [comments, setComments] = useState<CitizenPublicationComment[]>([]);
-  const [newCommentText, setNewCommentText] = useState('');
+  const [draftsByPublication, setDraftsByPublication] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const { keyboardInset } = useKeyboardInset();
@@ -126,6 +126,9 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
 
   if (!isOpen || !publication || !commentsSub.visible) return null;
 
+  const currentPubId = publication.id;
+  const currentDraft = draftsByPublication[currentPubId] ?? '';
+
   const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
@@ -135,14 +138,14 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
       return;
     }
 
-    const trimmed = newCommentText.trim();
+    const trimmed = currentDraft.trim();
     if (!trimmed) return;
 
     setIsSubmitting(true);
 
     try {
       const res = await PublicationService.addComment(
-        publication.id,
+        currentPubId,
         {
           id: firebaseUser.uid,
           name: getPublicAuthorName(user),
@@ -156,7 +159,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
       );
 
       if (res.success && res.comment) {
-        setNewCommentText('');
+        setDraftsByPublication(prev => ({ ...prev, [currentPubId]: '' }));
         setComments(prev => [...prev, res.comment!]);
         setTimeout(() => {
           commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -377,8 +380,11 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
             ref={inputRef}
             type="text"
             disabled={!commentsSub.active || publication.commentsDisabled}
-            value={newCommentText}
-            onChange={(e) => setNewCommentText(e.target.value)}
+            value={currentDraft}
+            onChange={(e) => {
+              const val = e.target.value;
+              setDraftsByPublication(prev => ({ ...prev, [currentPubId]: val }));
+            }}
             placeholder={
               publication.commentsDisabled 
                 ? "Commentaires désactivés sur cette publication." 
@@ -391,7 +397,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
           />
           <button
             type="submit"
-            disabled={!commentsSub.active || publication.commentsDisabled || isSubmitting || !newCommentText.trim()}
+            disabled={!commentsSub.active || publication.commentsDisabled || isSubmitting || !currentDraft.trim()}
             className="py-2.5 px-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md disabled:opacity-40 disabled:pointer-events-none active:scale-95 transition-all min-h-[42px] min-w-[42px] cursor-pointer"
             title={publication.commentsDisabled ? "Commentaires désactivés" : "Publier le commentaire"}
           >

@@ -1167,9 +1167,41 @@ export class PublicationRepository {
   static async addComment(publicationId: string, comment: CitizenPublicationComment): Promise<void> {
     if (!publicationId) throw new Error("ID de publication manquant.");
 
+    const nowIso = new Date().toISOString();
+
+    // 1. Écriture vers Firestore EN PREMIER : sous-collection comments + update commentsCount parent
+    if (db) {
+      const commentRef = doc(db, 'publications', publicationId, 'comments', comment.id);
+      const currentUid = auth?.currentUser?.uid;
+      const cleanComment = sanitizeForFirestore({
+        ...comment,
+        authorId: currentUid || comment.authorId,
+        authorAvatar: getSafePublicAvatar(comment as any, comment.authorAvatar),
+        content: comment.content // Normalisation sur content
+      });
+
+      // Si setDoc échoue, aucune écriture locale n'est effectuée et l'erreur est relancée
+      await setDoc(commentRef, cleanComment);
+
+      // Mettre à jour atomiquement le document parent dans /publications
+      try {
+        const commentsColRef = collection(db, 'publications', publicationId, 'comments');
+        const commentsSnapshot = await getDocs(commentsColRef);
+        const exactCommentsCount = commentsSnapshot.size;
+
+        const pubRef = doc(db, 'publications', publicationId);
+        await setDoc(pubRef, {
+          commentsCount: exactCommentsCount,
+          updatedAt: nowIso
+        }, { merge: true });
+      } catch (parentErr) {
+        console.warn('[PublicationRepository] Could not update commentsCount on parent document:', parentErr);
+      }
+    }
+
+    // 2. Mise à jour du stockage local UNIQUEMENT après la réussite de l'écriture Firestore
     const list = this.getAll();
     let pub = list.find(p => p.id === publicationId);
-    const nowIso = new Date().toISOString();
 
     if (!pub) {
       pub = {
@@ -1211,36 +1243,6 @@ export class PublicationRepository {
       list.unshift(updatedPub);
     }
     this.saveAll(list);
-
-    // Écriture vers Firestore : sous-collection comments + update commentsCount parent
-    if (db) {
-      const commentRef = doc(db, 'publications', publicationId, 'comments', comment.id);
-      const currentUid = auth?.currentUser?.uid;
-      const cleanComment = sanitizeForFirestore({
-        ...comment,
-        authorId: currentUid || comment.authorId,
-        authorAvatar: getSafePublicAvatar(comment as any, comment.authorAvatar),
-        content: comment.content // Normalisation sur content
-      });
-
-      // 1. Écrire le commentaire dans la sous-collection
-      await setDoc(commentRef, cleanComment);
-
-      // 2. Mettre à jour atomiquement le document parent dans /publications
-      try {
-        const commentsColRef = collection(db, 'publications', publicationId, 'comments');
-        const commentsSnapshot = await getDocs(commentsColRef);
-        const exactCommentsCount = commentsSnapshot.size;
-
-        const pubRef = doc(db, 'publications', publicationId);
-        await setDoc(pubRef, {
-          commentsCount: exactCommentsCount,
-          updatedAt: nowIso
-        }, { merge: true });
-      } catch (parentErr) {
-        console.warn('[PublicationRepository] Could not update commentsCount on parent document:', parentErr);
-      }
-    }
   }
 
   /**
