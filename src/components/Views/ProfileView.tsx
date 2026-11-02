@@ -80,6 +80,7 @@ import {
   isSimplePublicAvatarUrl
 } from '../../utils/publicIdentity';
 import { isSupremeFounder } from '../../config/founder';
+import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
   'Cocody', 'Yopougon', 'Abobo', 'Marcory', 'Plateau', 'Treichville', 
@@ -268,6 +269,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const showMyPublications = checkVisible('profile_my_publications') && checkVisible('publications');
   const showFavorites = checkVisible('profile_favorites');
   const showAccountSettings = checkVisible('profile_account_settings');
+  const showCustomWatcherNumbers = checkVisible('custom_watcher_numbers');
+
+  const [isWatcherNumberModalOpen, setIsWatcherNumberModalOpen] = useState(false);
 
   const isAvatarShopDeactivatedOrHidden = !showAvatarShop;
   const isAvatarShopActiveAndVisible = showAvatarShop;
@@ -1231,9 +1235,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             {/* Nom anonyme public en lecture seule */}
             <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block">
-                Nom anonyme public
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block">
+                  Nom anonyme public
+                </label>
+                {showCustomWatcherNumbers && (
+                  <button
+                    type="button"
+                    onClick={() => setIsWatcherNumberModalOpen(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/35 text-[#D4AF37] font-bold text-[11px] transition-all hover:scale-[1.02] shadow-sm"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Changer mon numéro</span>
+                  </button>
+                )}
+              </div>
               <div className="relative flex items-center">
                 <input
                   type="text"
@@ -2658,6 +2674,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal Numéros de Veilleur d'Exception */}
+      {showCustomWatcherNumbers && (
+        <CustomWatcherNumberModal
+          isOpen={isWatcherNumberModalOpen}
+          onClose={() => setIsWatcherNumberModalOpen(false)}
+          currentUser={user}
+        />
       )}
 
     </div>

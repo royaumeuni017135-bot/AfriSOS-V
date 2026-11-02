@@ -1,5 +1,6 @@
 import { SentinelleUser, SentinelProfile, Incident, CitizenPublication } from '../types';
 import { BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail, isSupremeFounder } from '../config/founder';
+import { DEFAULT_SELLABLE_NUMBERS_SET, isEligibleWatcherNumber } from '../config/watcherNumbersConfig';
 
 export { BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail, isSupremeFounder };
 export const FOUNDER_FIXED_CITIZEN_PSEUDO = 'Veilleur-000-001';
@@ -121,35 +122,24 @@ export function isReservedPseudo(pseudoOrNumbers: string): boolean {
   });
   if (isContainsReserved) return true;
 
-  // 4. Numéros Veilleur-XXX-XXX réservés (miroirs, suites, 000-xxx...)
+  // 4. Numéros Veilleur-XXX-XXX réservés (225-xxx, xxx-000, 000-xxx, et toutes familles éligibles)
   const clean = pseudoOrNumbers.replace(/^(Veilleur-|Sentinelle-)/i, '').trim();
   const match = clean.match(/^(\d{3})-(\d{3})$/);
   if (!match) return false;
 
   const [, p1, p2] = match;
-  const full = `${p1}${p2}`;
 
-  if (p1 === '000') return true;
-  if (p1 === p2) return true;
-  if (p1 === p2.split('').reverse().join('')) return true;
-  if (/^(\d)\1{5}$/.test(full)) return true;
-
-  const digits = full.split('').map(Number);
-  let isAscending = true;
-  let isDescending = true;
-  for (let i = 0; i < digits.length - 1; i++) {
-    if (digits[i + 1] !== (digits[i] + 1) % 10) isAscending = false;
-    if (digits[i + 1] !== (digits[i] - 1 + 10) % 10) isDescending = false;
+  if (DEFAULT_SELLABLE_NUMBERS_SET.has(clean) || DEFAULT_SELLABLE_NUMBERS_SET.has(`${p1}-${p2}`)) {
+    return true;
   }
-  if (isAscending || isDescending) return true;
 
-  const isP1Asc = digits[1] === digits[0] + 1 && digits[2] === digits[1] + 1;
-  const isP2Asc = digits[4] === digits[3] + 1 && digits[5] === digits[4] + 1;
-  const isP1Desc = digits[1] === digits[0] - 1 && digits[2] === digits[1] - 1;
-  const isP2Desc = digits[4] === digits[3] - 1 && digits[5] === digits[4] - 1;
-  if ((isP1Asc && isP2Asc) || (isP1Desc && isP2Desc)) return true;
+  if (p1 === '225' || p2 === '000' || p1 === '000') {
+    return true;
+  }
 
-  if (p1[0] === p1[1] && p1[1] === p1[2] && p2[0] === p2[1] && p2[1] === p2[2]) return true;
+  if (isEligibleWatcherNumber(clean).eligible) {
+    return true;
+  }
 
   return false;
 }

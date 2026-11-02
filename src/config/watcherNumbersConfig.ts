@@ -9,7 +9,7 @@ export type WatcherNumberCategory =
   | 'ronds'
   | 'doublons';
 
-export type WatcherNumberStatus = 'AVAILABLE' | 'SOLD' | 'BLOCKED';
+export type WatcherNumberStatus = 'AVAILABLE' | 'RESERVED' | 'SOLD' | 'BLOCKED';
 
 export interface WatcherNumberCategoryMeta {
   id: WatcherNumberCategory;
@@ -95,6 +95,9 @@ export interface WatcherNumberConfig {
   badge?: string | null;
   currentOwnerUid?: string | null;
   currentOwnerPseudo?: string | null;
+  reservedForUid?: string | null;
+  reservationDate?: string | null;
+  reservationExpiresAt?: string | null;
   soldAt?: string | null;
   pricePaidXof?: number | null;
   blockedReason?: string | null;
@@ -340,3 +343,163 @@ function buildInitialSellableList(): WatcherNumberConfig[] {
 }
 
 export const DEFAULT_SELLABLE_WATCHER_NUMBERS: WatcherNumberConfig[] = buildInitialSellableList();
+
+/**
+ * Ensemble optimisé des numéros de la liste vendable officielle.
+ */
+export const DEFAULT_SELLABLE_NUMBERS_SET: Set<string> = new Set(
+  DEFAULT_SELLABLE_WATCHER_NUMBERS.map(item => item.number)
+);
+
+/**
+ * Vérifie si une réservation de numéro accordée par le Fondateur est actuellement active (durée 48 heures).
+ */
+export function isRequestReservationActive(
+  req: Pick<WatcherNumberRequest, 'status' | 'expirationDate'>,
+  now: number | Date = Date.now()
+): boolean {
+  if (req.status !== 'ACCEPTED' || !req.expirationDate) return false;
+  const expTime = new Date(req.expirationDate).getTime();
+  const currentTime = typeof now === 'number' ? now : now.getTime();
+  return expTime > currentTime;
+}
+
+/**
+ * Vérifie si un numéro est éligible à la personnalisation (liste vendable ou motif d'exception protégé).
+ * Les numéros « normaux / ordinaires » (ex: 855-709, 438-576) sont strictement refusés car attribués aléatoirement et gratuitement.
+ */
+export function isEligibleWatcherNumber(
+  input: string,
+  extraSellableNumbers?: Set<string> | string[]
+): { eligible: boolean; category?: WatcherNumberCategory; reason?: string } {
+  if (!input) {
+    return { eligible: false, reason: 'Numéro requis.' };
+  }
+
+  const normalized = normalizeWatcherNumber(input);
+  if (!normalized || !/^\d{3}-\d{3}$/.test(normalized)) {
+    return {
+      eligible: false,
+      reason: 'Le numéro doit comporter exactement 6 chiffres au format XXX-XXX.'
+    };
+  }
+
+  // 1. Vérification stricte des exclusions absolues (000-xxx, urgences, ADMIN, haine...)
+  const forbiddenCheck = isForbiddenWatcherNumber(normalized);
+  if (forbiddenCheck.forbidden) {
+    return { eligible: false, reason: forbiddenCheck.reason };
+  }
+
+  // 2. Présence directe dans la liste vendable configurée
+  if (DEFAULT_SELLABLE_NUMBERS_SET.has(normalized)) {
+    const sellableItem = DEFAULT_SELLABLE_WATCHER_NUMBERS.find(n => n.number === normalized);
+    return { eligible: true, category: sellableItem?.category || 'prestige' };
+  }
+
+  if (extraSellableNumbers) {
+    const extraSet = extraSellableNumbers instanceof Set ? extraSellableNumbers : new Set(extraSellableNumbers);
+    if (extraSet.has(normalized)) {
+      return { eligible: true, category: 'prestige' };
+    }
+  }
+
+  const [p1, p2] = normalized.split('-');
+  const full = `${p1}${p2}`;
+  const digits = full.split('').map(Number);
+
+  // 3. Détection des familles de motifs spéciaux protégés :
+  // A. Prestige : 6 chiffres répétés (ex: 777-777) ou 007-007
+  if (/^(\d)\1{5}$/.test(full) || normalized === '007-007') {
+    return { eligible: true, category: 'prestige' };
+  }
+
+  // B. Côte d'Ivoire (225) : tout numéro commençant par 225
+  if (p1 === '225') {
+    return { eligible: true, category: 'cote_divoire' };
+  }
+
+  // C. Suites arithmétiques complètes ou par triplets (ex: 123-456, 987-654, 345-678)
+  let isAscending = true;
+  let isDescending = true;
+  for (let i = 0; i < digits.length - 1; i++) {
+    if (digits[i + 1] !== (digits[i] + 1) % 10) isAscending = false;
+    if (digits[i + 1] !== (digits[i] - 1 + 10) % 10) isDescending = false;
+  }
+  const isP1Asc = digits[1] === digits[0] + 1 && digits[2] === digits[1] + 1;
+  const isP2Asc = digits[4] === digits[3] + 1 && digits[5] === digits[4] + 1;
+  const isP1Desc = digits[1] === digits[0] - 1 && digits[2] === digits[1] - 1;
+  const isP2Desc = digits[4] === digits[3] - 1 && digits[5] === digits[4] - 1;
+  if (isAscending || isDescending || (isP1Asc && isP2Asc) || (isP1Desc && isP2Desc)) {
+    return { eligible: true, category: 'suites' };
+  }
+
+  // D. Deux blocs répétés (ex: 111-222, 777-888)
+  if (p1[0] === p1[1] && p1[1] === p1[2] && p2[0] === p2[1] && p2[1] === p2[2] && p1 !== p2) {
+    return { eligible: true, category: 'deux_blocs' };
+  }
+
+  // E. Miroirs & Symétries (ex: 123-321, 147-741)
+  const isMirror = p1 === p2.split('').reverse().join('');
+  const keyboardMirrors = ['147-741', '258-852', '369-963', '135-531', '246-642'];
+  if (isMirror || keyboardMirrors.includes(normalized)) {
+    return { eligible: true, category: 'miroirs' };
+  }
+
+  // F. Numéros Ronds (ex: 100-000, 200-000, 500-000, terminaisons en 000)
+  if (p2 === '000' || (p1.endsWith('00') && p2 === '000')) {
+    return { eligible: true, category: 'ronds' };
+  }
+
+  // G. Doublons parfaits (ex: 123-123, 100-100, 101-101)
+  if (p1 === p2) {
+    return { eligible: true, category: 'doublons' };
+  }
+
+  // 4. Numéro ordinaire / standard : refus catégorique
+  return {
+    eligible: false,
+    reason: 'Ce numéro est un numéro standard. Seuls les numéros d\'exception (prestige, suites, deux blocs, miroirs, Côte d\'Ivoire 225, ronds, doublons) ou figurant dans le catalogue officiel sont personnalisables.'
+  };
+}
+
+/**
+ * Assainit le catalogue de numéros pour les citoyens non-fondateurs en masquant strictement tout identifiant utilisateur
+ * et en calculant le statut public (AVAILABLE, SOLD, RESERVED, BLOCKED).
+ */
+export function sanitizeCatalogForPublic(
+  items: WatcherNumberConfig[],
+  nowMs: number = Date.now()
+) {
+  return items.map(item => {
+    let publicStatus: WatcherNumberStatus = item.status || 'AVAILABLE';
+    if (
+      item.status !== 'SOLD' &&
+      item.status !== 'BLOCKED' &&
+      item.reservedForUid &&
+      item.reservationExpiresAt &&
+      new Date(item.reservationExpiresAt).getTime() > nowMs
+    ) {
+      publicStatus = 'RESERVED';
+    } else if (
+      item.status !== 'SOLD' &&
+      item.status !== 'BLOCKED' &&
+      item.reservationExpiresAt &&
+      new Date(item.reservationExpiresAt).getTime() <= nowMs
+    ) {
+      publicStatus = 'AVAILABLE';
+    }
+
+    return {
+      number: item.number,
+      formattedPseudo: item.formattedPseudo || `Veilleur-${item.number}`,
+      category: item.category,
+      priceXof: item.priceXof,
+      originalPriceXof: item.originalPriceXof ?? null,
+      offerPriceXof: item.offerPriceXof ?? null,
+      offerEndsAt: item.offerEndsAt ?? null,
+      specialOfferLabel: item.specialOfferLabel ?? null,
+      badge: item.badge ?? null,
+      status: publicStatus
+    };
+  });
+}

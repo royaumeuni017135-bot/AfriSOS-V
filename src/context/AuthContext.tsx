@@ -22,6 +22,7 @@ import {
 } from '../utils/publicIdentity';
 import { PublicationService } from '../services/PublicationService';
 import { PublicationRepository } from '../repositories/PublicationRepository';
+import { NotificationService } from '../services/NotificationService';
 import { FOUNDER_EMAIL, isSupremeFounder, isBlacklistedFounderEmail } from '../config/founder';
 import { restoreOrInitCloudSettings, setCloudSettingsReady, flushCloudSettingsSync } from '../utils/storage';
 
@@ -213,6 +214,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const ensurePublicPseudo = async (fUser: FirebaseUser) => {
+    try {
+      const idToken = await fUser.getIdToken();
+      if (!idToken) return;
+      await fetch('/api/identity/ensure-public-pseudo', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        }
+      });
+    } catch (err) {
+      console.warn('[AuthContext] Identity pseudo ensure warning:', err);
+    }
+  };
+
   // Helper to construct/load user profile from Firebase User & sync to Firestore
   const createOrLoadMemberProfile = (fUser: FirebaseUser): SentinelleUser => {
     const existing = UserRepository.get();
@@ -346,15 +363,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 displayName: memberProfile.name,
                 email: fUser.email || '',
                 pseudo: memberProfile.pseudo,
-                publicPseudo: memberProfile.publicPseudo,
+                // SOUVERAINETÉ : publicPseudo est désormais exclusivement attribué par l'endpoint dédié
                 publicAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
                 bio: memberProfile.bio || '',
                 city: memberProfile.city || '',
                 district: memberProfile.district || '',
                 createdAt: fUser.metadata?.creationTime ? new Date(fUser.metadata.creationTime).toISOString() : new Date().toISOString(),
                 updatedAt: new Date().toISOString()
-              }, { merge: true }).catch((err) => {
+              }, { merge: true }).then(() => {
+                ensurePublicPseudo(fUser);
+              }).catch((err) => {
                 console.warn('[Firestore] Profile sync warning (non-blocking):', err);
+                ensurePublicPseudo(fUser);
               });
             });
           }
@@ -362,10 +382,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (err) => {
           console.warn('[Firestore] Profile read warning (non-blocking):', err);
           ensureServerProfile(fUser);
+          ensurePublicPseudo(fUser);
         }
       );
     } else {
       ensureServerProfile(fUser);
+      ensurePublicPseudo(fUser);
     }
 
     return memberProfile;
@@ -671,8 +693,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsGuest(true);
       setLoading(false);
     }
+  }, []);
 
-    // Handle redirect result if any
+  // Synchronisation périodique (60s) des notifications citoyennes serveur tant que l'application est visible
+  useEffect(() => {
+    if (!firebaseUser) return;
+
+    NotificationService.syncCitizenNotifications();
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        NotificationService.syncCitizenNotifications();
+      }
+    }, 60000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        NotificationService.syncCitizenNotifications();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [firebaseUser]);
+
+  // Handle redirect result if any
+  useEffect(() => {
     if (auth) {
       getRedirectResult(auth).then((res) => {
         if (res && res.user) {
@@ -994,7 +1044,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const profileToSync: Record<string, any> = {
           displayName: (candidateName && candidateName.trim() !== '') ? candidateName.trim() : 'Citoyen AfriSOS',
           pseudo: updatedProfile.pseudo || '',
-          publicPseudo: updatedProfile.publicPseudo || generateStablePublicPseudo(updatedProfile.id, updatedProfile.role, updatedProfile.name, updatedProfile.email),
+          // SOUVERAINETÉ : Le client ne peut plus écrire publicPseudo (protégé par firestore.rules et géré par /api/identity/ensure-public-pseudo)
           bio: updatedProfile.bio !== undefined ? updatedProfile.bio : '',
           city: updatedProfile.city || '',
           district: updatedProfile.district || '',
