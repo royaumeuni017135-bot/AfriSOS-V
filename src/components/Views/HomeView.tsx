@@ -86,6 +86,7 @@ import { IncidentRepository, isMockIncident } from '../../repositories/IncidentR
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { CommentButton } from '../publications/CommentButton';
 import { FeedCard, parseCardText } from '../shared/FeedCard';
+import MediaZoomViewer from '../shared/MediaZoomViewer';
 import { getVoteErrorMessage } from '../VoteButtons';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
@@ -2193,59 +2194,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* ================================================== */}
       {/* 7. MODALE DE ZOOM D'IMAGE ET DE VIDÉO (LECTEUR RÉDUIT) */}
       {/* ================================================== */}
-      {zoomImageUrl && (
-        <div 
-          data-desktop-overlay="true"
-          onClick={() => setZoomImageUrl(null)}
-          className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
-        >
-          <div 
-            className="relative w-[92%] max-w-lg bg-[var(--afrisos-surface)] rounded-3xl border border-white/10 shadow-2xl overflow-hidden flex flex-col" 
-            onClick={(e) => e.stopPropagation()}
-            style={{ maxHeight: '55vh' }}
-          >
-            {/* Titre et Bouton Fermer discrets et visibles */}
-            <div className="absolute top-3 right-3 z-10">
-              <button
-                onClick={() => setZoomImageUrl(null)}
-                className="p-1.5 rounded-full bg-black/50 hover:bg-black/70 text-white backdrop-blur-sm transition-colors border border-white/10"
-                title="Fermer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="w-full h-full bg-black flex items-center justify-center overflow-hidden">
-              {zoomMediaType === 'VIDEO' ? (
-                <video 
-                  src={zoomImageUrl} 
-                  controls 
-                  playsInline
-                  controlsList="nodownload noremoteplayback"
-                  disablePictureInPicture
-                  onContextMenu={(e) => e.preventDefault()}
-                  onLoadedMetadata={(e) => {
-                    try {
-                      e.currentTarget.muted = false;
-                      e.currentTarget.volume = 1;
-                    } catch {}
-                  }}
-                  className="w-full h-full max-h-[55vh] object-contain mx-auto"
-                />
-              ) : (
-                <img 
-                  src={zoomImageUrl} 
-                  alt="Agrandissement" 
-                  draggable={false}
-                  onContextMenu={(e) => e.preventDefault()}
-                  style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                  className="w-full h-full max-h-[55vh] object-contain mx-auto select-none"
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {zoomImageUrl && <MediaZoomViewer url={zoomImageUrl} type={zoomMediaType} onClose={() => setZoomImageUrl(null)} />}
 
       {/* ================================================== */}
       {/* 8. BOTTOM-SHEET COMMENTAIRES TEMPS RÉEL            */}

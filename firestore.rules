@@ -276,8 +276,17 @@ service cloud.firestore {
           isFounder() || (
             isModuleActive('publications_comments') &&
             request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
-            get(/databases/$(database)/documents/publications/$(publicationId)).data.get('allowComments', true) != false &&
-            get(/databases/$(database)/documents/publications/$(publicationId)).data.get('commentsDisabled', false) != true
+            (
+              (
+                exists(/databases/$(database)/documents/publications/$(publicationId)) &&
+                get(/databases/$(database)/documents/publications/$(publicationId)).data.get('allowComments', true) != false &&
+                get(/databases/$(database)/documents/publications/$(publicationId)).data.get('commentsDisabled', false) != true
+              ) ||
+              (
+                !exists(/databases/$(database)/documents/publications/$(publicationId)) &&
+                exists(/databases/$(database)/documents/incidents/$(publicationId))
+              )
+            )
           )
         );
         allow update, delete: if isFounder() || (
