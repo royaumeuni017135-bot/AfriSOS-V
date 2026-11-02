@@ -138,7 +138,7 @@ service cloud.firestore {
         isFounder() || (
           !request.resource.data.keys().hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo'])
           && (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*'))
-          && (!('publicAvatar' in request.resource.data) || request.resource.data.publicAvatar == "" || request.resource.data.publicAvatar.matches('^https://api\\.dicebear\\.com/.*'))
+          && (!('publicAvatar' in request.resource.data) || request.resource.data.publicAvatar == "" || (request.resource.data.publicAvatar.matches('^https://api\\.dicebear\\.com/.*') || request.resource.data.publicAvatar.matches('^https://images\\.unsplash\\.com/(photo-1522529599102-193c0d76b5b6|photo-1531746020798-e6953c6e8e04|photo-1506277886164-e25aa3f4ef7f|photo-1531123897727-8f129e1688ce|photo-1560250097-0b93528c311a|photo-1534528741775-53994a69daeb|photo-1507003211169-0a1dd7228f2d|photo-1573496359142-b8d87734a5a2)([?].*)?$')))
         )
       );
       allow update: if isAuthenticated() && (
@@ -147,7 +147,7 @@ service cloud.firestore {
           && !request.resource.data.diff(resource.data).affectedKeys()
               .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo'])
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoURL']) || (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*')))
-          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['publicAvatar']) || (request.resource.data.publicAvatar == "" || request.resource.data.publicAvatar.matches('^https://api\\.dicebear\\.com/.*')))
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['publicAvatar']) || (request.resource.data.publicAvatar == "" || (request.resource.data.publicAvatar.matches('^https://api\\.dicebear\\.com/.*') || request.resource.data.publicAvatar.matches('^https://images\\.unsplash\\.com/(photo-1522529599102-193c0d76b5b6|photo-1531746020798-e6953c6e8e04|photo-1506277886164-e25aa3f4ef7f|photo-1531123897727-8f129e1688ce|photo-1560250097-0b93528c311a|photo-1534528741775-53994a69daeb|photo-1507003211169-0a1dd7228f2d|photo-1573496359142-b8d87734a5a2)([?].*)?$'))))
         )
       );
 
