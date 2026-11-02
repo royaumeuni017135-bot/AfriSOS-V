@@ -214,7 +214,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const ensurePublicPseudo = async (fUser: FirebaseUser) => {
+  const ensurePublicPseudo = async (fUser: FirebaseUser, retryCount = 0) => {
     try {
       const idToken = await fUser.getIdToken();
       if (!idToken) return;
@@ -225,6 +225,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           Authorization: `Bearer ${idToken}`
         }
       });
+
+      if (res.status === 409 && retryCount < 3) {
+        // Le profil n'est pas encore prêt côté serveur (synchro en cours) : on réessaie après un délai
+        await new Promise(r => setTimeout(r, 1500));
+        return ensurePublicPseudo(fUser, retryCount + 1);
+      }
+
       if (res.ok) {
         const data = await res.json();
         if (data && data.success && data.publicPseudo) {
@@ -396,13 +403,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         (err) => {
           console.warn('[Firestore] Profile read warning (non-blocking):', err);
-          ensureServerProfile(fUser);
-          ensurePublicPseudo(fUser);
+          ensureServerProfile(fUser).then(() => ensurePublicPseudo(fUser));
         }
       );
     } else {
-      ensureServerProfile(fUser);
-      ensurePublicPseudo(fUser);
+      ensureServerProfile(fUser).then(() => ensurePublicPseudo(fUser));
     }
 
     return memberProfile;

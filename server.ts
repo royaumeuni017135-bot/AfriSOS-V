@@ -14509,6 +14509,7 @@ async function startServer() {
   });
 
   // 11. POST /api/identity/ensure-public-pseudo : Attribution souveraine du pseudonyme public (contourne restrictions client)
+  // 11. POST /api/identity/ensure-public-pseudo : Attribution souveraine du pseudonyme public (contourne restrictions client)
   app.post("/api/identity/ensure-public-pseudo", async (req, res) => {
     try {
       const authUser = await authenticateFirebaseRequest(req);
@@ -14528,12 +14529,27 @@ async function startServer() {
       }
 
       let finalPseudo = '';
-      let finalNumber = '';
+      let alreadySetInTx = false;
 
       // TENTATIVE D'ATTRIBUTION ATOMIQUE (Transaction)
       await adminDb.runTransaction(async (transaction) => {
-        // 1. Déterminer le candidat initial
-        let candidate = generateStablePublicPseudo(authUser.uid, userData?.role, userData?.displayName, authUser.email);
+        // 1. Relire l'utilisateur à l'intérieur de la transaction pour garantir l'état le plus frais
+        const freshSnap = await transaction.get(userRef);
+        if (!freshSnap.exists) {
+          // Si le profil n'existe pas encore (synchro serveur non terminée), on demande au client de réessayer plus tard (409 Conflict)
+          throw new Error("TX_DOC_MISSING");
+        }
+        const freshData = freshSnap.data();
+
+        // Double verrou : si un appel concurrent a déjà écrit le pseudo
+        if (freshData?.publicPseudo) {
+          finalPseudo = freshData.publicPseudo;
+          alreadySetInTx = true;
+          return;
+        }
+
+        // 2. Déterminer le candidat initial
+        let candidate = generateStablePublicPseudo(authUser.uid, freshData?.role, freshData?.displayName || freshData?.name, authUser.email);
         let match = candidate.match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
         let normalized = match ? match[1] : null;
 
@@ -14561,7 +14577,7 @@ async function startServer() {
           }
         }
 
-        // 2. Écritures atomiques
+        // 3. Écritures atomiques (update strict : le document DOIT exister)
         transaction.update(userRef, { 
           publicPseudo: candidate,
           updatedAt: new Date().toISOString()
@@ -14576,13 +14592,15 @@ async function startServer() {
         }
         
         finalPseudo = candidate;
-        finalNumber = normalized || '';
       });
 
-      return res.json({ success: true, publicPseudo: finalPseudo, alreadySet: false });
+      return res.json({ success: true, publicPseudo: finalPseudo, alreadySet: alreadySetInTx });
     } catch (err: any) {
+      if (err.message === "TX_DOC_MISSING") {
+        return res.status(409).json({ success: false, retry: true });
+      }
       console.error("[Ensure Public Pseudo Error]:", err);
-      return res.status(500).json({ success: false, error: err.message });
+      return res.status(500).json({ success: false, error: "Impossible d'attribuer le pseudo pour le moment." });
     }
   });
 

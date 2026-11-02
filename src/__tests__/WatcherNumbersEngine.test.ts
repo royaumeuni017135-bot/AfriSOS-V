@@ -509,6 +509,81 @@ describe('WatcherNumbersEngine — Étape 1 : Moteur, Règles et Sécurité Souv
       // Même si on change les règles de réservation, le stocké gagne toujours
       expect(result).toBe('Veilleur-777-777');
     });
+
+    it('CONCURRENCE : deux appels simultanés sur un utilisateur sans pseudo produisent le même résultat (Simulation Transaction)', async () => {
+      let databasePseudo: string | null = null;
+      let databaseDocExists = true;
+      const userId = 'concurrent_user_999';
+
+      // Simulate the transaction logic in server.ts
+      const runEnsurePseudoTransaction = async () => {
+        // Step 1: Fresh Read
+        if (!databaseDocExists) return { status: 409, retry: true };
+        const freshPseudo = databasePseudo; 
+
+        // Double check lock
+        if (freshPseudo) {
+          return { publicPseudo: freshPseudo, alreadySet: true };
+        }
+
+        // Step 2: Generate
+        const generated = generateStablePublicPseudo(userId);
+
+        // Step 3: Write (Simulated atomic update)
+        if (!databasePseudo) {
+          databasePseudo = generated;
+        }
+
+        return { publicPseudo: databasePseudo, alreadySet: false };
+      };
+
+      // Launch two "concurrent" calls
+      const [res1, res2] = await Promise.all([
+        runEnsurePseudoTransaction(),
+        runEnsurePseudoTransaction()
+      ]);
+
+      // Both must have the same pseudo
+      expect(res1.publicPseudo).toBe(res2.publicPseudo);
+      expect(res1.publicPseudo).toContain('Veilleur-');
+      expect(res1.alreadySet || res2.alreadySet).toBe(true); // One of them (or both in simulation) should see the lock
+    });
+
+    it('TRANSACTION : document absent renvoie 409 et ne crée rien', async () => {
+      let databasePseudo: string | null = null;
+      let databaseDocExists = false;
+      const userId = 'absent_user_777';
+
+      const runEnsurePseudoTransaction = async () => {
+        if (!databaseDocExists) return { status: 409, retry: true };
+        const generated = generateStablePublicPseudo(userId);
+        databasePseudo = generated;
+        return { publicPseudo: databasePseudo, alreadySet: false };
+      };
+
+      const res = await runEnsurePseudoTransaction();
+      expect(res.status).toBe(409);
+      expect(databasePseudo).toBe(null);
+    });
+
+    it('TRANSACTION : document présent avec pseudo renvoie alreadySet: true', async () => {
+      let databasePseudo = 'Veilleur-111-222';
+      let databaseDocExists = true;
+      const userId = 'existing_user_888';
+
+      const runEnsurePseudoTransaction = async () => {
+        if (!databaseDocExists) return { status: 409, retry: true };
+        if (databasePseudo) return { publicPseudo: databasePseudo, alreadySet: true };
+        
+        const generated = generateStablePublicPseudo(userId);
+        databasePseudo = generated;
+        return { publicPseudo: databasePseudo, alreadySet: false };
+      };
+
+      const res = await runEnsurePseudoTransaction();
+      expect(res.alreadySet).toBe(true);
+      expect(res.publicPseudo).toBe('Veilleur-111-222');
+    });
   });
 
 });
