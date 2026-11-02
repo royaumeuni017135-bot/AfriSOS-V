@@ -218,13 +218,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const idToken = await fUser.getIdToken();
       if (!idToken) return;
-      await fetch('/api/identity/ensure-public-pseudo', {
+      const res = await fetch('/api/identity/ensure-public-pseudo', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`
         }
       });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.success && data.publicPseudo) {
+          const current = UserRepository.get();
+          if (current && current.publicPseudo !== data.publicPseudo) {
+            // Mise à jour locale du pseudo si différent (Souveraineté Serveur)
+            const updated = { ...current, publicPseudo: data.publicPseudo };
+            UserRepository.save(updated);
+            setUser(updated);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('afrisos_user_updated', { detail: updated }));
+            }
+          }
+        }
+      }
     } catch (err) {
       console.warn('[AuthContext] Identity pseudo ensure warning:', err);
     }
@@ -1067,16 +1082,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           try {
             await setDoc(founderPublicRef, {
               uid: firebaseUser.uid,
-              displayName: profileToSync.displayName,
-              pseudo: profileToSync.pseudo,
-              publicPseudo: profileToSync.publicPseudo,
-              bio: profileToSync.bio,
-              city: profileToSync.city,
-              district: profileToSync.district,
-              publicAvatar: safePublicAvatar || updatedProfile.avatar || '',
+              displayName: profileToSync.displayName || 'Citoyen AfriSOS',
+              pseudo: profileToSync.pseudo || '',
+              publicPseudo: updatedProfile.publicPseudo || FOUNDER_FIXED_CITIZEN_PSEUDO,
+              bio: profileToSync.bio || '',
+              city: profileToSync.city || '',
+              district: profileToSync.district || '',
+              publicAvatar: safePublicAvatar || updatedProfile.avatar || DEFAULT_NEUTRAL_PUBLIC_AVATAR,
               trustScore: 99,
-              createdAt: updatedProfile.createdAt || '',
-              updatedAt: profileToSync.updatedAt
+              createdAt: updatedProfile.createdAt || new Date().toISOString(),
+              updatedAt: profileToSync.updatedAt || new Date().toISOString()
             }, { merge: true });
           } catch (founderSyncErr: any) {
             console.error('[AuthContext] Échec enregistrement publicConfig/founderProfile:', founderSyncErr);

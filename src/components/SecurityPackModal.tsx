@@ -544,7 +544,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                                 (discountPct ? `-${discountPct}%` : 'Offre spéciale')}
                             </span>
                           )}
-                        {pack.badge && (
+                        {pack.badge && pack.badge.replace(/\s+/g, '') !== `-${discountPct}%` && (
                           <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase bg-gray-100 dark:bg-gray-800 text-amber-800 dark:text-[#D4AF37] border border-amber-300 dark:border-[#D4AF37]/30">
                             {pack.badge}
                           </span>

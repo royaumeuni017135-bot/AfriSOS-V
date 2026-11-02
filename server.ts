@@ -185,9 +185,83 @@ function setupRaphaelSkillsModeListener() {
 
 setupRaphaelSkillsModeListener();
 
+function getInlineScriptHashes(): string[] {
+  try {
+    const distPath = path.join(process.cwd(), 'dist');
+    const indexPath = path.join(distPath, 'index.html');
+    if (!fs.existsSync(indexPath)) return [];
+    
+    const html = fs.readFileSync(indexPath, 'utf8');
+    const scriptRegex = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+    const hashes: string[] = [];
+    
+    let match;
+    while ((match = scriptRegex.exec(html)) !== null) {
+      const content = match[1].trim();
+      if (content) {
+        const hash = crypto.createHash('sha256').update(content).digest('base64');
+        hashes.push(`'sha256-${hash}'`);
+      }
+    }
+    return hashes;
+  } catch (err) {
+    console.warn("[CSP] Error extracting script hashes:", err);
+    return [];
+  }
+}
+
 const app = express();
+
+let cspReportCount = 0;
+let cspReportMinute = new Date().getMinutes();
+
+app.post("/api/csp-report", express.json({ type: ["application/json", "application/csp-report", "application/reports+json"], limit: "20kb" }), (req, res) => {
+  const currentMinute = new Date().getMinutes();
+  if (currentMinute !== cspReportMinute) {
+    cspReportMinute = currentMinute;
+    cspReportCount = 0;
+  }
+
+  if (cspReportCount < 100) {
+    const report = req.body?.["csp-report"] || req.body?.[0]?.body || req.body;
+    if (report) {
+      const reduced = {
+        directive: report["violated-directive"] || report.effectiveDirective,
+        blockedUri: report["blocked-uri"] || report.blockedURL,
+        documentUri: (report["document-uri"] || report.documentURL || "").split("?")[0],
+        sourceFile: report["source-file"] || report.sourceFile
+      };
+      console.warn("[CSP_REPORT]", JSON.stringify(reduced));
+      cspReportCount++;
+    }
+  }
+  res.sendStatus(204);
+});
+
+const inlineScriptHashes = process.env.NODE_ENV === "production" ? getInlineScriptHashes() : [];
+
 app.use(helmet({
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: process.env.NODE_ENV === "production" ? {
+    useDefaults: false,
+    reportOnly: true,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "https://apis.google.com", ...inlineScriptHashes],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://unpkg.com"],
+      fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+      imgSrc: ["'self'", "data:", "blob:", "https:"],
+      mediaSrc: ["'self'", "blob:", "https:"],
+      connectSrc: ["'self'", "https://*.googleapis.com", "https://*.firebaseio.com", "wss://*.firebaseio.com", "https://*.firebaseapp.com", "https://*.cloudflarestorage.com", "https://*.r2.dev", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://api.open-meteo.com", "https://api.dicebear.com", "https://*.tile.openstreetmap.org", "https://server.arcgisonline.com"],
+      frameSrc: ["https://*.firebaseapp.com", "https://accounts.google.com"],
+      workerSrc: ["'self'", "blob:"],
+      manifestSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'self'"],
+      reportUri: ["/api/csp-report"]
+    }
+  } : false,
   crossOriginEmbedderPolicy: false,
   crossOriginOpenerPolicy: false,
   crossOriginResourcePolicy: false,
@@ -14453,38 +14527,59 @@ async function startServer() {
         return res.json({ success: true, publicPseudo: userData.publicPseudo, alreadySet: true });
       }
 
-      // Génération déterministe stable
-      let candidate = generateStablePublicPseudo(authUser.uid, userData?.role, userData?.displayName, authUser.email);
-      let match = candidate.match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
-      let normalized = match ? match[1] : null;
+      let finalPseudo = '';
+      let finalNumber = '';
 
-      if (normalized) {
-        // Vérification unicité absolue dans la collection propriétaire
-        const ownerSnap = await adminDb.collection("watcherNumberOwners").doc(normalized).get();
-        if (ownerSnap.exists && ownerSnap.data()?.uid !== authUser.uid) {
-          // Collision rarissime sur le hash déterministe (ou numéro déjà vendu)
-          // On bascule sur un tirage aléatoire sécurisé non collisionnel
-          candidate = generateRandomCitizenPseudo();
-          match = candidate.match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
-          normalized = match ? match[1] : null;
+      // TENTATIVE D'ATTRIBUTION ATOMIQUE (Transaction)
+      await adminDb.runTransaction(async (transaction) => {
+        // 1. Déterminer le candidat initial
+        let candidate = generateStablePublicPseudo(authUser.uid, userData?.role, userData?.displayName, authUser.email);
+        let match = candidate.match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
+        let normalized = match ? match[1] : null;
+
+        if (normalized) {
+          const ownerRef = adminDb.collection("watcherNumberOwners").doc(normalized);
+          const ownerSnap = await transaction.get(ownerRef);
+          
+          if (ownerSnap.exists && ownerSnap.data()?.uid !== authUser.uid) {
+            // Collision sur le déterministe -> Basculement sur Aléatoire avec retry
+            let assigned = false;
+            for (let i = 0; i < 5; i++) {
+              candidate = generateRandomCitizenPseudo();
+              match = candidate.match(/(?:Veilleur-|Sentinelle-)?(\d{3}-\d{3})/i);
+              normalized = match ? match[1] : null;
+              if (normalized) {
+                const retryRef = adminDb.collection("watcherNumberOwners").doc(normalized);
+                const retrySnap = await transaction.get(retryRef);
+                if (!retrySnap.exists) {
+                  assigned = true;
+                  break;
+                }
+              }
+            }
+            if (!assigned) throw new Error("Impossible de générer un numéro unique après 5 tentatives.");
+          }
         }
-      }
 
-      // Écriture via Admin SDK (Souveraineté : le client n'a plus le droit d'écrire ce champ)
-      await userRef.update({ 
-        publicPseudo: candidate,
-        updatedAt: new Date().toISOString()
+        // 2. Écritures atomiques
+        transaction.update(userRef, { 
+          publicPseudo: candidate,
+          updatedAt: new Date().toISOString()
+        });
+
+        if (normalized) {
+          transaction.set(adminDb.collection("watcherNumberOwners").doc(normalized), {
+            uid: authUser.uid,
+            assignedAt: new Date().toISOString(),
+            source: 'ensure-public-pseudo'
+          });
+        }
+        
+        finalPseudo = candidate;
+        finalNumber = normalized || '';
       });
 
-      if (normalized) {
-        await adminDb.collection("watcherNumberOwners").doc(normalized).set({
-          uid: authUser.uid,
-          assignedAt: new Date().toISOString(),
-          isInitialDeterministic: true
-        }, { merge: true });
-      }
-
-      return res.json({ success: true, publicPseudo: candidate, alreadySet: false });
+      return res.json({ success: true, publicPseudo: finalPseudo, alreadySet: false });
     } catch (err: any) {
       console.error("[Ensure Public Pseudo Error]:", err);
       return res.status(500).json({ success: false, error: err.message });

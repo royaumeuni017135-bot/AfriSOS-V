@@ -99,12 +99,24 @@ export class NotificationService {
 
       const data = await res.json();
       if (data && data.success && Array.isArray(data.notifications) && data.notifications.length > 0) {
-        const existing = NotificationRepository.getAll();
-        const existingIds = new Set(existing.map(n => n.id));
+        const SYNCED_IDS_KEY = 'afrisos_synced_server_notif_ids';
+        let syncedIds: string[] = [];
+        try {
+          const raw = localStorage.getItem(SYNCED_IDS_KEY);
+          syncedIds = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(syncedIds)) syncedIds = [];
+        } catch {
+          syncedIds = [];
+        }
+
+        const syncedIdsSet = new Set(syncedIds);
+        const existingInRepo = NotificationRepository.getAll();
+        const existingInRepoIds = new Set(existingInRepo.map(n => n.id));
         let addedCount = 0;
 
         for (const remoteNotif of data.notifications) {
-          if (!remoteNotif.id || existingIds.has(remoteNotif.id)) continue;
+          if (!remoteNotif.id || syncedIdsSet.has(remoteNotif.id)) continue;
+          
           NotificationRepository.add({
             title: remoteNotif.title || 'Notification',
             message: remoteNotif.message || '',
@@ -113,11 +125,19 @@ export class NotificationService {
             incidentId: remoteNotif.metadata?.incidentId,
             deepLink: remoteNotif.metadata?.actionUrl
           });
-          existingIds.add(remoteNotif.id);
+          
+          syncedIds.unshift(remoteNotif.id);
           addedCount++;
         }
 
         if (addedCount > 0) {
+          // Limiter à 200 IDs max
+          const finalIds = syncedIds.slice(0, 200);
+          try {
+            localStorage.setItem(SYNCED_IDS_KEY, JSON.stringify(finalIds));
+          } catch (e) {
+            console.warn('[NotificationService] Failed to save synced IDs', e);
+          }
           this.notifyListeners();
         }
       }
