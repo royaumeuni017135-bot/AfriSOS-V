@@ -1190,10 +1190,8 @@ export class PublicationRepository {
         const exactCommentsCount = commentsSnapshot.size;
 
         const pubRef = doc(db, 'publications', publicationId);
-        await setDoc(pubRef, {
-          commentsCount: exactCommentsCount,
-          updatedAt: nowIso
-        }, { merge: true });
+        const parentSnap = await getDoc(pubRef);
+        if (parentSnap.exists()) { await updateDoc(pubRef, { commentsCount: exactCommentsCount, updatedAt: nowIso }); }
       } catch (parentErr) {
         console.warn('[PublicationRepository] Could not update commentsCount on parent document:', parentErr);
       }
