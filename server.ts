@@ -5018,27 +5018,149 @@ app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
   }
 });
 
-// Rate Limiters pour la sécurité
-const copilotRateLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: 10, // Maximum 10 requêtes par minute
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => {
-    const userId = req.body?.userId && typeof req.body.userId === "string" ? req.body.userId.trim() : null;
-    if (userId) return `copilot_${userId}`;
-    const authHeader = req.headers.authorization;
-    if (authHeader) return `copilot_${authHeader}`;
-    const ip = ipKeyGenerator(req.ip || "");
-    return `copilot_${ip}`;
-  },
-  handler: (_req, res) => {
-    res.status(429).json({
-      success: false,
-      error: "Limite de requêtes atteinte (10 par minute). Merci de patienter 60 secondes avant de poser une nouvelle question à Raphaël AI."
-    });
+// Rate Limiters pour la sécurité (Compteur en mémoire — remis à zéro au redémarrage du serveur)
+export const COPILOT_GUEST_DAILY_LIMIT = 5;
+export const COPILOT_AUTH_DAILY_LIMIT = 30;
+export const COPILOT_MINUTE_LIMIT = 10;
+export const COPILOT_MAX_PROMPT_LENGTH = 1000;
+
+const copilotDailyUsageStore = new Map<string, number>();
+const copilotMinuteUsageStore = new Map<string, { count: number; windowStartMs: number }>();
+let copilotCurrentDayKey = new Date().toISOString().slice(0, 10);
+
+function ensureCopilotDayFresh(): string {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== copilotCurrentDayKey) {
+    copilotDailyUsageStore.clear();
+    copilotCurrentDayKey = today;
   }
-});
+  return copilotCurrentDayKey;
+}
+
+function isCopilotMinuteLimitReached(key: string, nowMs: number): boolean {
+  const entry = copilotMinuteUsageStore.get(key);
+  if (!entry || nowMs - entry.windowStartMs >= 60_000) {
+    return false;
+  }
+  return entry.count >= COPILOT_MINUTE_LIMIT;
+}
+
+function incrementCopilotMinuteCounter(key: string, nowMs: number): void {
+  const entry = copilotMinuteUsageStore.get(key);
+  if (!entry || nowMs - entry.windowStartMs >= 60_000) {
+    copilotMinuteUsageStore.set(key, { count: 1, windowStartMs: nowMs });
+  } else {
+    entry.count += 1;
+  }
+}
+
+export function resetCopilotRateLimitStore(): void {
+  copilotDailyUsageStore.clear();
+  copilotMinuteUsageStore.clear();
+  copilotCurrentDayKey = new Date().toISOString().slice(0, 10);
+}
+
+export const copilotRateLimiter: express.RequestHandler = async (req, res, next) => {
+  try {
+    const rawPrompt =
+      typeof req.body?.prompt === "string"
+        ? req.body.prompt
+        : typeof req.body?.question === "string"
+          ? req.body.question
+          : null;
+
+    if (!rawPrompt || typeof rawPrompt !== "string") {
+      res.status(400).json({
+        success: false,
+        error: "Le paramètre 'prompt' est requis."
+      });
+      return;
+    }
+
+    if (rawPrompt.length > COPILOT_MAX_PROMPT_LENGTH) {
+      res.status(400).json({
+        success: false,
+        error: "La question ne doit pas dépasser 1000 caractères.",
+        message: "La question ne doit pas dépasser 1000 caractères."
+      });
+      return;
+    }
+
+    const dayKey = ensureCopilotDayFresh();
+    const nowMs = Date.now();
+
+    const authUser =
+      (req as any).copilotAuthUser !== undefined
+        ? (req as any).copilotAuthUser
+        : await authenticateFirebaseRequest(req);
+    (req as any).copilotAuthUser = authUser;
+
+    // 1. Utilisateur CONNECTÉ (avec token Firebase valide) : max 30 requêtes / jour et 10 / minute par uid
+    if (authUser && authUser.uid) {
+      const uidKey = `uid:${dayKey}:${authUser.uid}`;
+      const uidMinuteKey = `min:uid:${authUser.uid}`;
+      const usedByUid = copilotDailyUsageStore.get(uidKey) || 0;
+      if (usedByUid >= COPILOT_AUTH_DAILY_LIMIT) {
+        res.status(429).json({
+          success: false,
+          error: "Limite quotidienne de 30 questions atteinte. Réessayez demain.",
+          message: "Limite quotidienne de 30 questions atteinte. Réessayez demain."
+        });
+        return;
+      }
+      if (isCopilotMinuteLimitReached(uidMinuteKey, nowMs)) {
+        res.status(429).json({
+          success: false,
+          error: "Limite de 10 questions par minute atteinte. Patientez un instant.",
+          message: "Limite de 10 questions par minute atteinte. Patientez un instant."
+        });
+        return;
+      }
+      copilotDailyUsageStore.set(uidKey, usedByUid + 1);
+      incrementCopilotMinuteCounter(uidMinuteKey, nowMs);
+      next();
+      return;
+    }
+
+    // 2. INVITÉ (sans token Firebase) : max 5 requêtes / jour par guestId ET par adresse IP (req.ip uniquement), et 10 / minute par IP
+    const rawIp = req.ip || req.socket?.remoteAddress || "unknown_ip";
+    const normalizedIp = ipKeyGenerator(rawIp);
+    const ipKey = `ip:${dayKey}:${normalizedIp}`;
+    const ipMinuteKey = `min:ip:${normalizedIp}`;
+
+    const guestId =
+      typeof req.body?.guestId === "string" && req.body.guestId.trim()
+        ? req.body.guestId.trim()
+        : null;
+    const guestKey = guestId ? `guest:${dayKey}:${guestId}` : null;
+
+    const usedByIp = copilotDailyUsageStore.get(ipKey) || 0;
+    const usedByGuest = guestKey ? copilotDailyUsageStore.get(guestKey) || 0 : 0;
+
+    if (
+      usedByIp >= COPILOT_GUEST_DAILY_LIMIT ||
+      (guestKey && usedByGuest >= COPILOT_GUEST_DAILY_LIMIT) ||
+      isCopilotMinuteLimitReached(ipMinuteKey, nowMs)
+    ) {
+      res.status(429).json({
+        success: false,
+        error: "Limite de questions atteinte. Connecte-toi pour continuer.",
+        message: "Limite de questions atteinte. Connecte-toi pour continuer."
+      });
+      return;
+    }
+
+    copilotDailyUsageStore.set(ipKey, usedByIp + 1);
+    if (guestKey) {
+      copilotDailyUsageStore.set(guestKey, usedByGuest + 1);
+    }
+    incrementCopilotMinuteCounter(ipMinuteKey, nowMs);
+
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
 
 const uploadRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
@@ -6968,9 +7090,21 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       return;
     }
 
+    if (prompt.length > COPILOT_MAX_PROMPT_LENGTH) {
+      res.status(400).json({
+        success: false,
+        error: "La question ne doit pas dépasser 1000 caractères.",
+        message: "La question ne doit pas dépasser 1000 caractères."
+      });
+      return;
+    }
+
     // Authentification cryptographique Firebase (ne JAMAIS faire confiance à req.body.userId)
     const tAuthStart = Date.now();
-    authUser = await authenticateFirebaseRequest(req);
+    authUser =
+      (req as any).copilotAuthUser !== undefined
+        ? (req as any).copilotAuthUser
+        : await authenticateFirebaseRequest(req);
     tAuth = Date.now() - tAuthStart;
     const isAuth = Boolean(authUser && authUser.uid);
     const verifiedUserId = isAuth ? authUser!.uid : "guest";
@@ -9039,7 +9173,7 @@ QUESTION :
 });
 
 // Alias POST /api/copilot/chat -> /api/copilot/query pour assurer la comptabilité ascendante du client Raphaël
-app.post("/api/copilot/chat", copilotRateLimiter, async (req, res) => {
+app.post("/api/copilot/chat", async (req, res) => {
   req.url = "/api/copilot/query";
   return (app as any)._router.handle(req, res);
 });
@@ -9203,6 +9337,20 @@ app.post("/api/raphael/chat/clear", async (req, res) => {
 // RAPHAËL SECURE PROGRESSION SERVER-SIDE VALIDATION
 // ========================================================
 
+export const SERVER_RAPHAEL_MISSIONS_XP: Record<string, number> = {
+  m1: 25,
+  m2: 25,
+  m3: 30,
+  first_checkin: 25,
+  first_safety_check: 30,
+  first_route_protection: 50,
+  community_guardian: 50,
+  scam_alert_verified: 40
+};
+
+export const RAPHAEL_SAFETY_DAILY_LIMIT = 3;
+export const RAPHAEL_DAILY_XP_CAP = 150;
+
 interface ServerRaphaelProgress {
   userId: string;
   xp: number;
@@ -9218,6 +9366,8 @@ interface ServerRaphaelProgress {
     date: string;
     conversationCount: number;
     summaryViewed: boolean;
+    safetyCount: number;
+    xpEarnedToday: number;
   };
 }
 
@@ -9235,15 +9385,24 @@ function getEvolutionStageForLevel(level: number): string {
 
 const inMemoryRaphaelProgress: Record<string, ServerRaphaelProgress> = {};
 
-app.post("/api/raphael/action", async (req, res) => {
+export function resetInMemoryRaphaelProgress(): void {
+  for (const key of Object.keys(inMemoryRaphaelProgress)) {
+    delete inMemoryRaphaelProgress[key];
+  }
+}
+
+export async function handleRaphaelAction(req: express.Request, res: express.Response) {
   try {
-    const authUser = await authenticateFirebaseRequest(req);
+    const isTestMockAuth = Boolean(process.env.VITEST && (req as any).raphaelTestAuthUser !== undefined);
+    const authUser = isTestMockAuth
+      ? (req as any).raphaelTestAuthUser
+      : await authenticateFirebaseRequest(req);
     if (!authUser) {
       res.status(401).json({ error: "Authentification requise pour enregistrer une action Raphaël." });
       return;
     }
 
-    const { action, missionId, missionXpReward } = req.body || {};
+    const { action, missionId } = req.body || {};
     if (!action) {
       res.status(400).json({ error: "Le paramètre 'action' est requis." });
       return;
@@ -9257,16 +9416,16 @@ app.post("/api/raphael/action", async (req, res) => {
     }
 
     const userId = authUser.uid;
-    let useInMemoryFallback = !adminDb;
+    let useInMemoryFallback = !adminDb || isTestMockAuth;
 
     // Fetch skill tree dynamically from Firestore, fall back to SERVER_INITIAL_SKILL_TREE
-    let globalSkills = await getGlobalSkillsTree();
+    let globalSkills = isTestMockAuth ? [...SERVER_INITIAL_SKILL_TREE] : await getGlobalSkillsTree();
 
     let progress: ServerRaphaelProgress;
 
     try {
-      if (!adminDb) {
-        throw new Error("Firestore Admin reference is null");
+      if (useInMemoryFallback || !adminDb) {
+        throw new Error("Firestore Admin reference is null or in-memory fallback requested");
       }
       const docRef = adminDb.collection("users").doc(userId).collection("raphaelProgress").doc("state");
       const docSnap = await docRef.get();
@@ -9293,7 +9452,9 @@ app.post("/api/raphael/action", async (req, res) => {
       }
     } catch (dbErr: any) {
       const errMsg = dbErr?.message || dbErr?.toString() || "Firestore unavailable";
-      console.log(`[Raphael Action API] Firestore progress read skipped (using in-memory fallback). Detail: ${errMsg.split('\n')[0]}`);
+      if (!isTestMockAuth) {
+        console.log(`[Raphael Action API] Firestore progress read skipped (using in-memory fallback). Detail: ${errMsg.split('\n')[0]}`);
+      }
       useInMemoryFallback = true;
       if (inMemoryRaphaelProgress[userId]) {
         progress = inMemoryRaphaelProgress[userId];
@@ -9331,8 +9492,16 @@ app.post("/api/raphael/action", async (req, res) => {
       progress.dailyStats = {
         date: todayStr,
         conversationCount: 0,
-        summaryViewed: false
+        summaryViewed: false,
+        safetyCount: 0,
+        xpEarnedToday: 0
       };
+    }
+    if (typeof progress.dailyStats.safetyCount !== "number") {
+      progress.dailyStats.safetyCount = 0;
+    }
+    if (typeof progress.dailyStats.xpEarnedToday !== "number") {
+      progress.dailyStats.xpEarnedToday = 0;
     }
 
     if (action === "conversation") {
@@ -9355,9 +9524,15 @@ app.post("/api/raphael/action", async (req, res) => {
         reason = "Sommaire déjà consulté aujourd'hui";
       }
     } else if (action === "safety") {
-      xpToAdd = 30;
-      reason = "Action utile avec Raphaël (Vérification de sécurité)";
-      progress.conditionsProgress.safety_actions_verified = (progress.conditionsProgress.safety_actions_verified || 0) + 1;
+      if (progress.dailyStats.safetyCount < RAPHAEL_SAFETY_DAILY_LIMIT) {
+        xpToAdd = 30;
+        reason = "Action utile avec Raphaël (Vérification de sécurité)";
+        progress.dailyStats.safetyCount += 1;
+        progress.conditionsProgress.safety_actions_verified = (progress.conditionsProgress.safety_actions_verified || 0) + 1;
+      } else {
+        xpToAdd = 0;
+        reason = `Plafond quotidien d'actions de sécurité atteint (Max ${RAPHAEL_SAFETY_DAILY_LIMIT} par jour)`;
+      }
     } else if (action === "daily_checkin") {
       const lastCheckinDateStr = progress.conditionsProgress.last_daily_checkin_date;
       const todayStr = new Date().toISOString().split('T')[0]; // server date ISO string splitting for UTC day stability
@@ -9372,21 +9547,37 @@ app.post("/api/raphael/action", async (req, res) => {
         reason = "Check-in quotidien déjà effectué pour aujourd'hui (cooldown actif)";
       }
     } else if (action === "complete_mission") {
-      if (!missionId) {
-        res.status(400).json({ error: "Le paramètre 'missionId' est requis pour valider une mission." });
+      if (
+        !missionId ||
+        typeof missionId !== "string" ||
+        !Object.prototype.hasOwnProperty.call(SERVER_RAPHAEL_MISSIONS_XP, missionId)
+      ) {
+        res.status(400).json({ error: "Mission invalide ou inconnue côté serveur.", xpAdded: 0 });
         return;
       }
       if (progress.missionsCompleted.includes(missionId)) {
         xpToAdd = 0;
         reason = `Mission ${missionId} déjà validée. Pas de double attribution d'XP.`;
       } else {
-        xpToAdd = Number(missionXpReward) || 50;
+        xpToAdd = SERVER_RAPHAEL_MISSIONS_XP[missionId];
         reason = `Mission complétée: ${missionId}`;
         progress.missionsCompleted.push(missionId);
       }
     } else {
       res.status(400).json({ error: "Type d'action Raphaël non supporté ou invalide." });
       return;
+    }
+
+    if (xpToAdd > 0) {
+      const earnedToday = progress.dailyStats.xpEarnedToday || 0;
+      const remainingDailyXp = Math.max(0, RAPHAEL_DAILY_XP_CAP - earnedToday);
+      if (xpToAdd > remainingDailyXp) {
+        xpToAdd = remainingDailyXp;
+        if (xpToAdd === 0) {
+          reason = `Plafond quotidien global d'XP atteint (Max ${RAPHAEL_DAILY_XP_CAP} XP par jour)`;
+        }
+      }
+      progress.dailyStats.xpEarnedToday = earnedToday + xpToAdd;
     }
 
     let leveledUp = false;
@@ -9511,7 +9702,9 @@ app.post("/api/raphael/action", async (req, res) => {
     console.error("[Raphael Action API Error]:", error);
     res.status(500).json({ error: error?.message || "Erreur serveur lors de l'enregistrement de l'action." });
   }
-});
+}
+
+app.post("/api/raphael/action", handleRaphaelAction);
 
 // ========================================================
 // PUSH NOTIFICATIONS SYSTEM & VAPID (Phase 13.1)
