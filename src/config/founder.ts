@@ -9,8 +9,8 @@ import { auth } from './firebase';
 export const FOUNDER_EMAIL = 'Jhs.kmj7@gmail.com';
 export const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
 export const FOUNDER_UID = 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2';
-export const SUPREME_FOUNDER_EMAILS: readonly string[] = ['Jhs.kmj7@gmail.com', 'royaumeuni017135@gmail.com'];
-export const BLACKLISTED_FOUNDER_EMAILS: readonly string[] = [];
+export const SUPREME_FOUNDER_EMAILS: readonly string[] = ['Jhs.kmj7@gmail.com'];
+export const BLACKLISTED_FOUNDER_EMAILS: readonly string[] = ['royaumeuni017135@gmail.com'];
 
 export function isBlacklistedFounderEmail(subject?: any): boolean {
   if (!subject) return false;
@@ -123,7 +123,6 @@ export function isSupremeFounder(subject?: any): boolean {
   if (!currentUser) return false;
   if (isBlacklistedFounderEmail(currentUser.email)) return false;
   if (currentUser.uid === FOUNDER_UID) return true;
-  if (currentUser.email && SUPREME_FOUNDER_EMAILS.includes(currentUser.email)) return true;
   if (cachedClaimUid === currentUser.uid) {
     return cachedSupremeFounderClaim === true;
   }
