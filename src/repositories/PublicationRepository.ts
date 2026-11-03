@@ -1,7 +1,7 @@
 import { CitizenPublication, CitizenPublicationComment, PublicationDeliveryStatus } from '../types';
 import { auth, db } from '../config/firebase';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
-import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, getPublicAuthorName } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, getPublicAuthorName, generateStablePublicPseudo } from '../utils/publicIdentity';
 import { isSupremeFounder, isFounderAuthor } from '../config/founder';
 import { UserRepository } from './UserRepository';
 import { AuthorReactionNotificationService } from '../services/AuthorReactionNotificationService';
@@ -634,9 +634,15 @@ export class PublicationRepository {
       // Préparation du payload sans deliveryStatus
       const { deliveryStatus: _ds, ...cleanForDb } = initialPub;
       cleanForDb.authorId = effectiveAuthorId;
-      if (typeof cleanForDb.commentsCount !== 'number') {
-        cleanForDb.commentsCount = Array.isArray(cleanForDb.comments) ? cleanForDb.comments.length : 0;
+      if (!cleanForDb.authorPseudo) {
+        cleanForDb.authorPseudo = generateStablePublicPseudo(effectiveAuthorId, undefined, cleanForDb.authorName);
       }
+      cleanForDb.likesCount = typeof initialPub.likesCount === 'number' ? initialPub.likesCount : 0;
+      cleanForDb.dislikesCount = typeof initialPub.dislikesCount === 'number' ? initialPub.dislikesCount : 0;
+      cleanForDb.commentsCount = typeof initialPub.commentsCount === 'number' ? initialPub.commentsCount : 0;
+      cleanForDb.likedBy = Array.isArray(initialPub.likedBy) ? initialPub.likedBy : [];
+      cleanForDb.dislikedBy = Array.isArray(initialPub.dislikedBy) ? initialPub.dislikedBy : [];
+      cleanForDb.comments = Array.isArray(initialPub.comments) ? initialPub.comments : [];
       const cleanPayload = sanitizeForFirestore(cleanForDb);
 
       console.log('[PUB_LIFECYCLE] FIRESTORE_WRITE_START', {
@@ -1089,7 +1095,8 @@ export class PublicationRepository {
       list[index] = updatedPub;
       this.saveAll(list);
     } else {
-      this.add(updatedPub);
+      list.unshift(updatedPub);
+      this.saveAll(list);
     }
 
     // Synchronisation Firestore

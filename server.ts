@@ -2799,26 +2799,60 @@ app.post("/api/admin/wallet/update-config", async (req, res) => {
 const FOUNDER_EMAIL = 'SUPREME_FOUNDER';
 
 // Clé maîtresse de chiffrement AES-256-GCM pour les secrets du moteur
-const engineSecretEnv = process.env.ENGINE_ENCRYPTION_SECRET || 'afrisos_fallback_engine_encryption_key_v1';
-if (!process.env.ENGINE_ENCRYPTION_SECRET) {
-  console.warn("[Engine] Variable ENGINE_ENCRYPTION_SECRET absente de l'environnement.");
-}
-const ENGINE_MASTER_KEY = crypto.createHash('sha256').update(engineSecretEnv).digest();
+// Sécurité F11 : en environnement de production, refus catégorique d'utiliser une clé de secours par défaut
+const isProductionEnv = process.env.NODE_ENV === 'production';
+const hasEngineSecret = Boolean(process.env.ENGINE_ENCRYPTION_SECRET && process.env.ENGINE_ENCRYPTION_SECRET.trim());
 
-function encryptSecretText(text: string): { iv: string; authTag: string; data: string } | null {
+if (isProductionEnv && !hasEngineSecret) {
+  console.error("❌ [Engine FATAL ERROR] ENGINE_ENCRYPTION_SECRET est obligatoire en environnement de production. Les fonctions cryptographiques sont verrouillées.");
+} else if (!hasEngineSecret) {
+  console.warn("[Engine] Variable ENGINE_ENCRYPTION_SECRET absente de l'environnement (mode développement). Clé temporaire locale utilisée.");
+}
+
+const engineSecretEnv = hasEngineSecret
+  ? (process.env.ENGINE_ENCRYPTION_SECRET as string).trim()
+  : (isProductionEnv ? '' : 'afrisos_fallback_engine_encryption_key_v1');
+
+const ENGINE_MASTER_KEY = engineSecretEnv
+  ? crypto.createHash('sha256').update(engineSecretEnv).digest()
+  : null;
+
+export function encryptSecretText(text: string): { iv: string; authTag: string; data: string } | null {
   if (!text) return null;
+  const isProd = process.env.NODE_ENV === 'production';
+  const secret = process.env.ENGINE_ENCRYPTION_SECRET?.trim();
+  if (isProd && !secret) {
+    throw new Error("[Sécurité Critique] Impossible de chiffrer : ENGINE_ENCRYPTION_SECRET est obligatoire en production.");
+  }
+  const keyToUse = secret
+    ? crypto.createHash('sha256').update(secret).digest()
+    : ENGINE_MASTER_KEY;
+  if (!keyToUse) {
+    throw new Error("[Chiffrement Moteur] Clé maîtresse de chiffrement non initialisée.");
+  }
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', ENGINE_MASTER_KEY, iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', keyToUse, iv);
   let encrypted = cipher.update(text, 'utf8', 'hex');
   encrypted += cipher.final('hex');
   const authTag = cipher.getAuthTag().toString('hex');
   return { iv: iv.toString('hex'), authTag, data: encrypted };
 }
 
-function decryptSecretText(encryptedObj: any): string {
+export function decryptSecretText(encryptedObj: any): string {
   if (!encryptedObj || !encryptedObj.iv || !encryptedObj.authTag || !encryptedObj.data) return '';
+  const isProd = process.env.NODE_ENV === 'production';
+  const secret = process.env.ENGINE_ENCRYPTION_SECRET?.trim();
+  if (isProd && !secret) {
+    throw new Error("[Sécurité Critique] Impossible de déchiffrer : ENGINE_ENCRYPTION_SECRET est obligatoire en production.");
+  }
+  const keyToUse = secret
+    ? crypto.createHash('sha256').update(secret).digest()
+    : ENGINE_MASTER_KEY;
+  if (!keyToUse) {
+    throw new Error("[Chiffrement Moteur] Clé maîtresse de déchiffrement non initialisée.");
+  }
   try {
-    const decipher = crypto.createDecipheriv('aes-256-gcm', ENGINE_MASTER_KEY, Buffer.from(encryptedObj.iv, 'hex'));
+    const decipher = crypto.createDecipheriv('aes-256-gcm', keyToUse, Buffer.from(encryptedObj.iv, 'hex'));
     decipher.setAuthTag(Buffer.from(encryptedObj.authTag, 'hex'));
     let decrypted = decipher.update(encryptedObj.data, 'hex', 'utf8');
     decrypted += decipher.final('utf8');
@@ -3629,32 +3663,50 @@ let engineApiKeys: Record<string, string> = {
 async function loadPersistedEngineSecrets() {
   if (!adminDb) return;
   try {
+    const isProd = process.env.NODE_ENV === 'production';
+    const secret = process.env.ENGINE_ENCRYPTION_SECRET?.trim();
+    if (isProd && !secret) {
+      console.warn("[Engine Secrets Loader] ENGINE_ENCRYPTION_SECRET absent en production. Les clés chiffrées de Firestore ne seront pas chargées, Raphaël poursuit avec les variables d'environnement directes.");
+      return;
+    }
     const docSnap = await adminDb.collection("engine_secrets").doc("keys").get();
     if (docSnap.exists) {
       const data = docSnap.data();
       if (data?.geminiEncrypted) {
-        const dec = decryptSecretText(data.geminiEncrypted);
-        if (dec) {
-          engineApiKeys.gemini = dec;
-          process.env.GEMINI_API_KEY = dec;
-          aiClient = null;
+        try {
+          const dec = decryptSecretText(data.geminiEncrypted);
+          if (dec) {
+            engineApiKeys.gemini = dec;
+            process.env.GEMINI_API_KEY = dec;
+            aiClient = null;
+          }
+        } catch (e: any) {
+          console.warn('[Engine Secrets] Erreur déchiffrement clé Gemini, utilisation clé env:', e?.message || e);
         }
       }
       if (data?.openaiEncrypted) {
-        const dec = decryptSecretText(data.openaiEncrypted);
-        if (dec) {
-          engineApiKeys.openai = dec;
-          process.env.OPENAI_API_KEY = dec;
+        try {
+          const dec = decryptSecretText(data.openaiEncrypted);
+          if (dec) {
+            engineApiKeys.openai = dec;
+            process.env.OPENAI_API_KEY = dec;
+          }
+        } catch (e: any) {
+          console.warn('[Engine Secrets] Erreur déchiffrement clé OpenAI, utilisation clé env:', e?.message || e);
         }
       }
       if (data?.anthropicEncrypted) {
-        const dec = decryptSecretText(data.anthropicEncrypted);
-        if (dec) {
-          engineApiKeys.anthropic = dec;
-          process.env.ANTHROPIC_API_KEY = dec;
+        try {
+          const dec = decryptSecretText(data.anthropicEncrypted);
+          if (dec) {
+            engineApiKeys.anthropic = dec;
+            process.env.ANTHROPIC_API_KEY = dec;
+          }
+        } catch (e: any) {
+          console.warn('[Engine Secrets] Erreur déchiffrement clé Anthropic, utilisation clé env:', e?.message || e);
         }
       }
-      console.log('[Engine Secrets] Clés API déchiffrées AES-256-GCM et chargées depuis Firestore engine_secrets/keys.');
+      console.log('[Engine Secrets] Clés API traitées depuis Firestore engine_secrets/keys.');
     }
   } catch (err: any) {
     console.warn('[Engine Secrets Loader Warning]:', err?.message || err);
@@ -5072,6 +5124,7 @@ app.post("/api/incidents/notify-watched-places", async (req, res) => {
 // Rate Limiters pour la sécurité (Compteur en mémoire — remis à zéro au redémarrage du serveur)
 export const COPILOT_GUEST_DAILY_LIMIT = 5;
 export const COPILOT_AUTH_DAILY_LIMIT = 30;
+export const COPILOT_IP_GLOBAL_DAILY_LIMIT = Number(process.env.COPILOT_IP_DAILY_LIMIT) || 300; // Sécurité F10 : plafond global par IP configurable ou 300 par défaut
 export const COPILOT_MINUTE_LIMIT = 10;
 export const COPILOT_MAX_PROMPT_LENGTH = 1000;
 
@@ -5140,6 +5193,13 @@ export const copilotRateLimiter: express.RequestHandler = async (req, res, next)
     const dayKey = ensureCopilotDayFresh();
     const nowMs = Date.now();
 
+    // Normalisation de l'adresse IP cliente (req.ip avec trust proxy)
+    const rawIp = req.ip || req.socket?.remoteAddress || "unknown_ip";
+    const normalizedIp = ipKeyGenerator(rawIp);
+    const ipKey = `ip:${dayKey}:${normalizedIp}`;
+    const ipMinuteKey = `min:ip:${normalizedIp}`;
+    const usedByIp = copilotDailyUsageStore.get(ipKey) || 0;
+
     const authUser =
       (req as any).copilotAuthUser !== undefined
         ? (req as any).copilotAuthUser
@@ -5147,10 +5207,21 @@ export const copilotRateLimiter: express.RequestHandler = async (req, res, next)
     (req as any).copilotAuthUser = authUser;
 
     // 1. Utilisateur CONNECTÉ (avec token Firebase valide) : max 30 requêtes / jour et 10 / minute par uid
+    // Sécurité F10 : plafond global par req.ip (configurable ou 300/jour) même en mode connecté
     if (authUser && authUser.uid) {
       const uidKey = `uid:${dayKey}:${authUser.uid}`;
       const uidMinuteKey = `min:uid:${authUser.uid}`;
       const usedByUid = copilotDailyUsageStore.get(uidKey) || 0;
+
+      if (usedByIp >= COPILOT_IP_GLOBAL_DAILY_LIMIT) {
+        res.status(429).json({
+          success: false,
+          error: `Limite quotidienne globale de ${COPILOT_IP_GLOBAL_DAILY_LIMIT} questions atteinte pour cette adresse IP. Réessayez demain.`,
+          message: `Limite quotidienne globale de ${COPILOT_IP_GLOBAL_DAILY_LIMIT} questions atteinte pour cette adresse IP. Réessayez demain.`
+        });
+        return;
+      }
+
       if (usedByUid >= COPILOT_AUTH_DAILY_LIMIT) {
         res.status(429).json({
           success: false,
@@ -5159,7 +5230,7 @@ export const copilotRateLimiter: express.RequestHandler = async (req, res, next)
         });
         return;
       }
-      if (isCopilotMinuteLimitReached(uidMinuteKey, nowMs)) {
+      if (isCopilotMinuteLimitReached(uidMinuteKey, nowMs) || isCopilotMinuteLimitReached(ipMinuteKey, nowMs)) {
         res.status(429).json({
           success: false,
           error: "Limite de 10 questions par minute atteinte. Patientez un instant.",
@@ -5168,28 +5239,25 @@ export const copilotRateLimiter: express.RequestHandler = async (req, res, next)
         return;
       }
       copilotDailyUsageStore.set(uidKey, usedByUid + 1);
+      copilotDailyUsageStore.set(ipKey, usedByIp + 1);
       incrementCopilotMinuteCounter(uidMinuteKey, nowMs);
+      incrementCopilotMinuteCounter(ipMinuteKey, nowMs);
       next();
       return;
     }
 
     // 2. INVITÉ (sans token Firebase) : max 5 requêtes / jour par guestId ET par adresse IP (req.ip uniquement), et 10 / minute par IP
-    const rawIp = req.ip || req.socket?.remoteAddress || "unknown_ip";
-    const normalizedIp = ipKeyGenerator(rawIp);
-    const ipKey = `ip:${dayKey}:${normalizedIp}`;
-    const ipMinuteKey = `min:ip:${normalizedIp}`;
-
     const guestId =
       typeof req.body?.guestId === "string" && req.body.guestId.trim()
         ? req.body.guestId.trim()
         : null;
     const guestKey = guestId ? `guest:${dayKey}:${guestId}` : null;
 
-    const usedByIp = copilotDailyUsageStore.get(ipKey) || 0;
     const usedByGuest = guestKey ? copilotDailyUsageStore.get(guestKey) || 0 : 0;
 
     if (
       usedByIp >= COPILOT_GUEST_DAILY_LIMIT ||
+      usedByIp >= COPILOT_IP_GLOBAL_DAILY_LIMIT ||
       (guestKey && usedByGuest >= COPILOT_GUEST_DAILY_LIMIT) ||
       isCopilotMinuteLimitReached(ipMinuteKey, nowMs)
     ) {
@@ -5213,19 +5281,27 @@ export const copilotRateLimiter: express.RequestHandler = async (req, res, next)
   }
 };
 
+// Sécurité F9 : Middleware d'authentification pour téléversements et rate-limiting basé sur authUser.uid
+export const requireAuthForUpload = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser || !authUser.uid || authUser.uid.startsWith("guest_") || authUser.uid.startsWith("dev_token_")) {
+    res.status(401).json({ error: "Non autorisé: Authentification requise pour téléverser un fichier." });
+    return;
+  }
+  (req as any).authUser = authUser;
+  next();
+};
+
 const uploadRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: 30, // Maximum 30 uploads par minute par utilisateur
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      const token = authHeader.substring(7).trim();
-      if (token && token !== "undefined" && token !== "null") {
-        const tokenHash = crypto.createHash("sha256").update(token).digest("hex").substring(0, 16);
-        return `upload_uid_${tokenHash}`;
-      }
+    // Sécurité F9 : clé basée sur l'identifiant réel authUser.uid au lieu du hash du token brut
+    const uid = (req as any).authUser?.uid;
+    if (uid) {
+      return `upload_uid_${uid}`;
     }
     const ip = ipKeyGenerator(req.ip || "");
     return `upload_ip_${ip}`;
@@ -5450,11 +5526,9 @@ app.post("/api/admin/scam/review", async (req, res) => {
 });
 
 // Route Preuve Horodatée souveraine : calcul SHA-256 et horodatage serveur, bucket privé afrisos-private
-app.post("/api/proof/create", uploadRateLimiter, async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
-  if (!authUser || !authUser.uid) {
-    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
-  }
+// Sécurité F9 : requireAuthForUpload assure l'authentification et peuple authUser pour le rate limiter par UID
+app.post("/api/proof/create", requireAuthForUpload, uploadRateLimiter, async (req, res) => {
+  const authUser = (req as any).authUser;
 
   const { fileBase64, fileName, contentType, fileKey, position, description } = req.body || {};
   if (!fileBase64 && !fileKey) {
@@ -6556,38 +6630,13 @@ export function resetUploadDailyUsageStore(): void {
 }
 
 // Cloudflare R2 Presigned URL Generation Endpoint
-app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
+// Sécurité F9 : Authentification centralisée via authenticateFirebaseRequest et rate-limiting par UID
+app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, async (req, res) => {
   console.log("[DEBUG] /api/storage/presigned-url called");
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader?.startsWith("Bearer ")) {
-      console.warn("[DEBUG] Missing or invalid Authorization header");
-      return res.status(401).json({ error: "Non autorisé: Header Authorization manquant ou invalide" });
-    }
-    const token = authHeader.split("Bearer ")[1];
-    if (!token || token === "undefined" || token === "null") {
-      console.warn("[DEBUG] Token is empty or literal undefined/null string");
-      return res.status(401).json({ error: "Non autorisé: Token vide ou invalide" });
-    }
-    
-    let uid = "anonymous";
-    try {
-      // In Firebase Admin v14, getAuth() without arguments uses the default app
-      const authAdmin = getAuth();
-      const decodedToken = await authAdmin.verifyIdToken(token);
-      uid = decodedToken.uid;
-      console.log(`[DEBUG] Token verified for UID: ${uid}`);
-    } catch (authErr: any) {
-      console.warn("[DEBUG] Firebase Admin verifyIdToken error:", authErr.message, "Trying Google Identity Toolkit fallback...");
-      
-      const verified = await authenticateFirebaseRequest(req);
-      if (verified && verified.uid && !verified.uid.startsWith('guest_') && !verified.uid.startsWith('dev_token_')) {
-        uid = verified.uid;
-        console.log(`[DEBUG] Token verified via Identity Toolkit API for UID: ${uid}`);
-      } else {
-        return res.status(401).json({ error: `Authentification échouée: ${authErr.message}` });
-      }
-    }
+    const authUser = (req as any).authUser;
+    const uid = authUser.uid;
+    console.log(`[DEBUG] Authenticated via authenticateFirebaseRequest for UID: ${uid}`);
 
     const { fileName, contentType, folder, fileSize } = req.body || {};
     console.log(`[DEBUG] Request body:`, { fileName, contentType, folder, fileSize });
@@ -10500,13 +10549,40 @@ function normalizePhoneNumber(phone: string): string {
   return clean;
 }
 
-// 7b. POST /api/sos/notify-founder (Dedicated authenticated route to guarantee founder SOS push regardless of SMS/contacts state)
-app.post("/api/sos/notify-founder", async (req, res) => {
+// Sécurité F6 : Authentification et rate-limiter plafonnant à 5 notifications push Fondateur par jour et par uid
+const requireAuthForFounderSos = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     res.status(401).json({ error: "Authentification requise." });
     return;
   }
+  (req as any).authUser = authUser;
+  next();
+};
+
+const founderSosNotifyRateLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000, // 24 heures (1 jour)
+  max: 5, // Maximum 5 notifications push Fondateur par jour et par uid
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const uid = (req as any).authUser?.uid;
+    if (uid) return `founder_sos_uid_${uid}`;
+    return `founder_sos_ip_${ipKeyGenerator(req.ip || '')}`;
+  },
+  handler: (_req, res) => {
+    res.setHeader("Retry-After", "86400");
+    res.status(429).json({
+      success: false,
+      error: "Limite quotidienne atteinte : maximum 5 notifications push Fondateur par jour par utilisateur.",
+      retryAfterSec: 86400
+    });
+  }
+});
+
+// 7b. POST /api/sos/notify-founder (Dedicated authenticated route to guarantee founder SOS push regardless of SMS/contacts state)
+app.post("/api/sos/notify-founder", requireAuthForFounderSos, founderSosNotifyRateLimiter, async (req, res) => {
+  const authUser = (req as any).authUser;
 
   const { sosId, shareId: bodyShareId } = req.body || {};
   if (!sosId) {

@@ -109,7 +109,9 @@ describe('Notifications Relative Time Calculation', () => {
       confirmerIds: [],
       contesterIds: [],
       confidenceStatus: 'en_verification',
-      authorName: 'Veilleur-100-200'
+      authorName: 'Veilleur-100-200',
+      updatedAt: new Date().toISOString(),
+      authorLevel: 'Nouveau'
     });
 
     const notifsAfterNear = NotificationRepository.getAll();
@@ -139,7 +141,9 @@ describe('Notifications Relative Time Calculation', () => {
       confirmerIds: [],
       contesterIds: [],
       confidenceStatus: 'en_verification',
-      authorName: 'Veilleur-100-201'
+      authorName: 'Veilleur-100-201',
+      updatedAt: new Date().toISOString(),
+      authorLevel: 'Nouveau'
     });
 
     expect(NotificationRepository.getAll().length).toBe(1);

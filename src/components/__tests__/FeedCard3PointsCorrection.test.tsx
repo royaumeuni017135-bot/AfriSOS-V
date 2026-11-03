@@ -4,12 +4,19 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import '@testing-library/jest-dom';
 import { FeedCard } from '../shared/FeedCard';
 import { CitizenPublication, SentinelleUser } from '../../types';
 
 vi.mock('../../hooks/useLiveAvatar', () => ({
   useLiveAvatar: (_userId?: string, fallback?: string) => fallback || ''
 }));
+
+const defaultProps = {
+  onOpenComments: vi.fn(),
+  onShare: vi.fn(),
+  onToggleSave: vi.fn()
+};
 
 const mockUser: SentinelleUser = {
   id: 'author-founder',
@@ -30,7 +37,7 @@ const mockFirebaseUser = {
   email: 'founder@afrisos.org'
 };
 
-const basePub: CitizenPublication = {
+const basePub: CitizenPublication = ({
   id: 'pub-test-3points',
   authorId: 'author-founder',
   authorName: 'Fondateur Afri SOS',
@@ -61,7 +68,7 @@ const basePub: CitizenPublication = {
     lat: 5.352,
     lng: -3.98
   }
-};
+} as any);
 
 describe('FeedCard 3 Points Correction Tests', () => {
   beforeEach(() => {
@@ -73,6 +80,7 @@ describe('FeedCard 3 Points Correction Tests', () => {
     it('affiche "P" au lieu de "PUBLISHED" et "VID" au lieu de "VIDÉO" pour lauteur/fondateur', () => {
       render(
         <FeedCard
+          {...defaultProps}
           publication={basePub}
           currentUser={mockUser}
           firebaseUser={mockFirebaseUser}
@@ -82,17 +90,17 @@ describe('FeedCard 3 Points Correction Tests', () => {
 
       // Check badge P
       const badgeP = screen.getByText('P');
-      expect(badgeP).toBeInTheDocument();
+      expect(badgeP).toBeTruthy();
       expect(badgeP.getAttribute('title')).toBe('Publié (P)');
 
       // Check badge VID
       const badgeVid = screen.getByText(/VID/);
-      expect(badgeVid).toBeInTheDocument();
+      expect(badgeVid).toBeTruthy();
       expect(badgeVid.getAttribute('title')).toBe('Format vidéo (VID)');
 
       // Old full words should NOT be present in badges
-      expect(screen.queryByText('PUBLISHED')).not.toBeInTheDocument();
-      expect(screen.queryByText('VIDÉO')).not.toBeInTheDocument();
+      expect(screen.queryByText('PUBLISHED')).toBeNull();
+      expect(screen.queryByText('VIDÉO')).toBeNull();
     });
   });
 
@@ -100,6 +108,7 @@ describe('FeedCard 3 Points Correction Tests', () => {
     it('est replié par défaut (les 3 boutons de statut ne sont pas affichés)', () => {
       render(
         <FeedCard
+          {...defaultProps}
           publication={basePub}
           currentUser={mockUser}
           firebaseUser={mockFirebaseUser}
@@ -109,12 +118,12 @@ describe('FeedCard 3 Points Correction Tests', () => {
 
       // The toggle trigger button is present
       const toggleBtn = screen.getByRole('button', { name: /Mettre à jour la situation/i });
-      expect(toggleBtn).toBeInTheDocument();
+      expect(toggleBtn).toBeTruthy();
 
       // The 3 action buttons should NOT be visible when collapsed
-      expect(screen.queryByRole('button', { name: /En cours/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /En amélioration/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Terminé \/ Résolu/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /En cours/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /En amélioration/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Terminé \/ Résolu/i })).toBeNull();
     });
 
     it('souvre au clic, et se referme après sélection dun statut', async () => {
@@ -122,6 +131,7 @@ describe('FeedCard 3 Points Correction Tests', () => {
 
       render(
         <FeedCard
+          {...defaultProps}
           publication={basePub}
           currentUser={mockUser}
           firebaseUser={mockFirebaseUser}
@@ -140,9 +150,9 @@ describe('FeedCard 3 Points Correction Tests', () => {
       const inProgressBtn = screen.getByRole('button', { name: /En cours/i });
       const resolvedBtn = screen.getByRole('button', { name: /Terminé \/ Résolu/i });
 
-      expect(improvingBtn).toBeInTheDocument();
-      expect(inProgressBtn).toBeInTheDocument();
-      expect(resolvedBtn).toBeInTheDocument();
+      expect(improvingBtn).toBeTruthy();
+      expect(inProgressBtn).toBeTruthy();
+      expect(resolvedBtn).toBeTruthy();
 
       // Click "En amélioration"
       fireEvent.click(improvingBtn);
@@ -151,28 +161,29 @@ describe('FeedCard 3 Points Correction Tests', () => {
       expect(handleFounderStatusChange).toHaveBeenCalledWith(basePub.id, 'en_amelioration');
 
       // The panel should collapse back automatically
-      expect(screen.queryByRole('button', { name: /En amélioration/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /En amélioration/i })).toBeNull();
     });
 
     it('nest pas affiché pour un citoyen lambda qui nest pas auteur ni sentinelle', () => {
       const lambdaUser: SentinelleUser = {
         ...mockUser,
         id: 'lambda-user',
-        role: 'citizen',
+        role: 'USER',
         isFounder: false
-      };
+      } as any;
       const lambdaFirebaseUser = {
         uid: 'lambda-user',
         email: 'lambda@example.com'
       };
 
-      const otherPub = {
+      const otherPub: CitizenPublication = {
         ...basePub,
         authorId: 'other-author'
-      };
+      } as any;
 
       render(
         <FeedCard
+          {...defaultProps}
           publication={otherPub}
           currentUser={lambdaUser}
           firebaseUser={lambdaFirebaseUser}
@@ -180,7 +191,7 @@ describe('FeedCard 3 Points Correction Tests', () => {
         />
       );
 
-      expect(screen.queryByRole('button', { name: /Mettre à jour la situation/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Mettre à jour la situation/i })).toBeNull();
     });
   });
 
@@ -190,10 +201,11 @@ describe('FeedCard 3 Points Correction Tests', () => {
         ...basePub,
         title: undefined,
         caption: 'Accident grave de la circulation — Collision entre un minicar gbaka et un camion'
-      };
+      } as any;
 
       render(
         <FeedCard
+          {...defaultProps}
           publication={pubWithDashedCaption}
           currentUser={mockUser}
           firebaseUser={mockFirebaseUser}
@@ -203,18 +215,19 @@ describe('FeedCard 3 Points Correction Tests', () => {
 
       // Title should be extracted and rendered in bold
       const titleElement = screen.getByText('Accident grave de la circulation');
-      expect(titleElement).toBeInTheDocument();
+      expect(titleElement).toBeTruthy();
       expect(titleElement.tagName).toBe('H3');
 
       // Caption should be rendered in regular description paragraph below
       const descElement = screen.getByText('Collision entre un minicar gbaka et un camion');
-      expect(descElement).toBeInTheDocument();
+      expect(descElement).toBeTruthy();
       expect(descElement.tagName).toBe('P');
     });
 
     it('affiche les badges de catégorie, sévérité et situation groupés', () => {
       render(
         <FeedCard
+          {...defaultProps}
           publication={basePub}
           currentUser={mockUser}
           firebaseUser={mockFirebaseUser}
@@ -223,16 +236,17 @@ describe('FeedCard 3 Points Correction Tests', () => {
       );
 
       // Incident category badge
-      expect(screen.getByText('🌊 Inondation')).toBeInTheDocument();
+      expect(screen.getByText('🌊 Inondation')).toBeTruthy();
       // Severity badge
-      expect(screen.getByText('🟠 Grave')).toBeInTheDocument();
+      expect(screen.getByText('🟠 Grave')).toBeTruthy();
       // Situation status badge
-      expect(screen.getByText('🔴 En cours')).toBeInTheDocument();
+      expect(screen.getByText('🔴 En cours')).toBeTruthy();
     });
 
     it('affiche la localisation avec le quartier et la ville', () => {
       render(
         <FeedCard
+          {...defaultProps}
           publication={basePub}
           currentUser={mockUser}
           firebaseUser={mockFirebaseUser}
@@ -240,7 +254,7 @@ describe('FeedCard 3 Points Correction Tests', () => {
         />
       );
 
-      expect(screen.getByText(/Cocody Riviera Palmeraie, Abidjan/i)).toBeInTheDocument();
+      expect(screen.getByText(/Cocody Riviera Palmeraie, Abidjan/i)).toBeTruthy();
     });
   });
 });

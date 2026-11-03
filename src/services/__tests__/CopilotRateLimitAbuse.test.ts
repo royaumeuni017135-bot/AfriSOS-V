@@ -10,7 +10,8 @@ import {
   COPILOT_GUEST_DAILY_LIMIT,
   COPILOT_AUTH_DAILY_LIMIT,
   COPILOT_MINUTE_LIMIT,
-  COPILOT_MAX_PROMPT_LENGTH
+  COPILOT_MAX_PROMPT_LENGTH,
+  COPILOT_IP_GLOBAL_DAILY_LIMIT
 } from '../../../server';
 
 function createMockReqRes(params: {
@@ -214,5 +215,43 @@ describe('Copilot Rate Limiter & Anti-Abus Coût (/api/copilot/query)', () => {
     expect(sixth.wasNextCalled()).toBe(false);
     expect(sixth.getStatus()).toBe(429);
     expect(sixth.getBody()?.error).toBe('Limite de questions atteinte. Connecte-toi pour continuer.');
+  });
+
+  it('6. Plafond global par IP (F10) : maximum COPILOT_IP_GLOBAL_DAILY_LIMIT requêtes par jour par IP même avec plusieurs comptes connectés', async () => {
+    const sharedIp = '198.51.100.130';
+
+    const totalAccounts = Math.ceil(COPILOT_IP_GLOBAL_DAILY_LIMIT / 30);
+    let totalRequests = 0;
+    for (let userIdx = 1; userIdx <= totalAccounts && totalRequests < COPILOT_IP_GLOBAL_DAILY_LIMIT; userIdx++) {
+      const authUser = { uid: `citizen_account_${userIdx}`, email: `user${userIdx}@example.com` };
+      const requestsForThisUser = Math.min(30, COPILOT_IP_GLOBAL_DAILY_LIMIT - totalRequests);
+      for (let reqIdx = 1; reqIdx <= requestsForThisUser; reqIdx++) {
+        totalRequests++;
+        const ctx = createMockReqRes({
+          prompt: `Question compte ${userIdx} - n°${reqIdx}`,
+          ip: sharedIp,
+          authUser
+        });
+        await copilotRateLimiter(ctx.req, ctx.res, ctx.next);
+        expect(ctx.wasNextCalled()).toBe(true);
+        expect(ctx.getStatus()).toBe(200);
+
+        if (reqIdx % 10 === 0) {
+          vi.advanceTimersByTime(61_000);
+        }
+      }
+    }
+
+    // Requête suivante au-delà du plafond global -> 429
+    const overflowUser = { uid: `citizen_overflow_user`, email: 'overflow@example.com' };
+    const overflowCtx = createMockReqRes({
+      prompt: 'Question au-delà du plafond global sur la même IP',
+      ip: sharedIp,
+      authUser: overflowUser
+    });
+    await copilotRateLimiter(overflowCtx.req, overflowCtx.res, overflowCtx.next);
+    expect(overflowCtx.wasNextCalled()).toBe(false);
+    expect(overflowCtx.getStatus()).toBe(429);
+    expect(overflowCtx.getBody()?.error).toContain(`Limite quotidienne globale de ${COPILOT_IP_GLOBAL_DAILY_LIMIT} questions atteinte pour cette adresse IP`);
   });
 });

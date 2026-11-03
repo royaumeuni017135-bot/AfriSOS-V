@@ -224,6 +224,7 @@ service cloud.firestore {
       // 1. Création réservée à un utilisateur connecté (authorId = son propre uid obligatoire)
       // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
       // Souveraineté : authorPseudo doit être égal au publicPseudo stocké dans le profil (get())
+      // Sécurité F7 : description.size() <= 5000
       allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
         isFounder() || (
           isModuleActive('report_desc') &&
@@ -234,7 +235,8 @@ service cloud.firestore {
           request.resource.data.get('contestationsCount', 0) == 0 &&
           request.resource.data.get('sentinelConfirmerIds', []).size() == 0 &&
           request.resource.data.get('confidenceStatus', 'en_verification') != 'CONFIRMED' &&
-          request.resource.data.get('confidenceStatus', 'en_verification') != 'confirme'
+          request.resource.data.get('confidenceStatus', 'en_verification') != 'confirme' &&
+          request.resource.data.get('description', '').size() <= 5000
         )
       );
 
@@ -244,8 +246,12 @@ service cloud.firestore {
       // - Utilisateur connecté (communauté) : uniquement ajout/retrait de SON propre uid et variation de ±1 du compteur (isValidIncidentVoteUpdate)
       allow update: if isFounder() || (
         isAuthenticated() && (
-          // Modification par l'auteur
-          (resource.data.authorId == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['intelligenceStatus', 'confirmationsCount', 'contestationsCount', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds'])) ||
+          // Modification par l'auteur (Sécurité F7 : description.size() <= 5000)
+          (
+            resource.data.authorId == request.auth.uid &&
+            request.resource.data.get('description', '').size() <= 5000 &&
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['intelligenceStatus', 'confirmationsCount', 'contestationsCount', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds'])
+          ) ||
           // Votes & confirmations communautaires (self-only set diff + ±1 compteur)
           isValidIncidentVoteUpdate()
         )
@@ -264,10 +270,17 @@ service cloud.firestore {
 
       // 2. Authenticated users can create their own publication (authorId = son propre uid obligatoire)
       // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
+      // Sécurité F5 : vérification du publicPseudo officiel depuis users/{uid} et compteurs obligatoirement à 0
+      // Sécurité F7 : caption.size() <= 5000
       allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
         isFounder() || (
           isModuleActive('publications_feed') &&
-          request.resource.data.authorName == request.resource.data.get('authorPseudo', '')
+          request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
+          request.resource.data.authorPseudo == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.publicPseudo &&
+          request.resource.data.likesCount == 0 &&
+          request.resource.data.dislikesCount == 0 &&
+          request.resource.data.commentsCount == 0 &&
+          request.resource.data.get('caption', '').size() <= 5000
         )
       );
 
@@ -278,10 +291,19 @@ service cloud.firestore {
 
       // 4. Update: Author can update their own post, Founder can moderate, 
       // or community members can toggle like/dislike (self-only set diff) or update commentsCount (+/- 1)
+      // Sécurité F5 : sur l'update par l'auteur, interdiction de modifier authorId, likesCount, dislikesCount, likedBy, dislikedBy, commentsCount
+      // Sécurité F7 : caption.size() <= 5000
       allow update: if isFounder() || (
         isAuthenticated() && (
           // Author modifying caption, media, settings, etc.
-          (resource.data.authorId == request.auth.uid) ||
+          (
+            resource.data.authorId == request.auth.uid &&
+            request.resource.data.authorId == resource.data.authorId &&
+            request.resource.data.get('caption', '').size() <= 5000 &&
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+              'authorId', 'likesCount', 'dislikesCount', 'likedBy', 'dislikedBy', 'commentsCount'
+            ])
+          ) ||
           // Community member liking / disliking IF allowLikes is not false and likesDisabled is not true
           (resource.data.get('allowLikes', true) != false && resource.data.get('likesDisabled', false) != true && isValidLikeDislikeUpdate()) ||
           // Community member commenting IF allowComments is not false and commentsDisabled is not true
@@ -293,10 +315,12 @@ service cloud.firestore {
       match /comments/{commentId} {
         allow read: if true;
         // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
+        // Sécurité F7 : content.size() <= 2000 sur comments
         allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
           isFounder() || (
             isModuleActive('publications_comments') &&
             request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
+            request.resource.data.get('content', '').size() <= 2000 &&
             (
               (
                 exists(/databases/$(database)/documents/publications/$(publicationId)) &&
@@ -310,7 +334,11 @@ service cloud.firestore {
             )
           )
         );
-        allow update, delete: if isFounder() || (
+        allow update: if isFounder() || (
+          isAuthenticated() && resource.data.authorId == request.auth.uid &&
+          request.resource.data.get('content', '').size() <= 2000
+        );
+        allow delete: if isFounder() || (
           isAuthenticated() && resource.data.authorId == request.auth.uid
         );
       }
@@ -450,13 +478,15 @@ service cloud.firestore {
     }
 
     // SOS Alerts collection (SOS Intelligent)
+    // Sécurité F7 : customNote.size() <= 1000 sur sosAlerts
     match /sosAlerts/{sosId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && (isFounder() || isModuleActive('sos_trigger'));
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.get('customNote', '').size() <= 1000 && (isFounder() || isModuleActive('sos_trigger'));
       allow update: if isFounder() || (
         isAuthenticated() && 
         resource.data.userId == request.auth.uid &&
-        request.resource.data.userId == request.auth.uid
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.get('customNote', '').size() <= 1000
       );
       allow delete: if isFounder();
     }
@@ -483,6 +513,7 @@ service cloud.firestore {
         resource.data.ownerId == request.auth.uid ||
         request.auth.uid in resource.data.memberIds
       );
+      // Sécurité F8 : restriction stricte du nombre de membres au plafond maxMembers
       allow create: if isFounder() || (
         isAuthenticated() &&
         request.resource.data.ownerId == request.auth.uid &&
@@ -490,12 +521,14 @@ service cloud.firestore {
         (!('maxMembers' in request.resource.data) || request.resource.data.maxMembers == 2) &&
         (!('active' in request.resource.data) || request.resource.data.active == false) &&
         (!('expiryDate' in request.resource.data) || request.resource.data.expiryDate == null) &&
-        (!('status' in request.resource.data) || request.resource.data.status == 'ACTIVE')
+        (!('status' in request.resource.data) || request.resource.data.status == 'ACTIVE') &&
+        request.resource.data.get('memberIds', []).size() <= request.resource.data.get('maxMembers', 2)
       );
       allow update: if isAuthenticated() && (
         isFounder() ||
         (
-          resource.data.status != 'BLOCKED' && (
+          resource.data.status != 'BLOCKED' &&
+          request.resource.data.get('memberIds', []).size() <= resource.data.get('maxMembers', 2) && (
             (
               resource.data.ownerId == request.auth.uid &&
               !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId', 'status', 'blockedAt', 'blockedBy', 'blockedReason'])
