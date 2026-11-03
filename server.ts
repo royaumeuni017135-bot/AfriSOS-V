@@ -134,6 +134,11 @@ if (serviceAccountEnv && serviceAccountEnv.trim()) {
   }
 }
 
+// Rate Limiters (Compteur en mémoire — remis à zéro au redémarrage du serveur)
+const authorReactionRateLimitStore = new Map<string, number[]>();
+const notifyWatchedRateLimitStore = new Map<string, number[]>();
+const serverAuthorReactionWindows = new Map<string, { lastReactionMs: number; count: number; distinctReactorUids: Set<string> }>();
+
 if (!adminDb) {
   try {
     const targetProjectId = process.env.VITE_FIREBASE_PROJECT_ID || "afri-3e790";
@@ -5078,44 +5083,86 @@ app.post("/api/incidents/notify-watched-places", async (req, res) => {
       res.status(401).json({ success: false, error: "Authentification requise." });
       return;
     }
+    const uid = authUser.uid;
+
+    // Rate limit : 10 requêtes par heure par uid
+    const nowMs = Date.now();
+    const windowMs = 60 * 60 * 1000;
+    let userLog = notifyWatchedRateLimitStore.get(uid) || [];
+    userLog = userLog.filter(t => nowMs - t < windowMs);
+    if (userLog.length >= 10) {
+      return res.status(429).json({ success: false, error: "Trop de requêtes. Veuillez patienter une heure." });
+    }
+    userLog.push(nowMs);
+    notifyWatchedRateLimitStore.set(uid, userLog);
+
     if (!adminDb) {
       res.json({ success: true, checkedPlaces: 0, notificationsCreated: 0, pushSent: 0 });
       return;
     }
 
-    const { incidentId, incident } = req.body || {};
-    const targetId = String(incidentId || incident?.id || "").trim();
+    const { incidentId } = req.body || {};
+    const targetId = String(incidentId || "").trim();
     if (!targetId) {
       res.status(400).json({ success: false, error: "Identifiant d'incident requis." });
       return;
     }
 
-    let incidentData: any = null;
-    const snap = await adminDb.collection("incidents").doc(targetId).get();
-    if (snap.exists) {
-      incidentData = { id: snap.id, ...snap.data() };
-    } else if (incident && typeof incident === "object") {
-      incidentData = { ...incident, id: targetId };
-    }
+    // L'incident doit EXISTER dans Firestore. Transaction pour watchedPlacesNotifiedAt
+    const result = await adminDb.runTransaction(async (transaction) => {
+      const docRef = adminDb!.collection("incidents").doc(targetId);
+      const snap = await transaction.get(docRef);
+      
+      if (!snap.exists) {
+        throw new Error("NOT_FOUND");
+      }
+      const incidentData = snap.data();
+      if (!incidentData) throw new Error("NOT_FOUND");
 
-    if (!incidentData) {
-      res.status(404).json({ success: false, error: "Incident introuvable." });
-      return;
-    }
+      // Seul l'auteur de l'incident (authorId == uid) ou le fondateur peut déclencher la notification
+      const isAuthor = incidentData.authorId === uid;
+      const founderUids = await getFounderUids(authUser);
+      const isFounder = founderUids.has(uid);
+      
+      if (!isAuthor && !isFounder) {
+        throw new Error("FORBIDDEN");
+      }
 
-    const result = await notifyWatchedPlacesForIncident(adminDb, vapidKeys, {
-      id: incidentData.id,
-      type: incidentData.type,
-      title: incidentData.title,
-      description: incidentData.description,
-      severity: incidentData.severity,
-      lat: incidentData.location?.lat ?? incidentData.lat,
-      lng: incidentData.location?.lng ?? incidentData.lng,
-      location: incidentData.location
+      // Une seule fois par incident
+      if (incidentData.watchedPlacesNotifiedAt) {
+        throw new Error("ALREADY_NOTIFIED");
+      }
+
+      transaction.update(docRef, { 
+        watchedPlacesNotifiedAt: FieldValue.serverTimestamp() 
+      });
+
+      return { id: snap.id, ...(incidentData as any) };
     });
 
-    res.json({ success: true, ...result });
+    const notifyResult = await notifyWatchedPlacesForIncident(adminDb, vapidKeys, {
+      id: result.id,
+      type: result.type,
+      title: result.title,
+      description: result.description,
+      severity: result.severity,
+      lat: result.location?.lat ?? result.lat,
+      lng: result.location?.lng ?? result.lng,
+      location: result.location
+    });
+
+    res.json({ success: true, ...notifyResult });
   } catch (err: any) {
+    if (err.message === "NOT_FOUND") {
+      return res.status(404).json({ success: false, error: "Incident introuvable." });
+    }
+    if (err.message === "FORBIDDEN") {
+      return res.status(403).json({ success: false, error: "Accès refusé." });
+    }
+    if (err.message === "ALREADY_NOTIFIED") {
+      return res.status(400).json({ success: false, error: "Notifications déjà envoyées pour cet incident." });
+    }
+    
     console.warn("[Notify Watched Places Route Error]:", err?.message || err);
     res.status(500).json({ success: false, error: err?.message || "Erreur interne" });
   }
@@ -14470,9 +14517,6 @@ async function startServer() {
     }
   });
 
-  // Suivi en mémoire serveur des réactions par fenêtre d'une heure (sans jamais stocker les UIDs des votants dans Firestore)
-  const serverAuthorReactionWindows = new Map<string, { lastReactionMs: number; count: number; distinctReactorUids: Set<string> }>();
-
   // 11b. POST /api/notifications/author-reaction : Notification anonyme à l'auteur (👍 confirmation / 👎 contestation) avec regroupement intelligent
   app.post("/api/notifications/author-reaction", async (req, res) => {
     try {
@@ -14480,31 +14524,69 @@ async function startServer() {
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
-
-      const { targetId, targetKind, authorId, reactionType, type, title, location } = req.body || {};
-      const cleanTargetId = typeof targetId === "string" ? targetId.trim() : "";
-      const cleanAuthorId = typeof authorId === "string" ? authorId.trim() : "";
       const reactorUid = String(authUser.uid).trim();
 
-      if (!cleanTargetId || !cleanAuthorId) {
-        return res.status(400).json({ success: false, error: "Paramètres incomplets." });
+      // Rate limit : 30 requêtes par heure par uid
+      const nowMs = Date.now();
+      const windowMs = 60 * 60 * 1000;
+      let userLog = authorReactionRateLimitStore.get(reactorUid) || [];
+      userLog = userLog.filter(t => nowMs - t < windowMs);
+      if (userLog.length >= 30) {
+        return res.status(429).json({ success: false, error: "Trop de requêtes. Veuillez patienter une heure." });
       }
+      userLog.push(nowMs);
+      authorReactionRateLimitStore.set(reactorUid, userLog);
 
-      // RÈGLE 1 : Ne jamais notifier l'auteur de sa propre action
-      if (cleanAuthorId === reactorUid) {
-        return res.json({ success: true, skipped: "self_reaction" });
+      const { targetId, targetKind, reactionType } = req.body || {};
+      const cleanTargetId = typeof targetId === "string" ? targetId.trim() : "";
+      
+      if (!cleanTargetId) {
+        return res.status(400).json({ success: false, error: "Identifiant cible requis." });
       }
 
       if (!adminDb) {
         return res.json({ success: true, skipped: "no_db" });
       }
 
+      // 1. Charger le document cible (incidents ou publications)
+      const resolvedKind = targetKind === "incident" || cleanTargetId.startsWith("inc_") ? "incident" : "publication";
+      const colName = resolvedKind === "incident" ? "incidents" : "publications";
+      const docSnap = await adminDb.collection(colName).doc(cleanTargetId).get();
+      
+      if (!docSnap.exists) {
+        return res.json({ success: true, skipped: "doc_not_found" });
+      }
+      const docData = docSnap.data();
+      if (!docData) return res.json({ success: true, skipped: "no_data" });
+
+      // 2. Vérifier que le demandeur a réellement réagi
       const normalizedReaction: "like" | "dislike" =
         reactionType === "dislike" || reactionType === "contest" ? "dislike" : "like";
+      
+      let hasReacted = false;
+      if (resolvedKind === "incident") {
+        const confirmers = Array.isArray(docData.confirmerIds) ? docData.confirmerIds : [];
+        const contesters = Array.isArray(docData.contesterIds) ? docData.contesterIds : [];
+        hasReacted = normalizedReaction === "like" ? confirmers.includes(reactorUid) : contesters.includes(reactorUid);
+      } else {
+        const likers = Array.isArray(docData.likedBy) ? docData.likedBy : [];
+        const dislikers = Array.isArray(docData.dislikedBy) ? docData.dislikedBy : [];
+        hasReacted = normalizedReaction === "like" ? likers.includes(reactorUid) : dislikers.includes(reactorUid);
+      }
+
+      if (!hasReacted) {
+        return res.json({ success: true, skipped: "no_reaction_verified" });
+      }
+
+      // 3. Si l'auteur du document == demandeur : ignore
+      const cleanAuthorId = docData.authorId || docData.userId || docData.createdBy;
+      if (!cleanAuthorId || cleanAuthorId === reactorUid) {
+        return res.json({ success: true, skipped: "self_reaction_or_no_author" });
+      }
+
       const safeTargetId = cleanTargetId.replace(/[^a-zA-Z0-9_-]/g, "_");
       const notifId = `notif_reaction_${normalizedReaction}_${safeTargetId}`;
       const groupingKey = `${normalizedReaction}:${cleanTargetId}`;
-      const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
       const groupingWindowMs = 60 * 60 * 1000;
 
@@ -14558,20 +14640,23 @@ async function startServer() {
         autre: "Signalement"
       };
 
-      const rawTypeKey = typeof type === "string" ? type.trim().toLowerCase() : "";
+      const docType = docData.type || docData.incidentType || "";
+      const rawTypeKey = typeof docType === "string" ? docType.trim().toLowerCase() : "";
       let typeLabel = typeLabels[rawTypeKey] || "";
       if (!typeLabel) {
-        const rawTitle = typeof title === "string" ? title.trim() : "";
+        const rawTitle = typeof docData.title === "string" ? docData.title.trim() : "";
         const firstPart = rawTitle.split(/[-–—•:\n]/)[0].trim();
         typeLabel = firstPart ? (firstPart.length > 36 ? `${firstPart.slice(0, 36).trim()}…` : firstPart) : "Signalement";
       }
 
+      // 4. Limite le quartier à 40 caractères, retire les caractères de contrôle
       const rawQuartier = String(
-        location?.district || location?.addressName || location?.city || ""
+        docData.location?.district || docData.location?.addressName || docData.location?.city || ""
       ).trim();
+      const cleanQuartier = rawQuartier.replace(/[\x00-\x1F\x7F-\x9F]/g, "").slice(0, 40).trim();
 
-      const typeAtQuartier = rawQuartier && !typeLabel.toLowerCase().includes(rawQuartier.toLowerCase())
-        ? `${typeLabel} à ${rawQuartier}`
+      const typeAtQuartier = cleanQuartier && !typeLabel.toLowerCase().includes(cleanQuartier.toLowerCase())
+        ? `${typeLabel} à ${cleanQuartier}`
         : typeLabel;
 
       // RÈGLE 2 & 3 & 5 : Message strictement anonyme ("Quelqu'un" ou "X personnes"), regroupé, et ton informatif pour un dislike
@@ -14592,8 +14677,6 @@ async function startServer() {
           ? `⚠️ Quelqu'un a contesté votre signalement ${typeAtQuartier} — vérifiez les détails`
           : `⚠️ ${reactionCount} personnes ont contesté votre signalement ${typeAtQuartier} — vérifiez les détails`;
       }
-
-      const resolvedKind = targetKind === "incident" || cleanTargetId.startsWith("inc_") ? "incident" : "publication";
 
       const notifDoc = {
         id: notifId,

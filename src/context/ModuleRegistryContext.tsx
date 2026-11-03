@@ -472,7 +472,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
 
     // Règle stricte pour Sentinelles : la page existe toujours, mais tant que le module n'est pas ACTIVE,
     // elle affiche uniquement "Bientôt disponible" et bloque toute route ou contournement.
-    if ((id === 'sentinel' || mod.parentId === 'sentinel') && status !== 'ACTIVE') {
+    if ((id === 'sentinel' || mod.parentId === 'sentinel') && status !== 'ACTIVE' && !isSuperFounder) {
       return {
         allowed: false,
         status: status === 'MAINTENANCE' ? 'MAINTENANCE' : 'COMING_SOON',

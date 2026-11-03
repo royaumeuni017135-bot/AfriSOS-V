@@ -71,6 +71,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const { user, firebaseUser, isGuest, signInWithGoogle, triggerAuthRequiredModal } = useAuth();
   const { getModuleStatus } = useModuleRegistry();
   const sentinelModuleStatus = typeof getModuleStatus === 'function' ? getModuleStatus('sentinel') : 'COMING_SOON';
+  const isFounderUser = FounderSandboxService.isFounder(user, firebaseUser);
 
   // Sub-feature hooks
   const leaderboardSub = useSubFeature('sentinel_leaderboard');
@@ -223,7 +224,6 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     setLoadingProfile(false);
   };
 
-  const isFounderUser = FounderSandboxService.isFounder(user, firebaseUser);
   const [founderTestModeEnabled, setFounderTestModeEnabled] = useState(() => getFounderTestModeForPage('sentinel'));
 
   const handleToggleFounderTestMode = (enabled: boolean) => {
@@ -635,7 +635,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     });
   }, [publishedReportsCount, confirmedReportsCount, completedMissionsCount, trustScore, profile]);
 
-  if (sentinelModuleStatus !== 'ACTIVE') {
+  if (sentinelModuleStatus !== 'ACTIVE' && !isFounderUser) {
     return (
       <ModuleStatusGuard moduleId="sentinel" onBack={onBack}>
         <div />

@@ -32,16 +32,16 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
   const { allowed, status, reason } = canAccessModule(moduleId);
   const [isUpdating, setIsUpdating] = useState(false);
 
-  const isStrictBlockedSentinel = (moduleId === 'sentinel' || mod?.parentId === 'sentinel') && status !== 'ACTIVE';
+  const isStrictBlockedSentinel = (moduleId === 'sentinel' || mod?.parentId === 'sentinel') && status !== 'ACTIVE' && !isSuperFounder;
 
   // If the module is ACTIVE or if the user is Supreme Founder (and not a strictly blocked sentinel module), render directly
-  if ((allowed && status === 'ACTIVE') || (isSuperFounder && !isStrictBlockedSentinel)) {
+  if (allowed && status === 'ACTIVE') {
     return <>{children}</>;
   }
 
   // SUPER FOUNDER INSPECTION MODE (SUPREME_FOUNDER):
   // Gives total visibility of the module interface with a persistent state banner & instant control
-  // (Except for sentinel when not ACTIVE, which strictly displays "Bientôt disponible" without exposing children)
+  // (Previously blocked sentinel when not ACTIVE, now open for founder inspection)
   if (isSuperFounder && !isStrictBlockedSentinel) {
     let statusLabel = 'DÉSACTIVÉ';
     let statusBg = 'bg-red-950/80 border-red-500/40 text-red-200';
