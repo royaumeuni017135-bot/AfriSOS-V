@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Bell, 
   ShieldAlert, 
@@ -12,12 +12,19 @@ import {
   Flame, 
   ChevronRight, 
   Compass,
-  Coins
+  Coins,
+  Navigation,
+  MessageCircle,
+  ThumbsUp,
+  AlertTriangle,
+  Siren
 } from 'lucide-react';
 import { NotificationItem, CityPreset, FavoritePlace } from '../../types';
 import { NotificationRepository } from '../../repositories/NotificationRepository';
 import { NotificationService } from '../../services/NotificationService';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
+import { IVORIAN_GEOGRAPHIC_DATABASE } from '../../services/GeographicSearchService';
+import { getNotificationTimeAgo } from '../../utils/storage';
 import { CITY_PRESETS } from '../../data/locations';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { motion, AnimatePresence } from 'motion/react';
@@ -25,7 +32,7 @@ import { motion, AnimatePresence } from 'motion/react';
 interface InboxViewProps {
   selectedCity: CityPreset;
   onBack: () => void;
-  onNavigate?: (target: 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family', params?: any) => void;
+  onNavigate?: (target: 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication', params?: any) => void;
 }
 
 export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNavigate }) => {
@@ -37,7 +44,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
   const [notifications, setNotifications] = useState<NotificationItem[]>(NotificationRepository.getAll());
   const [activeFilter, setActiveFilter] = useState<'all' | 'places' | 'security'>('all');
   
-  // Monitored Places states
+  // Monitored Places states (avec coordonnées GPS réelles et rayon de surveillance de 2 km par défaut)
   const [monitoredPlaces, setMonitoredPlaces] = useState<FavoritePlace[]>(() => {
     const existing = ProtectedTripRepository.getFavoritePlaces();
     if (existing.length > 0) return existing;
@@ -47,8 +54,11 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
         label: 'Domicile (Cocody)',
         customName: 'Domicile (Cocody)',
         address: 'Cocody Riviera, Abidjan',
+        city: 'Abidjan',
         lat: 5.3599,
         lng: -3.9808,
+        alertRadiusKm: 2,
+        active: true,
         type: 'HOME',
         createdAt: new Date().toISOString()
       },
@@ -57,8 +67,11 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
         label: 'Bureau (Plateau)',
         customName: 'Bureau (Plateau)',
         address: 'Plateau, Abidjan',
+        city: 'Abidjan',
         lat: 5.3261,
         lng: -4.0210,
+        alertRadiusKm: 2,
+        active: true,
         type: 'WORK',
         createdAt: new Date().toISOString()
       }
@@ -69,24 +82,73 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     return defaults;
   });
 
+  // Options de quartiers et communes avec coordonnées GPS réelles
+  const locationZoneOptions = useMemo(() => {
+    const options: Array<{ id: string; label: string; district: string; city: string; lat: number; lng: number }> = [];
+    IVORIAN_GEOGRAPHIC_DATABASE.forEach((pt, idx) => {
+      options.push({
+        id: `geo_${idx}`,
+        label: `${pt.name} (${pt.city})`,
+        district: pt.district || pt.name,
+        city: pt.city,
+        lat: pt.lat,
+        lng: pt.lng
+      });
+    });
+    CITY_PRESETS.forEach((preset) => {
+      if (!options.some(o => o.label.toLowerCase().includes(preset.name.toLowerCase()))) {
+        options.push({
+          id: `city_${preset.id}`,
+          label: `${preset.name} (Centre)`,
+          district: preset.name,
+          city: preset.name,
+          lat: preset.lat,
+          lng: preset.lng
+        });
+      }
+    });
+    return options;
+  }, []);
+
   // Modal for adding a place
   const [isAddPlaceOpen, setIsAddPlaceOpen] = useState(false);
   const [newPlaceName, setNewPlaceName] = useState('');
-  const [newPlaceDistrict, setNewPlaceDistrict] = useState('Cocody');
+  const [selectedZoneId, setSelectedZoneId] = useState<string>('geo_0');
+  const [newPlaceRadiusKm, setNewPlaceRadiusKm] = useState<number>(2);
+  const [customGpsCoords, setCustomGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [isLocatingGps, setIsLocatingGps] = useState<boolean>(false);
+  const [gpsStatusMsg, setGpsStatusMsg] = useState<string | null>(null);
 
   // Selected Notification for Detail Modal
   const [selectedNotif, setSelectedNotif] = useState<NotificationItem | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  // Sync notifications on mount and subscribe
+  // Sync notifications and monitored places on mount, subscribe to updates, and refresh relative timestamps periodically
   useEffect(() => {
     setNotifications(NotificationRepository.getAll());
+    setNowMs(Date.now());
     NotificationService.syncCitizenNotifications();
+
+    // Synchroniser les lieux surveillés avec Firestore (users/{uid}/favoritePlaces)
+    ProtectedTripRepository.syncFavoritePlacesFromFirestore().then((syncedPlaces) => {
+      if (syncedPlaces && syncedPlaces.length > 0) {
+        setMonitoredPlaces(syncedPlaces);
+      }
+    }).catch(() => {});
 
     const unsubscribe = NotificationService.subscribe((updatedNotifs) => {
       setNotifications(updatedNotifs);
+      setNowMs(Date.now());
     });
 
-    return () => unsubscribe();
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 30000);
+
+    return () => {
+      unsubscribe();
+      clearInterval(timer);
+    };
   }, []);
 
   // Filter logic
@@ -110,11 +172,13 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       );
     }
     if (activeFilter === 'places') {
+      if (n.metadata?.isWatchedPlaceAlert) return true;
+      if (n.metadata?.placeId && monitoredPlaces.some(p => p.id === n.metadata?.placeId)) return true;
       const text = `${n.title} ${n.message}`.toLowerCase();
       return monitoredPlaces.some(p => {
         const placeNameLower = (p.customName || p.label || '').toLowerCase();
         const addressLower = (p.address || '').toLowerCase();
-        return text.includes(placeNameLower) || (addressLower && text.includes(addressLower.split(',')[0]));
+        return (placeNameLower && text.includes(placeNameLower)) || (addressLower && text.includes(addressLower.split(',')[0].toLowerCase()));
       });
     }
     return true;
@@ -158,11 +222,27 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     
     const titleUpper = (notif.title || '').toUpperCase();
     const msgUpper = (notif.message || '').toUpperCase();
+    const targetPubOrIncidentId =
+      notif.metadata?.targetId ||
+      notif.metadata?.publicationId ||
+      notif.incidentId ||
+      notif.metadata?.incidentId;
     
     if (notif.type === 'security' && (titleUpper.includes('SOS') || msgUpper.includes('SOS'))) {
       onNavigate('sos');
+    } else if (
+      notif.metadata?.isAuthorReactionNotification ||
+      notif.metadata?.targetId ||
+      notif.metadata?.publicationId ||
+      (notif.type === 'community' && targetPubOrIncidentId)
+    ) {
+      onNavigate('publication', {
+        targetId: targetPubOrIncidentId,
+        publicationId: targetPubOrIncidentId,
+        incidentId: notif.incidentId || notif.metadata?.incidentId
+      });
     } else if (notif.alertId || notif.type === 'alert' || notif.type === 'alert_update' || notif.type === 'alert_resolved') {
-      onNavigate('alerts', { alertId: notif.alertId });
+      onNavigate('alerts', { alertId: notif.alertId, incidentId: notif.incidentId });
     } else if (titleUpper.includes('TRAJET') || msgUpper.includes('TRAJET') || msgUpper.includes('ITINÉRAIRE') || titleUpper.includes('SUIVI')) {
       onNavigate('trip-protection');
     } else if (titleUpper.includes('CERCLE') || msgUpper.includes('CERCLE') || titleUpper.includes('FAMILIAL') || msgUpper.includes('FAMILIAL') || titleUpper.includes('FAMILLE')) {
@@ -172,25 +252,71 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     }
   };
 
+  const handleUseCurrentGps = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsStatusMsg('Position GPS non disponible sur cet appareil.');
+      return;
+    }
+    setIsLocatingGps(true);
+    setGpsStatusMsg('Acquisition de votre position GPS précise...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = {
+          lat: Number(pos.coords.latitude.toFixed(5)),
+          lng: Number(pos.coords.longitude.toFixed(5))
+        };
+        setCustomGpsCoords(coords);
+        setIsLocatingGps(false);
+        setGpsStatusMsg(`Coordonnées GPS capturées (${coords.lat}, ${coords.lng})`);
+      },
+      () => {
+        setIsLocatingGps(false);
+        setGpsStatusMsg('Impossible de capter le GPS. Sélectionnez votre quartier dans la liste.');
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
+    );
+  };
+
   const handleAddPlace = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPlaceName.trim()) return;
+
+    const chosenZone = locationZoneOptions.find(z => z.id === selectedZoneId) || locationZoneOptions[0];
+    const finalLat = customGpsCoords ? customGpsCoords.lat : (chosenZone?.lat ?? selectedCity.lat);
+    const finalLng = customGpsCoords ? customGpsCoords.lng : (chosenZone?.lng ?? selectedCity.lng);
+    const finalCity = chosenZone?.city || selectedCity.name;
+    const finalDistrict = customGpsCoords ? `Position GPS (${finalCity})` : (chosenZone?.district || selectedCity.name);
+    const safeRadiusKm = Number(newPlaceRadiusKm) > 0 ? Number(newPlaceRadiusKm) : 2;
 
     const newPlace: FavoritePlace = {
       id: `fav_${Date.now()}`,
       label: newPlaceName.trim(),
       customName: newPlaceName.trim(),
-      address: `${newPlaceDistrict}, ${selectedCity.name}`,
-      lat: selectedCity.lat,
-      lng: selectedCity.lng,
-      city: selectedCity.name,
+      address: `${finalDistrict}, ${finalCity}`,
+      lat: finalLat,
+      lng: finalLng,
+      city: finalCity,
+      alertRadiusKm: safeRadiusKm,
+      active: true,
+      point: {
+        name: newPlaceName.trim(),
+        lat: finalLat,
+        lng: finalLng,
+        city: finalCity,
+        district: finalDistrict,
+        isGpsPosition: Boolean(customGpsCoords)
+      },
       type: 'OTHER',
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     };
 
     const updated = await ProtectedTripRepository.saveFavoritePlace(newPlace);
     setMonitoredPlaces(updated);
     setNewPlaceName('');
+    setCustomGpsCoords(null);
+    setGpsStatusMsg(null);
+    setNewPlaceRadiusKm(2);
     setIsAddPlaceOpen(false);
   };
 
@@ -199,8 +325,133 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     setMonitoredPlaces(updated);
   };
 
-  // Icon renderer based on type
-  const getNotifIcon = (type: NotificationItem['type'], severity?: string) => {
+  // Contextual icon & badge metadata based on notification content and type
+  const getNotifVisualMeta = (notif: NotificationItem) => {
+    const combinedText = `${notif.title || ''} ${notif.message || ''}`.toLowerCase();
+    const isWatchedPlace =
+      Boolean(notif.metadata?.isWatchedPlaceAlert) ||
+      notif.iconName === 'MapPin' ||
+      combinedText.includes('lieu surveillé') ||
+      monitoredPlaces.some(p => {
+        const nameLower = (p.customName || p.label || '').toLowerCase();
+        return nameLower && combinedText.includes(nameLower);
+      });
+
+    if (isWatchedPlace) {
+      return {
+        emoji: '📍',
+        label: 'Lieu surveillé',
+        icon: <MapPin className="w-4 h-4 text-[#D4AF37]" />,
+        iconBoxClass: 'bg-[#D4AF37]/15 border-[#D4AF37]/35 text-[#D4AF37]',
+        badgeClass: 'bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/30'
+      };
+    }
+
+    if (
+      notif.severity === 'critique' ||
+      notif.type === 'security' ||
+      combinedText.includes('sos') ||
+      combinedText.includes('urgence')
+    ) {
+      return {
+        emoji: '🚨',
+        label: 'Urgence',
+        icon: <Siren className="w-4 h-4 text-red-400 animate-pulse" />,
+        iconBoxClass: 'bg-red-500/15 border-red-500/35 text-red-400',
+        badgeClass: 'bg-red-500/15 text-red-400 light:text-red-700 border border-red-500/30'
+      };
+    }
+
+    if (
+      notif.iconName === 'MessageCircle' ||
+      combinedText.includes('commentaire') ||
+      combinedText.includes('répondu') ||
+      combinedText.includes('message')
+    ) {
+      return {
+        emoji: '💬',
+        label: 'Commentaire',
+        icon: <MessageCircle className="w-4 h-4 text-sky-400" />,
+        iconBoxClass: 'bg-sky-500/15 border-sky-500/30 text-sky-400',
+        badgeClass: 'bg-sky-500/15 text-sky-400 light:text-sky-700 border border-sky-500/25'
+      };
+    }
+
+    if (
+      notif.metadata?.reactionType === 'dislike' ||
+      notif.iconName === 'Info' ||
+      combinedText.includes('contesté votre signalement')
+    ) {
+      return {
+        emoji: 'ℹ️',
+        label: 'Vérification utile',
+        icon: <Activity className="w-4 h-4 text-blue-400" />,
+        iconBoxClass: 'bg-blue-500/15 border-blue-500/30 text-blue-400',
+        badgeClass: 'bg-blue-500/15 text-blue-400 light:text-blue-700 border border-blue-500/25'
+      };
+    }
+
+    if (
+      notif.metadata?.reactionType === 'like' ||
+      notif.iconName === 'ThumbsUp' ||
+      combinedText.includes('vote') ||
+      combinedText.includes('confirmé') ||
+      combinedText.includes('confirmation') ||
+      combinedText.includes('approuvé')
+    ) {
+      return {
+        emoji: '👍',
+        label: 'Confirmation',
+        icon: <ThumbsUp className="w-4 h-4 text-emerald-400" />,
+        iconBoxClass: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400',
+        badgeClass: 'bg-emerald-500/15 text-emerald-400 light:text-emerald-700 border border-emerald-500/25'
+      };
+    }
+
+    if (notif.type === 'alert_resolved') {
+      return {
+        emoji: '✅',
+        label: 'Résolu',
+        icon: <CheckCircle className="w-4 h-4 text-emerald-400" />,
+        iconBoxClass: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400',
+        badgeClass: 'bg-emerald-500/15 text-emerald-400 light:text-emerald-700 border border-emerald-500/25'
+      };
+    }
+
+    if (notif.type === 'alert' || notif.type === 'alert_update' || notif.severity === 'eleve' || notif.severity === 'modere') {
+      return {
+        emoji: '⚠️',
+        label: 'Incident',
+        icon: <AlertTriangle className="w-4 h-4 text-amber-400" />,
+        iconBoxClass: 'bg-amber-500/15 border-amber-500/35 text-amber-400',
+        badgeClass: 'bg-amber-500/15 text-amber-400 light:text-amber-700 border border-amber-500/30'
+      };
+    }
+
+    if (notif.type === 'wallet') {
+      return {
+        emoji: '🪙',
+        label: 'Portefeuille',
+        icon: <Coins className="w-4 h-4 text-[#D4AF37]" />,
+        iconBoxClass: 'bg-[#D4AF37]/15 border-[#D4AF37]/30 text-[#D4AF37]',
+        badgeClass: 'bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/30'
+      };
+    }
+
+    return {
+      emoji: '⚠️',
+      label: 'Info Réseau',
+      icon: <ShieldAlert className="w-4 h-4 text-[#D4AF37]" />,
+      iconBoxClass: 'bg-[#1A2234] light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-[#D4AF37]',
+      badgeClass: 'bg-gray-800/80 light:bg-[#FAF7F0] text-gray-300 light:text-[#57524D] border border-gray-700/60 light:border-[#E5E0D5]'
+    };
+  };
+
+  // Icon renderer based on type (used in detail modal)
+  const getNotifIcon = (type: NotificationItem['type'], severity?: string, notif?: NotificationItem) => {
+    if (notif) {
+      return getNotifVisualMeta(notif).icon;
+    }
     if (severity === 'critique') {
       return <Flame className="w-4 h-4 text-red-500 animate-pulse" />;
     }
@@ -225,25 +476,52 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     }
   };
 
+  const placesFilterCount = useMemo(() => {
+    return notifications.filter(n => {
+      if (n.metadata?.isWatchedPlaceAlert) return true;
+      if (n.metadata?.placeId && monitoredPlaces.some(p => p.id === n.metadata?.placeId)) return true;
+      const text = `${n.title} ${n.message}`.toLowerCase();
+      return monitoredPlaces.some(p => {
+        const placeNameLower = (p.customName || p.label || '').toLowerCase();
+        const addressLower = (p.address || '').toLowerCase();
+        return (placeNameLower && text.includes(placeNameLower)) || (addressLower && text.includes(addressLower.split(',')[0].toLowerCase()));
+      });
+    }).length;
+  }, [notifications, monitoredPlaces]);
+
+  const securityFilterCount = useMemo(() => {
+    return notifications.filter(n =>
+      n.type === 'alert' ||
+      n.type === 'alert_update' ||
+      n.type === 'alert_resolved' ||
+      n.type === 'security' ||
+      n.severity === 'critique' ||
+      n.severity === 'eleve'
+    ).length;
+  }, [notifications]);
+
   return (
-    <div id="notification_center_main" className="h-full w-full flex flex-col font-sans bg-[var(--afri-bg)] text-[var(--afri-text)] overflow-hidden">
+    <div
+      id="notification_center_main"
+      className="h-full max-h-[calc(100dvh-112px)] min-h-0 w-full flex flex-col font-sans bg-[var(--afri-bg)] text-[var(--afri-text)] overflow-hidden"
+    >
       
-      {/* Scrollable Content (No Internal Header, No Back Button) */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      {/* Scrollable Content with generous bottom padding (navbar height + safety margin) */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 pt-4 pb-28 space-y-5">
 
         {/* 1. MODULE : LIEUX SURVEILLÉS */}
-        <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-sm text-left">
+        <div className="p-4 rounded-3xl bg-gradient-to-br from-[#131924] to-[#10141D] light:from-[#FFFFFF] light:to-[#FAF7F0] border border-[#D4AF37]/25 light:border-[#E5E0D5] space-y-3.5 shadow-md text-left">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/20 shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30 shrink-0 shadow-xs">
                 <MapPin className="w-4 h-4" />
               </div>
               <div>
                 <h3 className="text-xs font-black uppercase text-[#171513] dark:text-white font-serif tracking-wider">
                   Lieux Surveillés
                 </h3>
-                <p className="text-[10px] text-gray-400 light:text-[#6B6661]">
-                  Zones sous votre vigilance personnelle
+                <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
+                  Alerte automatique en cas d'incident à moins de 2 km
                 </p>
               </div>
             </div>
@@ -251,7 +529,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
             <button
               type="button"
               onClick={() => setIsAddPlaceOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-[#D4AF37] hover:bg-[#F3C649] text-black text-[11px] font-black flex items-center gap-1 transition-all shadow-xs shrink-0 cursor-pointer min-h-[36px]"
+              className="px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-[#F3C649] hover:brightness-105 text-black text-[11px] font-black flex items-center gap-1.5 transition-all shadow-sm shrink-0 cursor-pointer min-h-[36px]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Ajouter un lieu</span>
@@ -259,83 +537,115 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
           </div>
 
           {/* List of Monitored Places */}
-          <div className="flex flex-wrap gap-2 pt-1">
+          <div className="flex flex-wrap gap-2 pt-0.5">
             {monitoredPlaces.length === 0 ? (
-              <p className="text-[10px] text-gray-500 italic">Aucun lieu surveillé configuré.</p>
+              <p className="text-[11px] text-gray-400 light:text-[#6B6661] italic">
+                Aucun lieu surveillé configuré. Ajoutez votre domicile ou bureau pour recevoir une alerte dès qu'un incident survient dans un rayon de 2 km.
+              </p>
             ) : (
-              monitoredPlaces.map((place) => (
-                <div 
-                  key={place.id}
-                  className="px-2.5 py-1.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] flex items-center gap-2 text-xs"
-                >
-                  <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
-                  <span className="font-bold text-[#171513] dark:text-white text-[11px]">{place.customName || place.label}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleDeletePlace(place.id)}
-                    className="p-0.5 text-gray-500 hover:text-red-400 transition-colors cursor-pointer ml-1"
-                    title="Supprimer ce lieu"
+              monitoredPlaces.map((place) => {
+                const radius = place.alertRadiusKm || 2;
+                return (
+                  <div 
+                    key={place.id}
+                    className="px-3 py-2 rounded-2xl bg-black/45 light:bg-[#FFFFFF] border border-gray-800/90 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 flex items-center gap-2.5 text-xs shadow-xs transition-all"
                   >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ))
+                    <span className="text-sm leading-none" aria-hidden="true">📍</span>
+                    <div className="flex flex-col leading-tight">
+                      <span className="font-extrabold text-[#171513] dark:text-white text-[11px]">
+                        {place.customName || place.label}
+                      </span>
+                      <span className="text-[10px] text-[#D4AF37] light:text-[#8C6D14] font-medium">
+                        Rayon {radius} km {place.address ? `• ${place.address.split(',')[0]}` : ''}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePlace(place.id)}
+                      className="p-1 rounded-lg text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer ml-1"
+                      title="Supprimer ce lieu"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })
             )}
           </div>
         </div>
 
-        {/* 2. BARRE D'ACTIONS ET FILTRES */}
-        <div className="space-y-2 text-left">
+        {/* 2. BARRE D'ACTIONS ET FILTRES PREMIUM AFRISOS */}
+        <div className="space-y-3 text-left">
           <div className="flex items-center justify-between px-1 text-xs">
-            <span className="text-gray-400 font-mono text-[11px]">
-              {filteredNotifs.length} notification{filteredNotifs.length > 1 ? 's' : ''} {unreadCount > 0 && `• ${unreadCount} non lue${unreadCount > 1 ? 's' : ''}`}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-gray-300 light:text-[#171513] font-bold text-xs">
+                {filteredNotifs.length} notification{filteredNotifs.length > 1 ? 's' : ''}
+              </span>
+              {unreadCount > 0 && (
+                <span className="px-2 py-0.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/30 font-extrabold text-[10px]">
+                  {unreadCount} non lue{unreadCount > 1 ? 's' : ''}
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={handleMarkAllRead}
                 disabled={unreadCount === 0}
-                className="text-[#D4AF37] light:text-[#A98720] hover:underline font-bold text-xs disabled:opacity-40 cursor-pointer"
+                className="text-[#D4AF37] light:text-[#A98720] hover:underline font-bold text-xs disabled:opacity-35 cursor-pointer transition-opacity"
               >
                 Tout marquer comme lu
               </button>
-              <span className="text-gray-700">|</span>
+              <span className="text-gray-700 light:text-gray-300">|</span>
               <button
                 type="button"
                 onClick={handleClearAll}
                 disabled={notifications.length === 0}
-                className="text-gray-400 hover:text-red-400 font-bold text-xs disabled:opacity-40 cursor-pointer"
+                className="text-gray-400 light:text-[#6B6661] hover:text-red-400 font-bold text-xs disabled:opacity-35 cursor-pointer transition-colors"
               >
                 Vider
               </button>
             </div>
           </div>
 
-          {/* Filter Pills */}
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          {/* Filter Buttons aligned with AfriSOS Gold/Obsidian Identity */}
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
             {[
-              { id: 'all', label: '🌐 Toutes' },
-              { id: 'places', label: '📍 Mes Lieux' },
-              { id: 'security', label: '🚨 Sécurité & Urgences' }
-            ].map((pill) => (
-              <button
-                key={pill.id}
-                type="button"
-                onClick={() => setActiveFilter(pill.id as any)}
-                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
-                  activeFilter === pill.id
-                    ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold shadow-sm'
-                    : 'bg-[#10141D] light:bg-[#FFFFFF] text-gray-400 light:text-[#6B6661] hover:text-white border border-gray-800 light:border-[#E5E0D5]'
-                }`}
-              >
-                {pill.label}
-              </button>
-            ))}
+              { id: 'all', label: 'Toutes', icon: '🌐', count: notifications.length },
+              { id: 'places', label: 'Mes Lieux', icon: '📍', count: placesFilterCount },
+              { id: 'security', label: 'Sécurité & Urgences', icon: '🚨', count: securityFilterCount }
+            ].map((pill) => {
+              const isActive = activeFilter === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setActiveFilter(pill.id as any)}
+                  className={`px-3.5 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer flex items-center gap-2 ${
+                    isActive
+                      ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-[#10141D] font-black shadow-md border border-[#D4AF37]'
+                      : 'bg-[#10141D] light:bg-[#FFFFFF] text-gray-300 light:text-[#57524D] hover:border-[#D4AF37]/40 border border-gray-800 light:border-[#E5E0D5] shadow-xs'
+                  }`}
+                >
+                  <span>{pill.icon}</span>
+                  <span>{pill.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
+                      isActive
+                        ? 'bg-black/20 text-[#10141D]'
+                        : 'bg-gray-800/90 light:bg-[#FAF7F0] text-[#D4AF37] light:text-[#8C6D14]'
+                    }`}
+                  >
+                    {pill.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* 3. FIL DE NOTIFICATIONS DE SÉCURITÉ */}
-        <div className="space-y-2.5 text-left">
+        <div className="space-y-3 pb-6 text-left">
           {!broadcastsSub.active && (
             <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 light:text-amber-700 text-xs flex items-center gap-2">
               <Lock className="w-4 h-4 shrink-0 text-amber-500" />
@@ -350,14 +660,16 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
           )}
 
           {filteredNotifs.length === 0 ? (
-            <div className="py-12 text-center space-y-3 bg-[#10141D] light:bg-[#FFFFFF] rounded-3xl border border-gray-800 light:border-[#E5E0D5] p-6 shadow-xs">
-              <div className="w-12 h-12 rounded-full bg-[#1A2234] light:bg-[#FAF7F0] flex items-center justify-center mx-auto text-gray-500">
-                <Bell className="w-6 h-6 text-[#D4AF37]" />
+            <div className="py-12 text-center space-y-3 bg-[#10141D] light:bg-[#FFFFFF] rounded-3xl border border-gray-800 light:border-[#E5E0D5] p-6 shadow-sm">
+              <div className="w-12 h-12 rounded-2xl bg-[#1A2234] light:bg-[#FAF7F0] border border-[#D4AF37]/20 flex items-center justify-center mx-auto text-[#D4AF37]">
+                <Bell className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <p className="text-xs font-bold text-[#171513] dark:text-gray-300">Aucune notification de sécurité</p>
-                <p className="text-[10px] text-gray-400 light:text-[#6B6661] max-w-xs mx-auto">
-                  Vos alertes d'urgence, perturbations et événements concernant vos lieux surveillés s'afficheront ici.
+                <p className="text-sm font-serif font-bold text-[#171513] dark:text-white">
+                  Aucune notification dans cette catégorie
+                </p>
+                <p className="text-xs text-gray-400 light:text-[#6B6661] max-w-xs mx-auto leading-relaxed">
+                  Vos alertes d'urgence, signalements proches de vos lieux surveillés et activités s'afficheront ici en temps réel.
                 </p>
               </div>
             </div>
@@ -366,62 +678,92 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               const isBroadcast = ['alert', 'alert_update', 'alert_resolved', 'security'].includes(notif.type);
               const isActivity = ['mission', 'sentinel', 'wallet', 'system'].includes(notif.type);
               const isNotifDisabled = (isBroadcast && !broadcastsSub.active) || (isActivity && !activitySub.active);
+              const visualMeta = getNotifVisualMeta(notif);
 
               return (
                 <div
                   key={notif.id}
                   onClick={() => {
                     if (isNotifDisabled) return;
+                    if (
+                      notif.metadata?.isAuthorReactionNotification ||
+                      notif.metadata?.targetId ||
+                      notif.metadata?.publicationId ||
+                      (notif.type === 'community' && notif.incidentId)
+                    ) {
+                      handleMarkAsRead(notif.id);
+                      handleOpenContext(notif);
+                      return;
+                    }
                     handleOpenDetail(notif);
                   }}
-                  className={`p-3.5 rounded-2xl border text-left transition-all relative overflow-hidden ${
+                  className={`flex items-start gap-3.5 p-4 rounded-2xl border text-left transition-all relative overflow-hidden ${
                     isNotifDisabled ? 'opacity-40 pointer-events-none select-none' : 'cursor-pointer group'
                   } ${
                     notif.read
-                      ? 'bg-[#10141D]/50 light:bg-[#FFFFFF]/70 border-gray-900 light:border-[#E5E0D5] text-gray-400 hover:bg-[#10141D]'
-                      : 'bg-[#10141D] light:bg-[#FFFFFF] border-[#D4AF37]/35 light:border-[#D4AF37]/50 shadow-md hover:border-[#D4AF37] ring-1 ring-[#D4AF37]/10'
+                      ? 'bg-[#10141D]/65 light:bg-[#FFFFFF]/80 border-gray-800/75 light:border-[#E5E0D5] text-gray-400 shadow-xs hover:border-gray-700'
+                      : 'bg-gradient-to-br from-[#161E2E] via-[#121824] to-[#10141D] light:from-[#FFFDF6] light:via-[#FFFFFF] light:to-[#FAF7F0] border-[#D4AF37]/50 light:border-[#D4AF37]/60 shadow-md hover:border-[#D4AF37] ring-1 ring-[#D4AF37]/15'
                   }`}
                 >
-                {/* Unread indicator bar */}
-                {!notif.read && (
-                  <div className="absolute top-0 bottom-0 left-0 w-1 bg-[#D4AF37]" />
-                )}
+                  {/* Barre latérale dorée pour les notifications non lues */}
+                  {!notif.read && (
+                    <div className="absolute top-0 bottom-0 left-0 w-1.5 bg-gradient-to-b from-[#F5D061] to-[#D4AF37]" />
+                  )}
 
-                {/* Icon Column */}
-                <div className="p-2.5 rounded-xl bg-[#1A2234] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37] shrink-0 group-hover:scale-105 transition-transform">
-                  {getNotifIcon(notif.type, notif.severity)}
-                </div>
-
-                {/* Meta Column */}
-                <div className="flex-1 min-w-0 space-y-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className={`text-[9px] font-mono tracking-wider font-extrabold uppercase px-1.5 py-0.2 rounded ${
-                      notif.severity === 'critique' ? 'bg-red-950/40 text-red-400 border border-red-900/30' : 
-                      notif.severity === 'eleve' ? 'bg-amber-950/40 text-amber-400 border border-amber-900/30' :
-                      'bg-gray-900 light:bg-gray-200 text-gray-400 light:text-gray-700'
-                    }`}>
-                      {notif.severity || notif.type.replace('_', ' ')}
-                    </span>
-                    
-                    <span className="text-[9px] text-gray-500 light:text-[#6B6661] font-mono flex items-center gap-1 shrink-0 mt-0.5">
-                      <Clock className="w-2.5 h-2.5" />
-                      {notif.timeAgo || 'À l\'instant'}
+                  {/* Icône contextuelle selon le type (⚠️ incident, 🚨 urgence, 📍 lieu surveillé, 💬 commentaire, 👍 vote) */}
+                  <div className={`w-11 h-11 rounded-2xl border flex flex-col items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs ${visualMeta.iconBoxClass}`}>
+                    <span className="text-base leading-none" aria-hidden="true">
+                      {visualMeta.emoji}
                     </span>
                   </div>
 
-                  <h3 className={`text-xs font-extrabold leading-snug group-hover:text-[#D4AF37] transition-colors ${notif.read ? 'text-gray-400 dark:text-gray-300' : 'text-[#171513] dark:text-white'}`}>
-                    {notif.title}
-                  </h3>
-                  <p className="text-[11px] text-gray-400 light:text-[#57524D] leading-relaxed line-clamp-2">
-                    {notif.message}
-                  </p>
-                </div>
+                  {/* Contenu hiérarchisé */}
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`text-[10px] tracking-wider font-extrabold uppercase px-2 py-0.5 rounded-lg ${visualMeta.badgeClass}`}>
+                          {visualMeta.label}
+                        </span>
+                        {!notif.read && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[#D4AF37] light:text-[#9A7B1C]">
+                            <span className="w-2 h-2 rounded-full bg-[#D4AF37] shadow-[0_0_8px_rgba(212,175,55,0.9)] animate-pulse" />
+                            Nouveau
+                          </span>
+                        )}
+                      </div>
 
-                {/* Action Arrow */}
-                <div className="self-center shrink-0 text-gray-600 group-hover:text-[#171513] dark:group-hover:text-white transition-colors">
-                  <ChevronRight className="w-4 h-4" />
+                      <span className="text-[11px] text-gray-400 light:text-[#6B6661] font-medium flex items-center gap-1 shrink-0">
+                        <Clock className="w-3 h-3 text-[#D4AF37]/80" />
+                        {getNotificationTimeAgo(notif, nowMs)}
+                      </span>
+                    </div>
+
+                    <h3
+                      className={`text-sm font-extrabold leading-snug group-hover:text-[#D4AF37] transition-colors ${
+                        notif.read
+                          ? 'text-gray-300 light:text-[#57524D] font-semibold'
+                          : 'text-[#171513] dark:text-white'
+                      }`}
+                    >
+                      {notif.title}
+                    </h3>
+
+                    <p
+                      className={`text-xs leading-relaxed line-clamp-2 ${
+                        notif.read
+                          ? 'text-gray-500 light:text-[#6B6661]'
+                          : 'text-gray-300 light:text-[#3F3B37]'
+                      }`}
+                    >
+                      {notif.message}
+                    </p>
+                  </div>
+
+                  {/* Flèche d'action */}
+                  <div className="self-center shrink-0 text-gray-500 group-hover:text-[#D4AF37] transition-colors pl-1">
+                    <ChevronRight className="w-4 h-4" />
+                  </div>
                 </div>
-              </div>
               );
             })
           )}
@@ -457,7 +799,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                       Ajouter un lieu surveillé
                     </h3>
                     <p className="text-[10px] text-gray-400 light:text-[#6B6661]">
-                      Mettez une zone sous votre vigilance personnelle
+                      Alerte automatique en cas d'incident à proximité
                     </p>
                   </div>
                 </div>
@@ -470,7 +812,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     <input
                       type="text"
                       required
-                      placeholder="Ex: Domicile, Bureau, Riviera 3..."
+                      placeholder="Ex: Domicile, Bureau, École des enfants..."
                       value={newPlaceName}
                       onChange={(e) => setNewPlaceName(e.target.value)}
                       className="w-full bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] rounded-xl p-2.5 text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none"
@@ -479,19 +821,62 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
                   <div>
                     <label className="text-xs font-bold text-gray-300 light:text-[#171513] block mb-1">
-                      Commune / Quartier
+                      Quartier / Commune précise (Coordonnées GPS)
                     </label>
                     <select
-                      value={newPlaceDistrict}
-                      onChange={(e) => setNewPlaceDistrict(e.target.value)}
+                      value={selectedZoneId}
+                      onChange={(e) => {
+                        setSelectedZoneId(e.target.value);
+                        setCustomGpsCoords(null);
+                        setGpsStatusMsg(null);
+                      }}
                       className="w-full bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] rounded-xl p-2.5 text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none"
                     >
-                      {CITY_PRESETS.map((preset) => (
-                        <option key={preset.id} value={preset.name} className="bg-[#10141D] text-white">
-                          {preset.name}
+                      {locationZoneOptions.map((zone) => (
+                        <option key={zone.id} value={zone.id} className="bg-[#10141D] text-white">
+                          {zone.label}
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={handleUseCurrentGps}
+                      disabled={isLocatingGps}
+                      className="w-full py-2 px-3 rounded-xl bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 border border-[#D4AF37]/30 text-[#D4AF37] text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <Navigation className="w-3.5 h-3.5" />
+                      <span>{isLocatingGps ? 'Localisation GPS en cours...' : '📍 Utiliser ma position GPS exacte'}</span>
+                    </button>
+                    {gpsStatusMsg && (
+                      <p className="text-[10px] text-[#D4AF37] mt-1 font-medium">
+                        {gpsStatusMsg}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-gray-300 light:text-[#171513] block mb-1">
+                      Rayon d'alerte autour du lieu
+                    </label>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[1, 2, 3, 5].map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setNewPlaceRadiusKm(r)}
+                          className={`py-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                            newPlaceRadiusKm === r
+                              ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
+                              : 'bg-black/40 light:bg-[#FAF7F0] text-gray-400 light:text-[#6B6661] border-gray-800 light:border-[#E5E0D5]'
+                          }`}
+                        >
+                          {r} km
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -545,7 +930,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                       {selectedNotif.severity || selectedNotif.type.replace('_', ' ')}
                     </span>
                     <h4 className="text-[10px] text-gray-500 light:text-[#6B6661] font-mono mt-0.5">
-                      {selectedNotif.timeAgo || 'À l\'instant'}
+                      {getNotificationTimeAgo(selectedNotif, nowMs)}
                     </h4>
                   </div>
                 </div>

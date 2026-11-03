@@ -5,6 +5,7 @@ import { isIncidentExpired, isPublicationExpired } from '../services/IncidentExp
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
 import { auth } from '../config/firebase';
 import { isOfficialPinnedPublication } from '../config/founder';
+import { parseTimestampToMs, formatTimeAgo } from '../utils/storage';
 
 export type VigilanceItemType = 'INCIDENT' | 'PUBLICATION' | 'ALERT';
 
@@ -71,33 +72,18 @@ export function getPriorityScore(item: VigilanceFeedItem): number {
  * Retourne null si la date est corrompue ou invalide.
  */
 function parseValidDate(input?: any): string | null {
-  if (!input) return null;
-  const d = new Date(input);
-  const time = d.getTime();
-  if (isNaN(time) || time <= 0) return null;
-  return d.toISOString();
+  const time = parseTimestampToMs(input);
+  if (time === null) return null;
+  return new Date(time).toISOString();
 }
 
 /**
- * Calcul du temps écoulé garanti sans aucun "NaN".
+ * Calcul du temps écoulé garanti sans aucun "NaN", basé sur la fonction centrale formatTimeAgo.
  */
 export function safeTimeAgo(isoString: string): string {
-  try {
-    const time = new Date(isoString).getTime();
-    if (isNaN(time)) return 'Récemment';
-    const diffMs = Date.now() - time;
-    if (isNaN(diffMs) || diffMs < 0) return "À l'instant";
-    const diffMins = Math.floor(diffMs / (1000 * 60));
-    if (diffMins < 1) return "À l'instant";
-    if (diffMins < 60) return `Il y a ${diffMins} min`;
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return `Il y a ${diffHours} h`;
-    const diffDays = Math.floor(diffHours / 24);
-    if (isNaN(diffDays)) return 'Récemment';
-    return `Il y a ${diffDays} j`;
-  } catch {
-    return 'Récemment';
-  }
+  const time = parseTimestampToMs(isoString);
+  if (time === null) return 'Récemment';
+  return formatTimeAgo(time);
 }
 
 export function sortFeedItems(a: VigilanceFeedItem, b: VigilanceFeedItem): number {

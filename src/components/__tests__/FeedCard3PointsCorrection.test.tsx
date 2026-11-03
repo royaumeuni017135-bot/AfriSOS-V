@@ -1,0 +1,246 @@
+/**
+ * @vitest-environment jsdom
+ */
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { FeedCard } from '../shared/FeedCard';
+import { CitizenPublication, SentinelleUser } from '../../types';
+
+vi.mock('../../hooks/useLiveAvatar', () => ({
+  useLiveAvatar: (_userId?: string, fallback?: string) => fallback || ''
+}));
+
+const mockUser: SentinelleUser = {
+  id: 'author-founder',
+  name: 'Fondateur Afri SOS',
+  pseudo: 'Fondateur',
+  email: 'founder@afrisos.org',
+  role: 'FOUNDER',
+  isFounder: true,
+  points: 1000,
+  reliabilityScore: 100,
+  reportsCount: 10,
+  confirmedReportsCount: 10,
+  joinedAt: '2026-01-01T00:00:00.000Z'
+} as any;
+
+const mockFirebaseUser = {
+  uid: 'author-founder',
+  email: 'founder@afrisos.org'
+};
+
+const basePub: CitizenPublication = {
+  id: 'pub-test-3points',
+  authorId: 'author-founder',
+  authorName: 'Fondateur Afri SOS',
+  authorPseudo: 'Fondateur',
+  title: 'Alerte Inondation',
+  caption: 'Montée des eaux rapide suite aux fortes pluies dans le secteur.',
+  mediaType: 'VIDEO',
+  mediaUrl: 'https://example.com/video.mp4',
+  createdAt: new Date(Date.now() - 3600000).toISOString(),
+  status: 'PUBLISHED',
+  deliveryStatus: 'sent',
+  visibility: 'PUBLIC',
+  reportCount: 0,
+  reportedBy: [],
+  likesCount: 12,
+  likedBy: [],
+  dislikesCount: 1,
+  dislikedBy: [],
+  commentsCount: 3,
+  comments: [],
+  incidentType: 'inondation',
+  severity: 'severe',
+  situationStatus: 'in_progress',
+  location: {
+    city: 'Abidjan',
+    district: 'Cocody Riviera Palmeraie',
+    addressName: 'Boulevard François Mitterrand',
+    lat: 5.352,
+    lng: -3.98
+  }
+};
+
+describe('FeedCard 3 Points Correction Tests', () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  describe('Point 1 : Badges Fondateur abrégés (P et VID) sans chevauchement', () => {
+    it('affiche "P" au lieu de "PUBLISHED" et "VID" au lieu de "VIDÉO" pour lauteur/fondateur', () => {
+      render(
+        <FeedCard
+          publication={basePub}
+          currentUser={mockUser}
+          firebaseUser={mockFirebaseUser}
+          isSaved={false}
+        />
+      );
+
+      // Check badge P
+      const badgeP = screen.getByText('P');
+      expect(badgeP).toBeInTheDocument();
+      expect(badgeP.getAttribute('title')).toBe('Publié (P)');
+
+      // Check badge VID
+      const badgeVid = screen.getByText(/VID/);
+      expect(badgeVid).toBeInTheDocument();
+      expect(badgeVid.getAttribute('title')).toBe('Format vidéo (VID)');
+
+      // Old full words should NOT be present in badges
+      expect(screen.queryByText('PUBLISHED')).not.toBeInTheDocument();
+      expect(screen.queryByText('VIDÉO')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Point 2 : Panneau "Mettre à jour la situation" repliable', () => {
+    it('est replié par défaut (les 3 boutons de statut ne sont pas affichés)', () => {
+      render(
+        <FeedCard
+          publication={basePub}
+          currentUser={mockUser}
+          firebaseUser={mockFirebaseUser}
+          isSaved={false}
+        />
+      );
+
+      // The toggle trigger button is present
+      const toggleBtn = screen.getByRole('button', { name: /Mettre à jour la situation/i });
+      expect(toggleBtn).toBeInTheDocument();
+
+      // The 3 action buttons should NOT be visible when collapsed
+      expect(screen.queryByRole('button', { name: /En cours/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /En amélioration/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Terminé \/ Résolu/i })).not.toBeInTheDocument();
+    });
+
+    it('souvre au clic, et se referme après sélection dun statut', async () => {
+      const handleFounderStatusChange = vi.fn();
+
+      render(
+        <FeedCard
+          publication={basePub}
+          currentUser={mockUser}
+          firebaseUser={mockFirebaseUser}
+          isSaved={false}
+          onFounderStatusChange={handleFounderStatusChange}
+        />
+      );
+
+      const toggleBtn = screen.getByRole('button', { name: /Mettre à jour la situation/i });
+      
+      // Click to open
+      fireEvent.click(toggleBtn);
+
+      // Now the 3 buttons must be visible
+      const improvingBtn = screen.getByRole('button', { name: /En amélioration/i });
+      const inProgressBtn = screen.getByRole('button', { name: /En cours/i });
+      const resolvedBtn = screen.getByRole('button', { name: /Terminé \/ Résolu/i });
+
+      expect(improvingBtn).toBeInTheDocument();
+      expect(inProgressBtn).toBeInTheDocument();
+      expect(resolvedBtn).toBeInTheDocument();
+
+      // Click "En amélioration"
+      fireEvent.click(improvingBtn);
+
+      // Callback should have been called with pub.id and 'en_amelioration'
+      expect(handleFounderStatusChange).toHaveBeenCalledWith(basePub.id, 'en_amelioration');
+
+      // The panel should collapse back automatically
+      expect(screen.queryByRole('button', { name: /En amélioration/i })).not.toBeInTheDocument();
+    });
+
+    it('nest pas affiché pour un citoyen lambda qui nest pas auteur ni sentinelle', () => {
+      const lambdaUser: SentinelleUser = {
+        ...mockUser,
+        id: 'lambda-user',
+        role: 'citizen',
+        isFounder: false
+      };
+      const lambdaFirebaseUser = {
+        uid: 'lambda-user',
+        email: 'lambda@example.com'
+      };
+
+      const otherPub = {
+        ...basePub,
+        authorId: 'other-author'
+      };
+
+      render(
+        <FeedCard
+          publication={otherPub}
+          currentUser={lambdaUser}
+          firebaseUser={lambdaFirebaseUser}
+          isSaved={false}
+        />
+      );
+
+      expect(screen.queryByRole('button', { name: /Mettre à jour la situation/i })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Point 3 : Hiérarchie visuelle et séparation titre / description', () => {
+    it('affiche le titre en gras et la description en dessous séparément, même si caption contenait un tiret', () => {
+      const pubWithDashedCaption: CitizenPublication = {
+        ...basePub,
+        title: undefined,
+        caption: 'Accident grave de la circulation — Collision entre un minicar gbaka et un camion'
+      };
+
+      render(
+        <FeedCard
+          publication={pubWithDashedCaption}
+          currentUser={mockUser}
+          firebaseUser={mockFirebaseUser}
+          isSaved={false}
+        />
+      );
+
+      // Title should be extracted and rendered in bold
+      const titleElement = screen.getByText('Accident grave de la circulation');
+      expect(titleElement).toBeInTheDocument();
+      expect(titleElement.tagName).toBe('H3');
+
+      // Caption should be rendered in regular description paragraph below
+      const descElement = screen.getByText('Collision entre un minicar gbaka et un camion');
+      expect(descElement).toBeInTheDocument();
+      expect(descElement.tagName).toBe('P');
+    });
+
+    it('affiche les badges de catégorie, sévérité et situation groupés', () => {
+      render(
+        <FeedCard
+          publication={basePub}
+          currentUser={mockUser}
+          firebaseUser={mockFirebaseUser}
+          isSaved={false}
+        />
+      );
+
+      // Incident category badge
+      expect(screen.getByText('🌊 Inondation')).toBeInTheDocument();
+      // Severity badge
+      expect(screen.getByText('🟠 Grave')).toBeInTheDocument();
+      // Situation status badge
+      expect(screen.getByText('🔴 En cours')).toBeInTheDocument();
+    });
+
+    it('affiche la localisation avec le quartier et la ville', () => {
+      render(
+        <FeedCard
+          publication={basePub}
+          currentUser={mockUser}
+          firebaseUser={mockFirebaseUser}
+          isSaved={false}
+        />
+      );
+
+      expect(screen.getByText(/Cocody Riviera Palmeraie, Abidjan/i)).toBeInTheDocument();
+    });
+  });
+});

@@ -4,6 +4,7 @@ import { calculatePublicationExpiresAt } from '../config/expirationConfig';
 import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, getPublicAuthorName } from '../utils/publicIdentity';
 import { isSupremeFounder, isFounderAuthor } from '../config/founder';
 import { UserRepository } from './UserRepository';
+import { AuthorReactionNotificationService } from '../services/AuthorReactionNotificationService';
 import { 
   collection, 
   doc, 
@@ -875,6 +876,25 @@ export class PublicationRepository {
         });
       }
 
+      if (shouldLike && pub.authorId) {
+        try {
+          AuthorReactionNotificationService.notifyAuthorOfReaction({
+            targetId: pub.id,
+            targetKind: pub.isDerivedFromIncident ? 'incident' : 'publication',
+            authorId: pub.authorId,
+            reactorId: userId,
+            altReactorIds: [altUserId, auth?.currentUser?.uid],
+            reactionType: 'like',
+            type: (pub as any).type || (pub as any).incidentType,
+            title: pub.emergencyTitle || pub.caption,
+            caption: pub.caption,
+            location: pub.location
+          });
+        } catch (notifErr) {
+          console.warn('[PublicationRepository] Author like notification warning:', notifErr);
+        }
+      }
+
       return {
         success: true,
         likesCount: newLikesCount,
@@ -1015,6 +1035,25 @@ export class PublicationRepository {
           likesCount: newLikesCount,
           updatedAt: nowIso
         });
+      }
+
+      if (shouldDislike && pub.authorId) {
+        try {
+          AuthorReactionNotificationService.notifyAuthorOfReaction({
+            targetId: pub.id,
+            targetKind: pub.isDerivedFromIncident ? 'incident' : 'publication',
+            authorId: pub.authorId,
+            reactorId: userId,
+            altReactorIds: [altUserId, auth?.currentUser?.uid],
+            reactionType: 'dislike',
+            type: (pub as any).type || (pub as any).incidentType,
+            title: pub.emergencyTitle || pub.caption,
+            caption: pub.caption,
+            location: pub.location
+          });
+        } catch (notifErr) {
+          console.warn('[PublicationRepository] Author dislike notification warning:', notifErr);
+        }
       }
 
       return {

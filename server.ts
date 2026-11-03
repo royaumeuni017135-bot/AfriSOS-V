@@ -24,7 +24,7 @@ import {
   getPhoneLast3, 
   hashOtp 
 } from "./server/ussd/menuEngine";
-import { evaluateProactiveAlerts } from "./server/workers/proactiveAlertWorker";
+import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
 
 // Load environment variables
 dotenv.config();
@@ -5018,6 +5018,57 @@ app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
   }
 });
 
+// Route déclenchée lors de la création d'un nouvel incident pour notifier les utilisateurs ayant un lieu surveillé à <= 2 km
+app.post("/api/incidents/notify-watched-places", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser || !authUser.uid) {
+      res.status(401).json({ success: false, error: "Authentification requise." });
+      return;
+    }
+    if (!adminDb) {
+      res.json({ success: true, checkedPlaces: 0, notificationsCreated: 0, pushSent: 0 });
+      return;
+    }
+
+    const { incidentId, incident } = req.body || {};
+    const targetId = String(incidentId || incident?.id || "").trim();
+    if (!targetId) {
+      res.status(400).json({ success: false, error: "Identifiant d'incident requis." });
+      return;
+    }
+
+    let incidentData: any = null;
+    const snap = await adminDb.collection("incidents").doc(targetId).get();
+    if (snap.exists) {
+      incidentData = { id: snap.id, ...snap.data() };
+    } else if (incident && typeof incident === "object") {
+      incidentData = { ...incident, id: targetId };
+    }
+
+    if (!incidentData) {
+      res.status(404).json({ success: false, error: "Incident introuvable." });
+      return;
+    }
+
+    const result = await notifyWatchedPlacesForIncident(adminDb, vapidKeys, {
+      id: incidentData.id,
+      type: incidentData.type,
+      title: incidentData.title,
+      description: incidentData.description,
+      severity: incidentData.severity,
+      lat: incidentData.location?.lat ?? incidentData.lat,
+      lng: incidentData.location?.lng ?? incidentData.lng,
+      location: incidentData.location
+    });
+
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    console.warn("[Notify Watched Places Route Error]:", err?.message || err);
+    res.status(500).json({ success: false, error: err?.message || "Erreur interne" });
+  }
+});
+
 // Rate Limiters pour la sécurité (Compteur en mémoire — remis à zéro au redémarrage du serveur)
 export const COPILOT_GUEST_DAILY_LIMIT = 5;
 export const COPILOT_AUTH_DAILY_LIMIT = 30;
@@ -6486,6 +6537,24 @@ app.post("/api/consent", async (req, res) => {
   }
 });
 
+const UPLOAD_DAILY_LIMIT_PER_UID = 50;
+const uploadDailyUsageStore = new Map<string, number>();
+let uploadCurrentDayKey = new Date().toISOString().slice(0, 10);
+
+function ensureUploadDayFresh(): string {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== uploadCurrentDayKey) {
+    uploadDailyUsageStore.clear();
+    uploadCurrentDayKey = today;
+  }
+  return uploadCurrentDayKey;
+}
+
+export function resetUploadDailyUsageStore(): void {
+  uploadDailyUsageStore.clear();
+  uploadCurrentDayKey = new Date().toISOString().slice(0, 10);
+}
+
 // Cloudflare R2 Presigned URL Generation Endpoint
 app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
   console.log("[DEBUG] /api/storage/presigned-url called");
@@ -6538,6 +6607,22 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       });
     }
 
+    const rawFileSize = fileSize !== undefined ? fileSize : (req.body?.size !== undefined ? req.body.size : req.body?.fileSizeInBytes);
+    const parsedFileSize = Number(rawFileSize);
+    if (
+      rawFileSize === undefined ||
+      rawFileSize === null ||
+      rawFileSize === "" ||
+      typeof rawFileSize === "boolean" ||
+      !Number.isFinite(parsedFileSize) ||
+      parsedFileSize <= 0
+    ) {
+      return res.status(400).json({
+        error: "Le paramètre 'fileSize' est obligatoire et doit être strictement positif (> 0 octet)."
+      });
+    }
+    const declaredSize = Math.floor(parsedFileSize);
+
     const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs" || folder === "subscriptions/proofs" || (typeof folder === "string" && folder.startsWith("verifications"));
 
     // Validation stricte de la taille maximale et du type MIME
@@ -6549,8 +6634,7 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
         });
       }
       const MAX_WALLET_PROOF_BYTES = 5 * 1024 * 1024; // 5 Mo
-      const declaredSize = Number(fileSize || req.body?.size || req.body?.fileSizeInBytes);
-      if (!isNaN(declaredSize) && declaredSize > MAX_WALLET_PROOF_BYTES) {
+      if (declaredSize > MAX_WALLET_PROOF_BYTES) {
         return res.status(400).json({
           error: `Fichier de reçu trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée est de 5 Mo.`
         });
@@ -6558,19 +6642,16 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
     } else {
       const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 Mo
       const MAX_VIDEO_BYTES = 150 * 1024 * 1024; // 150 Mo
-      const declaredSize = Number(fileSize || req.body?.size || req.body?.fileSizeInBytes);
 
-      if (!isNaN(declaredSize) && declaredSize > 0) {
-        if (cleanContentType.startsWith("image/") && declaredSize > MAX_IMAGE_BYTES) {
-          return res.status(400).json({
-            error: `Fichier image trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée pour une photo est de 10 Mo.`
-          });
-        }
-        if (cleanContentType.startsWith("video/") && declaredSize > MAX_VIDEO_BYTES) {
-          return res.status(400).json({
-            error: "Vidéo trop lourde (max 150 Mo)"
-          });
-        }
+      if (cleanContentType.startsWith("image/") && declaredSize > MAX_IMAGE_BYTES) {
+        return res.status(400).json({
+          error: `Fichier image trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée pour une photo est de 10 Mo.`
+        });
+      }
+      if (cleanContentType.startsWith("video/") && declaredSize > MAX_VIDEO_BYTES) {
+        return res.status(400).json({
+          error: "Vidéo trop lourde (max 150 Mo)"
+        });
       }
     }
 
@@ -6578,6 +6659,16 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
     if (!folder || typeof folder !== "string" || !isFolderValid) {
       return res.status(400).json({ 
         error: `Dossier cible '${folder}' invalide.` 
+      });
+    }
+
+    // Plafond quotidien d'uploads par uid (50 uploads / jour / uid)
+    const uploadDayKey = ensureUploadDayFresh();
+    const uidDailyKey = `upload:${uploadDayKey}:${uid}`;
+    const usedUploadsToday = uploadDailyUsageStore.get(uidDailyKey) || 0;
+    if (usedUploadsToday >= UPLOAD_DAILY_LIMIT_PER_UID) {
+      return res.status(429).json({
+        error: `Limite quotidienne de téléversements atteinte (${UPLOAD_DAILY_LIMIT_PER_UID} fichiers par jour maximum). Réessayez demain.`
       });
     }
 
@@ -6634,10 +6725,12 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       Bucket: targetBucket,
       Key: objectKey,
       ContentType: cleanContentType,
+      ContentLength: declaredSize,
     });
 
     const expiresIn = 600; 
     const uploadUrl = await getSignedUrl(s3, command, { expiresIn });
+    uploadDailyUsageStore.set(uidDailyKey, usedUploadsToday + 1);
 
     if (isPrivateFolder) {
       console.log("[DEBUG] Private presigned upload URL generated successfully (no publicUrl returned)");
@@ -6647,6 +6740,7 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
         objectKey,
         signedContentType: cleanContentType,
         contentType: cleanContentType,
+        signedContentLength: declaredSize,
         expiresIn,
       });
     }
@@ -6668,6 +6762,7 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       publicUrl,
       signedContentType: cleanContentType,
       contentType: cleanContentType,
+      signedContentLength: declaredSize,
       expiresIn,
     });
   } catch (error: any) {
@@ -14288,7 +14383,7 @@ async function startServer() {
         .limit(30)
         .get();
 
-      const notifications = snap.docs.map(d => d.data());
+      const notifications = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       return res.json({
         success: true,
         notifications
@@ -14296,6 +14391,192 @@ async function startServer() {
     } catch (err: any) {
       console.warn("[Get Citizen Notifications Warning]:", err);
       return res.json({ success: true, notifications: [] });
+    }
+  });
+
+  // Suivi en mémoire serveur des réactions par fenêtre d'une heure (sans jamais stocker les UIDs des votants dans Firestore)
+  const serverAuthorReactionWindows = new Map<string, { lastReactionMs: number; count: number; distinctReactorUids: Set<string> }>();
+
+  // 11b. POST /api/notifications/author-reaction : Notification anonyme à l'auteur (👍 confirmation / 👎 contestation) avec regroupement intelligent
+  app.post("/api/notifications/author-reaction", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+
+      const { targetId, targetKind, authorId, reactionType, type, title, location } = req.body || {};
+      const cleanTargetId = typeof targetId === "string" ? targetId.trim() : "";
+      const cleanAuthorId = typeof authorId === "string" ? authorId.trim() : "";
+      const reactorUid = String(authUser.uid).trim();
+
+      if (!cleanTargetId || !cleanAuthorId) {
+        return res.status(400).json({ success: false, error: "Paramètres incomplets." });
+      }
+
+      // RÈGLE 1 : Ne jamais notifier l'auteur de sa propre action
+      if (cleanAuthorId === reactorUid) {
+        return res.json({ success: true, skipped: "self_reaction" });
+      }
+
+      if (!adminDb) {
+        return res.json({ success: true, skipped: "no_db" });
+      }
+
+      const normalizedReaction: "like" | "dislike" =
+        reactionType === "dislike" || reactionType === "contest" ? "dislike" : "like";
+      const safeTargetId = cleanTargetId.replace(/[^a-zA-Z0-9_-]/g, "_");
+      const notifId = `notif_reaction_${normalizedReaction}_${safeTargetId}`;
+      const groupingKey = `${normalizedReaction}:${cleanTargetId}`;
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const groupingWindowMs = 60 * 60 * 1000;
+
+      // Lecture éventuelle de la notification existante dans Firestore
+      const notifRef = adminDb.collection("users").doc(cleanAuthorId).collection("notifications").doc(notifId);
+      const existingSnap = await notifRef.get();
+      const existingData = existingSnap.exists ? existingSnap.data() : null;
+      const existingMs = existingData?.createdAt ? new Date(existingData.createdAt).getTime() : 0;
+      const isExistingInWindow = Boolean(existingData && existingMs > 0 && nowMs - existingMs <= groupingWindowMs);
+
+      let winEntry = serverAuthorReactionWindows.get(groupingKey);
+      if (!winEntry || nowMs - winEntry.lastReactionMs > groupingWindowMs || !isExistingInWindow) {
+        const baseCount = isExistingInWindow && typeof existingData?.metadata?.reactionCount === "number"
+          ? Math.max(1, existingData.metadata.reactionCount)
+          : 0;
+        winEntry = {
+          lastReactionMs: nowMs,
+          count: baseCount,
+          distinctReactorUids: new Set<string>()
+        };
+        serverAuthorReactionWindows.set(groupingKey, winEntry);
+      }
+
+      if (winEntry.distinctReactorUids.has(reactorUid)) {
+        return res.json({ success: true, skipped: "duplicate_reactor_in_window", reactionCount: winEntry.count });
+      }
+
+      winEntry.distinctReactorUids.add(reactorUid);
+      winEntry.count += 1;
+      winEntry.lastReactionMs = nowMs;
+
+      const reactionCount = winEntry.count;
+
+      const typeLabels: Record<string, string> = {
+        accident: "Accident",
+        incendie: "Incendie",
+        inondation: "Inondation",
+        route_bloquee: "Route bloquée",
+        trafic: "Embouteillage",
+        embouteillage: "Embouteillage",
+        coupure: "Coupure",
+        danger: "Danger",
+        agression: "Agression",
+        vol: "Vol / Braquage",
+        enlevement: "Enlèvement",
+        sos_vital: "Urgence SOS",
+        manifestation: "Manifestation",
+        panne: "Panne",
+        infrastructure: "Infrastructure",
+        sante: "Urgence médicale",
+        autre: "Signalement"
+      };
+
+      const rawTypeKey = typeof type === "string" ? type.trim().toLowerCase() : "";
+      let typeLabel = typeLabels[rawTypeKey] || "";
+      if (!typeLabel) {
+        const rawTitle = typeof title === "string" ? title.trim() : "";
+        const firstPart = rawTitle.split(/[-–—•:\n]/)[0].trim();
+        typeLabel = firstPart ? (firstPart.length > 36 ? `${firstPart.slice(0, 36).trim()}…` : firstPart) : "Signalement";
+      }
+
+      const rawQuartier = String(
+        location?.district || location?.addressName || location?.city || ""
+      ).trim();
+
+      const typeAtQuartier = rawQuartier && !typeLabel.toLowerCase().includes(rawQuartier.toLowerCase())
+        ? `${typeLabel} à ${rawQuartier}`
+        : typeLabel;
+
+      // RÈGLE 2 & 3 & 5 : Message strictement anonyme ("Quelqu'un" ou "X personnes"), regroupé, et ton informatif pour un dislike
+      let notifTitle: string;
+      let notifMessage: string;
+      if (normalizedReaction === "like") {
+        notifTitle = reactionCount === 1
+          ? "✅ Signalement confirmé"
+          : `✅ ${reactionCount} confirmations sur votre signalement`;
+        notifMessage = reactionCount === 1
+          ? `✅ Quelqu'un a confirmé votre signalement ${typeAtQuartier}`
+          : `✅ ${reactionCount} personnes ont confirmé votre signalement ${typeAtQuartier}`;
+      } else {
+        notifTitle = reactionCount === 1
+          ? "Information sur votre signalement"
+          : `Information : ${reactionCount} retours sur votre signalement`;
+        notifMessage = reactionCount === 1
+          ? `⚠️ Quelqu'un a contesté votre signalement ${typeAtQuartier} — vérifiez les détails`
+          : `⚠️ ${reactionCount} personnes ont contesté votre signalement ${typeAtQuartier} — vérifiez les détails`;
+      }
+
+      const resolvedKind = targetKind === "incident" || cleanTargetId.startsWith("inc_") ? "incident" : "publication";
+
+      const notifDoc = {
+        id: notifId,
+        title: notifTitle,
+        message: notifMessage,
+        type: "community",
+        severity: "faible",
+        iconName: normalizedReaction === "like" ? "ThumbsUp" : "Info",
+        ...(resolvedKind === "incident" ? { incidentId: cleanTargetId } : {}),
+        read: false,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        metadata: {
+          isAuthorReactionNotification: true,
+          reactionType: normalizedReaction,
+          reactionCount,
+          targetId: cleanTargetId,
+          targetKind: resolvedKind,
+          publicationId: cleanTargetId,
+          ...(resolvedKind === "incident" ? { incidentId: cleanTargetId } : {}),
+          targetAuthorId: cleanAuthorId,
+          typeAtQuartier
+        }
+      };
+
+      await notifRef.set(notifDoc);
+
+      // Envoi Push Web (VAPID)
+      if (vapidKeys && vapidKeys.publicKey && vapidKeys.privateKey && !isBackgroundJobsDisabled) {
+        try {
+          const tokensSnap = await adminDb.collection("users").doc(cleanAuthorId).collection("push_tokens").get();
+          if (!tokensSnap.empty) {
+            webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+            const pushPayload = JSON.stringify({
+              title: notifTitle,
+              body: notifMessage,
+              icon: "/icons/icon-192.png",
+              badge: "/icons/icon-192.png",
+              tag: `afrisos_notif_${notifId}`,
+              data: { url: "/notifications", ...notifDoc.metadata }
+            });
+            for (const docSnap of tokensSnap.docs) {
+              const sub = docSnap.data();
+              if (sub && sub.endpoint && sub.keys) {
+                await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, pushPayload).catch(() => {});
+              }
+            }
+          }
+        } catch {}
+      }
+
+      return res.json({
+        success: true,
+        notificationId: notifId,
+        reactionCount
+      });
+    } catch (err: any) {
+      console.warn("[Author Reaction Notification Warning]:", err);
+      return res.status(500).json({ success: false, error: "Erreur notification auteur." });
     }
   });
 

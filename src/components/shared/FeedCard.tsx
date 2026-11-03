@@ -25,7 +25,8 @@ import {
   ShieldCheck,
   Pin,
   ThumbsUp,
-  ThumbsDown
+  ThumbsDown,
+  ChevronDown
 } from 'lucide-react';
 import { isPublicationExpired } from '../../services/IncidentExpirationService';
 import { isOfficialPinnedPublication } from '../../config/founder';
@@ -115,6 +116,37 @@ export function parseCardText(rawTitle?: string, rawCaption?: string, rawDetails
     }
   }
 
+  // Découpage supplémentaire si un tiret sépare titre et description (ex: "Titre - Description")
+  let extractedCaption = (rawCaption || '').trim();
+
+  // Cas 1 : Titre renseigné contenant un tiret avec la description
+  if ((!extractedCaption || extractedCaption === cleanTitle) && (cleanTitle.includes(' - ') || cleanTitle.includes(' — '))) {
+    const dash = cleanTitle.includes(' - ') ? ' - ' : ' — ';
+    const parts = cleanTitle.split(dash);
+    if (parts[0] && parts[1]) {
+      cleanTitle = parts[0].trim();
+      extractedCaption = parts.slice(1).join(dash).trim();
+    }
+  }
+
+  // Cas 2 : Titre non renseigné ou par défaut, mais la légende contient un tiret séparateur
+  if (!cleanTitle && (extractedCaption.includes(' - ') || extractedCaption.includes(' — '))) {
+    const dash = extractedCaption.includes(' - ') ? ' - ' : ' — ';
+    const parts = extractedCaption.split(dash);
+    if (parts[0] && parts[1]) {
+      cleanTitle = parts[0].trim();
+      extractedCaption = parts.slice(1).join(dash).trim();
+    }
+  }
+
+  // Nettoyage de la légende si elle répète le titre avec un tiret ou deux-points
+  if (extractedCaption && cleanTitle && extractedCaption.toLowerCase().startsWith(cleanTitle.toLowerCase())) {
+    const remainder = extractedCaption.slice(cleanTitle.length).replace(/^[:\s\-—·]+/, '').trim();
+    if (remainder) {
+      extractedCaption = remainder;
+    }
+  }
+
   // 2. Intégration des détails du champ dédié (nouveau format)
   if (rawDetails) {
     const detailsPastilles = rawDetails.split(/[•·]+/).map(s => s.trim()).filter(Boolean);
@@ -126,8 +158,78 @@ export function parseCardText(rawTitle?: string, rawCaption?: string, rawDetails
 
   return {
     cleanTitle: cleanTitle || 'Signalement citoyen',
+    cleanCaption: extractedCaption,
     pastilles
   };
+}
+
+export function getIncidentTypeBadge(type?: string): string | null {
+  if (!type) return null;
+  const t = type.toLowerCase().trim();
+  switch (t) {
+    case 'incendie': return '🔥 Incendie';
+    case 'accident': return '🚗 Accident';
+    case 'inondation': return '🌊 Inondation';
+    case 'agression': return '🚨 Agression';
+    case 'vol': return '⚠️ Vol';
+    case 'eboulement': return '🪨 Éboulement';
+    case 'panne': return '⚡ Panne';
+    case 'bouchon': return '🚦 Bouchon';
+    case 'securite': return '🛡️ Sécurité';
+    case 'sante': return '🏥 Secours / Santé';
+    case 'meteo': return '⛈️ Météo';
+    default: return type.length > 2 ? `📢 ${type}` : null;
+  }
+}
+
+export function getSeverityBadge(severity?: string): { label: string; className: string } | null {
+  if (!severity) return null;
+  const s = severity.toLowerCase().trim();
+  switch (s) {
+    case 'critique':
+    case 'critical':
+      return { label: '🔴 Critique', className: 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30' };
+    case 'grave':
+    case 'severe':
+      return { label: '🟠 Grave', className: 'bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30' };
+    case 'eleve':
+    case 'élevé':
+    case 'high':
+      return { label: '🟠 Élevé', className: 'bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30' };
+    case 'modere':
+    case 'modéré':
+    case 'medium':
+      return { label: '🟡 Modéré', className: 'bg-yellow-500/15 text-yellow-600 dark:text-yellow-400 border-yellow-500/30' };
+    case 'faible':
+    case 'low':
+      return { label: '🔵 Faible', className: 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30' };
+    default:
+      return null;
+  }
+}
+
+export function getSituationBadge(pub: CitizenPublication): { label: string; className: string } | null {
+  const currentSt = pub.currentStatus || (pub as any).situationStatus;
+  if (currentSt === 'termine' || currentSt === 'resolved' || currentSt === 'completed' || pub.status === 'RESOLVED') {
+    return { label: '🟢 Terminé / Résolu', className: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' };
+  }
+  if (currentSt === 'en_amelioration' || currentSt === 'improving') {
+    return { label: '🟡 En amélioration', className: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30' };
+  }
+  if (currentSt === 'en_cours' || currentSt === 'in_progress') {
+    return { label: '🔴 En cours', className: 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30' };
+  }
+  const conf = (pub as any).confidenceStatus;
+  if (conf === 'confirme' || conf === 'CONFIRMED') {
+    return { label: '✅ Confirmé', className: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' };
+  }
+  if (conf === 'en_verification' || conf === 'PENDING') {
+    return { label: '🔍 En vérification', className: 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30' };
+  }
+  if (conf === 'conteste' || conf === 'CONTESTED') {
+    return { label: '⚠️ Contesté', className: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30' };
+  }
+  return null;
 }
 
 export interface FeedCardProps {
@@ -303,6 +405,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
   const canUpdateSituation = isAuthor || isSentinelOrFounder;
 
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [isSituationPanelOpen, setIsSituationPanelOpen] = useState(false);
 
   const handleUpdateSituation = async (newStatus: 'en_cours' | 'en_amelioration' | 'termine') => {
     setIsUpdatingStatus(true);
@@ -319,17 +422,23 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
         updatedAt: nowIso
       };
       
-      // Update local storage / memory for publication
-      PublicationRepository.update(updatedPub);
-      
-      // Also update linked incident
-      const targetId = pub.incidentId || pub.emergencyEventId || pub.id;
-      if (targetId) {
-        await updateIncidentSituationStatus(targetId, newStatus, updatedBy);
-      }
-      
       if (onEdit) {
         onEdit(updatedPub);
+      }
+      if (onFounderStatusChange) {
+        onFounderStatusChange(pub.id, newStatus);
+      }
+      setIsSituationPanelOpen(false);
+
+      // Persistance asynchrone (PublicationRepository & Incident)
+      try {
+        PublicationRepository.update(updatedPub);
+        const targetId = pub.incidentId || pub.emergencyEventId || pub.id;
+        if (targetId) {
+          await updateIncidentSituationStatus(targetId, newStatus, updatedBy);
+        }
+      } catch (persistErr) {
+        console.warn('Erreur persistance situation:', persistErr);
       }
     } catch (err) {
       console.error('Erreur mise à jour situation:', err);
@@ -668,21 +777,31 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
           </div>
         </div>
 
-        {/* Badges Média, Modération Fondateur & Menu ⋯ */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-gray-100 dark:bg-white/5 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-white/10">
-            {pub.mediaType === 'PHOTO' ? '📷 Photo' : '🎥 Vidéo'}
-          </span>
-
+        {/* Badges Média & Statut Fondateur/Auteur + Menu ⋯ */}
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+          {/* Badge statut réservé au Fondateur/Auteur : raccourci "P" au lieu de "PUBLISHED" */}
           {(isFounder || (pub.status && pub.status !== 'PUBLISHED')) && (
-            <span className={`text-[9px] font-mono font-black px-1.5 py-0.2 rounded border ${
-              pub.status === 'PUBLISHED'
-                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                : pub.status === 'PENDING'
-                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
-            }`}>
-              {pub.status || 'PUBLISHED'}
+            <span
+              className={`text-[9px] font-mono font-black px-1.5 py-0.5 rounded border shrink-0 ${
+                pub.status === 'PUBLISHED' || !pub.status
+                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                  : pub.status === 'PENDING'
+                  ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                  : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
+              }`}
+              title={pub.status === 'PUBLISHED' || !pub.status ? 'Publié (P)' : `Statut : ${pub.status}`}
+            >
+              {pub.status === 'PUBLISHED' || !pub.status ? 'P' : pub.status}
+            </span>
+          )}
+
+          {/* Badge média réservé au Fondateur/Auteur : raccourci "VID" pour les vidéos */}
+          {(isFounder || isAuthor) && pub.mediaType === 'VIDEO' && (
+            <span
+              className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-white/10 shrink-0"
+              title="Format vidéo (VID)"
+            >
+              🎥 VID
             </span>
           )}
 
@@ -875,39 +994,136 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
         </div>
       </div>
 
-      {/* 3. Texte descriptif de la publication */}
+      {/* 2. Ligne de badges de type/statut (type d'incident, gravité, statut) — groupés ensemble, visuellement distincts du texte */}
       {(() => {
+        const incidentTypeLabel = getIncidentTypeBadge((pub as any).type || (pub as any).incidentType);
+        const severityBadge = getSeverityBadge((pub as any).severity);
+        const situationBadge = getSituationBadge(pub);
         const parsed = parseCardText(pub.title, pub.caption, pub.details);
-        const displayTitle = parsed.cleanTitle || pub.title || 'Signalement citoyen';
-        const hasDuplicateCaption = pub.caption && (pub.caption.trim() === displayTitle.trim() || displayTitle.includes(pub.caption.trim()) || pub.caption.startsWith('📋 Précisions'));
+        const hasBadges = Boolean(incidentTypeLabel || severityBadge || situationBadge || parsed.pastilles.length > 0 || pub.statusUpdatedAt);
+
+        if (!hasBadges && !canUpdateSituation) return null;
+
         return (
-          <div className="space-y-1.5 min-w-0 break-words">
-            <h3 className="text-xs font-black text-gray-900 dark:text-white line-clamp-2 leading-snug break-words">
-              {displayTitle}
-            </h3>
-            {parsed.pastilles.length > 0 && (
-              <div className="flex flex-wrap gap-1 items-center pt-0.5">
+          <div className="space-y-2 pt-0.5">
+            {hasBadges && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {/* Type d'incident (ex: 🔥 Incendie, 🚗 Accident...) */}
+                {incidentTypeLabel && (
+                  <span className="px-2.5 py-0.5 rounded-full text-[9.5px] font-mono font-bold uppercase tracking-wider bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-white/10 shrink-0">
+                    {incidentTypeLabel}
+                  </span>
+                )}
+
+                {/* Gravité (ex: 🔴 Critique, 🟠 Élevé...) */}
+                {severityBadge && (
+                  <span className={`px-2.5 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0 ${severityBadge.className}`}>
+                    {severityBadge.label}
+                  </span>
+                )}
+
+                {/* Statut de situation / confiance (ex: 🟢 Terminé / Résolu, 🟡 En amélioration, 🔴 En cours...) */}
+                {situationBadge && (
+                  <span className={`px-2.5 py-0.5 rounded-full text-[9.5px] font-bold border flex items-center gap-1 shrink-0 ${situationBadge.className}`}>
+                    {situationBadge.label}
+                  </span>
+                )}
+
+                {/* Pastilles de précisions extraites */}
                 {parsed.pastilles.slice(0, 3).map((p, idx) => (
-                  <span key={idx} className="px-2 py-0.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-[10px] font-semibold text-gray-700 dark:text-gray-300">
+                  <span key={idx} className="px-2 py-0.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-[9.5px] font-semibold text-gray-700 dark:text-gray-300 shrink-0">
                     {p}
                   </span>
                 ))}
                 {parsed.pastilles.length > 3 && (
-                  <span className="px-1.5 py-0.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] text-[10px] font-black">
+                  <span className="px-1.5 py-0.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] text-[9.5px] font-black shrink-0">
                     +{parsed.pastilles.length - 3}
+                  </span>
+                )}
+
+                {pub.statusUpdatedAt && (
+                  <span className="text-gray-500 dark:text-gray-400 text-[9.5px] font-mono ml-auto">
+                    Mis à jour {formatTimeAgo(pub.statusUpdatedAt)} {pub.statusUpdatedBy ? `par ${pub.statusUpdatedBy}` : ''}
                   </span>
                 )}
               </div>
             )}
-            {pub.caption && !hasDuplicateCaption && (
-              <p className={`text-xs text-gray-700 dark:text-gray-300 leading-relaxed font-normal ${!isExpanded ? 'line-clamp-2' : ''}`}>
-                {pub.caption}
+
+            {/* Panneau repliable Mettre à jour la situation (Point 2 - Auteur / Sentinelle uniquement) */}
+            {canUpdateSituation && (
+              <div className="rounded-2xl bg-gray-50 dark:bg-white/[0.03] border border-gray-200 dark:border-white/10 overflow-hidden transition-all">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsSituationPanelOpen(prev => !prev);
+                  }}
+                  className="w-full flex items-center justify-between p-2.5 text-[11px] font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors cursor-pointer select-none"
+                  aria-expanded={isSituationPanelOpen}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-amber-600 dark:text-[#D4AF37]">⚙️</span>
+                    <span className="truncate">Mettre à jour la situation</span>
+                    <span className="text-[9.5px] text-gray-500 font-normal hidden sm:inline">(Auteur / Sentinelle)</span>
+                  </div>
+                  <ChevronDown className={`w-4 h-4 text-gray-500 shrink-0 transition-transform duration-200 ${isSituationPanelOpen ? 'rotate-180 text-[#D4AF37]' : ''}`} />
+                </button>
+
+                {isSituationPanelOpen && (
+                  <div className="p-2.5 pt-1 border-t border-gray-200 dark:border-white/5 space-y-2">
+                    <span className="text-[10px] text-gray-500 font-semibold block">
+                      Sélectionnez le nouvel état de la situation :
+                    </span>
+                    <div className="flex gap-1.5 flex-wrap">
+                      {[
+                        { id: 'en_cours', label: '🔴 En cours' },
+                        { id: 'en_amelioration', label: '🟡 En amélioration' },
+                        { id: 'termine', label: '🟢 Terminé / Résolu' }
+                      ].map((st) => (
+                        <button
+                          type="button"
+                          key={st.id}
+                          disabled={isUpdatingStatus || pub.currentStatus === st.id || (!pub.currentStatus && st.id === 'en_cours')}
+                          onClick={() => handleUpdateSituation(st.id as any)}
+                          className={`px-3 py-1.5 rounded-xl text-[10.5px] font-bold transition-all cursor-pointer ${
+                            pub.currentStatus === st.id || (!pub.currentStatus && st.id === 'en_cours')
+                              ? 'bg-[#D4AF37] text-black font-extrabold shadow-sm'
+                              : 'bg-white hover:bg-gray-100 dark:bg-black/40 dark:hover:bg-black/60 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-800'
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* 3. Titre/accroche de la publication en gras, suivi de la description en texte normal EN DESSOUS (jamais sur la même ligne avec un tiret au milieu) */}
+      {(() => {
+        const parsed = parseCardText(pub.title, pub.caption, pub.details);
+        const displayTitle = parsed.cleanTitle || pub.title || 'Signalement citoyen';
+        const displayCaption = parsed.cleanCaption || pub.caption || '';
+        const hasDuplicateCaption = !displayCaption || displayCaption.trim() === displayTitle.trim() || displayCaption.startsWith('📋 Précisions');
+        return (
+          <div className="space-y-1 min-w-0 break-words">
+            <h3 className="text-sm font-black text-gray-900 dark:text-white leading-snug break-words">
+              {displayTitle}
+            </h3>
+            {displayCaption && !hasDuplicateCaption && (
+              <p className={`text-xs text-gray-700 dark:text-gray-300 leading-relaxed font-normal whitespace-pre-line ${!isExpanded ? 'line-clamp-3' : ''}`}>
+                {displayCaption}
               </p>
             )}
-            {pub.caption && (pub.caption.split('\n').length > MAX_CAPTION_LINES || pub.caption.length > 150) && !hasDuplicateCaption && (
+            {displayCaption && !hasDuplicateCaption && (displayCaption.split('\n').length > MAX_CAPTION_LINES || displayCaption.length > 180) && (
               <button 
+                type="button"
                 onClick={() => setIsExpanded(!isExpanded)}
-                className="text-[10px] font-bold text-[#D4AF37] hover:underline transition-all cursor-pointer"
+                className="text-[10.5px] font-bold text-[#D4AF37] hover:underline transition-all cursor-pointer inline-block"
               >
                 {isExpanded ? 'Voir moins' : 'Voir plus'}
               </button>
@@ -915,54 +1131,6 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
           </div>
         );
       })()}
-
-      {/* Badge Situation Actuelle */}
-      <div className="flex flex-wrap gap-2 items-center text-[11px] pt-1">
-        <span className={`px-2.5 py-1 rounded-full font-bold flex items-center gap-1.5 border text-[10px] ${
-          pub.currentStatus === 'termine' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
-          pub.currentStatus === 'en_amelioration' ? 'bg-amber-500/15 text-amber-400 border-amber-500/30' :
-          'bg-red-500/15 text-red-400 border-red-500/30'
-        }`}>
-          {pub.currentStatus === 'termine' ? '🟢 Situation : Terminé / Résolu' :
-           pub.currentStatus === 'en_amelioration' ? '🟡 Situation : En amélioration' :
-           '🔴 Situation : En cours'}
-        </span>
-        
-        {pub.statusUpdatedAt && (
-          <span className="text-gray-400 text-[10px] font-mono">
-            Mis à jour {formatTimeAgo(pub.statusUpdatedAt)} {pub.statusUpdatedBy ? `par ${pub.statusUpdatedBy}` : ''}
-          </span>
-        )}
-      </div>
-
-      {canUpdateSituation && (
-        <div className="p-2.5 rounded-2xl bg-gray-500/5 border border-white/5 space-y-1.5">
-          <span className="text-[10px] text-gray-400 font-bold block uppercase tracking-wider">
-            ⚙️ Mettre à jour la situation (Auteur / Sentinelle) :
-          </span>
-          <div className="flex gap-1 flex-wrap">
-            {[
-              { id: 'en_cours', label: '🔴 En cours' },
-              { id: 'en_amelioration', label: '🟡 En amélioration' },
-              { id: 'termine', label: '🟢 Terminé / Résolu' }
-            ].map((st) => (
-              <button
-                type="button"
-                key={st.id}
-                disabled={isUpdatingStatus || pub.currentStatus === st.id || (!pub.currentStatus && st.id === 'en_cours')}
-                onClick={() => handleUpdateSituation(st.id as any)}
-                className={`px-3 py-1.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer ${
-                  pub.currentStatus === st.id || (!pub.currentStatus && st.id === 'en_cours')
-                    ? 'bg-[#D4AF37] text-black font-extrabold shadow-sm'
-                    : 'bg-black/40 hover:bg-black/60 text-gray-300 border border-gray-800'
-                }`}
-              >
-                {st.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* 4. Média associé (Photo ou Vidéo avec agrandissement et ratio adaptatif style plein écran, mémorisé pour éviter tout clignotement au vote) */}
       {useMemo(() => {

@@ -15,6 +15,7 @@ import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { SentinelService } from '../services/SentinelService';
 import { NotificationService } from '../services/NotificationService';
 import { PublicationService } from '../services/PublicationService';
+import { AuthorReactionNotificationService } from '../services/AuthorReactionNotificationService';
 
 export function getPersonalVotes(userId: string): Record<string, 'confirm' | 'contest'> {
   try {
@@ -905,6 +906,25 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
     }
   }
 
+  // Notification anonyme à l'auteur du signalement (uniquement si ajout de confirmation 👍 ou contestation 👎 par un AUTRE utilisateur)
+  if (targetIncident && (newUserVote === 'confirm' || newUserVote === 'contest')) {
+    try {
+      AuthorReactionNotificationService.notifyAuthorOfReaction({
+        targetId: targetIncident.id,
+        targetKind: 'incident',
+        authorId: targetIncident.authorId,
+        reactorId: userId,
+        altReactorIds: [currentUser?.id, auth?.currentUser?.uid],
+        reactionType: newUserVote === 'confirm' ? 'like' : 'dislike',
+        type: targetIncident.type,
+        title: targetIncident.title,
+        location: targetIncident.location
+      });
+    } catch (e) {
+      console.warn('[Storage] Author reaction notification warning:', e);
+    }
+  }
+
   // Retourne la liste avec le vote dynamique appliqué pour le rafraîchissement d'état
   const mappedIncidents = updated.map(inc => ({
     ...inc,
@@ -942,19 +962,7 @@ export function setDisabledFonts(fonts: string[]): void {
   } catch {}
 }
 
-export function formatTimeAgo(isoString: string): string {
-  const diffMs = Date.now() - new Date(isoString).getTime();
-  const diffMins = Math.floor(diffMs / (1000 * 60));
-
-  if (diffMins < 1) return 'À l\'instant';
-  if (diffMins < 60) return `Il y a ${diffMins} min`;
-
-  const diffHours = Math.floor(diffMins / 60);
-  if (diffHours < 24) return `Il y a ${diffHours} h`;
-
-  const diffDays = Math.floor(diffHours / 24);
-  return `Il y a ${diffDays} j`;
-}
+export { parseTimestampToMs, formatTimeAgo, getNotificationTimeAgo } from './timeAgo';
 
 /**
  * Règle de vie : Marquer un incident comme 'Résolu' (par l'auteur, une Sentinelle ou Fondateur)
