@@ -87,5 +87,14 @@ describe('SecurityPacksManagerPanel & Module security_pack', () => {
     expect(
       screen.getAllByText(/SMS maximum par jour et par utilisateur = 30/i).length
     ).toBeGreaterThan(0);
+
+    // Pack d'exemple (Mensuel : 6 × 5 × 30 = 900 SMS, 1000 ÷ 900 = 1.11 FCFA)
+    expect(screen.getByText('Maximum théorique sur la durée : 900 SMS')).toBeTruthy();
+    expect(screen.getByText('Prix par SMS théorique : 1.11 FCFA')).toBeTruthy();
+    expect(
+      screen.getAllByText(
+        "Si tous les SMS étaient envoyés. Compare avec le coût réel d'un SMS chez ton fournisseur."
+      ).length
+    ).toBeGreaterThan(0);
   });
 });

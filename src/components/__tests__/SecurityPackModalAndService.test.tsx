@@ -135,13 +135,29 @@ describe('securityPackService & SecurityPackModal', () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText(/2 SOS avec SMS automatiques par jour, 3 contacts/i)
+          screen.getByText(/2 alertes SOS par jour · 3 contacts prévenus par alerte · jusqu'à 6 SMS par jour/i)
         ).toBeTruthy();
       });
+
+      expect(screen.getByText(/Alertes aujourd'hui : 1 sur 2/i)).toBeTruthy();
+      expect(screen.getByText(/Comment ça marche \?/i)).toBeTruthy();
+      expect(
+        screen.getByText(
+          /Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance, jusqu'au nombre indiqué\. Exemple : 1 alerte avec 5 contacts = 5 SMS\. La limite par jour protège votre compte, le Pack l'augmente\./i
+        )
+      ).toBeTruthy();
 
       expect(screen.getByText('Pack Sécurité Mensuel')).toBeTruthy();
       expect(screen.getByText('Pack Sécurité Trimestriel')).toBeTruthy();
       expect(screen.getByText('Pack Sécurité Annuel')).toBeTruthy();
+
+      // Vérifie le calcul n×m par jour sur les cartes de pack (6 × 5 = 30 SMS par jour pendant 30 jours)
+      expect(screen.getAllByText('6 alertes SOS / jour').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('5 contacts prévenus par alerte').length).toBeGreaterThan(0);
+      expect(
+        screen.getByText("= jusqu'à 30 SMS par jour pendant 30 jours")
+      ).toBeTruthy();
+
       expect(
         screen.getByText(
           /Toujours gratuits : alerte au fondateur, numéros d'urgence, envoi manuel par SMS ou WhatsApp\./i
