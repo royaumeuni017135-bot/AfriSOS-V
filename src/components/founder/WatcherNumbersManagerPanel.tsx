@@ -98,6 +98,79 @@ export const WatcherNumbersManagerPanel: React.FC<WatcherNumbersManagerPanelProp
   const [rejectionReasonByReq, setRejectionReasonByReq] = useState<Record<string, string>>({});
   const [requestsFilter, setRequestsFilter] = useState<string>('ALL');
 
+  // État Rattrapage des propriétaires de numéros (backfill-owners)
+  const [backfillLoading, setBackfillLoading] = useState(false);
+  const [backfillSimulation, setBackfillSimulation] = useState<{
+    processedCount: number;
+    collisionsCount: number;
+    collisions: Array<{ uid: string; pseudo: string; existingOwner?: string }>;
+  } | null>(null);
+  const [confirmBackfillApply, setConfirmBackfillApply] = useState(false);
+
+  const handleSimulateBackfill = async () => {
+    try {
+      setBackfillLoading(true);
+      setConfirmBackfillApply(false);
+      setFeedback(null);
+      const idToken = await auth?.currentUser?.getIdToken();
+      const res = await fetch('/api/admin/watcher-numbers/backfill-owners', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
+        body: JSON.stringify({ dryRun: true })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Échec de la simulation du rattrapage.');
+      }
+      setBackfillSimulation({
+        processedCount: Number(data.processedCount ?? 0),
+        collisionsCount: Number(data.collisionsCount ?? 0),
+        collisions: Array.isArray(data.collisions) ? data.collisions : []
+      });
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err.message || 'Erreur lors de la simulation.' });
+    } finally {
+      setBackfillLoading(false);
+    }
+  };
+
+  const handleApplyBackfill = async () => {
+    if (!backfillSimulation) return;
+    try {
+      setBackfillLoading(true);
+      setFeedback(null);
+      const idToken = await auth?.currentUser?.getIdToken();
+      const res = await fetch('/api/admin/watcher-numbers/backfill-owners', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
+        body: JSON.stringify({ dryRun: false })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Échec de l'application du rattrapage.");
+      }
+      setConfirmBackfillApply(false);
+      setBackfillSimulation({
+        processedCount: Number(data.processedCount ?? 0),
+        collisionsCount: Number(data.collisionsCount ?? 0),
+        collisions: Array.isArray(data.collisions) ? data.collisions : []
+      });
+      const msg = `Rattrapage appliqué : ${Number(data.processedCount ?? 0)} numéros enregistrés.`;
+      setFeedback({ type: 'success', message: msg });
+      if (onNotify) onNotify(msg);
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err.message || 'Erreur lors du rattrapage.' });
+    } finally {
+      setBackfillLoading(false);
+    }
+  };
+
   const pendingRequestsCount = useMemo(() => {
     return requests.filter(r => r.status === 'PENDING').length;
   }, [requests]);
@@ -605,6 +678,101 @@ export const WatcherNumbersManagerPanel: React.FC<WatcherNumbersManagerPanelProp
         }`}>
           <span>{feedback.message}</span>
           <button type="button" onClick={() => setFeedback(null)} className="text-xs opacity-75 hover:opacity-100">✕</button>
+        </div>
+      )}
+
+      {/* Rattrapage des propriétaires de numéros (Fondateur uniquement) */}
+      {isStrictFounder && (
+        <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-amber-400/60 dark:border-[var(--afrisos-gold)]/40 space-y-3 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 className="text-xs font-serif font-black uppercase tracking-wider text-gray-900 dark:text-white flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-[var(--afrisos-gold)]" />
+                <span>Rattrapage des propriétaires de numéros</span>
+              </h4>
+              <p className="text-[11px] text-gray-600 dark:text-gray-400">
+                Synchronise les propriétaires existants vers la collection watcherNumberOwners sans écraser les attributions actuelles.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                disabled={backfillLoading}
+                onClick={handleSimulateBackfill}
+                className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-[var(--afrisos-gold)] border border-amber-500/40 font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${backfillLoading ? 'animate-spin' : ''}`} />
+                <span>Simuler (sans rien écrire)</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!backfillSimulation || backfillLoading}
+                onClick={() => setConfirmBackfillApply(true)}
+                className="px-3.5 py-2 rounded-xl bg-[var(--afrisos-gold)] hover:brightness-110 text-black font-black text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Appliquer le rattrapage</span>
+              </button>
+            </div>
+          </div>
+
+          {confirmBackfillApply && backfillSimulation && (
+            <div className="p-3 rounded-2xl bg-amber-50 dark:bg-[#16130C] border border-amber-400 dark:border-[var(--afrisos-gold)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span className="font-bold text-amber-900 dark:text-[var(--afrisos-gold)]">
+                Cette action enregistre {backfillSimulation.processedCount} numéros. Confirmer ?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={backfillLoading}
+                  onClick={handleApplyBackfill}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs cursor-pointer disabled:opacity-50"
+                >
+                  Confirmer
+                </button>
+                <button
+                  type="button"
+                  disabled={backfillLoading}
+                  onClick={() => setConfirmBackfillApply(false)}
+                  className="px-3 py-1.5 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-bold text-xs cursor-pointer"
+                >
+                  Annuler
+                </button>
+              </div>
+            </div>
+          )}
+
+          {backfillSimulation && (
+            <div className="p-3 rounded-2xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 space-y-2">
+              <div className="flex items-center gap-4 flex-wrap font-mono text-[11px]">
+                <span>
+                  Comptes à enregistrer : <strong className="text-emerald-600 dark:text-emerald-400">{backfillSimulation.processedCount}</strong>
+                </span>
+                <span>
+                  Collisions : <strong className="text-rose-600 dark:text-rose-400">{backfillSimulation.collisionsCount}</strong>
+                </span>
+              </div>
+
+              {backfillSimulation.collisions.length > 0 && (
+                <div className="space-y-1 pt-1 border-t border-gray-200 dark:border-gray-800">
+                  <span className="text-[10px] font-mono font-bold uppercase text-rose-600 dark:text-rose-400 block">
+                    Liste des collisions :
+                  </span>
+                  <ul className="space-y-1 text-[11px] font-mono">
+                    {backfillSimulation.collisions.map((c, idx) => (
+                      <li key={`${c.uid}-${idx}`} className="p-1.5 rounded-lg bg-white dark:bg-[#121212] border border-rose-500/20 flex items-center justify-between gap-2 flex-wrap">
+                        <span>UID : <strong>{c.uid}</strong></span>
+                        <span>Pseudo : <strong>{c.pseudo}</strong></span>
+                        <span>Propriétaire existant : <strong>{c.existingOwner || 'Inconnu'}</strong></span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
