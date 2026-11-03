@@ -752,6 +752,11 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
               ? Math.round((1 - pack.priceXof / pack.originalPriceXof) * 100)
               : null;
           const maxDailySms = (Number(pack.dailySosSmsLimit) || 0) * (Number(pack.maxAutoContacts) || 0);
+          const maxTotalSms = maxDailySms * (Number(pack.durationDays) || 0);
+          const theoreticalPricePerSms =
+            maxTotalSms > 0
+              ? Number(((Number(pack.priceXof) || 0) / maxTotalSms).toFixed(2))
+              : 0;
           const isExpanded = Boolean(expandedPackIds[pack.id]);
 
           return (
@@ -812,6 +817,17 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
                     <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-[#D4AF37] font-bold">
                       SMS maximum par jour et par utilisateur = {maxDailySms} ({pack.dailySosSmsLimit} × {pack.maxAutoContacts})
                     </span>
+                  </div>
+                  <div className="pt-1 space-y-0.5 text-[10px] font-mono text-gray-700 dark:text-gray-300">
+                    <div>
+                      Maximum théorique sur la durée : {maxTotalSms} SMS
+                    </div>
+                    <div>
+                      Prix par SMS théorique : {theoreticalPricePerSms} FCFA
+                    </div>
+                    <div className="text-[9.5px] font-sans italic text-gray-500 dark:text-gray-400">
+                      Si tous les SMS étaient envoyés. Compare avec le coût réel d'un SMS chez ton fournisseur.
+                    </div>
                   </div>
                 </div>
 
