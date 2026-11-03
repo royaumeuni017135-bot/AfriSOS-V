@@ -834,6 +834,18 @@ export class PublicationRepository {
       }
     }
 
+    if (pub && (pub.likesDisabled || pub.allowLikes === false)) {
+      this.pendingVoteIds.delete(publicationId);
+      return {
+        success: false,
+        likesCount: pub.likesCount || 0,
+        likedBy: pub.likedBy || [],
+        dislikesCount: pub.dislikesCount || 0,
+        dislikedBy: pub.dislikedBy || [],
+        isLiked: Array.isArray(pub.likedBy) && (pub.likedBy.includes(userId) || Boolean(altUserId && pub.likedBy.includes(altUserId)))
+      };
+    }
+
     const currentLikedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
     const currentDislikedBy = Array.isArray(pub.dislikedBy) ? [...pub.dislikedBy] : [];
     const isAlreadyLiked = currentLikedBy.includes(userId) || Boolean(altUserId && currentLikedBy.includes(altUserId));
@@ -993,6 +1005,18 @@ export class PublicationRepository {
         this.pendingVoteIds.delete(publicationId);
         return { success: false, dislikesCount: 0, dislikedBy: [], likesCount: 0, likedBy: [], isDisliked: false };
       }
+    }
+
+    if (pub && (pub.likesDisabled || pub.allowLikes === false)) {
+      this.pendingVoteIds.delete(publicationId);
+      return {
+        success: false,
+        dislikesCount: pub.dislikesCount || 0,
+        dislikedBy: pub.dislikedBy || [],
+        likesCount: pub.likesCount || 0,
+        likedBy: pub.likedBy || [],
+        isDisliked: Array.isArray(pub.dislikedBy) && (pub.dislikedBy.includes(userId) || Boolean(altUserId && pub.dislikedBy.includes(altUserId)))
+      };
     }
 
     const currentDislikedBy = Array.isArray(pub.dislikedBy) ? [...pub.dislikedBy] : [];

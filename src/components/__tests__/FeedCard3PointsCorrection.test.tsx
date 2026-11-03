@@ -126,7 +126,8 @@ describe('FeedCard 3 Points Correction Tests', () => {
       expect(screen.queryByRole('button', { name: /Terminé \/ Résolu/i })).toBeNull();
     });
 
-    it('souvre au clic, et se referme après sélection dun statut', async () => {
+    it('souvre au clic, et se referme après sélection dun statut (appelle onEdit sans modifier pub.status)', async () => {
+      const handleEdit = vi.fn();
       const handleFounderStatusChange = vi.fn();
 
       render(
@@ -136,6 +137,7 @@ describe('FeedCard 3 Points Correction Tests', () => {
           currentUser={mockUser}
           firebaseUser={mockFirebaseUser}
           isSaved={false}
+          onEdit={handleEdit}
           onFounderStatusChange={handleFounderStatusChange}
         />
       );
@@ -157,8 +159,16 @@ describe('FeedCard 3 Points Correction Tests', () => {
       // Click "En amélioration"
       fireEvent.click(improvingBtn);
 
-      // Callback should have been called with pub.id and 'en_amelioration'
-      expect(handleFounderStatusChange).toHaveBeenCalledWith(basePub.id, 'en_amelioration');
+      // onEdit should have been called with currentStatus modified to 'en_amelioration'
+      expect(handleEdit).toHaveBeenCalledTimes(1);
+      const updatedPub = handleEdit.mock.calls[0][0];
+      expect(updatedPub.currentStatus).toBe('en_amelioration');
+      // Proof: pub.status is NEVER modified and remains 'PUBLISHED'
+      expect(updatedPub.status).toBe(basePub.status);
+      expect(updatedPub.status).toBe('PUBLISHED');
+
+      // onFounderStatusChange is NOT called for situation updates
+      expect(handleFounderStatusChange).not.toHaveBeenCalled();
 
       // The panel should collapse back automatically
       expect(screen.queryByRole('button', { name: /En amélioration/i })).toBeNull();
@@ -213,10 +223,8 @@ describe('FeedCard 3 Points Correction Tests', () => {
         />
       );
 
-      // Title should be extracted and rendered in bold
-      const titleElement = screen.getByText('Accident grave de la circulation');
-      expect(titleElement).toBeTruthy();
-      expect(titleElement.tagName).toBe('H3');
+      // Title line should be removed as per new layout rules
+      expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
 
       // Caption should be rendered in regular description paragraph below
       const descElement = screen.getByText('Collision entre un minicar gbaka et un camion');
@@ -235,10 +243,8 @@ describe('FeedCard 3 Points Correction Tests', () => {
         />
       );
 
-      // Incident category badge
+      // Incident category badge (should be colored by severity now)
       expect(screen.getByText('🌊 Inondation')).toBeTruthy();
-      // Severity badge
-      expect(screen.getByText('🟠 Grave')).toBeTruthy();
       // Situation status badge
       expect(screen.getByText('🔴 En cours')).toBeTruthy();
     });
@@ -254,7 +260,7 @@ describe('FeedCard 3 Points Correction Tests', () => {
         />
       );
 
-      expect(screen.getByText(/Cocody Riviera Palmeraie, Abidjan/i)).toBeTruthy();
+      expect(screen.getByText(/Boulevard François Mitterrand, Cocody Riviera Palmeraie, Abidjan/i)).toBeTruthy();
     });
   });
 });

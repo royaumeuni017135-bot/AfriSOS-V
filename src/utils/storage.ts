@@ -596,6 +596,10 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     authorPseudo: authorPseudo,
     authorAvatar: currentUser ? getSafePublicAvatar(currentUser, currentUser.publicAvatar) : undefined,
     authorLevel: currentUser?.level || 'Nouveau',
+    allowLikes: newIncidentData.allowLikes !== false && !(newIncidentData as any).likesDisabled,
+    allowComments: newIncidentData.allowComments !== false && !(newIncidentData as any).commentsDisabled,
+    likesDisabled: Boolean((newIncidentData as any).likesDisabled || newIncidentData.allowLikes === false),
+    commentsDisabled: Boolean((newIncidentData as any).commentsDisabled || newIncidentData.allowComments === false),
     ...(mediaUrl ? { mediaUrl } : {}),
     mediaType: mediaType as any,
     ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {})
@@ -688,6 +692,12 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
 
 export async function voteIncident(incidentId: string, voteType: 'confirm' | 'contest', userId: string): Promise<{ incidents: Incident[]; pointsEarned: number }> {
   const incidents = IncidentRepository.getAll();
+  const targetInc = incidents.find(i => i.id === incidentId);
+  if (targetInc && (targetInc.likesDisabled || targetInc.allowLikes === false)) {
+    console.warn('[voteIncident] Votes désactivés sur cet incident:', incidentId);
+    return { incidents, pointsEarned: 0 };
+  }
+
   const currentUser = getStoredUser();
   let pointsEarned = 0;
 

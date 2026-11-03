@@ -88,7 +88,11 @@ export class PublicationService {
           return {
             ...pub,
             expiresAt: pub.validUntil || pub.expiresAt || incExpIso,
-            currentStatus: incExpired ? 'termine' : pub.currentStatus
+            currentStatus: incExpired ? 'termine' : pub.currentStatus,
+            allowLikes: linkedInc.allowLikes !== undefined ? linkedInc.allowLikes : pub.allowLikes,
+            allowComments: linkedInc.allowComments !== undefined ? linkedInc.allowComments : pub.allowComments,
+            likesDisabled: linkedInc.likesDisabled !== undefined ? linkedInc.likesDisabled : pub.likesDisabled,
+            commentsDisabled: linkedInc.commentsDisabled !== undefined ? linkedInc.commentsDisabled : pub.commentsDisabled
           };
         }
       }
@@ -215,7 +219,11 @@ export class PublicationService {
           incidentId: inc.id,
           emergencyEventId: inc.id,
           emergencyTitle: inc.title,
-          isDerivedFromIncident: true
+          isDerivedFromIncident: true,
+          allowLikes: inc.allowLikes !== false && !inc.likesDisabled,
+          allowComments: inc.allowComments !== false && !inc.commentsDisabled,
+          likesDisabled: Boolean(inc.likesDisabled || inc.allowLikes === false),
+          commentsDisabled: Boolean(inc.commentsDisabled || inc.allowComments === false)
         };
       });
 
@@ -731,6 +739,12 @@ export class PublicationService {
     const trimmed = content.trim();
     if (!trimmed) {
       return { success: false, error: 'Le commentaire ne peut pas être vide.' };
+    }
+
+    const pubList = PublicationRepository.getAll();
+    const existingPub = pubList.find(p => p.id === publicationId || p.incidentId === publicationId || p.emergencyEventId === publicationId);
+    if (existingPub && (existingPub.commentsDisabled || existingPub.allowComments === false)) {
+      return { success: false, error: 'Les commentaires sont désactivés sur cette publication.' };
     }
 
     const currentUid = auth?.currentUser?.uid;

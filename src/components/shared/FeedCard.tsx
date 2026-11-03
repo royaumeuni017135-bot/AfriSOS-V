@@ -210,7 +210,7 @@ export function getSeverityBadge(severity?: string): { label: string; className:
 
 export function getSituationBadge(pub: CitizenPublication): { label: string; className: string } | null {
   const currentSt = pub.currentStatus || (pub as any).situationStatus;
-  if (currentSt === 'termine' || currentSt === 'resolved' || currentSt === 'completed' || pub.status === 'RESOLVED') {
+  if (currentSt === 'termine' || currentSt === 'resolved' || currentSt === 'completed') {
     return { label: '🟢 Terminé / Résolu', className: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' };
   }
   if (currentSt === 'en_amelioration' || currentSt === 'improving') {
@@ -425,9 +425,6 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
       if (onEdit) {
         onEdit(updatedPub);
       }
-      if (onFounderStatusChange) {
-        onFounderStatusChange(pub.id, newStatus);
-      }
       setIsSituationPanelOpen(false);
 
       // Persistance asynchrone (PublicationRepository & Incident)
@@ -454,6 +451,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
   );
 
   const isDerivedFromIncident = Boolean(pub.isDerivedFromIncident || pub.incidentId || (pub.id && pub.id.startsWith('inc_')));
+  const parsed = parseCardText(pub.title, pub.caption, pub.details);
 
   const commentsCount = pub.comments?.length || pub.commentsCount || 0;
   const likesCount = isDerivedFromIncident && typeof pub.confirmationsCount === 'number'
@@ -516,6 +514,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
 
   // Actions de Vote unifiées (Publications & Reconnaissance des incidents)
   const handleServiceToggleLike = async (itemId: string, uid: string) => {
+    if (pub.allowLikes === false || pub.likesDisabled) return;
     if (onToggleLike) {
       await onToggleLike(itemId);
       return;
@@ -529,6 +528,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
   };
 
   const handleServiceToggleDislike = async (itemId: string, uid: string) => {
+    if (pub.allowLikes === false || pub.likesDisabled) return;
     if (onToggleDislike) {
       await onToggleDislike(itemId);
       return;
@@ -756,7 +756,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 text-[10px] text-gray-600 dark:text-gray-400 mt-0.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-gray-600 dark:text-gray-400 mt-0.5 min-w-0">
               <span className="flex items-center gap-1 whitespace-nowrap shrink-0">
                 <Clock className="w-3 h-3 shrink-0" />
                 <span>{pub.createdAt ? formatTimeAgo(pub.createdAt) : "À l'instant"}</span>
@@ -765,11 +765,15 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                 const zoneText = pub.location?.district
                   ? (pub.location.city ? `${pub.location.district}, ${pub.location.city}` : pub.location.district)
                   : (pub.location?.city || pub.location?.zone || '');
-                if (!zoneText) return null;
+                const addr = pub.location?.addressName || '';
+                const fullAddress = addr && zoneText && !addr.includes(zoneText) && !zoneText.includes(addr)
+                  ? `${addr}, ${zoneText}`
+                  : (addr || zoneText);
+                if (!fullAddress) return null;
                 return (
                   <>
                     <span className="shrink-0">•</span>
-                    <span className="truncate min-w-0">{zoneText}</span>
+                    <span className="break-words min-w-0">{fullAddress}</span>
                   </>
                 );
               })()}
@@ -999,7 +1003,6 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
         const incidentTypeLabel = getIncidentTypeBadge((pub as any).type || (pub as any).incidentType);
         const severityBadge = getSeverityBadge((pub as any).severity);
         const situationBadge = getSituationBadge(pub);
-        const parsed = parseCardText(pub.title, pub.caption, pub.details);
         const hasBadges = Boolean(incidentTypeLabel || severityBadge || situationBadge || parsed.pastilles.length > 0 || pub.statusUpdatedAt);
 
         if (!hasBadges && !canUpdateSituation) return null;
@@ -1007,46 +1010,44 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
         return (
           <div className="space-y-2 pt-0.5">
             {hasBadges && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {/* Type d'incident (ex: 🔥 Incendie, 🚗 Accident...) */}
-                {incidentTypeLabel && (
-                  <span className="px-2.5 py-0.5 rounded-full text-[9.5px] font-mono font-bold uppercase tracking-wider bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-white/10 shrink-0">
-                    {incidentTypeLabel}
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Pastilles sur une ligne : type (coloré), puis vigilance (colorée) */}
+                  {/* Type d'incident (ex: 🔥 Incendie, 🚗 Accident...) coloré selon gravité */}
+                  {incidentTypeLabel && (
+                    <span className={`px-2.5 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0 ${severityBadge?.className || 'bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-gray-200 border-gray-200 dark:border-white/10'}`}>
+                      {incidentTypeLabel}
+                    </span>
+                  )}
 
-                {/* Gravité (ex: 🔴 Critique, 🟠 Élevé...) */}
-                {severityBadge && (
-                  <span className={`px-2.5 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0 ${severityBadge.className}`}>
-                    {severityBadge.label}
-                  </span>
-                )}
+                  {/* Pastille Vigilance (🚨 Lié à la vigilance) colorée selon gravité */}
+                  {pub.emergencyEventId && (
+                    <span className={`px-2.5 py-0.5 rounded-full text-[9.5px] font-bold border flex items-center gap-1 shrink-0 ${severityBadge?.className || 'bg-amber-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30'}`}>
+                      <span>🚨 Lié à la vigilance</span>
+                    </span>
+                  )}
 
-                {/* Statut de situation / confiance (ex: 🟢 Terminé / Résolu, 🟡 En amélioration, 🔴 En cours...) */}
-                {situationBadge && (
-                  <span className={`px-2.5 py-0.5 rounded-full text-[9.5px] font-bold border flex items-center gap-1 shrink-0 ${situationBadge.className}`}>
-                    {situationBadge.label}
-                  </span>
-                )}
+                  {/* Statut de situation / confiance (ex: 🟢 Terminé / Résolu, 🟡 En amélioration, 🔴 En cours...) */}
+                  {situationBadge && (
+                    <span className={`px-2.5 py-0.5 rounded-full text-[9.5px] font-bold border flex items-center gap-1 shrink-0 ${situationBadge.className}`}>
+                      {situationBadge.label}
+                    </span>
+                  )}
 
-                {/* Pastilles de précisions extraites */}
-                {parsed.pastilles.slice(0, 3).map((p, idx) => (
-                  <span key={idx} className="px-2 py-0.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-[9.5px] font-semibold text-gray-700 dark:text-gray-300 shrink-0">
-                    {p}
-                  </span>
-                ))}
-                {parsed.pastilles.length > 3 && (
-                  <span className="px-1.5 py-0.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] text-[9.5px] font-black shrink-0">
-                    +{parsed.pastilles.length - 3}
-                  </span>
-                )}
+                  {/* Pastilles de précisions extraites (sauf direction gérée plus bas) */}
+                  {parsed.pastilles
+                    .filter(p => !p.includes('←') && !p.includes('↑') && !p.includes('→') && !p.includes('↓') && !p.toLowerCase().startsWith('partout'))
+                    .slice(0, 3).map((p, idx) => (
+                    <span key={idx} className="px-2 py-0.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-[9.5px] font-semibold text-gray-700 dark:text-gray-300 shrink-0">
+                      {p}
+                    </span>
+                  ))}
 
-                {pub.statusUpdatedAt && (
-                  <span className="text-gray-500 dark:text-gray-400 text-[9.5px] font-mono ml-auto">
-                    Mis à jour {formatTimeAgo(pub.statusUpdatedAt)} {pub.statusUpdatedBy ? `par ${pub.statusUpdatedBy}` : ''}
-                  </span>
-                )}
-              </div>
+                  {pub.statusUpdatedAt && (
+                    <span className="text-gray-500 dark:text-gray-400 text-[9.5px] font-mono ml-auto">
+                      Mis à jour {formatTimeAgo(pub.statusUpdatedAt)} {pub.statusUpdatedBy ? `par ${pub.statusUpdatedBy}` : ''}
+                    </span>
+                  )}
+                </div>
             )}
 
             {/* Panneau repliable Mettre à jour la situation (Point 2 - Auteur / Sentinelle uniquement) */}
@@ -1103,34 +1104,42 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
         );
       })()}
 
-      {/* 3. Titre/accroche de la publication en gras, suivi de la description en texte normal EN DESSOUS (jamais sur la même ligne avec un tiret au milieu) */}
-      {(() => {
-        const parsed = parseCardText(pub.title, pub.caption, pub.details);
-        const displayTitle = parsed.cleanTitle || pub.title || 'Signalement citoyen';
-        const displayCaption = parsed.cleanCaption || pub.caption || '';
-        const hasDuplicateCaption = !displayCaption || displayCaption.trim() === displayTitle.trim() || displayCaption.startsWith('📋 Précisions');
-        return (
-          <div className="space-y-1 min-w-0 break-words">
-            <h3 className="text-sm font-black text-gray-900 dark:text-white leading-snug break-words">
-              {displayTitle}
-            </h3>
-            {displayCaption && !hasDuplicateCaption && (
-              <p className={`text-xs text-gray-700 dark:text-gray-300 leading-relaxed font-normal whitespace-pre-line ${!isExpanded ? 'line-clamp-3' : ''}`}>
-                {displayCaption}
-              </p>
-            )}
-            {displayCaption && !hasDuplicateCaption && (displayCaption.split('\n').length > MAX_CAPTION_LINES || displayCaption.length > 180) && (
-              <button 
-                type="button"
-                onClick={() => setIsExpanded(!isExpanded)}
-                className="text-[10.5px] font-bold text-[#D4AF37] hover:underline transition-all cursor-pointer inline-block"
-              >
-                {isExpanded ? 'Voir moins' : 'Voir plus'}
-              </button>
-            )}
-          </div>
-        );
-      })()}
+            {/* 3. Description uniquement en texte normal (plus de titre type/zone répétitif) */}
+            {(() => {
+              const displayCaption = parsed.cleanCaption || pub.caption || '';
+              // On cherche la direction dans les pastilles
+              const directionPastille = parsed.pastilles.find(p => p.includes('←') || p.includes('↑') || p.includes('→') || p.includes('↓') || p.toLowerCase().startsWith('partout'));
+              
+              if (!displayCaption && !directionPastille) return null;
+              
+              return (
+                <div className="space-y-2 min-w-0 break-words">
+                  {displayCaption && (
+                    <p className={`text-xs text-gray-700 dark:text-gray-300 leading-relaxed font-normal whitespace-pre-line ${!isExpanded ? 'line-clamp-3' : ''}`}>
+                      {displayCaption}
+                    </p>
+                  )}
+                  
+                  {directionPastille && (
+                    <div className="flex">
+                      <span className="px-2 py-0.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-[9.5px] font-semibold text-gray-600 dark:text-gray-400 shrink-0">
+                        {directionPastille}
+                      </span>
+                    </div>
+                  )}
+
+                  {displayCaption && (displayCaption.split('\n').length > MAX_CAPTION_LINES || displayCaption.length > 180) && (
+                    <button 
+                      type="button"
+                      onClick={() => setIsExpanded(!isExpanded)}
+                      className="text-[10.5px] font-bold text-[#D4AF37] hover:underline transition-all cursor-pointer inline-block"
+                    >
+                      {isExpanded ? 'Voir moins' : 'Voir plus'}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
       {/* 4. Média associé (Photo ou Vidéo avec agrandissement et ratio adaptatif style plein écran, mémorisé pour éviter tout clignotement au vote) */}
       {useMemo(() => {
@@ -1299,23 +1308,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
         );
       }, [pub.id, pub.mediaUrl, pub.posterUrl, pub.mediaType, pub.media?.length, pub.photos?.length, isPlayingVideo, density, mediaAspectRatio, imageLoadError])}
 
-      {/* 5. Bannière d'urgence liée */}
-      {pub.emergencyEventId && (
-        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] flex items-center gap-2">
-          <span className="text-base">🚨</span>
-          <span className="font-bold truncate">
-            Lié à la vigilance : {pub.emergencyTitle || 'Alerte active'}
-          </span>
-        </div>
-      )}
-
-      {/* 6. Localisation textuelle */}
-      {pub.location?.addressName && (
-        <div className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-400">
-          <MapPin className="w-3.5 h-3.5 text-amber-700 dark:text-[#D4AF37] shrink-0" />
-          <span className="truncate">{pub.location.addressName}</span>
-        </div>
-      )}
+      {/* 5. Plus de bandeau orange ni d'adresse redondante (géré par les pastilles et l'en-tête) */}
 
       {/* ------------------------------------------------------------------ */}
       {/* 7. RANGÉE D'ACTIONS DE LA CARTE (density="home" ET Flux)           */}
