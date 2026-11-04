@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X, Sparkles, Hash, AlertTriangle, CheckCircle2, Clock, Send,
-  ChevronRight, Info, Shield, Tag, Flame, HelpCircle, Lock
+  ChevronRight, Info, Shield, Tag, Flame, HelpCircle, Lock, Coins
 } from 'lucide-react';
 import {
   WatcherNumberConfig,
@@ -15,6 +15,7 @@ import {
   isEligibleWatcherNumber,
   formatFullWatcherPseudo,
   getEffectiveWatcherNumberPrice,
+  watcherPriceInTokens,
   WatcherNumberRequest,
   isRequestReservationActive
 } from '../config/watcherNumbersConfig';
@@ -57,6 +58,11 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedItem, setSelectedItem] = useState<WatcherNumberConfig | null>(null);
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+
+  const toggleCategoryExpand = (catKey: WatcherNumberCategory) => {
+    setExpandedCategories(prev => ({ ...prev, [catKey]: !prev[catKey] }));
+  };
 
   // Formulaire de demande personnalisée
   const [requestedNumberInput, setRequestedNumberInput] = useState('');
@@ -331,7 +337,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                 <p className="text-amber-200/90">
                   Votre demande a été acceptée au tarif de{' '}
                   <span className="font-bold underline">
-                    {activeReservation.proposedPriceXof?.toLocaleString('fr-FR')} XOF
+                    {watcherPriceInTokens(activeReservation.proposedPriceXof || 0).toLocaleString('fr-FR')} jetons
                   </span>.
                   Ce numéro vous est exclusivement réservé jusqu'au{' '}
                   {activeReservation.expirationDate
@@ -374,29 +380,59 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
               const meta = WATCHER_NUMBER_CATEGORIES[catKey];
               const items = shelfByFamily[catKey] || [];
               if (items.length === 0) return null;
+              const isExpanded = Boolean(expandedCategories[catKey]);
+              const categoryDefaultTokens = watcherPriceInTokens(DEFAULT_WATCHER_CATEGORY_PRICES[catKey]);
 
               return (
-                <div key={catKey} className="space-y-2.5">
-                  <div className="flex items-center justify-between px-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-base">{meta.emoji}</span>
-                      <h4 className="text-xs sm:text-sm font-black text-gray-900 dark:text-white">
-                        {meta.label}
-                      </h4>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-stone-800 text-gray-500 dark:text-gray-400 font-mono">
-                        {items.length}
-                      </span>
+                <div key={catKey} className="space-y-2.5 p-3 rounded-2xl bg-gray-50/70 dark:bg-stone-800/30 border border-gray-100 dark:border-stone-800/80">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-base">{meta.emoji}</span>
+                        <h4 className="text-xs sm:text-sm font-black text-gray-900 dark:text-white">
+                          {meta.label}
+                        </h4>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-200/80 dark:bg-stone-800 text-gray-600 dark:text-gray-300 font-mono font-bold">
+                          {items.length}
+                        </span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30 font-mono font-bold inline-flex items-center gap-1">
+                          <Coins className="w-2.5 h-2.5" />
+                          {categoryDefaultTokens.toLocaleString('fr-FR')} jetons
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
+                        {meta.description}
+                      </p>
                     </div>
-                    <span className="text-[11px] text-gray-400 dark:text-gray-500 hidden sm:inline">
-                      {meta.description}
-                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleCategoryExpand(catKey)}
+                      className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[#D4AF37] font-bold text-xs transition-all cursor-pointer shadow-xs"
+                    >
+                      <span>{isExpanded ? 'Réduire' : 'Voir tout'}</span>
+                      <ChevronRight
+                        className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                          isExpanded ? '-rotate-90' : 'rotate-90'
+                        }`}
+                      />
+                    </button>
                   </div>
 
-                  {/* Bandeau de défilement horizontal */}
-                  <div className="flex gap-2.5 overflow-x-auto pb-2 scrollbar-thin px-1">
+                  {/* Affichage : grille complète si "Voir tout" est activé, sinon carrousel d'aperçu */}
+                  <div
+                    className={
+                      isExpanded
+                        ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1 px-1 animate-fadeIn'
+                        : 'flex gap-2.5 overflow-x-auto pb-2 pt-1 scrollbar-thin px-1'
+                    }
+                  >
                     {items.map(item => {
-                      const effectivePrice = getEffectiveWatcherNumberPrice(item);
-                      const isSale = item.originalPriceXof && effectivePrice < item.originalPriceXof;
+                      const effectiveTokens = watcherPriceInTokens(item);
+                      const originalTokens = item.originalPriceXof
+                        ? watcherPriceInTokens(item.originalPriceXof)
+                        : null;
+                      const isSale = Boolean(originalTokens && effectiveTokens < originalTokens);
                       const isBlocked = item.status === 'BLOCKED';
 
                       return (
@@ -407,7 +443,9 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                             setSubmitError(null);
                             setSelectedItem(item);
                           }}
-                          className={`shrink-0 w-36 sm:w-40 p-3 rounded-2xl border text-left transition-all duration-200 relative group ${
+                          className={`${
+                            isExpanded ? 'w-full' : 'shrink-0 w-36 sm:w-40'
+                          } p-3 rounded-2xl border text-left transition-all duration-200 relative group cursor-pointer ${
                             isBlocked
                               ? 'bg-gray-100 dark:bg-stone-800/40 border-gray-200 dark:border-stone-800 opacity-60'
                               : 'bg-white dark:bg-stone-900/90 border-gray-200 dark:border-stone-800 hover:border-[#D4AF37]/60 hover:shadow-lg dark:hover:shadow-[#D4AF37]/5'
@@ -438,13 +476,14 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
 
                           <div className="mt-3 pt-2 border-t border-gray-100 dark:border-stone-800/80 flex items-center justify-between">
                             <div>
-                              {isSale && (
+                              {isSale && originalTokens && (
                                 <span className="text-[10px] text-gray-400 line-through block font-mono">
-                                  {item.originalPriceXof?.toLocaleString('fr-FR')} XOF
+                                  {originalTokens.toLocaleString('fr-FR')} jetons
                                 </span>
                               )}
-                              <span className="text-xs font-bold text-[#D4AF37] font-mono">
-                                {effectivePrice.toLocaleString('fr-FR')} XOF
+                              <span className="text-xs font-bold text-[#D4AF37] font-mono inline-flex items-center gap-1">
+                                <Coins className="w-3 h-3 shrink-0" />
+                                <span>{effectiveTokens.toLocaleString('fr-FR')} jetons</span>
                               </span>
                             </div>
                             <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] transition-colors" />
@@ -529,8 +568,11 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                         <CheckCircle2 className="w-4 h-4" />
                         Numéro d'exception éligible : Famille {WATCHER_NUMBER_CATEGORIES[evaluation.category || 'prestige'].label}
                       </span>
-                      <span className="font-mono font-bold text-xs">
-                        Tarif suggéré : {DEFAULT_WATCHER_CATEGORY_PRICES[evaluation.category || 'prestige'].toLocaleString('fr-FR')} XOF
+                      <span className="font-mono font-bold text-xs inline-flex items-center gap-1">
+                        <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <span>
+                          Tarif suggéré : {watcherPriceInTokens(DEFAULT_WATCHER_CATEGORY_PRICES[evaluation.category || 'prestige']).toLocaleString('fr-FR')} jetons
+                        </span>
                       </span>
                     </div>
                   )}
@@ -606,15 +648,17 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-500 dark:text-gray-400">Prix indicatif :</span>
-                  <div className="text-right">
-                    {selectedItem.originalPriceXof && (
-                      <span className="text-[10px] text-gray-400 line-through mr-1 font-mono">
-                        {selectedItem.originalPriceXof.toLocaleString('fr-FR')} XOF
-                      </span>
-                    )}
-                    <span className="font-mono font-bold text-sm text-[#D4AF37]">
-                      {getEffectiveWatcherNumberPrice(selectedItem).toLocaleString('fr-FR')} XOF
+                  <span className="text-gray-500 dark:text-gray-400">Prix :</span>
+                  <div className="text-right flex items-center gap-1.5">
+                    {selectedItem.originalPriceXof &&
+                      watcherPriceInTokens(selectedItem) < watcherPriceInTokens(selectedItem.originalPriceXof) && (
+                        <span className="text-[10px] text-gray-400 line-through font-mono">
+                          {watcherPriceInTokens(selectedItem.originalPriceXof).toLocaleString('fr-FR')} jetons
+                        </span>
+                      )}
+                    <span className="font-mono font-bold text-sm text-[#D4AF37] inline-flex items-center gap-1">
+                      <Coins className="w-3.5 h-3.5 shrink-0" />
+                      <span>{watcherPriceInTokens(selectedItem).toLocaleString('fr-FR')} jetons</span>
                     </span>
                   </div>
                 </div>
