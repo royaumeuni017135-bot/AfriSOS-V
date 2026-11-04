@@ -173,7 +173,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     publications, 
     selectedCity, 
     currentUid, 
-    { excludeMine: false, includeHidden: isSuperFounder, includeExpired: filter === 'EXPIRED' || statusFilter === 'RESOLVED' }
+    { excludeMine: false, includeHidden: isSuperFounder, includeExpired: filter === 'EXPIRED' || statusFilter === 'RESOLVED' || Boolean(focusedPublicationId) }
   );
 
   // État de la Bottom-Sheet dédiée aux commentaires (Android First)

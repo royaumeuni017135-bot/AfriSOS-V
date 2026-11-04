@@ -1,9 +1,10 @@
 import { CitizenPublication, CitizenPublicationComment, PublicationDeliveryStatus } from '../types';
 import { auth, db } from '../config/firebase';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
-import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, getPublicAuthorName } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, getPublicAuthorName, generateStablePublicPseudo } from '../utils/publicIdentity';
 import { isSupremeFounder, isFounderAuthor } from '../config/founder';
 import { UserRepository } from './UserRepository';
+import { AuthorReactionNotificationService } from '../services/AuthorReactionNotificationService';
 import { 
   collection, 
   doc, 
@@ -633,9 +634,15 @@ export class PublicationRepository {
       // Préparation du payload sans deliveryStatus
       const { deliveryStatus: _ds, ...cleanForDb } = initialPub;
       cleanForDb.authorId = effectiveAuthorId;
-      if (typeof cleanForDb.commentsCount !== 'number') {
-        cleanForDb.commentsCount = Array.isArray(cleanForDb.comments) ? cleanForDb.comments.length : 0;
+      if (!cleanForDb.authorPseudo) {
+        cleanForDb.authorPseudo = generateStablePublicPseudo(effectiveAuthorId, undefined, cleanForDb.authorName);
       }
+      cleanForDb.likesCount = typeof initialPub.likesCount === 'number' ? initialPub.likesCount : 0;
+      cleanForDb.dislikesCount = typeof initialPub.dislikesCount === 'number' ? initialPub.dislikesCount : 0;
+      cleanForDb.commentsCount = typeof initialPub.commentsCount === 'number' ? initialPub.commentsCount : 0;
+      cleanForDb.likedBy = Array.isArray(initialPub.likedBy) ? initialPub.likedBy : [];
+      cleanForDb.dislikedBy = Array.isArray(initialPub.dislikedBy) ? initialPub.dislikedBy : [];
+      cleanForDb.comments = Array.isArray(initialPub.comments) ? initialPub.comments : [];
       const cleanPayload = sanitizeForFirestore(cleanForDb);
 
       console.log('[PUB_LIFECYCLE] FIRESTORE_WRITE_START', {
@@ -827,6 +834,18 @@ export class PublicationRepository {
       }
     }
 
+    if (pub && (pub.likesDisabled || pub.allowLikes === false)) {
+      this.pendingVoteIds.delete(publicationId);
+      return {
+        success: false,
+        likesCount: pub.likesCount || 0,
+        likedBy: pub.likedBy || [],
+        dislikesCount: pub.dislikesCount || 0,
+        dislikedBy: pub.dislikedBy || [],
+        isLiked: Array.isArray(pub.likedBy) && (pub.likedBy.includes(userId) || Boolean(altUserId && pub.likedBy.includes(altUserId)))
+      };
+    }
+
     const currentLikedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
     const currentDislikedBy = Array.isArray(pub.dislikedBy) ? [...pub.dislikedBy] : [];
     const isAlreadyLiked = currentLikedBy.includes(userId) || Boolean(altUserId && currentLikedBy.includes(altUserId));
@@ -873,6 +892,25 @@ export class PublicationRepository {
           dislikesCount: newDislikesCount,
           updatedAt: nowIso
         });
+      }
+
+      if (shouldLike && pub.authorId) {
+        try {
+          AuthorReactionNotificationService.notifyAuthorOfReaction({
+            targetId: pub.id,
+            targetKind: pub.isDerivedFromIncident ? 'incident' : 'publication',
+            authorId: pub.authorId,
+            reactorId: userId,
+            altReactorIds: [altUserId, auth?.currentUser?.uid],
+            reactionType: 'like',
+            type: (pub as any).type || (pub as any).incidentType,
+            title: pub.emergencyTitle || pub.caption,
+            caption: pub.caption,
+            location: pub.location
+          });
+        } catch (notifErr) {
+          console.warn('[PublicationRepository] Author like notification warning:', notifErr);
+        }
       }
 
       return {
@@ -969,6 +1007,18 @@ export class PublicationRepository {
       }
     }
 
+    if (pub && (pub.likesDisabled || pub.allowLikes === false)) {
+      this.pendingVoteIds.delete(publicationId);
+      return {
+        success: false,
+        dislikesCount: pub.dislikesCount || 0,
+        dislikedBy: pub.dislikedBy || [],
+        likesCount: pub.likesCount || 0,
+        likedBy: pub.likedBy || [],
+        isDisliked: Array.isArray(pub.dislikedBy) && (pub.dislikedBy.includes(userId) || Boolean(altUserId && pub.dislikedBy.includes(altUserId)))
+      };
+    }
+
     const currentDislikedBy = Array.isArray(pub.dislikedBy) ? [...pub.dislikedBy] : [];
     const currentLikedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
     const isAlreadyDisliked = currentDislikedBy.includes(userId) || Boolean(altUserId && currentDislikedBy.includes(altUserId));
@@ -1017,6 +1067,25 @@ export class PublicationRepository {
         });
       }
 
+      if (shouldDislike && pub.authorId) {
+        try {
+          AuthorReactionNotificationService.notifyAuthorOfReaction({
+            targetId: pub.id,
+            targetKind: pub.isDerivedFromIncident ? 'incident' : 'publication',
+            authorId: pub.authorId,
+            reactorId: userId,
+            altReactorIds: [altUserId, auth?.currentUser?.uid],
+            reactionType: 'dislike',
+            type: (pub as any).type || (pub as any).incidentType,
+            title: pub.emergencyTitle || pub.caption,
+            caption: pub.caption,
+            location: pub.location
+          });
+        } catch (notifErr) {
+          console.warn('[PublicationRepository] Author dislike notification warning:', notifErr);
+        }
+      }
+
       return {
         success: true,
         dislikesCount: newDislikesCount,
@@ -1050,7 +1119,8 @@ export class PublicationRepository {
       list[index] = updatedPub;
       this.saveAll(list);
     } else {
-      this.add(updatedPub);
+      list.unshift(updatedPub);
+      this.saveAll(list);
     }
 
     // Synchronisation Firestore

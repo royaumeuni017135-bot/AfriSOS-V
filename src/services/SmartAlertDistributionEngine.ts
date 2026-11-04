@@ -1,6 +1,7 @@
 import { Alert, LocationCoordinates, IncidentType, NotificationItem, SentinelRole, SubscriptionPlanId } from '../types';
 import { NotificationRepository } from '../repositories/NotificationRepository';
 import { FavoriteRepository } from '../repositories/FavoriteRepository';
+import { ProtectedTripRepository } from '../repositories/ProtectedTripRepository';
 
 // ==========================================
 // 1. DATA MODELS & INTERFACES
@@ -409,20 +410,25 @@ export class SmartAlertDistributionEngine {
       }
     }
 
-    // 4. Monitored Zones (Favorites) eligibility check
-    const userFavs = favorites.length > 0 ? favorites : FavoriteRepository.getAll();
-    const matchingFav = userFavs.find(fav => {
-      if (!fav.active) return false;
+    // 4. Monitored Zones (Favorites / Lieux surveillés) eligibility check
+    const combinedFavs = favorites.length > 0
+      ? favorites
+      : [...ProtectedTripRepository.getFavoritePlaces(), ...FavoriteRepository.getAll()];
+    const matchingFav = combinedFavs.find(fav => {
+      if (fav.active === false) return false;
+      const favLat = typeof fav.lat === 'number' ? fav.lat : fav.point?.lat;
+      const favLng = typeof fav.lng === 'number' ? fav.lng : fav.point?.lng;
+      if (typeof favLat !== 'number' || typeof favLng !== 'number') return false;
       const favDist = calculateGeodeticDistanceMeters(
-        fav.lat, fav.lng,
+        favLat, favLng,
         alert.location.lat, alert.location.lng
       );
-      const allowableRadius = (fav.alertRadiusKm || 5) * 1000;
+      const allowableRadius = (fav.alertRadiusKm || 2) * 1000;
       return favDist <= allowableRadius;
     });
 
     if (matchingFav) {
-      return { eligible: true, reason: `Cible une zone surveillée par l'utilisateur: "${matchingFav.label || matchingFav.customName}"` };
+      return { eligible: true, reason: `Cible une zone surveillée par l'utilisateur: "${matchingFav.customName || matchingFav.label || matchingFav.point?.name}"` };
     }
 
     // 5. Subscription Plan specific allowances
@@ -477,11 +483,16 @@ export class SmartAlertDistributionEngine {
     }
 
     // Monitored Zone Bonus
-    const userFavs = favorites.length > 0 ? favorites : FavoriteRepository.getAll();
+    const userFavs = favorites.length > 0
+      ? favorites
+      : [...ProtectedTripRepository.getFavoritePlaces(), ...FavoriteRepository.getAll()];
     const matchedFavs = userFavs.filter(fav => {
-      if (!fav.active) return false;
-      const d = calculateGeodeticDistanceMeters(fav.lat, fav.lng, alert.location.lat, alert.location.lng);
-      return d <= (fav.alertRadiusKm || 5) * 1000;
+      if (fav.active === false) return false;
+      const favLat = typeof fav.lat === 'number' ? fav.lat : fav.point?.lat;
+      const favLng = typeof fav.lng === 'number' ? fav.lng : fav.point?.lng;
+      if (typeof favLat !== 'number' || typeof favLng !== 'number') return false;
+      const d = calculateGeodeticDistanceMeters(favLat, favLng, alert.location.lat, alert.location.lng);
+      return d <= (fav.alertRadiusKm || 2) * 1000;
     });
     
     if (matchedFavs.length > 0) {

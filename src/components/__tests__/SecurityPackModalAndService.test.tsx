@@ -135,15 +135,20 @@ describe('securityPackService & SecurityPackModal', () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText(/2 alertes SOS par jour · 3 contacts prévenus par alerte · jusqu'à 6 SMS par jour/i)
-        ).toBeTruthy();
+          screen.getAllByText(/jusqu'à 6/i).length
+        ).toBeGreaterThan(0);
       });
 
       expect(screen.getByText(/Alertes aujourd'hui : 1 sur 2/i)).toBeTruthy();
       expect(screen.getByText(/Comment ça marche \?/i)).toBeTruthy();
       expect(
         screen.getByText(
-          /Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance, jusqu'au nombre indiqué\. Exemple : 1 alerte avec 5 contacts = 5 SMS\. La limite par jour protège votre compte, le Pack l'augmente\./i
+          /Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance/i
+        )
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          /Pack Mensuel : 6 alertes × 5 contacts = 30 SMS par jour ; sur 30 jours, 900 SMS au maximum\./i
         )
       ).toBeTruthy();
 
@@ -151,12 +156,11 @@ describe('securityPackService & SecurityPackModal', () => {
       expect(screen.getByText('Pack Sécurité Trimestriel')).toBeTruthy();
       expect(screen.getByText('Pack Sécurité Annuel')).toBeTruthy();
 
-      // Vérifie le calcul n×m par jour sur les cartes de pack (6 × 5 = 30 SMS par jour pendant 30 jours)
-      expect(screen.getAllByText('6 alertes SOS / jour').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('5 contacts prévenus par alerte').length).toBeGreaterThan(0);
-      expect(
-        screen.getByText("= jusqu'à 30 SMS par jour pendant 30 jours")
-      ).toBeTruthy();
+      // Vérifie les calculs de totaux (30 SMS par jour ; 900, 2700, 10950 SMS au maximum)
+      expect(screen.getAllByText("jusqu'à 30").length).toBeGreaterThan(0);
+      expect(screen.getByText(/jusqu'à 900 \(plafond, pas une obligation\)/i)).toBeTruthy();
+      expect(screen.getByText(/jusqu'à 2700 \(plafond, pas une obligation\)/i)).toBeTruthy();
+      expect(screen.getByText(/jusqu'à 10950 \(plafond, pas une obligation\)/i)).toBeTruthy();
 
       expect(
         screen.getByText(
@@ -176,6 +180,29 @@ describe('securityPackService & SecurityPackModal', () => {
 
       fireEvent.click(rechargeBtns[0]);
       expect(onOpenRecharge).toHaveBeenCalledTimes(1);
+    });
+
+    it('calcule correctement les plafonds de SMS pour les 3 packs exemple', () => {
+      // Pack Mensuel : 30 jours, 6 alertes/jour, 5 contacts
+      const monthly = DEFAULT_SECURITY_PACKS.find(p => p.id === 'sec_monthly')!;
+      const monthlyDaily = monthly.dailySosSmsLimit * monthly.maxAutoContacts;
+      const monthlyTotal = monthlyDaily * monthly.durationDays;
+      expect(monthlyDaily).toBe(30);
+      expect(monthlyTotal).toBe(900);
+
+      // Pack Trimestriel : 90 jours, 6 alertes/jour, 5 contacts
+      const quarterly = DEFAULT_SECURITY_PACKS.find(p => p.id === 'sec_quarterly')!;
+      const quarterlyDaily = quarterly.dailySosSmsLimit * quarterly.maxAutoContacts;
+      const quarterlyTotal = quarterlyDaily * quarterly.durationDays;
+      expect(quarterlyDaily).toBe(30);
+      expect(quarterlyTotal).toBe(2700);
+
+      // Pack Annuel : 365 jours, 6 alertes/jour, 5 contacts
+      const yearly = DEFAULT_SECURITY_PACKS.find(p => p.id === 'sec_yearly')!;
+      const yearlyDaily = yearly.dailySosSmsLimit * yearly.maxAutoContacts;
+      const yearlyTotal = yearlyDaily * yearly.durationDays;
+      expect(yearlyDaily).toBe(30);
+      expect(yearlyTotal).toBe(10950);
     });
   });
 });

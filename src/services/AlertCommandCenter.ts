@@ -1,8 +1,10 @@
 import { Alert, AlertAudit, Incident, IncidentType, LocationCoordinates, SentinelRole, NotificationItem } from '../types';
 import { AlertRepository } from '../repositories/AlertRepository';
 import { NotificationRepository } from '../repositories/NotificationRepository';
+import { ProtectedTripRepository } from '../repositories/ProtectedTripRepository';
 import { calculateDistanceMeters, correlateIncidentsIntoSituations, evaluateAlert } from './IntelligenceService';
 import { NotificationService } from './NotificationService';
+import { auth } from '../config/firebase';
 
 
 export const ENGINE_VERSION = 'AFRISOS_ALERT_ENGINE_1.0';
@@ -141,17 +143,115 @@ export class AlertPolicy {
   }
 }
 
+const INCIDENT_TYPE_FR_LABELS: Record<string, string> = {
+  accident: 'Accident de circulation',
+  incendie: 'Incendie',
+  inondation: 'Inondation',
+  route_bloquee: 'Route bloquée',
+  trafic: 'Embouteillage / Trafic dense',
+  coupure: 'Coupure (Eau / Électricité)',
+  danger: 'Danger / Urgence sécurité',
+  autre: 'Incident signalé'
+};
+
 /**
  * 1 — ALERT ENGINE
  * Core orchestrator for ingestion and processing
  */
 export class AlertEngine {
+  /**
+   * Vérifie la proximité entre un nouvel incident et chaque "Lieu surveillé" (rayon 2 km par défaut)
+   * et déclenche la notification Firestore + Push Web côté serveur pour tous les utilisateurs.
+   */
+  static evaluateWatchedPlacesForIncident(newIncident: Incident): void {
+    try {
+      const incLat = newIncident?.location?.lat;
+      const incLng = newIncident?.location?.lng;
+      if (typeof incLat !== 'number' || typeof incLng !== 'number') return;
+
+      const watchedPlaces = ProtectedTripRepository.getFavoritePlaces();
+      const baseTypeLabel = INCIDENT_TYPE_FR_LABELS[newIncident.type] || newIncident.type || 'Incident';
+      const incidentTypeLabel = newIncident.title && !newIncident.title.toLowerCase().includes(baseTypeLabel.toLowerCase())
+        ? `${baseTypeLabel} (${newIncident.title})`
+        : baseTypeLabel;
+
+      watchedPlaces.forEach(place => {
+        if (place.active === false) return;
+        const placeLat = typeof place.lat === 'number' ? place.lat : place.point?.lat;
+        const placeLng = typeof place.lng === 'number' ? place.lng : place.point?.lng;
+        if (typeof placeLat !== 'number' || typeof placeLng !== 'number') return;
+
+        const radiusKm = typeof place.alertRadiusKm === 'number' && place.alertRadiusKm > 0 ? place.alertRadiusKm : 2;
+        const distanceMeters = calculateDistanceMeters(incLat, incLng, placeLat, placeLng);
+        const distanceKm = distanceMeters / 1000;
+
+        if (distanceKm <= radiusKm) {
+          const placeName = (place.customName || place.point?.name || place.label || 'Lieu surveillé').trim();
+          const safeIncidentId = String(newIncident.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+          const safePlaceId = String(place.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+          const deterministicId = `notif_watched_${safeIncidentId}_${safePlaceId}`;
+
+          const existing = NotificationRepository.getAll().some(n => n.id === deterministicId);
+          if (!existing) {
+            NotificationRepository.add({
+              id: deterministicId,
+              title: `📍 Lieu surveillé : ${placeName}`,
+              message: `⚠️ Incident signalé près de votre lieu surveillé ${placeName} : ${incidentTypeLabel}`,
+              type: 'alert',
+              severity: newIncident.severity || 'modere',
+              incidentId: newIncident.id,
+              iconName: 'MapPin',
+              metadata: {
+                isWatchedPlaceAlert: true,
+                placeId: place.id,
+                placeName,
+                distanceKm: Number(distanceKm.toFixed(2)),
+                alertRadiusKm: radiusKm,
+                incidentId: newIncident.id,
+                incidentType: newIncident.type
+              }
+            });
+          }
+        }
+      });
+
+      // Déclenchement asynchrone côté serveur (Firestore + Web Push VAPID pour tous les citoyens concernés)
+      if (typeof window !== 'undefined' && auth?.currentUser) {
+        auth.currentUser.getIdToken().then(token => {
+          fetch('/api/incidents/notify-watched-places', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              incidentId: newIncident.id,
+              incident: {
+                id: newIncident.id,
+                type: newIncident.type,
+                title: newIncident.title,
+                description: newIncident.description,
+                severity: newIncident.severity,
+                location: newIncident.location
+              }
+            })
+          }).catch(() => {});
+        }).catch(() => {});
+      }
+    } catch (err) {
+      console.warn('[AlertEngine] Watched places evaluation warning:', err);
+    }
+  }
+
   static processNewIncident(newIncident: Incident, allIncidents: Incident[]): {
     alertCreated: boolean;
     alertModified: boolean;
     alert?: Alert;
     message: string;
   } {
+    // 0 — Évaluation immédiate des Lieux Surveillés (< 2 km par défaut)
+    this.evaluateWatchedPlacesForIncident(newIncident);
+
     const activeAlerts = AlertRepository.getActive();
     const nowStr = new Date().toISOString();
 

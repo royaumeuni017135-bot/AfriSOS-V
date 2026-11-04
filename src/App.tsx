@@ -2119,6 +2119,14 @@ function MainAppContent() {
                 if (target === 'sos') {
                   window.history.pushState({ modal: 'sos' }, '');
                   setIsSOSOpen(true);
+                } else if (target === 'publication') {
+                  const targetId = params?.targetId || params?.publicationId || params?.incidentId;
+                  if (targetId) {
+                    handleOpenPublicationFromMap(targetId);
+                  } else {
+                    setPublicationsInitialFilter('ALL');
+                    changeView('publications');
+                  }
                 } else if (target === 'alerts') {
                   if (params?.alertId) {
                     setFocusedAlertId(params.alertId);
@@ -2127,6 +2135,9 @@ function MainAppContent() {
                   window.history.pushState({ view: 'radar' }, '');
                   pushNavigation(activeTab, 'radar', false);
                 } else if (target === 'map') {
+                  if (params?.publicationId || params?.incidentId) {
+                    setFocusedPublicationId(params.publicationId || params.incidentId);
+                  }
                   changeTab('map');
                 } else if (target === 'trip-protection') {
                   changeView('trip-protection');

@@ -133,6 +133,11 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
     e.preventDefault();
     setSubmitError(null);
 
+    if (publication.commentsDisabled || publication.allowComments === false) {
+      setSubmitError("Les commentaires sont désactivés sur cette publication.");
+      return;
+    }
+
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal("Pour commenter et participer aux échanges citoyens, connectez-vous avec votre compte Google.");
       return;

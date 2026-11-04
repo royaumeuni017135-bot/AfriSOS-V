@@ -24,7 +24,7 @@ import {
   getPhoneLast3, 
   hashOtp 
 } from "./server/ussd/menuEngine";
-import { evaluateProactiveAlerts } from "./server/workers/proactiveAlertWorker";
+import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
 
 // Load environment variables
 dotenv.config();
@@ -133,6 +133,11 @@ if (serviceAccountEnv && serviceAccountEnv.trim()) {
     console.error("[Firebase Admin] Erreur lors de l'analyse du compte de service (format JSON invalide).");
   }
 }
+
+// Rate Limiters (Compteur en mémoire — remis à zéro au redémarrage du serveur)
+const authorReactionRateLimitStore = new Map<string, number[]>();
+const notifyWatchedRateLimitStore = new Map<string, number[]>();
+const serverAuthorReactionWindows = new Map<string, { lastReactionMs: number; count: number; distinctReactorUids: Set<string> }>();
 
 if (!adminDb) {
   try {
@@ -2799,26 +2804,60 @@ app.post("/api/admin/wallet/update-config", async (req, res) => {
 const FOUNDER_EMAIL = 'SUPREME_FOUNDER';
 
 // Clé maîtresse de chiffrement AES-256-GCM pour les secrets du moteur
-const engineSecretEnv = process.env.ENGINE_ENCRYPTION_SECRET || 'afrisos_fallback_engine_encryption_key_v1';
-if (!process.env.ENGINE_ENCRYPTION_SECRET) {
-  console.warn("[Engine] Variable ENGINE_ENCRYPTION_SECRET absente de l'environnement.");
-}
-const ENGINE_MASTER_KEY = crypto.createHash('sha256').update(engineSecretEnv).digest();
+// Sécurité F11 : en environnement de production, refus catégorique d'utiliser une clé de secours par défaut
+const isProductionEnv = process.env.NODE_ENV === 'production';
+const hasEngineSecret = Boolean(process.env.ENGINE_ENCRYPTION_SECRET && process.env.ENGINE_ENCRYPTION_SECRET.trim());
 
-function encryptSecretText(text: string): { iv: string; authTag: string; data: string } | null {
+if (isProductionEnv && !hasEngineSecret) {
+  console.error("❌ [Engine FATAL ERROR] ENGINE_ENCRYPTION_SECRET est obligatoire en environnement de production. Les fonctions cryptographiques sont verrouillées.");
+} else if (!hasEngineSecret) {
+  console.warn("[Engine] Variable ENGINE_ENCRYPTION_SECRET absente de l'environnement (mode développement). Clé temporaire locale utilisée.");
+}
+
+const engineSecretEnv = hasEngineSecret
+  ? (process.env.ENGINE_ENCRYPTION_SECRET as string).trim()
+  : (isProductionEnv ? '' : 'afrisos_fallback_engine_encryption_key_v1');
+
+const ENGINE_MASTER_KEY = engineSecretEnv
+  ? crypto.createHash('sha256').update(engineSecretEnv).digest()
+  : null;
+
+export function encryptSecretText(text: string): { iv: string; authTag: string; data: string } | null {
   if (!text) return null;
+  const isProd = process.env.NODE_ENV === 'production';
+  const secret = process.env.ENGINE_ENCRYPTION_SECRET?.trim();
+  if (isProd && !secret) {
+    throw new Error("[Sécurité Critique] Impossible de chiffrer : ENGINE_ENCRYPTION_SECRET est obligatoire en production.");
+  }
+  const keyToUse = secret
+    ? crypto.createHash('sha256').update(secret).digest()
+    : ENGINE_MASTER_KEY;
+  if (!keyToUse) {
+    throw new Error("[Chiffrement Moteur] Clé maîtresse de chiffrement non initialisée.");
+  }
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', ENGINE_MASTER_KEY, iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', keyToUse, iv);
   let encrypted = cipher.update(text, 'utf8', 'hex');
   encrypted += cipher.final('hex');
   const authTag = cipher.getAuthTag().toString('hex');
   return { iv: iv.toString('hex'), authTag, data: encrypted };
 }
 
-function decryptSecretText(encryptedObj: any): string {
+export function decryptSecretText(encryptedObj: any): string {
   if (!encryptedObj || !encryptedObj.iv || !encryptedObj.authTag || !encryptedObj.data) return '';
+  const isProd = process.env.NODE_ENV === 'production';
+  const secret = process.env.ENGINE_ENCRYPTION_SECRET?.trim();
+  if (isProd && !secret) {
+    throw new Error("[Sécurité Critique] Impossible de déchiffrer : ENGINE_ENCRYPTION_SECRET est obligatoire en production.");
+  }
+  const keyToUse = secret
+    ? crypto.createHash('sha256').update(secret).digest()
+    : ENGINE_MASTER_KEY;
+  if (!keyToUse) {
+    throw new Error("[Chiffrement Moteur] Clé maîtresse de déchiffrement non initialisée.");
+  }
   try {
-    const decipher = crypto.createDecipheriv('aes-256-gcm', ENGINE_MASTER_KEY, Buffer.from(encryptedObj.iv, 'hex'));
+    const decipher = crypto.createDecipheriv('aes-256-gcm', keyToUse, Buffer.from(encryptedObj.iv, 'hex'));
     decipher.setAuthTag(Buffer.from(encryptedObj.authTag, 'hex'));
     let decrypted = decipher.update(encryptedObj.data, 'hex', 'utf8');
     decrypted += decipher.final('utf8');
@@ -3629,32 +3668,50 @@ let engineApiKeys: Record<string, string> = {
 async function loadPersistedEngineSecrets() {
   if (!adminDb) return;
   try {
+    const isProd = process.env.NODE_ENV === 'production';
+    const secret = process.env.ENGINE_ENCRYPTION_SECRET?.trim();
+    if (isProd && !secret) {
+      console.warn("[Engine Secrets Loader] ENGINE_ENCRYPTION_SECRET absent en production. Les clés chiffrées de Firestore ne seront pas chargées, Raphaël poursuit avec les variables d'environnement directes.");
+      return;
+    }
     const docSnap = await adminDb.collection("engine_secrets").doc("keys").get();
     if (docSnap.exists) {
       const data = docSnap.data();
       if (data?.geminiEncrypted) {
-        const dec = decryptSecretText(data.geminiEncrypted);
-        if (dec) {
-          engineApiKeys.gemini = dec;
-          process.env.GEMINI_API_KEY = dec;
-          aiClient = null;
+        try {
+          const dec = decryptSecretText(data.geminiEncrypted);
+          if (dec) {
+            engineApiKeys.gemini = dec;
+            process.env.GEMINI_API_KEY = dec;
+            aiClient = null;
+          }
+        } catch (e: any) {
+          console.warn('[Engine Secrets] Erreur déchiffrement clé Gemini, utilisation clé env:', e?.message || e);
         }
       }
       if (data?.openaiEncrypted) {
-        const dec = decryptSecretText(data.openaiEncrypted);
-        if (dec) {
-          engineApiKeys.openai = dec;
-          process.env.OPENAI_API_KEY = dec;
+        try {
+          const dec = decryptSecretText(data.openaiEncrypted);
+          if (dec) {
+            engineApiKeys.openai = dec;
+            process.env.OPENAI_API_KEY = dec;
+          }
+        } catch (e: any) {
+          console.warn('[Engine Secrets] Erreur déchiffrement clé OpenAI, utilisation clé env:', e?.message || e);
         }
       }
       if (data?.anthropicEncrypted) {
-        const dec = decryptSecretText(data.anthropicEncrypted);
-        if (dec) {
-          engineApiKeys.anthropic = dec;
-          process.env.ANTHROPIC_API_KEY = dec;
+        try {
+          const dec = decryptSecretText(data.anthropicEncrypted);
+          if (dec) {
+            engineApiKeys.anthropic = dec;
+            process.env.ANTHROPIC_API_KEY = dec;
+          }
+        } catch (e: any) {
+          console.warn('[Engine Secrets] Erreur déchiffrement clé Anthropic, utilisation clé env:', e?.message || e);
         }
       }
-      console.log('[Engine Secrets] Clés API déchiffrées AES-256-GCM et chargées depuis Firestore engine_secrets/keys.');
+      console.log('[Engine Secrets] Clés API traitées depuis Firestore engine_secrets/keys.');
     }
   } catch (err: any) {
     console.warn('[Engine Secrets Loader Warning]:', err?.message || err);
@@ -5018,27 +5075,269 @@ app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
   }
 });
 
-// Rate Limiters pour la sécurité
-const copilotRateLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: 10, // Maximum 10 requêtes par minute
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => {
-    const userId = req.body?.userId && typeof req.body.userId === "string" ? req.body.userId.trim() : null;
-    if (userId) return `copilot_${userId}`;
-    const authHeader = req.headers.authorization;
-    if (authHeader) return `copilot_${authHeader}`;
-    const ip = ipKeyGenerator(req.ip || "");
-    return `copilot_${ip}`;
-  },
-  handler: (_req, res) => {
-    res.status(429).json({
-      success: false,
-      error: "Limite de requêtes atteinte (10 par minute). Merci de patienter 60 secondes avant de poser une nouvelle question à Raphaël AI."
+// Route déclenchée lors de la création d'un nouvel incident pour notifier les utilisateurs ayant un lieu surveillé à <= 2 km
+app.post("/api/incidents/notify-watched-places", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser || !authUser.uid) {
+      res.status(401).json({ success: false, error: "Authentification requise." });
+      return;
+    }
+    const uid = authUser.uid;
+
+    // Rate limit : 10 requêtes par heure par uid
+    const nowMs = Date.now();
+    const windowMs = 60 * 60 * 1000;
+    let userLog = notifyWatchedRateLimitStore.get(uid) || [];
+    userLog = userLog.filter(t => nowMs - t < windowMs);
+    if (userLog.length >= 10) {
+      return res.status(429).json({ success: false, error: "Trop de requêtes. Veuillez patienter une heure." });
+    }
+    userLog.push(nowMs);
+    notifyWatchedRateLimitStore.set(uid, userLog);
+
+    if (!adminDb) {
+      res.json({ success: true, checkedPlaces: 0, notificationsCreated: 0, pushSent: 0 });
+      return;
+    }
+
+    const { incidentId } = req.body || {};
+    const targetId = String(incidentId || "").trim();
+    if (!targetId) {
+      res.status(400).json({ success: false, error: "Identifiant d'incident requis." });
+      return;
+    }
+
+    // L'incident doit EXISTER dans Firestore. Transaction pour watchedPlacesNotifiedAt
+    const result = await adminDb.runTransaction(async (transaction) => {
+      const docRef = adminDb!.collection("incidents").doc(targetId);
+      const snap = await transaction.get(docRef);
+      
+      if (!snap.exists) {
+        throw new Error("NOT_FOUND");
+      }
+      const incidentData = snap.data();
+      if (!incidentData) throw new Error("NOT_FOUND");
+
+      // Seul l'auteur de l'incident (authorId == uid) ou le fondateur peut déclencher la notification
+      const isAuthor = incidentData.authorId === uid;
+      const founderUids = await getFounderUids(authUser);
+      const isFounder = founderUids.has(uid);
+      
+      if (!isAuthor && !isFounder) {
+        throw new Error("FORBIDDEN");
+      }
+
+      // Une seule fois par incident
+      if (incidentData.watchedPlacesNotifiedAt) {
+        throw new Error("ALREADY_NOTIFIED");
+      }
+
+      transaction.update(docRef, { 
+        watchedPlacesNotifiedAt: FieldValue.serverTimestamp() 
+      });
+
+      return { id: snap.id, ...(incidentData as any) };
     });
+
+    const notifyResult = await notifyWatchedPlacesForIncident(adminDb, vapidKeys, {
+      id: result.id,
+      type: result.type,
+      title: result.title,
+      description: result.description,
+      severity: result.severity,
+      lat: result.location?.lat ?? result.lat,
+      lng: result.location?.lng ?? result.lng,
+      location: result.location
+    });
+
+    res.json({ success: true, ...notifyResult });
+  } catch (err: any) {
+    if (err.message === "NOT_FOUND") {
+      return res.status(404).json({ success: false, error: "Incident introuvable." });
+    }
+    if (err.message === "FORBIDDEN") {
+      return res.status(403).json({ success: false, error: "Accès refusé." });
+    }
+    if (err.message === "ALREADY_NOTIFIED") {
+      return res.status(400).json({ success: false, error: "Notifications déjà envoyées pour cet incident." });
+    }
+    
+    console.warn("[Notify Watched Places Route Error]:", err?.message || err);
+    res.status(500).json({ success: false, error: err?.message || "Erreur interne" });
   }
 });
+
+// Rate Limiters pour la sécurité (Compteur en mémoire — remis à zéro au redémarrage du serveur)
+export const COPILOT_GUEST_DAILY_LIMIT = 5;
+export const COPILOT_AUTH_DAILY_LIMIT = 30;
+export const COPILOT_IP_GLOBAL_DAILY_LIMIT = Number(process.env.COPILOT_IP_DAILY_LIMIT) || 300; // Sécurité F10 : plafond global par IP configurable ou 300 par défaut
+export const COPILOT_MINUTE_LIMIT = 10;
+export const COPILOT_MAX_PROMPT_LENGTH = 1000;
+
+const copilotDailyUsageStore = new Map<string, number>();
+const copilotMinuteUsageStore = new Map<string, { count: number; windowStartMs: number }>();
+let copilotCurrentDayKey = new Date().toISOString().slice(0, 10);
+
+function ensureCopilotDayFresh(): string {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== copilotCurrentDayKey) {
+    copilotDailyUsageStore.clear();
+    copilotCurrentDayKey = today;
+  }
+  return copilotCurrentDayKey;
+}
+
+function isCopilotMinuteLimitReached(key: string, nowMs: number): boolean {
+  const entry = copilotMinuteUsageStore.get(key);
+  if (!entry || nowMs - entry.windowStartMs >= 60_000) {
+    return false;
+  }
+  return entry.count >= COPILOT_MINUTE_LIMIT;
+}
+
+function incrementCopilotMinuteCounter(key: string, nowMs: number): void {
+  const entry = copilotMinuteUsageStore.get(key);
+  if (!entry || nowMs - entry.windowStartMs >= 60_000) {
+    copilotMinuteUsageStore.set(key, { count: 1, windowStartMs: nowMs });
+  } else {
+    entry.count += 1;
+  }
+}
+
+export function resetCopilotRateLimitStore(): void {
+  copilotDailyUsageStore.clear();
+  copilotMinuteUsageStore.clear();
+  copilotCurrentDayKey = new Date().toISOString().slice(0, 10);
+}
+
+export const copilotRateLimiter: express.RequestHandler = async (req, res, next) => {
+  try {
+    const rawPrompt =
+      typeof req.body?.prompt === "string"
+        ? req.body.prompt
+        : typeof req.body?.question === "string"
+          ? req.body.question
+          : null;
+
+    if (!rawPrompt || typeof rawPrompt !== "string") {
+      res.status(400).json({
+        success: false,
+        error: "Le paramètre 'prompt' est requis."
+      });
+      return;
+    }
+
+    if (rawPrompt.length > COPILOT_MAX_PROMPT_LENGTH) {
+      res.status(400).json({
+        success: false,
+        error: "La question ne doit pas dépasser 1000 caractères.",
+        message: "La question ne doit pas dépasser 1000 caractères."
+      });
+      return;
+    }
+
+    const dayKey = ensureCopilotDayFresh();
+    const nowMs = Date.now();
+
+    // Normalisation de l'adresse IP cliente (req.ip avec trust proxy)
+    const rawIp = req.ip || req.socket?.remoteAddress || "unknown_ip";
+    const normalizedIp = ipKeyGenerator(rawIp);
+    const ipKey = `ip:${dayKey}:${normalizedIp}`;
+    const ipMinuteKey = `min:ip:${normalizedIp}`;
+    const usedByIp = copilotDailyUsageStore.get(ipKey) || 0;
+
+    const authUser =
+      (req as any).copilotAuthUser !== undefined
+        ? (req as any).copilotAuthUser
+        : await authenticateFirebaseRequest(req);
+    (req as any).copilotAuthUser = authUser;
+
+    // 1. Utilisateur CONNECTÉ (avec token Firebase valide) : max 30 requêtes / jour et 10 / minute par uid
+    // Sécurité F10 : plafond global par req.ip (configurable ou 300/jour) même en mode connecté
+    if (authUser && authUser.uid) {
+      const uidKey = `uid:${dayKey}:${authUser.uid}`;
+      const uidMinuteKey = `min:uid:${authUser.uid}`;
+      const usedByUid = copilotDailyUsageStore.get(uidKey) || 0;
+
+      if (usedByIp >= COPILOT_IP_GLOBAL_DAILY_LIMIT) {
+        res.status(429).json({
+          success: false,
+          error: `Limite quotidienne globale de ${COPILOT_IP_GLOBAL_DAILY_LIMIT} questions atteinte pour cette adresse IP. Réessayez demain.`,
+          message: `Limite quotidienne globale de ${COPILOT_IP_GLOBAL_DAILY_LIMIT} questions atteinte pour cette adresse IP. Réessayez demain.`
+        });
+        return;
+      }
+
+      if (usedByUid >= COPILOT_AUTH_DAILY_LIMIT) {
+        res.status(429).json({
+          success: false,
+          error: "Limite quotidienne de 30 questions atteinte. Réessayez demain.",
+          message: "Limite quotidienne de 30 questions atteinte. Réessayez demain."
+        });
+        return;
+      }
+      if (isCopilotMinuteLimitReached(uidMinuteKey, nowMs) || isCopilotMinuteLimitReached(ipMinuteKey, nowMs)) {
+        res.status(429).json({
+          success: false,
+          error: "Limite de 10 questions par minute atteinte. Patientez un instant.",
+          message: "Limite de 10 questions par minute atteinte. Patientez un instant."
+        });
+        return;
+      }
+      copilotDailyUsageStore.set(uidKey, usedByUid + 1);
+      copilotDailyUsageStore.set(ipKey, usedByIp + 1);
+      incrementCopilotMinuteCounter(uidMinuteKey, nowMs);
+      incrementCopilotMinuteCounter(ipMinuteKey, nowMs);
+      next();
+      return;
+    }
+
+    // 2. INVITÉ (sans token Firebase) : max 5 requêtes / jour par guestId ET par adresse IP (req.ip uniquement), et 10 / minute par IP
+    const guestId =
+      typeof req.body?.guestId === "string" && req.body.guestId.trim()
+        ? req.body.guestId.trim()
+        : null;
+    const guestKey = guestId ? `guest:${dayKey}:${guestId}` : null;
+
+    const usedByGuest = guestKey ? copilotDailyUsageStore.get(guestKey) || 0 : 0;
+
+    if (
+      usedByIp >= COPILOT_GUEST_DAILY_LIMIT ||
+      usedByIp >= COPILOT_IP_GLOBAL_DAILY_LIMIT ||
+      (guestKey && usedByGuest >= COPILOT_GUEST_DAILY_LIMIT) ||
+      isCopilotMinuteLimitReached(ipMinuteKey, nowMs)
+    ) {
+      res.status(429).json({
+        success: false,
+        error: "Limite de questions atteinte. Connecte-toi pour continuer.",
+        message: "Limite de questions atteinte. Connecte-toi pour continuer."
+      });
+      return;
+    }
+
+    copilotDailyUsageStore.set(ipKey, usedByIp + 1);
+    if (guestKey) {
+      copilotDailyUsageStore.set(guestKey, usedByGuest + 1);
+    }
+    incrementCopilotMinuteCounter(ipMinuteKey, nowMs);
+
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Sécurité F9 : Middleware d'authentification pour téléversements et rate-limiting basé sur authUser.uid
+export const requireAuthForUpload = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser || !authUser.uid || authUser.uid.startsWith("guest_") || authUser.uid.startsWith("dev_token_")) {
+    res.status(401).json({ error: "Non autorisé: Authentification requise pour téléverser un fichier." });
+    return;
+  }
+  (req as any).authUser = authUser;
+  next();
+};
 
 const uploadRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
@@ -5046,13 +5345,10 @@ const uploadRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      const token = authHeader.substring(7).trim();
-      if (token && token !== "undefined" && token !== "null") {
-        const tokenHash = crypto.createHash("sha256").update(token).digest("hex").substring(0, 16);
-        return `upload_uid_${tokenHash}`;
-      }
+    // Sécurité F9 : clé basée sur l'identifiant réel authUser.uid au lieu du hash du token brut
+    const uid = (req as any).authUser?.uid;
+    if (uid) {
+      return `upload_uid_${uid}`;
     }
     const ip = ipKeyGenerator(req.ip || "");
     return `upload_ip_${ip}`;
@@ -5277,11 +5573,9 @@ app.post("/api/admin/scam/review", async (req, res) => {
 });
 
 // Route Preuve Horodatée souveraine : calcul SHA-256 et horodatage serveur, bucket privé afrisos-private
-app.post("/api/proof/create", uploadRateLimiter, async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
-  if (!authUser || !authUser.uid) {
-    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
-  }
+// Sécurité F9 : requireAuthForUpload assure l'authentification et peuple authUser pour le rate limiter par UID
+app.post("/api/proof/create", requireAuthForUpload, uploadRateLimiter, async (req, res) => {
+  const authUser = (req as any).authUser;
 
   const { fileBase64, fileName, contentType, fileKey, position, description } = req.body || {};
   if (!fileBase64 && !fileKey) {
@@ -6364,39 +6658,32 @@ app.post("/api/consent", async (req, res) => {
   }
 });
 
+const UPLOAD_DAILY_LIMIT_PER_UID = 50;
+const uploadDailyUsageStore = new Map<string, number>();
+let uploadCurrentDayKey = new Date().toISOString().slice(0, 10);
+
+function ensureUploadDayFresh(): string {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== uploadCurrentDayKey) {
+    uploadDailyUsageStore.clear();
+    uploadCurrentDayKey = today;
+  }
+  return uploadCurrentDayKey;
+}
+
+export function resetUploadDailyUsageStore(): void {
+  uploadDailyUsageStore.clear();
+  uploadCurrentDayKey = new Date().toISOString().slice(0, 10);
+}
+
 // Cloudflare R2 Presigned URL Generation Endpoint
-app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
+// Sécurité F9 : Authentification centralisée via authenticateFirebaseRequest et rate-limiting par UID
+app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, async (req, res) => {
   console.log("[DEBUG] /api/storage/presigned-url called");
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader?.startsWith("Bearer ")) {
-      console.warn("[DEBUG] Missing or invalid Authorization header");
-      return res.status(401).json({ error: "Non autorisé: Header Authorization manquant ou invalide" });
-    }
-    const token = authHeader.split("Bearer ")[1];
-    if (!token || token === "undefined" || token === "null") {
-      console.warn("[DEBUG] Token is empty or literal undefined/null string");
-      return res.status(401).json({ error: "Non autorisé: Token vide ou invalide" });
-    }
-    
-    let uid = "anonymous";
-    try {
-      // In Firebase Admin v14, getAuth() without arguments uses the default app
-      const authAdmin = getAuth();
-      const decodedToken = await authAdmin.verifyIdToken(token);
-      uid = decodedToken.uid;
-      console.log(`[DEBUG] Token verified for UID: ${uid}`);
-    } catch (authErr: any) {
-      console.warn("[DEBUG] Firebase Admin verifyIdToken error:", authErr.message, "Trying Google Identity Toolkit fallback...");
-      
-      const verified = await authenticateFirebaseRequest(req);
-      if (verified && verified.uid && !verified.uid.startsWith('guest_') && !verified.uid.startsWith('dev_token_')) {
-        uid = verified.uid;
-        console.log(`[DEBUG] Token verified via Identity Toolkit API for UID: ${uid}`);
-      } else {
-        return res.status(401).json({ error: `Authentification échouée: ${authErr.message}` });
-      }
-    }
+    const authUser = (req as any).authUser;
+    const uid = authUser.uid;
+    console.log(`[DEBUG] Authenticated via authenticateFirebaseRequest for UID: ${uid}`);
 
     const { fileName, contentType, folder, fileSize } = req.body || {};
     console.log(`[DEBUG] Request body:`, { fileName, contentType, folder, fileSize });
@@ -6416,6 +6703,22 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       });
     }
 
+    const rawFileSize = fileSize !== undefined ? fileSize : (req.body?.size !== undefined ? req.body.size : req.body?.fileSizeInBytes);
+    const parsedFileSize = Number(rawFileSize);
+    if (
+      rawFileSize === undefined ||
+      rawFileSize === null ||
+      rawFileSize === "" ||
+      typeof rawFileSize === "boolean" ||
+      !Number.isFinite(parsedFileSize) ||
+      parsedFileSize <= 0
+    ) {
+      return res.status(400).json({
+        error: "Le paramètre 'fileSize' est obligatoire et doit être strictement positif (> 0 octet)."
+      });
+    }
+    const declaredSize = Math.floor(parsedFileSize);
+
     const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs" || folder === "subscriptions/proofs" || (typeof folder === "string" && folder.startsWith("verifications"));
 
     // Validation stricte de la taille maximale et du type MIME
@@ -6427,8 +6730,7 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
         });
       }
       const MAX_WALLET_PROOF_BYTES = 5 * 1024 * 1024; // 5 Mo
-      const declaredSize = Number(fileSize || req.body?.size || req.body?.fileSizeInBytes);
-      if (!isNaN(declaredSize) && declaredSize > MAX_WALLET_PROOF_BYTES) {
+      if (declaredSize > MAX_WALLET_PROOF_BYTES) {
         return res.status(400).json({
           error: `Fichier de reçu trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée est de 5 Mo.`
         });
@@ -6436,19 +6738,16 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
     } else {
       const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 Mo
       const MAX_VIDEO_BYTES = 150 * 1024 * 1024; // 150 Mo
-      const declaredSize = Number(fileSize || req.body?.size || req.body?.fileSizeInBytes);
 
-      if (!isNaN(declaredSize) && declaredSize > 0) {
-        if (cleanContentType.startsWith("image/") && declaredSize > MAX_IMAGE_BYTES) {
-          return res.status(400).json({
-            error: `Fichier image trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée pour une photo est de 10 Mo.`
-          });
-        }
-        if (cleanContentType.startsWith("video/") && declaredSize > MAX_VIDEO_BYTES) {
-          return res.status(400).json({
-            error: "Vidéo trop lourde (max 150 Mo)"
-          });
-        }
+      if (cleanContentType.startsWith("image/") && declaredSize > MAX_IMAGE_BYTES) {
+        return res.status(400).json({
+          error: `Fichier image trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée pour une photo est de 10 Mo.`
+        });
+      }
+      if (cleanContentType.startsWith("video/") && declaredSize > MAX_VIDEO_BYTES) {
+        return res.status(400).json({
+          error: "Vidéo trop lourde (max 150 Mo)"
+        });
       }
     }
 
@@ -6456,6 +6755,16 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
     if (!folder || typeof folder !== "string" || !isFolderValid) {
       return res.status(400).json({ 
         error: `Dossier cible '${folder}' invalide.` 
+      });
+    }
+
+    // Plafond quotidien d'uploads par uid (50 uploads / jour / uid)
+    const uploadDayKey = ensureUploadDayFresh();
+    const uidDailyKey = `upload:${uploadDayKey}:${uid}`;
+    const usedUploadsToday = uploadDailyUsageStore.get(uidDailyKey) || 0;
+    if (usedUploadsToday >= UPLOAD_DAILY_LIMIT_PER_UID) {
+      return res.status(429).json({
+        error: `Limite quotidienne de téléversements atteinte (${UPLOAD_DAILY_LIMIT_PER_UID} fichiers par jour maximum). Réessayez demain.`
       });
     }
 
@@ -6512,10 +6821,12 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       Bucket: targetBucket,
       Key: objectKey,
       ContentType: cleanContentType,
+      ContentLength: declaredSize,
     });
 
     const expiresIn = 600; 
     const uploadUrl = await getSignedUrl(s3, command, { expiresIn });
+    uploadDailyUsageStore.set(uidDailyKey, usedUploadsToday + 1);
 
     if (isPrivateFolder) {
       console.log("[DEBUG] Private presigned upload URL generated successfully (no publicUrl returned)");
@@ -6525,6 +6836,7 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
         objectKey,
         signedContentType: cleanContentType,
         contentType: cleanContentType,
+        signedContentLength: declaredSize,
         expiresIn,
       });
     }
@@ -6546,6 +6858,7 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       publicUrl,
       signedContentType: cleanContentType,
       contentType: cleanContentType,
+      signedContentLength: declaredSize,
       expiresIn,
     });
   } catch (error: any) {
@@ -6968,9 +7281,21 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       return;
     }
 
+    if (prompt.length > COPILOT_MAX_PROMPT_LENGTH) {
+      res.status(400).json({
+        success: false,
+        error: "La question ne doit pas dépasser 1000 caractères.",
+        message: "La question ne doit pas dépasser 1000 caractères."
+      });
+      return;
+    }
+
     // Authentification cryptographique Firebase (ne JAMAIS faire confiance à req.body.userId)
     const tAuthStart = Date.now();
-    authUser = await authenticateFirebaseRequest(req);
+    authUser =
+      (req as any).copilotAuthUser !== undefined
+        ? (req as any).copilotAuthUser
+        : await authenticateFirebaseRequest(req);
     tAuth = Date.now() - tAuthStart;
     const isAuth = Boolean(authUser && authUser.uid);
     const verifiedUserId = isAuth ? authUser!.uid : "guest";
@@ -9039,7 +9364,7 @@ QUESTION :
 });
 
 // Alias POST /api/copilot/chat -> /api/copilot/query pour assurer la comptabilité ascendante du client Raphaël
-app.post("/api/copilot/chat", copilotRateLimiter, async (req, res) => {
+app.post("/api/copilot/chat", async (req, res) => {
   req.url = "/api/copilot/query";
   return (app as any)._router.handle(req, res);
 });
@@ -9203,6 +9528,20 @@ app.post("/api/raphael/chat/clear", async (req, res) => {
 // RAPHAËL SECURE PROGRESSION SERVER-SIDE VALIDATION
 // ========================================================
 
+export const SERVER_RAPHAEL_MISSIONS_XP: Record<string, number> = {
+  m1: 25,
+  m2: 25,
+  m3: 30,
+  first_checkin: 25,
+  first_safety_check: 30,
+  first_route_protection: 50,
+  community_guardian: 50,
+  scam_alert_verified: 40
+};
+
+export const RAPHAEL_SAFETY_DAILY_LIMIT = 3;
+export const RAPHAEL_DAILY_XP_CAP = 150;
+
 interface ServerRaphaelProgress {
   userId: string;
   xp: number;
@@ -9218,6 +9557,8 @@ interface ServerRaphaelProgress {
     date: string;
     conversationCount: number;
     summaryViewed: boolean;
+    safetyCount: number;
+    xpEarnedToday: number;
   };
 }
 
@@ -9235,15 +9576,24 @@ function getEvolutionStageForLevel(level: number): string {
 
 const inMemoryRaphaelProgress: Record<string, ServerRaphaelProgress> = {};
 
-app.post("/api/raphael/action", async (req, res) => {
+export function resetInMemoryRaphaelProgress(): void {
+  for (const key of Object.keys(inMemoryRaphaelProgress)) {
+    delete inMemoryRaphaelProgress[key];
+  }
+}
+
+export async function handleRaphaelAction(req: express.Request, res: express.Response) {
   try {
-    const authUser = await authenticateFirebaseRequest(req);
+    const isTestMockAuth = Boolean(process.env.VITEST && (req as any).raphaelTestAuthUser !== undefined);
+    const authUser = isTestMockAuth
+      ? (req as any).raphaelTestAuthUser
+      : await authenticateFirebaseRequest(req);
     if (!authUser) {
       res.status(401).json({ error: "Authentification requise pour enregistrer une action Raphaël." });
       return;
     }
 
-    const { action, missionId, missionXpReward } = req.body || {};
+    const { action, missionId } = req.body || {};
     if (!action) {
       res.status(400).json({ error: "Le paramètre 'action' est requis." });
       return;
@@ -9257,16 +9607,16 @@ app.post("/api/raphael/action", async (req, res) => {
     }
 
     const userId = authUser.uid;
-    let useInMemoryFallback = !adminDb;
+    let useInMemoryFallback = !adminDb || isTestMockAuth;
 
     // Fetch skill tree dynamically from Firestore, fall back to SERVER_INITIAL_SKILL_TREE
-    let globalSkills = await getGlobalSkillsTree();
+    let globalSkills = isTestMockAuth ? [...SERVER_INITIAL_SKILL_TREE] : await getGlobalSkillsTree();
 
     let progress: ServerRaphaelProgress;
 
     try {
-      if (!adminDb) {
-        throw new Error("Firestore Admin reference is null");
+      if (useInMemoryFallback || !adminDb) {
+        throw new Error("Firestore Admin reference is null or in-memory fallback requested");
       }
       const docRef = adminDb.collection("users").doc(userId).collection("raphaelProgress").doc("state");
       const docSnap = await docRef.get();
@@ -9293,7 +9643,9 @@ app.post("/api/raphael/action", async (req, res) => {
       }
     } catch (dbErr: any) {
       const errMsg = dbErr?.message || dbErr?.toString() || "Firestore unavailable";
-      console.log(`[Raphael Action API] Firestore progress read skipped (using in-memory fallback). Detail: ${errMsg.split('\n')[0]}`);
+      if (!isTestMockAuth) {
+        console.log(`[Raphael Action API] Firestore progress read skipped (using in-memory fallback). Detail: ${errMsg.split('\n')[0]}`);
+      }
       useInMemoryFallback = true;
       if (inMemoryRaphaelProgress[userId]) {
         progress = inMemoryRaphaelProgress[userId];
@@ -9331,8 +9683,16 @@ app.post("/api/raphael/action", async (req, res) => {
       progress.dailyStats = {
         date: todayStr,
         conversationCount: 0,
-        summaryViewed: false
+        summaryViewed: false,
+        safetyCount: 0,
+        xpEarnedToday: 0
       };
+    }
+    if (typeof progress.dailyStats.safetyCount !== "number") {
+      progress.dailyStats.safetyCount = 0;
+    }
+    if (typeof progress.dailyStats.xpEarnedToday !== "number") {
+      progress.dailyStats.xpEarnedToday = 0;
     }
 
     if (action === "conversation") {
@@ -9355,9 +9715,15 @@ app.post("/api/raphael/action", async (req, res) => {
         reason = "Sommaire déjà consulté aujourd'hui";
       }
     } else if (action === "safety") {
-      xpToAdd = 30;
-      reason = "Action utile avec Raphaël (Vérification de sécurité)";
-      progress.conditionsProgress.safety_actions_verified = (progress.conditionsProgress.safety_actions_verified || 0) + 1;
+      if (progress.dailyStats.safetyCount < RAPHAEL_SAFETY_DAILY_LIMIT) {
+        xpToAdd = 30;
+        reason = "Action utile avec Raphaël (Vérification de sécurité)";
+        progress.dailyStats.safetyCount += 1;
+        progress.conditionsProgress.safety_actions_verified = (progress.conditionsProgress.safety_actions_verified || 0) + 1;
+      } else {
+        xpToAdd = 0;
+        reason = `Plafond quotidien d'actions de sécurité atteint (Max ${RAPHAEL_SAFETY_DAILY_LIMIT} par jour)`;
+      }
     } else if (action === "daily_checkin") {
       const lastCheckinDateStr = progress.conditionsProgress.last_daily_checkin_date;
       const todayStr = new Date().toISOString().split('T')[0]; // server date ISO string splitting for UTC day stability
@@ -9372,21 +9738,37 @@ app.post("/api/raphael/action", async (req, res) => {
         reason = "Check-in quotidien déjà effectué pour aujourd'hui (cooldown actif)";
       }
     } else if (action === "complete_mission") {
-      if (!missionId) {
-        res.status(400).json({ error: "Le paramètre 'missionId' est requis pour valider une mission." });
+      if (
+        !missionId ||
+        typeof missionId !== "string" ||
+        !Object.prototype.hasOwnProperty.call(SERVER_RAPHAEL_MISSIONS_XP, missionId)
+      ) {
+        res.status(400).json({ error: "Mission invalide ou inconnue côté serveur.", xpAdded: 0 });
         return;
       }
       if (progress.missionsCompleted.includes(missionId)) {
         xpToAdd = 0;
         reason = `Mission ${missionId} déjà validée. Pas de double attribution d'XP.`;
       } else {
-        xpToAdd = Number(missionXpReward) || 50;
+        xpToAdd = SERVER_RAPHAEL_MISSIONS_XP[missionId];
         reason = `Mission complétée: ${missionId}`;
         progress.missionsCompleted.push(missionId);
       }
     } else {
       res.status(400).json({ error: "Type d'action Raphaël non supporté ou invalide." });
       return;
+    }
+
+    if (xpToAdd > 0) {
+      const earnedToday = progress.dailyStats.xpEarnedToday || 0;
+      const remainingDailyXp = Math.max(0, RAPHAEL_DAILY_XP_CAP - earnedToday);
+      if (xpToAdd > remainingDailyXp) {
+        xpToAdd = remainingDailyXp;
+        if (xpToAdd === 0) {
+          reason = `Plafond quotidien global d'XP atteint (Max ${RAPHAEL_DAILY_XP_CAP} XP par jour)`;
+        }
+      }
+      progress.dailyStats.xpEarnedToday = earnedToday + xpToAdd;
     }
 
     let leveledUp = false;
@@ -9511,7 +9893,9 @@ app.post("/api/raphael/action", async (req, res) => {
     console.error("[Raphael Action API Error]:", error);
     res.status(500).json({ error: error?.message || "Erreur serveur lors de l'enregistrement de l'action." });
   }
-});
+}
+
+app.post("/api/raphael/action", handleRaphaelAction);
 
 // ========================================================
 // PUSH NOTIFICATIONS SYSTEM & VAPID (Phase 13.1)
@@ -10212,13 +10596,40 @@ function normalizePhoneNumber(phone: string): string {
   return clean;
 }
 
-// 7b. POST /api/sos/notify-founder (Dedicated authenticated route to guarantee founder SOS push regardless of SMS/contacts state)
-app.post("/api/sos/notify-founder", async (req, res) => {
+// Sécurité F6 : Authentification et rate-limiter plafonnant à 5 notifications push Fondateur par jour et par uid
+const requireAuthForFounderSos = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     res.status(401).json({ error: "Authentification requise." });
     return;
   }
+  (req as any).authUser = authUser;
+  next();
+};
+
+const founderSosNotifyRateLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000, // 24 heures (1 jour)
+  max: 5, // Maximum 5 notifications push Fondateur par jour et par uid
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const uid = (req as any).authUser?.uid;
+    if (uid) return `founder_sos_uid_${uid}`;
+    return `founder_sos_ip_${ipKeyGenerator(req.ip || '')}`;
+  },
+  handler: (_req, res) => {
+    res.setHeader("Retry-After", "86400");
+    res.status(429).json({
+      success: false,
+      error: "Limite quotidienne atteinte : maximum 5 notifications push Fondateur par jour par utilisateur.",
+      retryAfterSec: 86400
+    });
+  }
+});
+
+// 7b. POST /api/sos/notify-founder (Dedicated authenticated route to guarantee founder SOS push regardless of SMS/contacts state)
+app.post("/api/sos/notify-founder", requireAuthForFounderSos, founderSosNotifyRateLimiter, async (req, res) => {
+  const authUser = (req as any).authUser;
 
   const { sosId, shareId: bodyShareId } = req.body || {};
   if (!sosId) {
@@ -14095,7 +14506,7 @@ async function startServer() {
         .limit(30)
         .get();
 
-      const notifications = snap.docs.map(d => d.data());
+      const notifications = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       return res.json({
         success: true,
         notifications
@@ -14103,6 +14514,228 @@ async function startServer() {
     } catch (err: any) {
       console.warn("[Get Citizen Notifications Warning]:", err);
       return res.json({ success: true, notifications: [] });
+    }
+  });
+
+  // 11b. POST /api/notifications/author-reaction : Notification anonyme à l'auteur (👍 confirmation / 👎 contestation) avec regroupement intelligent
+  app.post("/api/notifications/author-reaction", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      const reactorUid = String(authUser.uid).trim();
+
+      // Rate limit : 30 requêtes par heure par uid
+      const nowMs = Date.now();
+      const windowMs = 60 * 60 * 1000;
+      let userLog = authorReactionRateLimitStore.get(reactorUid) || [];
+      userLog = userLog.filter(t => nowMs - t < windowMs);
+      if (userLog.length >= 30) {
+        return res.status(429).json({ success: false, error: "Trop de requêtes. Veuillez patienter une heure." });
+      }
+      userLog.push(nowMs);
+      authorReactionRateLimitStore.set(reactorUid, userLog);
+
+      const { targetId, targetKind, reactionType } = req.body || {};
+      const cleanTargetId = typeof targetId === "string" ? targetId.trim() : "";
+      
+      if (!cleanTargetId) {
+        return res.status(400).json({ success: false, error: "Identifiant cible requis." });
+      }
+
+      if (!adminDb) {
+        return res.json({ success: true, skipped: "no_db" });
+      }
+
+      // 1. Charger le document cible (incidents ou publications)
+      const resolvedKind = targetKind === "incident" || cleanTargetId.startsWith("inc_") ? "incident" : "publication";
+      const colName = resolvedKind === "incident" ? "incidents" : "publications";
+      const docSnap = await adminDb.collection(colName).doc(cleanTargetId).get();
+      
+      if (!docSnap.exists) {
+        return res.json({ success: true, skipped: "doc_not_found" });
+      }
+      const docData = docSnap.data();
+      if (!docData) return res.json({ success: true, skipped: "no_data" });
+
+      // 2. Vérifier que le demandeur a réellement réagi
+      const normalizedReaction: "like" | "dislike" =
+        reactionType === "dislike" || reactionType === "contest" ? "dislike" : "like";
+      
+      let hasReacted = false;
+      if (resolvedKind === "incident") {
+        const confirmers = Array.isArray(docData.confirmerIds) ? docData.confirmerIds : [];
+        const contesters = Array.isArray(docData.contesterIds) ? docData.contesterIds : [];
+        hasReacted = normalizedReaction === "like" ? confirmers.includes(reactorUid) : contesters.includes(reactorUid);
+      } else {
+        const likers = Array.isArray(docData.likedBy) ? docData.likedBy : [];
+        const dislikers = Array.isArray(docData.dislikedBy) ? docData.dislikedBy : [];
+        hasReacted = normalizedReaction === "like" ? likers.includes(reactorUid) : dislikers.includes(reactorUid);
+      }
+
+      if (!hasReacted) {
+        return res.json({ success: true, skipped: "no_reaction_verified" });
+      }
+
+      // 3. Si l'auteur du document == demandeur : ignore
+      const cleanAuthorId = docData.authorId || docData.userId || docData.createdBy;
+      if (!cleanAuthorId || cleanAuthorId === reactorUid) {
+        return res.json({ success: true, skipped: "self_reaction_or_no_author" });
+      }
+
+      const safeTargetId = cleanTargetId.replace(/[^a-zA-Z0-9_-]/g, "_");
+      const notifId = `notif_reaction_${normalizedReaction}_${safeTargetId}`;
+      const groupingKey = `${normalizedReaction}:${cleanTargetId}`;
+      const nowIso = new Date(nowMs).toISOString();
+      const groupingWindowMs = 60 * 60 * 1000;
+
+      // Lecture éventuelle de la notification existante dans Firestore
+      const notifRef = adminDb.collection("users").doc(cleanAuthorId).collection("notifications").doc(notifId);
+      const existingSnap = await notifRef.get();
+      const existingData = existingSnap.exists ? existingSnap.data() : null;
+      const existingMs = existingData?.createdAt ? new Date(existingData.createdAt).getTime() : 0;
+      const isExistingInWindow = Boolean(existingData && existingMs > 0 && nowMs - existingMs <= groupingWindowMs);
+
+      let winEntry = serverAuthorReactionWindows.get(groupingKey);
+      if (!winEntry || nowMs - winEntry.lastReactionMs > groupingWindowMs || !isExistingInWindow) {
+        const baseCount = isExistingInWindow && typeof existingData?.metadata?.reactionCount === "number"
+          ? Math.max(1, existingData.metadata.reactionCount)
+          : 0;
+        winEntry = {
+          lastReactionMs: nowMs,
+          count: baseCount,
+          distinctReactorUids: new Set<string>()
+        };
+        serverAuthorReactionWindows.set(groupingKey, winEntry);
+      }
+
+      if (winEntry.distinctReactorUids.has(reactorUid)) {
+        return res.json({ success: true, skipped: "duplicate_reactor_in_window", reactionCount: winEntry.count });
+      }
+
+      winEntry.distinctReactorUids.add(reactorUid);
+      winEntry.count += 1;
+      winEntry.lastReactionMs = nowMs;
+
+      const reactionCount = winEntry.count;
+
+      const typeLabels: Record<string, string> = {
+        accident: "Accident",
+        incendie: "Incendie",
+        inondation: "Inondation",
+        route_bloquee: "Route bloquée",
+        trafic: "Embouteillage",
+        embouteillage: "Embouteillage",
+        coupure: "Coupure",
+        danger: "Danger",
+        agression: "Agression",
+        vol: "Vol / Braquage",
+        enlevement: "Enlèvement",
+        sos_vital: "Urgence SOS",
+        manifestation: "Manifestation",
+        panne: "Panne",
+        infrastructure: "Infrastructure",
+        sante: "Urgence médicale",
+        autre: "Signalement"
+      };
+
+      const docType = docData.type || docData.incidentType || "";
+      const rawTypeKey = typeof docType === "string" ? docType.trim().toLowerCase() : "";
+      let typeLabel = typeLabels[rawTypeKey] || "";
+      if (!typeLabel) {
+        const rawTitle = typeof docData.title === "string" ? docData.title.trim() : "";
+        const firstPart = rawTitle.split(/[-–—•:\n]/)[0].trim();
+        typeLabel = firstPart ? (firstPart.length > 36 ? `${firstPart.slice(0, 36).trim()}…` : firstPart) : "Signalement";
+      }
+
+      // 4. Limite le quartier à 40 caractères, retire les caractères de contrôle
+      const rawQuartier = String(
+        docData.location?.district || docData.location?.addressName || docData.location?.city || ""
+      ).trim();
+      const cleanQuartier = rawQuartier.replace(/[\x00-\x1F\x7F-\x9F]/g, "").slice(0, 40).trim();
+
+      const typeAtQuartier = cleanQuartier && !typeLabel.toLowerCase().includes(cleanQuartier.toLowerCase())
+        ? `${typeLabel} à ${cleanQuartier}`
+        : typeLabel;
+
+      // RÈGLE 2 & 3 & 5 : Message strictement anonyme ("Quelqu'un" ou "X personnes"), regroupé, et ton informatif pour un dislike
+      let notifTitle: string;
+      let notifMessage: string;
+      if (normalizedReaction === "like") {
+        notifTitle = reactionCount === 1
+          ? "✅ Signalement confirmé"
+          : `✅ ${reactionCount} confirmations sur votre signalement`;
+        notifMessage = reactionCount === 1
+          ? `✅ Quelqu'un a confirmé votre signalement ${typeAtQuartier}`
+          : `✅ ${reactionCount} personnes ont confirmé votre signalement ${typeAtQuartier}`;
+      } else {
+        notifTitle = reactionCount === 1
+          ? "Information sur votre signalement"
+          : `Information : ${reactionCount} retours sur votre signalement`;
+        notifMessage = reactionCount === 1
+          ? `⚠️ Quelqu'un a contesté votre signalement ${typeAtQuartier} — vérifiez les détails`
+          : `⚠️ ${reactionCount} personnes ont contesté votre signalement ${typeAtQuartier} — vérifiez les détails`;
+      }
+
+      const notifDoc = {
+        id: notifId,
+        title: notifTitle,
+        message: notifMessage,
+        type: "community",
+        severity: "faible",
+        iconName: normalizedReaction === "like" ? "ThumbsUp" : "Info",
+        ...(resolvedKind === "incident" ? { incidentId: cleanTargetId } : {}),
+        read: false,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        metadata: {
+          isAuthorReactionNotification: true,
+          reactionType: normalizedReaction,
+          reactionCount,
+          targetId: cleanTargetId,
+          targetKind: resolvedKind,
+          publicationId: cleanTargetId,
+          ...(resolvedKind === "incident" ? { incidentId: cleanTargetId } : {}),
+          targetAuthorId: cleanAuthorId,
+          typeAtQuartier
+        }
+      };
+
+      await notifRef.set(notifDoc);
+
+      // Envoi Push Web (VAPID)
+      if (vapidKeys && vapidKeys.publicKey && vapidKeys.privateKey && !isBackgroundJobsDisabled) {
+        try {
+          const tokensSnap = await adminDb.collection("users").doc(cleanAuthorId).collection("push_tokens").get();
+          if (!tokensSnap.empty) {
+            webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+            const pushPayload = JSON.stringify({
+              title: notifTitle,
+              body: notifMessage,
+              icon: "/icons/icon-192.png",
+              badge: "/icons/icon-192.png",
+              tag: `afrisos_notif_${notifId}`,
+              data: { url: "/notifications", ...notifDoc.metadata }
+            });
+            for (const docSnap of tokensSnap.docs) {
+              const sub = docSnap.data();
+              if (sub && sub.endpoint && sub.keys) {
+                await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, pushPayload).catch(() => {});
+              }
+            }
+          }
+        } catch {}
+      }
+
+      return res.json({
+        success: true,
+        notificationId: notifId,
+        reactionCount
+      });
+    } catch (err: any) {
+      console.warn("[Author Reaction Notification Warning]:", err);
+      return res.status(500).json({ success: false, error: "Erreur notification auteur." });
     }
   });
 

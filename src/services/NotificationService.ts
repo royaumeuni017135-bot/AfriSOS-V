@@ -111,19 +111,50 @@ export class NotificationService {
 
         const syncedIdsSet = new Set(syncedIds);
         const existingInRepo = NotificationRepository.getAll();
-        const existingInRepoIds = new Set(existingInRepo.map(n => n.id));
+        const existingByIdMap = new Map(existingInRepo.map(n => [n.id, n]));
         let addedCount = 0;
 
         for (const remoteNotif of data.notifications) {
-          if (!remoteNotif.id || syncedIdsSet.has(remoteNotif.id)) continue;
+          if (!remoteNotif.id) continue;
+          const existingLocal = existingByIdMap.get(remoteNotif.id);
+          if (existingLocal) {
+            const remoteCount = remoteNotif.metadata?.reactionCount;
+            const localCount = existingLocal.metadata?.reactionCount;
+            const hasChanged =
+              (remoteNotif.message && remoteNotif.message !== existingLocal.message) ||
+              (typeof remoteCount === 'number' && remoteCount !== localCount);
+            if (!hasChanged) continue;
+
+            NotificationRepository.upsert({
+              id: remoteNotif.id,
+              title: remoteNotif.title || existingLocal.title || 'Notification',
+              message: remoteNotif.message || existingLocal.message || '',
+              type: remoteNotif.type || existingLocal.type || 'system',
+              severity: remoteNotif.severity || existingLocal.severity || 'faible',
+              iconName: remoteNotif.iconName || existingLocal.iconName,
+              incidentId: remoteNotif.incidentId || remoteNotif.metadata?.incidentId || existingLocal.incidentId,
+              deepLink: remoteNotif.metadata?.actionUrl || existingLocal.deepLink,
+              createdAt: remoteNotif.updatedAt ?? remoteNotif.createdAt ?? existingLocal.createdAt,
+              read: Boolean(remoteNotif.read),
+              metadata: remoteNotif.metadata || remoteNotif.data || existingLocal.metadata
+            });
+            addedCount++;
+            continue;
+          }
+
+          if (syncedIdsSet.has(remoteNotif.id)) continue;
           
           NotificationRepository.add({
+            id: remoteNotif.id,
             title: remoteNotif.title || 'Notification',
             message: remoteNotif.message || '',
             type: remoteNotif.type || 'system',
             severity: remoteNotif.severity || 'faible',
-            incidentId: remoteNotif.metadata?.incidentId,
-            deepLink: remoteNotif.metadata?.actionUrl
+            iconName: remoteNotif.iconName,
+            incidentId: remoteNotif.incidentId || remoteNotif.metadata?.incidentId || remoteNotif.data?.incidentId,
+            deepLink: remoteNotif.metadata?.actionUrl,
+            createdAt: remoteNotif.createdAt ?? remoteNotif.timestamp,
+            metadata: remoteNotif.metadata || remoteNotif.data || undefined
           });
           
           syncedIds.unshift(remoteNotif.id);

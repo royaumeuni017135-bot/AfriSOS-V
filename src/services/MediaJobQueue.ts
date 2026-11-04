@@ -511,8 +511,10 @@ export class MediaJobQueueService {
         mediaType: mediaType as any,
         posterUrl: primaryMedia?.posterUrl,
         authorHasPass: job.payload.authorHasPass,
-        allowLikes: job.payload.allowLikes !== false,
-        allowComments: job.payload.allowComments !== false
+        allowLikes: job.payload.allowLikes !== false && !job.payload.likesDisabled,
+        allowComments: job.payload.allowComments !== false && !job.payload.commentsDisabled,
+        likesDisabled: Boolean(job.payload.likesDisabled || job.payload.allowLikes === false),
+        commentsDisabled: Boolean(job.payload.commentsDisabled || job.payload.allowComments === false)
       };
 
       console.log('[MediaJobQueue] Création incident :', {

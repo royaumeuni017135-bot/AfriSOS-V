@@ -10,9 +10,7 @@ export const FOUNDER_EMAIL = 'Jhs.kmj7@gmail.com';
 export const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
 export const FOUNDER_UID = 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2';
 export const SUPREME_FOUNDER_EMAILS: readonly string[] = ['Jhs.kmj7@gmail.com'];
-export const BLACKLISTED_FOUNDER_EMAILS: readonly string[] = [
-  'royaumeuni017135@gmail.com'
-];
+export const BLACKLISTED_FOUNDER_EMAILS: readonly string[] = ['royaumeuni017135@gmail.com'];
 
 export function isBlacklistedFounderEmail(subject?: any): boolean {
   if (!subject) return false;

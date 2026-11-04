@@ -161,7 +161,7 @@ describe('FeedCard Visual Retouches — Header Menu, 36px Buttons, Forward Share
     expect(timeSpan).toBeTruthy();
     expect(timeSpan?.textContent).toContain('À l\'instant');
 
-    const locationSpan = container.querySelector('.truncate.min-w-0');
+    const locationSpan = container.querySelector('.break-words.min-w-0');
     expect(locationSpan).toBeTruthy();
     expect(locationSpan?.textContent).toContain('Marcory Zone 4');
   });

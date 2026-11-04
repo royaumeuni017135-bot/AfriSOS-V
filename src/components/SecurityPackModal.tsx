@@ -315,23 +315,72 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                 </span>
               </div>
 
-              {myPlan.effective.plan === 'pack' && myPlan.entitlement ? (
-                <div className="space-y-0.5 pt-0.5">
-                  <p className="text-xs font-bold text-gray-900 dark:text-white">
-                    {effectiveDailyLimit} alertes SOS par jour · {effectiveMaxContacts} contacts prévenus par alerte · jusqu'à {effectiveDailyLimit * effectiveMaxContacts} SMS par jour
-                  </p>
-                  <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-                    <Calendar className="w-3 h-3" />
-                    <span>
-                      Actif jusqu'au{' '}
-                      {new Date(myPlan.entitlement.expiresAt).toLocaleDateString('fr-FR')}
+              {myPlan.effective.plan === 'pack' && myPlan.entitlement ? (() => {
+                const matchingPack = activePacks.find((p) => p.id === myPlan.entitlement?.packId);
+                const activePackDurationDays =
+                  matchingPack?.durationDays ||
+                  Math.max(
+                    1,
+                    Math.round(
+                      (new Date(myPlan.entitlement.expiresAt).getTime() -
+                        new Date(myPlan.entitlement.startsAt).getTime()) /
+                        (1000 * 60 * 60 * 24)
+                    )
+                  );
+                return (
+                  <div className="p-3 rounded-xl bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800 space-y-1 text-xs mt-1">
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• Durée :</span>
+                      <span className="font-mono font-bold text-gray-900 dark:text-white">{activePackDurationDays} jours</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• Alertes SOS par jour :</span>
+                      <span className="font-mono font-bold text-gray-900 dark:text-white">jusqu'à {effectiveDailyLimit}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• Contacts prévenus par alerte :</span>
+                      <span className="font-mono font-bold text-gray-900 dark:text-white">{effectiveMaxContacts}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• SMS par jour :</span>
+                      <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
+                      <span>• SMS sur toute la durée :</span>
+                      <span className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
+                        jusqu'à {effectiveDailyLimit * effectiveMaxContacts * activePackDurationDays} (plafond, pas une obligation)
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1 pt-1 border-t border-emerald-500/20">
+                      <Calendar className="w-3 h-3" />
+                      <span>
+                        Actif jusqu'au{' '}
+                        {new Date(myPlan.entitlement.expiresAt).toLocaleDateString('fr-FR')}
+                      </span>
+                    </p>
+                  </div>
+                );
+              })() : (
+                <div className="p-3 rounded-xl bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800 space-y-1 text-xs mt-1">
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                    <span>• Alertes SOS par jour :</span>
+                    <span className="font-mono font-bold text-gray-900 dark:text-white">jusqu'à {effectiveDailyLimit}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                    <span>• Contacts prévenus par alerte :</span>
+                    <span className="font-mono font-bold text-gray-900 dark:text-white">{effectiveMaxContacts}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                    <span>• SMS par jour :</span>
+                    <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
+                    <span>• SMS sur toute la durée :</span>
+                    <span className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
+                      jusqu'à {effectiveDailyLimit * effectiveMaxContacts} / jour (plafond, pas une obligation)
                     </span>
-                  </p>
+                  </div>
                 </div>
-              ) : (
-                <p className="text-xs font-bold text-gray-900 dark:text-white pt-0.5">
-                  {effectiveDailyLimit} alertes SOS par jour · {effectiveMaxContacts} contacts prévenus par alerte · jusqu'à {effectiveDailyLimit * effectiveMaxContacts} SMS par jour
-                </p>
               )}
             </div>
 
@@ -494,9 +543,14 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                   ▼
                 </span>
               </summary>
-              <p className="mt-2 pt-2 border-t border-amber-200/60 dark:border-[#D4AF37]/20 text-[11px] text-gray-700 dark:text-gray-300 leading-relaxed">
-                Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance, jusqu'au nombre indiqué. Exemple : 1 alerte avec 5 contacts = 5 SMS. La limite par jour protège votre compte, le Pack l'augmente.
-              </p>
+              <div className="mt-2 pt-2 border-t border-amber-200/60 dark:border-[#D4AF37]/20 text-[11px] text-gray-700 dark:text-gray-300 leading-relaxed space-y-1.5">
+                <p>
+                  Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance, jusqu'au nombre indiqué. Exemple : 1 alerte avec 5 contacts = 5 SMS. La limite par jour protège votre compte, le Pack l'augmente.
+                </p>
+                <p className="font-semibold text-amber-900 dark:text-[#D4AF37] p-2 rounded-lg bg-amber-100/60 dark:bg-[#1C1810]">
+                  Pack Mensuel : 6 alertes × 5 contacts = 30 SMS par jour ; sur 30 jours, 900 SMS au maximum.
+                </p>
+              </div>
             </details>
 
             <div className="flex items-center justify-between">
@@ -522,6 +576,9 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                   hasCrossedPrice && pack.originalPriceXof
                     ? Math.round((1 - effectivePrice / pack.originalPriceXof) * 100)
                     : null;
+
+                const maxDailySms = pack.dailySosSmsLimit * pack.maxAutoContacts;
+                const totalPeriodSms = maxDailySms * pack.durationDays;
 
                 return (
                   <div
@@ -571,21 +628,30 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                       </p>
                     )}
 
-                    {/* Avantages */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-3 flex-wrap text-[11px] font-bold text-gray-800 dark:text-gray-200">
-                        <span className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gray-100 dark:bg-black/50 border border-gray-200 dark:border-gray-800">
-                          <MessageSquare className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
-                          {pack.dailySosSmsLimit} alertes SOS / jour
-                        </span>
-                        <span className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gray-100 dark:bg-black/50 border border-gray-200 dark:border-gray-800">
-                          <Users className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
-                          {pack.maxAutoContacts} contacts prévenus par alerte
+                    {/* Bloc Détail 5 lignes */}
+                    <div className="p-3 rounded-xl bg-amber-50/60 dark:bg-black/40 border border-amber-200/80 dark:border-[#D4AF37]/25 space-y-1 text-xs">
+                      <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                        <span>• Durée :</span>
+                        <span className="font-mono font-bold text-gray-900 dark:text-white">{pack.durationDays} jours</span>
+                      </div>
+                      <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                        <span>• Alertes SOS par jour :</span>
+                        <span className="font-mono font-bold text-gray-900 dark:text-white">jusqu'à {pack.dailySosSmsLimit}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                        <span>• Contacts prévenus par alerte :</span>
+                        <span className="font-mono font-bold text-gray-900 dark:text-white">{pack.maxAutoContacts}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                        <span>• SMS par jour :</span>
+                        <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {maxDailySms}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
+                        <span>• SMS sur toute la durée :</span>
+                        <span className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
+                          jusqu'à {totalPeriodSms} (plafond, pas une obligation)
                         </span>
                       </div>
-                      <p className="text-[11px] font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
-                        = jusqu'à {pack.dailySosSmsLimit * pack.maxAutoContacts} SMS par jour pendant {pack.durationDays} jours
-                      </p>
                     </div>
 
                     {/* Prix et bouton Activer */}

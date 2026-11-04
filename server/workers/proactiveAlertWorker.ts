@@ -96,9 +96,219 @@ export async function sendUserProactivePushNotification(
   }
 }
 
+export function calculateHaversineDistanceKm(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const R = 6371; // Rayon terrestre en km
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+const INCIDENT_TYPE_LABELS: Record<string, string> = {
+  accident: "Accident de circulation",
+  incendie: "Incendie",
+  inondation: "Inondation",
+  route_bloquee: "Route bloquée",
+  trafic: "Embouteillage / Trafic dense",
+  coupure: "Coupure (Eau / Électricité)",
+  danger: "Danger / Urgence sécurité",
+  agression: "Agression / Insécurité",
+  autre: "Incident signalé"
+};
+
+export function formatIncidentTypeLabel(type?: string, title?: string): string {
+  const cleanType = (type || "").trim().toLowerCase();
+  const baseLabel = INCIDENT_TYPE_LABELS[cleanType] || (type ? String(type) : "Incident");
+  if (title && title.trim() && !title.toLowerCase().includes(baseLabel.toLowerCase())) {
+    return `${baseLabel} (${title.trim()})`;
+  }
+  return baseLabel;
+}
+
+export interface WatchedPlaceIncidentInput {
+  id: string;
+  type?: string;
+  title?: string;
+  description?: string;
+  severity?: string;
+  authorId?: string;
+  lat?: number;
+  lng?: number;
+  location?: {
+    lat?: number;
+    lng?: number;
+    city?: string;
+    district?: string;
+    addressName?: string;
+  };
+}
+
+export interface WatchedPlaceNotificationResult {
+  checkedPlaces: number;
+  notificationsCreated: number;
+  pushSent: number;
+  matchedPlaceIds: string[];
+}
+
+/**
+ * Vérifie la distance entre un nouvel incident et CHAQUE "lieu surveillé" (favoritePlaces)
+ * enregistré par les utilisateurs dans Firestore.
+ * Si l'incident survient dans un rayon de 2 km (ou alertRadiusKm configuré),
+ * crée une notification réelle dans Firestore (users/{uid}/notifications) et envoie un Web Push VAPID.
+ */
+export async function notifyWatchedPlacesForIncident(
+  adminDb: Firestore | null,
+  vapidKeys: { subject: string; publicKey: string; privateKey: string } | null,
+  incident: WatchedPlaceIncidentInput
+): Promise<WatchedPlaceNotificationResult> {
+  const summary: WatchedPlaceNotificationResult = {
+    checkedPlaces: 0,
+    notificationsCreated: 0,
+    pushSent: 0,
+    matchedPlaceIds: []
+  };
+
+  if (!adminDb || !incident || !incident.id) return summary;
+
+  const incLat = typeof incident.lat === "number" ? incident.lat : incident.location?.lat;
+  const incLng = typeof incident.lng === "number" ? incident.lng : incident.location?.lng;
+
+  if (typeof incLat !== "number" || typeof incLng !== "number" || isNaN(incLat) || isNaN(incLng)) {
+    return summary;
+  }
+
+  try {
+    const placesSnap = await adminDb.collectionGroup("favoritePlaces").get();
+    if (placesSnap.empty) return summary;
+
+    const incidentTypeLabel = formatIncidentTypeLabel(incident.type, incident.title);
+
+    for (const placeDoc of placesSnap.docs) {
+      const placeData = placeDoc.data();
+      if (!placeData || placeData.active === false) continue;
+
+      const ownerUid = placeData.userId || placeDoc.ref.parent.parent?.id;
+      if (!ownerUid || ownerUid === "guest" || ownerUid === "guest_user_id") continue;
+
+      const placeLat =
+        typeof placeData.lat === "number"
+          ? placeData.lat
+          : typeof placeData.point?.lat === "number"
+          ? placeData.point.lat
+          : null;
+      const placeLng =
+        typeof placeData.lng === "number"
+          ? placeData.lng
+          : typeof placeData.point?.lng === "number"
+          ? placeData.point.lng
+          : null;
+
+      if (placeLat === null || placeLng === null || isNaN(placeLat) || isNaN(placeLng)) {
+        continue;
+      }
+
+      summary.checkedPlaces++;
+
+      const radiusKm =
+        typeof placeData.alertRadiusKm === "number" && placeData.alertRadiusKm > 0
+          ? placeData.alertRadiusKm
+          : 2; // Rayon de 2 km par défaut
+
+      const distanceKm = calculateHaversineDistanceKm(incLat, incLng, placeLat, placeLng);
+      if (distanceKm > radiusKm) continue;
+
+      const placeId = String(placeData.id || placeDoc.id);
+      const placeName = String(
+        placeData.customName || placeData.point?.name || placeData.label || "Lieu surveillé"
+      ).trim();
+
+      // Identifiant déterministe pour éviter tout doublon pour un même couple (incident, lieu)
+      const safeIncidentId = String(incident.id).replace(/[^a-zA-Z0-9_-]/g, "_");
+      const safePlaceId = placeId.replace(/[^a-zA-Z0-9_-]/g, "_");
+      const notifId = `notif_watched_${safeIncidentId}_${safePlaceId}`;
+
+      const notifRef = adminDb
+        .collection("users")
+        .doc(ownerUid)
+        .collection("notifications")
+        .doc(notifId);
+
+      const existingSnap = await notifRef.get();
+      if (existingSnap.exists) {
+        continue;
+      }
+
+      const notifTitle = `📍 Lieu surveillé : ${placeName}`;
+      const notifMessage = `⚠️ Incident signalé près de votre lieu surveillé ${placeName} : ${incidentTypeLabel}`;
+      const nowIso = new Date().toISOString();
+
+      const notifPayload = {
+        id: notifId,
+        title: notifTitle,
+        message: notifMessage,
+        type: "alert",
+        severity: incident.severity || "modere",
+        incidentId: incident.id,
+        iconName: "MapPin",
+        read: false,
+        createdAt: nowIso,
+        metadata: {
+          isWatchedPlaceAlert: true,
+          placeId,
+          placeName,
+          distanceKm: Number(distanceKm.toFixed(2)),
+          alertRadiusKm: radiusKm,
+          incidentId: incident.id,
+          incidentType: incident.type || "autre"
+        }
+      };
+
+      await notifRef.set(notifPayload);
+      summary.notificationsCreated++;
+      summary.matchedPlaceIds.push(placeId);
+
+      if (vapidKeys) {
+        const pushRes = await sendUserProactivePushNotification(
+          adminDb,
+          vapidKeys,
+          ownerUid,
+          notifTitle,
+          notifMessage,
+          {
+            url: "/?route=notifications",
+            route: "notifications",
+            incidentId: incident.id,
+            placeId,
+            placeName,
+            isWatchedPlaceAlert: true
+          }
+        );
+        if (pushRes.success) {
+          summary.pushSent += pushRes.sentCount;
+        }
+      }
+    }
+  } catch (err: any) {
+    console.warn("[WatchedPlaces Geofencing Warning]:", err?.message || err);
+  }
+
+  return summary;
+}
+
 /**
  * MOTEUR D'ANALYSE PROACTIVE DE RAPHAËL (AfriSOS V2.0)
- * Évalue périodiquement les contextes utilisateurs (RaphaelMemory)
+ * Évalue périodiquement les contextes utilisateurs (RaphaelMemory) et les Lieux Surveillés
  * Croise avec les incidents en direct et déclenche des notifications préventives.
  */
 export async function evaluateProactiveAlerts(
@@ -135,13 +345,32 @@ export async function evaluateProactiveAlerts(
       city: string;
       severity: string;
       type: string;
+      lat?: number;
+      lng?: number;
     }> = [];
 
-    incidentsSnap.forEach((doc) => {
+    for (const doc of incidentsSnap.docs) {
       const data = doc.data();
       const createdAt = data.createdAt || '';
       const isSevere = data.severity === 'eleve' || data.severity === 'critique';
-      const isHazard = (data.type || '').toLowerCase().match(/(inondation|accident|agression|blocage|incendie|eboulement|manifestation)/);
+      const isHazard = (data.type || '').toLowerCase().match(/(inondation|accident|agression|blocage|incendie|eboulement|manifestation|route_bloquee|danger|coupure|trafic)/);
+
+      if (!createdAt || createdAt >= fourHoursAgo) {
+        // Évaluer la proximité avec chaque lieu surveillé (rayon 2 km par défaut)
+        const watchedRes = await notifyWatchedPlacesForIncident(adminDb, vapidKeys, {
+          id: doc.id,
+          type: data.type,
+          title: data.title,
+          description: data.description,
+          severity: data.severity,
+          lat: data.location?.lat ?? data.lat,
+          lng: data.location?.lng ?? data.lng,
+          location: data.location
+        });
+        if (watchedRes.notificationsCreated > 0) {
+          result.alertsSent += watchedRes.notificationsCreated;
+        }
+      }
 
       if ((isSevere || isHazard) && (!createdAt || createdAt >= fourHoursAgo)) {
         activeCriticalIncidents.push({
@@ -151,10 +380,12 @@ export async function evaluateProactiveAlerts(
           district: (data.district || data.communeId || data.location?.addressName || '').toLowerCase(),
           city: (data.city || data.location?.city || '').toLowerCase(),
           severity: data.severity || 'modere',
-          type: data.type || 'INCIDENT'
+          type: data.type || 'INCIDENT',
+          lat: data.location?.lat ?? data.lat,
+          lng: data.location?.lng ?? data.lng
         });
       }
-    });
+    }
 
     if (activeCriticalIncidents.length === 0) {
       return result;
