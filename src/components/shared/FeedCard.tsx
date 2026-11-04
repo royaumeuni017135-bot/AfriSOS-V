@@ -781,33 +781,8 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
           </div>
         </div>
 
-        {/* Badges Média & Statut Fondateur/Auteur + Menu ⋯ */}
+        {/* Menu ⋯ et actions Fondateur */}
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-          {/* Badge statut réservé au Fondateur/Auteur : raccourci "P" au lieu de "PUBLISHED" */}
-          {(isFounder || (pub.status && pub.status !== 'PUBLISHED')) && (
-            <span
-              className={`text-[9px] font-mono font-black px-1.5 py-0.5 rounded border shrink-0 ${
-                pub.status === 'PUBLISHED' || !pub.status
-                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                  : pub.status === 'PENDING'
-                  ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                  : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
-              }`}
-              title={pub.status === 'PUBLISHED' || !pub.status ? 'Publié (P)' : `Statut : ${pub.status}`}
-            >
-              {pub.status === 'PUBLISHED' || !pub.status ? 'P' : pub.status}
-            </span>
-          )}
-
-          {/* Badge média réservé au Fondateur/Auteur : raccourci "VID" pour les vidéos */}
-          {(isFounder || isAuthor) && pub.mediaType === 'VIDEO' && (
-            <span
-              className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-white/10 shrink-0"
-              title="Format vidéo (VID)"
-            >
-              🎥 VID
-            </span>
-          )}
 
           {isFounder && onFounderStatusChange && (
             <div className="flex items-center gap-1">

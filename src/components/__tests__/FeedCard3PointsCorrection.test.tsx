@@ -76,8 +76,8 @@ describe('FeedCard 3 Points Correction Tests', () => {
     vi.clearAllMocks();
   });
 
-  describe('Point 1 : Badges Fondateur abrégés (P et VID) sans chevauchement', () => {
-    it('affiche "P" au lieu de "PUBLISHED" et "VID" au lieu de "VIDÉO" pour lauteur/fondateur', () => {
+  describe('Point 1 : Suppression des badges Fondateur/Auteur (P et VID)', () => {
+    it('naffiche plus les badges "P", "PUBLISHED", "VID" ni "VIDÉO" pour lauteur/fondateur', () => {
       render(
         <FeedCard
           {...defaultProps}
@@ -88,17 +88,10 @@ describe('FeedCard 3 Points Correction Tests', () => {
         />
       );
 
-      // Check badge P
-      const badgeP = screen.getByText('P');
-      expect(badgeP).toBeTruthy();
-      expect(badgeP.getAttribute('title')).toBe('Publié (P)');
-
-      // Check badge VID
-      const badgeVid = screen.getByText(/VID/);
-      expect(badgeVid).toBeTruthy();
-      expect(badgeVid.getAttribute('title')).toBe('Format vidéo (VID)');
-
-      // Old full words should NOT be present in badges
+      expect(screen.queryByText('P')).toBeNull();
+      expect(screen.queryByTitle('Publié (P)')).toBeNull();
+      expect(screen.queryByText(/🎥 VID/)).toBeNull();
+      expect(screen.queryByTitle('Format vidéo (VID)')).toBeNull();
       expect(screen.queryByText('PUBLISHED')).toBeNull();
       expect(screen.queryByText('VIDÉO')).toBeNull();
     });

@@ -1261,7 +1261,14 @@ export class PublicationRepository {
 
         const pubRef = doc(db, 'publications', publicationId);
         const parentSnap = await getDoc(pubRef);
-        if (parentSnap.exists()) { await updateDoc(pubRef, { commentsCount: exactCommentsCount, updatedAt: nowIso }); }
+        if (parentSnap.exists()) {
+          const parentData = typeof parentSnap.data === 'function' ? parentSnap.data() : undefined;
+          const nextCommentsCount =
+            typeof parentData?.commentsCount === 'number'
+              ? Math.max(0, parentData.commentsCount) + 1
+              : exactCommentsCount;
+          await updateDoc(pubRef, { commentsCount: nextCommentsCount, updatedAt: nowIso });
+        }
       } catch (parentErr) {
         console.warn('[PublicationRepository] Could not update commentsCount on parent document:', parentErr);
       }

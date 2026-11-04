@@ -14,6 +14,46 @@ interface TokenPricingManagerPanelProps {
   onNotify?: (msg: string) => void;
 }
 
+export function computePackDiscountPercent(
+  originalPriceXof?: number | null,
+  priceXof?: number | null
+): number | null {
+  const orig = Number(originalPriceXof);
+  const paid = Number(priceXof);
+  if (!Number.isFinite(orig) || !Number.isFinite(paid) || orig <= 0 || paid <= 0 || paid >= orig) {
+    return null;
+  }
+  return Math.round(((orig - paid) / orig) * 100);
+}
+
+export function formatPackDiscountBadge(
+  originalPriceXof?: number | null,
+  priceXof?: number | null
+): string | null {
+  const pct = computePackDiscountPercent(originalPriceXof, priceXof);
+  return pct !== null && pct > 0 ? `-${pct} %` : null;
+}
+
+export function formatAmountFr(n: number): string {
+  if (!Number.isFinite(n)) return '0';
+  return Math.trunc(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+export function formatPackPricingPreview(pack: {
+  tokens?: number | null;
+  originalPriceXof?: number | null;
+  priceXof?: number | null;
+}): string {
+  const tokensVal = Math.max(0, Math.trunc(Number(pack.tokens || 0)));
+  const priceVal = Math.max(0, Math.trunc(Number(pack.priceXof || 0)));
+  const pct = computePackDiscountPercent(pack.originalPriceXof, pack.priceXof);
+  if (pct !== null && pct > 0 && pack.originalPriceXof) {
+    const origVal = Math.trunc(Number(pack.originalPriceXof));
+    return `${tokensVal} jetons — ${formatAmountFr(origVal)} F barré — ${formatAmountFr(priceVal)} F (-${pct} %)`;
+  }
+  return `${tokensVal} jetons — ${formatAmountFr(priceVal)} F`;
+}
+
 export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> = ({
   onNotify
 }) => {
@@ -58,11 +98,11 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
   const [newPack, setNewPack] = useState<TokenPackConfig>({
     id: `pack_promo_${Date.now().toString().slice(-4)}`,
     label: 'Offre Spéciale Fondateur',
-    tokens: 500,
-    originalTokens: 350,
-    priceXof: 1500,
-    originalPriceXof: 2500,
-    badge: '-40% Promo',
+    tokens: 1000,
+    originalTokens: null,
+    priceXof: 3000,
+    originalPriceXof: 5000,
+    badge: '-40 %',
     popular: true,
     isSpecialOffer: true,
     specialOfferLabel: '🔥 Offre Spéciale',
@@ -125,7 +165,20 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
 
   const updateLocalPack = (id: string, changes: Partial<TokenPackConfig>) => {
     setPacks((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, ...changes } : p))
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        const next: TokenPackConfig = { ...p, ...changes };
+        if (('originalPriceXof' in changes || 'priceXof' in changes) && !('badge' in changes)) {
+          const autoBadge = formatPackDiscountBadge(next.originalPriceXof, next.priceXof);
+          next.badge = autoBadge ?? null;
+        }
+        if ('originalPriceXof' in changes || 'priceXof' in changes) {
+          const hasDiscount = Boolean(next.originalPriceXof && next.originalPriceXof > next.priceXof);
+          next.basePrice = hasDiscount ? next.originalPriceXof! : next.priceXof;
+          next.offerPrice = hasDiscount ? next.priceXof : null;
+        }
+        return next;
+      })
     );
   };
 
@@ -134,13 +187,21 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
       setSavingId(pack.id);
       setFeedback(null);
       const idToken = await auth?.currentUser?.getIdToken();
+      const autoBadge = formatPackDiscountBadge(pack.originalPriceXof, pack.priceXof);
+      const payload: TokenPackConfig = {
+        ...pack,
+        badge: pack.badge !== undefined && pack.badge !== null && String(pack.badge).trim() !== ''
+          ? pack.badge
+          : autoBadge,
+        offerEndsAt: pack.offerEndsAt && String(pack.offerEndsAt).trim() !== '' ? pack.offerEndsAt : null
+      };
       const res = await fetch('/api/admin/tokens/packs/update', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${idToken}`
         },
-        body: JSON.stringify(pack)
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -161,13 +222,21 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
       setSavingId('new');
       setFeedback(null);
       const idToken = await auth?.currentUser?.getIdToken();
+      const autoBadge = formatPackDiscountBadge(newPack.originalPriceXof, newPack.priceXof);
+      const payload: TokenPackConfig = {
+        ...newPack,
+        badge: newPack.badge !== undefined && newPack.badge !== null && String(newPack.badge).trim() !== ''
+          ? newPack.badge
+          : autoBadge,
+        offerEndsAt: newPack.offerEndsAt && String(newPack.offerEndsAt).trim() !== '' ? newPack.offerEndsAt : null
+      };
       const res = await fetch('/api/admin/tokens/packs/update', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${idToken}`
         },
-        body: JSON.stringify(newPack)
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -178,11 +247,11 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
       setNewPack({
         id: `pack_promo_${Date.now().toString().slice(-4)}`,
         label: 'Offre Spéciale Fondateur',
-        tokens: 500,
-        originalTokens: 350,
-        priceXof: 1500,
-        originalPriceXof: 2500,
-        badge: '-40% Promo',
+        tokens: 1000,
+        originalTokens: null,
+        priceXof: 3000,
+        originalPriceXof: 5000,
+        badge: '-40 %',
         popular: true,
         isSpecialOffer: true,
         specialOfferLabel: '🔥 Offre Spéciale',
@@ -451,14 +520,18 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
               <input
                 type="number"
                 min={0}
-                placeholder="Ex: 2500 (vide = pas barré)"
+                placeholder="Ex: 5000 (vide = pas barré)"
                 value={newPack.originalPriceXof ?? ''}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextOrig = e.target.value === '' ? null : Number(e.target.value);
+                  const autoBadge = formatPackDiscountBadge(nextOrig, newPack.priceXof);
                   setNewPack({
                     ...newPack,
-                    originalPriceXof: e.target.value === '' ? null : Number(e.target.value)
-                  })
-                }
+                    originalPriceXof: nextOrig,
+                    badge: autoBadge ?? null,
+                    isSpecialOffer: Boolean(nextOrig && nextOrig > newPack.priceXof) || newPack.isSpecialOffer
+                  });
+                }}
                 className="w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-rose-300 dark:border-rose-500/40 text-rose-600 dark:text-rose-400 font-mono font-bold text-xs line-through"
               />
             </div>
@@ -472,7 +545,15 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                 required
                 min={1}
                 value={newPack.priceXof}
-                onChange={(e) => setNewPack({ ...newPack, priceXof: Number(e.target.value) })}
+                onChange={(e) => {
+                  const nextPrice = Number(e.target.value);
+                  const autoBadge = formatPackDiscountBadge(newPack.originalPriceXof, nextPrice);
+                  setNewPack({
+                    ...newPack,
+                    priceXof: nextPrice,
+                    badge: autoBadge ?? newPack.badge ?? null
+                  });
+                }}
                 className="w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-emerald-400 dark:border-emerald-500/50 text-emerald-700 dark:text-emerald-300 font-mono font-black text-xs"
               />
             </div>
@@ -493,11 +574,23 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono font-bold text-gray-700 dark:text-gray-300 mb-1">
-                Fin de l'offre (offerEndsAt)
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[10px] font-mono font-bold text-gray-700 dark:text-gray-300">
+                  Fin de l'offre (vide = sans limite)
+                </label>
+                {newPack.offerEndsAt && (
+                  <button
+                    type="button"
+                    onClick={() => setNewPack({ ...newPack, offerEndsAt: null })}
+                    className="text-[9px] font-mono text-amber-700 dark:text-[#D4AF37] underline cursor-pointer"
+                  >
+                    Sans limite
+                  </button>
+                )}
+              </div>
               <input
                 type="datetime-local"
+                placeholder="Sans limite"
                 value={newPack.offerEndsAt ? newPack.offerEndsAt.slice(0, 16) : ''}
                 onChange={(e) =>
                   setNewPack({
@@ -507,18 +600,21 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                 }
                 className="w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-xs font-mono"
               />
+              <span className="block text-[9px] font-mono text-gray-500 mt-0.5">
+                {newPack.offerEndsAt ? `Expire le ${new Date(newPack.offerEndsAt).toLocaleString('fr-FR')}` : 'Sans limite (offre permanente)'}
+              </span>
             </div>
 
             <div>
               <label className="block text-[10px] font-mono font-bold text-gray-700 dark:text-gray-300 mb-1">
-                Badge Secondaire
+                Badge (% réduction auto, modifiable)
               </label>
               <input
                 type="text"
-                placeholder="Ex: -40% Promo"
-                value={newPack.badge || ''}
+                placeholder="Ex: -40 %"
+                value={newPack.badge ?? ''}
                 onChange={(e) => setNewPack({ ...newPack, badge: e.target.value || null })}
-                className="w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-xs"
+                className="w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-xs font-mono font-bold"
               />
             </div>
 
@@ -532,6 +628,16 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                 <span>Créer et Publier l'Offre</span>
               </button>
             </div>
+          </div>
+
+          <div
+            data-testid="new-pack-pricing-preview"
+            className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-[#D4AF37] font-mono font-bold text-xs flex items-center justify-between gap-2 flex-wrap"
+          >
+            <span>Aperçu : « {formatPackPricingPreview(newPack)} »</span>
+            <span className="text-[10px] text-gray-600 dark:text-gray-400">
+              Fin de l'offre : {newPack.offerEndsAt ? new Date(newPack.offerEndsAt).toLocaleString('fr-FR') : 'sans limite'}
+            </span>
           </div>
         </form>
       )}
@@ -712,7 +818,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
                 <div>
                   <label className="block text-[9px] font-mono font-bold text-rose-600 dark:text-rose-400 mb-0.5">
                     Montant Barré (XOF)
@@ -748,6 +854,21 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
 
                 <div>
                   <label className="block text-[9px] font-mono font-bold text-gray-600 dark:text-gray-400 mb-0.5">
+                    Badge (% réduction)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={formatPackDiscountBadge(pack.originalPriceXof, pack.priceXof) || 'Ex: -40 %'}
+                    value={pack.badge ?? formatPackDiscountBadge(pack.originalPriceXof, pack.priceXof) ?? ''}
+                    onChange={(e) =>
+                      updateLocalPack(pack.id, { badge: e.target.value || null })
+                    }
+                    className="w-full p-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white font-mono font-bold text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[9px] font-mono font-bold text-gray-600 dark:text-gray-400 mb-0.5">
                     Ruban Offre Spéciale
                   </label>
                   <input
@@ -762,11 +883,23 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                 </div>
 
                 <div>
-                  <label className="block text-[9px] font-mono font-bold text-gray-600 dark:text-gray-400 mb-0.5">
-                    Fin Offre (offerEndsAt)
-                  </label>
+                  <div className="flex items-center justify-between mb-0.5">
+                    <label className="block text-[9px] font-mono font-bold text-gray-600 dark:text-gray-400">
+                      Fin de l'offre
+                    </label>
+                    {pack.offerEndsAt && (
+                      <button
+                        type="button"
+                        onClick={() => updateLocalPack(pack.id, { offerEndsAt: null })}
+                        className="text-[8.5px] font-mono text-amber-700 dark:text-[#D4AF37] underline cursor-pointer"
+                      >
+                        Sans limite
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="datetime-local"
+                    placeholder="Sans limite"
                     value={pack.offerEndsAt ? pack.offerEndsAt.slice(0, 16) : ''}
                     onChange={(e) =>
                       updateLocalPack(pack.id, {
@@ -775,7 +908,21 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                     }
                     className="w-full p-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-xs font-mono"
                   />
+                  <span className="block text-[8.5px] font-mono text-gray-500 mt-0.5">
+                    {pack.offerEndsAt ? 'Date limite active' : 'Vide = sans limite'}
+                  </span>
                 </div>
+              </div>
+
+              {/* APERÇU FORMATÉ SOUS LES CHAMPS */}
+              <div
+                data-testid={`pack-pricing-preview-${pack.id}`}
+                className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-[#D4AF37] font-mono font-bold text-xs flex items-center justify-between gap-2 flex-wrap"
+              >
+                <span>« {formatPackPricingPreview(pack)} »</span>
+                <span className="text-[10px] text-gray-600 dark:text-gray-400">
+                  Fin de l'offre : {pack.offerEndsAt ? new Date(pack.offerEndsAt).toLocaleString('fr-FR') : 'sans limite'}
+                </span>
               </div>
 
               {/* OPTIONS & BOUTONS D'ACTION */}

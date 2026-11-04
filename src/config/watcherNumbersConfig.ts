@@ -100,6 +100,8 @@ export interface WatcherNumberConfig {
   reservationExpiresAt?: string | null;
   soldAt?: string | null;
   pricePaidXof?: number | null;
+  pricePaidTokens?: number | null;
+  isSellable?: boolean;
   blockedReason?: string | null;
   updatedAt?: string;
   updatedBy?: string;
@@ -251,6 +253,34 @@ export function getEffectiveWatcherNumberPrice(
     offerPrice: item.offerPriceXof ?? (item.originalPriceXof ? item.priceXof : null),
     offerEndsAt: item.offerEndsAt
   }, now);
+}
+
+/**
+ * Taux unique de conversion : 1 jeton cosmétique = 5 XOF.
+ */
+export const WATCHER_TOKEN_RATE_XOF = 5;
+
+/**
+ * Convertit un prix effectif en XOF (ou un objet numéro de Veilleur via getEffectiveWatcherNumberPrice)
+ * en prix en jetons : Math.ceil(priceXofEffectif / WATCHER_TOKEN_RATE_XOF).
+ */
+export function watcherPriceInTokens(
+  priceXofEffectifOrItem:
+    | number
+    | {
+        priceXof: number;
+        originalPriceXof?: number | null;
+        offerPriceXof?: number | null;
+        offerEndsAt?: string | null;
+      },
+  now: number | string | Date = Date.now()
+): number {
+  const effectiveXof =
+    typeof priceXofEffectifOrItem === 'number'
+      ? priceXofEffectifOrItem
+      : getEffectiveWatcherNumberPrice(priceXofEffectifOrItem, now);
+  if (!Number.isFinite(effectiveXof) || effectiveXof <= 0) return 0;
+  return Math.ceil(effectiveXof / WATCHER_TOKEN_RATE_XOF);
 }
 
 /**

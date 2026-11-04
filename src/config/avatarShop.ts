@@ -58,8 +58,8 @@ export interface TokenPackConfig {
 
 /**
  * Détermine si une offre promotionnelle est active à l'instant `now`.
- * Une offre est active si offerPrice < basePrice et si now < offerEndsAt.
- * Rétro-compatible avec les anciens documents Firestore basés sur originalPrice/price.
+ * Une offre est active si offerPrice (ou priceXof/priceTokens lorsqu'un prix barré originalPriceXof/originalPriceTokens existe)
+ * est strictement inférieur au prix de base ET si offerEndsAt est vide (offre permanente) OU dans le futur (now < offerEndsAt).
  */
 export function isOfferActive(
   item: {
@@ -73,24 +73,40 @@ export function isOfferActive(
   },
   now: number | string | Date = Date.now()
 ): boolean {
-  const base = item.basePrice ?? (item.originalPriceTokens ?? item.originalPriceXof ?? item.priceTokens ?? item.priceXof ?? 0);
-  const offer = item.offerPrice !== undefined ? item.offerPrice : ((item.originalPriceTokens || item.originalPriceXof) ? (item.priceTokens ?? item.priceXof ?? null) : null);
+  if (!item) return false;
+  const hasCrossedXof = typeof item.originalPriceXof === 'number' && item.originalPriceXof > 0;
+  const hasCrossedTokens = typeof item.originalPriceTokens === 'number' && item.originalPriceTokens > 0;
+
+  const base = hasCrossedXof
+    ? item.originalPriceXof!
+    : hasCrossedTokens
+      ? item.originalPriceTokens!
+      : (item.basePrice ?? item.priceTokens ?? item.priceXof ?? 0);
+
+  const offer = hasCrossedXof
+    ? (item.priceXof ?? item.offerPrice ?? null)
+    : hasCrossedTokens
+      ? (item.priceTokens ?? item.offerPrice ?? null)
+      : (item.offerPrice !== undefined ? item.offerPrice : null);
 
   if (offer === null || offer === undefined || offer >= base) {
     return false;
   }
-  if (!item.offerEndsAt) {
-    return false;
+
+  const rawEndsAt = typeof item.offerEndsAt === 'string' ? item.offerEndsAt.trim() : item.offerEndsAt;
+  if (!rawEndsAt) {
+    return true;
   }
+
   const nowMs = typeof now === 'number' ? now : (now instanceof Date ? now.getTime() : new Date(now).getTime());
-  const endMs = new Date(item.offerEndsAt).getTime();
+  const endMs = new Date(rawEndsAt).getTime();
   return Number.isFinite(endMs) && nowMs < endMs;
 }
 
 /**
  * Fonction unique de calcul du prix effectif (pour avatars et packs de jetons).
- * Renvoie offerPrice si l'offre est active (offerPrice < basePrice et now < offerEndsAt), sinon basePrice.
- * Rétro-compatible : si l'article ne possède pas encore de basePrice, utilise les anciens champs.
+ * Renvoie le prix réduit si l'offre est active (offerPrice/priceXof < prix de base ET offerEndsAt vide ou dans le futur),
+ * sinon renvoie le prix de base.
  */
 export function getEffectivePrice(
   item: {
@@ -104,12 +120,29 @@ export function getEffectivePrice(
   },
   now: number | string | Date = Date.now()
 ): number {
-  const base = item.basePrice ?? (item.originalPriceTokens ?? item.originalPriceXof ?? item.priceTokens ?? item.priceXof ?? 0);
-  const offer = item.offerPrice !== undefined ? item.offerPrice : ((item.originalPriceTokens || item.originalPriceXof) ? (item.priceTokens ?? item.priceXof ?? null) : null);
+  if (!item) return 0;
+  const hasCrossedXof = typeof item.originalPriceXof === 'number' && item.originalPriceXof > 0;
+  const hasCrossedTokens = typeof item.originalPriceTokens === 'number' && item.originalPriceTokens > 0;
 
-  if (offer !== null && offer !== undefined && offer < base && item.offerEndsAt) {
+  const base = hasCrossedXof
+    ? item.originalPriceXof!
+    : hasCrossedTokens
+      ? item.originalPriceTokens!
+      : (item.basePrice ?? item.priceTokens ?? item.priceXof ?? 0);
+
+  const offer = hasCrossedXof
+    ? (item.priceXof ?? item.offerPrice ?? null)
+    : hasCrossedTokens
+      ? (item.priceTokens ?? item.offerPrice ?? null)
+      : (item.offerPrice !== undefined ? item.offerPrice : null);
+
+  if (offer !== null && offer !== undefined && offer < base) {
+    const rawEndsAt = typeof item.offerEndsAt === 'string' ? item.offerEndsAt.trim() : item.offerEndsAt;
+    if (!rawEndsAt) {
+      return offer;
+    }
     const nowMs = typeof now === 'number' ? now : (now instanceof Date ? now.getTime() : new Date(now).getTime());
-    const endMs = new Date(item.offerEndsAt).getTime();
+    const endMs = new Date(rawEndsAt).getTime();
     if (Number.isFinite(endMs) && nowMs < endMs) {
       return offer;
     }
