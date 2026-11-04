@@ -1636,6 +1636,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           currentAuraId={user.avatarAuraId}
           currentAccessoryId={user.avatarAccessoryId}
         />
+
+        {/* Modal Numéros de Veilleur d'Exception (prioritaire directement sur la page Modifier mon Profil) */}
+        {showCustomWatcherNumbers && (
+          <CustomWatcherNumberModal
+            isOpen={isWatcherNumberModalOpen}
+            onClose={() => setIsWatcherNumberModalOpen(false)}
+            currentUser={user}
+          />
+        )}
       </div>
     );
   }
@@ -2674,15 +2683,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
         </div>
-      )}
-
-      {/* Modal Numéros de Veilleur d'Exception */}
-      {showCustomWatcherNumbers && (
-        <CustomWatcherNumberModal
-          isOpen={isWatcherNumberModalOpen}
-          onClose={() => setIsWatcherNumberModalOpen(false)}
-          currentUser={user}
-        />
       )}
 
     </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X, Sparkles, Hash, AlertTriangle, CheckCircle2, Clock, Send,
   ChevronRight, Info, Shield, Tag, Flame, HelpCircle, Lock
@@ -280,12 +281,13 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
 
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div
       role="dialog"
       aria-modal="true"
+      data-desktop-overlay="true"
       aria-labelledby="custom-watcher-number-modal-title"
-      className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-fadeIn"
     >
       <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl bg-white dark:bg-stone-900 border border-gray-200 dark:border-stone-800 shadow-2xl overflow-hidden">
         {/* En-tête */}
@@ -691,4 +693,10 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+
+  return modalContent;
 };
