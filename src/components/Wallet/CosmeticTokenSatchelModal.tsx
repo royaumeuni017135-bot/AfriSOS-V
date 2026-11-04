@@ -17,6 +17,17 @@ interface CosmeticTokenSatchelModalProps {
   isFounder?: boolean;
 }
 
+export function sortTokenPacks(
+  packs: TokenPackConfig[],
+  now: number | string | Date = Date.now()
+): TokenPackConfig[] {
+  return [...packs].sort(
+    (a, b) =>
+      (Number(a.tokens || 0) - Number(b.tokens || 0)) ||
+      (getEffectivePrice(a, now) - getEffectivePrice(b, now))
+  );
+}
+
 export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps> = ({
   isOpen,
   onClose,
@@ -26,8 +37,11 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   isFounder = false
 }) => {
   const [tokenBalance, setTokenBalance] = useState<number>(0);
-  const [tokenPacks, setTokenPacks] = useState<TokenPackConfig[]>(DEFAULT_TOKEN_PACKS);
-  const [selectedPack, setSelectedPack] = useState<TokenPackConfig>(DEFAULT_TOKEN_PACKS[1] || DEFAULT_TOKEN_PACKS[0]);
+  const [tokenPacks, setTokenPacks] = useState<TokenPackConfig[]>(() => sortTokenPacks(DEFAULT_TOKEN_PACKS));
+  const [selectedPack, setSelectedPack] = useState<TokenPackConfig>(() => {
+    const initial = sortTokenPacks(DEFAULT_TOKEN_PACKS);
+    return initial.find((p) => p.popular) || initial[0];
+  });
   const [loading, setLoading] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const pendingIdempotencyKeyRef = React.useRef<string | null>(null);
@@ -54,12 +68,12 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
             loaded.push({ ...data, id: d.id });
           }
         });
-        loaded.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-        if (loaded.length > 0) {
-          setTokenPacks(loaded);
+        const sorted = sortTokenPacks(loaded);
+        if (sorted.length > 0) {
+          setTokenPacks(sorted);
           setSelectedPack((prev) => {
-            const match = loaded.find((p) => p.id === prev?.id);
-            return match || loaded.find((p) => p.popular) || loaded[0];
+            const match = sorted.find((p) => p.id === prev?.id);
+            return match || sorted.find((p) => p.popular) || sorted[0];
           });
         }
       } else {
@@ -68,7 +82,9 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
           .then((r) => r.json())
           .then((data) => {
             if (data?.packs?.length > 0) {
-              const activePacks = data.packs.filter((p: TokenPackConfig) => p.active !== false);
+              const activePacks = sortTokenPacks(
+                data.packs.filter((p: TokenPackConfig) => p.active !== false)
+              );
               if (activePacks.length > 0) {
                 setTokenPacks(activePacks);
                 setSelectedPack((prev) => activePacks.find((p: TokenPackConfig) => p.id === prev?.id) || activePacks[0]);
@@ -78,7 +94,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
           .catch(() => {});
       }
     }, () => {
-      setTokenPacks(DEFAULT_TOKEN_PACKS);
+      setTokenPacks(sortTokenPacks(DEFAULT_TOKEN_PACKS));
     });
 
     return () => unsubPacks();
@@ -139,7 +155,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
 
   const isModuleDisabled = !userIsFounder && (satchelStatus === 'MAINTENANCE' || satchelStatus === 'COMING_SOON');
   const selectedEffectivePrice = getEffectivePrice(selectedPack);
-  const selectedBasePrice = selectedPack.basePrice ?? selectedPack.originalPriceXof ?? selectedEffectivePrice;
+  const selectedBasePrice = selectedPack.originalPriceXof ?? selectedPack.basePrice ?? selectedEffectivePrice;
   const selectedOfferActive = isOfferActive(selectedPack);
 
   const handleBuyPack = async () => {
@@ -311,14 +327,15 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               const isSelected = selectedPack?.id === pack.id;
               const effectivePrice = getEffectivePrice(pack);
               const offerActive = isOfferActive(pack);
-              const basePrice = pack.basePrice ?? pack.originalPriceXof ?? effectivePrice;
+              const basePrice = pack.originalPriceXof ?? pack.basePrice ?? effectivePrice;
               const canAfford = availableXofBalance >= effectivePrice;
+              const isNotExpired = !pack.offerEndsAt || String(pack.offerEndsAt).trim() === '' || new Date(pack.offerEndsAt).getTime() > Date.now();
               const hasCrossedPrice = offerActive && basePrice > effectivePrice;
-              const hasCrossedTokens = offerActive && Boolean(pack.originalTokens && pack.originalTokens < pack.tokens);
+              const hasCrossedTokens = Boolean(isNotExpired && pack.originalTokens && pack.originalTokens < pack.tokens);
               const discountPct = hasCrossedPrice && basePrice > 0
                 ? Math.round((1 - effectivePrice / basePrice) * 100)
                 : null;
-              const isPromo = hasCrossedPrice;
+              const isPromo = hasCrossedPrice || Boolean(isNotExpired && (pack.isSpecialOffer || pack.specialOfferLabel));
 
               return (
                 <div
@@ -337,7 +354,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                 >
                   {/* Badges (Populaire / Offre Spéciale / Réduction) */}
                   <div className="absolute -top-2.5 right-3 flex items-center gap-1 flex-wrap justify-end">
-                    {isPromo && (pack.specialOfferLabel || discountPct) && (
+                    {isPromo && (
                       <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase font-mono shadow-xs bg-rose-600 text-white flex items-center gap-0.5">
                         <Tag className="w-2.5 h-2.5" />
                         {pack.specialOfferLabel || (discountPct ? `-${discountPct}%` : 'Offre Spéciale')}

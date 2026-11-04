@@ -1,9 +1,16 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+vi.mock('vite', () => ({
+  createServer: vi.fn()
+}));
+
 import {
   isForbiddenWatcherNumber,
   normalizeWatcherNumber,
   formatFullWatcherPseudo,
   getEffectiveWatcherNumberPrice,
+  WATCHER_TOKEN_RATE_XOF,
+  watcherPriceInTokens,
   DEFAULT_WATCHER_CATEGORY_PRICES,
   DEFAULT_SELLABLE_WATCHER_NUMBERS,
   WatcherNumberConfig,
@@ -13,6 +20,10 @@ import {
 } from '../config/watcherNumbersConfig';
 import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
 import { isReservedPseudo, generateRandomCitizenPseudo, generateStablePublicPseudo } from '../utils/publicIdentity';
+import {
+  executePurchaseWatcherNumber,
+  resetWatcherNumberPurchaseRateLimitStore
+} from '../../server';
 
 describe('WatcherNumbersEngine — Étape 1 : Moteur, Règles et Sécurité Souveraine', () => {
 
@@ -583,6 +594,377 @@ describe('WatcherNumbersEngine — Étape 1 : Moteur, Règles et Sécurité Souv
       const res = await runEnsurePseudoTransaction();
       expect(res.alreadySet).toBe(true);
       expect(res.publicPseudo).toBe('Veilleur-111-222');
+    });
+  });
+
+  describe('15. Étape 3 (Étape A) : Achat d un Numéro de Veilleur en Jetons (POST /api/watcher-numbers/purchase)', () => {
+    function createMockPurchaseDb(initialState?: Record<string, Record<string, any>>) {
+      const store: Record<string, Record<string, any>> = {
+        systemModules: {
+          custom_watcher_numbers: { status: 'ACTIVE', isCitizenVisible: true }
+        },
+        system_modules: {
+          custom_watcher_numbers: { status: 'ACTIVE', isCitizenVisible: true }
+        },
+        users: {},
+        watcherNumbers: {},
+        watcherNumberSettings: {},
+        watcherNumberOwners: {},
+        tokenLedger: {},
+        idempotencyKeys: {},
+        notifications: {},
+        publications: {},
+        ...(initialState || {})
+      };
+
+      let autoIdCounter = 1;
+
+      const makeDocRef = (colPath: string, docId: string): any => {
+        if (!store[colPath]) store[colPath] = {};
+        return {
+          id: docId,
+          path: `${colPath}/${docId}`,
+          colPath,
+          get: async () => {
+            const data = store[colPath]?.[docId];
+            return {
+              exists: data !== undefined,
+              id: docId,
+              data: () => (data !== undefined ? structuredClone(data) : undefined)
+            };
+          },
+          set: async (data: any, options?: { merge?: boolean }) => {
+            if (!store[colPath]) store[colPath] = {};
+            if (options?.merge && store[colPath][docId]) {
+              store[colPath][docId] = { ...store[colPath][docId], ...structuredClone(data) };
+            } else {
+              store[colPath][docId] = structuredClone(data);
+            }
+          },
+          update: async (data: any) => {
+            if (!store[colPath]?.[docId]) {
+              throw new Error(`Document ${colPath}/${docId} does not exist`);
+            }
+            store[colPath][docId] = { ...store[colPath][docId], ...structuredClone(data) };
+          },
+          delete: async () => {
+            if (store[colPath]) {
+              delete store[colPath][docId];
+            }
+          },
+          collection: (subCol: string) => makeColRef(`${colPath}/${docId}/${subCol}`)
+        };
+      };
+
+      const makeColRef = (colPath: string): any => {
+        if (!store[colPath]) store[colPath] = {};
+        return {
+          doc: (docId?: string) => {
+            const finalId = docId || `auto_${autoIdCounter++}`;
+            return makeDocRef(colPath, finalId);
+          }
+        };
+      };
+
+      const db = {
+        store,
+        collection: (colName: string) => makeColRef(colName),
+        runTransaction: async (updateFn: (tx: any) => Promise<any>) => {
+          // Vérifie que toutes les lectures ont lieu strictement avant la première écriture
+          let writeStarted = false;
+          const pendingOps: Array<() => Promise<void>> = [];
+
+          const tx = {
+            get: async (ref: any) => {
+              if (writeStarted) {
+                throw new Error('Firestore transactions require all reads to be executed before all writes.');
+              }
+              return ref.get();
+            },
+            set: (ref: any, data: any, options?: { merge?: boolean }) => {
+              writeStarted = true;
+              pendingOps.push(() => ref.set(data, options));
+            },
+            update: (ref: any, data: any) => {
+              writeStarted = true;
+              pendingOps.push(() => ref.update(data));
+            },
+            delete: (ref: any) => {
+              writeStarted = true;
+              pendingOps.push(() => ref.delete());
+            }
+          };
+
+          const result = await updateFn(tx);
+          for (const op of pendingOps) {
+            await op();
+          }
+          return result;
+        }
+      };
+
+      return db;
+    }
+
+    beforeEach(() => {
+      resetWatcherNumberPurchaseRateLimitStore();
+    });
+
+    it('calcule les prix en jetons avec WATCHER_TOKEN_RATE_XOF = 5 (5000 XOF = 1000, 1500 = 300, 2500 = 500) et offre active', () => {
+      expect(WATCHER_TOKEN_RATE_XOF).toBe(5);
+      expect(watcherPriceInTokens(5000)).toBe(1000);
+      expect(watcherPriceInTokens(1500)).toBe(300);
+      expect(watcherPriceInTokens(2500)).toBe(500);
+
+      // Avec offre active via getEffectiveWatcherNumberPrice
+      const futureIso = new Date(Date.now() + 86400000).toISOString();
+      expect(
+        watcherPriceInTokens({
+          priceXof: 5000,
+          originalPriceXof: 5000,
+          offerPriceXof: 1500,
+          offerEndsAt: futureIso
+        })
+      ).toBe(300);
+    });
+
+    it('refuse l achat si le solde de jetons est insuffisant et renvoie missingTokens', async () => {
+      const db = createMockPurchaseDb({
+        users: {
+          user_poor: { id: 'user_poor', publicPseudo: 'Veilleur-855-709' }
+        },
+        'users/user_poor/tokenWallet': {
+          main: { balance: 400 }
+        }
+      });
+
+      // 777-777 coûte 5000 XOF = 1000 jetons. Il manque 600 jetons.
+      const res = await executePurchaseWatcherNumber(db, {
+        uid: 'user_poor',
+        body: {
+          number: '777-777',
+          idempotencyKey: 'key_insuff_1'
+        }
+      });
+
+      expect(res.httpStatus).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.missingTokens).toBe(600);
+      expect(res.body.priceTokens).toBe(1000);
+      expect(res.body.currentBalance).toBe(400);
+      expect(db.store['users/user_poor/tokenWallet'].main.balance).toBe(400);
+      expect(db.store.watcherNumberOwners['777-777']).toBeUndefined();
+    });
+
+    it('refuse l achat si le numéro est déjà pris (watcherNumberOwners ou status SOLD)', async () => {
+      const db = createMockPurchaseDb({
+        users: {
+          buyer_1: { id: 'buyer_1', publicPseudo: 'Veilleur-855-709' }
+        },
+        'users/buyer_1/tokenWallet': {
+          main: { balance: 2000 }
+        },
+        watcherNumberOwners: {
+          '777-777': { uid: 'other_owner_uid' }
+        }
+      });
+
+      const res = await executePurchaseWatcherNumber(db, {
+        uid: 'buyer_1',
+        body: {
+          number: '777-777',
+          idempotencyKey: 'key_taken_1'
+        }
+      });
+
+      expect(res.httpStatus).toBe(409);
+      expect(res.body.success).toBe(false);
+      expect(db.store['users/buyer_1/tokenWallet'].main.balance).toBe(2000);
+    });
+
+    it('garantit l idempotence : le rejeu de la même clé produit un seul débit', async () => {
+      const db = createMockPurchaseDb({
+        users: {
+          buyer_idem: { id: 'buyer_idem', publicPseudo: 'Veilleur-855-709' }
+        },
+        'users/buyer_idem/tokenWallet': {
+          main: { balance: 1500 },
+          current: { balance: 1500 }
+        }
+      });
+
+      // 123-321 (miroirs) = 1500 XOF = 300 jetons
+      const first = await executePurchaseWatcherNumber(db, {
+        uid: 'buyer_idem',
+        body: {
+          number: '123-321',
+          idempotencyKey: 'same_key_abc123'
+        }
+      });
+
+      expect(first.httpStatus).toBe(200);
+      expect(first.body.success).toBe(true);
+      expect(first.body.priceTokens).toBe(300);
+      expect(first.body.newBalance).toBe(1200);
+
+      // Deuxième appel avec la même clé d'idempotence
+      const second = await executePurchaseWatcherNumber(db, {
+        uid: 'buyer_idem',
+        body: {
+          number: '123-321',
+          idempotencyKey: 'same_key_abc123'
+        }
+      });
+
+      expect(second.httpStatus).toBe(200);
+      expect(second.body.newBalance).toBe(1200);
+      expect(db.store['users/buyer_idem/tokenWallet'].main.balance).toBe(1200);
+      expect(db.store['users/buyer_idem/tokenWallet'].current.balance).toBe(1200);
+      expect(Object.keys(db.store.tokenLedger)).toHaveLength(1);
+    });
+
+    it('protège contre le double clic simultané : un seul achat et un seul débit', async () => {
+      const db = createMockPurchaseDb({
+        users: {
+          buyer_double: { id: 'buyer_double', publicPseudo: 'Veilleur-855-709' }
+        },
+        'users/buyer_double/tokenWallet': {
+          main: { balance: 2500 },
+          current: { balance: 2500 }
+        }
+      });
+
+      // Deux clics simultanés avec deux clés différentes sur le même numéro 225-225 (2500 XOF = 500 jetons)
+      const [r1, r2] = await Promise.all([
+        executePurchaseWatcherNumber(db, {
+          uid: 'buyer_double',
+          body: { number: '225-225', idempotencyKey: 'click_1' }
+        }),
+        executePurchaseWatcherNumber(db, {
+          uid: 'buyer_double',
+          body: { number: '225-225', idempotencyKey: 'click_2' }
+        })
+      ]);
+
+      const statuses = [r1.httpStatus, r2.httpStatus].sort();
+      expect(statuses).toEqual([200, 409]);
+      expect(db.store['users/buyer_double/tokenWallet'].main.balance).toBe(2000);
+      expect(Object.keys(db.store.tokenLedger)).toHaveLength(1);
+    });
+
+    it('libère l ancien numéro vendable de nature et le remet en vente (AVAILABLE)', async () => {
+      const db = createMockPurchaseDb({
+        users: {
+          buyer_swap: { id: 'buyer_swap', publicPseudo: 'Veilleur-123-123' }
+        },
+        'users/buyer_swap/tokenWallet': {
+          main: { balance: 2000 }
+        },
+        watcherNumberOwners: {
+          '123-123': { uid: 'buyer_swap' }
+        },
+        watcherNumbers: {
+          '123-123': {
+            number: '123-123',
+            formattedPseudo: 'Veilleur-123-123',
+            category: 'doublons',
+            priceXof: 1000,
+            isSellable: true,
+            status: 'SOLD',
+            currentOwnerUid: 'buyer_swap'
+          }
+        }
+      });
+
+      const res = await executePurchaseWatcherNumber(db, {
+        uid: 'buyer_swap',
+        body: {
+          number: '777-777',
+          idempotencyKey: 'swap_sellable_1'
+        }
+      });
+
+      expect(res.httpStatus).toBe(200);
+      expect(db.store.users.buyer_swap.publicPseudo).toBe('Veilleur-777-777');
+      // Nouveau numéro possédé et marqué SOLD
+      expect(db.store.watcherNumberOwners['777-777']?.uid).toBe('buyer_swap');
+      expect(db.store.watcherNumbers['777-777']?.status).toBe('SOLD');
+      // Ancien numéro vendable : supprimé de watcherNumberOwners ET remis AVAILABLE dans watcherNumbers
+      expect(db.store.watcherNumberOwners['123-123']).toBeUndefined();
+      expect(db.store.watcherNumbers['123-123']?.status).toBe('AVAILABLE');
+      expect(db.store.watcherNumbers['123-123']?.currentOwnerUid).toBeNull();
+    });
+
+    it('libère l ancien numéro NON vendable de nature sans le remettre en vente', async () => {
+      const db = createMockPurchaseDb({
+        users: {
+          buyer_std: { id: 'buyer_std', publicPseudo: 'Veilleur-855-709' }
+        },
+        'users/buyer_std/tokenWallet': {
+          main: { balance: 1000 }
+        },
+        watcherNumberOwners: {
+          '855-709': { uid: 'buyer_std', source: 'ensure-public-pseudo' }
+        },
+        publications: {
+          pub_1: { id: 'pub_1', authorId: 'buyer_std', authorPseudo: 'Veilleur-855-709' }
+        }
+      });
+
+      // Achat de 225-001 (2500 XOF = 500 jetons)
+      const res = await executePurchaseWatcherNumber(db, {
+        uid: 'buyer_std',
+        body: {
+          number: '225-001',
+          idempotencyKey: 'swap_non_sellable_1'
+        }
+      });
+
+      expect(res.httpStatus).toBe(200);
+      expect(res.body.priceTokens).toBe(500);
+      expect(res.body.newBalance).toBe(500);
+      // Ancien numéro standard 855-709 : libéré de watcherNumberOwners, mais PAS ajouté/mis en vente dans watcherNumbers
+      expect(db.store.watcherNumberOwners['855-709']).toBeUndefined();
+      expect(db.store.watcherNumbers['855-709']).toBeUndefined();
+      // Anciennes publications non modifiées dans cette étape
+      expect(db.store.publications.pub_1.authorPseudo).toBe('Veilleur-855-709');
+    });
+
+    it('refuse (409) tout prix client falsifié (expectedPriceTokens ou priceTokens différent du serveur)', async () => {
+      const db = createMockPurchaseDb({
+        users: {
+          buyer_cheat: { id: 'buyer_cheat', publicPseudo: 'Veilleur-855-709' }
+        },
+        'users/buyer_cheat/tokenWallet': {
+          main: { balance: 2000 }
+        }
+      });
+
+      // 777-777 vaut 1000 jetons (5000 XOF), le client prétend 10 jetons
+      const res1 = await executePurchaseWatcherNumber(db, {
+        uid: 'buyer_cheat',
+        body: {
+          number: '777-777',
+          expectedPriceTokens: 10,
+          idempotencyKey: 'cheat_key_1'
+        }
+      });
+
+      expect(res1.httpStatus).toBe(409);
+      expect(res1.body.priceTokens).toBe(1000);
+      expect(db.store['users/buyer_cheat/tokenWallet'].main.balance).toBe(2000);
+
+      const res2 = await executePurchaseWatcherNumber(db, {
+        uid: 'buyer_cheat',
+        body: {
+          number: '777-777',
+          priceTokens: 1,
+          idempotencyKey: 'cheat_key_2'
+        }
+      });
+
+      expect(res2.httpStatus).toBe(409);
+      expect(db.store['users/buyer_cheat/tokenWallet'].main.balance).toBe(2000);
     });
   });
 

@@ -45,9 +45,14 @@ import { RaphaelMemory } from "./src/types/raphaelMemory";
 import { CANONICAL_DEFAULT_MODULES } from "./src/config/defaultModules";
 import {
   DEFAULT_SELLABLE_WATCHER_NUMBERS,
+  DEFAULT_SELLABLE_NUMBERS_SET,
   DEFAULT_WATCHER_CATEGORY_PRICES,
   isForbiddenWatcherNumber,
   normalizeWatcherNumber,
+  formatFullWatcherPseudo,
+  getEffectiveWatcherNumberPrice,
+  WATCHER_TOKEN_RATE_XOF,
+  watcherPriceInTokens,
   isEligibleWatcherNumber,
   isRequestReservationActive,
   WatcherNumberCategory,
@@ -137,6 +142,7 @@ if (serviceAccountEnv && serviceAccountEnv.trim()) {
 // Rate Limiters (Compteur en mémoire — remis à zéro au redémarrage du serveur)
 const authorReactionRateLimitStore = new Map<string, number[]>();
 const notifyWatchedRateLimitStore = new Map<string, number[]>();
+const watcherNumberPurchaseRateLimitStore = new Map<string, number[]>();
 const serverAuthorReactionWindows = new Map<string, { lastReactionMs: number; count: number; distinctReactorUids: Set<string> }>();
 
 if (!adminDb) {
@@ -1474,10 +1480,10 @@ export async function getGlobalSkillsTree(): Promise<ServerSkillNode[]> {
 
 /**
  * Fonction unique de calcul du prix effectif pour les avatars et les packs de jetons.
- * Renvoie offerPrice si l'offre est active (offerPrice < basePrice et now < offerEndsAt), sinon basePrice.
- * Rétro-compatible avec les anciens documents Firestore sans basePrice.
+ * Renvoie le prix réduit si l'offre est active (offerPrice/priceXof < prix de base ET offerEndsAt vide ou dans le futur),
+ * sinon renvoie le prix de base.
  */
-function getEffectivePrice(
+export function getEffectivePrice(
   item: {
     basePrice?: number;
     offerPrice?: number | null;
@@ -1489,12 +1495,29 @@ function getEffectivePrice(
   },
   now: number | string | Date = Date.now()
 ): number {
-  const base = item.basePrice ?? (item.originalPriceTokens ?? item.originalPriceXof ?? item.priceTokens ?? item.priceXof ?? 0);
-  const offer = item.offerPrice !== undefined ? item.offerPrice : ((item.originalPriceTokens || item.originalPriceXof) ? (item.priceTokens ?? item.priceXof ?? null) : null);
+  if (!item) return 0;
+  const hasCrossedXof = typeof item.originalPriceXof === 'number' && item.originalPriceXof > 0;
+  const hasCrossedTokens = typeof item.originalPriceTokens === 'number' && item.originalPriceTokens > 0;
 
-  if (offer !== null && offer !== undefined && offer < base && item.offerEndsAt) {
+  const base = hasCrossedXof
+    ? item.originalPriceXof!
+    : hasCrossedTokens
+      ? item.originalPriceTokens!
+      : (item.basePrice ?? item.priceTokens ?? item.priceXof ?? 0);
+
+  const offer = hasCrossedXof
+    ? (item.priceXof ?? item.offerPrice ?? null)
+    : hasCrossedTokens
+      ? (item.priceTokens ?? item.offerPrice ?? null)
+      : (item.offerPrice !== undefined ? item.offerPrice : null);
+
+  if (offer !== null && offer !== undefined && offer < base) {
+    const rawEndsAt = typeof item.offerEndsAt === 'string' ? item.offerEndsAt.trim() : item.offerEndsAt;
+    if (!rawEndsAt) {
+      return offer;
+    }
     const nowMs = typeof now === 'number' ? now : (now instanceof Date ? now.getTime() : new Date(now).getTime());
-    const endMs = new Date(item.offerEndsAt).getTime();
+    const endMs = new Date(rawEndsAt).getTime();
     if (Number.isFinite(endMs) && nowMs < endMs) {
       return offer;
     }
@@ -12631,8 +12654,15 @@ async function startServer() {
       }
 
       const { DEFAULT_TOKEN_PACKS } = await import("./src/config/avatarShop");
+      const sortPacks = (list: any[]) =>
+        [...list].sort(
+          (a, b) =>
+            (Number(a.tokens || 0) - Number(b.tokens || 0)) ||
+            (getEffectivePrice(a) - getEffectivePrice(b))
+        );
+
       if (!adminDb) {
-        return res.json({ success: true, packs: DEFAULT_TOKEN_PACKS });
+        return res.json({ success: true, packs: sortPacks(DEFAULT_TOKEN_PACKS) });
       }
 
       const founderCheck = await verifySupremeFounder(req).catch(() => ({ authorized: false }));
@@ -12648,7 +12678,7 @@ async function startServer() {
           });
         }
         await batch.commit();
-        return res.json({ success: true, packs: DEFAULT_TOKEN_PACKS });
+        return res.json({ success: true, packs: sortPacks(DEFAULT_TOKEN_PACKS) });
       }
 
       const packs: any[] = [];
@@ -12658,7 +12688,11 @@ async function startServer() {
           packs.push({ id: docSnap.id, ...data });
         }
       });
-      packs.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      packs.sort(
+        (a, b) =>
+          (Number(a.tokens || 0) - Number(b.tokens || 0)) ||
+          (getEffectivePrice(a) - getEffectivePrice(b))
+      );
 
       return res.json({ success: true, packs });
     } catch (err: any) {
@@ -12726,16 +12760,20 @@ async function startServer() {
         : null;
 
       const nowIso = new Date().toISOString();
+      const cleanPriceXof = Math.floor(numPriceXof);
+      const hasReducedPrice = Boolean(validOrigPrice && validOrigPrice > cleanPriceXof);
       const packData = {
         id: cleanId,
         tokens: Math.floor(numTokens),
         originalTokens: validOrigTokens,
-        priceXof: Math.floor(numPriceXof),
+        priceXof: cleanPriceXof,
         originalPriceXof: validOrigPrice,
+        basePrice: hasReducedPrice ? validOrigPrice! : cleanPriceXof,
+        offerPrice: hasReducedPrice ? cleanPriceXof : null,
         label: String(label || `Pack ${Math.floor(numTokens)} Jetons`).trim(),
         badge: badge ? String(badge).trim() : null,
         popular: Boolean(popular),
-        isSpecialOffer: Boolean(isSpecialOffer || (validOrigPrice && validOrigPrice > numPriceXof)),
+        isSpecialOffer: Boolean(isSpecialOffer || hasReducedPrice),
         specialOfferLabel: specialOfferLabel ? String(specialOfferLabel).trim() : null,
         offerEndsAt: offerEndsAt ? String(offerEndsAt).trim() : null,
         active: active !== false,
@@ -13351,47 +13389,37 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       const isFounderCaller = Boolean(authUser && authUser.supremeFounder);
 
-      // Pour un citoyen (non-fondateur), exige que le module custom_watcher_numbers soit actif
-      if (!isFounderCaller) {
-        let isModuleActive = false;
-        if (adminDb) {
-          try {
-            const modSnap = await adminDb.collection("system_modules").doc("custom_watcher_numbers").get();
-            if (modSnap.exists) {
-              const data = modSnap.data();
-              isModuleActive = data?.status === 'ACTIVE' && data?.isCitizenVisible !== false;
-            } else {
-              const defaultMod = CANONICAL_DEFAULT_MODULES.find(m => m.id === 'custom_watcher_numbers');
-              isModuleActive = defaultMod?.status === 'ACTIVE' && defaultMod?.isCitizenVisible !== false;
-            }
-          } catch (errMod) {
-            console.warn("[Watcher Numbers API] Module check error:", errMod);
-            isModuleActive = false;
-          }
-        } else {
-          const defaultMod = CANONICAL_DEFAULT_MODULES.find(m => m.id === 'custom_watcher_numbers');
-          isModuleActive = defaultMod?.status === 'ACTIVE' && defaultMod?.isCitizenVisible !== false;
-        }
-
-        if (!isModuleActive) {
-          return res.status(403).json({
-            success: false,
-            error: "Le module de numéros de Veilleur personnalisés n'est pas actif pour les citoyens."
-          });
-        }
-      }
-
       let numbers: WatcherNumberConfig[] = [...DEFAULT_SELLABLE_WATCHER_NUMBERS];
       let categoryPrices: Record<WatcherNumberCategory, number> = { ...DEFAULT_WATCHER_CATEGORY_PRICES };
 
       if (adminDb) {
         try {
-          const [numSnap, catSnap] = await Promise.all([
+          const [sysModSnap, legacyModSnap, numSnap, catSnap] = await Promise.all([
+            !isFounderCaller ? adminDb.collection("systemModules").doc("custom_watcher_numbers").get() : Promise.resolve(null),
+            !isFounderCaller ? adminDb.collection("system_modules").doc("custom_watcher_numbers").get() : Promise.resolve(null),
             adminDb.collection("watcherNumbers").get(),
             adminDb.collection("watcherNumberSettings").doc("categories").get()
           ]);
 
-          if (!numSnap.empty) {
+          if (!isFounderCaller) {
+            const modData = sysModSnap?.exists
+              ? sysModSnap.data()
+              : legacyModSnap?.exists
+              ? legacyModSnap.data()
+              : CANONICAL_DEFAULT_MODULES.find(m => m.id === 'custom_watcher_numbers');
+            const isModuleActive =
+              String(modData?.status || '').toUpperCase() === 'ACTIVE' &&
+              modData?.isCitizenVisible !== false;
+
+            if (!isModuleActive) {
+              return res.status(403).json({
+                success: false,
+                error: "Le module de numéros de Veilleur personnalisés n'est pas actif pour les citoyens."
+              });
+            }
+          }
+
+          if (numSnap && !numSnap.empty) {
             const remoteMap = new Map<string, WatcherNumberConfig>();
             numSnap.forEach(d => {
               remoteMap.set(d.id, { ...(d.data() as WatcherNumberConfig), number: d.id });
@@ -13403,7 +13431,7 @@ async function startServer() {
             numbers = Array.from(merged.values());
           }
 
-          if (catSnap.exists) {
+          if (catSnap && catSnap.exists) {
             const data = catSnap.data();
             if (data?.prices) {
               categoryPrices = { ...categoryPrices, ...data.prices };
@@ -13411,6 +13439,15 @@ async function startServer() {
           }
         } catch (dbErr) {
           console.warn("[Watcher Numbers API] Erreur lecture Firestore, utilisation des valeurs par défaut:", dbErr);
+        }
+      } else if (!isFounderCaller) {
+        const defaultMod = CANONICAL_DEFAULT_MODULES.find(m => m.id === 'custom_watcher_numbers');
+        const isModuleActive = defaultMod?.status === 'ACTIVE' && defaultMod?.isCitizenVisible !== false;
+        if (!isModuleActive) {
+          return res.status(403).json({
+            success: false,
+            error: "Le module de numéros de Veilleur personnalisés n'est pas actif pour les citoyens."
+          });
         }
       }
 
@@ -13856,33 +13893,6 @@ async function startServer() {
         return res.status(401).json({ success: false, error: "Authentification requise pour demander un numéro." });
       }
 
-      // Vérification activation du module custom_watcher_numbers
-      let isModuleActive = false;
-      if (authUser.supremeFounder) {
-        isModuleActive = true;
-      } else if (adminDb) {
-        try {
-          const modSnap = await adminDb.collection("system_modules").doc("custom_watcher_numbers").get();
-          if (modSnap.exists) {
-            const data = modSnap.data();
-            isModuleActive = data?.status === 'ACTIVE' && data?.isCitizenVisible !== false;
-          } else {
-            const defaultMod = CANONICAL_DEFAULT_MODULES.find(m => m.id === 'custom_watcher_numbers');
-            isModuleActive = defaultMod?.status === 'ACTIVE' && defaultMod?.isCitizenVisible !== false;
-          }
-        } catch (errMod) {
-          console.warn("[Watcher Numbers Request] Module check error:", errMod);
-          isModuleActive = false;
-        }
-      }
-
-      if (!isModuleActive) {
-        return res.status(403).json({
-          success: false,
-          error: "Le module de numéros de Veilleur personnalisés n'est pas actif pour les citoyens."
-        });
-      }
-
       const { requestedNumber, message } = req.body || {};
       const normalized = normalizeWatcherNumber(String(requestedNumber || ''));
       if (!normalized) {
@@ -13914,27 +13924,62 @@ async function startServer() {
 
       if (adminDb) {
         const now = Date.now();
+        const nowIso = new Date(now).toISOString();
         const oneDayAgo = new Date(now - 24 * 3600 * 1000).toISOString();
+        const pseudosToCheck = [
+          `Veilleur-${normalized}`,
+          `Sentinelle-${normalized}`,
+          normalized
+        ];
 
-        // Limite 1 : une seule demande en attente (PENDING) par citoyen
-        const pendingSnap = await adminDb.collection("watcherNumberRequests")
-          .where("applicantUid", "==", authUser.uid)
-          .where("status", "==", "PENDING")
-          .limit(1)
-          .get();
+        // Exécution en parallèle de toutes les lectures Firestore (1 seul aller-retour réseau au lieu de 7 séquentiels)
+        const [
+          sysModSnap,
+          legacyModSnap,
+          userAllReqSnap,
+          ownerSnap,
+          usersSnap,
+          catSnap,
+          numberReqSnap
+        ] = await Promise.all([
+          !authUser.supremeFounder ? adminDb.collection("systemModules").doc("custom_watcher_numbers").get() : Promise.resolve(null),
+          !authUser.supremeFounder ? adminDb.collection("system_modules").doc("custom_watcher_numbers").get() : Promise.resolve(null),
+          adminDb.collection("watcherNumberRequests").where("applicantUid", "==", authUser.uid).get(),
+          adminDb.collection("watcherNumberOwners").doc(normalized).get(),
+          adminDb.collection("users").where("publicPseudo", "in", pseudosToCheck).limit(1).get(),
+          adminDb.collection("watcherNumbers").doc(normalized).get(),
+          adminDb.collection("watcherNumberRequests").where("requestedNumber", "==", normalized).get()
+        ]);
 
-        if (!pendingSnap.empty) {
+        // Vérification activation du module custom_watcher_numbers
+        if (!authUser.supremeFounder) {
+          const modData = sysModSnap?.exists
+            ? sysModSnap.data()
+            : legacyModSnap?.exists
+            ? legacyModSnap.data()
+            : CANONICAL_DEFAULT_MODULES.find(m => m.id === 'custom_watcher_numbers');
+          const isModuleActive =
+            String(modData?.status || '').toUpperCase() === 'ACTIVE' &&
+            modData?.isCitizenVisible !== false;
+
+          if (!isModuleActive) {
+            return res.status(403).json({
+              success: false,
+              error: "Le module de numéros de Veilleur personnalisés n'est pas actif pour les citoyens."
+            });
+          }
+        }
+
+        // Limite 1 : une seule demande en attente (PENDING) par citoyen (filtrage en mémoire)
+        const hasPendingRequest = userAllReqSnap.docs.some(docSnap => docSnap.data()?.status === "PENDING");
+        if (hasPendingRequest) {
           return res.status(400).json({
             success: false,
             error: "Vous avez déjà une demande en attente de traitement par le Fondateur."
           });
         }
 
-        // Limite 2 : maximum 3 demandes par tranche glissante de 24 heures (filtrage en mémoire pour éviter tout index composite Firestore)
-        const userAllReqSnap = await adminDb.collection("watcherNumberRequests")
-          .where("applicantUid", "==", authUser.uid)
-          .get();
-
+        // Limite 2 : maximum 3 demandes par tranche glissante de 24 heures (filtrage en mémoire)
         const recentRequests = userAllReqSnap.docs.filter(docSnap => {
           const createdAt = docSnap.data()?.createdAt;
           return createdAt && createdAt >= oneDayAgo;
@@ -13948,7 +13993,6 @@ async function startServer() {
         }
 
         // Vérification d'unicité via la collection serveur dédiée "watcherNumberOwners"
-        const ownerSnap = await adminDb.collection("watcherNumberOwners").doc(normalized).get();
         if (ownerSnap.exists) {
           return res.status(400).json({
             success: false,
@@ -13957,16 +14001,6 @@ async function startServer() {
         }
 
         // Vérification complémentaire dans users
-        const pseudosToCheck = [
-          `Veilleur-${normalized}`,
-          `Sentinelle-${normalized}`,
-          normalized
-        ];
-        const usersSnap = await adminDb.collection("users")
-          .where("publicPseudo", "in", pseudosToCheck)
-          .limit(1)
-          .get();
-
         if (!usersSnap.empty) {
           return res.status(400).json({
             success: false,
@@ -13975,7 +14009,6 @@ async function startServer() {
         }
 
         // Vérification catalogue : prix personnalisé, vendu ou bloqué ?
-        const catSnap = await adminDb.collection("watcherNumbers").doc(normalized).get();
         if (catSnap.exists) {
           const catData = catSnap.data();
           if (catData?.status === 'SOLD') {
@@ -13995,21 +14028,29 @@ async function startServer() {
           }
         }
 
-        // Vérification réservation 48h active pour un autre citoyen
-        const nowIso = new Date().toISOString();
-        const activeResSnap = await adminDb.collection("watcherNumberRequests")
-          .where("requestedNumber", "==", normalized)
-          .where("status", "==", "ACCEPTED")
-          .get();
-
-        for (const docSnap of activeResSnap.docs) {
+        // Vérification réservation 48h active pour un autre citoyen (filtrage en mémoire)
+        for (const docSnap of numberReqSnap.docs) {
           const d = docSnap.data();
-          if (d.expirationDate && d.expirationDate > nowIso && d.applicantUid !== authUser.uid) {
+          if (
+            d.status === "ACCEPTED" &&
+            d.expirationDate &&
+            d.expirationDate > nowIso &&
+            d.applicantUid !== authUser.uid
+          ) {
             return res.status(400).json({
               success: false,
               error: "Ce numéro fait l'objet d'une réservation active (48h) pour un autre citoyen."
             });
           }
+        }
+      } else if (!authUser.supremeFounder) {
+        const defaultMod = CANONICAL_DEFAULT_MODULES.find(m => m.id === 'custom_watcher_numbers');
+        const isModuleActive = defaultMod?.status === 'ACTIVE' && defaultMod?.isCitizenVisible !== false;
+        if (!isModuleActive) {
+          return res.status(403).json({
+            success: false,
+            error: "Le module de numéros de Veilleur personnalisés n'est pas actif pour les citoyens."
+          });
         }
       }
 
@@ -14485,6 +14526,38 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Backfill Owners Error]:", err);
       return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 13. POST /api/watcher-numbers/purchase : Achat d'un Numéro de Veilleur en JETONS (atomique, idempotent)
+  app.post("/api/watcher-numbers/purchase", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const isFounderCaller = Boolean(
+        authUser.supremeFounder ||
+        (await verifyFounderAuth(req).catch(() => ({ authorized: false }))).authorized
+      );
+
+      const result = await executePurchaseWatcherNumber(adminDb, {
+        uid: authUser.uid,
+        isFounder: isFounderCaller,
+        body: req.body || {}
+      });
+
+      return res.status(result.httpStatus).json(result.body);
+    } catch (err: any) {
+      console.error("[Watcher Number Purchase Error]:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Erreur lors de l'achat du numéro."
+      });
     }
   });
 
@@ -16444,6 +16517,589 @@ export async function executeEnsurePublicPseudo(
 
   return { success: true, publicPseudo: finalPseudo, alreadySet: alreadySetInTx };
 }
+
+let watcherPurchaseMutex: Promise<any> = Promise.resolve();
+function runWithWatcherPurchaseLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = watcherPurchaseMutex.then(fn, fn);
+  watcherPurchaseMutex = next.then(() => undefined, () => undefined);
+  return next;
+}
+
+export function resetWatcherNumberPurchaseRateLimitStore(): void {
+  watcherNumberPurchaseRateLimitStore.clear();
+}
+
+export async function executePurchaseWatcherNumber(
+  db: any,
+  params: {
+    uid: string;
+    isFounder?: boolean;
+    body: {
+      number?: string;
+      requestedNumber?: string;
+      watcherNumber?: string;
+      idempotencyKey?: string;
+      requestId?: string;
+      expectedPriceTokens?: number;
+      priceTokens?: number;
+      expectedPriceXof?: number;
+    };
+    nowMs?: number;
+  }
+): Promise<{ httpStatus: number; body: Record<string, any> }> {
+  const uid = String(params.uid || "").trim();
+  if (!uid) {
+    return { httpStatus: 401, body: { success: false, error: "Authentification requise." } };
+  }
+  if (!db) {
+    return { httpStatus: 503, body: { success: false, error: "Base de données non disponible." } };
+  }
+
+  const nowMs = typeof params.nowMs === "number" ? params.nowMs : Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  // 1. Contrôle d'activation du module custom_watcher_numbers (sauf pour le Fondateur)
+  if (!params.isFounder) {
+    let isModuleActive = false;
+    try {
+      const [sysModSnap, legacyModSnap] = await Promise.all([
+        db.collection("systemModules").doc("custom_watcher_numbers").get(),
+        db.collection("system_modules").doc("custom_watcher_numbers").get()
+      ]);
+      const modData = sysModSnap?.exists
+        ? sysModSnap.data()
+        : legacyModSnap?.exists
+        ? legacyModSnap.data()
+        : CANONICAL_DEFAULT_MODULES.find(m => m.id === "custom_watcher_numbers");
+
+      isModuleActive =
+        String(modData?.status || "").toUpperCase() === "ACTIVE" &&
+        modData?.isCitizenVisible !== false;
+    } catch (modErr) {
+      console.warn("[WatcherNumberPurchase] Module check error:", modErr);
+      isModuleActive = false;
+    }
+
+    if (!isModuleActive) {
+      return {
+        httpStatus: 403,
+        body: {
+          success: false,
+          error: "Le module de numéros de Veilleur personnalisés n'est pas actif actuellement."
+        }
+      };
+    }
+  }
+
+  // 2. Clé d'idempotence OBLIGATOIRE
+  const body = params.body || {};
+  const rawKey = String(body.idempotencyKey ?? body.requestId ?? "").trim();
+  if (!rawKey) {
+    return {
+      httpStatus: 400,
+      body: {
+        success: false,
+        error: "Clé d'idempotence (idempotencyKey) obligatoire."
+      }
+    };
+  }
+
+  // Validation et normalisation du numéro demandé
+  const rawNumber = String(body.number ?? body.requestedNumber ?? body.watcherNumber ?? "").trim();
+  const normalized = normalizeWatcherNumber(rawNumber);
+  if (!normalized) {
+    return {
+      httpStatus: 400,
+      body: {
+        success: false,
+        error: "Numéro de Veilleur invalide. Format requis : 6 chiffres (XXX-XXX)."
+      }
+    };
+  }
+
+  const forbiddenCheck = isForbiddenWatcherNumber(normalized);
+  if (forbiddenCheck.forbidden) {
+    return {
+      httpStatus: 400,
+      body: {
+        success: false,
+        error: forbiddenCheck.reason || "Ce numéro est interdit à la vente."
+      }
+    };
+  }
+
+  // 8. Rate limit : 10 achats par heure par uid
+  const windowMs = 60 * 60 * 1000;
+  let userLog = watcherNumberPurchaseRateLimitStore.get(uid) || [];
+  userLog = userLog.filter(t => nowMs - t < windowMs);
+  if (userLog.length >= 10) {
+    return {
+      httpStatus: 429,
+      body: {
+        success: false,
+        error: "Limite de 10 achats par heure atteinte. Veuillez réessayer plus tard."
+      }
+    };
+  }
+  userLog.push(nowMs);
+  watcherNumberPurchaseRateLimitStore.set(uid, userLog);
+
+  const keyDocId = `watcher_num_buy_${uid}_${rawKey}`;
+  const idempotencyRef = db.collection("idempotencyKeys").doc(keyDocId);
+  const walletRefMain = db.collection("users").doc(uid).collection("tokenWallet").doc("main");
+  const walletRefFallback = db.collection("users").doc(uid).collection("tokenWallet").doc("current");
+  const targetCatalogRef = db.collection("watcherNumbers").doc(normalized);
+  const catSettingsRef = db.collection("watcherNumberSettings").doc("categories");
+  const targetOwnerRef = db.collection("watcherNumberOwners").doc(normalized);
+  const userRef = db.collection("users").doc(uid);
+  const ledgerRef = db.collection("tokenLedger").doc();
+
+  return runWithWatcherPurchaseLock(async () => {
+    try {
+      let responsePayload: Record<string, any> = {};
+
+      await db.runTransaction(async (transaction: any) => {
+        // ==========================================
+        // PHASE 1 : TOUTES LES LECTURES (Strictement avant toute écriture)
+        // ==========================================
+        const [
+          idempSnap,
+          walletMainSnap,
+          walletFallbackSnap,
+          targetCatSnap,
+          catSettingsSnap,
+          targetOwnerSnap,
+          userSnap
+        ] = await Promise.all([
+          transaction.get(idempotencyRef),
+          transaction.get(walletRefMain),
+          transaction.get(walletRefFallback),
+          transaction.get(targetCatalogRef),
+          transaction.get(catSettingsRef),
+          transaction.get(targetOwnerRef),
+          transaction.get(userRef)
+        ]);
+
+        // Rejeu idempotent
+        if (idempSnap && idempSnap.exists) {
+          const replayErr: any = new Error("IDEMPOTENT_REPLAY");
+          replayErr.savedResponse = idempSnap.data()?.response || {
+            success: true,
+            message: "Achat déjà traité."
+          };
+          throw replayErr;
+        }
+
+        // Lecture de l'ancien publicPseudo sur users/{uid}
+        const userData = userSnap && userSnap.exists ? (userSnap.data() || {}) : {};
+        const oldPublicPseudo = typeof userData.publicPseudo === "string" ? userData.publicPseudo.trim() : "";
+        const oldNormalized = oldPublicPseudo ? normalizeWatcherNumber(oldPublicPseudo) : "";
+
+        // Lectures complémentaires pour l'ancien numéro (toujours en PHASE 1 avant toute écriture)
+        let oldCatalogRef: any = null;
+        let oldOwnerRef: any = null;
+        let oldCatalogSnap: any = null;
+        let oldOwnerSnap: any = null;
+        if (oldNormalized && oldNormalized !== normalized) {
+          oldCatalogRef = db.collection("watcherNumbers").doc(oldNormalized);
+          oldOwnerRef = db.collection("watcherNumberOwners").doc(oldNormalized);
+          [oldCatalogSnap, oldOwnerSnap] = await Promise.all([
+            transaction.get(oldCatalogRef),
+            transaction.get(oldOwnerRef)
+          ]);
+        }
+
+        // Vérification que le numéro cible est vendable et libre
+        const defaultItem = DEFAULT_SELLABLE_WATCHER_NUMBERS.find(n => n.number === normalized);
+        const catData = targetCatSnap && targetCatSnap.exists ? (targetCatSnap.data() || {}) : null;
+
+        const isExplicitlyNotSellable = Boolean(
+          catData && (catData.isSellable === false || catData.sellable === false || catData.vendable === false)
+        );
+        const isInSellableCatalog = Boolean(
+          (targetCatSnap && targetCatSnap.exists && !isExplicitlyNotSellable) ||
+          ((!targetCatSnap || !targetCatSnap.exists) && defaultItem)
+        );
+
+        if (!isInSellableCatalog || isExplicitlyNotSellable) {
+          throw new Error("NUMBER_NOT_SELLABLE");
+        }
+
+        const itemStatus: WatcherNumberStatus = (catData?.status as WatcherNumberStatus) || defaultItem?.status || "AVAILABLE";
+        if (itemStatus === "BLOCKED") {
+          throw new Error("NUMBER_BLOCKED");
+        }
+        if (itemStatus === "SOLD") {
+          throw new Error("NUMBER_ALREADY_SOLD");
+        }
+
+        const reservedForUid = catData?.reservedForUid || null;
+        const reservationExpiresAt = catData?.reservationExpiresAt || null;
+        const isReservationActive = Boolean(
+          reservationExpiresAt && new Date(reservationExpiresAt).getTime() > nowMs
+        );
+
+        if (itemStatus === "RESERVED") {
+          if (reservedForUid && reservedForUid !== uid && (!reservationExpiresAt || isReservationActive)) {
+            throw new Error("NUMBER_RESERVED_OTHER");
+          }
+          if (!reservedForUid && isReservationActive) {
+            throw new Error("NUMBER_RESERVED_OTHER");
+          }
+        } else if (itemStatus === "AVAILABLE" && reservedForUid && reservedForUid !== uid && isReservationActive) {
+          throw new Error("NUMBER_RESERVED_OTHER");
+        }
+
+        // Vérification watcherNumberOwners/{numéro} (sans propriétaire ou déjà à moi)
+        if (targetOwnerSnap && targetOwnerSnap.exists) {
+          const ownerUid = targetOwnerSnap.data()?.uid;
+          if (ownerUid && ownerUid !== uid) {
+            throw new Error("NUMBER_ALREADY_OWNED");
+          }
+          if (ownerUid === uid && oldNormalized === normalized) {
+            throw new Error("NUMBER_ALREADY_OWNED");
+          }
+        }
+
+        // Calcul du prix serveur en XOF (via getEffectiveWatcherNumberPrice) puis en jetons (watcherPriceInTokens)
+        const targetCategory: WatcherNumberCategory = (catData?.category || defaultItem?.category || "prestige") as WatcherNumberCategory;
+        const catPrices = catSettingsSnap && catSettingsSnap.exists ? (catSettingsSnap.data()?.prices || {}) : {};
+        const categoryBasePrice = Number(
+          catPrices[targetCategory] ?? defaultItem?.priceXof ?? DEFAULT_WATCHER_CATEGORY_PRICES[targetCategory] ?? 5000
+        );
+        const basePriceXof =
+          typeof catData?.priceXof === "number" && catData.priceXof > 0
+            ? catData.priceXof
+            : categoryBasePrice;
+
+        const effectivePriceXof = getEffectiveWatcherNumberPrice(
+          {
+            priceXof: basePriceXof,
+            originalPriceXof: catData?.originalPriceXof ?? defaultItem?.originalPriceXof ?? null,
+            offerPriceXof: catData?.offerPriceXof ?? defaultItem?.offerPriceXof ?? null,
+            offerEndsAt: catData?.offerEndsAt ?? defaultItem?.offerEndsAt ?? null
+          },
+          nowMs
+        );
+
+        const priceTokens = watcherPriceInTokens(effectivePriceXof);
+        if (!Number.isInteger(priceTokens) || priceTokens <= 0) {
+          throw new Error("INVALID_PRICE_CONFIG");
+        }
+
+        // 3. Si le client envoie expectedPriceTokens (ou priceTokens / expectedPriceXof) et qu'il diffère du prix serveur : 409
+        const clientExpectedTokensRaw =
+          body.expectedPriceTokens !== undefined && body.expectedPriceTokens !== null
+            ? body.expectedPriceTokens
+            : body.priceTokens !== undefined && body.priceTokens !== null
+            ? body.priceTokens
+            : undefined;
+
+        if (clientExpectedTokensRaw !== undefined) {
+          const clientExpectedTokens = Number(clientExpectedTokensRaw);
+          if (!Number.isFinite(clientExpectedTokens) || clientExpectedTokens !== priceTokens) {
+            const mismatchErr: any = new Error("PRICE_OR_TOKENS_CHANGED");
+            mismatchErr.priceTokens = priceTokens;
+            mismatchErr.priceXof = effectivePriceXof;
+            throw mismatchErr;
+          }
+        }
+
+        if (body.expectedPriceXof !== undefined && body.expectedPriceXof !== null) {
+          const clientExpectedXof = Number(body.expectedPriceXof);
+          if (!Number.isFinite(clientExpectedXof) || clientExpectedXof !== effectivePriceXof) {
+            const mismatchErr: any = new Error("PRICE_OR_TOKENS_CHANGED");
+            mismatchErr.priceTokens = priceTokens;
+            mismatchErr.priceXof = effectivePriceXof;
+            throw mismatchErr;
+          }
+        }
+
+        // Lecture du solde de jetons (main avec fallback current)
+        let currentBalance = 0;
+        if (walletMainSnap && walletMainSnap.exists) {
+          currentBalance = Number(walletMainSnap.data()?.balance ?? 0);
+        } else if (walletFallbackSnap && walletFallbackSnap.exists) {
+          currentBalance = Number(walletFallbackSnap.data()?.balance ?? 0);
+        }
+
+        if (currentBalance < priceTokens) {
+          const insuffErr: any = new Error("INSUFFICIENT_BALANCE");
+          insuffErr.missingTokens = priceTokens - currentBalance;
+          insuffErr.priceTokens = priceTokens;
+          insuffErr.currentBalance = currentBalance;
+          throw insuffErr;
+        }
+
+        // ==========================================
+        // PHASE 2 : TOUTES LES ÉCRITURES (Atomiques)
+        // ==========================================
+        const finalNewBalance = currentBalance - priceTokens;
+        const newPublicPseudo = formatFullWatcherPseudo(normalized);
+
+        // 5a. Débit tokenWallet/main ET current
+        transaction.set(
+          walletRefMain,
+          {
+            balance: finalNewBalance,
+            updatedAt: nowIso
+          },
+          { merge: true }
+        );
+
+        transaction.set(
+          walletRefFallback,
+          {
+            balance: finalNewBalance,
+            updatedAt: nowIso
+          },
+          { merge: true }
+        );
+
+        // 5b. Écriture tokenLedger (type 'watcher_number_purchase', amount négatif, balanceAfter)
+        transaction.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: "watcher_number_purchase",
+          amount: -priceTokens,
+          number: normalized,
+          formattedPseudo: newPublicPseudo,
+          priceXof: effectivePriceXof,
+          balanceAfter: finalNewBalance,
+          idempotencyKey: rawKey,
+          createdAt: nowIso
+        });
+
+        // 5c. Enregistrement du nouveau propriétaire dans watcherNumberOwners/{nouveau} = uid
+        transaction.set(targetOwnerRef, {
+          uid,
+          number: normalized,
+          formattedPseudo: newPublicPseudo,
+          assignedAt: nowIso,
+          source: "watcher_number_purchase"
+        });
+
+        // 5d. Mise à jour de users/{uid}.publicPseudo = nouveau pseudo (sans toucher aux anciennes publications)
+        transaction.set(
+          userRef,
+          {
+            publicPseudo: newPublicPseudo,
+            updatedAt: nowIso
+          },
+          { merge: true }
+        );
+
+        // 5e. Numéro marqué vendu dans le catalogue watcherNumbers/{nouveau}
+        transaction.set(
+          targetCatalogRef,
+          {
+            ...(defaultItem || {}),
+            ...(catData || {}),
+            number: normalized,
+            formattedPseudo: newPublicPseudo,
+            category: targetCategory,
+            priceXof: basePriceXof,
+            isSellable: true,
+            status: "SOLD",
+            currentOwnerUid: uid,
+            currentOwnerPseudo: newPublicPseudo,
+            reservedForUid: null,
+            reservationDate: null,
+            reservationExpiresAt: null,
+            soldAt: nowIso,
+            pricePaidXof: effectivePriceXof,
+            pricePaidTokens: priceTokens,
+            updatedAt: nowIso,
+            updatedBy: uid
+          },
+          { merge: true }
+        );
+
+        // 6. Ancien numéro : libéré (suppression de son watcherNumberOwners) ;
+        // redevient vendable UNIQUEMENT s'il est marqué vendable de nature dans le catalogue
+        if (oldNormalized && oldNormalized !== normalized && oldOwnerRef && oldCatalogRef) {
+          if (!oldOwnerSnap || !oldOwnerSnap.exists || !oldOwnerSnap.data()?.uid || oldOwnerSnap.data()?.uid === uid) {
+            if (typeof transaction.delete === "function") {
+              transaction.delete(oldOwnerRef);
+            }
+          }
+
+          const oldCatData = oldCatalogSnap && oldCatalogSnap.exists ? (oldCatalogSnap.data() || {}) : null;
+          const isOldExplicitlyNonSellable = Boolean(
+            oldCatData &&
+              (oldCatData.isSellable === false ||
+                oldCatData.sellable === false ||
+                oldCatData.vendable === false)
+          );
+          const isOldExplicitlySellable = Boolean(
+            oldCatData &&
+              (oldCatData.isSellable === true ||
+                oldCatData.sellable === true ||
+                oldCatData.vendable === true)
+          );
+          const isOldInDefaultCatalog = DEFAULT_SELLABLE_NUMBERS_SET.has(oldNormalized);
+          const isOldSellableInCatalogDoc = Boolean(
+            oldCatalogSnap &&
+              oldCatalogSnap.exists &&
+              !isOldExplicitlyNonSellable &&
+              (isOldExplicitlySellable ||
+                isOldInDefaultCatalog ||
+                (typeof oldCatData?.priceXof === "number" &&
+                  oldCatData.priceXof > 0 &&
+                  isEligibleWatcherNumber(oldNormalized).eligible))
+          );
+
+          const isOldNaturallySellable =
+            !isForbiddenWatcherNumber(oldNormalized).forbidden &&
+            !isOldExplicitlyNonSellable &&
+            (isOldSellableInCatalogDoc || ((!oldCatalogSnap || !oldCatalogSnap.exists) && isOldInDefaultCatalog));
+
+          if (isOldNaturallySellable) {
+            const oldDefaultItem = DEFAULT_SELLABLE_WATCHER_NUMBERS.find(n => n.number === oldNormalized);
+            transaction.set(
+              oldCatalogRef,
+              {
+                ...(oldDefaultItem || {}),
+                ...(oldCatData || {}),
+                number: oldNormalized,
+                formattedPseudo: `Veilleur-${oldNormalized}`,
+                isSellable: true,
+                status: "AVAILABLE",
+                currentOwnerUid: null,
+                currentOwnerPseudo: null,
+                reservedForUid: null,
+                reservationDate: null,
+                reservationExpiresAt: null,
+                soldAt: null,
+                pricePaidXof: null,
+                pricePaidTokens: null,
+                updatedAt: nowIso
+              },
+              { merge: true }
+            );
+          } else if (oldCatalogSnap && oldCatalogSnap.exists && oldCatData?.currentOwnerUid === uid) {
+            // Libéré sans être remis en vente
+            transaction.set(
+              oldCatalogRef,
+              {
+                currentOwnerUid: null,
+                currentOwnerPseudo: null,
+                isSellable: false,
+                status: "BLOCKED",
+                updatedAt: nowIso
+              },
+              { merge: true }
+            );
+          }
+        }
+
+        // 5f. Notification à l'utilisateur
+        const notifId = `notif_watcher_${nowMs}_${Math.random().toString(36).substring(2, 7)}`;
+        const userNotifRef = db.collection("users").doc(uid).collection("notifications").doc(notifId);
+        const globalNotifRef = db.collection("notifications").doc(notifId);
+        const notifPayload = {
+          id: notifId,
+          userId: uid,
+          title: "🎖️ Nouveau Numéro de Veilleur activé !",
+          message: `Félicitations ! Vous avez acquis le numéro ${newPublicPseudo} pour ${priceTokens} jetons.`,
+          type: "system",
+          read: false,
+          createdAt: nowIso,
+          metadata: {
+            type: "WATCHER_NUMBER_PURCHASED",
+            number: normalized,
+            publicPseudo: newPublicPseudo,
+            previousPublicPseudo: oldPublicPseudo || null,
+            priceTokens,
+            priceXof: effectivePriceXof
+          }
+        };
+        transaction.set(userNotifRef, notifPayload);
+        transaction.set(globalNotifRef, notifPayload);
+
+        // 5g. Enregistrement de la clé d'idempotence
+        responsePayload = {
+          success: true,
+          number: normalized,
+          publicPseudo: newPublicPseudo,
+          previousPublicPseudo: oldPublicPseudo || null,
+          priceTokens,
+          priceXof: effectivePriceXof,
+          newBalance: finalNewBalance,
+          message: `Achat réussi ! Votre nouveau pseudonyme citoyen est ${newPublicPseudo}.`
+        };
+
+        transaction.set(idempotencyRef, {
+          uid,
+          number: normalized,
+          idempotencyKey: rawKey,
+          createdAt: nowIso,
+          response: responsePayload
+        });
+      });
+
+      return {
+        httpStatus: 200,
+        body: responsePayload
+      };
+    } catch (err: any) {
+      if (err.message === "IDEMPOTENT_REPLAY") {
+        return {
+          httpStatus: 200,
+          body: err.savedResponse
+        };
+      }
+      if (err.message === "PRICE_OR_TOKENS_CHANGED") {
+        return {
+          httpStatus: 409,
+          body: {
+            success: false,
+            error: "Le prix a changé, vérifiez le nouveau prix en jetons.",
+            priceTokens: err.priceTokens,
+            priceXof: err.priceXof
+          }
+        };
+      }
+      if (err.message === "INSUFFICIENT_BALANCE") {
+        return {
+          httpStatus: 400,
+          body: {
+            success: false,
+            error: `Solde de jetons insuffisant. Il vous manque ${err.missingTokens || 0} jeton(s) pour cet achat.`,
+            missingTokens: err.missingTokens || 0,
+            priceTokens: err.priceTokens || 0,
+            currentBalance: err.currentBalance || 0
+          }
+        };
+      }
+      if (
+        err.message === "NUMBER_ALREADY_SOLD" ||
+        err.message === "NUMBER_ALREADY_OWNED" ||
+        err.message === "NUMBER_RESERVED_OTHER"
+      ) {
+        return {
+          httpStatus: 409,
+          body: {
+            success: false,
+            error: "Ce numéro de Veilleur est déjà attribué ou réservé et n'est plus disponible."
+          }
+        };
+      }
+      if (err.message === "NUMBER_NOT_SELLABLE" || err.message === "NUMBER_BLOCKED") {
+        return {
+          httpStatus: 400,
+          body: {
+            success: false,
+            error: "Ce numéro de Veilleur n'est pas disponible à la vente."
+          }
+        };
+      }
+      throw err;
+    }
+  });
+}
+
+export { WATCHER_TOKEN_RATE_XOF, watcherPriceInTokens };
 
 // Only start standalone server when running directly, not in Vercel Serverless or Vitest environment
 if (!process.env.VERCEL && !process.env.NOW_REGION && !process.env.VITEST) {

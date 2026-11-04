@@ -8,7 +8,7 @@ import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { formatTimeAgo } from '../../utils/storage';
 import { getPublicAuthorName, isFounderAuthor, getSafePublicAvatar } from '../../utils/publicIdentity';
 import { db } from '../../config/firebase';
-import { collection, onSnapshot, query, orderBy, doc, deleteDoc } from 'firebase/firestore';
+import { collection, onSnapshot, query, doc, deleteDoc, getDoc, updateDoc } from 'firebase/firestore';
 import { X, Send, MessageSquare, Heart, Trash2, RefreshCw } from 'lucide-react';
 import { UserAvatar } from '../shared/UserAvatar';
 import { FounderNameBadge } from '../shared/FounderNameBadge';
@@ -57,7 +57,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
 
     try {
       const commentsRef = collection(db, 'publications', publication.id, 'comments');
-      const commentsQuery = query(commentsRef, orderBy('createdAt', 'asc'));
+      const commentsQuery = query(commentsRef); // Pas d'orderBy ici pour ne pas exclure les docs sans createdAt
 
       const unsubscribeSubcollection = onSnapshot(commentsQuery, (snapshot) => {
         const fetchedComments: CitizenPublicationComment[] = [];
@@ -74,13 +74,26 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
           }
         });
 
-        if (fetchedComments.length > 0) {
-          setComments(fetchedComments);
-        } else if (snapshot.empty && initialComments.length > 0) {
-          setComments(initialComments);
-        } else if (snapshot.empty) {
-          setComments([]);
-        }
+        // Tri côté client pour inclure les commentaires sans createdAt (placés à la fin ou au début selon besoin)
+        const sortedComments = fetchedComments.sort((a, b) => {
+          const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return timeA - timeB;
+        });
+
+        // Mise à jour de l'état avec dédoublonnement par ID
+        setComments(prev => {
+          const map = new Map<string, CitizenPublicationComment>();
+          // On garde l'existant puis on écrase avec le snapshot frais (source de vérité)
+          prev.forEach(c => map.set(c.id, c));
+          sortedComments.forEach(c => map.set(c.id, c));
+          
+          return Array.from(map.values()).sort((a, b) => {
+            const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return tA - tB;
+          });
+        });
       }, (err) => {
         console.warn('[CommentsBottomSheet] Firestore subcollection realtime warning:', err);
       });
@@ -165,7 +178,17 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
 
       if (res.success && res.comment) {
         setDraftsByPublication(prev => ({ ...prev, [currentPubId]: '' }));
-        setComments(prev => [...prev, res.comment!]);
+        // Dédoublonnement lors de l'ajout local
+        setComments(prev => {
+          const map = new Map<string, CitizenPublicationComment>();
+          prev.forEach(c => map.set(c.id, c));
+          map.set(res.comment!.id, res.comment!);
+          return Array.from(map.values()).sort((a, b) => {
+            const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return tA - tB;
+          });
+        });
         setTimeout(() => {
           commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
         }, 100);
@@ -185,6 +208,25 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
       const commentRef = doc(db, 'publications', publication.id, 'comments', commentId);
       await deleteDoc(commentRef);
       setComments(prev => prev.filter(c => c.id !== commentId));
+
+      const pubRef = doc(db, 'publications', publication.id);
+      let currentCount = typeof publication.commentsCount === 'number' ? publication.commentsCount : comments.length;
+      try {
+        const parentSnap = await getDoc(pubRef);
+        if (parentSnap && typeof parentSnap.exists === 'function' && parentSnap.exists()) {
+          const parentData = typeof parentSnap.data === 'function' ? parentSnap.data() : undefined;
+          if (typeof parentData?.commentsCount === 'number') {
+            currentCount = parentData.commentsCount;
+          }
+        }
+      } catch {
+        // Repli sur le compteur local
+      }
+      const nextCommentsCount = Math.max(0, currentCount - 1);
+      await updateDoc(pubRef, {
+        commentsCount: nextCommentsCount,
+        updatedAt: new Date().toISOString()
+      });
     } catch (err) {
       console.warn('[CommentsBottomSheet] Error deleting comment:', err);
     }

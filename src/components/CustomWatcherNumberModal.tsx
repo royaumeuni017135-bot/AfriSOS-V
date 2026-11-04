@@ -52,7 +52,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
   currentUser,
   onNotify
 }) => {
-  const [catalog, setCatalog] = useState<WatcherNumberConfig[]>([]);
+  const [catalog, setCatalog] = useState<WatcherNumberConfig[]>(DEFAULT_SELLABLE_WATCHER_NUMBERS);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedItem, setSelectedItem] = useState<WatcherNumberConfig | null>(null);
@@ -66,60 +66,65 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
 
   // Demandes de l'utilisateur connecté
   const [myRequests, setMyRequests] = useState<WatcherNumberRequest[]>([]);
+  const scrollContainerRef = React.useRef<HTMLDivElement>(null);
+  const formSectionRef = React.useRef<HTMLDivElement>(null);
 
-  // Chargement du catalogue et des demandes du citoyen
+  // Chargement en parallèle du catalogue et des demandes du citoyen
   useEffect(() => {
     if (!isOpen) return;
 
+    let cancelled = false;
     const fetchCatalogAndRequests = async () => {
       setLoading(true);
+      setCatalogError(null);
+
       try {
-        setCatalogError(null);
-        const token = await auth.currentUser?.getIdToken().catch(() => null);
+        const token = await auth.currentUser?.getIdToken(false).catch(() => null);
         const headers: Record<string, string> = {};
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
-        const catRes = await fetch('/api/watcher-numbers/catalog', { headers });
-        if (catRes.ok) {
-          const data = await catRes.json();
-          if (data.numbers && Array.isArray(data.numbers)) {
-            setCatalog(data.numbers);
-          } else {
-            setCatalogError('Indisponible pour le moment.');
-            setCatalog([]);
-          }
-        } else {
-          const errData = await catRes.json().catch(() => ({}));
-          setCatalogError(errData.error || 'Indisponible pour le moment.');
-          setCatalog([]);
-        }
-      } catch (e) {
-        setCatalogError('Indisponible pour le moment.');
-        setCatalog([]);
-      }
+        const [catOutcome, reqOutcome] = await Promise.allSettled([
+          fetch('/api/watcher-numbers/catalog', { headers }),
+          token ? fetch('/api/watcher-numbers/my-requests', { headers }) : Promise.resolve(null)
+        ]);
 
-      // Récupération des demandes du citoyen si connecté
-      try {
-        const token = await auth.currentUser?.getIdToken();
-        if (token) {
-          const reqRes = await fetch('/api/watcher-numbers/my-requests', {
-            headers: { Authorization: `Bearer ${token}` }
-          });
+        if (cancelled) return;
+
+        if (catOutcome.status === 'fulfilled' && catOutcome.value) {
+          const catRes = catOutcome.value;
+          if (catRes.ok) {
+            const data = await catRes.json().catch(() => ({}));
+            if (data.numbers && Array.isArray(data.numbers)) {
+              setCatalog(data.numbers);
+            }
+          } else {
+            const errData = await catRes.json().catch(() => ({}));
+            setCatalogError(errData.error || null);
+          }
+        }
+
+        if (reqOutcome.status === 'fulfilled' && reqOutcome.value) {
+          const reqRes = reqOutcome.value;
           if (reqRes.ok) {
-            const data = await reqRes.json();
-            if (data.requests) {
+            const data = await reqRes.json().catch(() => ({}));
+            if (Array.isArray(data.requests)) {
               setMyRequests(data.requests);
             }
           }
         }
       } catch (err) {
-        console.warn('[Watcher Numbers Modal] Erreur lecture mes demandes:', err);
+        console.warn('[Watcher Numbers Modal] Erreur chargement initial:', err);
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     fetchCatalogAndRequests();
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
 
   // Groupement des numéros par catégorie en filtrant ceux déjà vendus
@@ -186,35 +191,38 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
     }
   };
 
-  // Soumission de la demande personnalisée au Fondateur
-  const handleSubmitRequest = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Envoi rapide d'une demande de numéro (utilisé par le formulaire ET par la fiche rapide d'un numéro)
+  const submitWatcherNumberRequest = async (rawTargetNumber: string, customMessage?: string): Promise<boolean> => {
     setSubmitError(null);
     setSubmitSuccess(null);
 
-    const norm = normalizeWatcherNumber(requestedNumberInput);
+    const norm = normalizeWatcherNumber(rawTargetNumber);
     if (!norm) {
       setSubmitError('Veuillez saisir un numéro à 6 chiffres valide au format XXX-XXX.');
-      return;
+      return false;
     }
 
-    if (evaluation?.forbidden) {
-      setSubmitError(evaluation.reason || 'Ce numéro est strictement interdit.');
-      return;
+    const forbidden = isForbiddenWatcherNumber(norm);
+    if (forbidden.forbidden) {
+      setSubmitError(forbidden.reason || 'Ce numéro est strictement interdit.');
+      return false;
     }
 
-    if (evaluation && !evaluation.eligible) {
-      setSubmitError(evaluation.reason || 'Ce numéro standard n\'est pas personnalisable.');
-      return;
+    const eligible = isEligibleWatcherNumber(norm);
+    if (!eligible.eligible) {
+      setSubmitError(eligible.reason || 'Ce numéro standard n\'est pas personnalisable.');
+      return false;
     }
 
     setIsSubmitting(true);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const token = await auth.currentUser?.getIdToken(false);
       if (!token) {
         setSubmitError('Veuillez vous connecter pour faire une demande de numéro.');
-        setIsSubmitting(false);
-        return;
+        return false;
       }
 
       const res = await fetch('/api/watcher-numbers/request', {
@@ -225,29 +233,45 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
         },
         body: JSON.stringify({
           requestedNumber: norm,
-          message: messageInput.trim()
-        })
+          message: (customMessage ?? messageInput).trim()
+        }),
+        signal: controller.signal
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         setSubmitError(data.error || 'Erreur lors de la soumission de votre demande.');
-      } else {
-        setSubmitSuccess(data.message || `Demande envoyée pour Veilleur-${norm} ! Le Fondateur va l'examiner.`);
-        setRequestedNumberInput('');
-        setMessageInput('');
-        if (data.request) {
-          setMyRequests(prev => [data.request, ...prev]);
-        }
-        if (onNotify) {
-          onNotify(`Demande enregistrée pour le numéro Veilleur-${norm}.`);
-        }
+        return false;
       }
+
+      const successMsg = data.message || `Demande envoyée pour Veilleur-${norm} ! Le Fondateur va l'examiner.`;
+      setSubmitSuccess(successMsg);
+      setRequestedNumberInput('');
+      setMessageInput('');
+      if (data.request) {
+        setMyRequests(prev => [data.request, ...prev.filter(r => r.id !== data.request.id)]);
+      }
+      if (onNotify) {
+        onNotify(`Demande enregistrée pour le numéro Veilleur-${norm}.`);
+      }
+      return true;
     } catch (err: any) {
-      setSubmitError(err.message || 'Impossible de joindre le serveur.');
+      if (err?.name === 'AbortError') {
+        setSubmitError('Le serveur met trop de temps à répondre. Veuillez réessayer.');
+      } else {
+        setSubmitError(err?.message || 'Impossible de joindre le serveur.');
+      }
+      return false;
     } finally {
+      clearTimeout(timeoutId);
       setIsSubmitting(false);
     }
+  };
+
+  // Soumission de la demande personnalisée au Fondateur
+  const handleSubmitRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitWatcherNumberRequest(requestedNumberInput, messageInput);
   };
 
   // Demande en cours active ou réservation active
@@ -293,7 +317,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
         </div>
 
         {/* Corps déroulant */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 scrollbar-thin">
+        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 scrollbar-thin">
           {/* Bandeau d'information sur les réservations actives du citoyen */}
           {activeReservation && (
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-amber-300">
@@ -313,6 +337,13 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                     : '48h'}.
                 </p>
               </div>
+            </div>
+          )}
+
+          {submitSuccess && (
+            <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-xs flex items-center gap-2.5 font-semibold">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+              <span>{submitSuccess}</span>
             </div>
           )}
 
@@ -370,7 +401,10 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                         <button
                           key={item.number}
                           type="button"
-                          onClick={() => setSelectedItem(item)}
+                          onClick={() => {
+                            setSubmitError(null);
+                            setSelectedItem(item);
+                          }}
                           className={`shrink-0 w-36 sm:w-40 p-3 rounded-2xl border text-left transition-all duration-200 relative group ${
                             isBlocked
                               ? 'bg-gray-100 dark:bg-stone-800/40 border-gray-200 dark:border-stone-800 opacity-60'
@@ -423,7 +457,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
           </div>
 
           {/* Section du bas : Demander un numéro d'exception sur-mesure */}
-          <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-amber-500/10 via-stone-800/50 to-stone-900/90 border border-amber-500/20 space-y-4">
+          <div ref={formSectionRef} className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-amber-500/10 via-stone-800/50 to-stone-900/90 border border-amber-500/20 space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37]">
                 <Send className="w-4 h-4" />
@@ -522,7 +556,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                 <button
                   type="submit"
                   disabled={isSubmitting || !requestedNumberInput || Boolean(evaluation?.forbidden) || Boolean(evaluation && !evaluation.eligible)}
-                  className="px-5 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#b89528] disabled:opacity-50 disabled:cursor-not-allowed text-black font-bold text-xs shadow-md transition-all flex items-center gap-2"
+                  className="px-5 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#b89528] disabled:opacity-50 disabled:cursor-not-allowed text-black font-bold text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   {isSubmitting ? 'Envoi en cours...' : 'Envoyer ma demande'}
@@ -532,7 +566,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
           </div>
         </div>
 
-        {/* Fiche détaillée interactive sur clic d'une carte (sans bouton d'achat à cette étape) */}
+        {/* Fiche détaillée interactive sur clic d'une carte */}
         {selectedItem && (
           <div className="absolute inset-0 z-20 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="w-full max-w-md p-6 rounded-3xl bg-white dark:bg-stone-900 border border-gray-200 dark:border-stone-800 shadow-2xl space-y-4 animate-scaleUp">
@@ -603,29 +637,48 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                 </div>
               </div>
 
-              {/* Note d'information étape 2 : Pas de bouton d'achat direct à cette étape */}
+              {submitError && (
+                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{submitError}</span>
+                </div>
+              )}
+
+              {/* Note d'information */}
               <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-300 text-xs space-y-1">
                 <div className="flex items-center gap-1.5 font-bold">
                   <Info className="w-4 h-4 text-blue-400" />
                   <span>Phase de consultation &amp; réservation</span>
                 </div>
                 <p className="text-blue-200/80 text-[11px] leading-relaxed">
-                  L'achat direct via le Wallet citoyen sera activé à l'étape suivante. Vous pouvez dès à présent soumettre votre demande ci-dessous pour réserver ce numéro auprès du Fondateur.
+                  Cliquez ci-dessous pour transmettre immédiatement votre demande de réservation au Fondateur.
                 </p>
               </div>
 
               <div className="pt-2">
                 <button
                   type="button"
-                  disabled={selectedItem.status === 'RESERVED' || selectedItem.status === 'BLOCKED' || selectedItem.status === 'SOLD'}
-                  onClick={() => {
-                    setRequestedNumberInput(selectedItem.number);
-                    setSelectedItem(null);
+                  disabled={
+                    isSubmitting ||
+                    selectedItem.status === 'RESERVED' ||
+                    selectedItem.status === 'BLOCKED' ||
+                    selectedItem.status === 'SOLD'
+                  }
+                  onClick={async () => {
+                    const targetNum = selectedItem.number;
+                    setRequestedNumberInput(targetNum);
+                    const ok = await submitWatcherNumberRequest(targetNum, messageInput);
+                    if (ok) {
+                      setSelectedItem(null);
+                      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
                   }}
-                  className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#b89528] disabled:opacity-50 disabled:cursor-not-allowed text-black font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2"
+                  className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#b89528] disabled:opacity-50 disabled:cursor-not-allowed text-black font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  {selectedItem.status === 'RESERVED'
+                  {isSubmitting
+                    ? 'Envoi en cours...'
+                    : selectedItem.status === 'RESERVED'
                     ? 'Numéro actuellement réservé'
                     : selectedItem.status === 'BLOCKED'
                     ? 'Numéro actuellement bloqué'
