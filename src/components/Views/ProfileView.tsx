@@ -401,13 +401,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       : ''
   );
   const [publicAvatarChangedInForm, setPublicAvatarChangedInForm] = useState(false);
-  const stablePublicAnonymousName = useMemo(
-    () =>
-      user.publicPseudo && /^Veilleur[\s-]\d+/i.test(user.publicPseudo.trim())
-        ? user.publicPseudo.trim()
-        : generateStablePublicPseudo(user.id, user.role, user.name, user.email),
-    [user.id, user.publicPseudo, user.role, user.name, user.email]
-  );
+  const [purchasedPublicPseudo, setPurchasedPublicPseudo] = useState<string | null>(null);
+  const stablePublicAnonymousName = useMemo(() => {
+    const candidate = (purchasedPublicPseudo || user.publicPseudo || '').trim();
+    return candidate && /^Veilleur[\s-]\d+/i.test(candidate)
+      ? candidate
+      : generateStablePublicPseudo(user.id, user.role, user.name, user.email);
+  }, [purchasedPublicPseudo, user.id, user.publicPseudo, user.role, user.name, user.email]);
   const [avatarTab, setAvatarTab] = useState<'3d' | 'real'>('3d');
   const [showAvatarShopModal, setShowAvatarShopModal] = useState<boolean>(false);
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(new Set());
@@ -1643,6 +1643,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             isOpen={isWatcherNumberModalOpen}
             onClose={() => setIsWatcherNumberModalOpen(false)}
             currentUser={user}
+            onPublicPseudoUpdated={(newPseudo) => {
+              setPurchasedPublicPseudo(newPseudo);
+              if (onUserDataChanged) onUserDataChanged();
+            }}
           />
         )}
       </div>

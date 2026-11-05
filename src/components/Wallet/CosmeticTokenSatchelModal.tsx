@@ -15,6 +15,7 @@ interface CosmeticTokenSatchelModalProps {
   availableXofBalance: number;
   onOpenRecharge?: () => void;
   isFounder?: boolean;
+  requiredMissingTokens?: number;
 }
 
 export function sortTokenPacks(
@@ -28,23 +29,40 @@ export function sortTokenPacks(
   );
 }
 
+export function selectSmallestPackCoveringMissing(
+  packs: TokenPackConfig[],
+  missingTokens?: number,
+  now: number | string | Date = Date.now()
+): TokenPackConfig {
+  const sorted = sortTokenPacks(packs, now);
+  if (missingTokens && Number.isFinite(missingTokens) && missingTokens > 0 && sorted.length > 0) {
+    const covering = sorted.find((p) => Number(p.tokens || 0) >= missingTokens);
+    if (covering) return covering;
+    return sorted[sorted.length - 1];
+  }
+  return sorted.find((p) => p.popular) || sorted[0];
+}
+
 export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps> = ({
   isOpen,
   onClose,
   currentUserId,
   availableXofBalance,
   onOpenRecharge,
-  isFounder = false
+  isFounder = false,
+  requiredMissingTokens
 }) => {
   const [tokenBalance, setTokenBalance] = useState<number>(0);
   const [tokenPacks, setTokenPacks] = useState<TokenPackConfig[]>(() => sortTokenPacks(DEFAULT_TOKEN_PACKS));
-  const [selectedPack, setSelectedPack] = useState<TokenPackConfig>(() => {
-    const initial = sortTokenPacks(DEFAULT_TOKEN_PACKS);
-    return initial.find((p) => p.popular) || initial[0];
-  });
+  const [selectedPack, setSelectedPack] = useState<TokenPackConfig>(() =>
+    selectSmallestPackCoveringMissing(DEFAULT_TOKEN_PACKS, requiredMissingTokens)
+  );
   const [loading, setLoading] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const pendingIdempotencyKeyRef = React.useRef<string | null>(null);
+  const userManuallySelectedRef = React.useRef<boolean>(false);
+  const tokenPacksRef = React.useRef<TokenPackConfig[]>(tokenPacks);
+  tokenPacksRef.current = tokenPacks;
 
   const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
   const rawSatchelStatus = getModuleStatus('cosmetic_token_satchel') || 'COMING_SOON';
@@ -52,6 +70,19 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   const satchelStatus = rawSatchelStatus !== 'ACTIVE' ? rawSatchelStatus : rawShopStatus;
   const isCitizenVisible = isModuleCitizenVisible('cosmetic_token_satchel') && isModuleCitizenVisible('avatar_shop');
   const userIsFounder = isFounder || isSuperFounder;
+
+  // À chaque ouverture (isOpen devient true) ou quand requiredMissingTokens change,
+  // présélectionne le plus petit pack couvrant le manque sans remplacer un choix manuel après l'ouverture.
+  useEffect(() => {
+    if (!isOpen) {
+      userManuallySelectedRef.current = false;
+      return;
+    }
+    userManuallySelectedRef.current = false;
+    setSelectedPack(
+      selectSmallestPackCoveringMissing(tokenPacksRef.current, requiredMissingTokens)
+    );
+  }, [isOpen, requiredMissingTokens]);
 
   // Firestore live sync for Dynamic Token Packs & Special Offers
   useEffect(() => {
@@ -72,6 +103,9 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
         if (sorted.length > 0) {
           setTokenPacks(sorted);
           setSelectedPack((prev) => {
+            if (!userManuallySelectedRef.current && requiredMissingTokens && requiredMissingTokens > 0) {
+              return selectSmallestPackCoveringMissing(sorted, requiredMissingTokens);
+            }
             const match = sorted.find((p) => p.id === prev?.id);
             return match || sorted.find((p) => p.popular) || sorted[0];
           });
@@ -87,14 +121,23 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               );
               if (activePacks.length > 0) {
                 setTokenPacks(activePacks);
-                setSelectedPack((prev) => activePacks.find((p: TokenPackConfig) => p.id === prev?.id) || activePacks[0]);
+                setSelectedPack((prev) => {
+                  if (!userManuallySelectedRef.current && requiredMissingTokens && requiredMissingTokens > 0) {
+                    return selectSmallestPackCoveringMissing(activePacks, requiredMissingTokens);
+                  }
+                  return activePacks.find((p: TokenPackConfig) => p.id === prev?.id) || activePacks[0];
+                });
               }
             }
           })
           .catch(() => {});
       }
     }, () => {
-      setTokenPacks(sortTokenPacks(DEFAULT_TOKEN_PACKS));
+      const fallback = sortTokenPacks(DEFAULT_TOKEN_PACKS);
+      setTokenPacks(fallback);
+      if (!userManuallySelectedRef.current && requiredMissingTokens && requiredMissingTokens > 0) {
+        setSelectedPack(selectSmallestPackCoveringMissing(fallback, requiredMissingTokens));
+      }
     });
 
     return () => unsubPacks();
@@ -340,8 +383,11 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               return (
                 <div
                   key={pack.id}
+                  data-testid={`satchel-pack-${pack.id}`}
+                  data-selected={isSelected ? 'true' : 'false'}
                   onClick={() => {
                     pendingIdempotencyKeyRef.current = null;
+                    userManuallySelectedRef.current = true;
                     setSelectedPack(pack);
                   }}
                   className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer relative flex flex-col justify-between ${

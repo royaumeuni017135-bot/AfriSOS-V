@@ -1,15 +1,17 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X, Sparkles, Hash, AlertTriangle, CheckCircle2, Clock, Send,
-  ChevronRight, Info, Shield, Tag, Flame, HelpCircle, Lock, Coins
+  ChevronRight, Info, Shield, Tag, Flame, HelpCircle, Lock, Coins, ShoppingBag
 } from 'lucide-react';
+import { doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import {
   WatcherNumberConfig,
   WatcherNumberCategory,
   WATCHER_NUMBER_CATEGORIES,
   DEFAULT_SELLABLE_WATCHER_NUMBERS,
   DEFAULT_WATCHER_CATEGORY_PRICES,
+  WATCHER_TOKEN_RATE_XOF,
   isForbiddenWatcherNumber,
   normalizeWatcherNumber,
   isEligibleWatcherNumber,
@@ -20,12 +22,26 @@ import {
   isRequestReservationActive
 } from '../config/watcherNumbersConfig';
 import { auth } from '../config/firebase';
+import { useWalletBalance } from '../hooks/useWalletBalance';
+import { CosmeticTokenSatchelModal } from './Wallet/CosmeticTokenSatchelModal';
 
 interface CustomWatcherNumberModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentUser?: any;
   onNotify?: (message: string) => void;
+  onPublicPseudoUpdated?: (newPublicPseudo: string) => void;
+}
+
+function generateWatcherPurchaseIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
 }
 
 const CATEGORY_ORDER: WatcherNumberCategory[] = [
@@ -52,13 +68,67 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
   isOpen,
   onClose,
   currentUser,
-  onNotify
+  onNotify,
+  onPublicPseudoUpdated
 }) => {
   const [catalog, setCatalog] = useState<WatcherNumberConfig[]>(DEFAULT_SELLABLE_WATCHER_NUMBERS);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedItem, setSelectedItem] = useState<WatcherNumberConfig | null>(null);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+
+  // Solde de jetons (lecture users/{uid}/tokenWallet/main comme dans AvatarShopModal)
+  const [tokenBalance, setTokenBalance] = useState<number>(0);
+  const [currentPublicPseudo, setCurrentPublicPseudo] = useState<string>(
+    currentUser?.publicPseudo || ''
+  );
+
+  // État d'achat en jetons
+  const [isPurchasing, setIsPurchasing] = useState<boolean>(false);
+  const purchasingLockRef = useRef<boolean>(false);
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
+  const [purchaseSuccess, setPurchaseSuccess] = useState<string | null>(null);
+  const [serverMissingTokens, setServerMissingTokens] = useState<number | null>(null);
+  const [isSatchelOpen, setIsSatchelOpen] = useState<boolean>(false);
+  const purchaseAttemptKeyRef = useRef<{
+    number: string;
+    expectedPriceTokens: number;
+    key: string;
+  } | null>(null);
+
+  const resolvedUid = String(
+    currentUser?.id || currentUser?.uid || auth.currentUser?.uid || ''
+  ).trim();
+  const { balance: walletXofBalance } = useWalletBalance(resolvedUid);
+
+  useEffect(() => {
+    if (currentUser?.publicPseudo) {
+      setCurrentPublicPseudo(currentUser.publicPseudo);
+    }
+  }, [currentUser?.publicPseudo]);
+
+  // Lecture temps réel du solde de jetons : users/{uid}/tokenWallet/main (comme AvatarShopModal)
+  useEffect(() => {
+    if (!isOpen || !resolvedUid || resolvedUid === 'guest_user_id') return;
+
+    const db = getFirestore();
+    const walletRef = doc(db, 'users', resolvedUid, 'tokenWallet', 'main');
+    const unsubWallet = onSnapshot(
+      walletRef,
+      (snap) => {
+        const bal = snap.exists() ? Number(snap.data()?.balance ?? 0) : 0;
+        setTokenBalance(Number.isFinite(bal) ? bal : 0);
+        setServerMissingTokens(null);
+      },
+      (err) => {
+        console.warn('[CustomWatcherNumberModal] Wallet balance notice:', err?.message || err);
+      }
+    );
+
+    return () => {
+      unsubWallet();
+    };
+  }, [isOpen, resolvedUid]);
 
   const toggleCategoryExpand = (catKey: WatcherNumberCategory) => {
     setExpandedCategories(prev => ({ ...prev, [catKey]: !prev[catKey] }));
@@ -281,6 +351,176 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
     await submitWatcherNumberRequest(requestedNumberInput, messageInput);
   };
 
+  // Achat direct en jetons via POST /api/watcher-numbers/purchase
+  const handlePurchaseNumber = async (item: WatcherNumberConfig) => {
+    if (purchasingLockRef.current || isPurchasing) return;
+
+    const norm = normalizeWatcherNumber(item.number);
+    if (!norm) {
+      setPurchaseError('Numéro de Veilleur invalide.');
+      return;
+    }
+
+    const expectedPriceTokens = watcherPriceInTokens(item);
+
+    // Clé d'idempotence UUID générée une seule fois par tentative et conservée en cas de nouvel essai
+    if (
+      !purchaseAttemptKeyRef.current ||
+      purchaseAttemptKeyRef.current.number !== norm ||
+      purchaseAttemptKeyRef.current.expectedPriceTokens !== expectedPriceTokens
+    ) {
+      purchaseAttemptKeyRef.current = {
+        number: norm,
+        expectedPriceTokens,
+        key: generateWatcherPurchaseIdempotencyKey()
+      };
+    }
+    const idempotencyKey = purchaseAttemptKeyRef.current.key;
+
+    purchasingLockRef.current = true;
+    setIsPurchasing(true);
+    setPurchaseError(null);
+    setPurchaseSuccess(null);
+
+    try {
+      const token = await auth.currentUser?.getIdToken(false);
+      if (!token) {
+        setPurchaseError('Veuillez vous connecter pour acheter ce numéro.');
+        return;
+      }
+
+      const res = await fetch('/api/watcher-numbers/purchase', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          number: norm,
+          idempotencyKey,
+          expectedPriceTokens
+        })
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.success) {
+        // 409 : Prix changé -> réafficher le nouveau prix
+        if (
+          res.status === 409 &&
+          (typeof data.priceTokens === 'number' ||
+            typeof data.priceXof === 'number' ||
+            /prix/i.test(String(data.error || '')))
+        ) {
+          const updatedPriceTokens =
+            typeof data.priceTokens === 'number'
+              ? data.priceTokens
+              : watcherPriceInTokens(Number(data.priceXof || 0));
+          const updatedPriceXof =
+            typeof data.priceXof === 'number'
+              ? data.priceXof
+              : updatedPriceTokens * WATCHER_TOKEN_RATE_XOF;
+
+          setCatalog((prev) =>
+            prev.map((c) =>
+              c.number === norm
+                ? {
+                    ...c,
+                    priceXof: updatedPriceXof,
+                    originalPriceXof: null,
+                    offerPriceXof: null
+                  }
+                : c
+            )
+          );
+          setSelectedItem((prev) =>
+            prev && prev.number === norm
+              ? {
+                  ...prev,
+                  priceXof: updatedPriceXof,
+                  originalPriceXof: null,
+                  offerPriceXof: null
+                }
+              : prev
+          );
+          // Le prix ayant changé, la prochaine tentative utilisera le nouveau prix
+          purchaseAttemptKeyRef.current = null;
+          setPurchaseError(
+            `Le prix a changé : nouveau tarif ${updatedPriceTokens.toLocaleString('fr-FR')} jetons (≈ ${updatedPriceXof.toLocaleString('fr-FR')} F).`
+          );
+          return;
+        }
+
+        // 409 : Numéro déjà pris ou réservé
+        if (res.status === 409 || /déjà attribué|déjà pris|réservé/i.test(String(data.error || ''))) {
+          setPurchaseError(
+            data.error || "Ce numéro de Veilleur est déjà pris et n'est plus disponible."
+          );
+          return;
+        }
+
+        // 403 : Module inactif
+        if (res.status === 403 || /module.*actif|inactif/i.test(String(data.error || ''))) {
+          setPurchaseError(
+            data.error || "Le module de numéros de Veilleur personnalisés n'est pas actif actuellement."
+          );
+          return;
+        }
+
+        // 400 : Solde insuffisant
+        if (typeof data.missingTokens === 'number' && data.missingTokens > 0) {
+          setServerMissingTokens(data.missingTokens);
+          setPurchaseError(
+            data.error || `Il vous manque ${data.missingTokens} jetons pour acquérir ce numéro.`
+          );
+          return;
+        }
+
+        // 400 : Numéro indisponible
+        if (/indisponible|pas disponible|bloqué/i.test(String(data.error || ''))) {
+          setPurchaseError(
+            data.error || "Ce numéro de Veilleur n'est pas disponible à la vente."
+          );
+          return;
+        }
+
+        setPurchaseError(data.error || "Erreur lors de l'achat du numéro.");
+        return;
+      }
+
+      // Succès de l'achat
+      purchaseAttemptKeyRef.current = null;
+      const newPseudo = data.publicPseudo || formatFullWatcherPseudo(norm);
+      if (typeof data.newBalance === 'number') {
+        setTokenBalance(data.newBalance);
+      }
+      setServerMissingTokens(null);
+      setCurrentPublicPseudo(newPseudo);
+
+      const confirmMsg =
+        data.message || `Confirmation : votre nouveau pseudonyme citoyen est ${newPseudo}.`;
+      setPurchaseSuccess(confirmMsg);
+      setSubmitSuccess(confirmMsg);
+
+      // Marquer le numéro comme vendu dans le catalogue local
+      setCatalog((prev) =>
+        prev.map((c) => (c.number === norm ? { ...c, status: 'SOLD' } : c))
+      );
+
+      if (onPublicPseudoUpdated) {
+        onPublicPseudoUpdated(newPseudo);
+      }
+      if (onNotify) {
+        onNotify(confirmMsg);
+      }
+    } catch (err: any) {
+      setPurchaseError(err?.message || "Erreur réseau lors de l'achat du numéro.");
+    } finally {
+      purchasingLockRef.current = false;
+      setIsPurchasing(false);
+    }
+  };
+
   // Demande en cours active ou réservation active
   const pendingRequest = myRequests.find(r => r.status === 'PENDING');
   const activeReservation = myRequests.find(r => isRequestReservationActive(r));
@@ -297,31 +537,51 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
     >
       <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl bg-white dark:bg-stone-900 border border-gray-200 dark:border-stone-800 shadow-2xl overflow-hidden">
         {/* En-tête */}
-        <div className="flex items-center justify-between p-4 sm:p-6 border-b border-gray-100 dark:border-stone-800 bg-gradient-to-r from-amber-500/5 via-transparent to-transparent">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 flex items-center justify-center text-[#D4AF37] border border-[#D4AF37]/30">
+        <div className="flex items-center justify-between gap-3 p-4 sm:p-6 border-b border-gray-100 dark:border-stone-800 bg-gradient-to-r from-amber-500/5 via-transparent to-transparent">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 flex items-center justify-center text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2
                 id="custom-watcher-number-modal-title"
-                className="text-lg sm:text-xl font-black text-gray-900 dark:text-white flex items-center gap-2"
+                className="text-lg sm:text-xl font-black text-gray-900 dark:text-white flex items-center gap-2 flex-wrap"
               >
-                Numéros de Veilleur d'Exception
+                <span>Numéros de Veilleur d'Exception</span>
+                {currentPublicPseudo && (
+                  <span
+                    data-testid="watcher-current-pseudo-badge"
+                    className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-mono font-bold"
+                  >
+                    {currentPublicPseudo}
+                  </span>
+                )}
               </h2>
               <p className="text-xs text-gray-500 dark:text-gray-400">
                 L'étagère officielle des identifiants prestigieux • Anonymat absolu garanti
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer la fenêtre des numéros de Veilleur"
-            className="p-2 rounded-xl text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-stone-800 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Solde de jetons de l'utilisateur */}
+            <div
+              data-testid="watcher-modal-token-balance"
+              className="px-3 py-1.5 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center gap-1.5 text-[#D4AF37] font-mono font-bold text-xs shadow-xs"
+            >
+              <Coins className="w-4 h-4 shrink-0" />
+              <span>{tokenBalance.toLocaleString('fr-FR')} jetons</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer la fenêtre des numéros de Veilleur"
+              className="p-2 rounded-xl text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-stone-800 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Corps déroulant */}
@@ -428,7 +688,8 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                     }
                   >
                     {items.map(item => {
-                      const effectiveTokens = watcherPriceInTokens(item);
+                      const effectivePriceXof = getEffectiveWatcherNumberPrice(item);
+                      const effectiveTokens = watcherPriceInTokens(effectivePriceXof);
                       const originalTokens = item.originalPriceXof
                         ? watcherPriceInTokens(item.originalPriceXof)
                         : null;
@@ -441,6 +702,12 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                           type="button"
                           onClick={() => {
                             setSubmitError(null);
+                            setPurchaseError(null);
+                            setPurchaseSuccess(null);
+                            setServerMissingTokens(null);
+                            if (purchaseAttemptKeyRef.current?.number !== normalizeWatcherNumber(item.number)) {
+                              purchaseAttemptKeyRef.current = null;
+                            }
                             setSelectedItem(item);
                           }}
                           className={`${
@@ -484,6 +751,9 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                               <span className="text-xs font-bold text-[#D4AF37] font-mono inline-flex items-center gap-1">
                                 <Coins className="w-3 h-3 shrink-0" />
                                 <span>{effectiveTokens.toLocaleString('fr-FR')} jetons</span>
+                              </span>
+                              <span className="text-[10px] text-gray-400 dark:text-gray-500 font-mono block">
+                                ≈ {effectivePriceXof.toLocaleString('fr-FR')} F
                               </span>
                             </div>
                             <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] transition-colors" />
@@ -611,129 +881,187 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
         </div>
 
         {/* Fiche détaillée interactive sur clic d'une carte */}
-        {selectedItem && (
-          <div className="absolute inset-0 z-20 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="w-full max-w-md p-6 rounded-3xl bg-white dark:bg-stone-900 border border-gray-200 dark:border-stone-800 shadow-2xl space-y-4 animate-scaleUp">
-              <div className="flex items-center justify-between">
-                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${RARITY_MAP[selectedItem.category].color}`}>
-                  {RARITY_MAP[selectedItem.category].label}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedItem(null)}
-                  className="p-1.5 rounded-xl text-gray-400 hover:text-white hover:bg-stone-800"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+        {selectedItem && (() => {
+          const selEffectivePriceXof = getEffectiveWatcherNumberPrice(selectedItem);
+          const selEffectiveTokens = watcherPriceInTokens(selEffectivePriceXof);
+          const selOriginalTokens = selectedItem.originalPriceXof
+            ? watcherPriceInTokens(selectedItem.originalPriceXof)
+            : null;
+          const selIsSale = Boolean(selOriginalTokens && selEffectiveTokens < selOriginalTokens);
+          const computedMissing = Math.max(0, selEffectiveTokens - tokenBalance);
+          const missingTokens =
+            serverMissingTokens !== null && serverMissingTokens > 0
+              ? serverMissingTokens
+              : computedMissing;
 
-              <div className="text-center py-2 space-y-1">
-                <span className="text-xs text-gray-400 font-medium uppercase tracking-wider">
-                  Identifiant Citoyen Protégé
-                </span>
-                <h3 className="font-mono text-3xl font-black text-gray-900 dark:text-white tracking-widest text-[#D4AF37]">
-                  {formatFullWatcherPseudo(selectedItem.number)}
-                </h3>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  {WATCHER_NUMBER_CATEGORIES[selectedItem.category].description}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-stone-800/60 border border-gray-200 dark:border-stone-800 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-500 dark:text-gray-400">Famille :</span>
-                  <span className="font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
-                    <span>{WATCHER_NUMBER_CATEGORIES[selectedItem.category].emoji}</span>
-                    <span>{WATCHER_NUMBER_CATEGORIES[selectedItem.category].label}</span>
+          return (
+            <div className="absolute inset-0 z-20 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="w-full max-w-md p-6 rounded-3xl bg-white dark:bg-stone-900 border border-gray-200 dark:border-stone-800 shadow-2xl space-y-4 animate-scaleUp">
+                <div className="flex items-center justify-between">
+                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${RARITY_MAP[selectedItem.category].color}`}>
+                    {RARITY_MAP[selectedItem.category].label}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItem(null)}
+                    className="p-1.5 rounded-xl text-gray-400 hover:text-white hover:bg-stone-800"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-500 dark:text-gray-400">Prix :</span>
-                  <div className="text-right flex items-center gap-1.5">
-                    {selectedItem.originalPriceXof &&
-                      watcherPriceInTokens(selectedItem) < watcherPriceInTokens(selectedItem.originalPriceXof) && (
-                        <span className="text-[10px] text-gray-400 line-through font-mono">
-                          {watcherPriceInTokens(selectedItem.originalPriceXof).toLocaleString('fr-FR')} jetons
-                        </span>
-                      )}
-                    <span className="font-mono font-bold text-sm text-[#D4AF37] inline-flex items-center gap-1">
-                      <Coins className="w-3.5 h-3.5 shrink-0" />
-                      <span>{watcherPriceInTokens(selectedItem).toLocaleString('fr-FR')} jetons</span>
+
+                <div className="text-center py-2 space-y-1">
+                  <span className="text-xs text-gray-400 font-medium uppercase tracking-wider">
+                    Identifiant Citoyen Protégé
+                  </span>
+                  <h3 className="font-mono text-3xl font-black text-gray-900 dark:text-white tracking-widest text-[#D4AF37]">
+                    {formatFullWatcherPseudo(selectedItem.number)}
+                  </h3>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {WATCHER_NUMBER_CATEGORIES[selectedItem.category].description}
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-stone-800/60 border border-gray-200 dark:border-stone-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-gray-500 dark:text-gray-400">Famille :</span>
+                    <span className="font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+                      <span>{WATCHER_NUMBER_CATEGORIES[selectedItem.category].emoji}</span>
+                      <span>{WATCHER_NUMBER_CATEGORIES[selectedItem.category].label}</span>
                     </span>
                   </div>
-                </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-500 dark:text-gray-400">État du numéro :</span>
-                  {selectedItem.status === 'RESERVED' ? (
-                    <span className="font-bold text-amber-400 flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      Réservé (Réservation 48h active)
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-gray-500 dark:text-gray-400">Prix :</span>
+                    <div className="text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {selIsSale && selOriginalTokens && (
+                          <span className="text-[10px] text-gray-400 line-through font-mono">
+                            {selOriginalTokens.toLocaleString('fr-FR')} jetons
+                          </span>
+                        )}
+                        <span
+                          data-testid="selected-watcher-price-tokens"
+                          className="font-mono font-bold text-sm text-[#D4AF37] inline-flex items-center gap-1"
+                        >
+                          <Coins className="w-3.5 h-3.5 shrink-0" />
+                          <span>{selEffectiveTokens.toLocaleString('fr-FR')} jetons</span>
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-gray-400 dark:text-gray-500 font-mono block">
+                        ≈ {selEffectivePriceXof.toLocaleString('fr-FR')} F
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-gray-500 dark:text-gray-400">Votre solde :</span>
+                    <span className="font-mono font-bold text-gray-900 dark:text-white inline-flex items-center gap-1">
+                      <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <span>{tokenBalance.toLocaleString('fr-FR')} jetons</span>
                     </span>
-                  ) : selectedItem.status === 'BLOCKED' ? (
-                    <span className="font-bold text-stone-400 flex items-center gap-1">
-                      <Lock className="w-3.5 h-3.5" />
-                      Bloqué
-                    </span>
-                  ) : (
-                    <span className="font-bold text-emerald-400 flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Disponible à la réservation
-                    </span>
-                  )}
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-gray-500 dark:text-gray-400">État du numéro :</span>
+                    {selectedItem.status === 'RESERVED' ? (
+                      <span className="font-bold text-amber-400 flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        Réservé (Réservation 48h active)
+                      </span>
+                    ) : selectedItem.status === 'BLOCKED' ? (
+                      <span className="font-bold text-stone-400 flex items-center gap-1">
+                        <Lock className="w-3.5 h-3.5" />
+                        Bloqué
+                      </span>
+                    ) : selectedItem.status === 'SOLD' ? (
+                      <span className="font-bold text-emerald-400 flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Acquis
+                      </span>
+                    ) : (
+                      <span className="font-bold text-emerald-400 flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Disponible immédiatement
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              {submitError && (
-                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>{submitError}</span>
-                </div>
-              )}
+                {/* Alerte si jetons manquants + bouton d'ouverture de la Sacoche à Jetons */}
+                {missingTokens > 0 && !purchaseSuccess && (
+                  <div
+                    data-testid="watcher-missing-tokens-box"
+                    className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs space-y-2.5"
+                  >
+                    <div className="flex items-center gap-2 font-bold text-amber-400">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>Il vous manque {missingTokens} jetons</span>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="buy-missing-tokens-btn"
+                      onClick={() => setIsSatchelOpen(true)}
+                      className="w-full py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5" />
+                      <span>Acheter les jetons manquants</span>
+                    </button>
+                  </div>
+                )}
 
-              {/* Note d'information */}
-              <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-300 text-xs space-y-1">
-                <div className="flex items-center gap-1.5 font-bold">
-                  <Info className="w-4 h-4 text-blue-400" />
-                  <span>Phase de consultation &amp; réservation</span>
-                </div>
-                <p className="text-blue-200/80 text-[11px] leading-relaxed">
-                  Cliquez ci-dessous pour transmettre immédiatement votre demande de réservation au Fondateur.
-                </p>
-              </div>
+                {purchaseError && (
+                  <div
+                    data-testid="watcher-purchase-error"
+                    className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2"
+                  >
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{purchaseError}</span>
+                  </div>
+                )}
 
-              <div className="pt-2">
-                <button
-                  type="button"
-                  disabled={
-                    isSubmitting ||
-                    selectedItem.status === 'RESERVED' ||
-                    selectedItem.status === 'BLOCKED' ||
-                    selectedItem.status === 'SOLD'
-                  }
-                  onClick={async () => {
-                    const targetNum = selectedItem.number;
-                    setRequestedNumberInput(targetNum);
-                    const ok = await submitWatcherNumberRequest(targetNum, messageInput);
-                    if (ok) {
-                      setSelectedItem(null);
-                      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                {purchaseSuccess && (
+                  <div
+                    data-testid="watcher-purchase-success"
+                    className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-xs flex items-center gap-2 font-semibold"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{purchaseSuccess}</span>
+                  </div>
+                )}
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    data-testid="pay-watcher-number-btn"
+                    disabled={
+                      isPurchasing ||
+                      selectedItem.status === 'BLOCKED' ||
+                      selectedItem.status === 'SOLD'
                     }
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#b89528] disabled:opacity-50 disabled:cursor-not-allowed text-black font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  {isSubmitting
-                    ? 'Envoi en cours...'
-                    : selectedItem.status === 'RESERVED'
-                    ? 'Numéro actuellement réservé'
-                    : selectedItem.status === 'BLOCKED'
-                    ? 'Numéro actuellement bloqué'
-                    : `Demander ce numéro (${selectedItem.number})`}
-                </button>
+                    onClick={() => handlePurchaseNumber(selectedItem)}
+                    className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#b89528] disabled:opacity-50 disabled:cursor-not-allowed text-black font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Coins className="w-4 h-4" />
+                    <span>Payer {selEffectiveTokens} jetons</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
+
+        {/* Sacoche à Jetons Cosmétiques (présélectionne le plus petit pack couvrant le manque) */}
+        <CosmeticTokenSatchelModal
+          isOpen={isSatchelOpen}
+          onClose={() => setIsSatchelOpen(false)}
+          currentUserId={resolvedUid || 'citizen'}
+          availableXofBalance={walletXofBalance}
+          requiredMissingTokens={
+            selectedItem
+              ? serverMissingTokens !== null && serverMissingTokens > 0
+                ? serverMissingTokens
+                : Math.max(0, watcherPriceInTokens(selectedItem) - tokenBalance)
+              : undefined
+          }
+        />
       </div>
     </div>
   );
