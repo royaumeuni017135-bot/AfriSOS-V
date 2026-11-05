@@ -204,4 +204,233 @@ describe('Corrections des 4 failles critiques (F1 à F4)', () => {
       ).toBe(false);
     });
   });
+
+  describe('Durcissement vie privée sharedLocations dans firestore.rules et ShareLocationService', () => {
+    const sharedLocMatch = firestoreRules.match(/match\s+\/sharedLocations\/\{shareId\}\s*\{[\s\S]*?\n\s{4}\}/);
+    const MAX_DURATION_WITH_MARGIN_MS = (8 * 60 + 5) * 60 * 1000; // 29100000 ms (8h + 5 min)
+
+    function evaluateSharedLocationsGet(ctx: {
+      requestTimeMs: number;
+      resourceData: Record<string, any> | null;
+    }) {
+      expect(sharedLocMatch).not.toBeNull();
+      const block = sharedLocMatch![0];
+      expect(block).toContain("resource.data.status == 'ACTIVE'");
+      expect(block).toContain('resource.data.expiresAtMs is number');
+      expect(block).toContain('resource.data.expiresAtMs > request.time.toMillis()');
+      expect(block).not.toContain('allow get: if true;');
+
+      if (!ctx.resourceData) return false;
+      const d = ctx.resourceData;
+      return (
+        d.status === 'ACTIVE' &&
+        typeof d.expiresAtMs === 'number' &&
+        Number.isFinite(d.expiresAtMs) &&
+        d.expiresAtMs > ctx.requestTimeMs
+      );
+    }
+
+    function evaluateSharedLocationsCreate(ctx: {
+      authUid: string | null;
+      shareId: string;
+      requestTimeMs: number;
+      incomingData: Record<string, any>;
+    }) {
+      expect(sharedLocMatch).not.toBeNull();
+      const block = sharedLocMatch![0];
+      expect(block).toContain(
+        "request.resource.data.keys().hasAll(['shareId', 'userId', 'coordinates', 'createdAt', 'expiresAt', 'expiresAtMs', 'status'])"
+      );
+      expect(block).toContain("request.resource.data.status == 'ACTIVE'");
+      expect(block).toContain('request.resource.data.expiresAtMs is number');
+      expect(block).toContain('request.resource.data.expiresAtMs > request.time.toMillis()');
+      expect(block).toContain('request.resource.data.expiresAtMs <= request.time.toMillis() + 29100000');
+
+      if (!ctx.authUid) return false;
+      const d = ctx.incomingData;
+      const requiredKeys = ['shareId', 'userId', 'coordinates', 'createdAt', 'expiresAt', 'expiresAtMs', 'status'];
+      const hasAllKeys = requiredKeys.every((k) => k in d);
+      return (
+        hasAllKeys &&
+        d.shareId === ctx.shareId &&
+        d.userId === ctx.authUid &&
+        d.status === 'ACTIVE' &&
+        typeof d.expiresAtMs === 'number' &&
+        Number.isFinite(d.expiresAtMs) &&
+        d.expiresAtMs > ctx.requestTimeMs &&
+        d.expiresAtMs <= ctx.requestTimeMs + MAX_DURATION_WITH_MARGIN_MS
+      );
+    }
+
+    function evaluateSharedLocationsUpdate(ctx: {
+      authUid: string | null;
+      existingData: Record<string, any>;
+      incomingData: Record<string, any>;
+    }) {
+      expect(sharedLocMatch).not.toBeNull();
+      const block = sharedLocMatch![0];
+      expect(block).toContain('resource.data.userId == request.auth.uid');
+      expect(block).toContain(
+        "request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'coordinates', 'updatedAt'])"
+      );
+      expect(block).toContain(
+        "!request.resource.data.diff(resource.data).affectedKeys().hasAny(['expiresAtMs', 'expiresAt', 'userId', 'shareId', 'createdAt'])"
+      );
+
+      if (!ctx.authUid || ctx.existingData.userId !== ctx.authUid) return false;
+      const affectedKeys = Object.keys({ ...ctx.existingData, ...ctx.incomingData }).filter(
+        (k) => ctx.existingData[k] !== ctx.incomingData[k]
+      );
+      const allowed = new Set(['status', 'coordinates', 'updatedAt']);
+      const forbidden = new Set(['expiresAtMs', 'expiresAt', 'userId', 'shareId', 'createdAt']);
+      return (
+        affectedKeys.every((k) => allowed.has(k)) &&
+        !affectedKeys.some((k) => forbidden.has(k))
+      );
+    }
+
+    it("get d'un partage actif non expiré = accepté", () => {
+      const nowMs = Date.now();
+      expect(
+        evaluateSharedLocationsGet({
+          requestTimeMs: nowMs,
+          resourceData: {
+            shareId: 's_active',
+            userId: 'citoyen_alice',
+            status: 'ACTIVE',
+            expiresAt: new Date(nowMs + 15 * 60 * 1000).toISOString(),
+            expiresAtMs: nowMs + 15 * 60 * 1000
+          }
+        })
+      ).toBe(true);
+    });
+
+    it("get d'un partage expiré = refusé", () => {
+      const nowMs = Date.now();
+      expect(
+        evaluateSharedLocationsGet({
+          requestTimeMs: nowMs,
+          resourceData: {
+            shareId: 's_expired',
+            userId: 'citoyen_alice',
+            status: 'ACTIVE',
+            expiresAt: new Date(nowMs - 1000).toISOString(),
+            expiresAtMs: nowMs - 1000
+          }
+        })
+      ).toBe(false);
+    });
+
+    it("get d'un ancien doc sans expiresAtMs = refusé", () => {
+      const nowMs = Date.now();
+      expect(
+        evaluateSharedLocationsGet({
+          requestTimeMs: nowMs,
+          resourceData: {
+            shareId: 's_legacy',
+            userId: 'citoyen_alice',
+            status: 'ACTIVE',
+            expiresAt: new Date(nowMs + 3600000).toISOString()
+          }
+        })
+      ).toBe(false);
+    });
+
+    it('create avec expiration à +2 jours = refusé ; create valide à +15 min = accepté', () => {
+      const nowMs = Date.now();
+      const twoDaysMs = nowMs + 2 * 24 * 3600 * 1000;
+      expect(
+        evaluateSharedLocationsCreate({
+          authUid: 'citoyen_alice',
+          shareId: 's_2days',
+          requestTimeMs: nowMs,
+          incomingData: {
+            shareId: 's_2days',
+            userId: 'citoyen_alice',
+            coordinates: { lat: 5.35, lng: -4.01, accuracy: 10 },
+            createdAt: new Date(nowMs).toISOString(),
+            expiresAt: new Date(twoDaysMs).toISOString(),
+            expiresAtMs: twoDaysMs,
+            status: 'ACTIVE'
+          }
+        })
+      ).toBe(false);
+
+      const fifteenMinMs = nowMs + 15 * 60 * 1000;
+      expect(
+        evaluateSharedLocationsCreate({
+          authUid: 'citoyen_alice',
+          shareId: 's_15m',
+          requestTimeMs: nowMs,
+          incomingData: {
+            shareId: 's_15m',
+            userId: 'citoyen_alice',
+            coordinates: { lat: 5.35, lng: -4.01, accuracy: 10 },
+            createdAt: new Date(nowMs).toISOString(),
+            expiresAt: new Date(fifteenMinMs).toISOString(),
+            expiresAtMs: fifteenMinMs,
+            status: 'ACTIVE'
+          }
+        })
+      ).toBe(true);
+    });
+
+    it('modification de expiresAtMs par le propriétaire = refusée ; arrêt manuel (status -> REVOKED) = accepté', () => {
+      const nowMs = Date.now();
+      const existing = {
+        shareId: 's_15m',
+        userId: 'citoyen_alice',
+        coordinates: { lat: 5.35, lng: -4.01, accuracy: 10 },
+        createdAt: new Date(nowMs).toISOString(),
+        expiresAt: new Date(nowMs + 900000).toISOString(),
+        expiresAtMs: nowMs + 900000,
+        status: 'ACTIVE'
+      };
+
+      // Tentative de modifier expiresAtMs par le propriétaire -> refusée
+      expect(
+        evaluateSharedLocationsUpdate({
+          authUid: 'citoyen_alice',
+          existingData: existing,
+          incomingData: {
+            ...existing,
+            expiresAtMs: nowMs + 3600000
+          }
+        })
+      ).toBe(false);
+
+      // Arrêt manuel (status -> REVOKED) par le propriétaire -> accepté
+      expect(
+        evaluateSharedLocationsUpdate({
+          authUid: 'citoyen_alice',
+          existingData: existing,
+          incomingData: {
+            ...existing,
+            status: 'REVOKED'
+          }
+        })
+      ).toBe(true);
+    });
+
+    it('ShareLocationService.createShare écrit expiresAtMs numérique cohérent avec expiresAt et revokeShare arrête le partage', async () => {
+      const { ShareLocationService } = await import('../ShareLocationService');
+      const beforeMs = Date.now();
+      const created = await ShareLocationService.createShare(
+        { lat: 5.3599, lng: -4.0083, accuracy: 10, locationAvailable: true },
+        'citoyen_alice',
+        'Alice',
+        15
+      );
+      const afterMs = Date.now();
+
+      expect(typeof created.expiresAtMs).toBe('number');
+      expect(created.expiresAtMs).toBeGreaterThanOrEqual(beforeMs + 15 * 60 * 1000);
+      expect(created.expiresAtMs).toBeLessThanOrEqual(afterMs + 15 * 60 * 1000);
+      expect(new Date(created.expiresAt).getTime()).toBe(created.expiresAtMs);
+      expect(created.status).toBe('ACTIVE');
+
+      const revoked = await ShareLocationService.revokeShare(created.shareId, 'citoyen_alice');
+      expect(revoked.success).toBe(true);
+    });
+  });
 });

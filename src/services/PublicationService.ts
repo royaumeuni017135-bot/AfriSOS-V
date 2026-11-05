@@ -625,30 +625,37 @@ export class PublicationService {
 
   /**
    * Suppression d'une publication : autorisée UNIQUEMENT pour l'auteur ou le Fondateur Suprême.
+   * Attend la suppression Firestore avant de retirer la publication de la liste locale.
    */
-  static deletePublication(
+  static async deletePublication(
     publicationId: string, 
     requestingUserId: string, 
     requestingUserEmail?: string
-  ): { success: boolean; error?: string } {
+  ): Promise<{ success: boolean; error?: string }> {
     const all = PublicationRepository.getAll();
     const pub = all.find(p => p.id === publicationId);
     if (!pub) {
       return { success: false, error: 'Publication introuvable.' };
     }
 
-    const isAuthor = pub.authorId === requestingUserId;
-    const isSuperFounder = this.isFounder(requestingUserEmail);
+    const currentAuthUid = auth?.currentUser?.uid;
+    const effectiveEmail = requestingUserEmail || auth?.currentUser?.email || undefined;
+    const isAuthor =
+      (Boolean(requestingUserId) && pub.authorId === requestingUserId) ||
+      (Boolean(currentAuthUid) && pub.authorId === currentAuthUid);
+    const isSuperFounder =
+      this.isFounder(effectiveEmail, { id: requestingUserId, uid: currentAuthUid, email: effectiveEmail }) ||
+      isSupremeFounder(requestingUserId) ||
+      isSupremeFounder(currentAuthUid);
 
     if (!isAuthor && !isSuperFounder) {
       return { 
         success: false, 
-        error: 'Opération non autorisée. Seul l\'auteur ou le Fondateur peut supprimer cette publication.' 
+        error: 'Suppression refusée' 
       };
     }
 
-    PublicationRepository.delete(publicationId);
-    return { success: true };
+    return await PublicationRepository.delete(publicationId);
   }
 
   /**

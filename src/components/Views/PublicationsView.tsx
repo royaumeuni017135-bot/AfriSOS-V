@@ -581,19 +581,15 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   };
 
   // Suppression autorisée STRICTEMENT pour l'auteur ou le Fondateur
-  const handleDelete = (pubId: string) => {
-    if (!window.confirm('Voulez-vous supprimer définitivement cette publication ?')) {
-      return;
-    }
-
-    const res = PublicationService.deletePublication(pubId, user.id, user.email);
+  const handleDelete = async (pubId: string) => {
+    const res = await PublicationService.deletePublication(pubId, user.id, user.email);
     if (res.success) {
-      showToast('Publication supprimée.');
+      showToast('Publication supprimée');
       if (commentModalPub?.id === pubId) {
         setCommentModalPub(null);
       }
     } else {
-      showToast(res.error || 'Suppression impossible.');
+      showToast(res.error || 'Suppression refusée');
     }
   };
 

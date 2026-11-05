@@ -1131,14 +1131,13 @@ function MainAppContent() {
     }
   };
 
-  const handleDeletePublication = (pubId: string) => {
-    if (!window.confirm('Voulez-vous supprimer définitivement cette publication ?')) return;
-    const res = PublicationService.deletePublication(pubId, user.id, user.email);
+  const handleDeletePublication = async (pubId: string) => {
+    const res = await PublicationService.deletePublication(pubId, user.id, user.email);
     if (res.success) {
-      showToast('Publication supprimée.');
+      showToast('Publication supprimée');
       refreshAppData();
     } else {
-      showToast(res.error || 'Suppression impossible.');
+      showToast(res.error || 'Suppression refusée');
     }
   };
 

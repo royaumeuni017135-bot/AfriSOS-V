@@ -83,7 +83,10 @@ export class ShareLocationRepository {
 
           // Détection d'expiration automatique
           if (share.status === 'ACTIVE') {
-            const expiresMs = new Date(share.expiresAt).getTime();
+            const expiresMs =
+              typeof (share as any).expiresAtMs === 'number' && Number.isFinite((share as any).expiresAtMs)
+                ? (share as any).expiresAtMs
+                : new Date(share.expiresAt).getTime();
             if (!isNaN(expiresMs) && expiresMs <= Date.now()) {
               share = { ...share, status: 'EXPIRED' };
               this.markExpired(shareId).catch(() => {});
@@ -102,7 +105,10 @@ export class ShareLocationRepository {
     const local = this.getLocalShares()[shareId] || null;
     if (local) {
       if (local.status === 'ACTIVE') {
-        const expiresMs = new Date(local.expiresAt).getTime();
+        const expiresMs =
+          typeof (local as any).expiresAtMs === 'number' && Number.isFinite((local as any).expiresAtMs)
+            ? (local as any).expiresAtMs
+            : new Date(local.expiresAt).getTime();
         if (!isNaN(expiresMs) && expiresMs <= Date.now()) {
           local.status = 'EXPIRED';
           this.saveLocalShare(local);
@@ -240,7 +246,10 @@ export class ShareLocationRepository {
           if (snap.exists()) {
             let share = snap.data() as SharedLocation;
             if (share.status === 'ACTIVE') {
-              const expiresMs = new Date(share.expiresAt).getTime();
+              const expiresMs =
+                typeof (share as any).expiresAtMs === 'number' && Number.isFinite((share as any).expiresAtMs)
+                  ? (share as any).expiresAtMs
+                  : new Date(share.expiresAt).getTime();
               if (!isNaN(expiresMs) && expiresMs <= Date.now()) {
                 share = { ...share, status: 'EXPIRED' };
               }

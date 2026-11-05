@@ -493,16 +493,22 @@ service cloud.firestore {
 
     // Shared Locations collection (Partage souverain de position GPS - /s/:shareId)
     match /sharedLocations/{shareId} {
-      allow get: if true;
+      allow get: if resource.data.status == 'ACTIVE' &&
+                    resource.data.expiresAtMs is number &&
+                    resource.data.expiresAtMs > request.time.toMillis();
       allow list: if isFounder();
       allow create: if isAuthenticated() &&
-                    request.resource.data.keys().hasAll(['shareId', 'userId', 'coordinates', 'createdAt', 'expiresAt', 'status']) &&
+                    request.resource.data.keys().hasAll(['shareId', 'userId', 'coordinates', 'createdAt', 'expiresAt', 'expiresAtMs', 'status']) &&
                     request.resource.data.shareId == shareId &&
                     request.resource.data.userId == request.auth.uid &&
-                    request.resource.data.status == 'ACTIVE';
+                    request.resource.data.status == 'ACTIVE' &&
+                    request.resource.data.expiresAtMs is number &&
+                    request.resource.data.expiresAtMs > request.time.toMillis() &&
+                    request.resource.data.expiresAtMs <= request.time.toMillis() + 29100000;
       allow update: if isAuthenticated() &&
                     resource.data.userId == request.auth.uid &&
-                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'coordinates', 'updatedAt']);
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'coordinates', 'updatedAt']) &&
+                    !request.resource.data.diff(resource.data).affectedKeys().hasAny(['expiresAtMs', 'expiresAt', 'userId', 'shareId', 'createdAt']);
       allow delete: if false;
     }
 

@@ -1211,23 +1211,62 @@ export class PublicationRepository {
   }
 
   /**
-   * Supprime une publication par son identifiant dans le cache et Firestore.
+   * Supprime une publication par son identifiant dans Firestore puis dans le cache local.
    */
-  static delete(publicationId: string): void {
+  static async delete(publicationId: string): Promise<{ success: boolean; error?: string }> {
+    if (!publicationId) {
+      return { success: false, error: 'Identifiant de publication manquant.' };
+    }
+
+    if (db) {
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const pubRef = doc(db, 'publications', publicationId);
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(() => {
+            const timeoutErr: any = new Error('Timeout suppression Firestore (10s)');
+            timeoutErr.code = 'delete-timeout';
+            reject(timeoutErr);
+          }, 10000);
+        });
+        await Promise.race([deleteDoc(pubRef), timeoutPromise]);
+      } catch (err: any) {
+        console.warn('[PublicationRepository] Firestore delete error:', err);
+        const code = String(err?.code || '').toLowerCase();
+        const msg = String(err?.message || '').toLowerCase();
+        if (code === 'delete-timeout') {
+          return { success: false, error: 'Réseau indisponible, réessayez' };
+        }
+        if (
+          code.includes('permission-denied') ||
+          code.includes('unauthenticated') ||
+          msg.includes('permission') ||
+          msg.includes('insufficient permissions')
+        ) {
+          return { success: false, error: 'Suppression refusée' };
+        }
+        if (
+          code.includes('unavailable') ||
+          code.includes('network') ||
+          code.includes('deadline-exceeded') ||
+          msg.includes('offline') ||
+          msg.includes('network') ||
+          msg.includes('could not reach')
+        ) {
+          return { success: false, error: 'Réseau indisponible, réessayez' };
+        }
+        return { success: false, error: 'Suppression refusée ou réseau indisponible' };
+      } finally {
+        if (timeoutId !== undefined) {
+          clearTimeout(timeoutId);
+        }
+      }
+    }
+
     const list = this.getAll();
     const filtered = list.filter(p => p.id !== publicationId);
     this.saveAll(filtered);
-
-    if (db) {
-      try {
-        const pubRef = doc(db, 'publications', publicationId);
-        deleteDoc(pubRef).catch(err => {
-          console.warn('[PublicationRepository] Firestore delete error:', err);
-        });
-      } catch (err) {
-        console.warn('[PublicationRepository] Firestore deleteDoc error:', err);
-      }
-    }
+    return { success: true };
   }
 
   /**
