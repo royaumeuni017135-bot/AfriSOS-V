@@ -22,6 +22,7 @@ import {
   isRequestReservationActive
 } from '../config/watcherNumbersConfig';
 import { auth } from '../config/firebase';
+import { useWalletBalance } from '../hooks/useWalletBalance';
 import { CosmeticTokenSatchelModal } from './Wallet/CosmeticTokenSatchelModal';
 
 interface CustomWatcherNumberModalProps {
@@ -78,9 +79,6 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
 
   // Solde de jetons (lecture users/{uid}/tokenWallet/main comme dans AvatarShopModal)
   const [tokenBalance, setTokenBalance] = useState<number>(0);
-  const [availableXofBalance, setAvailableXofBalance] = useState<number>(
-    Number(currentUser?.creditBalance ?? 0)
-  );
   const [currentPublicPseudo, setCurrentPublicPseudo] = useState<string>(
     currentUser?.publicPseudo || ''
   );
@@ -101,6 +99,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
   const resolvedUid = String(
     currentUser?.id || currentUser?.uid || auth.currentUser?.uid || ''
   ).trim();
+  const { balance: walletXofBalance } = useWalletBalance(resolvedUid);
 
   useEffect(() => {
     if (currentUser?.publicPseudo) {
@@ -1054,7 +1053,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
           isOpen={isSatchelOpen}
           onClose={() => setIsSatchelOpen(false)}
           currentUserId={resolvedUid || 'citizen'}
-          availableXofBalance={availableXofBalance}
+          availableXofBalance={walletXofBalance}
           requiredMissingTokens={
             selectedItem
               ? serverMissingTokens !== null && serverMissingTokens > 0

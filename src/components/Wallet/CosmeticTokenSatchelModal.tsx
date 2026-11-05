@@ -60,6 +60,9 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   const [loading, setLoading] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const pendingIdempotencyKeyRef = React.useRef<string | null>(null);
+  const userManuallySelectedRef = React.useRef<boolean>(false);
+  const tokenPacksRef = React.useRef<TokenPackConfig[]>(tokenPacks);
+  tokenPacksRef.current = tokenPacks;
 
   const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
   const rawSatchelStatus = getModuleStatus('cosmetic_token_satchel') || 'COMING_SOON';
@@ -67,6 +70,19 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   const satchelStatus = rawSatchelStatus !== 'ACTIVE' ? rawSatchelStatus : rawShopStatus;
   const isCitizenVisible = isModuleCitizenVisible('cosmetic_token_satchel') && isModuleCitizenVisible('avatar_shop');
   const userIsFounder = isFounder || isSuperFounder;
+
+  // À chaque ouverture (isOpen devient true) ou quand requiredMissingTokens change,
+  // présélectionne le plus petit pack couvrant le manque sans remplacer un choix manuel après l'ouverture.
+  useEffect(() => {
+    if (!isOpen) {
+      userManuallySelectedRef.current = false;
+      return;
+    }
+    userManuallySelectedRef.current = false;
+    setSelectedPack(
+      selectSmallestPackCoveringMissing(tokenPacksRef.current, requiredMissingTokens)
+    );
+  }, [isOpen, requiredMissingTokens]);
 
   // Firestore live sync for Dynamic Token Packs & Special Offers
   useEffect(() => {
@@ -87,7 +103,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
         if (sorted.length > 0) {
           setTokenPacks(sorted);
           setSelectedPack((prev) => {
-            if (requiredMissingTokens && requiredMissingTokens > 0) {
+            if (!userManuallySelectedRef.current && requiredMissingTokens && requiredMissingTokens > 0) {
               return selectSmallestPackCoveringMissing(sorted, requiredMissingTokens);
             }
             const match = sorted.find((p) => p.id === prev?.id);
@@ -106,7 +122,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               if (activePacks.length > 0) {
                 setTokenPacks(activePacks);
                 setSelectedPack((prev) => {
-                  if (requiredMissingTokens && requiredMissingTokens > 0) {
+                  if (!userManuallySelectedRef.current && requiredMissingTokens && requiredMissingTokens > 0) {
                     return selectSmallestPackCoveringMissing(activePacks, requiredMissingTokens);
                   }
                   return activePacks.find((p: TokenPackConfig) => p.id === prev?.id) || activePacks[0];
@@ -119,13 +135,13 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
     }, () => {
       const fallback = sortTokenPacks(DEFAULT_TOKEN_PACKS);
       setTokenPacks(fallback);
-      if (requiredMissingTokens && requiredMissingTokens > 0) {
+      if (!userManuallySelectedRef.current && requiredMissingTokens && requiredMissingTokens > 0) {
         setSelectedPack(selectSmallestPackCoveringMissing(fallback, requiredMissingTokens));
       }
     });
 
     return () => unsubPacks();
-  }, [isOpen, requiredMissingTokens]);
+  }, [isOpen]);
 
   // Firestore live sync for Token Balance
   useEffect(() => {
@@ -367,8 +383,11 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               return (
                 <div
                   key={pack.id}
+                  data-testid={`satchel-pack-${pack.id}`}
+                  data-selected={isSelected ? 'true' : 'false'}
                   onClick={() => {
                     pendingIdempotencyKeyRef.current = null;
+                    userManuallySelectedRef.current = true;
                     setSelectedPack(pack);
                   }}
                   className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer relative flex flex-col justify-between ${

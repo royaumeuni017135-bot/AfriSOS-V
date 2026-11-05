@@ -3,7 +3,11 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 let mockWalletBalance = 1500;
+let mockAvailableCredits = 12500;
 const walletListeners: Array<(snap: any) => void> = [];
+const mockUpdateUserProfile = vi.fn();
+const mockUpdateDoc = vi.fn();
+const mockSetDoc = vi.fn();
 
 function emitWalletBalance(newBalance: number) {
   mockWalletBalance = newBalance;
@@ -21,15 +25,24 @@ vi.mock('firebase/auth', () => ({
       uid: 'citizen_watcher_1',
       getIdToken: vi.fn().mockResolvedValue('mock-jwt-token')
     }
-  })
+  }),
+  onIdTokenChanged: vi.fn(() => () => {})
 }));
 
 vi.mock('firebase/firestore', () => ({
   getFirestore: () => ({}),
   collection: (_db: any, name: string) => ({ __col: name }),
   doc: (_db: any, ...segments: string[]) => ({ __doc: segments.join('/') }),
+  getDoc: vi.fn(),
+  getDocs: vi.fn(),
+  setDoc: (...args: any[]) => mockSetDoc(...args),
+  updateDoc: (...args: any[]) => mockUpdateDoc(...args),
+  query: vi.fn(),
+  where: vi.fn(),
+  orderBy: vi.fn(),
   onSnapshot: (target: any, onNext: (snap: any) => void) => {
-    if (target?.__doc && String(target.__doc).endsWith('/tokenWallet/main')) {
+    const docPath = String(target?.__doc || '');
+    if (docPath.endsWith('/tokenWallet/main')) {
       walletListeners.push(onNext);
       onNext({
         exists: () => true,
@@ -39,6 +52,19 @@ vi.mock('firebase/firestore', () => ({
         const idx = walletListeners.indexOf(onNext);
         if (idx >= 0) walletListeners.splice(idx, 1);
       };
+    }
+    if (docPath.startsWith('creditAccounts/')) {
+      onNext({
+        exists: () => true,
+        data: () => ({
+          userId: 'citizen_watcher_1',
+          availableCredits: mockAvailableCredits,
+          heldCredits: 0,
+          currency: 'XOF',
+          updatedAt: '2026-11-04T00:00:00.000Z'
+        })
+      });
+      return () => {};
     }
     if (target?.__col === 'tokenPacks') {
       onNext({
@@ -62,7 +88,15 @@ vi.mock('../config/firebase', () => ({
       getIdToken: vi.fn().mockResolvedValue('mock-jwt-token')
     }
   },
-  db: null
+  db: {}
+}));
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({
+    firebaseUser: { uid: 'citizen_watcher_1' },
+    user: { id: 'citizen_watcher_1', publicPseudo: 'Veilleur-842-109' },
+    updateUserProfile: mockUpdateUserProfile
+  })
 }));
 
 vi.mock('../context/ModuleRegistryContext', () => ({
@@ -76,14 +110,18 @@ vi.mock('../context/ModuleRegistryContext', () => ({
 }));
 
 import { CustomWatcherNumberModal } from '../components/CustomWatcherNumberModal';
-import { selectSmallestPackCoveringMissing } from '../components/Wallet/CosmeticTokenSatchelModal';
+import {
+  CosmeticTokenSatchelModal,
+  selectSmallestPackCoveringMissing
+} from '../components/Wallet/CosmeticTokenSatchelModal';
 import { DEFAULT_TOKEN_PACKS } from '../config/avatarShop';
 
-describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons', () => {
+describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons & correctifs souverains', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     walletListeners.length = 0;
     mockWalletBalance = 1500;
+    mockAvailableCredits = 12500;
   });
 
   it('1. Affiche le prix en jetons avec le prix en francs en petit (« ≈ 5 000 F ») et le solde de jetons', async () => {
@@ -102,11 +140,9 @@ describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons',
       />
     );
 
-    // Solde de jetons lu depuis users/{uid}/tokenWallet/main
     const balanceEl = screen.getByTestId('watcher-modal-token-balance');
     expect(balanceEl.textContent).toMatch(/1[\s\u00a0\u202f]?500\s+jetons/i);
 
-    // Numéro 777-777 (Prestige : 5000 XOF = 1000 jetons, avec « ≈ 5 000 F »)
     expect(screen.getAllByText(/≈\s*5[\s\u00a0\u202f]?000\s*F/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/1[\s\u00a0\u202f]?000\s+jetons/i).length).toBeGreaterThan(0);
   });
@@ -137,21 +173,18 @@ describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons',
       />
     );
 
-    // Ouvrir la fiche du numéro 777-777 (1000 jetons)
     fireEvent.click(screen.getByText('777-777'));
 
     const payBtn = screen.getByTestId('pay-watcher-number-btn') as HTMLButtonElement;
     expect(payBtn.disabled).toBe(false);
     expect(payBtn.textContent).toContain('Payer 1000 jetons');
 
-    // Premier clic -> lance l'appel
     fireEvent.click(payBtn);
 
     await waitFor(() => {
       expect((screen.getByTestId('pay-watcher-number-btn') as HTMLButtonElement).disabled).toBe(true);
     });
 
-    // Double clic pendant l'appel -> ignoré
     fireEvent.click(screen.getByTestId('pay-watcher-number-btn'));
 
     const purchaseCalls = fetchMock.mock.calls.filter(([u]) =>
@@ -159,7 +192,6 @@ describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons',
     );
     expect(purchaseCalls.length).toBe(1);
 
-    // Fin de l'appel
     resolvePurchase({
       ok: true,
       status: 200,
@@ -223,14 +255,12 @@ describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons',
     fireEvent.click(screen.getByText('777-777'));
     const payBtn = screen.getByTestId('pay-watcher-number-btn');
 
-    // 1re tentative -> échoue (500)
     fireEvent.click(payBtn);
 
     await waitFor(() => {
       expect(screen.getByTestId('watcher-purchase-error')).toBeTruthy();
     });
 
-    // 2e tentative (nouvel essai) -> réussit
     fireEvent.click(screen.getByTestId('pay-watcher-number-btn'));
 
     await waitFor(() => {
@@ -249,13 +279,12 @@ describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons',
     expect(body1.expectedPriceTokens).toBe(1000);
     expect(typeof body1.idempotencyKey).toBe('string');
     expect(body1.idempotencyKey.length).toBeGreaterThan(10);
-    // La clé d'idempotence est strictement identique lors du nouvel essai
     expect(body2.idempotencyKey).toBe(body1.idempotencyKey);
   });
 
-  it('4. Manque de jetons affiche le bon nombre, garde le bouton Payer visible et ouvre la Sacoche en présélectionnant le plus petit pack couvrant le manque', async () => {
-    // Solde utilisateur = 250 jetons ; numéro 777-777 coûte 1000 jetons -> il manque 750 jetons
+  it('4. (a) Le solde XOF affiché dans la sacoche = availableCredits mocké (via useWalletBalance)', async () => {
     mockWalletBalance = 250;
+    mockAvailableCredits = 17500;
 
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -274,25 +303,18 @@ describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons',
 
     fireEvent.click(screen.getByText('777-777'));
 
-    // Le bouton « Payer 1000 jetons » reste visible
     const payBtn = screen.getByTestId('pay-watcher-number-btn');
     expect(payBtn).toBeTruthy();
     expect(payBtn.textContent).toContain('Payer 1000 jetons');
 
-    // Affiche « Il vous manque 750 jetons »
     const missingBox = screen.getByTestId('watcher-missing-tokens-box');
     expect(missingBox.textContent).toContain('Il vous manque 750 jetons');
 
-    // Vérifie la présélection du plus petit pack couvrant le manque (pour 200 jetons manquants -> pack de 300, pour 750 -> pack de 750, pour 800 -> pack de 2000)
-    expect(selectSmallestPackCoveringMissing(DEFAULT_TOKEN_PACKS, 200).tokens).toBe(300);
-    expect(selectSmallestPackCoveringMissing(DEFAULT_TOKEN_PACKS, 750).tokens).toBe(750);
-    expect(selectSmallestPackCoveringMissing(DEFAULT_TOKEN_PACKS, 800).tokens).toBe(2000);
-
-    // Clic sur « Acheter les jetons manquants » ouvre la Sacoche à Jetons
+    // Ouvre la Sacoche à Jetons -> le solde XOF affiché doit être availableCredits (17 500 XOF)
     fireEvent.click(screen.getByTestId('buy-missing-tokens-btn'));
     expect(screen.getByText(/Sacoche à Jetons Cosmétiques/i)).toBeTruthy();
+    expect(screen.getByText(/17[\s\u00a0\u202f]?500/)).toBeTruthy();
 
-    // Au retour / rechargement, le solde se met à jour seul via onSnapshot
     emitWalletBalance(1250);
 
     await waitFor(() => {
@@ -303,13 +325,99 @@ describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons',
     });
   });
 
-  it('5. Succès de l achat affiche la confirmation avec le nouveau pseudo et met à jour l affichage du profil (+ gestion 409 nouveau prix)', async () => {
+  it('5. (b) La sacoche présélectionne le plus petit pack couvrant le manque à CHAQUE ouverture sans écraser un choix manuel après ouverture', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, packs: DEFAULT_TOKEN_PACKS })
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const expectedPack200 = selectSmallestPackCoveringMissing(DEFAULT_TOKEN_PACKS, 200);
+    const expectedPack750 = selectSmallestPackCoveringMissing(DEFAULT_TOKEN_PACKS, 750);
+    const largestPack = DEFAULT_TOKEN_PACKS[DEFAULT_TOKEN_PACKS.length - 1];
+
+    expect(expectedPack200.tokens).toBe(300);
+    expect(expectedPack750.tokens).toBe(750);
+
+    // 1re ouverture avec manque = 200 -> présélectionne le pack 300
+    const { rerender } = render(
+      <CosmeticTokenSatchelModal
+        isOpen={true}
+        onClose={() => {}}
+        currentUserId="citizen_watcher_1"
+        availableXofBalance={15000}
+        requiredMissingTokens={200}
+      />
+    );
+
+    expect(
+      screen.getByTestId(`satchel-pack-${expectedPack200.id}`).getAttribute('data-selected')
+    ).toBe('true');
+
+    // L'utilisateur choisit manuellement le plus grand pack (2000 jetons) après ouverture
+    fireEvent.click(screen.getByTestId(`satchel-pack-${largestPack.id}`));
+    expect(
+      screen.getByTestId(`satchel-pack-${largestPack.id}`).getAttribute('data-selected')
+    ).toBe('true');
+
+    // Fermeture de la sacoche
+    rerender(
+      <CosmeticTokenSatchelModal
+        isOpen={false}
+        onClose={() => {}}
+        currentUserId="citizen_watcher_1"
+        availableXofBalance={15000}
+        requiredMissingTokens={200}
+      />
+    );
+
+    // 2e ouverture avec le même manque (200) -> doit à nouveau présélectionner le pack 300
+    rerender(
+      <CosmeticTokenSatchelModal
+        isOpen={true}
+        onClose={() => {}}
+        currentUserId="citizen_watcher_1"
+        availableXofBalance={15000}
+        requiredMissingTokens={200}
+      />
+    );
+
+    expect(
+      screen.getByTestId(`satchel-pack-${expectedPack200.id}`).getAttribute('data-selected')
+    ).toBe('true');
+
+    // Fermeture puis 3e ouverture avec un nouveau manque (750) -> présélectionne le pack 750
+    rerender(
+      <CosmeticTokenSatchelModal
+        isOpen={false}
+        onClose={() => {}}
+        currentUserId="citizen_watcher_1"
+        availableXofBalance={15000}
+        requiredMissingTokens={200}
+      />
+    );
+    rerender(
+      <CosmeticTokenSatchelModal
+        isOpen={true}
+        onClose={() => {}}
+        currentUserId="citizen_watcher_1"
+        availableXofBalance={15000}
+        requiredMissingTokens={750}
+      />
+    );
+
+    expect(
+      screen.getByTestId(`satchel-pack-${expectedPack750.id}`).getAttribute('data-selected')
+    ).toBe('true');
+  });
+
+  it('6. (c) Succès met à jour le pseudo affiché sans AUCUN appel d écriture client de publicPseudo', async () => {
     let callStep = 0;
     const fetchMock = vi.fn().mockImplementation((url: string) => {
       if (String(url).includes('/api/watcher-numbers/purchase')) {
         callStep += 1;
         if (callStep === 1) {
-          // 1er appel : 409 le prix a changé (ex: passé à 800 jetons / 4000 F)
           return Promise.resolve({
             ok: false,
             status: 409,
@@ -321,7 +429,6 @@ describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons',
             })
           });
         }
-        // 2e appel : Succès
         return Promise.resolve({
           ok: true,
           status: 200,
@@ -345,15 +452,18 @@ describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons',
     vi.stubGlobal('fetch', fetchMock);
 
     const ProfileHost: React.FC = () => {
-      const [profilePseudo, setProfilePseudo] = useState('Veilleur-842-109');
+      const [purchasedPublicPseudo, setPurchasedPublicPseudo] = useState<string | null>(null);
+      const displayedPseudo = purchasedPublicPseudo || 'Veilleur-842-109';
       return (
         <div>
-          <div data-testid="host-profile-pseudo">{profilePseudo}</div>
+          <div data-testid="host-profile-pseudo">{displayedPseudo}</div>
           <CustomWatcherNumberModal
             isOpen={true}
             onClose={() => {}}
-            currentUser={{ id: 'citizen_watcher_1', publicPseudo: profilePseudo }}
-            onPublicPseudoUpdated={(newPseudo) => setProfilePseudo(newPseudo)}
+            currentUser={{ id: 'citizen_watcher_1', publicPseudo: displayedPseudo }}
+            onPublicPseudoUpdated={(newPseudo) => {
+              setPurchasedPublicPseudo(newPseudo);
+            }}
           />
         </div>
       );
@@ -382,5 +492,10 @@ describe('CustomWatcherNumberModal — Étape 3B : Interface d achat en jetons',
       expect(screen.getByTestId('host-profile-pseudo').textContent).toBe('Veilleur-777-777');
       expect(screen.getByTestId('watcher-current-pseudo-badge').textContent).toBe('Veilleur-777-777');
     });
+
+    // Vérification stricte : AUCUNE écriture client de publicPseudo
+    expect(mockUpdateUserProfile).not.toHaveBeenCalled();
+    expect(mockUpdateDoc).not.toHaveBeenCalled();
+    expect(mockSetDoc).not.toHaveBeenCalled();
   });
 });

@@ -1645,7 +1645,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             currentUser={user}
             onPublicPseudoUpdated={(newPseudo) => {
               setPurchasedPublicPseudo(newPseudo);
-              updateUserProfile({ publicPseudo: newPseudo } as any).catch(() => {});
               if (onUserDataChanged) onUserDataChanged();
             }}
           />
