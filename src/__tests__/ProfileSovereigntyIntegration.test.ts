@@ -237,7 +237,9 @@ describe('Intégration réelle : executeEnsureUserProfile, executeEnsurePublicPs
     expect(callOrder[0]).toBe('/api/profile/ensure');
     expect(callOrder).toContain('/api/identity/ensure-public-pseudo');
 
-    // Vérifie le garde-fou onSnapshot : si un snapshot sans publicPseudo est ré-émis pour le même uid, aucun nouvel appel en boucle
+    await waitFor(() => {
+      expect(callOrder.length).toBe(4);
+    });
     const countBeforeReemit = callOrder.length;
     const listeners = snapshotListeners[`users/${uid}`] || [];
     await act(async () => {

@@ -590,6 +590,20 @@ export class CopilotService {
       if (activeTrip) {
         sourceType = 'REAL_DATA';
         confidenceLevel = 'HIGH';
+        const tripPayload = {
+          type: 'TRIP',
+          destination: {
+            name: activeTrip.destination.name,
+            lat: activeTrip.destination.lat,
+            lng: activeTrip.destination.lng
+          },
+          origin: {
+            name: activeTrip.origin.name,
+            lat: activeTrip.origin.lat,
+            lng: activeTrip.origin.lng
+          }
+        };
+
         if (hasSkill('predictive_rerouting')) {
           const impacts = activeTrip.activeImpacts || [];
           if (impacts.length > 0) {
@@ -597,16 +611,16 @@ export class CopilotService {
               impacts.map(imp => `• [${imp.level.toUpperCase()}] **${imp.title}** (${imp.locationName}) à ~${imp.distanceKmToRoute}km (+${imp.estimatedDelayMinutes} min)`).join('\n') +
               `\n\n💡 **Recommandation :** Reroutage préventif conseillé.`;
             actions = [
-              { label: '🗺️ Voir sur la carte', actionType: 'NAVIGATE_MAP' },
+              { label: '🗺️ Voir sur la carte', actionType: 'NAVIGATE_MAP', payload: tripPayload },
               { label: '🚨 Voir les alertes', actionType: 'NAVIGATE_ALERTS' }
             ];
           } else {
             text = `🚗 **État de votre trajet protégé :**\n\n- **Départ :** ${activeTrip.origin.name}\n- **Destination :** ${activeTrip.destination.name}\n- **Statut :** **${activeTrip.status}**\n\n🟢 **Corridor dégagé :** Aucun obstacle ni incident critique n'a été identifié sur votre axe de circulation.`;
-            actions = [{ label: '🗺️ Voir le trajet sur la carte', actionType: 'NAVIGATE_MAP' }];
+            actions = [{ label: '🗺️ Voir le trajet sur la carte', actionType: 'NAVIGATE_MAP', payload: tripPayload }];
           }
         } else {
           text = `🚗 **Suivi de Trajet (${selectedCity.name}) :**\n\n- **Départ :** ${activeTrip.origin.name}\n- **Destination :** ${activeTrip.destination.name}\n\n💡 Débloquez la compétence **Recalcul Préventif** pour que l'IA calcule proactivement les retards et vous propose des déviations routières sécurisées de contournement en direct.`;
-          actions = [{ label: '🗺️ Voir le trajet sur la carte', actionType: 'NAVIGATE_MAP' }];
+          actions = [{ label: '🗺️ Voir le trajet sur la carte', actionType: 'NAVIGATE_MAP', payload: tripPayload }];
         }
       } else {
         sourceType = 'SYSTEM_ANALYSIS';

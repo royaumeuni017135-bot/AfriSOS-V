@@ -57,6 +57,7 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { CITY_PRESETS } from '../../data/locations';
+import { calculateDistanceMeters } from '../../services/IntelligenceService';
 
 interface TripProtectionViewProps {
   selectedCity?: CityPreset;
@@ -118,11 +119,11 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   const [favoritePlaces, setFavoritePlaces] = useState<FavoritePlace[]>(() => ProtectedTripRepository.getFavoritePlaces());
 
   // Search Inputs
-  const [originQuery, setOriginQuery] = useState('');
-  const [destQuery, setDestQuery] = useState('');
+  const [originQuery, setOriginQuery] = useState(() => activeTrip?.origin?.name || '');
+  const [destQuery, setDestQuery] = useState(() => activeTrip?.destination?.name || '');
   
-  const [selectedOrigin, setSelectedOrigin] = useState<GeographicPoint | null>(null);
-  const [selectedDest, setSelectedDest] = useState<GeographicPoint | null>(null);
+  const [selectedOrigin, setSelectedOrigin] = useState<GeographicPoint | null>(() => activeTrip?.origin || null);
+  const [selectedDest, setSelectedDest] = useState<GeographicPoint | null>(() => activeTrip?.destination || null);
 
   const [showOriginDropdown, setShowOriginDropdown] = useState(false);
   const [showDestDropdown, setShowDestDropdown] = useState(false);
@@ -144,30 +145,43 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     }
   }, [analysisResult, isAnalyzing]);
 
-  // Handle View on Map for Bug 3
+  // Handle View on Map: Resolves exact destination & origin, saves active trip without fallback to old destinations
   const handleViewOnMap = () => {
-    if (selectedOrigin && selectedDest && analysisResult) {
+    const dest = selectedDest || (destQuery.trim() ? GeographicSearchService.searchPlaces(destQuery, effectiveCity)[0] : null);
+    const orig = selectedOrigin || currentGpsPoint || (originQuery.trim() ? GeographicSearchService.searchPlaces(originQuery, effectiveCity)[0] : null) || {
+      name: 'Ma position',
+      lat: effectiveCity.lat,
+      lng: effectiveCity.lng,
+      city: effectiveCity.name,
+      district: effectiveCity.districts[0]
+    };
+
+    if (dest && orig) {
+      const distKm = Math.round(calculateDistanceMeters(orig.lat, orig.lng, dest.lat, dest.lng) / 100) / 10;
+      const estMin = Math.round((distKm / 30) * 60) || 10;
       const tempTrip: ProtectedTrip = {
-        id: activeTrip?.id || `trip_preview_${Date.now()}`,
-        origin: selectedOrigin,
-        destination: selectedDest,
-        status: activeTrip?.status || 'PROTECTED',
-        startedAt: activeTrip?.startedAt || new Date().toISOString(),
+        id: `trip_preview_${Date.now()}`,
+        origin: orig,
+        destination: dest,
+        status: 'PROTECTED',
+        startedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        distanceKm: analysisResult.distanceKm,
-        estimatedMinutes: analysisResult.estimatedMinutes,
+        distanceKm: analysisResult?.distanceKm || distKm,
+        estimatedMinutes: analysisResult?.estimatedMinutes || estMin,
         activeImpacts: [],
         corridorRadiusKm,
-        routeIndex: analysisResult.routeIndex,
-        confidenceScore: analysisResult.confidenceScore,
-        decisionState: analysisResult.state,
-        analysis: analysisResult,
+        routeIndex: analysisResult?.routeIndex || 92,
+        confidenceScore: analysisResult?.confidenceScore || 85,
+        decisionState: analysisResult?.state || 'CALME',
+        analysis: analysisResult || undefined,
         alternativeRoute: null,
         mode: 'NORMAL',
-        waypoints: [selectedOrigin, selectedDest]
+        waypoints: [orig, dest]
       };
       ProtectedTripRepository.saveActiveTrip(tempTrip);
       setActiveTrip(tempTrip);
+      setSelectedOrigin(orig);
+      setSelectedDest(dest);
     }
     onOpenMap();
   };
@@ -327,11 +341,21 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   // Start "Suivre mon trajet" (Active live protection session)
   const handleStartLiveTracking = async () => {
     if (!routingSub.active) return;
-    if (!selectedOrigin || !selectedDest) return;
+    const dest = selectedDest || (destQuery.trim() ? GeographicSearchService.searchPlaces(destQuery, effectiveCity)[0] : null);
+    const orig = selectedOrigin || currentGpsPoint || (originQuery.trim() ? GeographicSearchService.searchPlaces(originQuery, effectiveCity)[0] : null) || {
+      name: 'Ma position',
+      lat: effectiveCity.lat,
+      lng: effectiveCity.lng,
+      city: effectiveCity.name,
+      district: effectiveCity.districts[0]
+    };
+    if (!orig || !dest) return;
+    setSelectedOrigin(orig);
+    setSelectedDest(dest);
 
     const trip = await TripProtectionService.startProtectedTrip(
-      selectedOrigin,
-      selectedDest,
+      orig,
+      dest,
       incidents,
       corridorRadiusKm
     );
@@ -348,6 +372,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     ProtectedTripRepository.finishActiveTrip(status);
     setActiveTrip(null);
     setIsLiveTracking(false);
+    setSelectedDest(null);
+    setDestQuery('');
     if (onTripChange) onTripChange(null);
     setHistoryTrips(ProtectedTripRepository.getTripHistory());
 

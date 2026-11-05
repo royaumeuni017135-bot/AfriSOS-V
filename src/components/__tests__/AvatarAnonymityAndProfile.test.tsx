@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, cleanup, screen } from '@testing-library/react';
+import { render, cleanup, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ProfileView } from '../Views/ProfileView';
 import { ModuleRegistryProvider } from '../../context/ModuleRegistryContext';
 import { AuthProvider } from '../../context/AuthContext';
@@ -248,6 +248,125 @@ describe('Audit Anonymat et Profil Citoyen', () => {
       expect(btn).toBeDefined();
       expect(robot.url.includes('unsplash.com')).toBe(false);
     }
+  });
+
+  it('Point 8 : Choisir un avatar anonyme puis enregistrer = relire le profil donne le même avatar', async () => {
+    const { PUBLIC_ROBOT_AVATARS } = await import('../../utils/publicIdentity');
+    let savedProfile: SentinelleUser | null = { ...mockCitizenUser };
+    vi.spyOn(UserRepository, 'get').mockImplementation(() => savedProfile);
+    const saveSpy = vi.spyOn(UserRepository, 'save').mockImplementation((user) => {
+      savedProfile = { ...user };
+    });
+
+    render(
+      <AuthProvider>
+        <ModuleRegistryProvider>
+          <ProfileView
+            user={mockCitizenUser}
+            openEditMode={true}
+          />
+        </ModuleRegistryProvider>
+      </AuthProvider>
+    );
+
+    // 1. Sélectionner un avatar robot dans la galerie (ex: Sentinelle Alpha)
+    const targetRobot = PUBLIC_ROBOT_AVATARS[0];
+    const robotBtn = await screen.findByTestId(`public-avatar-option-${targetRobot.id}`);
+    fireEvent.click(robotBtn);
+
+    // 2. Cliquer sur le bouton Enregistrer
+    const saveBtn = screen.getByRole('button', { name: /^Enregistrer$/i });
+    fireEvent.click(saveBtn);
+
+    // 3. Vérifier que la sauvegarde s'est exécutée avec le bon avatar public
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalled();
+      const lastSaved = saveSpy.mock.calls[saveSpy.mock.calls.length - 1][0];
+      expect(lastSaved.publicAvatar).toBe(targetRobot.url);
+    });
+
+    // 4. Relire le profil depuis le repository = donne le même avatar choisi
+    const reloaded = UserRepository.get();
+    expect(reloaded?.publicAvatar).toBe(targetRobot.url);
+    expect(reloaded?.publicAvatar).not.toBe(DEFAULT_NEUTRAL_PUBLIC_AVATAR);
+  });
+
+  it('Point 9 : Affiche une erreur claire si l\'enregistrement échoue (sans retour silencieux au défaut)', async () => {
+    const { PUBLIC_ROBOT_AVATARS } = await import('../../utils/publicIdentity');
+    const AuthContextModule = await import('../../context/AuthContext');
+
+    const mockUpdate = vi.fn().mockRejectedValue(new Error('Erreur réseau Firestore : permission refusée ou document indisponible'));
+    vi.spyOn(AuthContextModule, 'useAuth').mockReturnValue({
+      user: mockCitizenUser,
+      isGuest: false,
+      isAuthenticated: true,
+      firebaseUser: { uid: 'citizen_123' } as any,
+      updateUserProfile: mockUpdate,
+      signInWithGoogle: vi.fn(),
+      signInWithApple: vi.fn(),
+      signOutUser: vi.fn(),
+      executeSignOut: vi.fn(),
+      authError: null,
+      setAuthError: vi.fn(),
+      triggerAuthRequiredModal: vi.fn(),
+      systemConfig: { appleLoginEnabled: false } as any
+    } as any);
+
+    render(
+      <AuthProvider>
+        <ModuleRegistryProvider>
+          <ProfileView
+            user={mockCitizenUser}
+            openEditMode={true}
+          />
+        </ModuleRegistryProvider>
+      </AuthProvider>
+    );
+
+    // 1. Sélectionner un avatar robot
+    const targetRobot = PUBLIC_ROBOT_AVATARS[1];
+    const robotBtn = await screen.findByTestId(`public-avatar-option-${targetRobot.id}`);
+    fireEvent.click(robotBtn);
+
+    // 2. Soumettre le formulaire
+    const saveBtn = screen.getByRole('button', { name: /^Enregistrer$/i });
+    fireEvent.click(saveBtn);
+
+    // 3. Vérifier que les messages d'erreur clairs s'affichent et que l'utilisateur en est averti
+    await waitFor(() => {
+      const footerError = screen.getByTestId('profile-save-error-footer');
+      expect(footerError).toBeDefined();
+      expect(footerError.textContent).toContain('Erreur réseau Firestore');
+
+      const avatarSectionError = screen.getByTestId('public-avatar-error-banner');
+      expect(avatarSectionError).toBeDefined();
+      expect(avatarSectionError.textContent).toContain('Erreur réseau Firestore');
+    });
+
+    // Le formulaire d'édition ne s'est pas fermé silencieusement
+    expect(screen.getByTestId('public-avatar-gallery')).toBeDefined();
+  });
+
+  it('Point 10 : Le module de sélection est compact (vignettes réduites et espacement optimisé)', async () => {
+    render(
+      <AuthProvider>
+        <ModuleRegistryProvider>
+          <ProfileView
+            user={mockCitizenUser}
+            openEditMode={true}
+          />
+        </ModuleRegistryProvider>
+      </AuthProvider>
+    );
+
+    const gallery = await screen.findByTestId('public-avatar-gallery');
+    expect(gallery.className).toContain('gap-1.5');
+    expect(gallery.className).toContain('grid-cols-4');
+
+    const noneBtn = screen.getByTestId('public-avatar-option-none');
+    expect(noneBtn.className).toContain('p-1.5');
+    const imgWrapper = noneBtn.querySelector('div');
+    expect(imgWrapper?.className).toContain('w-8 h-8');
   });
 });
 

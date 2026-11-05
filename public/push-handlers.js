@@ -7,36 +7,55 @@ async function storeLastPushMetadata(type) {
     const dbName = 'afrisos-sw-meta';
     const storeName = 'meta';
     
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(dbName, 1);
-      
-      request.onupgradeneeded = (event) => {
-        const db = event.target.result;
-        if (!db.objectStoreNames.contains(storeName)) {
-          db.createObjectStore(storeName);
+    return await new Promise((resolve) => {
+      try {
+        if (typeof indexedDB === 'undefined' || !indexedDB) {
+          resolve();
+          return;
         }
-      };
-      
-      request.onsuccess = (event) => {
-        const db = event.target.result;
-        try {
-          const transaction = db.transaction(storeName, 'readwrite');
-          const store = transaction.objectStore(storeName);
-          store.put({ timestamp: Date.now(), type }, 'lastPush');
-          transaction.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          transaction.onerror = () => reject(transaction.error);
-        } catch (e) {
-          reject(e);
-        }
-      };
-      
-      request.onerror = () => reject(request.error);
+
+        const request = indexedDB.open(dbName, 1);
+        
+        request.onupgradeneeded = (event) => {
+          try {
+            const db = event.target.result;
+            if (!db.objectStoreNames.contains(storeName)) {
+              db.createObjectStore(storeName);
+            }
+          } catch (e) {
+            console.warn('[SW] IndexedDB upgrade error ignored:', e);
+          }
+        };
+        
+        request.onsuccess = (event) => {
+          const db = event.target.result;
+          try {
+            const transaction = db.transaction(storeName, 'readwrite');
+            const store = transaction.objectStore(storeName);
+            store.put({ timestamp: Date.now(), type }, 'lastPush');
+            transaction.oncomplete = () => {
+              try { db.close(); } catch (_) {}
+              resolve();
+            };
+            transaction.onerror = () => {
+              try { db.close(); } catch (_) {}
+              resolve(); // Résolution douce sans rejet
+            };
+          } catch (e) {
+            try { db.close(); } catch (_) {}
+            resolve(); // Résolution douce sans rejet
+          }
+        };
+        
+        request.onerror = () => {
+          resolve(); // Résolution douce sans rejet
+        };
+      } catch (err) {
+        resolve(); // Résolution douce sans rejet
+      }
     });
   } catch (e) {
-    console.warn('[SW] IndexedDB storage failed:', e);
+    console.warn('[SW] IndexedDB storage failed (safe ignored):', e);
   }
 }
 
@@ -48,6 +67,7 @@ self.addEventListener('push', (event) => {
   console.log('[SW] Push message received');
   event.waitUntil(
     (async () => {
+      let mainNotificationShown = false;
       try {
         let data = {};
         if (event.data) {
@@ -62,14 +82,26 @@ self.addEventListener('push', (event) => {
         const title = notifType === 'SOS' ? `🚨 SOS - ${data.title || 'AfriSOS'}` : (data.title || 'AfriSOS');
         const isUrgent = notifType === 'TOPUP_REQUEST' || notifType === 'SOS';
 
-        // Record metadata in IndexedDB (Primary)
-        const storagePromise = storeLastPushMetadata(notifType);
+        // 1. Enregistrement asynchrone des métadonnées (non bloquant et n'échoue jamais)
+        try {
+          storeLastPushMetadata(notifType).catch(() => {});
+        } catch (_) {}
+
+        // 3. Tag stable : priorise data.tag, data.id, ou l'identifiant métier stable
+        const stableTag =
+          data.tag ||
+          (data.id ? `afrisos_notif_${data.id}` : null) ||
+          (data.data && data.data.id ? `afrisos_notif_${data.data.id}` : null) ||
+          (data.data && data.data.notificationId ? `afrisos_notif_${data.data.notificationId}` : null) ||
+          (data.data && data.data.targetId && notifType ? `afrisos_reaction_${notifType}_${data.data.targetId}` : null) ||
+          (notifType === 'SOS' ? 'afrisos_sos_tag' : null) ||
+          `afrisos_notif_${notifType}`;
 
         const options = {
           body: data.body || data.message || 'Notification de sécurité citoyenne AfriSOS.',
           icon: notifType === 'SOS' ? '/icons/icon-sos-192.png' : '/icons/icon-192.png',
           badge: notifType === 'SOS' ? '/icons/badge-sos-96.png' : '/icons/badge-96.png',
-          tag: data.tag || `afrisos_notif_${Date.now()}`,
+          tag: stableTag,
           data: data.data || { 
             type: notifType,
             route: data.route || 'notifications', 
@@ -81,17 +113,24 @@ self.addEventListener('push', (event) => {
           vibrate: notifType === 'SOS' ? [500, 200, 500, 200, 500] : [200, 100, 200]
         };
 
-        const notificationPromise = self.registration.showNotification(title, options);
-        
-        await Promise.all([storagePromise, notificationPromise]);
+        // 2. Affichage de la notification principale
+        await self.registration.showNotification(title, options);
+        mainNotificationShown = true;
       } catch (err) {
         console.error('[SW] Push error fallback caught:', err);
-        await self.registration.showNotification('AfriSOS', {
-          body: 'Nouvelle alerte',
-          icon: '/icons/icon-192.png',
-          badge: '/icons/badge-96.png',
-          tag: `afrisos_fallback_${Date.now()}`
-        });
+        // (2) La notification de secours ne s'affiche QUE si showNotification n'a pas déjà été appelé avec succès
+        if (!mainNotificationShown) {
+          try {
+            await self.registration.showNotification('AfriSOS', {
+              body: 'Nouvelle alerte',
+              icon: '/icons/icon-192.png',
+              badge: '/icons/badge-96.png',
+              tag: 'afrisos_fallback'
+            });
+          } catch (fallbackErr) {
+            console.error('[SW] Fallback notification failed:', fallbackErr);
+          }
+        }
       }
     })()
   );

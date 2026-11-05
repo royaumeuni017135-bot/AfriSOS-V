@@ -88,6 +88,7 @@ interface MapViewProps {
   onClearFocusedLocation?: () => void;
   isActive?: boolean;
   onBack?: () => void;
+  isReportOpen?: boolean;
 }
 
 const CATEGORY_FILTERS: { id: IncidentType | 'all' | 'publications'; label: string; icon: string }[] = [
@@ -116,12 +117,30 @@ export const MapView: React.FC<MapViewProps> = ({
   onOpenPublication,
   onClearFocusedLocation,
   isActive = true,
-  onBack
+  onBack,
+  isReportOpen = false
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const { userPlan } = useUserPlan();
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
+
+  // État local synchronisé avec les ouvertures de formulaires de signalement
+  const [internalReportOpen, setInternalReportOpen] = useState(false);
+
+  useEffect(() => {
+    const handleReportModalToggle = (e: Event) => {
+      const customEvent = e as CustomEvent<{ isOpen?: boolean }>;
+      setInternalReportOpen(Boolean(customEvent.detail?.isOpen));
+    };
+
+    window.addEventListener('afrisos:report-modal-toggle', handleReportModalToggle);
+    return () => {
+      window.removeEventListener('afrisos:report-modal-toggle', handleReportModalToggle);
+    };
+  }, []);
+
+  const isFormActive = Boolean(isReportOpen || internalReportOpen);
 
   // Micro-gestes tactiles : Détection de swipe et bascule Plan / Satellite
   const [mapStyle, setMapStyle] = useState<'streets' | 'satellite'>('streets');
@@ -243,6 +262,29 @@ export const MapView: React.FC<MapViewProps> = ({
   useEffect(() => {
     setActiveTrip(ProtectedTripRepository.getActiveTrip());
   }, [isCopilotOpen]);
+
+  useEffect(() => {
+    const handleTripFocus = (e: any) => {
+      const { destination, origin } = e.detail || {};
+      if (mapInstanceRef.current && destination?.lat && destination?.lng) {
+        if (origin?.lat && origin?.lng && (window as any).L?.latLngBounds) {
+          const bounds = (window as any).L.latLngBounds(
+            [origin.lat, origin.lng],
+            [destination.lat, destination.lng]
+          );
+          mapInstanceRef.current.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
+        } else {
+          mapInstanceRef.current.flyTo([destination.lat, destination.lng], 15, { duration: 1 });
+        }
+      }
+      setActiveTrip(ProtectedTripRepository.getActiveTrip());
+    };
+
+    window.addEventListener('afrisos_focus_trip_on_map', handleTripFocus);
+    return () => {
+      window.removeEventListener('afrisos_focus_trip_on_map', handleTripFocus);
+    };
+  }, []);
 
   // Synchronisation en temps réel du registre territorial (onSnapshot / notifyListeners)
   useEffect(() => {
@@ -936,7 +978,9 @@ export const MapView: React.FC<MapViewProps> = ({
         iconSize: [28, 28],
         iconAnchor: [14, 14]
       });
-      L.marker([activeTrip.origin.lat, activeTrip.origin.lng], { icon: originIcon }).addTo(group);
+      L.marker([activeTrip.origin.lat, activeTrip.origin.lng], { icon: originIcon, title: `Départ: ${activeTrip.origin.name}` })
+        .bindPopup(`<b>Départ :</b> ${activeTrip.origin.name}`)
+        .addTo(group);
 
       const destIcon = L.divIcon({
         html: `<div style="background:#EF4444; width:28px; height:28px; border-radius:50%; border:2px solid #FFFFFF; display:flex; align-items:center; justify-content:center; box-shadow:0 0 10px rgba(239,68,68,0.8); font-size:12px;">🏁</div>`,
@@ -944,7 +988,9 @@ export const MapView: React.FC<MapViewProps> = ({
         iconSize: [28, 28],
         iconAnchor: [14, 14]
       });
-      L.marker([activeTrip.destination.lat, activeTrip.destination.lng], { icon: destIcon }).addTo(group);
+      L.marker([activeTrip.destination.lat, activeTrip.destination.lng], { icon: destIcon, title: `Destination: ${activeTrip.destination.name}` })
+        .bindPopup(`<b>Destination :</b> ${activeTrip.destination.name}`)
+        .addTo(group);
     }
 
     // 6. PUBLICATIONS CITOYENNES GÉOLOCALISÉES GLOBALES (Communes à tous les utilisateurs & invités)
@@ -1160,82 +1206,84 @@ export const MapView: React.FC<MapViewProps> = ({
       
 
 
-      {/* BARRE SUPÉRIEURE : COMPACTE & FLUIDE */}
-      <div className="absolute top-3 left-3 right-3 z-[400] flex items-center justify-between gap-1.5 p-1.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] shadow-lg">
-        {/* Bouton retour si fourni */}
-        {onBack && (
-          <button
-            onClick={onBack}
-            className="p-2 rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-[#D4AF37] hover:text-white transition-colors cursor-pointer shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center"
-            title="Retour au Registre des Territoires"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-        )}
+      {/* BARRE SUPÉRIEURE : COMPACTE & FLUIDE (Masquée si le formulaire de signalement est ouvert) */}
+      {!isFormActive && (
+        <div data-testid="map-header-bar" className="absolute top-3 left-3 right-3 z-[400] flex items-center justify-between gap-1.5 p-1.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] shadow-lg">
+          {/* Bouton retour si fourni */}
+          {onBack && (
+            <button
+              onClick={onBack}
+              className="p-2 rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-[#D4AF37] hover:text-white transition-colors cursor-pointer shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center"
+              title="Retour au Registre des Territoires"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
 
-        {/* Indication de Zone / Ville */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-[#171513] dark:text-white text-xs font-bold min-h-[40px] truncate max-w-[130px] xs:max-w-[170px]">
-          <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
-          <span className="truncate">{selectedCity.name}</span>
-        </div>
-
-        {/* Badge Souverain Fondateur */}
-        {effectiveMode === 'FOUNDER' && (
-          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[#D4AF37] text-[10.5px] font-mono font-black shrink-0 shadow-sm min-h-[40px]">
-            <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span className="hidden sm:inline">MODE FOUNDER 💎</span>
-            <span className="sm:hidden">FOUNDER</span>
+          {/* Indication de Zone / Ville */}
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-[#171513] dark:text-white text-xs font-bold min-h-[40px] truncate max-w-[130px] xs:max-w-[170px]">
+            <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+            <span className="truncate">{selectedCity.name}</span>
           </div>
-        )}
 
-        {/* Bouton de Sélection du Filtre Catégorie */}
-        {isModuleCitizenVisible('map_traffic_filter') && (
-          <button
-            onClick={() => {
-              const access = canAccessModule('map_traffic_filter');
-              if (!access.allowed) {
-                setGpsNotification(access.reason || "Filtres trafic indisponibles");
-                setTimeout(() => setGpsNotification(null), 4000);
-                return;
-              }
-              setShowFilterMenu(!showFilterMenu);
-              setShowLayersMenu(false);
-            }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold min-h-[40px] transition-all cursor-pointer ${
-              activeFilter !== 'all'
-                ? 'bg-[#D4AF37] text-black shadow-md'
-                : 'bg-gray-800/80 light:bg-[#EAE6DD] text-gray-200 light:text-[#2A2723] hover:bg-gray-700 light:hover:bg-[#DDD8CE]'
-            }`}
-          >
-            <Filter className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate max-w-[85px] xs:max-w-[110px]">
-              {CATEGORY_FILTERS.find(f => f.id === activeFilter)?.label || 'Filtres'}
-            </span>
-          </button>
-        )}
+          {/* Badge Souverain Fondateur */}
+          {effectiveMode === 'FOUNDER' && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[#D4AF37] text-[10.5px] font-mono font-black shrink-0 shadow-sm min-h-[40px]">
+              <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span className="hidden sm:inline">MODE FOUNDER 💎</span>
+              <span className="sm:hidden">FOUNDER</span>
+            </div>
+          )}
 
-        {/* Commutateur Mode Carte / Liste */}
-        <div className="flex items-center gap-1 bg-black/40 light:bg-[#EAE6DD] p-1 rounded-xl shrink-0">
-          <button
-            onClick={() => setDisplayMode('map')}
-            className={`p-2 rounded-lg text-xs font-bold min-h-[36px] min-w-[36px] flex items-center justify-center transition-all cursor-pointer ${
-              displayMode === 'map' ? 'bg-[#D4AF37] text-black font-black shadow-xs' : 'text-gray-400 light:text-[#57524D]'
-            }`}
-            title="Vue Carte"
-          >
-            <MapIcon className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setDisplayMode('list')}
-            className={`p-2 rounded-lg text-xs font-bold min-h-[36px] min-w-[36px] flex items-center justify-center transition-all cursor-pointer ${
-              displayMode === 'list' ? 'bg-[#D4AF37] text-black font-black shadow-xs' : 'text-gray-400 light:text-[#57524D]'
-            }`}
-            title="Vue Liste Proximité"
-          >
-            <List className="w-4 h-4" />
-          </button>
+          {/* Bouton de Sélection du Filtre Catégorie */}
+          {isModuleCitizenVisible('map_traffic_filter') && (
+            <button
+              onClick={() => {
+                const access = canAccessModule('map_traffic_filter');
+                if (!access.allowed) {
+                  setGpsNotification(access.reason || "Filtres trafic indisponibles");
+                  setTimeout(() => setGpsNotification(null), 4000);
+                  return;
+                }
+                setShowFilterMenu(!showFilterMenu);
+                setShowLayersMenu(false);
+              }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold min-h-[40px] transition-all cursor-pointer ${
+                activeFilter !== 'all'
+                  ? 'bg-[#D4AF37] text-black shadow-md'
+                  : 'bg-gray-800/80 light:bg-[#EAE6DD] text-gray-200 light:text-[#2A2723] hover:bg-gray-700 light:hover:bg-[#DDD8CE]'
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate max-w-[85px] xs:max-w-[110px]">
+                {CATEGORY_FILTERS.find(f => f.id === activeFilter)?.label || 'Filtres'}
+              </span>
+            </button>
+          )}
+
+          {/* Commutateur Mode Carte / Liste */}
+          <div className="flex items-center gap-1 bg-black/40 light:bg-[#EAE6DD] p-1 rounded-xl shrink-0">
+            <button
+              onClick={() => setDisplayMode('map')}
+              className={`p-2 rounded-lg text-xs font-bold min-h-[36px] min-w-[36px] flex items-center justify-center transition-all cursor-pointer ${
+                displayMode === 'map' ? 'bg-[#D4AF37] text-black font-black shadow-xs' : 'text-gray-400 light:text-[#57524D]'
+              }`}
+              title="Vue Carte"
+            >
+              <MapIcon className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => setDisplayMode('list')}
+              className={`p-2 rounded-lg text-xs font-bold min-h-[36px] min-w-[36px] flex items-center justify-center transition-all cursor-pointer ${
+                displayMode === 'list' ? 'bg-[#D4AF37] text-black font-black shadow-xs' : 'text-gray-400 light:text-[#57524D]'
+              }`}
+              title="Vue Liste Proximité"
+            >
+              <List className="w-4 h-4" />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* PANNEAU DE FILTRES EN POPOVER COMPACT */}
       {showFilterMenu && (
@@ -1550,8 +1598,8 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
           )}
 
-          {/* HUD TERRITORIAL COMPACT (Masqué quand une fiche est ouverte) */}
-          {!hasSelectedItem && (
+          {/* HUD TERRITORIAL COMPACT (Masqué quand une fiche ou le formulaire est ouvert) */}
+          {!hasSelectedItem && !isFormActive && (
             <>
               {/* Bande de territoire compacte et stagnante en bas à gauche */}
               <div
@@ -1564,7 +1612,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   onClick={() => setShowTerritoryDetails(!showTerritoryDetails)}
                   className="flex items-center gap-1 px-2.5 py-1 h-8 max-w-full overflow-hidden whitespace-nowrap rounded-xl bg-[#0A0A0A]/92 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[10px] font-mono font-bold shadow-lg backdrop-blur-md hover:border-[#D4AF37]/50 transition-colors select-none cursor-pointer"
                 >
-                  <MapPin className="w-3 h-3 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                  <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
                   <span className="min-w-0 truncate">{compactTerritoryLabel}</span>
                   <span className="text-[8.5px] px-1.5 py-0.5 rounded-md bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D14] shrink-0 font-bold ml-0.5">
                     Détails
@@ -1573,7 +1621,10 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
 
               {/* BOUTON FLOTTANT DE SIGNALEMENT VOCAL RAPIDE (Micro-interaction citoyenne en marchant) */}
-              <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+76px)] right-3 z-[400] animate-in fade-in">
+              <div
+                data-testid="map-voice-report-floating-container"
+                className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+76px)] right-3 z-[400] animate-in fade-in"
+              >
                 <VoiceReportButton
                   onTranscriptionComplete={(transcription) => {
                     onOpenReport(transcription);
@@ -2450,6 +2501,20 @@ export const MapView: React.FC<MapViewProps> = ({
         userLocation={coords ? [coords.latitude, coords.longitude] : null}
         incidents={incidents}
         alerts={AlertRepository.getActive()}
+        onFocusTrip={({ destination, origin }) => {
+          if (mapInstanceRef.current && destination?.lat && destination?.lng) {
+            if (origin?.lat && origin?.lng && (window as any).L?.latLngBounds) {
+              const bounds = (window as any).L.latLngBounds(
+                [origin.lat, origin.lng],
+                [destination.lat, destination.lng]
+              );
+              mapInstanceRef.current.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
+            } else {
+              mapInstanceRef.current.flyTo([destination.lat, destination.lng], 15, { duration: 1 });
+            }
+          }
+          setActiveTrip(ProtectedTripRepository.getActiveTrip());
+        }}
         onFocusLocation={(lat, lng, zoom) => {
           if (mapInstanceRef.current && typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng)) {
             mapInstanceRef.current.flyTo([lat, lng], zoom || 15, { duration: 1 });
@@ -2462,6 +2527,18 @@ export const MapView: React.FC<MapViewProps> = ({
           }
         }}
       />
+
+      {/* ACTIVE TRIP FLOATING BANNER */}
+      {!isFormActive && activeTrip && activeTrip.status !== 'ARRIVED' && activeTrip.status !== 'CANCELLED' && activeTrip.destination?.lat && (
+        <div data-testid="map-active-trip-banner" className="absolute top-20 left-1/2 -translate-x-1/2 z-[410] max-w-sm w-auto px-3.5 py-1.5 rounded-full bg-black/80 dark:bg-black/90 light:bg-white/95 border border-[#D4AF37]/50 shadow-lg backdrop-blur-md flex items-center gap-2 text-xs">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span className="font-bold text-[#D4AF37] text-[11px] uppercase tracking-wider">Trajet :</span>
+          <span className="text-gray-200 light:text-[#171513] font-semibold truncate max-w-[200px]" title={`${activeTrip.origin?.name} → ${activeTrip.destination?.name}`}>
+            {activeTrip.destination.name}
+          </span>
+          <span className="text-[10px] text-gray-400 font-mono">({activeTrip.destination.lat.toFixed(4)}, {activeTrip.destination.lng.toFixed(4)})</span>
+        </div>
+      )}
 
     </div>
   );

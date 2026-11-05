@@ -562,7 +562,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     <button
                       type="button"
                       onClick={() => handleDeletePlace(place.id)}
-                      className="p-1 rounded-lg text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer ml-1"
+                      className="p-1 rounded-lg text-gray-500 light:text-gray-700 hover:text-red-400 light:hover:text-red-600 hover:bg-red-500/10 transition-colors cursor-pointer ml-1"
                       title="Supprimer ce lieu"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -784,7 +784,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               <button
                 type="button"
                 onClick={() => setIsAddPlaceOpen(false)}
-                className="absolute top-4 right-4 p-1 rounded-lg text-gray-400 hover:text-white transition-colors cursor-pointer"
+                className="absolute top-4 right-4 p-1 rounded-lg text-gray-400 light:text-gray-700 hover:text-white light:hover:text-black transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>

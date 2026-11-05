@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, AlertCircle } from 'lucide-react';
 import { CityPreset } from '../../types';
 import { ReportView } from './ReportView';
@@ -24,6 +25,9 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
   const sheetRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('afrisos:report-modal-toggle', { detail: { isOpen } }));
+    }
     if (isOpen) {
       document.body.style.overflow = 'hidden';
     } else {
@@ -31,6 +35,9 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
     }
     return () => {
       document.body.style.overflow = '';
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('afrisos:report-modal-toggle', { detail: { isOpen: false } }));
+      }
     };
   }, [isOpen]);
 
@@ -62,14 +69,16 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
 
   const dragOffset = touchStart && touchCurrent ? Math.max(0, touchCurrent - touchStart) : 0;
 
-  return (
+  const content = (
     <div 
       data-desktop-overlay="true"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 light:bg-black/45 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in"
+      data-testid="report-bottom-sheet-overlay"
+      className="fixed inset-0 z-[1000] flex items-end justify-center bg-black/80 light:bg-black/45 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in"
       onClick={onClose}
     >
       <div 
         ref={sheetRef}
+        data-testid="report-bottom-sheet-panel"
         className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border-t sm:border border-[#D4AF37]/30 light:border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl shadow-2xl relative max-h-[90vh] flex flex-col font-sans overflow-hidden transition-transform duration-75"
         style={{
           transform: dragOffset > 0 ? `translateY(${dragOffset}px)` : undefined,
@@ -118,4 +127,11 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(content, document.body);
+  }
+
+  return content;
 };
+

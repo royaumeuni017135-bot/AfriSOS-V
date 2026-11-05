@@ -2060,6 +2060,7 @@ function MainAppContent() {
                   setFocusedPublicationId(null);
                 }}
                 isActive={!isFounderActiveInPc && activeTab === 'map' && secondaryView === 'none'}
+                isReportOpen={Boolean(isReportOpen || isFounderReportChoiceOpen || isSovereignReportOpen)}
               />
             </ModuleStatusGuard>
           )}

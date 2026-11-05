@@ -401,6 +401,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       : ''
   );
   const [publicAvatarChangedInForm, setPublicAvatarChangedInForm] = useState(false);
+  const [savedPublicAvatar, setSavedPublicAvatar] = useState<string | null>(null);
+  const effectivePublicAvatar = savedPublicAvatar || user.publicAvatar;
   const [purchasedPublicPseudo, setPurchasedPublicPseudo] = useState<string | null>(null);
   const stablePublicAnonymousName = useMemo(() => {
     const candidate = (purchasedPublicPseudo || user.publicPseudo || '').trim();
@@ -592,8 +594,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditAvatar(user.avatar || PRESET_AVATARS[0]);
       setAvatarChangedInForm(false);
       setEditPublicAvatar(
-        isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
-          ? user.publicAvatar!
+        isSimplePublicAvatarUrl(effectivePublicAvatar) && effectivePublicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
+          ? effectivePublicAvatar!
           : ''
       );
       setPublicAvatarChangedInForm(false);
@@ -603,13 +605,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       }
       if (!publicAvatarChangedInForm) {
         setEditPublicAvatar(
-          isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
-            ? user.publicAvatar!
+          isSimplePublicAvatarUrl(effectivePublicAvatar) && effectivePublicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
+            ? effectivePublicAvatar!
             : ''
         );
       }
     }
-  }, [user, viewingEditProfile, avatarChangedInForm, publicAvatarChangedInForm]);
+  }, [user, viewingEditProfile, avatarChangedInForm, publicAvatarChangedInForm, effectivePublicAvatar]);
 
   // Handle external request to open profile edit screen
   React.useEffect(() => {
@@ -622,8 +624,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditAvatar(user.avatar || PRESET_AVATARS[0]);
       setAvatarChangedInForm(false);
       setEditPublicAvatar(
-        isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
-          ? user.publicAvatar!
+        isSimplePublicAvatarUrl(effectivePublicAvatar) && effectivePublicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
+          ? effectivePublicAvatar!
           : ''
       );
       setPublicAvatarChangedInForm(false);
@@ -806,8 +808,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setEditAvatar(user.avatar || PRESET_AVATARS[0]);
     setAvatarChangedInForm(false);
     setEditPublicAvatar(
-      isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
-        ? user.publicAvatar!
+      isSimplePublicAvatarUrl(effectivePublicAvatar) && effectivePublicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
+        ? effectivePublicAvatar!
         : ''
     );
     setPublicAvatarChangedInForm(false);
@@ -869,17 +871,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     try {
       const hasChosenLocation = Boolean(editCity.trim() || editDistrict.trim());
+      const targetPublicAvatar = editPublicAvatar ? editPublicAvatar : DEFAULT_NEUTRAL_PUBLIC_AVATAR;
       await updateUserProfile({
         name: editName.trim(),
         pseudo: editPseudo.trim().replace(/^@/, '') || '',
-        publicPseudo: stablePublicAnonymousName,
-        publicAvatar: editPublicAvatar ? editPublicAvatar : DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+        publicAvatar: targetPublicAvatar,
         bio: editBio.trim() || '',
         city: hasChosenLocation ? editCity.trim() : '',
         district: hasChosenLocation ? editDistrict.trim() : '',
         locationExplicitlySet: hasChosenLocation,
         ...(avatarChangedInForm ? { avatar: editAvatar || PRESET_AVATARS[0] } : {})
       } as any);
+      setSavedPublicAvatar(targetPublicAvatar);
       
       setShowEditSuccess(true);
       setTimeout(() => {
@@ -898,7 +901,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       console.error('[Profile] Error saving profile:', err);
       const specificMsg = typeof err?.message === 'string' && err.message.trim().length > 0
         ? err.message.trim()
-        : 'Erreur lors de l’enregistrement de l’avatar ou du profil dans la base de données. Veuillez réessayer.';
+        : 'Erreur lors de l’enregistrement de l’avatar ou du profil dans la base de données. Veuillez vérifier votre connexion et réessayer.';
       setSaveErrorMessage(specificMsg);
     } finally {
       setIsSaving(false);
@@ -1278,7 +1281,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2" data-testid="public-avatar-gallery">
+              <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-9 gap-1.5" data-testid="public-avatar-gallery">
                 {/* Option "Aucun" -> utilise l'avatar par défaut */}
                 {(() => {
                   const isNoneSelected = !editPublicAvatar || editPublicAvatar === DEFAULT_NEUTRAL_PUBLIC_AVATAR;
@@ -1289,27 +1292,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       onClick={() => {
                         setEditPublicAvatar('');
                         setPublicAvatarChangedInForm(true);
+                        setSaveErrorMessage(null);
                       }}
-                      className={`flex flex-col items-center gap-1 p-2 rounded-2xl border transition-all min-h-[44px] cursor-pointer ${
+                      className={`flex flex-col items-center gap-0.5 p-1.5 rounded-xl border transition-all cursor-pointer ${
                         isNoneSelected
-                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] ring-2 ring-[#D4AF37]/50 shadow-sm'
+                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] ring-1 ring-[#D4AF37]/50 shadow-xs'
                           : 'bg-gray-50 dark:bg-black/40 border-gray-200 dark:border-gray-800 hover:border-[#D4AF37]/50'
                       }`}
                       title="Aucun (Avatar par défaut)"
                     >
-                      <div className="relative w-11 h-11 rounded-full overflow-hidden bg-gray-900 border border-[#D4AF37]/40 flex items-center justify-center">
+                      <div className="relative w-8 h-8 rounded-full overflow-hidden bg-gray-900 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
                         <img
                           src={DEFAULT_NEUTRAL_PUBLIC_AVATAR}
                           alt="Aucun"
                           className="w-full h-full object-cover"
                         />
                         {isNoneSelected && (
-                          <span className="absolute inset-0 bg-[#D4AF37]/30 flex items-center justify-center">
-                            <Check className="w-4 h-4 text-[#D4AF37] stroke-[3]" />
+                          <span className="absolute inset-0 bg-[#D4AF37]/35 flex items-center justify-center">
+                            <Check className="w-3.5 h-3.5 text-[#D4AF37] stroke-[3]" />
                           </span>
                         )}
                       </div>
-                      <span className="text-[10px] font-bold text-gray-800 dark:text-gray-200 text-center">
+                      <span className="text-[9px] font-bold text-gray-800 dark:text-gray-200 text-center leading-tight">
                         Aucun
                       </span>
                     </button>
@@ -1327,33 +1331,41 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       onClick={() => {
                         setEditPublicAvatar(item.url);
                         setPublicAvatarChangedInForm(true);
+                        setSaveErrorMessage(null);
                       }}
-                      className={`flex flex-col items-center gap-1 p-2 rounded-2xl border transition-all min-h-[44px] cursor-pointer ${
+                      className={`flex flex-col items-center gap-0.5 p-1.5 rounded-xl border transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] ring-2 ring-[#D4AF37]/50 shadow-sm'
+                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] ring-1 ring-[#D4AF37]/50 shadow-xs'
                           : 'bg-gray-50 dark:bg-black/40 border-gray-200 dark:border-gray-800 hover:border-[#D4AF37]/50'
                       }`}
                       title={item.label}
                     >
-                      <div className="relative w-11 h-11 rounded-full overflow-hidden bg-gray-900 border border-[#D4AF37]/40 flex items-center justify-center">
+                      <div className="relative w-8 h-8 rounded-full overflow-hidden bg-gray-900 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
                         <img
                           src={item.url}
                           alt={item.label}
                           className="w-full h-full object-cover"
                         />
                         {isSelected && (
-                          <span className="absolute inset-0 bg-[#D4AF37]/30 flex items-center justify-center">
-                            <Check className="w-4 h-4 text-[#D4AF37] stroke-[3]" />
+                          <span className="absolute inset-0 bg-[#D4AF37]/35 flex items-center justify-center">
+                            <Check className="w-3.5 h-3.5 text-[#D4AF37] stroke-[3]" />
                           </span>
                         )}
                       </div>
-                      <span className="text-[10px] font-bold text-gray-800 dark:text-gray-200 truncate w-full text-center">
+                      <span className="text-[9px] font-bold text-gray-800 dark:text-gray-200 truncate w-full text-center leading-tight">
                         {item.label}
                       </span>
                     </button>
                   );
                 })}
               </div>
+
+              {saveErrorMessage && (
+                <div data-testid="public-avatar-error-banner" className="p-2.5 bg-red-500/10 border border-red-500/40 rounded-xl text-xs text-red-600 dark:text-red-400 font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+                  <span>{saveErrorMessage}</span>
+                </div>
+              )}
             </div>
 
             <div className="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-800/80">
@@ -1596,6 +1608,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Error Banner above Action Buttons */}
+          {saveErrorMessage && (
+            <div data-testid="profile-save-error-footer" className="p-3 bg-red-500/10 border border-red-500/40 rounded-xl text-xs text-red-600 dark:text-red-400 font-bold flex items-center justify-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+              <span>{saveErrorMessage}</span>
+            </div>
+          )}
 
           {/* Action Buttons */}
           <div className="flex gap-3 pt-2">
