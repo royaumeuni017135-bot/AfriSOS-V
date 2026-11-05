@@ -4617,6 +4617,29 @@ setTimeout(() => {
 }, 3000);
 
 // Endpoint de création sécurisée des demandes de service par les citoyens
+// In-memory rate limiter pour les demandes de services (5 demandes par heure par UID)
+const serviceRequestRateLimitMap = new Map<string, number[]>();
+function checkServiceRequestRateLimit(uid: string): boolean {
+  const now = Date.now();
+  const windowMs = 60 * 60 * 1000;
+  const maxRequests = 5;
+  const timestamps = (serviceRequestRateLimitMap.get(uid) || []).filter(t => now - t < windowMs);
+  if (timestamps.length >= maxRequests) return false;
+  timestamps.push(now);
+  serviceRequestRateLimitMap.set(uid, timestamps);
+  return true;
+}
+
+const ALLOWED_SERVICE_CATEGORIES = new Set([
+  'AUTO_ASSISTANCE', 'MOTO_ASSISTANCE', 'TOWING', 'MECHANIC', 'TIRE_SERVICE',
+  'BATTERY', 'LOCKSMITH', 'FUEL', 'PHARMACY', 'MEDICAL', 'SECURITY',
+  'DRIVER', 'VTC', 'ELECTRICIAN', 'PLUMBER', 'PREMIUM_CHAUFFEUR', 'PRO',
+  'ENTERPRISE', 'SERVICE_ADVANCED_ANALYSIS', 'SERVICE_ALERT_SMS', 'SERVICE_EMERGENCY_ASSIST', 'AUTRE'
+]);
+
+const ALLOWED_URGENCIES = new Set(['faible', 'moyenne', 'eleve', 'haute', 'critique', 'normal', 'urgent', 'basse']);
+
+// Endpoint de création sécurisée des demandes de service par les citoyens
 app.post("/api/services/request", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
@@ -4632,22 +4655,99 @@ app.post("/api/services/request", async (req, res) => {
     return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
   }
 
+  // Rate Limiting : max 5 demandes par heure par UID
+  if (!checkServiceRequestRateLimit(authUser.uid)) {
+    return res.status(429).json({
+      success: false,
+      error: "RATE_LIMITED",
+      message: "Limite de fréquence atteinte : maximum 5 demandes de service par heure."
+    });
+  }
+
   const { serviceId, category, urgency, location, description } = req.body || {};
 
-  if (!serviceId || !category) {
+  if (!serviceId || typeof serviceId !== "string" || !category || typeof category !== "string") {
     return res.status(400).json({
       success: false,
-      error: "Paramètres 'serviceId' et 'category' obligatoires."
+      error: "INVALID_REQUEST",
+      message: "Paramètres 'serviceId' et 'category' obligatoires."
+    });
+  }
+
+  // Validation stricte du serviceId dans le catalogue serveur (Zero-Trust)
+  const shopItem = SERVER_SHOP_SERVICES[serviceId as keyof typeof SERVER_SHOP_SERVICES];
+  const seedItem = SERVER_SERVICES_SEEDS.find(s => s.id === serviceId);
+  const catalogItem = shopItem || seedItem;
+
+  if (!catalogItem) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_SERVICE_ID",
+      message: "Le service demandé est absent du catalogue officiel."
+    });
+  }
+
+  // Validation liste blanche category
+  const normCat = String(category).trim().toUpperCase();
+  if (!ALLOWED_SERVICE_CATEGORIES.has(normCat)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_CATEGORY",
+      message: "Catégorie de service invalide."
+    });
+  }
+
+  // Validation liste blanche urgency
+  const normUrgency = String(urgency || 'moyenne').trim().toLowerCase();
+  if (!ALLOWED_URGENCIES.has(normUrgency)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_URGENCY",
+      message: "Niveau d'urgence invalide."
+    });
+  }
+
+  // Validation longueur description (max 500 caractères)
+  const descStr = description ? String(description).trim() : "";
+  if (descStr.length > 500) {
+    return res.status(400).json({
+      success: false,
+      error: "DESCRIPTION_TOO_LONG",
+      message: "La description ne doit pas dépasser 500 caractères."
+    });
+  }
+
+  // Validation location
+  const lat = location?.lat;
+  const lng = location?.lng;
+  const addressStr = location?.address ? String(location.address).trim() : "Abidjan, Côte d'Ivoire";
+
+  if (addressStr.length > 200) {
+    return res.status(400).json({
+      success: false,
+      error: "ADDRESS_TOO_LONG",
+      message: "L'adresse de localisation ne doit pas dépasser 200 caractères."
+    });
+  }
+
+  if (lat !== undefined && (typeof lat !== "number" || isNaN(lat) || lat < -90 || lat > 90)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_LOCATION",
+      message: "Latitude invalide."
+    });
+  }
+
+  if (lng !== undefined && (typeof lng !== "number" || isNaN(lng) || lng < -180 || lng > 180)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_LOCATION",
+      message: "Longitude invalide."
     });
   }
 
   try {
-    let estimatedPrice = 3000;
-    const catalogItem = SERVER_SHOP_SERVICES[serviceId as keyof typeof SERVER_SHOP_SERVICES];
-    if (catalogItem && catalogItem.price) {
-      estimatedPrice = catalogItem.price;
-    }
-
+    const estimatedPrice = shopItem ? shopItem.price : (seedItem ? seedItem.price : 0);
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const nowIso = new Date().toISOString();
 
@@ -4656,17 +4756,17 @@ app.post("/api/services/request", async (req, res) => {
       userId: authUser.uid,
       userEmail: authUser.email || "",
       serviceId,
-      category,
-      urgency: urgency || "moyenne",
+      category: normCat,
+      urgency: normUrgency,
       estimatedPrice,
       currency: "XOF",
       location: {
-        lat: location?.lat || 5.30966,
-        lng: location?.lng || -4.01266,
-        address: location?.address || "Abidjan, Côte d'Ivoire",
+        lat: typeof lat === "number" ? lat : 5.30966,
+        lng: typeof lng === "number" ? lng : -4.01266,
+        address: addressStr,
         locationAvailable: Boolean(location?.locationAvailable)
       },
-      description: description ? String(description).trim() : "",
+      description: descStr,
       status: "SEARCHING",
       createdAt: nowIso,
       updatedAt: nowIso
@@ -5396,6 +5496,20 @@ function hashScamValue(val: string): string {
   return crypto.createHash('sha256').update(normVal).digest('hex');
 }
 
+const ALLOWED_SCAM_TYPES = new Set(['NUMERO', 'LIEN', 'PRIX', 'AUTRE']);
+const scamReportGlobalRateLimitMap = new Map<string, number[]>();
+
+function checkScamGlobalRateLimit(uid: string): boolean {
+  const now = Date.now();
+  const windowMs = 24 * 60 * 60 * 1000;
+  const maxRequests = 5;
+  const timestamps = (scamReportGlobalRateLimitMap.get(uid) || []).filter(t => now - t < windowMs);
+  if (timestamps.length >= maxRequests) return false;
+  timestamps.push(now);
+  scamReportGlobalRateLimitMap.set(uid, timestamps);
+  return true;
+}
+
 app.post("/api/scam/report", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
@@ -5407,9 +5521,55 @@ app.post("/api/scam/report", async (req, res) => {
   }
 
   const normType = String(type).trim().toUpperCase();
-  const oneHourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+  if (!ALLOWED_SCAM_TYPES.has(normType)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_TYPE",
+      message: "Type de signalement d'arnaque non autorisé (NUMERO, LIEN, PRIX, AUTRE)."
+    });
+  }
 
-  // Limite : 1 signalement par utilisateur, par type, par heure
+  const valStr = String(valeur).trim();
+  if (!valStr) {
+    return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Valeur suspecte requise." });
+  }
+  if (valStr.length > 200) {
+    return res.status(400).json({
+      success: false,
+      error: "VALUE_TOO_LONG",
+      message: "La valeur suspecte ne doit pas dépasser 200 caractères."
+    });
+  }
+
+  const descStr = description ? String(description).trim() : '';
+  if (descStr.length > 500) {
+    return res.status(400).json({
+      success: false,
+      error: "DESCRIPTION_TOO_LONG",
+      message: "La description ne doit pas dépasser 500 caractères."
+    });
+  }
+
+  const catStr = category ? String(category).trim() : 'AUTRE';
+  if (catStr.length > 100) {
+    return res.status(400).json({
+      success: false,
+      error: "CATEGORY_TOO_LONG",
+      message: "La catégorie ne doit pas dépasser 100 caractères."
+    });
+  }
+
+  // 1. Limite globale par UID (5 par 24h tous types confondus)
+  if (!checkScamGlobalRateLimit(authUser.uid)) {
+    return res.status(429).json({
+      success: false,
+      error: "RATE_LIMITED",
+      message: "Limite globale atteinte : maximum 5 signalements d'arnaques par jour."
+    });
+  }
+
+  // 2. Limite par type/heure (1 par heure par type)
+  const oneHourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
   if (adminDb) {
     try {
       const recentReports = await adminDb.collection("scamReports")
@@ -5423,7 +5583,7 @@ app.post("/api/scam/report", async (req, res) => {
         return res.status(429).json({
           success: false,
           error: "RATE_LIMITED",
-          message: "Limite atteinte : 1 signalement par utilisateur, par type et par heure."
+          message: "Limite atteinte : 1 signalement de ce type par heure."
         });
       }
     } catch (queryErr: any) {
@@ -5438,21 +5598,21 @@ app.post("/api/scam/report", async (req, res) => {
         return res.status(429).json({
           success: false,
           error: "RATE_LIMITED",
-          message: "Limite atteinte : 1 signalement par utilisateur, par type et par heure."
+          message: "Limite atteinte : 1 signalement de ce type par heure."
         });
       }
     }
   }
 
-  const normVal = normalizeScamValue(valeur);
-  const hash = hashScamValue(valeur);
+  const normVal = normalizeScamValue(valStr);
+  const hash = hashScamValue(valStr);
   const reportData = {
     type: normType,
-    valeur: String(valeur).trim(), // Valeur brute stockée uniquement pour la validation par le fondateur
+    valeur: valStr,
     normalizedValue: normVal,
     hash,
-    category: category ? String(category).trim() : 'AUTRE',
-    description: description ? String(description).trim() : '',
+    category: catStr,
+    description: descStr,
     reporterId: authUser.uid,
     status: 'PENDING',
     createdAt: new Date().toISOString()
@@ -5466,9 +5626,23 @@ app.post("/api/scam/report", async (req, res) => {
     }
     return res.json({ success: true, reportId, message: "Signalement d'arnaque enregistré avec succès (en attente de validation)." });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || err });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur lors du signalement." });
   }
 });
+
+const ALLOWED_OUTAGE_TYPES = new Set(['EAU', 'ELECTRICITE', 'RESEAU', 'SODECI', 'CIE', 'COUPURE', 'AUTRE', 'INTERNET', 'TELECOM', 'GAZ']);
+const outageReportGlobalRateLimitMap = new Map<string, number[]>();
+
+function checkOutageGlobalRateLimit(uid: string): boolean {
+  const now = Date.now();
+  const windowMs = 24 * 60 * 60 * 1000;
+  const maxRequests = 5;
+  const timestamps = (outageReportGlobalRateLimitMap.get(uid) || []).filter(t => now - t < windowMs);
+  if (timestamps.length >= maxRequests) return false;
+  timestamps.push(now);
+  outageReportGlobalRateLimitMap.set(uid, timestamps);
+  return true;
+}
 
 app.post("/api/outage/report", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
@@ -5481,9 +5655,45 @@ app.post("/api/outage/report", async (req, res) => {
   }
 
   const normType = String(type).trim().toUpperCase();
-  const oneHourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+  if (!ALLOWED_OUTAGE_TYPES.has(normType)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_TYPE",
+      message: "Type de coupure non autorisé."
+    });
+  }
 
-  // Limite : 1 signalement par utilisateur, par type, par heure
+  const communeStr = String(communeId).trim();
+  const districtStr = String(district).trim();
+  const locationRegex = /^[a-zA-Z0-9\s\u00C0-\u024F\'-]{1,80}$/;
+
+  if (!communeStr || communeStr.length > 80 || !locationRegex.test(communeStr)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_COMMUNE",
+      message: "Identifiant de commune invalide (max 80 caractères alphanumériques)."
+    });
+  }
+
+  if (!districtStr || districtStr.length > 80 || !locationRegex.test(districtStr)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_DISTRICT",
+      message: "Identifiant de district invalide (max 80 caractères alphanumériques)."
+    });
+  }
+
+  // 1. Limite globale par UID (5 par 24h tous types confondus)
+  if (!checkOutageGlobalRateLimit(authUser.uid)) {
+    return res.status(429).json({
+      success: false,
+      error: "RATE_LIMITED",
+      message: "Limite globale atteinte : maximum 5 signalements de coupure par jour."
+    });
+  }
+
+  // 2. Limite par type/heure (1 par heure par type)
+  const oneHourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
   if (adminDb) {
     try {
       const recentReports = await adminDb.collection("outageReports")
@@ -5497,7 +5707,7 @@ app.post("/api/outage/report", async (req, res) => {
         return res.status(429).json({
           success: false,
           error: "RATE_LIMITED",
-          message: "Limite atteinte : 1 signalement par utilisateur, par type et par heure."
+          message: "Limite atteinte : 1 signalement de ce type par heure."
         });
       }
     } catch (queryErr: any) {
@@ -5512,7 +5722,7 @@ app.post("/api/outage/report", async (req, res) => {
         return res.status(429).json({
           success: false,
           error: "RATE_LIMITED",
-          message: "Limite atteinte : 1 signalement par utilisateur, par type et par heure."
+          message: "Limite atteinte : 1 signalement de ce type par heure."
         });
       }
     }
@@ -5522,8 +5732,8 @@ app.post("/api/outage/report", async (req, res) => {
   const expiresAt = new Date(now + 24 * 3600 * 1000).toISOString();
   const reportData = {
     type: normType,
-    communeId: String(communeId).trim(),
-    district: String(district).trim(),
+    communeId: communeStr,
+    district: districtStr,
     reporterId: authUser.uid,
     createdAt: new Date(now).toISOString(),
     expiresAt
@@ -5537,7 +5747,7 @@ app.post("/api/outage/report", async (req, res) => {
     }
     return res.json({ success: true, reportId, message: "Coupure signalée avec succès." });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || err });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur lors du signalement." });
   }
 });
 
