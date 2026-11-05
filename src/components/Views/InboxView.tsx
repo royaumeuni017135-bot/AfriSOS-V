@@ -584,10 +584,10 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     <button
                       type="button"
                       onClick={() => handleDeletePlace(place.id)}
-                      className="w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border border-transparent light:bg-[#F1EEE6] light:text-[#171513] light:border-[#E5E0D5] text-gray-500 hover:text-red-400 light:hover:text-red-600 hover:bg-red-500/10 transition-colors cursor-pointer ml-1"
+                      className="w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border border-[#E5E0D5] dark:border-transparent bg-[#F1EEE6] dark:bg-transparent light:!bg-[#F1EEE6] light:!text-[#000000] light:!border-[#E5E0D5] text-[#000000] dark:text-gray-500 dark:hover:text-red-400 transition-colors cursor-pointer ml-1"
                       title="Supprimer ce lieu"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X strokeWidth={2.5} className="w-4 h-4 text-[#000000] stroke-[#000000] dark:text-gray-500 dark:stroke-current light:!text-[#000000] light:!stroke-[#000000]" />
                     </button>
                   </div>
                 );
@@ -806,9 +806,9 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               <button
                 type="button"
                 onClick={() => setIsAddPlaceOpen(false)}
-                className="absolute top-4 right-4 w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border border-transparent light:bg-[#F1EEE6] light:text-[#171513] light:border-[#E5E0D5] text-gray-400 hover:text-white transition-colors cursor-pointer"
+                className="absolute top-4 right-4 w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border border-[#E5E0D5] dark:border-transparent bg-[#F1EEE6] dark:bg-transparent light:!bg-[#F1EEE6] light:!text-[#000000] light:!border-[#E5E0D5] text-[#000000] dark:text-gray-400 dark:hover:text-white transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X strokeWidth={2.5} className="w-5 h-5 text-[#000000] stroke-[#000000] dark:text-gray-400 dark:stroke-current light:!text-[#000000] light:!stroke-[#000000]" />
               </button>
 
               <form onSubmit={handleAddPlace} className="space-y-4">
@@ -937,9 +937,9 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               <button
                 type="button"
                 onClick={() => setSelectedNotif(null)}
-                className="absolute top-4 right-4 w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border border-transparent light:bg-[#F1EEE6] light:text-[#171513] light:border-[#E5E0D5] text-gray-400 hover:text-white transition-colors cursor-pointer"
+                className="absolute top-4 right-4 w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border border-[#E5E0D5] dark:border-transparent bg-[#F1EEE6] dark:bg-transparent light:!bg-[#F1EEE6] light:!text-[#000000] light:!border-[#E5E0D5] text-[#000000] dark:text-gray-400 dark:hover:text-white transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X strokeWidth={2.5} className="w-5 h-5 text-[#000000] stroke-[#000000] dark:text-gray-400 dark:stroke-current light:!text-[#000000] light:!stroke-[#000000]" />
               </button>
 
               <div className="space-y-4">
