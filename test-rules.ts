@@ -396,6 +396,109 @@ async function runTests() {
     }));
   });
 
+  // CAS 8 : SERVICE REQUESTS (CRÉATION CITOYEN REFUSÉE, FONDATEUR ACCEPTÉE, ANNULATION PROPRIÉTAIRE ACCEPTÉE)
+  await runTestCase("CAS 8a : Création serviceRequests par un citoyen (Refusée)", async () => {
+    const reqRef = dbAlice.collection("serviceRequests").doc("req_citizen_1");
+    await assertFails(reqRef.set({
+      requestId: "req_citizen_1",
+      userId: aliceId,
+      serviceId: "srv_depannage_auto",
+      status: "SEARCHING",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 8b : Création serviceRequests par le Fondateur (Acceptée)", async () => {
+    const reqRef = dbFounder.collection("serviceRequests").doc("req_founder_1");
+    await assertSucceeds(reqRef.set({
+      requestId: "req_founder_1",
+      userId: aliceId,
+      serviceId: "srv_depannage_auto",
+      status: "SEARCHING",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 8c : Annulation de sa propre demande serviceRequests par le propriétaire (Acceptée)", async () => {
+    const reqRef = dbAlice.collection("serviceRequests").doc("req_founder_1");
+    await assertSucceeds(reqRef.update({
+      status: "CANCELLED",
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  // CAS 9 : AFRISOS_FEEDBACKS (FEEDBACK VALIDE ACCEPTÉ, STATUT 'TRAITE' OU DESCRIPTION 6000 CARACTÈRES REFUSÉ)
+  await runTestCase("CAS 9a : Feedback valide par un citoyen (BUG NOUVEAU et SUGGESTION NOUVELLE) (Accepté)", async () => {
+    const bugRef = dbAlice.collection("afrisos_feedbacks").doc("bug_valid_1");
+    await assertSucceeds(bugRef.set({
+      id: "bug_valid_1",
+      userId: aliceId,
+      type: "BUG",
+      status: "NOUVEAU",
+      category: "Général",
+      description: "L'écran clignote sur la carte.",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+
+    const sugRef = dbAlice.collection("afrisos_feedbacks").doc("sug_valid_1");
+    await assertSucceeds(sugRef.set({
+      id: "sug_valid_1",
+      userId: aliceId,
+      type: "SUGGESTION",
+      status: "NOUVELLE",
+      category: "Général",
+      description: "Ajouter un filtre par commune.",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 9b : Feedback avec statut 'TRAITE' par un citoyen (Refusé)", async () => {
+    const badStatusRef = dbAlice.collection("afrisos_feedbacks").doc("bug_bad_status");
+    await assertFails(badStatusRef.set({
+      id: "bug_bad_status",
+      userId: aliceId,
+      type: "BUG",
+      status: "TRAITE",
+      category: "Général",
+      description: "Tentative de forcer un statut traité.",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 9c : Feedback avec description de 6000 caractères par un citoyen (Refusé)", async () => {
+    const longDescRef = dbAlice.collection("afrisos_feedbacks").doc("bug_long_desc");
+    await assertFails(longDescRef.set({
+      id: "bug_long_desc",
+      userId: aliceId,
+      type: "BUG",
+      status: "NOUVEAU",
+      category: "Général",
+      description: "A".repeat(6000),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 9d : Feedback incluant notifiedFounderAt par un citoyen (Refusé)", async () => {
+    const notifiedRef = dbAlice.collection("afrisos_feedbacks").doc("bug_notified");
+    await assertFails(notifiedRef.set({
+      id: "bug_notified",
+      userId: aliceId,
+      type: "BUG",
+      status: "NOUVEAU",
+      category: "Général",
+      description: "Bug légitime mais avec champ réservé serveur",
+      notifiedFounderAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
   console.log("\n==================================================================");
   console.log(`📊 BILAN COMPLET DES TESTS : ${passedCount} Réussi(s), ${failedCount} Échoué(s)`);
   console.log("==================================================================\n");
