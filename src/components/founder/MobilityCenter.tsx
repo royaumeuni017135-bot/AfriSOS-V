@@ -48,22 +48,15 @@ export const MobilityCenter: React.FC<MobilityCenterProps> = ({ incidents }) => 
   const handleRunSimulation = async () => {
     setSimulating(true);
     try {
-      const origs = GeographicSearchService.searchPlaces(testOriginName, selectedCity);
-      const dests = GeographicSearchService.searchPlaces(testDestName, selectedCity);
+      const origs = await GeographicSearchService.searchPlacesAsync(testOriginName, selectedCity);
+      const dests = await GeographicSearchService.searchPlacesAsync(testDestName, selectedCity);
 
-      const orig: GeographicPoint = origs[0] || {
-        name: testOriginName,
-        city: selectedCity.name,
-        lat: selectedCity.lat + 0.015,
-        lng: selectedCity.lng + 0.015
-      };
-
-      const dest: GeographicPoint = dests[0] || {
-        name: testDestName,
-        city: selectedCity.name,
-        lat: selectedCity.lat - 0.02,
-        lng: selectedCity.lng - 0.02
-      };
+      const orig = origs[0];
+      const dest = dests[0];
+      if (!orig || !dest) {
+        setSimulationResult(null);
+        return;
+      }
 
       const res = await TripDecisionService.analyzeTrip(orig, dest, incidents, testRadius);
       setSimulationResult(res);

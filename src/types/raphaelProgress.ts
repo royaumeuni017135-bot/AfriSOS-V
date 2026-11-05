@@ -59,6 +59,15 @@ export interface RaphaelSkillNode {
 
 export type RaphaelSkillStatus = 'LOCKED' | 'AVAILABLE' | 'UNLOCKED' | 'DISABLED' | 'PARTNERSHIP_REQUIRED';
 
+export const RAPHAEL_CONVERSATION_XP = 10;
+export const RAPHAEL_CONVERSATION_DAILY_LIMIT = 3;
+export const RAPHAEL_CONVERSATION_COOLDOWN_MS = 60 * 1000;
+export const RAPHAEL_DAILY_SUMMARY_XP = 10;
+export const RAPHAEL_SAFETY_XP = 20;
+export const RAPHAEL_SAFETY_DAILY_LIMIT = 2;
+export const RAPHAEL_DAILY_CHECKIN_XP = 10;
+export const RAPHAEL_DAILY_XP_CAP = 70;
+
 // Source souveraine unifiée des IDs officiels touchant à la sécurité physique et aux secours
 import { PHYSICAL_SAFETY_SKILL_IDS } from '../../shared/physicalSafetySkills';
 export { PHYSICAL_SAFETY_SKILL_IDS };

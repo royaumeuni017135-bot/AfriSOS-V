@@ -41,7 +41,8 @@ import {
   RouteSituationImpact,
   RouteAlternative,
   FavoritePlace,
-  SavedRoute
+  SavedRoute,
+  CitizenPublicationLocation
 } from '../../types';
 import { GeographicSearchService } from '../../services/GeographicSearchService';
 import { TripDecisionService } from '../../services/TripDecisionService';
@@ -58,6 +59,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { CITY_PRESETS } from '../../data/locations';
 import { calculateDistanceMeters } from '../../services/IntelligenceService';
+import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 
 interface TripProtectionViewProps {
   selectedCity?: CityPreset;
@@ -145,67 +147,196 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     }
   }, [analysisResult, isAnalyzing]);
 
-  // Handle View on Map: Resolves exact destination & origin, saves active trip without fallback to old destinations
-  const handleViewOnMap = () => {
-    const dest = selectedDest || (destQuery.trim() ? GeographicSearchService.searchPlaces(destQuery, effectiveCity)[0] : null);
-    const orig = selectedOrigin || currentGpsPoint || (originQuery.trim() ? GeographicSearchService.searchPlaces(originQuery, effectiveCity)[0] : null) || {
-      name: 'Ma position',
-      lat: effectiveCity.lat,
-      lng: effectiveCity.lng,
-      city: effectiveCity.name,
-      district: effectiveCity.districts[0]
-    };
-
-    if (dest && orig) {
-      const distKm = Math.round(calculateDistanceMeters(orig.lat, orig.lng, dest.lat, dest.lng) / 100) / 10;
-      const estMin = Math.round((distKm / 30) * 60) || 10;
-      const tempTrip: ProtectedTrip = {
-        id: `trip_preview_${Date.now()}`,
-        origin: orig,
-        destination: dest,
-        status: 'PROTECTED',
-        startedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        distanceKm: analysisResult?.distanceKm || distKm,
-        estimatedMinutes: analysisResult?.estimatedMinutes || estMin,
-        activeImpacts: [],
-        corridorRadiusKm,
-        routeIndex: analysisResult?.routeIndex || 92,
-        confidenceScore: analysisResult?.confidenceScore || 85,
-        decisionState: analysisResult?.state || 'CALME',
-        analysis: analysisResult || undefined,
-        alternativeRoute: null,
-        mode: 'NORMAL',
-        waypoints: [orig, dest]
-      };
-      ProtectedTripRepository.saveActiveTrip(tempTrip);
-      setActiveTrip(tempTrip);
-      setSelectedOrigin(orig);
-      setSelectedDest(dest);
-    }
-    onOpenMap();
-  };
-
-  // Live Tracking Mode State
+  // Live Tracking & GPS Mode State
   const [isLocatingGps, setIsLocatingGps] = useState(false);
+  const [gpsUnavailable, setGpsUnavailable] = useState(false);
   const [isLiveTracking, setIsLiveTracking] = useState(false);
   const [currentGpsPoint, setCurrentGpsPoint] = useState<GeographicPoint | null>(null);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [mapPickerTarget, setMapPickerTarget] = useState<'origin' | 'dest' | 'fav' | null>(null);
 
   // New Favorite Modal State
   const [isAddFavModalOpen, setIsAddFavModalOpen] = useState(false);
   const [newFavLabel, setNewFavLabel] = useState('');
   const [newFavType, setNewFavType] = useState<'HOME' | 'WORK' | 'SCHOOL' | 'OTHER'>('HOME');
   const [newFavAddress, setNewFavAddress] = useState('');
+  const [selectedFavPoint, setSelectedFavPoint] = useState<GeographicPoint | null>(null);
+  const [showFavDropdown, setShowFavDropdown] = useState(false);
 
-  // Search Results
-  const originResults = useMemo(() => {
+  // Auto-locate user's real GPS position on mount for default departure
+  useEffect(() => {
+    let cancelled = false;
+    if (activeTrip?.origin) {
+      if (activeTrip.origin.isGpsPosition) {
+        setCurrentGpsPoint(activeTrip.origin);
+      }
+      return;
+    }
+    setIsLocatingGps(true);
+    GeographicSearchService.getGpsPoint(effectiveCity)
+      .then((gpsPt) => {
+        if (cancelled) return;
+        if (gpsPt) {
+          setCurrentGpsPoint(gpsPt);
+          setGpsUnavailable(false);
+          setSelectedOrigin((prev) => prev || gpsPt);
+          setOriginQuery((prev) => prev || gpsPt.name || '📍 Ma position GPS actuelle');
+        } else {
+          setGpsUnavailable(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGpsUnavailable(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLocatingGps(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Handle View on Map: Requires explicitly selected origin & destination (never invents or auto-selects [0])
+  const handleViewOnMap = () => {
+    const dest = selectedDest || (isLiveTracking ? activeTrip?.destination : null) || null;
+    const orig = selectedOrigin || (isLiveTracking ? activeTrip?.origin : null) || null;
+    if (!orig || !dest) {
+      return;
+    }
+
+    const distKm = Math.round(calculateDistanceMeters(orig.lat, orig.lng, dest.lat, dest.lng) / 100) / 10;
+    const estMin = Math.round((distKm / 30) * 60) || 10;
+    const tempTrip: ProtectedTrip = {
+      id: `trip_preview_${Date.now()}`,
+      origin: orig,
+      destination: dest,
+      status: 'PROTECTED',
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      distanceKm: analysisResult?.distanceKm || distKm,
+      estimatedMinutes: analysisResult?.estimatedMinutes || estMin,
+      activeImpacts: [],
+      corridorRadiusKm,
+      routeIndex: analysisResult?.routeIndex || 92,
+      confidenceScore: analysisResult?.confidenceScore || 85,
+      decisionState: analysisResult?.state || 'CALME',
+      analysis: analysisResult || undefined,
+      alternativeRoute: null,
+      mode: 'NORMAL',
+      waypoints: [orig, dest]
+    };
+    ProtectedTripRepository.saveActiveTrip(tempTrip);
+    setActiveTrip(tempTrip);
+    onOpenMap();
+  };
+
+  // Search Results (Local + Async Nominatim oriented to user's real GPS)
+  const localOriginResults = useMemo(() => {
     return GeographicSearchService.searchPlaces(originQuery, effectiveCity);
   }, [originQuery, effectiveCity]);
 
-  const destResults = useMemo(() => {
+  const [asyncOriginResults, setAsyncOriginResults] = useState<GeographicPoint[] | null>(null);
+  const [isSearchingOrigin, setIsSearchingOrigin] = useState(false);
+
+  useEffect(() => {
+    const q = originQuery.trim();
+    if (selectedOrigin || q.length < 2) {
+      setAsyncOriginResults(null);
+      setIsSearchingOrigin(false);
+      return;
+    }
+    let cancelled = false;
+    setIsSearchingOrigin(true);
+    const timer = setTimeout(() => {
+      GeographicSearchService.searchPlacesAsync(q, effectiveCity, currentGpsPoint)
+        .then((res) => {
+          if (!cancelled) setAsyncOriginResults(res);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setIsSearchingOrigin(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [originQuery, effectiveCity, currentGpsPoint, selectedOrigin]);
+
+  const originResults = asyncOriginResults ?? localOriginResults;
+
+  const localDestResults = useMemo(() => {
     return GeographicSearchService.searchPlaces(destQuery, effectiveCity);
   }, [destQuery, effectiveCity]);
+
+  const [asyncDestResults, setAsyncDestResults] = useState<GeographicPoint[] | null>(null);
+  const [isSearchingDest, setIsSearchingDest] = useState(false);
+
+  useEffect(() => {
+    const q = destQuery.trim();
+    if (selectedDest || q.length < 2) {
+      setAsyncDestResults(null);
+      setIsSearchingDest(false);
+      return;
+    }
+    let cancelled = false;
+    setIsSearchingDest(true);
+    const timer = setTimeout(() => {
+      GeographicSearchService.searchPlacesAsync(q, effectiveCity, currentGpsPoint)
+        .then((res) => {
+          if (!cancelled) setAsyncDestResults(res);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setIsSearchingDest(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [destQuery, effectiveCity, currentGpsPoint, selectedDest]);
+
+  const destResults = asyncDestResults ?? localDestResults;
+
+  const localFavResults = useMemo(() => {
+    return GeographicSearchService.searchPlaces(newFavAddress, effectiveCity);
+  }, [newFavAddress, effectiveCity]);
+
+  const [asyncFavResults, setAsyncFavResults] = useState<GeographicPoint[] | null>(null);
+  const [isSearchingFav, setIsSearchingFav] = useState(false);
+
+  useEffect(() => {
+    const q = newFavAddress.trim();
+    if (selectedFavPoint || q.length < 2) {
+      setAsyncFavResults(null);
+      setIsSearchingFav(false);
+      return;
+    }
+    let cancelled = false;
+    setIsSearchingFav(true);
+    const timer = setTimeout(() => {
+      GeographicSearchService.searchPlacesAsync(q, effectiveCity, currentGpsPoint)
+        .then((res) => {
+          if (!cancelled) setAsyncFavResults(res);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setIsSearchingFav(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [newFavAddress, effectiveCity, currentGpsPoint, selectedFavPoint]);
+
+  const favResults = asyncFavResults ?? localFavResults;
 
   // Network offline listener
   useEffect(() => {
@@ -273,15 +404,6 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     if (!routingSub.active) {
       return;
     }
-    // Vérification territoire
-    const origTerritory = TerritoryRegistryRepository.getTerritoryForCoordinates(orig.lat, orig.lng);
-    const destTerritory = TerritoryRegistryRepository.getTerritoryForCoordinates(dest.lat, dest.lng);
-
-    if ((origTerritory && !TerritoryRegistryRepository.isTerritoryOpen(origTerritory.id)) ||
-        (destTerritory && !TerritoryRegistryRepository.isTerritoryOpen(destTerritory.id))) {
-      alert('🔒 Une des zones de votre trajet n\'est pas encore ouverte par AfriSOS.');
-      return;
-    }
 
     setIsAnalyzing(true);
     try {
@@ -293,12 +415,14 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     } finally {
       setIsAnalyzing(false);
     }
-  }, [incidents]);
+  }, [incidents, routingSub.active]);
 
-  // Trigger analysis when origin and destination are both selected
+  // Trigger analysis when origin and destination are both selected, clear when either is unselected
   useEffect(() => {
     if (selectedOrigin && selectedDest) {
       runAnalysis(selectedOrigin, selectedDest, corridorRadiusKm);
+    } else {
+      setAnalysisResult(null);
     }
   }, [selectedOrigin, selectedDest, corridorRadiusKm, runAnalysis]);
 
@@ -315,12 +439,17 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     try {
       const gpsPt = await GeographicSearchService.getGpsPoint(effectiveCity);
       if (gpsPt) {
+        setCurrentGpsPoint(gpsPt);
+        setGpsUnavailable(false);
         setSelectedOrigin(gpsPt);
         setOriginQuery(gpsPt.name || 'Position GPS');
         setShowOriginDropdown(false);
+      } else {
+        setGpsUnavailable(true);
       }
     } catch (e) {
       console.error('[TripProtection] GPS error:', e);
+      setGpsUnavailable(true);
     } finally {
       setIsLocatingGps(false);
     }
@@ -341,17 +470,9 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   // Start "Suivre mon trajet" (Active live protection session)
   const handleStartLiveTracking = async () => {
     if (!routingSub.active) return;
-    const dest = selectedDest || (destQuery.trim() ? GeographicSearchService.searchPlaces(destQuery, effectiveCity)[0] : null);
-    const orig = selectedOrigin || currentGpsPoint || (originQuery.trim() ? GeographicSearchService.searchPlaces(originQuery, effectiveCity)[0] : null) || {
-      name: 'Ma position',
-      lat: effectiveCity.lat,
-      lng: effectiveCity.lng,
-      city: effectiveCity.name,
-      district: effectiveCity.districts[0]
-    };
+    const dest = selectedDest;
+    const orig = selectedOrigin;
     if (!orig || !dest) return;
-    setSelectedOrigin(orig);
-    setSelectedDest(dest);
 
     const trip = await TripProtectionService.startProtectedTrip(
       orig,
@@ -430,25 +551,16 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     }
   };
 
-  // Add Favorite Place
+  // Add Favorite Place: requires an explicitly selected place from list or map picker
   const handleAddFavoritePlace = async () => {
-    if (!newFavAddress.trim()) return;
-
-    const matches = GeographicSearchService.searchPlaces(newFavAddress, effectiveCity);
-    const point = matches[0] || {
-      name: newFavAddress.trim(),
-      city: effectiveCity.name,
-      district: effectiveCity.districts?.[0] || 'Centre',
-      lat: effectiveCity.lat,
-      lng: effectiveCity.lng
-    };
+    if (!selectedFavPoint) return;
 
     const newFav: FavoritePlace = {
       id: `fav_${Date.now()}`,
       userId: firebaseUser?.uid,
       type: newFavType,
       label: newFavLabel.trim() || (newFavType === 'HOME' ? 'Maison' : (newFavType === 'WORK' ? 'Travail' : 'École')),
-      point,
+      point: selectedFavPoint,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -458,6 +570,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     setIsAddFavModalOpen(false);
     setNewFavLabel('');
     setNewFavAddress('');
+    setSelectedFavPoint(null);
   };
 
   const handleDeleteFavorite = async (id: string) => {
@@ -650,15 +763,25 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   <MapPin className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Point de départ</span>
                 </label>
-                <button
-                  type="button"
-                  onClick={handleUseGpsOrigin}
-                  disabled={isLocatingGps}
-                  className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-bold hover:underline flex items-center gap-0.5"
-                >
-                  <Navigation className="w-3 h-3" />
-                  <span>{isLocatingGps ? 'Localisation...' : 'Ma position GPS'}</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleUseGpsOrigin}
+                    disabled={isLocatingGps}
+                    className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-bold hover:underline flex items-center gap-0.5"
+                  >
+                    <Navigation className="w-3 h-3" />
+                    <span>{isLocatingGps ? 'Localisation...' : 'Ma position GPS'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMapPickerTarget('origin')}
+                    className="text-[10px] text-gray-400 light:text-[#6B6661] hover:text-[#D4AF37] font-bold hover:underline flex items-center gap-0.5"
+                  >
+                    <MapPin className="w-3 h-3" />
+                    <span>Sur la carte</span>
+                  </button>
+                </div>
               </div>
 
               <div className="relative">
@@ -671,11 +794,12 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                     setSelectedOrigin(null);
                   }}
                   onFocus={() => setShowOriginDropdown(true)}
-                  placeholder="Ex: Cocody, Yopougon, Riviera..."
+                  placeholder="Ex: Cocody, Yopougon, Grand-Bassam..."
                   className="w-full pl-3 pr-8 py-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs font-semibold text-[#171513] dark:text-white placeholder-gray-500 focus:outline-none focus:border-[#D4AF37] transition-all"
                 />
                 {originQuery && (
                   <button 
+                    type="button"
                     onClick={() => { setOriginQuery(''); setSelectedOrigin(null); }}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
                   >
@@ -683,6 +807,38 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   </button>
                 )}
               </div>
+
+              {gpsUnavailable && !selectedOrigin && !originQuery.trim() && (
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-amber-400 light:text-amber-700 bg-amber-500/10 border border-amber-500/20 rounded-xl px-2.5 py-1.5">
+                  <span>Position GPS indisponible : choisissez un lieu de départ dans la liste ou sur la carte.</span>
+                  <button
+                    type="button"
+                    onClick={() => setMapPickerTarget('origin')}
+                    className="shrink-0 font-bold underline text-[#D4AF37] light:text-[#A98720]"
+                  >
+                    Placer sur la carte
+                  </button>
+                </div>
+              )}
+
+              {originQuery.trim().length > 0 && !selectedOrigin && (
+                originResults.length > 0 ? (
+                  <p className="mt-1 text-[11px] font-bold text-amber-400 light:text-amber-700">
+                    Choisissez un lieu dans la liste
+                  </p>
+                ) : !isSearchingOrigin ? (
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-amber-400 light:text-amber-700 bg-amber-500/10 border border-amber-500/20 rounded-xl px-2.5 py-1.5">
+                    <span>Lieu introuvable, précisez le nom ou placez le point sur la carte</span>
+                    <button
+                      type="button"
+                      onClick={() => setMapPickerTarget('origin')}
+                      className="shrink-0 font-bold underline text-[#D4AF37] light:text-[#A98720]"
+                    >
+                      Placer sur la carte
+                    </button>
+                  </div>
+                ) : null
+              )}
 
               {/* Origin Dropdown */}
               {showOriginDropdown && originResults.length > 0 && (
@@ -717,6 +873,14 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   <Flag className="w-3.5 h-3.5 text-red-400" />
                   <span>Destination</span>
                 </label>
+                <button
+                  type="button"
+                  onClick={() => setMapPickerTarget('dest')}
+                  className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-bold hover:underline flex items-center gap-0.5"
+                >
+                  <MapPin className="w-3 h-3" />
+                  <span>Sur la carte</span>
+                </button>
               </div>
 
               <div className="relative">
@@ -734,6 +898,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 />
                 {destQuery && (
                   <button 
+                    type="button"
                     onClick={() => { setDestQuery(''); setSelectedDest(null); }}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
                   >
@@ -741,6 +906,25 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   </button>
                 )}
               </div>
+
+              {destQuery.trim().length > 0 && !selectedDest && (
+                destResults.length > 0 ? (
+                  <p className="mt-1 text-[11px] font-bold text-amber-400 light:text-amber-700">
+                    Choisissez un lieu dans la liste
+                  </p>
+                ) : !isSearchingDest ? (
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-amber-400 light:text-amber-700 bg-amber-500/10 border border-amber-500/20 rounded-xl px-2.5 py-1.5">
+                    <span>Lieu introuvable, précisez le nom ou placez le point sur la carte</span>
+                    <button
+                      type="button"
+                      onClick={() => setMapPickerTarget('dest')}
+                      className="shrink-0 font-bold underline text-[#D4AF37] light:text-[#A98720]"
+                    >
+                      Placer sur la carte
+                    </button>
+                  </div>
+                ) : null
+              )}
 
               {/* Destination Dropdown */}
               {showDestDropdown && destResults.length > 0 && (
@@ -922,7 +1106,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 <div className="grid grid-cols-2 gap-2 pt-2">
                   <button
                     onClick={handleStartLiveTracking}
-                    className="py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-serif font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all"
+                    disabled={!selectedOrigin || !selectedDest}
+                    className="py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] disabled:opacity-50 disabled:cursor-not-allowed text-black font-serif font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all"
                   >
                     <Play className="w-4 h-4 fill-black" />
                     <span>Suivre mon trajet</span>
@@ -930,7 +1115,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
                   <button
                     onClick={handleViewOnMap}
-                    className="py-3.5 rounded-2xl bg-[#171513] light:bg-[#FAF7F0] border border-gray-700 light:border-[#E5E0D5] hover:border-[#D4AF37] text-gray-200 light:text-[#171513] font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+                    disabled={!selectedOrigin || !selectedDest}
+                    className="py-3.5 rounded-2xl bg-[#171513] light:bg-[#FAF7F0] border border-gray-700 light:border-[#E5E0D5] hover:border-[#D4AF37] disabled:opacity-50 disabled:cursor-not-allowed text-gray-200 light:text-[#171513] font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all"
                   >
                     <Route className="w-4 h-4 text-[#D4AF37]" />
                     <span>Voir sur la carte</span>
@@ -1124,14 +1310,36 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
             </div>
           ) : (
-            <div className="p-8 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] text-center space-y-3">
+            <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] text-center space-y-4">
               <Compass className="w-10 h-10 text-[#D4AF37] mx-auto opacity-70" />
-              <h4 className="text-sm font-black text-[#171513] dark:text-white">
-                Planifiez votre prochain trajet
-              </h4>
-              <p className="text-xs text-gray-400 light:text-[#6B6661] max-w-xs mx-auto leading-relaxed">
-                Indiquez votre départ et votre destination pour recevoir l'analyse de corridor et l'indice AfriSOS en temps réel.
-              </p>
+              <div className="space-y-1">
+                <h4 className="text-sm font-black text-[#171513] dark:text-white">
+                  Planifiez votre prochain trajet
+                </h4>
+                <p className="text-xs text-gray-400 light:text-[#6B6661] max-w-xs mx-auto leading-relaxed">
+                  Sélectionnez votre départ et votre destination dans la liste ou sur la carte pour lancer l'analyse du trajet.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleStartLiveTracking}
+                  disabled={!selectedOrigin || !selectedDest}
+                  className="py-3 rounded-2xl bg-[#D4AF37] disabled:opacity-40 disabled:cursor-not-allowed text-black font-serif font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all"
+                >
+                  <Play className="w-4 h-4 fill-black" />
+                  <span>Suivre mon trajet</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleViewOnMap}
+                  disabled={!selectedOrigin || !selectedDest}
+                  className="py-3 rounded-2xl bg-[#171513] light:bg-[#FAF7F0] border border-gray-700 light:border-[#E5E0D5] disabled:opacity-40 disabled:cursor-not-allowed text-gray-200 light:text-[#171513] font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
+                >
+                  <Route className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Voir sur la carte</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -1422,15 +1630,69 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             </div>
 
             {/* Address input */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-gray-400 light:text-[#57524D] uppercase">Quartier ou Adresse</label>
+            <div className="space-y-1 relative">
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] font-bold text-gray-400 light:text-[#57524D] uppercase">Quartier ou Adresse</label>
+                <button
+                  type="button"
+                  onClick={() => setMapPickerTarget('fav')}
+                  className="text-[10px] text-[#D4AF37] font-bold hover:underline flex items-center gap-0.5"
+                >
+                  <MapPin className="w-3 h-3" />
+                  <span>Sur la carte</span>
+                </button>
+              </div>
               <input
                 type="text"
                 value={newFavAddress}
-                onChange={e => setNewFavAddress(e.target.value)}
+                onChange={e => {
+                  setNewFavAddress(e.target.value);
+                  setSelectedFavPoint(null);
+                  setShowFavDropdown(true);
+                }}
+                onFocus={() => setShowFavDropdown(true)}
                 placeholder="Ex: Cocody Angré 8ème Tranche..."
                 className="w-full px-3 py-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37]"
               />
+              {newFavAddress.trim().length > 0 && !selectedFavPoint && (
+                favResults.length > 0 ? (
+                  <p className="text-[11px] font-bold text-amber-400 light:text-amber-700">
+                    Choisissez un lieu dans la liste
+                  </p>
+                ) : !isSearchingFav ? (
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-amber-400 light:text-amber-700">
+                    <span>Lieu introuvable, précisez le nom ou placez le point sur la carte</span>
+                    <button
+                      type="button"
+                      onClick={() => setMapPickerTarget('fav')}
+                      className="shrink-0 font-bold underline text-[#D4AF37]"
+                    >
+                      Placer sur la carte
+                    </button>
+                  </div>
+                ) : null
+              )}
+              {showFavDropdown && favResults.length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] rounded-2xl shadow-2xl max-h-40 overflow-y-auto">
+                  {favResults.map((pt, idx) => (
+                    <div
+                      key={idx}
+                      onClick={() => {
+                        setSelectedFavPoint(pt);
+                        setNewFavAddress(pt.name);
+                        setShowFavDropdown(false);
+                      }}
+                      className="px-3 py-2 text-xs text-gray-200 light:text-[#171513] hover:bg-[#D4AF37]/15 cursor-pointer border-b border-gray-800/40 last:border-0 flex items-center justify-between"
+                    >
+                      <div className="truncate">
+                        <span className="font-bold">{pt.name}</span>
+                        {pt.district && <span className="text-[10px] text-gray-400 block">{pt.district}, {pt.city}</span>}
+                      </div>
+                      <ChevronRight className="w-3.5 h-3.5 text-gray-500" />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="pt-2 flex gap-2">
@@ -1442,7 +1704,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
               </button>
               <button
                 onClick={handleAddFavoritePlace}
-                disabled={!newFavAddress.trim()}
+                disabled={!selectedFavPoint}
                 className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] disabled:opacity-50 text-black text-xs font-bold cursor-pointer shadow"
               >
                 Enregistrer
@@ -1451,6 +1713,70 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* MODAL: SÉLECTEUR SUR CARTE (Départ / Destination / Favori) */}
+      <LocationMapPickerModal
+        isOpen={mapPickerTarget !== null}
+        selectedCity={effectiveCity}
+        initialLocation={
+          mapPickerTarget === 'origin' && (selectedOrigin || currentGpsPoint)
+            ? {
+                city: (selectedOrigin || currentGpsPoint)!.city,
+                district: (selectedOrigin || currentGpsPoint)!.district || '',
+                addressName: (selectedOrigin || currentGpsPoint)!.name,
+                latitude: (selectedOrigin || currentGpsPoint)!.lat,
+                longitude: (selectedOrigin || currentGpsPoint)!.lng,
+                isGpsConfirmed: Boolean((selectedOrigin || currentGpsPoint)!.isGpsPosition)
+              }
+            : mapPickerTarget === 'dest' && (selectedDest || currentGpsPoint)
+            ? {
+                city: (selectedDest || currentGpsPoint)!.city,
+                district: (selectedDest || currentGpsPoint)!.district || '',
+                addressName: selectedDest?.name || destQuery.trim() || effectiveCity.name,
+                latitude: (selectedDest || currentGpsPoint)!.lat,
+                longitude: (selectedDest || currentGpsPoint)!.lng,
+                isGpsConfirmed: false
+              }
+            : currentGpsPoint
+            ? {
+                city: currentGpsPoint.city,
+                district: currentGpsPoint.district || '',
+                addressName: currentGpsPoint.name,
+                latitude: currentGpsPoint.lat,
+                longitude: currentGpsPoint.lng,
+                isGpsConfirmed: true
+              }
+            : null
+        }
+        onClose={() => setMapPickerTarget(null)}
+        onConfirm={(loc: CitizenPublicationLocation) => {
+          const lat = loc.latitude ?? loc.lat ?? effectiveCity.lat;
+          const lng = loc.longitude ?? loc.lng ?? effectiveCity.lng;
+          const name = loc.addressName || loc.district || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+          const pt: GeographicPoint = {
+            name,
+            city: loc.city || effectiveCity.name,
+            district: loc.district || loc.city || effectiveCity.name,
+            lat,
+            lng,
+            isGpsPosition: Boolean(loc.isGpsConfirmed)
+          };
+          if (mapPickerTarget === 'origin') {
+            setSelectedOrigin(pt);
+            setOriginQuery(pt.name);
+            setShowOriginDropdown(false);
+          } else if (mapPickerTarget === 'dest') {
+            setSelectedDest(pt);
+            setDestQuery(pt.name);
+            setShowDestDropdown(false);
+          } else if (mapPickerTarget === 'fav') {
+            setSelectedFavPoint(pt);
+            setNewFavAddress(pt.name);
+            setShowFavDropdown(false);
+          }
+          setMapPickerTarget(null);
+        }}
+      />
 
     </div>
   );

@@ -9807,8 +9807,14 @@ export const SERVER_RAPHAEL_MISSIONS_XP: Record<string, number> = {
   scam_alert_verified: 40
 };
 
-export const RAPHAEL_SAFETY_DAILY_LIMIT = 3;
-export const RAPHAEL_DAILY_XP_CAP = 150;
+export const RAPHAEL_CONVERSATION_XP = 10;
+export const RAPHAEL_CONVERSATION_DAILY_LIMIT = 3;
+export const RAPHAEL_CONVERSATION_COOLDOWN_MS = 60 * 1000;
+export const RAPHAEL_DAILY_SUMMARY_XP = 10;
+export const RAPHAEL_SAFETY_XP = 20;
+export const RAPHAEL_SAFETY_DAILY_LIMIT = 2;
+export const RAPHAEL_DAILY_CHECKIN_XP = 10;
+export const RAPHAEL_DAILY_XP_CAP = 70;
 
 interface ServerRaphaelProgress {
   userId: string;
@@ -9964,18 +9970,28 @@ export async function handleRaphaelAction(req: express.Request, res: express.Res
     }
 
     if (action === "conversation") {
-      if (progress.dailyStats.conversationCount < 5) {
-        xpToAdd = 15;
+      const nowMs = Date.now();
+      const lastConvXpAt =
+        typeof progress.conditionsProgress.last_conversation_xp_at === "number"
+          ? progress.conditionsProgress.last_conversation_xp_at
+          : 0;
+
+      if (progress.dailyStats.conversationCount >= RAPHAEL_CONVERSATION_DAILY_LIMIT) {
+        xpToAdd = 0;
+        reason = `Plafond quotidien de dialogue atteint (Max ${RAPHAEL_CONVERSATION_DAILY_LIMIT} par jour)`;
+      } else if (lastConvXpAt > 0 && nowMs - lastConvXpAt < RAPHAEL_CONVERSATION_COOLDOWN_MS) {
+        xpToAdd = 0;
+        reason = "Intervalle minimum de 60 secondes entre deux gains de conversation non respecté";
+      } else {
+        xpToAdd = RAPHAEL_CONVERSATION_XP;
         reason = "Utilisation de Raphaël (Conversation)";
         progress.dailyStats.conversationCount += 1;
         progress.conditionsProgress.conversation_queries = (progress.conditionsProgress.conversation_queries || 0) + 1;
-      } else {
-        xpToAdd = 0;
-        reason = "Plafond quotidien de dialogue atteint (Max 5 par jour)";
+        progress.conditionsProgress.last_conversation_xp_at = nowMs;
       }
     } else if (action === "daily_summary") {
       if (!progress.dailyStats.summaryViewed) {
-        xpToAdd = 20;
+        xpToAdd = RAPHAEL_DAILY_SUMMARY_XP;
         reason = "Consultation du sommaire quotidien Raphaël";
         progress.dailyStats.summaryViewed = true;
       } else {
@@ -9984,7 +10000,7 @@ export async function handleRaphaelAction(req: express.Request, res: express.Res
       }
     } else if (action === "safety") {
       if (progress.dailyStats.safetyCount < RAPHAEL_SAFETY_DAILY_LIMIT) {
-        xpToAdd = 30;
+        xpToAdd = RAPHAEL_SAFETY_XP;
         reason = "Action utile avec Raphaël (Vérification de sécurité)";
         progress.dailyStats.safetyCount += 1;
         progress.conditionsProgress.safety_actions_verified = (progress.conditionsProgress.safety_actions_verified || 0) + 1;
@@ -9997,7 +10013,7 @@ export async function handleRaphaelAction(req: express.Request, res: express.Res
       const todayStr = new Date().toISOString().split('T')[0]; // server date ISO string splitting for UTC day stability
 
       if (lastCheckinDateStr !== todayStr) {
-        xpToAdd = 25;
+        xpToAdd = RAPHAEL_DAILY_CHECKIN_XP;
         reason = "Utilisation quotidienne régulière de Raphaël";
         progress.conditionsProgress.last_daily_checkin_date = todayStr;
         progress.conditionsProgress.daily_checkins = (progress.conditionsProgress.daily_checkins || 0) + 1;

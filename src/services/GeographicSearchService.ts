@@ -86,6 +86,8 @@ export const IVORIAN_GEOGRAPHIC_DATABASE: GeographicPoint[] = [
   // --- MAJOR CITIES IN CÔTE D'IVOIRE ---
   { name: 'Grand-Bassam Quartier France / Plage', city: 'Grand-Bassam', district: 'Grand-Bassam (France)', lat: 5.2050, lng: -3.7380 },
   { name: 'Grand-Bassam Moossou / Carrefour Phare', city: 'Grand-Bassam', district: 'Grand-Bassam (Moossou)', lat: 5.2180, lng: -3.7550 },
+  { name: 'Grand-Bassam Impérial / Mockeyville', city: 'Grand-Bassam', district: 'Grand-Bassam (Impérial)', lat: 5.2120, lng: -3.7420 },
+  { name: 'Grand-Bassam Grand Marché / Gare', city: 'Grand-Bassam', district: 'Grand-Bassam (Centre)', lat: 5.2085, lng: -3.7395 },
   { name: 'Yamoussoukro Basilique Notre-Dame de la Paix', city: 'Yamoussoukro', district: 'Yamoussoukro (Basilique)', lat: 6.8110, lng: -5.2960 },
   { name: 'Yamoussoukro Fondation Félix Houphouët-Boigny', city: 'Yamoussoukro', district: 'Yamoussoukro (Fondation)', lat: 6.8200, lng: -5.2810 },
   { name: 'Bouaké Centre Ville / Grand Marché', city: 'Bouaké', district: 'Bouaké (Commerce)', lat: 7.6930, lng: -5.0310 },
@@ -100,8 +102,19 @@ export const IVORIAN_GEOGRAPHIC_DATABASE: GeographicPoint[] = [
 ];
 
 export class GeographicSearchService {
+  private static lastKnownGps: { lat: number; lng: number } | null = null;
+
+  static setLastKnownGps(gps: { lat: number; lng: number } | null): void {
+    GeographicSearchService.lastKnownGps = gps;
+  }
+
+  static getLastKnownGps(): { lat: number; lng: number } | null {
+    return GeographicSearchService.lastKnownGps;
+  }
+
   /**
    * Searches geographical places synchronously with priority to Côte d'Ivoire.
+   * Never invents coordinates: returns [] when no real match exists.
    */
   static searchPlaces(query: string, currentCity?: CityPreset): GeographicPoint[] {
     const q = query.trim().toLowerCase();
@@ -116,17 +129,20 @@ export class GeographicSearchService {
       return IVORIAN_GEOGRAPHIC_DATABASE.slice(0, 10);
     }
 
+    const normalizeStr = (s: string) =>
+      s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
     // Split query terms for smart multi-word matching (e.g. "carrefour duncan", "riviera palmeraie")
-    const terms = q.split(/\s+/).filter(t => t.length > 0);
+    const terms = normalizeStr(q).split(/\s+/).filter(t => t.length > 0);
 
     const matches = IVORIAN_GEOGRAPHIC_DATABASE.filter(p => {
-      const targetString = `${p.name} ${p.city} ${p.district || ''}`.toLowerCase();
+      const targetString = normalizeStr(`${p.name} ${p.city} ${p.district || ''}`);
       return terms.every(term => targetString.includes(term));
     });
 
     // Also search CITY_PRESETS if not already covered
     CITY_PRESETS.forEach(preset => {
-      const presetString = `${preset.name} ${preset.country}`.toLowerCase();
+      const presetString = normalizeStr(`${preset.name} ${preset.country}`);
       if (terms.every(term => presetString.includes(term))) {
         if (!matches.some(m => m.city.toLowerCase() === preset.name.toLowerCase() && m.name.toLowerCase() === preset.name.toLowerCase())) {
           matches.push({
@@ -144,30 +160,23 @@ export class GeographicSearchService {
       return matches.slice(0, 15);
     }
 
-    // Fallback: If user enters a custom place name that has no exact keyword match
-    const baseCity = currentCity || CITY_PRESETS[0];
-    const hash = q.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-    const latOffset = ((hash % 40) - 20) / 1000; // ±0.020 deg
-    const lngOffset = (((hash * 3) % 40) - 20) / 1000;
-
-    return [{
-      name: query.trim(),
-      city: baseCity.name,
-      district: baseCity.districts[0] || 'Zone Rapprochée',
-      lat: baseCity.lat + latOffset,
-      lng: baseCity.lng + lngOffset
-    }];
+    return [];
   }
 
   /**
    * Asynchronously searches places with online OpenStreetMap Nominatim geocoding
-   * combined with the rich local offline database.
+   * oriented toward the user's real GPS position (viewbox ±0.5°, bounded=0, countrycodes=ci),
+   * combined with the local offline database.
    */
-  static async searchPlacesAsync(query: string, currentCity?: CityPreset): Promise<GeographicPoint[]> {
+  static async searchPlacesAsync(
+    query: string,
+    currentCity?: CityPreset,
+    userGps?: { lat: number; lng: number } | null
+  ): Promise<GeographicPoint[]> {
     const localResults = GeographicSearchService.searchPlaces(query, currentCity);
     const q = query.trim();
 
-    if (!q || q.length < 3 || typeof navigator === 'undefined' || !navigator.onLine) {
+    if (!q || q.length < 2 || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
       return localResults;
     }
 
@@ -175,9 +184,24 @@ export class GeographicSearchService {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 2500);
 
-      const cityName = currentCity?.name || 'Abidjan';
-      const searchParam = encodeURIComponent(`${q}, ${cityName}`);
-      const url = `https://nominatim.openstreetmap.org/search?q=${searchParam}&format=json&addressdetails=1&limit=5`;
+      const searchParam = encodeURIComponent(q);
+      let url = `https://nominatim.openstreetmap.org/search?q=${searchParam}&format=json&addressdetails=1&limit=5&countrycodes=ci`;
+
+      const gps = userGps !== undefined ? userGps : GeographicSearchService.lastKnownGps;
+      if (
+        gps &&
+        typeof gps.lat === 'number' &&
+        typeof gps.lng === 'number' &&
+        Number.isFinite(gps.lat) &&
+        Number.isFinite(gps.lng) &&
+        (gps.lat !== 0 || gps.lng !== 0)
+      ) {
+        const minLon = (gps.lng - 0.5).toFixed(4);
+        const maxLat = (gps.lat + 0.5).toFixed(4);
+        const maxLon = (gps.lng + 0.5).toFixed(4);
+        const minLat = (gps.lat - 0.5).toFixed(4);
+        url += `&viewbox=${minLon},${maxLat},${maxLon},${minLat}&bounded=0`;
+      }
 
       const response = await fetch(url, {
         headers: {
@@ -192,8 +216,8 @@ export class GeographicSearchService {
         if (Array.isArray(data) && data.length > 0) {
           const onlinePoints: GeographicPoint[] = data.map((item: any) => {
             const addr = item.address || {};
-            const district = addr.suburb || addr.neighbourhood || addr.city_district || addr.quarter || currentCity?.districts?.[0] || 'Zone';
-            const city = addr.city || addr.town || addr.municipality || currentCity?.name || 'Côte d\'Ivoire';
+            const district = addr.suburb || addr.neighbourhood || addr.city_district || addr.quarter || addr.road || 'Zone';
+            const city = addr.city || addr.town || addr.village || addr.municipality || addr.county || currentCity?.name || 'Côte d\'Ivoire';
             return {
               name: item.name || item.display_name.split(',')[0],
               city: city,
@@ -283,18 +307,35 @@ export class GeographicSearchService {
   }
 
   /**
-   * Helper to fetch current GPS location as a GeographicPoint
+   * Helper to fetch current GPS location as a GeographicPoint.
+   * Returns null if real GPS is unavailable (never returns {lat:0,lng:0} or city center).
    */
-  static async getGpsPoint(selectedCity: CityPreset): Promise<GeographicPoint> {
-    const pos = await LocationService.getCurrentPosition(selectedCity);
-    return {
-      name: pos.locationAvailable ? '📍 Ma position GPS actuelle' : `📍 Position GPS (${selectedCity.name})`,
-      city: selectedCity.name,
-      district: pos.addressName,
-      lat: pos.lat,
-      lng: pos.lng,
-      isGpsPosition: true
-    };
+  static async getGpsPoint(selectedCity: CityPreset): Promise<GeographicPoint | null> {
+    try {
+      const pos = await LocationService.getCurrentPosition(selectedCity);
+      if (
+        !pos ||
+        pos.locationAvailable === false ||
+        typeof pos.lat !== 'number' ||
+        typeof pos.lng !== 'number' ||
+        !Number.isFinite(pos.lat) ||
+        !Number.isFinite(pos.lng) ||
+        (pos.lat === 0 && pos.lng === 0)
+      ) {
+        return null;
+      }
+      GeographicSearchService.lastKnownGps = { lat: pos.lat, lng: pos.lng };
+      return {
+        name: '📍 Ma position GPS actuelle',
+        city: selectedCity.name,
+        district: pos.addressName,
+        lat: pos.lat,
+        lng: pos.lng,
+        isGpsPosition: true
+      };
+    } catch {
+      return null;
+    }
   }
 }
 
