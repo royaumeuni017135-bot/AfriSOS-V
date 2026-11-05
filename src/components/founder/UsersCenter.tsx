@@ -50,8 +50,44 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
   const [loading, setLoading] = useState(true);
   const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [selectedUser, setSelectedUser] = useState<PlatformUser | null>(null);
+  const [selectedUserTrustScore, setSelectedUserTrustScore] = useState<number | null>(null);
   const [showGrantTokensModal, setShowGrantTokensModal] = useState<boolean>(false);
   const [showTokenPricingManager, setShowTokenPricingManager] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!selectedUser?.id) {
+      setSelectedUserTrustScore(null);
+      return;
+    }
+    let cancelled = false;
+    setSelectedUserTrustScore(null);
+
+    const loadUserTrust = async () => {
+      try {
+        const token = await auth?.currentUser?.getIdToken();
+        const res = await fetch(`/api/admin/trust/${encodeURIComponent(selectedUser.id)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled) {
+            setSelectedUserTrustScore(typeof data?.score === 'number' ? data.score : null);
+            return;
+          }
+        }
+      } catch {
+        // Fallback silencieux
+      }
+      if (!cancelled) {
+        setSelectedUserTrustScore(null);
+      }
+    };
+
+    loadUserTrust();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedUser?.id]);
 
   // Synchronisation temps réel Firestore avec la collection /users
   useEffect(() => {
@@ -579,6 +615,12 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
               <div className="flex justify-between py-1 border-b border-[#E5E0D5] dark:border-gray-800/80">
                 <span className="text-[#6B6661] dark:text-gray-400">Score de Confiance :</span>
                 <span className="text-emerald-600 dark:text-emerald-400 font-bold">{selectedUser.trustScore}%</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-[#E5E0D5] dark:border-gray-800/80">
+                <span className="text-[#6B6661] dark:text-gray-400">Indice de fiabilité :</span>
+                <span data-testid="founder-user-reliability-index" className="text-[#171513] dark:text-white font-bold">
+                  {selectedUserTrustScore !== null ? `${selectedUserTrustScore}/100` : 'Pas encore calculé'}
+                </span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-[#6B6661] dark:text-gray-400">Contributions Totales :</span>

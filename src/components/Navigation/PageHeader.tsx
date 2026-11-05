@@ -22,12 +22,12 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 }) => {
   const isFlush = className.includes('mx-0') || className.includes('!m-0');
   const spacingClasses = isFlush
-    ? 'afrisos-safe-header p-4'
-    : 'afrisos-safe-header afrisos-page-header-bleed -mx-4 -mt-4 p-4 mb-6 rounded-b-3xl';
+    ? 'afrisos-safe-header p-4 top-0'
+    : 'afrisos-safe-header afrisos-page-header-bleed -mx-4 -mt-4 p-4 mb-6 rounded-b-3xl -top-4';
 
   return (
     <header 
-      className={`${spacingClasses} bg-[var(--card)] border-b-2 border-[var(--gold)]/30 light:border-[var(--card-border)] shadow-lg shadow-black/5 dark:shadow-black/40 transition-colors ${className}`}
+      className={`sticky z-20 ${spacingClasses} bg-[var(--card)] border-b-2 border-[var(--gold)]/30 light:border-[var(--card-border)] shadow-lg shadow-black/5 dark:shadow-black/40 transition-colors before:content-[''] before:absolute before:inset-x-0 before:-top-8 before:h-8 before:bg-[var(--card)] before:pointer-events-none ${className}`}
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">

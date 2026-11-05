@@ -6,6 +6,7 @@ interface ViewScrollContainerProps {
   scrollable?: boolean;
   padding?: boolean;
   className?: string;
+  preserveScroll?: boolean;
   children: React.ReactNode;
 }
 
@@ -29,8 +30,21 @@ export const resetViewScrollPosition = (viewKey: string): void => {
   }
 };
 
+export const resetAllViewScrollPositions = (exceptKeys: string[] = []): void => {
+  const exceptSet = new Set(exceptKeys);
+  for (const key of scrollPositionMap.keys()) {
+    if (!exceptSet.has(key)) {
+      resetViewScrollPosition(key);
+    }
+  }
+};
+
 export const getSavedScrollPosition = (viewKey: string): number => {
   return scrollPositionMap.get(viewKey) || 0;
+};
+
+export const setSavedScrollPosition = (viewKey: string, pos: number): void => {
+  scrollPositionMap.set(viewKey, pos);
 };
 
 export const ViewScrollContainer: React.FC<ViewScrollContainerProps> = ({
@@ -39,28 +53,44 @@ export const ViewScrollContainer: React.FC<ViewScrollContainerProps> = ({
   scrollable = true,
   padding = true,
   className = '',
+  preserveScroll = false,
   children,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const prevIsActiveRef = useRef<boolean>(isActive);
 
   // Restore scroll position when this view becomes active
   useLayoutEffect(() => {
-    if (isActive && containerRef.current && scrollable) {
-      const savedPosition = scrollPositionMap.get(viewKey) || 0;
-
-      // Use requestAnimationFrame to restore scroll after DOM layout update
-      const raf1 = requestAnimationFrame(() => {
-        const raf2 = requestAnimationFrame(() => {
-          if (containerRef.current) {
-            containerRef.current.scrollTop = savedPosition;
-          }
-        });
-        return () => cancelAnimationFrame(raf2);
-      });
-
-      return () => cancelAnimationFrame(raf1);
+    if (!isActive || !containerRef.current || !scrollable) {
+      prevIsActiveRef.current = isActive;
+      return;
     }
-  }, [isActive, viewKey, scrollable]);
+
+    const wasInactive = !prevIsActiveRef.current;
+    prevIsActiveRef.current = isActive;
+
+    const targetPosition = preserveScroll ? (scrollPositionMap.get(viewKey) || 0) : 0;
+
+    if (!preserveScroll && wasInactive) {
+      scrollPositionMap.set(viewKey, 0);
+    }
+
+    const applyScroll = () => {
+      if (containerRef.current) {
+        containerRef.current.scrollTop = targetPosition;
+      }
+    };
+
+    applyScroll();
+
+    // Use requestAnimationFrame to restore scroll after DOM layout update
+    const raf1 = requestAnimationFrame(() => {
+      const raf2 = requestAnimationFrame(applyScroll);
+      return () => cancelAnimationFrame(raf2);
+    });
+
+    return () => cancelAnimationFrame(raf1);
+  }, [isActive, viewKey, scrollable, preserveScroll]);
 
   // Save scroll position on scroll
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -69,14 +99,18 @@ export const ViewScrollContainer: React.FC<ViewScrollContainerProps> = ({
     }
   };
 
-  // Ensure scroll position is saved on unmount
+  // Ensure scroll position is saved on unmount if preserveScroll is true, or reset if not
   useEffect(() => {
     return () => {
       if (containerRef.current && scrollable) {
-        scrollPositionMap.set(viewKey, containerRef.current.scrollTop);
+        if (preserveScroll) {
+          scrollPositionMap.set(viewKey, containerRef.current.scrollTop);
+        } else {
+          scrollPositionMap.set(viewKey, 0);
+        }
       }
     };
-  }, [viewKey, scrollable]);
+  }, [viewKey, scrollable, preserveScroll]);
 
   return (
     <div

@@ -10,7 +10,8 @@ import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
 import { NavigationConfigService, NavBarPosition } from './services/NavigationConfigService';
 import { DesktopSidebar } from './components/Navigation/DesktopSidebar';
 import { DesktopRightPanel } from './components/Navigation/DesktopRightPanel';
-import { ViewScrollContainer } from './components/Navigation/ViewScrollContainer';
+import { ViewScrollContainer, resetViewScrollPosition } from './components/Navigation/ViewScrollContainer';
+import { resetPageScrollPosition } from './components/Navigation/PageContainer';
 import { HomeView } from './components/Views/HomeView';
 import { MapView } from './components/Views/MapView';
 import { ReportView } from './components/Views/ReportView';
@@ -268,6 +269,7 @@ function MainAppContent() {
   const [navStack, setNavStack] = useState<NavState[]>([
     { activeTab: 'home', secondaryView: 'none' }
   ]);
+  const [isReturningFromDetailToHome, setIsReturningFromDetailToHome] = useState(false);
 
   // Modals state
   const [isReportOpen, setIsReportOpen] = useState(false);
@@ -608,12 +610,50 @@ function MainAppContent() {
       if (prevState.secondaryView !== 'copilot') {
         setCopilotInitialQuery(undefined);
       }
+
+      // Check if returning to home feed from a direct subscreen/detail
+      const isDirectDetailSubscreen = !wasFromDrawer && (
+        currentState?.secondaryView === 'announcement' ||
+        currentState?.secondaryView === 'publications' ||
+        currentState?.secondaryView === 'updates' ||
+        currentState?.secondaryView === 'expired'
+      );
+      const isReturningToHome = prevState.activeTab === 'home' && prevState.secondaryView === 'none';
+
+      if (isReturningToHome && isDirectDetailSubscreen) {
+        setIsReturningFromDetailToHome(true);
+      } else {
+        setIsReturningFromDetailToHome(false);
+        if (isReturningToHome) {
+          resetViewScrollPosition('home');
+        } else {
+          resetViewScrollPosition(prevState.secondaryView !== 'none' ? `sec_${prevState.secondaryView}` : prevState.activeTab);
+          if (prevState.secondaryView !== 'none') {
+            resetPageScrollPosition(prevState.secondaryView);
+          }
+        }
+      }
     } else {
       if (secondaryView !== 'none') {
+        const isDirectDetailSubscreen = !wasFromDrawer && (
+          secondaryView === 'announcement' ||
+          secondaryView === 'publications' ||
+          secondaryView === 'updates' ||
+          secondaryView === 'expired'
+        );
+        const isReturningToHome = activeTab === 'home';
         setSecondaryView('none');
         setCopilotInitialQuery(undefined);
         setNavStack([{ activeTab, secondaryView: 'none' }]);
+        if (isReturningToHome && isDirectDetailSubscreen) {
+          setIsReturningFromDetailToHome(true);
+        } else {
+          setIsReturningFromDetailToHome(false);
+          resetViewScrollPosition(activeTab);
+        }
       } else if (activeTab !== 'home') {
+        setIsReturningFromDetailToHome(false);
+        resetViewScrollPosition('home');
         setActiveTab('home');
         setNavStack([{ activeTab: 'home', secondaryView: 'none' }]);
       }
@@ -633,6 +673,9 @@ function MainAppContent() {
       changeTab('sentinel');
       return;
     }
+    setIsReturningFromDetailToHome(false);
+    resetViewScrollPosition(`sec_${view}`);
+    resetPageScrollPosition(view);
     window.history.pushState({ view }, '');
     pushNavigation(activeTab, view, false);
   };
@@ -643,6 +686,10 @@ function MainAppContent() {
       openTabFromDrawer('sentinel');
       return;
     }
+    setIsReturningFromDetailToHome(false);
+    resetViewScrollPosition('home');
+    resetViewScrollPosition(`sec_${view}`);
+    resetPageScrollPosition(view);
     window.history.pushState({ view, fromDrawer: true }, '');
     pushNavigation(activeTab, view, true);
   };
@@ -652,6 +699,9 @@ function MainAppContent() {
       openReportModal();
       return;
     }
+    setIsReturningFromDetailToHome(false);
+    resetViewScrollPosition('home');
+    resetViewScrollPosition(tab);
     window.history.pushState({ tab }, '');
     setNavStack((prev) => {
       const last = prev[prev.length - 1];
@@ -671,6 +721,9 @@ function MainAppContent() {
       openReportModal();
       return;
     }
+    setIsReturningFromDetailToHome(false);
+    resetViewScrollPosition('home');
+    resetViewScrollPosition(tab);
     window.history.pushState({ tab, fromDrawer: true }, '');
     setNavStack((prev) => [
       ...prev,
@@ -1954,6 +2007,7 @@ function MainAppContent() {
           isActive={!isFounderActiveInPc && activeTab === 'home' && secondaryView === 'none'}
           scrollable={true}
           padding={true}
+          preserveScroll={isReturningFromDetailToHome}
         >
           <HomeView
             user={user}

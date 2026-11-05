@@ -1228,6 +1228,7 @@ body.light .btn-delete-account:hover *,
     margin-left: -0.75rem;
     margin-right: -0.75rem;
     margin-top: -0.75rem;
+    top: -0.75rem;
   }
 
   .afrisos-safe-header {

@@ -6,7 +6,31 @@ interface PageContainerProps {
   scrollable?: boolean;
   safeAreaBottom?: boolean; // If true, adds padding to avoid being covered by BottomNav
   restoreScrollKey?: string; // Key to restore scroll position (e.g. for Home view)
+  preserveScroll?: boolean; // When true, restores saved scroll position; default false (starts at top)
 }
+
+export const resetPageScrollPosition = (restoreScrollKey?: string): void => {
+  if (restoreScrollKey && typeof sessionStorage !== 'undefined') {
+    try {
+      sessionStorage.removeItem(`scroll_${restoreScrollKey}`);
+    } catch {}
+  }
+  if (typeof document !== 'undefined') {
+    const el = document.getElementById(`page-container-${restoreScrollKey || 'generic'}`);
+    if (el) {
+      el.scrollTop = 0;
+      if (typeof el.scrollTo === 'function') {
+        try {
+          el.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+        } catch {
+          el.scrollTop = 0;
+        }
+      }
+    }
+  }
+};
+
+export const resetPageContainerScroll = resetPageScrollPosition;
 
 export const PageContainer: React.FC<PageContainerProps> = ({
   children,
@@ -14,21 +38,35 @@ export const PageContainer: React.FC<PageContainerProps> = ({
   scrollable = true,
   safeAreaBottom = true,
   restoreScrollKey,
+  preserveScroll = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Restore scroll position if restoreScrollKey is provided
+  // Restore scroll position ONLY if preserveScroll is true and restoreScrollKey is provided
   useEffect(() => {
-    if (!restoreScrollKey || !containerRef.current) return;
+    if (!containerRef.current) return;
 
-    const savedPosition = sessionStorage.getItem(`scroll_${restoreScrollKey}`);
-    if (savedPosition) {
-      containerRef.current.scrollTop = parseInt(savedPosition, 10);
+    if (preserveScroll && restoreScrollKey && typeof sessionStorage !== 'undefined') {
+      try {
+        const savedPosition = sessionStorage.getItem(`scroll_${restoreScrollKey}`);
+        if (savedPosition) {
+          containerRef.current.scrollTop = parseInt(savedPosition, 10);
+        }
+      } catch {}
+    } else {
+      containerRef.current.scrollTop = 0;
+      if (restoreScrollKey && typeof sessionStorage !== 'undefined') {
+        try {
+          sessionStorage.removeItem(`scroll_${restoreScrollKey}`);
+        } catch {}
+      }
     }
 
     const handleScroll = () => {
-      if (containerRef.current) {
-        sessionStorage.setItem(`scroll_${restoreScrollKey}`, containerRef.current.scrollTop.toString());
+      if (containerRef.current && preserveScroll && restoreScrollKey && typeof sessionStorage !== 'undefined') {
+        try {
+          sessionStorage.setItem(`scroll_${restoreScrollKey}`, containerRef.current.scrollTop.toString());
+        } catch {}
       }
     };
 
@@ -37,7 +75,7 @@ export const PageContainer: React.FC<PageContainerProps> = ({
     return () => {
       element.removeEventListener('scroll', handleScroll);
     };
-  }, [restoreScrollKey]);
+  }, [restoreScrollKey, preserveScroll]);
 
   return (
     <div

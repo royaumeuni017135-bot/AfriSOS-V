@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { Incident, Alert, CitizenPublication, CityPreset, SentinelleUser, CitizenPublicationLocation } from '../../types';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 import { FeedCard } from '../shared/FeedCard';
 import { DatePickerCalendar, formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
 import { User, Bookmark, RefreshCw, Trash2, AlertCircle, Clock } from 'lucide-react';
@@ -111,20 +112,12 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
 
   return (
     <div className="w-full pb-28 space-y-4 animate-in fade-in duration-150" id="my-publications-view-root">
-      {/* 1. Header dédié */}
-      <header className="afrisos-safe-header flex items-center justify-between py-2 border-b border-gray-200 dark:border-gray-800">
-        <div className="flex items-center gap-3">
-          <AndroidBackButton onClick={onBack} />
-          <div>
-            <h1 className="text-base font-serif font-black uppercase text-gray-900 dark:text-white tracking-wide">
-              Mes Publications & Signalements
-            </h1>
-            <p className="text-[11px] text-gray-500 dark:text-gray-400">
-              Historique personnel de vos contributions terrain ({myItems.length})
-            </p>
-          </div>
-        </div>
-      </header>
+      {/* 1. Header dédié unifié */}
+      <PageHeader
+        title="Mes Publications & Signalements"
+        subtitle={`Historique personnel de vos contributions terrain (${myItems.length})`}
+        onBack={onBack}
+      />
 
       {/* 2. File d'attente des envois en arrière-plan */}
       {queuedJobs.length > 0 && (

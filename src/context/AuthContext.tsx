@@ -76,6 +76,66 @@ export const DEFAULT_RAPHAEL_CONFIG: RaphaelConfig = {
 };
 
 export const AFRICAN_DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?w=200';
+export const MAX_PRIVATE_AVATAR_BYTES = 150 * 1024; // 150 Ko (153 600 octets)
+const SERVER_DEFAULT_UNSPLASH_PHOTO = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
+
+/**
+ * Résout l'avatar privé de l'utilisateur selon l'ordre de priorité strict :
+ * 1. Valeur privée enregistrée dans Firestore (uData.avatarPrivate)
+ * 2. Valeur privée ou choix utilisateur local (localAvatarPrivate / localAvatar hors placeholder par défaut)
+ * 3. Photo Google (fUser.photoURL / uData.photoURL)
+ * 4. Défaut neutre (DEFAULT_NEUTRAL_PUBLIC_AVATAR)
+ */
+export function resolvePrivateAvatarPriority(params: {
+  firestoreAvatarPrivate?: string | null;
+  localAvatarPrivate?: string | null;
+  localAvatar?: string | null;
+  googlePhotoUrl?: string | null;
+  firestorePhotoUrl?: string | null;
+  defaultAvatar?: string;
+}): string {
+  const fallbackDefault = params.defaultAvatar || DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+  const fsPrivate = typeof params.firestoreAvatarPrivate === 'string' ? params.firestoreAvatarPrivate.trim() : '';
+  if (fsPrivate) {
+    return fsPrivate;
+  }
+
+  const locPrivate = typeof params.localAvatarPrivate === 'string' ? params.localAvatarPrivate.trim() : '';
+  if (locPrivate) {
+    return locPrivate;
+  }
+
+  const googlePhoto = typeof params.googlePhotoUrl === 'string' ? params.googlePhotoUrl.trim() : '';
+  const fsPhoto = typeof params.firestorePhotoUrl === 'string' ? params.firestorePhotoUrl.trim() : '';
+  const locAvatar = typeof params.localAvatar === 'string' ? params.localAvatar.trim() : '';
+
+  if (
+    locAvatar &&
+    locAvatar !== fallbackDefault &&
+    locAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR &&
+    locAvatar !== SERVER_DEFAULT_UNSPLASH_PHOTO
+  ) {
+    return locAvatar;
+  }
+
+  if (googlePhoto) {
+    return googlePhoto;
+  }
+
+  if (fsPhoto && fsPhoto !== SERVER_DEFAULT_UNSPLASH_PHOTO) {
+    return fsPhoto;
+  }
+
+  if (locAvatar) {
+    return locAvatar;
+  }
+
+  if (fsPhoto) {
+    return fsPhoto;
+  }
+
+  return fallbackDefault;
+}
 
 export const GUEST_USER: SentinelleUser = {
   id: GUEST_USER_ID,
@@ -267,13 +327,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const founderFixedPseudo = FOUNDER_FIXED_CITIZEN_PSEUDO; // "Veilleur-000-001"
 
     if (existing && existing.id === fUser.uid) {
-      const googlePhoto = fUser.photoURL;
-      const shouldUseGooglePhoto = Boolean(googlePhoto) && !existing.avatar;
       const finalPseudo = isTargetFounderPseudo 
         ? founderFixedPseudo 
         : (existing.publicPseudo || generateStablePublicPseudo(fUser.uid, undefined, fUser.displayName, fUser.email));
 
-      const effectiveAvatar = existing.avatar || (shouldUseGooglePhoto ? googlePhoto : undefined) || fUser.photoURL || DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+      const effectiveAvatar = resolvePrivateAvatarPriority({
+        localAvatarPrivate: existing.avatarPrivate,
+        localAvatar: existing.avatar,
+        googlePhotoUrl: fUser.photoURL,
+        defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
+      });
 
       memberProfile = UserRepository.sanitizeUser({
         ...existing,
@@ -283,7 +346,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         email: fUser.email || existing.email,
         name: (existing.name && existing.name !== 'Citoyen AfriSOS' && existing.name !== 'Membre AfriSOS') ? existing.name : (fUser.displayName || existing.name || 'Membre AfriSOS'),
         avatar: effectiveAvatar,
-        publicAvatar: isFounderUser ? effectiveAvatar : getSafePublicAvatar(existing, existing.publicAvatar || existing.avatar)
+        avatarPrivate: existing.avatarPrivate || undefined,
+        publicAvatar: isFounderUser
+          ? (existing.publicAvatar || (!effectiveAvatar.startsWith('data:') ? effectiveAvatar : DEFAULT_NEUTRAL_PUBLIC_AVATAR))
+          : getSafePublicAvatar(existing, existing.publicAvatar)
       });
       UserRepository.save(memberProfile);
     } else {
@@ -367,14 +433,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               restoreOrInitCloudSettings(fUser.uid, uData.preferences);
             }
             const hasExplicitLocation = Boolean(uData.locationExplicitlySet);
+            const resolvedAvatar = resolvePrivateAvatarPriority({
+              firestoreAvatarPrivate: uData.avatarPrivate,
+              localAvatarPrivate: memberProfile.avatarPrivate,
+              localAvatar: memberProfile.avatar,
+              googlePhotoUrl: fUser.photoURL,
+              firestorePhotoUrl: uData.photoURL,
+              defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
+            });
             memberProfile = UserRepository.sanitizeUser({
               ...memberProfile,
               name: uData.displayName || memberProfile.name,
               pseudo: uData.pseudo || memberProfile.pseudo,
               publicPseudo: isTargetFounderPseudo ? founderFixedPseudo : (uData.publicPseudo || memberProfile.publicPseudo),
               bio: uData.bio !== undefined ? uData.bio : memberProfile.bio,
-              avatar: uData.photoURL || memberProfile.avatar,
-              publicAvatar: getSafePublicAvatar(uData, uData.publicAvatar || uData.photoURL || memberProfile.publicAvatar),
+              avatar: resolvedAvatar,
+              avatarPrivate: uData.avatarPrivate || memberProfile.avatarPrivate || undefined,
+              publicAvatar: getSafePublicAvatar(uData, uData.publicAvatar || memberProfile.publicAvatar),
               city: hasExplicitLocation ? (uData.city || '') : '',
               district: hasExplicitLocation ? (uData.district || '') : ''
             });
@@ -561,6 +636,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
               const currentSaved = UserRepository.get() || memberProfile;
               const hasExplicitLoc = Boolean(uData?.locationExplicitlySet || (currentSaved as any)?.locationExplicitlySet);
+              const resolvedSnapshotAvatar = resolvePrivateAvatarPriority({
+                firestoreAvatarPrivate: uData?.avatarPrivate,
+                localAvatarPrivate: currentSaved.avatarPrivate || memberProfile.avatarPrivate,
+                localAvatar: currentSaved.avatar || memberProfile.avatar,
+                googlePhotoUrl: fUser.photoURL,
+                firestorePhotoUrl: uData?.photoURL,
+                defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
+              });
               const mergedProfile: SentinelleUser = {
                 ...memberProfile,
                 ...currentSaved,
@@ -568,7 +651,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 pseudo: uData?.pseudo || currentSaved.pseudo || memberProfile.pseudo,
                 publicPseudo: uData?.publicPseudo || currentSaved.publicPseudo || memberProfile.publicPseudo,
                 bio: uData?.bio !== undefined ? uData.bio : (currentSaved.bio || memberProfile.bio || ''),
-                avatar: uData?.photoURL || currentSaved.avatar || memberProfile.avatar,
+                avatar: resolvedSnapshotAvatar,
+                avatarPrivate: uData?.avatarPrivate || currentSaved.avatarPrivate || memberProfile.avatarPrivate || undefined,
                 publicAvatar: getSafePublicAvatar(uData, uData?.publicAvatar || currentSaved.publicAvatar || memberProfile.publicAvatar),
                 city: hasExplicitLoc ? (uData?.city || currentSaved.city || '') : '',
                 district: hasExplicitLoc ? (uData?.district || currentSaved.district || '') : '',
@@ -1032,10 +1116,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         emergencyContacts: safePrev.emergencyContacts
       };
 
-      const candidateAvatar = cleanedData.avatar || '';
+      const rawNewAvatar = ((cleanedData as any).avatarPrivate ?? cleanedData.avatar ?? '').trim();
+      const hasAvatarInput = 'avatar' in cleanedData || 'avatarPrivate' in cleanedData;
+      const prevPrivateAvatar = (safePrev.avatarPrivate || safePrev.avatar || '').trim();
+      const didPrivateAvatarChange =
+        hasAvatarInput &&
+        Boolean(rawNewAvatar) &&
+        (rawNewAvatar !== prevPrivateAvatar || rawNewAvatar !== (safePrev.avatarPrivate || '').trim());
+
+      if (hasAvatarInput && rawNewAvatar) {
+        if (rawNewAvatar.startsWith('data:')) {
+          if (!rawNewAvatar.startsWith('data:image/')) {
+            throw new Error('Format de photo de profil invalide (image requise).');
+          }
+          const byteLen = typeof Blob !== 'undefined' ? new Blob([rawNewAvatar]).size : rawNewAvatar.length;
+          if (byteLen > MAX_PRIVATE_AVATAR_BYTES) {
+            throw new Error('La photo de profil dépasse la taille maximale autorisée (150 Ko).');
+          }
+        }
+        updatedProfile.avatar = rawNewAvatar;
+        updatedProfile.avatarPrivate = rawNewAvatar;
+      }
+
+      const candidateAvatar = rawNewAvatar;
       const isOfficialUser = isFounderOrCofounder(updatedProfile) || isSupremeUser;
+      const previousPublicAvatar = getSafePublicAvatar(safePrev, safePrev.publicAvatar);
+
       if (isOfficialUser) {
-        if (candidateAvatar) {
+        if (candidateAvatar && !candidateAvatar.startsWith('data:')) {
           cleanedData.publicAvatar = candidateAvatar;
           updatedProfile.publicAvatar = candidateAvatar;
         }
@@ -1049,9 +1157,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if ('publicAvatar' in cleanedData) {
           const requestedPublic = (cleanedData.publicAvatar || '').trim();
-          updatedProfile.publicAvatar = isSimplePublicAvatarUrl(requestedPublic)
-            ? requestedPublic
-            : DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+          updatedProfile.publicAvatar =
+            !requestedPublic.startsWith('data:') && isSimplePublicAvatarUrl(requestedPublic)
+              ? requestedPublic
+              : DEFAULT_NEUTRAL_PUBLIC_AVATAR;
         } else {
           updatedProfile.publicAvatar = isSimplePublicAvatarUrl(safePrev.publicAvatar)
             ? safePrev.publicAvatar!.trim()
@@ -1059,18 +1168,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
 
-      try {
-        UserRepository.save(updatedProfile);
-      } catch (saveErr) {
-        console.warn('[AuthContext] UserRepository.save warning:', saveErr);
-      }
+      const safePublicAvatar = getSafePublicAvatar(updatedProfile, updatedProfile.publicAvatar);
+      const didPublicAvatarChange =
+        'publicAvatar' in cleanedData &&
+        Boolean(safePublicAvatar) &&
+        !safePublicAvatar.startsWith('data:') &&
+        (isOfficialUser || safePublicAvatar !== updatedProfile.avatarPrivate) &&
+        safePublicAvatar !== previousPublicAvatar;
 
-      setUser(updatedProfile);
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('afrisos_user_updated', { detail: updatedProfile }));
-      }
-
-      // Sync to Firestore users/{uid} safely if authenticated
+      // Sync to Firestore users/{uid} safely if authenticated BEFORE committing local state
       if (firebaseUser && isFirestore(db)) {
         const userRef = doc(db, 'users', firebaseUser.uid);
         const candidateName = updatedProfile.name || (updatedProfile as any).displayName;
@@ -1085,19 +1191,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...(isSupremeUser ? { trustScore: 99 } : {}),
           updatedAt: new Date().toISOString()
         };
-        const safePublicAvatar = getSafePublicAvatar(updatedProfile, updatedProfile.publicAvatar);
-        if (safePublicAvatar && !safePublicAvatar.startsWith('data:')) {
+
+        if (didPrivateAvatarChange && candidateAvatar) {
+          profileToSync.avatarPrivate = candidateAvatar;
+        }
+
+        if (didPublicAvatarChange) {
           profileToSync.publicAvatar = safePublicAvatar;
         }
+
         const forbiddenMarker = ['afrisos', 'premium'].join('-');
         if (isOfficialUser && candidateAvatar && !candidateAvatar.includes(forbiddenMarker) && !candidateAvatar.startsWith('data:')) {
           profileToSync.photoURL = candidateAvatar;
         }
+
         await setDoc(userRef, profileToSync, { merge: true });
 
         if (isSupremeUser) {
           const founderPublicRef = doc(db, 'publicConfig', 'founderProfile');
           try {
+            const safeFounderPublicAvatar =
+              (safePublicAvatar && !safePublicAvatar.startsWith('data:') ? safePublicAvatar : '') ||
+              (updatedProfile.avatar && !updatedProfile.avatar.startsWith('data:') ? updatedProfile.avatar : '') ||
+              DEFAULT_NEUTRAL_PUBLIC_AVATAR;
             await setDoc(founderPublicRef, {
               uid: firebaseUser.uid,
               displayName: profileToSync.displayName || 'Citoyen AfriSOS',
@@ -1106,7 +1222,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               bio: profileToSync.bio || '',
               city: profileToSync.city || '',
               district: profileToSync.district || '',
-              publicAvatar: safePublicAvatar || updatedProfile.avatar || DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+              publicAvatar: safeFounderPublicAvatar,
               trustScore: 99,
               createdAt: updatedProfile.createdAt || new Date().toISOString(),
               updatedAt: profileToSync.updatedAt || new Date().toISOString()
@@ -1123,9 +1239,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
 
-        if (candidateAvatar && isOfficialUser) {
+        if (candidateAvatar && isOfficialUser && !candidateAvatar.startsWith('data:')) {
           PublicationRepository.syncAuthorAvatarAcrossPublications(firebaseUser.uid, candidateAvatar).catch(() => {});
         }
+      }
+
+      try {
+        UserRepository.save(updatedProfile);
+      } catch (saveErr) {
+        console.warn('[AuthContext] UserRepository.save warning:', saveErr);
+      }
+
+      setUser(updatedProfile);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('afrisos_user_updated', { detail: updatedProfile }));
       }
     } catch (err) {
       console.error('[AuthContext] Error updating user profile:', err);

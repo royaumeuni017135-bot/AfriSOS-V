@@ -1030,5 +1030,11 @@ service cloud.firestore {
     match /auditLogs/{docId} {
       allow read, write: if false;
     }
+
+    // Score de confiance citoyen (userTrust/{uid}) : lecture réservée à l'intéressé et au fondateur, écriture interdite au client
+    match /userTrust/{uid} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == uid);
+      allow write: if false;
+    }
   }
 }

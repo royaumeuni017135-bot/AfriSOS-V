@@ -37,7 +37,7 @@ import { SupportCenter } from './SupportCenter';
 import { AdminManagementCenter } from './AdminManagementCenter';
 import { FounderDeploymentCenter } from './FounderDeploymentCenter';
 import { FounderMaintenanceCenter } from './FounderMaintenanceCenter';
-import { ViewScrollContainer } from '../Navigation/ViewScrollContainer';
+import { ViewScrollContainer, resetViewScrollPosition } from '../Navigation/ViewScrollContainer';
 import { AppPreviewControl } from './preview/AppPreviewControl';
 import { LiveCommandCenter } from './LiveCommandCenter';
 import { FounderTerritoryCenter } from './territory/FounderTerritoryCenter';
@@ -83,6 +83,11 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   const [activeTab, setActiveTab] = useState<FounderTab>(initialTab);
   const [raphaelSubTab, setRaphaelSubTab] = useState<'engine' | 'dev' | 'ussd'>('engine');
   const [internalSecurityModalOpen, setInternalSecurityModalOpen] = useState(false);
+
+  // Remet le défilement à zéro à chaque changement d'onglet dans le Tableau Fondateur
+  useEffect(() => {
+    resetViewScrollPosition(`founder-${activeTab}`);
+  }, [activeTab]);
 
   useEffect(() => {
     if (initialTab) {
