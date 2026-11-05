@@ -21,6 +21,7 @@ import {
   Alert, 
   CityPreset, 
   ProtectedTrip, 
+  GeographicPoint,
   CopilotMessage, 
   CopilotAction, 
   CopilotConfidenceLevel,
@@ -44,6 +45,7 @@ interface CopilotMapBottomSheetProps {
   incidents: Incident[];
   alerts: Alert[];
   onFocusLocation?: (lat: number, lng: number, zoom?: number) => void;
+  onFocusTrip?: (tripInfo: { destination: GeographicPoint; origin?: GeographicPoint }) => void;
   onSelectIncident?: (incident: Incident) => void;
   onNavigateToTripProtection?: () => void;
   onRecalculateRoute?: () => void;
@@ -58,6 +60,7 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
   incidents,
   alerts,
   onFocusLocation,
+  onFocusTrip,
   onSelectIncident,
   onNavigateToTripProtection,
   onRecalculateRoute
@@ -341,7 +344,23 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
       sourceType: 'REAL_DATA',
       confidenceLevel: 'HIGH',
       actions: [
-        { label: '🗺️ Voir le tracé sur la carte', actionType: 'NAVIGATE_MAP' },
+        { 
+          label: '🗺️ Voir le tracé sur la carte', 
+          actionType: 'NAVIGATE_MAP',
+          payload: {
+            type: 'TRIP',
+            destination: {
+              name: trip.destination.name,
+              lat: trip.destination.lat,
+              lng: trip.destination.lng
+            },
+            origin: {
+              name: trip.origin.name,
+              lat: trip.origin.lat,
+              lng: trip.origin.lng
+            }
+          }
+        },
         { label: '🚨 Consulter les alertes', actionType: 'NAVIGATE_ALERTS' }
       ]
     };
@@ -505,7 +524,23 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
       sourceType: 'REAL_DATA',
       confidenceLevel: 'HIGH',
       actions: [
-        { label: '🗺️ Voir le nouveau tracé sur la carte', actionType: 'NAVIGATE_MAP' }
+        { 
+          label: '🗺️ Voir le nouveau tracé sur la carte', 
+          actionType: 'NAVIGATE_MAP',
+          payload: {
+            type: 'TRIP',
+            destination: {
+              name: trip.destination.name,
+              lat: trip.destination.lat,
+              lng: trip.destination.lng
+            },
+            origin: {
+              name: trip.origin.name,
+              lat: trip.origin.lat,
+              lng: trip.origin.lng
+            }
+          }
+        }
       ]
     };
     setMessages(prev => [...prev, { id: `u_${Date.now()}`, sender: 'user', text: '🔄 Recalculer l\'itinéraire', timestamp: time }, msg]);
@@ -514,10 +549,41 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
   // Handle action click inside messages
   const handleActionClick = (action: CopilotAction) => {
     if (action.actionType === 'NAVIGATE_MAP') {
-      if (action.payload && typeof action.payload === 'string' && action.payload.includes(',')) {
-        const [lat, lng] = action.payload.split(',').map(Number);
-        if (!isNaN(lat) && !isNaN(lng) && onFocusLocation) {
-          onFocusLocation(lat, lng, 16);
+      if (action.payload) {
+        if (typeof action.payload === 'object' && action.payload.destination) {
+          const dest = action.payload.destination;
+          const orig = action.payload.origin;
+          if (onFocusTrip) {
+            onFocusTrip({ destination: dest, origin: orig });
+          }
+          if (onFocusLocation && typeof dest.lat === 'number' && typeof dest.lng === 'number' && !isNaN(dest.lat) && !isNaN(dest.lng)) {
+            onFocusLocation(dest.lat, dest.lng, 15);
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('afrisos_focus_trip_on_map', {
+              detail: { destination: dest, origin: orig }
+            }));
+          }
+        } else if (typeof action.payload === 'string' && action.payload.includes(',')) {
+          const [lat, lng] = action.payload.split(',').map(Number);
+          if (!isNaN(lat) && !isNaN(lng) && onFocusLocation) {
+            onFocusLocation(lat, lng, 16);
+          }
+        }
+      } else {
+        const currentTrip = ProtectedTripRepository.getActiveTrip();
+        if (currentTrip?.destination) {
+          if (onFocusTrip) {
+            onFocusTrip({ destination: currentTrip.destination, origin: currentTrip.origin });
+          }
+          if (onFocusLocation && typeof currentTrip.destination.lat === 'number' && typeof currentTrip.destination.lng === 'number' && !isNaN(currentTrip.destination.lat) && !isNaN(currentTrip.destination.lng)) {
+            onFocusLocation(currentTrip.destination.lat, currentTrip.destination.lng, 15);
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('afrisos_focus_trip_on_map', {
+              detail: { destination: currentTrip.destination, origin: currentTrip.origin }
+            }));
+          }
         }
       }
       setIsExpanded(false);

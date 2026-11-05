@@ -1,5 +1,5 @@
 import { doc, setDoc, getDoc, collection, getDocs, onSnapshot, query, orderBy, deleteDoc } from 'firebase/firestore';
-import { db, isFirestore } from '../config/firebase';
+import { auth, db, isFirestore } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { NotificationRepository } from './NotificationRepository';
 
@@ -114,7 +114,32 @@ export class UserFeedbackRepository {
     }
 
     await this.syncToFirestore(newItem);
+    await this.notifyFounderServer(newItem.id);
     return newItem;
+  }
+
+  /**
+   * Helper d'envoi de la notification au Fondateur (In-App + Push VAPID) via la route serveur dédiée
+   */
+  private static async notifyFounderServer(feedbackId: string): Promise<void> {
+    try {
+      if (typeof window !== 'undefined') {
+        const currentUser = auth?.currentUser;
+        const idToken = currentUser ? await currentUser.getIdToken().catch(() => null) : null;
+        if (idToken) {
+          await fetch('/api/suggestions/notify-founder', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${idToken}`
+            },
+            body: JSON.stringify({ feedbackId, suggestionId: feedbackId })
+          }).catch((err) => console.warn('[UserFeedbackRepository] notify-founder fetch warning:', err));
+        }
+      }
+    } catch (err) {
+      console.warn('[UserFeedbackRepository] notify-founder trigger warning:', err);
+    }
   }
 
   /**
@@ -160,11 +185,20 @@ export class UserFeedbackRepository {
         title: `💡 Nouvelle suggestion : ${newItem.category}`,
         message: `Soumise par ${newItem.userName} (Priorité : ${newItem.priority}).`
       });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('afrisos:toast', {
+            detail: { message: `💡 Suggestion enregistrée avec succès pour l'équipe !` }
+          })
+        );
+      }
     } catch (err) {
       console.warn('[UserFeedbackRepository] Notification creation warning:', err);
     }
 
     await this.syncToFirestore(newItem);
+    await this.notifyFounderServer(newItem.id);
+
     return newItem;
   }
 
