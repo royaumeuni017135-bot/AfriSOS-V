@@ -16,6 +16,7 @@ import {
   VERIFICATION_RENEWAL_XOF
 } from "./shared/pricing";
 import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
+import { FOUNDER_UID } from "./src/config/founder";
 import { PHYSICAL_SAFETY_SKILL_IDS } from "./shared/physicalSafetySkills";
 import { 
   handleUssd, 
@@ -10725,14 +10726,14 @@ app.post("/api/suggestions/notify-founder", requireAuthForSuggestion, async (req
   if (!checkSuggestionNotifyRateLimit(uid)) {
     return res.status(429).json({
       success: false,
-      error: "Trop de requêtes. Limite de 5 notifications de suggestion par heure atteinte."
+      error: "Trop de requêtes. Limite de 5 notifications par heure atteinte."
     });
   }
 
-  const { suggestionId } = req.body || {};
-  const cleanSuggestionId = typeof suggestionId === "string" ? suggestionId.trim() : "";
-  if (!cleanSuggestionId) {
-    return res.status(400).json({ success: false, error: "Identifiant suggestionId obligatoire." });
+  const rawFeedbackId = req.body?.feedbackId || req.body?.suggestionId;
+  const cleanFeedbackId = typeof rawFeedbackId === "string" ? rawFeedbackId.trim() : "";
+  if (!cleanFeedbackId) {
+    return res.status(400).json({ success: false, error: "Identifiant feedbackId/suggestionId obligatoire." });
   }
 
   if (!adminDb) {
@@ -10740,47 +10741,72 @@ app.post("/api/suggestions/notify-founder", requireAuthForSuggestion, async (req
   }
 
   try {
-    // Vérification stricte côté serveur : la suggestion doit exister dans afrisos_feedbacks et appartenir à l'appelant
-    const suggestionSnap = await adminDb.collection("afrisos_feedbacks").doc(cleanSuggestionId).get();
-    if (!suggestionSnap.exists) {
-      return res.status(404).json({ success: false, error: "Suggestion introuvable." });
+    // Vérification stricte côté serveur : le document doit exister dans afrisos_feedbacks et appartenir à l'appelant
+    const feedbackDocRef = adminDb.collection("afrisos_feedbacks").doc(cleanFeedbackId);
+    const feedbackSnap = await feedbackDocRef.get();
+    if (!feedbackSnap.exists) {
+      return res.status(404).json({ success: false, error: "Élément introuvable." });
     }
 
-    const docData = suggestionSnap.data();
+    const docData = feedbackSnap.data();
     if (!docData) {
-      return res.status(404).json({ success: false, error: "Données de la suggestion introuvables." });
+      return res.status(404).json({ success: false, error: "Données de l'élément introuvables." });
     }
 
     const ownerUid = String(docData.userId || docData.createdBy || docData.authorId || "").trim();
     if (ownerUid !== uid) {
-      return res.status(403).json({ success: false, error: "Vous n'êtes pas l'auteur de cette suggestion." });
+      return res.status(403).json({ success: false, error: "Vous n'êtes pas l'auteur de cet élément." });
     }
 
-    // Identifiant du Fondateur Suprême
-    const founderUid = "kdeTDfUnE9PlbxzXAA4o5d4gcVw2";
-    const notifId = `notif_suggestion_${cleanSuggestionId.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+    // Idempotence : si le fondateur a déjà été notifié pour ce document, ne pas renvoyer
+    if (docData.notifiedFounderAt) {
+      return res.status(200).json({
+        success: true,
+        alreadyNotified: true,
+        message: "Le fondateur a déjà été notifié pour cet élément."
+      });
+    }
+
+    // Lecture du type côté serveur (BUG vs SUGGESTION) - jamais depuis le body
+    const rawType = String(docData.type || "").toUpperCase();
+    const isBug = rawType === "BUG";
+
+    const notifType = isBug ? "BUG_REPORTED" : "SUGGESTION_CREATED";
+    const notifTitle = isBug ? "🐞 Nouveau bug signalé" : "💡 Nouvelle suggestion";
+    const notifMessage = isBug
+      ? "Un nouveau dysfonctionnement a été signalé."
+      : "Une nouvelle suggestion a été envoyée.";
+    const pushBody = isBug
+      ? "Un membre a signalé un dysfonctionnement sur AfriSOS."
+      : "Un membre a envoyé une nouvelle suggestion sur AfriSOS.";
+
+    const founderUid = FOUNDER_UID;
+    const notifId = `notif_feedback_${cleanFeedbackId.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
     const nowIso = new Date().toISOString();
-    const categoryLabel = typeof docData.category === "string" ? docData.category.slice(0, 50) : "Général";
-    const notifTitle = "💡 Nouvelle suggestion";
-    const notifMessage = `Catégorie : ${categoryLabel}. Nouvelle suggestion transmise par un citoyen.`;
 
     const notifDoc = {
       id: notifId,
-      type: "community",
+      type: notifType,
       title: notifTitle,
       message: notifMessage,
       read: false,
       createdAt: nowIso,
       updatedAt: nowIso,
       metadata: {
-        suggestionId: cleanSuggestionId,
-        category: categoryLabel,
-        isSuggestionNotification: true,
+        feedbackId: cleanFeedbackId,
+        suggestionId: cleanFeedbackId,
+        feedbackType: isBug ? "BUG" : "SUGGESTION",
+        isFeedbackNotification: true,
         authorName: docData.userName || "Citoyen AfriSOS"
       }
     };
 
-    // Écrit une notification in-app dans la sous-collection notifications du fondateur
+    // Marquage idempotence sur le document principal
+    await feedbackDocRef.update({
+      notifiedFounderAt: nowIso
+    }).catch(() => {});
+
+    // Écrit la notification in-app dans la sous-collection du fondateur
     await adminDb.collection("users").doc(founderUid).collection("notifications").doc(notifId).set(notifDoc, { merge: true });
 
     // Envoi Push Web VAPID au téléphone du fondateur
@@ -10792,10 +10818,10 @@ app.post("/api/suggestions/notify-founder", requireAuthForSuggestion, async (req
           webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
           const pushPayload = JSON.stringify({
             title: notifTitle,
-            body: notifMessage,
+            body: pushBody,
             icon: "/icons/icon-192.png",
             badge: "/icons/icon-192.png",
-            tag: `afrisos_notif_${notifId}`,
+            tag: `afrisos_notif_feedback_${cleanFeedbackId}`,
             data: { url: "/notifications", ...notifDoc.metadata }
           });
           for (const tokenDoc of tokensSnap.docs) {
@@ -10807,17 +10833,18 @@ app.post("/api/suggestions/notify-founder", requireAuthForSuggestion, async (req
           }
         }
       } catch (pushErr) {
-        console.warn("[Suggestion Notify Founder Push Error]:", pushErr);
+        console.warn("[Feedback Notify Founder Push Error]:", pushErr);
       }
     }
 
     return res.status(200).json({
       success: true,
+      alreadyNotified: false,
       notificationId: notifId,
       founderPushed
     });
   } catch (err: any) {
-    console.error("[Notify Founder Suggestion Error]:", err);
+    console.error("[Notify Founder Feedback Error]:", err);
     return res.status(500).json({ success: false, error: "Erreur lors du traitement de la notification." });
   }
 });

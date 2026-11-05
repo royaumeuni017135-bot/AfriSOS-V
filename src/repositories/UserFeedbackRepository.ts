@@ -114,7 +114,32 @@ export class UserFeedbackRepository {
     }
 
     await this.syncToFirestore(newItem);
+    await this.notifyFounderServer(newItem.id);
     return newItem;
+  }
+
+  /**
+   * Helper d'envoi de la notification au Fondateur (In-App + Push VAPID) via la route serveur dédiée
+   */
+  private static async notifyFounderServer(feedbackId: string): Promise<void> {
+    try {
+      if (typeof window !== 'undefined') {
+        const currentUser = auth?.currentUser;
+        const idToken = currentUser ? await currentUser.getIdToken().catch(() => null) : null;
+        if (idToken) {
+          await fetch('/api/suggestions/notify-founder', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${idToken}`
+            },
+            body: JSON.stringify({ feedbackId, suggestionId: feedbackId })
+          }).catch((err) => console.warn('[UserFeedbackRepository] notify-founder fetch warning:', err));
+        }
+      }
+    } catch (err) {
+      console.warn('[UserFeedbackRepository] notify-founder trigger warning:', err);
+    }
   }
 
   /**
@@ -172,26 +197,7 @@ export class UserFeedbackRepository {
     }
 
     await this.syncToFirestore(newItem);
-
-    // Notification du Fondateur (In-App + Push VAPID) via la route serveur dédiée
-    try {
-      if (typeof window !== 'undefined') {
-        const currentUser = auth?.currentUser;
-        const idToken = currentUser ? await currentUser.getIdToken().catch(() => null) : null;
-        if (idToken) {
-          await fetch('/api/suggestions/notify-founder', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${idToken}`
-            },
-            body: JSON.stringify({ suggestionId: newItem.id })
-          }).catch((err) => console.warn('[UserFeedbackRepository] notify-founder fetch warning:', err));
-        }
-      }
-    } catch (err) {
-      console.warn('[UserFeedbackRepository] notify-founder trigger warning:', err);
-    }
+    await this.notifyFounderServer(newItem.id);
 
     return newItem;
   }

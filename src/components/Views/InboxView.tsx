@@ -17,7 +17,9 @@ import {
   MessageCircle,
   ThumbsUp,
   AlertTriangle,
-  Siren
+  Siren,
+  Lightbulb,
+  Bug
 } from 'lucide-react';
 import { NotificationItem, CityPreset, FavoritePlace } from '../../types';
 import { NotificationRepository } from '../../repositories/NotificationRepository';
@@ -344,6 +346,26 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
         icon: <MapPin className="w-4 h-4 text-[#D4AF37]" />,
         iconBoxClass: 'bg-[#D4AF37]/15 border-[#D4AF37]/35 text-[#D4AF37]',
         badgeClass: 'bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/30'
+      };
+    }
+
+    if (notif.type === 'SUGGESTION_CREATED' || combinedText.includes('suggestion')) {
+      return {
+        emoji: '💡',
+        label: 'Suggestion',
+        icon: <Lightbulb className="w-4 h-4 text-amber-400" />,
+        iconBoxClass: 'bg-amber-500/15 border-amber-500/30 text-amber-400',
+        badgeClass: 'bg-amber-500/15 text-amber-400 light:text-amber-700 border border-amber-500/25'
+      };
+    }
+
+    if (notif.type === 'BUG_REPORTED' || combinedText.includes('bug')) {
+      return {
+        emoji: '🐞',
+        label: 'Signalement Bug',
+        icon: <Bug className="w-4 h-4 text-rose-400" />,
+        iconBoxClass: 'bg-rose-500/15 border-rose-500/30 text-rose-400',
+        badgeClass: 'bg-rose-500/15 text-rose-400 light:text-rose-700 border border-rose-500/25'
       };
     }
 
