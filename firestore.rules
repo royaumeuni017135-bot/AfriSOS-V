@@ -462,8 +462,8 @@ service cloud.firestore {
       // Lecture : le citoyen lit ses demandes, le Fondateur lit tout
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
       
-      // Création réservée au Fondateur ou aux citoyens connectés si le module est actif
-      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid && isModuleActive('services_quote'));
+      // Création strictement réservée au Fondateur (les citoyens passent par POST /api/services/request via Admin SDK)
+      allow create: if isFounder();
       
       // Modification : le Fondateur peut tout modifier ; le propriétaire peut uniquement passer status à CANCELLED
       allow update: if isFounder() || (
@@ -493,16 +493,22 @@ service cloud.firestore {
 
     // Shared Locations collection (Partage souverain de position GPS - /s/:shareId)
     match /sharedLocations/{shareId} {
-      allow get: if true;
+      allow get: if resource.data.status == 'ACTIVE' &&
+                    resource.data.expiresAtMs is number &&
+                    resource.data.expiresAtMs > request.time.toMillis();
       allow list: if isFounder();
       allow create: if isAuthenticated() &&
-                    request.resource.data.keys().hasAll(['shareId', 'userId', 'coordinates', 'createdAt', 'expiresAt', 'status']) &&
+                    request.resource.data.keys().hasAll(['shareId', 'userId', 'coordinates', 'createdAt', 'expiresAt', 'expiresAtMs', 'status']) &&
                     request.resource.data.shareId == shareId &&
                     request.resource.data.userId == request.auth.uid &&
-                    request.resource.data.status == 'ACTIVE';
+                    request.resource.data.status == 'ACTIVE' &&
+                    request.resource.data.expiresAtMs is number &&
+                    request.resource.data.expiresAtMs > request.time.toMillis() &&
+                    request.resource.data.expiresAtMs <= request.time.toMillis() + 29100000;
       allow update: if isAuthenticated() &&
                     resource.data.userId == request.auth.uid &&
-                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'coordinates', 'updatedAt']);
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'coordinates', 'updatedAt']) &&
+                    !request.resource.data.diff(resource.data).affectedKeys().hasAny(['expiresAtMs', 'expiresAt', 'userId', 'shareId', 'createdAt']);
       allow delete: if false;
     }
 
@@ -788,7 +794,19 @@ service cloud.firestore {
     // Registre Feedback & Bugs Citoyens
     match /afrisos_feedbacks/{feedbackId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
+      allow create: if isFounder() || (
+        isAuthenticated() &&
+        request.resource.data.userId == request.auth.uid &&
+        (
+          request.resource.data.status == 'NOUVEAU' ||
+          (request.resource.data.type == 'SUGGESTION' && request.resource.data.status == 'NOUVELLE')
+        ) &&
+        request.resource.data.description is string &&
+        request.resource.data.description.size() >= 1 &&
+        request.resource.data.description.size() <= 5000 &&
+        request.resource.data.type in ['BUG', 'SUGGESTION'] &&
+        !('notifiedFounderAt' in request.resource.data)
+      );
       allow update, delete: if isFounder();
     }
 

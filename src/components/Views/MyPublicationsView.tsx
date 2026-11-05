@@ -7,6 +7,7 @@ import { DatePickerCalendar, formatDateToKey, formatKeyToHuman } from '../shared
 import { User, Bookmark, RefreshCw, Trash2, AlertCircle, Clock } from 'lucide-react';
 import { groupFeedItemsByDate, FeedItemGroup } from './PublicationsView';
 import { MediaJobQueue, MediaJob } from '../../services/MediaJobQueue';
+import { PublicationService } from '../../services/PublicationService';
 
 interface MyPublicationsViewProps {
   user: SentinelleUser;
@@ -18,7 +19,7 @@ interface MyPublicationsViewProps {
   onBack: () => void;
   onOpenMap?: (location: CitizenPublicationLocation, publicationId?: string) => void;
   onShare?: (pub: CitizenPublication) => void;
-  onDelete?: (pubId: string) => void;
+  onDelete?: (pubId: string) => void | Promise<void>;
   onEdit?: (pub: CitizenPublication) => void;
 }
 
@@ -39,6 +40,25 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
   const { feedItems } = useUnifiedFeed(alerts, incidents, publications, selectedCity, currentUid, { includeExpired: true });
   const [calendarSelectedDate, setCalendarSelectedDate] = useState<string | null>(null);
   const [queuedJobs, setQueuedJobs] = useState<MediaJob[]>([]);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleDeletePublication = async (pubId: string) => {
+    if (onDelete) {
+      await Promise.resolve(onDelete(pubId));
+      return;
+    }
+    const res = await PublicationService.deletePublication(pubId, user.id, user.email);
+    if (res.success) {
+      showToast('Publication supprimée');
+    } else {
+      showToast(res.error || 'Suppression refusée');
+    }
+  };
 
   useEffect(() => {
     return MediaJobQueue.subscribe((jobs) => {
@@ -290,7 +310,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
                     onShare={() => onShare && onShare(pub)}
                     onToggleSave={() => {}}
                     onOpenMap={onOpenMap}
-                    onDelete={onDelete ? () => onDelete(pub.id) : undefined}
+                    onDelete={handleDeletePublication}
                     onEdit={onEdit}
                   />
                 );
@@ -298,6 +318,15 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
             </div>
           </section>
         ))
+      )}
+
+      {toastMessage && (
+        <div
+          role="status"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-gray-900 dark:bg-white text-white dark:text-black text-xs font-bold shadow-xl"
+        >
+          {toastMessage}
+        </div>
       )}
     </div>
   );

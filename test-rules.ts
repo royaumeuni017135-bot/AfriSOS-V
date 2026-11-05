@@ -184,13 +184,15 @@ async function runTests() {
   // CAS 5 : LISTER SHAREDLOCATIONS (REFUSÉ) VS GET DIRECT DE DOCUMENT (AUTORISÉ)
   await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
     const adminDb = adminCtx.firestore();
+    const expiresAtMsValid = Date.now() + 3600000;
     await adminDb.collection("sharedLocations").doc("share_uuid_128bits").set({
       shareId: "share_uuid_128bits",
       userId: aliceId,
       coordinates: { lat: 5.35, lng: -4.01 },
       status: "ACTIVE",
       createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 3600000).toISOString()
+      expiresAt: new Date(expiresAtMsValid).toISOString(),
+      expiresAtMs: expiresAtMsValid
     });
   });
 
@@ -392,6 +394,184 @@ async function runTests() {
     const pubRef = dbBob.collection("publications").doc("pub_test_normal");
     await assertFails(pubRef.update({
       allowLikes: true,
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  // CAS 8 : SERVICE REQUESTS (CRÉATION CITOYEN REFUSÉE, FONDATEUR ACCEPTÉE, ANNULATION PROPRIÉTAIRE ACCEPTÉE)
+  await runTestCase("CAS 8a : Création serviceRequests par un citoyen (Refusée)", async () => {
+    const reqRef = dbAlice.collection("serviceRequests").doc("req_citizen_1");
+    await assertFails(reqRef.set({
+      requestId: "req_citizen_1",
+      userId: aliceId,
+      serviceId: "srv_depannage_auto",
+      status: "SEARCHING",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 8b : Création serviceRequests par le Fondateur (Acceptée)", async () => {
+    const reqRef = dbFounder.collection("serviceRequests").doc("req_founder_1");
+    await assertSucceeds(reqRef.set({
+      requestId: "req_founder_1",
+      userId: aliceId,
+      serviceId: "srv_depannage_auto",
+      status: "SEARCHING",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 8c : Annulation de sa propre demande serviceRequests par le propriétaire (Acceptée)", async () => {
+    const reqRef = dbAlice.collection("serviceRequests").doc("req_founder_1");
+    await assertSucceeds(reqRef.update({
+      status: "CANCELLED",
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  // CAS 9 : AFRISOS_FEEDBACKS (FEEDBACK VALIDE ACCEPTÉ, STATUT 'TRAITE' OU DESCRIPTION 6000 CARACTÈRES REFUSÉ)
+  await runTestCase("CAS 9a : Feedback valide par un citoyen (BUG NOUVEAU et SUGGESTION NOUVELLE) (Accepté)", async () => {
+    const bugRef = dbAlice.collection("afrisos_feedbacks").doc("bug_valid_1");
+    await assertSucceeds(bugRef.set({
+      id: "bug_valid_1",
+      userId: aliceId,
+      type: "BUG",
+      status: "NOUVEAU",
+      category: "Général",
+      description: "L'écran clignote sur la carte.",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+
+    const sugRef = dbAlice.collection("afrisos_feedbacks").doc("sug_valid_1");
+    await assertSucceeds(sugRef.set({
+      id: "sug_valid_1",
+      userId: aliceId,
+      type: "SUGGESTION",
+      status: "NOUVELLE",
+      category: "Général",
+      description: "Ajouter un filtre par commune.",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 9b : Feedback avec statut 'TRAITE' par un citoyen (Refusé)", async () => {
+    const badStatusRef = dbAlice.collection("afrisos_feedbacks").doc("bug_bad_status");
+    await assertFails(badStatusRef.set({
+      id: "bug_bad_status",
+      userId: aliceId,
+      type: "BUG",
+      status: "TRAITE",
+      category: "Général",
+      description: "Tentative de forcer un statut traité.",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 9c : Feedback avec description de 6000 caractères par un citoyen (Refusé)", async () => {
+    const longDescRef = dbAlice.collection("afrisos_feedbacks").doc("bug_long_desc");
+    await assertFails(longDescRef.set({
+      id: "bug_long_desc",
+      userId: aliceId,
+      type: "BUG",
+      status: "NOUVEAU",
+      category: "Général",
+      description: "A".repeat(6000),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  await runTestCase("CAS 9d : Feedback incluant notifiedFounderAt par un citoyen (Refusé)", async () => {
+    const notifiedRef = dbAlice.collection("afrisos_feedbacks").doc("bug_notified");
+    await assertFails(notifiedRef.set({
+      id: "bug_notified",
+      userId: aliceId,
+      type: "BUG",
+      status: "NOUVEAU",
+      category: "Général",
+      description: "Bug légitime mais avec champ réservé serveur",
+      notifiedFounderAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  // CAS 10 : SHAREDLOCATIONS VIE PRIVÉE (EXPIRESATMS SUR GET, CREATE, UPDATE)
+  await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
+    const adminDb = adminCtx.firestore();
+    const expiredMs = Date.now() - 60000;
+    await adminDb.collection("sharedLocations").doc("share_expired_1").set({
+      shareId: "share_expired_1",
+      userId: aliceId,
+      coordinates: { lat: 5.35, lng: -4.01 },
+      status: "ACTIVE",
+      createdAt: new Date(expiredMs - 900000).toISOString(),
+      expiresAt: new Date(expiredMs).toISOString(),
+      expiresAtMs: expiredMs
+    });
+
+    await adminDb.collection("sharedLocations").doc("share_legacy_no_ms").set({
+      shareId: "share_legacy_no_ms",
+      userId: aliceId,
+      coordinates: { lat: 5.35, lng: -4.01 },
+      status: "ACTIVE",
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 3600000).toISOString()
+    });
+  });
+
+  await runTestCase("CAS 10a : get d'un partage actif non expiré (Accepté)", async () => {
+    const docRef = dbUnauth.collection("sharedLocations").doc("share_uuid_128bits");
+    await assertSucceeds(docRef.get());
+  });
+
+  await runTestCase("CAS 10b : get d'un partage expiré (expiresAtMs <= request.time) (Refusé)", async () => {
+    const docRef = dbUnauth.collection("sharedLocations").doc("share_expired_1");
+    await assertFails(docRef.get());
+  });
+
+  await runTestCase("CAS 10c : get d'un ancien document sans expiresAtMs (Refusé)", async () => {
+    const docRef = dbUnauth.collection("sharedLocations").doc("share_legacy_no_ms");
+    await assertFails(docRef.get());
+  });
+
+  await runTestCase("CAS 10d : create avec expiration à +2 jours (Refusé)", async () => {
+    const twoDaysMs = Date.now() + 2 * 24 * 3600 * 1000;
+    const docRef = dbAlice.collection("sharedLocations").doc("share_too_long");
+    await assertFails(docRef.set({
+      shareId: "share_too_long",
+      userId: aliceId,
+      coordinates: { lat: 5.35, lng: -4.01, accuracy: 10 },
+      status: "ACTIVE",
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(twoDaysMs).toISOString(),
+      expiresAtMs: twoDaysMs
+    }));
+  });
+
+  await runTestCase("CAS 10e : create valide à +15 min (Accepté)", async () => {
+    const fifteenMinMs = Date.now() + 15 * 60 * 1000;
+    const docRef = dbAlice.collection("sharedLocations").doc("share_valid_15m");
+    await assertSucceeds(docRef.set({
+      shareId: "share_valid_15m",
+      userId: aliceId,
+      coordinates: { lat: 5.35, lng: -4.01, accuracy: 10 },
+      status: "ACTIVE",
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(fifteenMinMs).toISOString(),
+      expiresAtMs: fifteenMinMs
+    }));
+  });
+
+  await runTestCase("CAS 10f : modification de expiresAtMs par le propriétaire (Refusée)", async () => {
+    const docRef = dbAlice.collection("sharedLocations").doc("share_valid_15m");
+    await assertFails(docRef.update({
+      expiresAtMs: Date.now() + 60 * 60 * 1000,
       updatedAt: new Date().toISOString()
     }));
   });

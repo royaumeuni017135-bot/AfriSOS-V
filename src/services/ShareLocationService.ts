@@ -1,6 +1,12 @@
 import { SharedLocation, ShareDurationMinutes } from '../types';
 import { ShareLocationRepository } from '../repositories/ShareLocationRepository';
 
+declare module '../types' {
+  interface SharedLocation {
+    expiresAtMs?: number;
+  }
+}
+
 /**
  * Durées explicites autorisées (en minutes) :
  * - 15 minutes
@@ -146,7 +152,8 @@ export class ShareLocationService {
     // 5. Calcul des horodatages et anonymisation stricte (prénom uniquement)
     const now = new Date();
     const createdAt = now.toISOString();
-    const expiresAt = new Date(now.getTime() + durationMinutes * 60 * 1000).toISOString();
+    const expiresAtMs = now.getTime() + durationMinutes * 60 * 1000;
+    const expiresAt = new Date(expiresAtMs).toISOString();
     const firstNameOnly = sanitizeFirstNameOnly(userName);
 
     const sharedLocation: SharedLocation = {
@@ -161,6 +168,7 @@ export class ShareLocationService {
       createdAt,
       updatedAt: createdAt,
       expiresAt,
+      expiresAtMs,
       status: 'ACTIVE'
     };
 
@@ -191,7 +199,10 @@ export class ShareLocationService {
     if (!share) return false;
     if (share.status !== 'ACTIVE') return false;
 
-    const expiresAtMs = new Date(share.expiresAt).getTime();
+    const expiresAtMs =
+      typeof share.expiresAtMs === 'number' && Number.isFinite(share.expiresAtMs)
+        ? share.expiresAtMs
+        : new Date(share.expiresAt).getTime();
     if (isNaN(expiresAtMs) || expiresAtMs <= Date.now()) {
       return false;
     }

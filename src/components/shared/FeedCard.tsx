@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   MapPin, 
   Forward, 
@@ -249,7 +250,7 @@ export interface FeedCardProps {
   onToggleSave: (pubId: string) => void;
   onOpenMap?: (location: CitizenPublicationLocation, publicationId?: string) => void;
   onOpenReport?: (pubId: string, reason?: string) => void;
-  onDelete?: (pubId: string) => void;
+  onDelete?: (pubId: string) => void | Promise<void>;
   onEdit?: (pub: CitizenPublication) => void;
   onFounderStatusChange?: (pubId: string, status: CitizenPublicationStatus) => void;
   onZoomMedia?: (url: string, type: 'PHOTO' | 'VIDEO') => void;
@@ -317,6 +318,10 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editCaption, setEditCaption] = useState<string>(pub.caption || '');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  // Boîte de dialogue Confirmation de suppression
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // État pour "Voir plus" sur le texte de précision
   const [isExpanded, setIsExpanded] = useState(false);
@@ -902,11 +907,12 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                 {canDelete && onDelete && (
                   <button
                     type="button"
+                    data-testid={`menu-delete-pub-${pub.id}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       e.preventDefault();
                       setIsMenuOpen(false);
-                      try { onDelete(pub.id); } catch (err) { console.warn('Delete error:', err); }
+                      setIsDeleteDialogOpen(true);
                     }}
                     className="w-full px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                     role="menuitem"
@@ -1541,6 +1547,86 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
           </div>
         </div>
       )}
+
+      {/* ------------------------------------------------------------------ */}
+      {/* BOÎTE DE DIALOGUE PORTAIL : CONFIRMATION DE SUPPRESSION             */}
+      {/* ------------------------------------------------------------------ */}
+      {isDeleteDialogOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-testid={`delete-confirm-modal-${pub.id}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`delete-confirm-title-${pub.id}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!isDeleting) setIsDeleteDialogOpen(false);
+            }}
+            className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#161616] border border-gray-200 dark:border-gray-800 p-5 space-y-4 shadow-2xl text-gray-900 dark:text-white animate-in zoom-in-95"
+            >
+              <div className="flex items-center justify-between">
+                <div
+                  id={`delete-confirm-title-${pub.id}`}
+                  className="flex items-center gap-2 text-red-600 dark:text-red-400 font-black text-sm"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Supprimer la publication ?</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setIsDeleteDialogOpen(false)}
+                  aria-label="Fermer"
+                  className="p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-400 cursor-pointer disabled:opacity-50"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
+                Voulez-vous supprimer définitivement cette publication ? Cette action est irréversible.
+              </p>
+
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  data-testid={`cancel-delete-pub-${pub.id}`}
+                  disabled={isDeleting}
+                  onClick={() => setIsDeleteDialogOpen(false)}
+                  className="flex-1 py-2.5 rounded-xl border border-gray-300 dark:border-white/15 bg-gray-100 dark:bg-white/5 text-gray-900 dark:text-gray-200 text-xs font-bold hover:bg-gray-200 dark:hover:bg-white/10 cursor-pointer min-h-[40px] disabled:opacity-50"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  data-testid={`confirm-delete-pub-${pub.id}`}
+                  disabled={isDeleting}
+                  onClick={async () => {
+                    if (!onDelete || isDeleting) return;
+                    setIsDeleting(true);
+                    try {
+                      await Promise.resolve(onDelete(pub.id));
+                    } catch (err) {
+                      console.warn('Delete error:', err);
+                    } finally {
+                      setIsDeleting(false);
+                      setIsDeleteDialogOpen(false);
+                    }
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black shadow-sm flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px] disabled:opacity-50"
+                >
+                  {isDeleting ? 'Suppression…' : 'Supprimer'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Public Profile Modal */}
       <PublicProfileModal

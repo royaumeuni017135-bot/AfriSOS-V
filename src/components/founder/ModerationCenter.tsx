@@ -96,11 +96,13 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
   };
 
   // Action Supprimer Définitivement
-  const handleDeletePermanent = (pubId: string) => {
-    if (window.confirm('Voulez-vous supprimer définitivement cette publication ?')) {
-      PublicationRepository.delete(pubId);
+  const handleDeletePermanent = async (pubId: string) => {
+    const res = await PublicationRepository.delete(pubId);
+    if (res.success) {
       triggerQuickAction(`Publication #${pubId} définitivement supprimée.`);
       loadHiddenPublications();
+    } else {
+      triggerQuickAction(`Erreur lors de la suppression : ${res.error || 'Suppression refusée'}`);
     }
   };
 
