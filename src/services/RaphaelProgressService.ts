@@ -7,7 +7,11 @@ import {
   RaphaelSkillNode,
   RaphaelSkillStatus,
   RaphaelFeature, 
-  INITIAL_FEATURES 
+  INITIAL_FEATURES,
+  RAPHAEL_CONVERSATION_XP,
+  RAPHAEL_SAFETY_XP,
+  RAPHAEL_DAILY_SUMMARY_XP,
+  RAPHAEL_DAILY_CHECKIN_XP
 } from '../types/raphaelProgress';
 import { UserRepository } from '../repositories/UserRepository';
 
@@ -458,21 +462,21 @@ export class RaphaelProgressService {
   static async triggerConversationUse(): Promise<void> {
     const backendResult = await this.callBackendAction({ action: 'conversation' });
     if (!backendResult) {
-      await this.simulateLocalXp(15, 'Utilisation de Raphaël (Conversation)');
+      await this.simulateLocalXp(RAPHAEL_CONVERSATION_XP, 'Utilisation de Raphaël (Conversation)');
     }
   }
 
   static async triggerSafetyAction(): Promise<void> {
     const backendResult = await this.callBackendAction({ action: 'safety' });
     if (!backendResult) {
-      await this.simulateLocalXp(30, 'Action utile avec Raphaël (Vérification de sécurité)');
+      await this.simulateLocalXp(RAPHAEL_SAFETY_XP, 'Action utile avec Raphaël (Vérification de sécurité)');
     }
   }
 
   static async triggerDailySummary(): Promise<void> {
     const backendResult = await this.callBackendAction({ action: 'daily_summary' });
     if (!backendResult) {
-      await this.simulateLocalXp(20, 'Consultation du sommaire quotidien Raphaël');
+      await this.simulateLocalXp(RAPHAEL_DAILY_SUMMARY_XP, 'Consultation du sommaire quotidien Raphaël');
     }
   }
 
@@ -488,7 +492,7 @@ export class RaphaelProgressService {
 
       if (lastCheckin !== today) {
         localStorage.setItem(checkinKey, today);
-        await this.simulateLocalXp(25, 'Utilisation quotidienne régulière de Raphaël');
+        await this.simulateLocalXp(RAPHAEL_DAILY_CHECKIN_XP, 'Utilisation quotidienne régulière de Raphaël');
       }
     }
   }
