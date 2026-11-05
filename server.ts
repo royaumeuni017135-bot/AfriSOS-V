@@ -4637,7 +4637,7 @@ const ALLOWED_SERVICE_CATEGORIES = new Set([
   'ENTERPRISE', 'SERVICE_ADVANCED_ANALYSIS', 'SERVICE_ALERT_SMS', 'SERVICE_EMERGENCY_ASSIST', 'AUTRE'
 ]);
 
-const ALLOWED_URGENCIES = new Set(['faible', 'moyenne', 'eleve', 'haute', 'critique', 'normal', 'urgent', 'basse']);
+const ALLOWED_URGENCIES = new Set(['LOW', 'NORMAL', 'HIGH', 'CRITICAL']);
 
 // Endpoint de création sécurisée des demandes de service par les citoyens
 app.post("/api/services/request", async (req, res) => {
@@ -4674,10 +4674,32 @@ app.post("/api/services/request", async (req, res) => {
     });
   }
 
-  // Validation stricte du serviceId dans le catalogue serveur (Zero-Trust)
-  const shopItem = SERVER_SHOP_SERVICES[serviceId as keyof typeof SERVER_SHOP_SERVICES];
-  const seedItem = SERVER_SERVICES_SEEDS.find(s => s.id === serviceId);
-  const catalogItem = shopItem || seedItem;
+  const cleanServiceId = serviceId.trim();
+  if (!cleanServiceId || cleanServiceId.length > 80 || !/^[a-zA-Z0-9_-]+$/.test(cleanServiceId)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_SERVICE_ID",
+      message: "Identifiant de service invalide."
+    });
+  }
+
+  // Validation stricte du serviceId dans le catalogue serveur (SERVER_SHOP_SERVICES, SERVER_SERVICES_SEEDS ou collection Firestore serviceCatalog gérée par le Fondateur)
+  const shopItem = SERVER_SHOP_SERVICES[cleanServiceId as keyof typeof SERVER_SHOP_SERVICES];
+  const seedItem = SERVER_SERVICES_SEEDS.find(s => s.id === cleanServiceId);
+  let firestoreCatalogItem: { price?: number; estimatedPrice?: number; prix?: number; status?: string; statut?: string } | null = null;
+
+  if (adminDb) {
+    try {
+      const catDoc = await adminDb.collection("serviceCatalog").doc(cleanServiceId).get();
+      if (catDoc && catDoc.exists) {
+        firestoreCatalogItem = catDoc.data() || null;
+      }
+    } catch {
+      // Fallback sur le catalogue statique en cas d'indisponibilité de lecture
+    }
+  }
+
+  const catalogItem = firestoreCatalogItem || shopItem || seedItem;
 
   if (!catalogItem) {
     return res.status(400).json({
@@ -4697,13 +4719,13 @@ app.post("/api/services/request", async (req, res) => {
     });
   }
 
-  // Validation liste blanche urgency
-  const normUrgency = String(urgency || 'moyenne').trim().toLowerCase();
+  // Validation liste blanche urgency (exactement LOW, NORMAL, HIGH, CRITICAL après passage en majuscules)
+  const normUrgency = String(urgency ?? 'NORMAL').trim().toUpperCase();
   if (!ALLOWED_URGENCIES.has(normUrgency)) {
     return res.status(400).json({
       success: false,
       error: "INVALID_URGENCY",
-      message: "Niveau d'urgence invalide."
+      message: "Niveau d'urgence invalide (attendu : LOW, NORMAL, HIGH, CRITICAL)."
     });
   }
 
@@ -4747,7 +4769,18 @@ app.post("/api/services/request", async (req, res) => {
   }
 
   try {
-    const estimatedPrice = shopItem ? shopItem.price : (seedItem ? seedItem.price : 0);
+    const rawFirestorePrice = firestoreCatalogItem
+      ? (firestoreCatalogItem.estimatedPrice ?? firestoreCatalogItem.price ?? firestoreCatalogItem.prix)
+      : undefined;
+    const estimatedPrice =
+      typeof rawFirestorePrice === "number" && rawFirestorePrice > 0
+        ? rawFirestorePrice
+        : shopItem
+        ? shopItem.price
+        : seedItem
+        ? seedItem.price
+        : 0;
+
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const nowIso = new Date().toISOString();
 
@@ -4755,7 +4788,7 @@ app.post("/api/services/request", async (req, res) => {
       requestId,
       userId: authUser.uid,
       userEmail: authUser.email || "",
-      serviceId,
+      serviceId: cleanServiceId,
       category: normCat,
       urgency: normUrgency,
       estimatedPrice,
@@ -4782,7 +4815,8 @@ app.post("/api/services/request", async (req, res) => {
     console.error("[Service Request Error]:", err);
     return res.status(400).json({
       success: false,
-      error: err.message || "Erreur lors de la création de la demande de service."
+      error: "REQUEST_CREATION_ERROR",
+      message: "Erreur lors de la création de la demande de service."
     });
   }
 });
