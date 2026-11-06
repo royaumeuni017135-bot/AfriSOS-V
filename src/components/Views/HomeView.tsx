@@ -1829,20 +1829,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onClick={() => setIsVigilanceDetailOpen(true)}
           className="w-full py-2.5 px-3.5 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 shadow-xs flex items-center justify-between gap-2 transition-all active:scale-[0.99] cursor-pointer text-left"
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
             <span
-              className={`text-xs font-black tracking-wide truncate ${
+              className={`text-[11.5px] sm:text-xs font-black tracking-wide ${
                 isCalm ? 'text-emerald-400 light:text-emerald-700' : 'text-amber-400 light:text-amber-700'
               }`}
               style={!isCalm && generalRisk.color ? { color: generalRisk.color } : undefined}
             >
               {statusText}
             </span>
-            <span className="text-[11px] text-gray-400 light:text-[#6B6661] truncate">
+            <span className="text-[10.5px] sm:text-[11px] text-gray-400 light:text-[#5A5248]">
               • {selectedCity.name}
             </span>
           </div>
-          <div className="flex items-center gap-1 text-[10px] font-mono font-bold text-gray-400 light:text-[#6B6661] shrink-0">
+          <div className="flex items-center gap-1 text-[10px] font-mono font-bold text-gray-400 light:text-[#5A5248] shrink-0 ml-auto">
             <span>Détail vigilance</span>
             <ChevronRight className="w-3.5 h-3.5 text-[var(--afrisos-gold)]" />
           </div>
