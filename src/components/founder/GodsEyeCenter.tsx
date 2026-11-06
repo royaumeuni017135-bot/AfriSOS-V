@@ -13,6 +13,8 @@ import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   googleLoginEnabled: true,
   appleLoginEnabled: true,
+  emailLoginEnabled: true,
+  phoneLoginEnabled: false,
   signupEnabled: true,
   maintenanceMode: false,
   maintenanceMessage: "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment.",
@@ -329,9 +331,30 @@ export const GodsEyeCenter: React.FC = () => {
 
   const handleToggleValue = (key: keyof SystemConfig, currentVal: boolean, label: string) => {
     const newVal = !currentVal;
+
+    // Garde-fou : refuser de désactiver TOUTES les méthodes de connexion simultanément
+    if (!newVal && (key === 'googleLoginEnabled' || key === 'appleLoginEnabled' || key === 'emailLoginEnabled' || key === 'phoneLoginEnabled')) {
+      const googleVal = key === 'googleLoginEnabled' ? false : (config.googleLoginEnabled !== false);
+      const appleVal = key === 'appleLoginEnabled' ? false : (config.appleLoginEnabled !== false);
+      const emailVal = key === 'emailLoginEnabled' ? false : (config.emailLoginEnabled !== false);
+      const phoneVal = key === 'phoneLoginEnabled' ? false : Boolean(config.phoneLoginEnabled);
+
+      if (!googleVal && !appleVal && !emailVal && !phoneVal) {
+        setFeedback({
+          type: 'error',
+          message: "Impossible de désactiver toutes les méthodes de connexion simultanément. Au moins un mode d'authentification doit rester disponible pour les citoyens."
+        });
+        return;
+      }
+    }
     
     // Safety warnings for sensitive cuts
-    const isSensitive = (key === 'maintenanceMode' && newVal) || (key === 'googleLoginEnabled' && !newVal) || (key === 'appleLoginEnabled' && !newVal) || (key === 'signupEnabled' && !newVal);
+    const isSensitive = (key === 'maintenanceMode' && newVal) || 
+      (key === 'googleLoginEnabled' && !newVal) || 
+      (key === 'appleLoginEnabled' && !newVal) || 
+      (key === 'emailLoginEnabled' && !newVal) || 
+      (key === 'phoneLoginEnabled' && !newVal) || 
+      (key === 'signupEnabled' && !newVal);
     
     const triggerSave = async () => {
       await saveSystemConfigValue({ [key]: newVal }, `Interrupteur ${label} configuré sur ${newVal ? 'ACTIVÉ' : 'DÉSACTIVÉ'}`);
@@ -512,12 +535,18 @@ export const GodsEyeCenter: React.FC = () => {
                 {[
                   { key: 'googleLoginEnabled', label: 'Connexion Google', desc: 'Permettre la connexion par Google' },
                   { key: 'appleLoginEnabled', label: 'Connexion Apple', desc: 'Permettre la connexion par Apple' },
+                  { key: 'emailLoginEnabled', label: 'Connexion E-mail', desc: 'Permettre la connexion par e-mail / mot de passe' },
+                  { key: 'phoneLoginEnabled', label: 'Connexion Téléphone', desc: 'Permettre la connexion par SMS OTP (+225)' },
                   { key: 'signupEnabled', label: 'Nouvelles Inscriptions', desc: 'Autoriser de nouveaux citoyens à s\'inscrire' },
                   { key: 'maintenanceMode', label: 'Mode Maintenance', desc: 'Activer l\'écran de verrouillage global' },
                   { key: 'topupEnabled', label: 'Formulaire de Recharge', desc: 'Permettre les recharges manuelles du Wallet' },
                   { key: 'globalBannerActive', label: 'Bandeau d\'Information Global', desc: 'Afficher le bandeau défilant en haut' }
                 ].map((item) => {
-                  const val = item.key === 'globalBannerActive' ? config.globalBanner?.active : (config as any)[item.key];
+                  const val = item.key === 'globalBannerActive' 
+                    ? config.globalBanner?.active 
+                    : item.key === 'emailLoginEnabled' 
+                    ? config.emailLoginEnabled !== false 
+                    : (config as any)[item.key];
                   return (
                     <button
                       key={item.key}
@@ -525,7 +554,7 @@ export const GodsEyeCenter: React.FC = () => {
                         if (item.key === 'globalBannerActive') {
                           handleToggleValue('globalBanner', config.globalBanner?.active || false, item.label);
                         } else {
-                          handleToggleValue(item.key as keyof SystemConfig, val, item.label);
+                          handleToggleValue(item.key as keyof SystemConfig, Boolean(val), item.label);
                         }
                       }}
                       className={`p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[96px] cursor-pointer transition-all active:scale-[0.98] ${

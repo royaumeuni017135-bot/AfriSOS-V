@@ -56,6 +56,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
 
   const isGoogleDisabled = systemConfig && systemConfig.googleLoginEnabled === false;
   const isAppleDisabled = systemConfig && systemConfig.appleLoginEnabled === false;
+  const isEmailDisabled = systemConfig && systemConfig.emailLoginEnabled === false;
   const isPhoneLoginEnabled = systemConfig && systemConfig.phoneLoginEnabled === true;
 
   const checkConsent = (): boolean => {
@@ -409,15 +410,21 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
             <button
               type="button"
               data-testid="continue-with-email-btn"
+              disabled={isEmailDisabled}
               onClick={() => {
+                if (isEmailDisabled) return;
                 setAuthError(null);
                 setValidationError(null);
                 setAuthView('email');
               }}
-              className="w-full py-3 px-4 rounded-2xl bg-[#F4EFE6] dark:bg-stone-800/80 hover:bg-[#EBE4D8] dark:hover:bg-stone-700/80 text-[#171513] dark:text-white border border-[#D4AF37]/50 font-black text-xs flex items-center justify-center gap-2.5 shadow-sm active:scale-98 transition-all cursor-pointer"
+              className={`w-full py-3 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2.5 shadow-sm active:scale-98 transition-all cursor-pointer ${
+                isEmailDisabled
+                  ? 'bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 border border-gray-200 dark:border-gray-700 cursor-not-allowed shadow-none'
+                  : 'bg-[#F4EFE6] dark:bg-stone-800/80 hover:bg-[#EBE4D8] dark:hover:bg-stone-700/80 text-[#171513] dark:text-white border border-[#D4AF37]/50'
+              }`}
             >
-              <Mail className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37]" />
-              <span>Continuer avec mon e-mail</span>
+              <Mail className={`w-4 h-4 ${isEmailDisabled ? 'opacity-30' : 'text-[#A98720] dark:text-[#D4AF37]'}`} />
+              <span>{isEmailDisabled ? 'E-mail (Indisponible)' : 'Se connecter avec e-mail et mot de passe'}</span>
             </button>
 
             {/* Phone OTP Button (only if phoneLoginEnabled is true) */}
