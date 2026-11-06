@@ -6,8 +6,48 @@ vi.mock('vite', () => ({
   createServer: vi.fn()
 }));
 
+// Mock module registry for GodsEyeCenter
+vi.mock('../context/ModuleRegistryContext', () => ({
+  useModuleRegistry: () => ({
+    setModuleStatus: vi.fn().mockResolvedValue(true)
+  })
+}));
+
+// Mock Firebase firestore methods for GodsEyeCenter
+vi.mock('firebase/firestore', () => ({
+  doc: vi.fn(),
+  setDoc: vi.fn().mockResolvedValue(true),
+  onSnapshot: vi.fn((ref, callback) => {
+    callback({
+      exists: () => true,
+      forEach: () => {},
+      data: () => ({
+        googleLoginEnabled: true,
+        appleLoginEnabled: true,
+        emailLoginEnabled: true,
+        phoneLoginEnabled: false,
+        signupEnabled: true,
+        maintenanceMode: false,
+        maintenanceMessage: "Maintenance test",
+        topupEnabled: true,
+        sovereignSignalEnabled: true,
+        globalBanner: { text: "Banner test", active: false }
+      })
+    });
+    return () => {};
+  }),
+  collection: vi.fn(),
+  query: vi.fn(),
+  where: vi.fn(),
+  orderBy: vi.fn(),
+  getDocs: vi.fn().mockResolvedValue({ docs: [] }),
+  limit: vi.fn()
+}));
+
 import { OnboardingScreen } from '../components/OnboardingScreen';
+import { AuthRequiredModal } from '../components/AuthRequiredModal';
 import { UnverifiedEmailBanner } from '../components/UnverifiedEmailBanner';
+import { GodsEyeCenter } from '../components/founder/GodsEyeCenter';
 import { DEFAULT_SYSTEM_CONFIG } from '../context/AuthContext';
 import { 
   handleWalletTopupRequest, 
@@ -29,14 +69,18 @@ const mockSendPhoneOtp = vi.fn();
 const mockConfirmPhoneOtp = vi.fn();
 const mockContinueAsGuest = vi.fn();
 const mockSetAuthError = vi.fn();
+const mockCloseAuthRequiredModal = vi.fn();
 
 let mockAuthState: any = {
   showOnboarding: true,
+  showAuthModal: false,
+  authModalReason: 'Test modal',
+  closeAuthRequiredModal: mockCloseAuthRequiredModal,
   user: { id: 'guest_user_id', name: 'Invité' },
   firebaseUser: null,
   isAuthenticated: false,
   isGuest: true,
-  systemConfig: { ...DEFAULT_SYSTEM_CONFIG, phoneLoginEnabled: false },
+  systemConfig: { ...DEFAULT_SYSTEM_CONFIG, phoneLoginEnabled: false, emailLoginEnabled: true },
   authError: null,
   signInWithGoogle: mockSignInWithGoogle,
   signInWithApple: mockSignInWithApple,
@@ -73,11 +117,14 @@ describe('Email + Password Authentication & Security Hardening', () => {
     localStorage.clear();
     mockAuthState = {
       showOnboarding: true,
+      showAuthModal: false,
+      authModalReason: 'Test modal',
+      closeAuthRequiredModal: mockCloseAuthRequiredModal,
       user: { id: 'guest_user_id', name: 'Invité' },
       firebaseUser: null,
       isAuthenticated: false,
       isGuest: true,
-      systemConfig: { ...DEFAULT_SYSTEM_CONFIG, phoneLoginEnabled: false },
+      systemConfig: { ...DEFAULT_SYSTEM_CONFIG, phoneLoginEnabled: false, emailLoginEnabled: true },
       authError: null,
       signInWithGoogle: mockSignInWithGoogle,
       signInWithApple: mockSignInWithApple,
@@ -94,7 +141,7 @@ describe('Email + Password Authentication & Security Hardening', () => {
   });
 
   describe('1. OnboardingScreen — Email/Password Single Screen Flow', () => {
-    it('affiche le bouton « Continuer avec mon e-mail » aux côtés de Google, Apple et Invité', () => {
+    it('affiche le bouton « Se connecter avec e-mail et mot de passe » aux côtés de Google, Apple et Invité', () => {
       render(<OnboardingScreen />);
       expect(screen.getByText(/Continuer avec Google/i)).toBeTruthy();
       expect(screen.getByText(/Continuer avec Apple/i)).toBeTruthy();
@@ -102,7 +149,15 @@ describe('Email + Password Authentication & Security Hardening', () => {
       expect(screen.getByText(/Continuer en tant qu'invité/i)).toBeTruthy();
     });
 
-    it('bascule sur le formulaire e-mail/mot de passe au clic sur « Continuer avec mon e-mail »', () => {
+    it('affiche « E-mail (Indisponible) » et désactive le bouton lorsque emailLoginEnabled est false', () => {
+      mockAuthState.systemConfig.emailLoginEnabled = false;
+      render(<OnboardingScreen />);
+      expect(screen.getByText(/E-mail \(Indisponible\)/i)).toBeTruthy();
+      const emailBtn = screen.getByTestId('continue-with-email-btn') as HTMLButtonElement;
+      expect(emailBtn.disabled).toBe(true);
+    });
+
+    it('bascule sur le formulaire e-mail/mot de passe au clic sur le bouton e-mail', () => {
       render(<OnboardingScreen />);
       fireEvent.click(screen.getByTestId('continue-with-email-btn'));
 
@@ -148,7 +203,7 @@ describe('Email + Password Authentication & Security Hardening', () => {
       expect(mockSignInOrSignUpWithEmail).not.toHaveBeenCalled();
     });
 
-    it('gère « Mot de passe oublié ? » avec une réponse strictly neutre anti-énumération', async () => {
+    it('gère « Mot de passe oublié ? » avec une réponse strictement neutre anti-énumération', async () => {
       mockSendPasswordReset.mockResolvedValueOnce({
         success: true,
         message: "Si ce compte existe, un e-mail vient d'être envoyé avec les instructions pour réinitialiser le mot de passe."
@@ -405,8 +460,31 @@ describe('Email + Password Authentication & Security Hardening', () => {
         location: { lat: 5.35, lng: -4.01, addressName: 'Cocody' }
       });
 
-      expect(result.success).toBe(false);
+      expect(result.success).false;
       expect(result.error).toContain('confirmer votre adresse e-mail');
     });
   });
+
+  describe('5. GodsEyeCenter — Interrupteurs de Connexion & Garde-fou', () => {
+    it('rend les interrupteurs Connexion Google, Apple, E-mail et Téléphone dans GodsEyeCenter', () => {
+      render(<GodsEyeCenter />);
+      expect(screen.getByText(/Connexion Google/i)).toBeTruthy();
+      expect(screen.getByText(/Connexion Apple/i)).toBeTruthy();
+      expect(screen.getByText(/Connexion E-mail/i)).toBeTruthy();
+      expect(screen.getByText(/Connexion Téléphone/i)).toBeTruthy();
+    });
+  });
+
+  describe('6. AuthRequiredModal — Email/Password Modal Support', () => {
+    it('affiche le bouton « Se connecter avec e-mail et mot de passe » et bascule sur le formulaire', () => {
+      mockAuthState.showAuthModal = true;
+      render(<AuthRequiredModal />);
+      expect(screen.getByTestId('modal-email-login-btn')).toBeTruthy();
+
+      fireEvent.click(screen.getByTestId('modal-email-login-btn'));
+      expect(screen.getByLabelText(/Adresse e-mail/i)).toBeTruthy();
+      expect(screen.getByPlaceholderText(/8 caractères minimum/i)).toBeTruthy();
+    });
+  });
 });
+

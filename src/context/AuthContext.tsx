@@ -40,6 +40,7 @@ const GUEST_USER_ID = 'guest_user_id';
 export interface SystemConfig {
   googleLoginEnabled: boolean;
   appleLoginEnabled: boolean;
+  emailLoginEnabled?: boolean;
   phoneLoginEnabled?: boolean;
   signupEnabled: boolean;
   maintenanceMode: boolean;
@@ -66,6 +67,7 @@ export interface RaphaelConfig {
 export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   googleLoginEnabled: true,
   appleLoginEnabled: true,
+  emailLoginEnabled: true,
   phoneLoginEnabled: false,
   signupEnabled: true,
   maintenanceMode: false,
@@ -1084,6 +1086,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signInWithEmail = async (rawEmail: string, rawPassword: string): Promise<FirebaseUser> => {
     setAuthError(null);
+    if (systemConfig && systemConfig.emailLoginEnabled === false) {
+      const isFounder = (rawEmail && isSupremeFounder({ email: rawEmail })) || isSupremeFounder(auth?.currentUser) || isSupremeFounder(user);
+      if (!isFounder) {
+        const err = "La connexion par e-mail/mot de passe est actuellement désactivée par le fondateur.";
+        setAuthError(err);
+        throw new Error(err);
+      }
+    }
     const email = validateEmailFormat(rawEmail);
     validatePasswordFormat(rawPassword);
 
@@ -1110,6 +1120,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signUpWithEmail = async (rawEmail: string, rawPassword: string): Promise<FirebaseUser> => {
     setAuthError(null);
+    if (systemConfig && systemConfig.emailLoginEnabled === false) {
+      const isFounder = (rawEmail && isSupremeFounder({ email: rawEmail })) || isSupremeFounder(auth?.currentUser) || isSupremeFounder(user);
+      if (!isFounder) {
+        const err = "La connexion par e-mail/mot de passe est actuellement désactivée par le fondateur.";
+        setAuthError(err);
+        throw new Error(err);
+      }
+    }
     if (systemConfig && systemConfig.signupEnabled === false) {
       const err = "Les nouvelles inscriptions sont temporairement suspendues par le fondateur.";
       setAuthError(err);
