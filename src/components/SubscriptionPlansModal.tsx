@@ -77,6 +77,8 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   const { firebaseUser, isGuest, triggerAuthRequiredModal } = useAuth();
   const plansSub = useSubFeature('monetization_plans');
   const sentinelPassSub = useSubFeature('monetization_sentinel_pass');
+  const sentinelModuleSub = useSubFeature('sentinel');
+  const isSentinelPassOffered = sentinelPassSub.visible && sentinelPassSub.active && sentinelModuleSub.active;
   const walletSub = useSubFeature('wallet');
   const sentinelPass = useSentinelPass();
 
@@ -195,8 +197,8 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   };
 
   const handleSentinelPassCheckout = async () => {
-    if (!sentinelPassSub.active) {
-      alert("⚠️ L'achat du Pass Sentinelle est momentanément suspendu par la municipalité.");
+    if (!isSentinelPassOffered) {
+      alert("⚠️ Le Pass Sentinelle n'est pas disponible tant que le module Sentinelle est « bientôt disponible ».");
       return;
     }
     if (isGuest || !firebaseUser) {
@@ -257,7 +259,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
     }
 
     try {
-      const idempotencyKey = `plan_${firebaseUser.uid}_${selectedPlanForCheckout}_${billingPeriod}_${Date.now()}`;
+      const idempotencyKey = `plan_${firebaseUser.uid.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20)}_${selectedPlanForCheckout}_${billingPeriod}_${Date.now()}`.slice(0, 64);
       const res = await purchasePlanWithWallet(
         firebaseUser.uid,
         selectedPlanForCheckout,
@@ -738,7 +740,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                     </div>
                   )}
 
-                  {sentinelPassSub.visible && (
+                  {isSentinelPassOffered && (
                     <div
                       className={`p-4 rounded-2xl bg-gradient-to-r from-[#1A160A] to-[#0A0A0A] border border-[#D4AF37]/50 shadow-sm space-y-2 mb-3 ${
                         !sentinelPassSub.active ? 'opacity-50 pointer-events-none select-none' : ''

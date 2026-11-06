@@ -245,7 +245,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
   // Firestore live sync for avatar token balance
   useEffect(() => {
-    if (!userId || userId === 'guest_user_id' || isGuest) return;
+    if (!userId || userId === 'guest_user_id' || isGuest || !authUser) return;
     try {
       const db = getFirestore();
       const walletRef = doc(db, 'users', userId, 'tokenWallet', 'main');
@@ -320,14 +320,16 @@ export const WalletView: React.FC<WalletViewProps> = ({
   }, [proofPreviewUrl]);
 
   useEffect(() => {
+    const unsubPayments = subscribePaymentMethods(setPaymentConfigs);
     if (isGuest || !authUser || !userId || userId === 'guest_user_id') {
-      return;
+      return () => {
+        unsubPayments();
+      };
     }
     const unsubConfig = subscribeToWalletConfig(setWalletConfig);
-    const unsubPayments = subscribePaymentMethods(setPaymentConfigs);
     return () => {
-        unsubConfig();
-        unsubPayments();
+      unsubConfig();
+      unsubPayments();
     };
   }, [isGuest, authUser, userId]);
 
@@ -354,24 +356,36 @@ export const WalletView: React.FC<WalletViewProps> = ({
     };
   }, [userId, isGuest, authUser]);
 
+  const piSpiConfig = paymentConfigs.pi_spi;
+  const isPiSpiEnabled =
+    piSpiConfig?.status === 'ACTIVE' && Boolean((piSpiConfig?.alias || piSpiConfig?.phoneNumber || '').trim());
+
   const operatorConfigs: Partial<Record<PaymentMethodType, PaymentMethodConfig>> = {
     WAVE: paymentConfigs.wave,
     ORANGE_MONEY: paymentConfigs.orange_money,
     MTN_MOMO: paymentConfigs.mtn_momo,
-    MOOV_MONEY: paymentConfigs.moov_money
+    MOOV_MONEY: paymentConfigs.moov_money,
+    PI_SPI: piSpiConfig
   };
 
-  // Only operators actively enabled by Founder
-  const availableOperators = (['WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY'] as const).filter(op => {
+  // Only operators actively enabled by Founder (PI-SPI also requires non-empty alias)
+  const availableOperators = (['WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY', 'PI_SPI'] as const).filter(op => {
     const cfg = operatorConfigs[op];
+    if (op === 'PI_SPI') {
+      return isPiSpiEnabled;
+    }
     return cfg && cfg.status === 'ACTIVE';
   });
 
   useEffect(() => {
+    if (rechargeMethod === 'PI_SPI' && !isPiSpiEnabled) {
+      setRechargeMethod(availableOperators[0] || 'WAVE');
+      return;
+    }
     if (availableOperators.length > 0 && !(availableOperators as readonly string[]).includes(rechargeMethod)) {
       setRechargeMethod(availableOperators[0]);
     }
-  }, [paymentConfigs]);
+  }, [paymentConfigs, isPiSpiEnabled]);
 
   const selectedOperatorConfig = operatorConfigs[rechargeMethod];
   const isSelectedMethodUsable = selectedOperatorConfig?.status === 'ACTIVE' && !!selectedOperatorConfig?.phoneNumber;
@@ -522,7 +536,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
     if (!selectedItemForCheckout) return;
     setCheckoutIsLoading(true);
 
-    const idempotencyKey = `pur_${userId}_${selectedItemForCheckout.id}_${Date.now()}`;
+    const idempotencyKey = `pur_${userId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20)}_${selectedItemForCheckout.id.replace(/[^A-Za-z0-9_-]/g, '')}_${Date.now()}`.slice(0, 64);
     let res;
 
     // Check if it's a plan subscription
@@ -540,11 +554,14 @@ export const WalletView: React.FC<WalletViewProps> = ({
     }
   };
 
-  const ALL_OPERATORS: { id: PaymentMethodType; key: 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money'; defaultName: string }[] = [
+  const ALL_OPERATORS: { id: PaymentMethodType; key: 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money' | 'pi_spi'; defaultName: string }[] = [
     { id: 'WAVE', key: 'wave', defaultName: 'Wave' },
     { id: 'ORANGE_MONEY', key: 'orange_money', defaultName: 'Orange Money' },
     { id: 'MTN_MOMO', key: 'mtn_momo', defaultName: 'MTN Mobile Money' },
-    { id: 'MOOV_MONEY', key: 'moov_money', defaultName: 'Moov Money' }
+    { id: 'MOOV_MONEY', key: 'moov_money', defaultName: 'Moov Money' },
+    ...(isPiSpiEnabled
+      ? [{ id: 'PI_SPI' as PaymentMethodType, key: 'pi_spi' as const, defaultName: 'PI-SPI (tous réseaux)' }]
+      : [])
   ];
 
   const pendingRecharges = topupRequests.filter(r => r.status === 'PENDING');
@@ -1105,14 +1122,25 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   {selectedOperatorConfig?.phoneNumber && selectedOperatorConfig?.status === 'ACTIVE' ? (
                     <div className="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--gold)]/30 text-xs space-y-1.5">
                       <div className="text-[10px] text-[var(--text-secondary)] font-mono">Consigne de transfert :</div>
-                      <div className="text-amber-800 dark:text-amber-200 text-xs">
-                        Transférez exactement <strong className="text-[var(--text-primary)] font-mono font-black">{(customRechargeAmount ? Number(customRechargeAmount) : rechargeAmount).toLocaleString('fr-FR')} XOF</strong> vers le numéro officiel :
-                      </div>
+                      {rechargeMethod === 'PI_SPI' ? (
+                        <>
+                          <div className="text-amber-800 dark:text-amber-200 text-xs">
+                            Dans votre appli (Wave, Orange Money, MTN ou Moov), choisissez PI-SPI / payer avec un alias, saisissez l'alias ci-dessous, le montant exact, puis copiez la référence de la transaction
+                          </div>
+                          <div className="text-[11px] text-[var(--text-secondary)]">
+                            Montant exact : <strong className="text-[var(--text-primary)] font-mono font-black">{(customRechargeAmount ? Number(customRechargeAmount) : rechargeAmount).toLocaleString('fr-FR')} XOF</strong>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-amber-800 dark:text-amber-200 text-xs">
+                          Transférez exactement <strong className="text-[var(--text-primary)] font-mono font-black">{(customRechargeAmount ? Number(customRechargeAmount) : rechargeAmount).toLocaleString('fr-FR')} XOF</strong> vers le numéro officiel :
+                        </div>
+                      )}
                       <div className="text-sm font-black text-[var(--gold)] font-mono select-all bg-black/5 dark:bg-black/40 p-2.5 rounded-xl border border-[var(--gold)]/20 flex items-center justify-between">
-                        <span className="tracking-wider">{selectedOperatorConfig.phoneNumber}</span>
+                        <span className="tracking-wider">{selectedOperatorConfig.alias || selectedOperatorConfig.phoneNumber}</span>
                         <button
                           type="button"
-                          onClick={() => handleCopy(selectedOperatorConfig.id, selectedOperatorConfig.phoneNumber)}
+                          onClick={() => handleCopy(selectedOperatorConfig.id, selectedOperatorConfig.alias || selectedOperatorConfig.phoneNumber)}
                           className="text-[10px] px-2 py-1 rounded bg-[var(--gold)]/20 hover:bg-[var(--gold)] hover:text-black text-[var(--gold)] font-bold transition-all cursor-pointer"
                         >
                           {copiedId === selectedOperatorConfig.id ? '✓ Copié' : 'Copier'}
@@ -1351,7 +1379,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                       }`}>
                         {r.status === 'VALIDATED' ? '✓ VALIDÉE' : r.status === 'REJECTED' ? '✗ REFUSÉE' : '⏳ EN ATTENTE'}
                       </span>
-                      <span className="text-xs font-bold text-white">{r.method.replace('_', ' ')}</span>
+                      <span className="text-xs font-bold text-white">{r.method === 'PI_SPI' ? 'PI-SPI (tous réseaux)' : r.method.replace('_', ' ')}</span>
                     </div>
                     <span className="font-mono font-black text-sm text-[var(--afrisos-gold)]">
                       +{r.amount.toLocaleString('fr-FR')} XOF

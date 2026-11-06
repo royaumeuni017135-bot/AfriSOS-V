@@ -1622,8 +1622,226 @@ async function assertModuleOperationalForCitizen(
   }
 }
 
-app.post("/api/wallet/spend", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
+export const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9_-]{8,64}$/;
+
+export function isValidIdempotencyKey(key: unknown): key is string {
+  return typeof key === "string" && IDEMPOTENCY_KEY_REGEX.test(key);
+}
+
+export function normalizeBillingPeriod(period: unknown): "monthly" | "yearly" {
+  return period === "yearly" ? "yearly" : "monthly";
+}
+
+export function isValidUserProofMediaUrl(
+  proofMediaUrl: unknown,
+  uid: string,
+  folderPrefix: string = "wallet/proofs"
+): boolean {
+  if (typeof proofMediaUrl !== "string" || !uid) return false;
+  const clean = proofMediaUrl.trim();
+  if (!clean || clean.length > 512) return false;
+  if (clean.includes("..") || clean.includes("\\")) return false;
+  const lower = clean.toLowerCase();
+  if (
+    lower.startsWith("data:") ||
+    lower.startsWith("http://") ||
+    lower.startsWith("blob:") ||
+    lower.startsWith("javascript:")
+  ) {
+    return false;
+  }
+
+  const expectedPrefix = `${folderPrefix}/${uid}/`;
+
+  // 1. Clé R2 directe appartenant à l'utilisateur (ex: wallet/proofs/{uid}/1730000-recu.png)
+  if (clean.startsWith(expectedPrefix)) {
+    const relativePart = clean.slice(expectedPrefix.length);
+    return relativePart.length > 0 && !relativePart.includes("//") && /^[A-Za-z0-9._/-]+$/.test(relativePart);
+  }
+
+  // 2. URL https:// pointant strictement vers le domaine de stockage R2 configuré et contenant la clé de l'utilisateur
+  if (lower.startsWith("https://")) {
+    const rawStorageDomain = (
+      process.env.CLOUDFLARE_R2_PUBLIC_DOMAIN ||
+      process.env.VITE_CLOUDFLARE_R2_PUBLIC_DOMAIN ||
+      process.env.R2_STORAGE_DOMAIN ||
+      process.env.R2_PUBLIC_BASE_URL ||
+      ""
+    ).trim();
+    if (!rawStorageDomain) return false;
+
+    const allowedHost = rawStorageDomain.replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase();
+    if (!allowedHost) return false;
+
+    try {
+      const parsed = new URL(clean);
+      if (parsed.protocol !== "https:") return false;
+      if (parsed.hostname.toLowerCase() !== allowedHost) return false;
+      if (parsed.search || parsed.hash) return false;
+      const cleanPath = parsed.pathname.replace(/^\/+/, "");
+      if (!cleanPath.startsWith(expectedPrefix)) return false;
+      const relativePart = cleanPath.slice(expectedPrefix.length);
+      return relativePart.length > 0 && !relativePart.includes("//") && /^[A-Za-z0-9._/-]+$/.test(relativePart);
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
+export interface FirestoreRateLimitOptions {
+  scope: string;
+  subject: string;
+  windowMs: number;
+  max: number;
+  nowMs?: number;
+}
+
+export interface FirestoreRateLimitResult {
+  allowed: boolean;
+  count: number;
+  remaining: number;
+  resetAtMs: number;
+  retryAfterSec: number;
+}
+
+export function evaluateFirestoreRateLimitWindow(
+  existingData: Record<string, any> | null | undefined,
+  optionsOrMax: FirestoreRateLimitOptions | number,
+  windowMsArg?: number,
+  nowMsArg?: number
+): {
+  allowed: boolean;
+  nextCount: number;
+  remaining: number;
+  resetAtMs: number;
+  retryAfterSec: number;
+  docPayload: Record<string, any>;
+} {
+  const options: FirestoreRateLimitOptions =
+    typeof optionsOrMax === "number"
+      ? {
+          scope: "rate_limit",
+          subject: "default",
+          max: optionsOrMax,
+          windowMs: Number(windowMsArg || 60_000),
+          nowMs: nowMsArg
+        }
+      : optionsOrMax;
+
+  const nowMs = options.nowMs ?? Date.now();
+  const prevResetAtMs = typeof existingData?.resetAtMs === "number" ? existingData.resetAtMs : 0;
+  const isExpired = !existingData || prevResetAtMs <= nowMs;
+  const currentCount = isExpired ? 0 : Number(existingData?.count || 0);
+  const resetAtMs = isExpired ? nowMs + options.windowMs : prevResetAtMs;
+  const retryAfterSec = Math.max(1, Math.ceil((resetAtMs - nowMs) / 1000));
+
+  if (currentCount >= options.max) {
+    return {
+      allowed: false,
+      nextCount: currentCount,
+      remaining: 0,
+      resetAtMs,
+      retryAfterSec,
+      docPayload: {}
+    };
+  }
+
+  const nextCount = currentCount + 1;
+  return {
+    allowed: true,
+    nextCount,
+    remaining: Math.max(0, options.max - nextCount),
+    resetAtMs,
+    retryAfterSec,
+    docPayload: {
+      scope: options.scope,
+      subject: options.subject,
+      count: nextCount,
+      max: options.max,
+      windowMs: options.windowMs,
+      resetAtMs,
+      expiresAt: Timestamp.fromMillis(resetAtMs),
+      expiresAtIso: new Date(resetAtMs).toISOString(),
+      updatedAt: new Date(nowMs).toISOString()
+    }
+  };
+}
+
+export async function consumeFirestoreRateLimit(
+  optionsOrKey: FirestoreRateLimitOptions | string,
+  dbOverrideOrMax?: Firestore | null | number,
+  windowMsArg?: number
+): Promise<FirestoreRateLimitResult> {
+  const options: FirestoreRateLimitOptions =
+    typeof optionsOrKey === "string"
+      ? {
+          scope: optionsOrKey,
+          subject: "ip",
+          max: typeof dbOverrideOrMax === "number" ? dbOverrideOrMax : 20,
+          windowMs: typeof windowMsArg === "number" ? windowMsArg : 15 * 60 * 1000
+        }
+      : optionsOrKey;
+  const db =
+    typeof optionsOrKey === "string"
+      ? adminDb
+      : dbOverrideOrMax !== undefined && typeof dbOverrideOrMax !== "number"
+        ? dbOverrideOrMax
+        : adminDb;
+  if (!db) {
+    // Fail-closed pour les routes critiques (argent / SMS / SOS)
+    return {
+      allowed: false,
+      count: options.max,
+      remaining: 0,
+      resetAtMs: (options.nowMs ?? Date.now()) + options.windowMs,
+      retryAfterSec: Math.ceil(options.windowMs / 1000)
+    };
+  }
+
+  const docId =
+    typeof optionsOrKey === "string"
+      ? optionsOrKey.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 128)
+      : `${options.scope}_${options.subject}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 128);
+  const rlRef = db.collection("rateLimits").doc(docId);
+
+  try {
+    return await db.runTransaction(async (transaction) => {
+      const rlSnap = await transaction.get(rlRef);
+      const evalRes = evaluateFirestoreRateLimitWindow(rlSnap.exists ? rlSnap.data() : null, options);
+      if (!evalRes.allowed) {
+        return {
+          allowed: false,
+          count: evalRes.nextCount,
+          remaining: 0,
+          resetAtMs: evalRes.resetAtMs,
+          retryAfterSec: evalRes.retryAfterSec
+        };
+      }
+      transaction.set(rlRef, evalRes.docPayload);
+      return {
+        allowed: true,
+        count: evalRes.nextCount,
+        remaining: evalRes.remaining,
+        resetAtMs: evalRes.resetAtMs,
+        retryAfterSec: evalRes.retryAfterSec
+      };
+    });
+  } catch (err) {
+    console.error(`[FirestoreRateLimit] Erreur fail-closed sur ${docId}:`, err);
+    return {
+      allowed: false,
+      count: options.max,
+      remaining: 0,
+      resetAtMs: (options.nowMs ?? Date.now()) + options.windowMs,
+      retryAfterSec: Math.ceil(options.windowMs / 1000)
+    };
+  }
+}
+
+export async function handleWalletSpend(req: express.Request, res: express.Response) {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     return res.status(401).json({ 
       success: false, 
@@ -1632,9 +1850,21 @@ app.post("/api/wallet/spend", async (req, res) => {
     });
   }
 
-  const modCheck = await assertModuleOperationalForCitizen(req, "wallet", "Wallet Souverain");
-  if (!modCheck.allowed) {
-    return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
+  // Contrôle d'adresse e-mail vérifiée : dépenses bloquées si l'e-mail n'est pas validé
+  if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
+    return res.status(403).json({
+      success: false,
+      error: "EMAIL_NOT_VERIFIED",
+      message: "Veuillez confirmer votre adresse e-mail pour effectuer des paiements ou des dépenses."
+    });
+  }
+
+  const db = (req as any)._testDb || adminDb;
+  if (!(req as any)._skipModuleCheck) {
+    const modCheck = await assertModuleOperationalForCitizen(req, "wallet", "Wallet Souverain");
+    if (!modCheck.allowed) {
+      return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
+    }
   }
 
   const { type, targetId, itemId, period, idempotencyKey, promoCode } = req.body || {};
@@ -1646,18 +1876,41 @@ app.post("/api/wallet/spend", async (req, res) => {
     });
   }
 
+  if (!isValidIdempotencyKey(idempotencyKey)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_IDEMPOTENCY_KEY",
+      message: "idempotencyKey invalide : doit être une chaîne de 8 à 64 caractères [A-Za-z0-9_-] uniquement."
+    });
+  }
+
   const uid = authUser.uid;
+  const cleanPromoCode = (promoCode && typeof promoCode === "string" && promoCode.trim())
+    ? promoCode.trim().toUpperCase()
+    : null;
+
+  if (cleanPromoCode && !/^[A-Z0-9_-]{2,32}$/.test(cleanPromoCode)) {
+    return res.status(400).json({
+      success: false,
+      error: "PROMO_INVALID: Format de code promo invalide."
+    });
+  }
+
+  if (!db) {
+    return res.status(503).json({ success: false, error: "Base de données indisponible." });
+  }
 
   try {
-    const result = await adminDb.runTransaction(async (transaction) => {
-      const idempotencyRef = adminDb.collection("idempotencyKeys").doc(idempotencyKey);
-      const moduleRef = adminDb.collection("systemModules").doc("monetization_sentinel_pass");
-      const skillDocRef = (itemId && typeof itemId === "string") ? adminDb.collection("raphaelSkillTree").doc(itemId) : null;
-      const promoRef = (promoCode && typeof promoCode === "string" && promoCode.trim()) ? adminDb.collection("promoCodes").doc(promoCode.trim().toUpperCase()) : null;
-      const accountRef = adminDb.collection("creditAccounts").doc(uid);
-      const circleRef = (targetId && typeof targetId === "string") ? adminDb.collection("familyCircles").doc(targetId) : null;
-      const subRef = adminDb.collection("subscriptions").doc(uid);
-      const progressRef = adminDb.collection("users").doc(uid).collection("raphaelProgress").doc("state");
+    const result = await db.runTransaction(async (transaction: any) => {
+      const idempotencyRef = db.collection("idempotencyKeys").doc(idempotencyKey);
+      const moduleRef = db.collection("systemModules").doc("monetization_sentinel_pass");
+      const skillDocRef = (itemId && typeof itemId === "string") ? db.collection("raphaelSkillTree").doc(itemId) : null;
+      const promoRef = cleanPromoCode ? db.collection("promoCodes").doc(cleanPromoCode) : null;
+      const promoRedemptionRef = cleanPromoCode ? db.collection("promoRedemptions").doc(`${cleanPromoCode}_${uid}`) : null;
+      const accountRef = db.collection("creditAccounts").doc(uid);
+      const circleRef = (targetId && typeof targetId === "string") ? db.collection("familyCircles").doc(targetId) : null;
+      const subRef = db.collection("subscriptions").doc(uid);
+      const progressRef = db.collection("users").doc(uid).collection("raphaelProgress").doc("state");
 
       // 1. ALL READS FIRST
       const idempotencySnap = await transaction.get(idempotencyRef);
@@ -1682,8 +1935,10 @@ app.post("/api/wallet/spend", async (req, res) => {
       }
 
       let promoSnap = null;
-      if (promoRef) {
+      let promoRedemptionSnap = null;
+      if (promoRef && promoRedemptionRef) {
         promoSnap = await transaction.get(promoRef);
+        promoRedemptionSnap = await transaction.get(promoRedemptionRef);
       }
 
       const accountSnap = await transaction.get(accountRef);
@@ -1695,7 +1950,7 @@ app.post("/api/wallet/spend", async (req, res) => {
       }
 
       let subSnap = null;
-      if (type === "PLAN_SUBSCRIPTION") {
+      if (type === "PLAN_SUBSCRIPTION" || type === "SUBSCRIPTION") {
         subSnap = await transaction.get(subRef);
       }
 
@@ -1707,7 +1962,7 @@ app.post("/api/wallet/spend", async (req, res) => {
       // 2. ALL CALCULATIONS / LOGIC
       let price = 0;
       let description = "";
-      let billingPeriod = period || "monthly";
+      const billingPeriod: "monthly" | "yearly" = normalizeBillingPeriod(period);
       let durationDays = billingPeriod === "yearly" ? 365 : 30;
 
       if (type === "FAMILY_PLAN") {
@@ -1722,13 +1977,14 @@ app.post("/api/wallet/spend", async (req, res) => {
         price = serviceInfo.price;
         description = `Achat service : ${serviceInfo.name}`;
       } else if (type === "SENTINEL_PASS") {
-        if (moduleSnap && moduleSnap.exists && moduleSnap.data()?.active === false) {
-          throw new Error("MODULE_DISABLED: Les achats de Pass Sentinelle sont temporairement suspendus.");
+        // Fail-closed : refusé par défaut si systemModules/monetization_sentinel_pass n'existe pas ou n'a pas active === true
+        if (!moduleSnap || !moduleSnap.exists || moduleSnap.data()?.active !== true) {
+          throw new Error("MODULE_DISABLED: Les achats de Pass Sentinelle sont temporairement suspendus ou non disponibles.");
         }
         price = SERVER_SENTINEL_PASS.priceXof;
         durationDays = SERVER_SENTINEL_PASS.durationDays;
         description = "Achat Pass Sentinelle & Privilèges (30j)";
-      } else if (type === "PLAN_SUBSCRIPTION") {
+      } else if (type === "PLAN_SUBSCRIPTION" || type === "SUBSCRIPTION") {
         const planKey = itemId as keyof typeof SERVER_BUSINESS_PLANS;
         const planInfo = SERVER_BUSINESS_PLANS[planKey];
         if (!planInfo) throw new Error("Plan d'abonnement inconnu.");
@@ -1784,17 +2040,71 @@ app.post("/api/wallet/spend", async (req, res) => {
         throw new Error("Type de dépense inconnu.");
       }
 
+      price = Math.round(price);
+
       let promoDataToUpdate: any = null;
-      if (promoSnap && promoSnap.exists) {
-        const promoData = promoSnap.data() as any;
-        if (promoData.active && (!promoData.maxUses || promoData.usesCount < promoData.maxUses)) {
-          if (promoData.discountPercentage) {
-            price = Math.max(0, price - (price * promoData.discountPercentage) / 100);
-          } else if (promoData.discountXof) {
-            price = Math.max(0, price - promoData.discountXof);
-          }
-          promoDataToUpdate = { promoRef, newUsesCount: (promoData.usesCount || 0) + 1 };
+      if (cleanPromoCode) {
+        if (!promoSnap || !promoSnap.exists) {
+          throw new Error("PROMO_INVALID: Code promo introuvable.");
         }
+        const promoData = promoSnap.data() as any;
+        if (promoData.active !== true) {
+          throw new Error("PROMO_INACTIVE: Ce code promo n'est pas actif.");
+        }
+        if (promoRedemptionSnap && promoRedemptionSnap.exists) {
+          throw new Error("PROMO_ALREADY_USED: Vous avez déjà utilisé ce code promo.");
+        }
+        if (promoData.expiresAt !== undefined && promoData.expiresAt !== null && promoData.expiresAt !== "") {
+          const expRaw = promoData.expiresAt;
+          const expMs = typeof expRaw?.toMillis === "function"
+            ? expRaw.toMillis()
+            : typeof expRaw === "number"
+            ? expRaw
+            : new Date(String(expRaw)).getTime();
+          if (!Number.isFinite(expMs) || expMs <= Date.now()) {
+            throw new Error("PROMO_EXPIRED: Ce code promo a expiré.");
+          }
+        }
+
+        const isExplicitlyUnlimited = promoData.unlimited === true || promoData.isUnlimited === true;
+        const hasValidMaxUses = typeof promoData.maxUses === "number" && Number.isFinite(promoData.maxUses) && promoData.maxUses > 0;
+        if (!hasValidMaxUses && !isExplicitlyUnlimited) {
+          throw new Error("PROMO_MAX_USES_MISSING: Ce code promo ne définit pas de limite d'utilisation valide.");
+        }
+
+        const currentUsesCount = Number(promoData.usesCount ?? promoData.currentUses ?? 0);
+        if (hasValidMaxUses && currentUsesCount >= promoData.maxUses) {
+          throw new Error("PROMO_EXHAUSTED: Ce code promo a atteint sa limite maximale d'utilisations.");
+        }
+
+        const basePrice = Math.round(price);
+        let discountXofApplied = 0;
+        const rawPct = typeof promoData.discountPercentage === "number" && promoData.discountPercentage > 0
+          ? promoData.discountPercentage
+          : promoData.discountType === "PERCENTAGE" && typeof promoData.discountValue === "number"
+            ? promoData.discountValue
+            : 0;
+        const rawFixed = typeof promoData.discountXof === "number" && promoData.discountXof > 0
+          ? promoData.discountXof
+          : promoData.discountType === "FIXED" && typeof promoData.discountValue === "number"
+            ? promoData.discountValue
+            : 0;
+
+        if (rawPct > 0) {
+          const pct = Math.min(100, Math.max(0, rawPct));
+          discountXofApplied = Math.round((basePrice * pct) / 100);
+        } else if (rawFixed > 0) {
+          discountXofApplied = Math.round(rawFixed);
+        }
+
+        price = Math.max(0, Math.round(basePrice - discountXofApplied));
+        promoDataToUpdate = {
+          promoRef: promoRef!,
+          promoRedemptionRef: promoRedemptionRef!,
+          code: cleanPromoCode,
+          newUsesCount: currentUsesCount + 1,
+          discountXofApplied
+        };
       }
 
       const availableCredits = accountSnap.exists ? (accountSnap.data()?.availableCredits || 0) : 0;
@@ -1804,7 +2114,7 @@ app.post("/api/wallet/spend", async (req, res) => {
         throw new Error(`Crédit insuffisant. Il vous manque ${(price - availableCredits).toLocaleString("fr-FR")} XOF.`);
       }
 
-      const newAvailable = availableCredits - price;
+      const newAvailable = Math.round(availableCredits - price);
 
       if (type === "FAMILY_PLAN") {
         if (!circleSnap || !circleSnap.exists) throw new Error("Cercle familial introuvable.");
@@ -1845,6 +2155,15 @@ app.post("/api/wallet/spend", async (req, res) => {
       // 3. ALL WRITES AT THE END
       if (promoDataToUpdate) {
         transaction.update(promoDataToUpdate.promoRef, { usesCount: promoDataToUpdate.newUsesCount });
+        transaction.set(promoDataToUpdate.promoRedemptionRef, {
+          id: `${promoDataToUpdate.code}_${uid}`,
+          code: promoDataToUpdate.code,
+          userId: uid,
+          discountXof: promoDataToUpdate.discountXofApplied,
+          finalPriceXof: price,
+          transactionId: ledgerId,
+          redeemedAt: now.toISOString()
+        });
       }
 
       transaction.set(
@@ -1859,7 +2178,7 @@ app.post("/api/wallet/spend", async (req, res) => {
         { merge: true }
       );
 
-      transaction.set(adminDb.collection("creditLedger").doc(ledgerId), ledgerEntry);
+      transaction.set(db.collection("creditLedger").doc(ledgerId), ledgerEntry);
 
       if (type === "FAMILY_PLAN") {
         transaction.update(circleRef!, {
@@ -1883,7 +2202,7 @@ app.post("/api/wallet/spend", async (req, res) => {
           expiresAt
         };
         transaction.set(
-          adminDb.collection("users").doc(uid).collection("purchasedServices").doc(itemId),
+          db.collection("users").doc(uid).collection("purchasedServices").doc(itemId),
           servicePurchase
         );
       } else if (type === "SENTINEL_PASS") {
@@ -1896,10 +2215,10 @@ app.post("/api/wallet/spend", async (req, res) => {
           updatedAt: now.toISOString()
         };
         transaction.set(
-          adminDb.collection("users").doc(uid).collection("sentinelPass").doc("current"),
+          db.collection("users").doc(uid).collection("sentinelPass").doc("current"),
           passData
         );
-      } else if (type === "PLAN_SUBSCRIPTION") {
+      } else if (type === "PLAN_SUBSCRIPTION" || type === "SUBSCRIPTION") {
         let startedAt = now.toISOString();
         let currentExpiresAt = now.getTime();
 
@@ -1957,18 +2276,22 @@ app.post("/api/wallet/spend", async (req, res) => {
         userId: uid
       });
 
-      return { success: true, newBalance: newAvailable, expiryDate };
+      return { success: true, newBalance: newAvailable, expiryDate, finalPrice: price, billingPeriod };
     });
 
     return res.status(200).json(result);
   } catch (err: any) {
     console.error("[Wallet Spend Error]:", err);
-    return res.status(400).json({
+    const errMsg = String(err?.message || "Erreur lors de la transaction d'achat.");
+    const statusCode = errMsg.startsWith("MODULE_DISABLED") ? 403 : 400;
+    return res.status(statusCode).json({
       success: false,
-      error: err.message || "Erreur lors de la transaction d'achat."
+      error: errMsg
     });
   }
-});
+}
+
+app.post("/api/wallet/spend", handleWalletSpend);
 
 app.post("/api/admin/promo-codes", async (req, res) => {
   const authUser = await verifyFounderAuth(req);
@@ -2156,8 +2479,11 @@ export function normalizeTransactionReference(rawRef: any): string {
   return String(rawRef || "").trim().toUpperCase().replace(/\s+/g, "");
 }
 
-app.post("/api/wallet/topup-request", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
+export const TOPUP_RATE_LIMIT_MAX_PER_HOUR = 5;
+export const TOPUP_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 heure
+
+export async function handleWalletTopupRequest(req: express.Request, res: express.Response) {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     return res.status(401).json({ 
       success: false, 
@@ -2165,18 +2491,33 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     });
   }
 
+  // Contrôle d'adresse e-mail vérifiée : les utilisateurs avec e-mail non vérifié ne peuvent pas recharger
+  if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
+    return res.status(403).json({
+      success: false,
+      error: "EMAIL_NOT_VERIFIED",
+      message: "Veuillez confirmer votre adresse e-mail pour accéder aux recharges de portefeuille."
+    });
+  }
+
+  const db = (req as any)._testDb || adminDb;
+
   // Contrôle du statut et de la visibilité du module wallet_recharge et du parent wallet (fail-closed, fondateur exempté)
-  const modCheck = await assertModuleOperationalForCitizen(req, "wallet_recharge", "Recharge Wallet", {
-    parentId: "wallet",
-    parentDisplayName: "Wallet Souverain"
-  });
-  if (!modCheck.allowed) {
-    return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
+  if (!(req as any)._skipModuleCheck) {
+    const modCheck = await assertModuleOperationalForCitizen(req, "wallet_recharge", "Recharge Wallet", {
+      parentId: "wallet",
+      parentDisplayName: "Wallet Souverain"
+    });
+    if (!modCheck.allowed) {
+      return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
+    }
   }
 
   const {
-    amount,
-    method,
+    amount: rawAmount,
+    amountXof: rawAmountXof,
+    method: rawMethod,
+    paymentMethod: rawPaymentMethod,
     senderPhone,
     accountName,
     transferTimestamp,
@@ -2184,6 +2525,9 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     proofMediaUrl,
     userName
   } = req.body || {};
+
+  const amount = rawAmount !== undefined ? rawAmount : rawAmountXof;
+  const method = rawMethod || rawPaymentMethod;
 
   if (
     amount === undefined ||
@@ -2200,29 +2544,61 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     });
   }
 
-  // Validation stricte du préfixe de la clé R2 (wallet/proofs/{uid}/)
-  const cleanProofKey = String(proofMediaUrl || '').trim();
-  const isLegacyUrl = cleanProofKey.startsWith("http://") || cleanProofKey.startsWith("https://") || cleanProofKey.startsWith("data:");
-  const expectedPrefix = `wallet/proofs/${authUser.uid}/`;
+  const cleanAccountName = typeof accountName === "string" ? accountName.trim() : "";
+  const cleanUserName = userName !== undefined && userName !== null ? String(userName).trim() : "";
+  const cleanSenderPhone = typeof senderPhone === "string" ? senderPhone.trim() : "";
+  const rawOperatorReference = typeof operatorReference === "string" ? operatorReference.trim() : "";
 
-  if (!isLegacyUrl && !cleanProofKey.startsWith(expectedPrefix)) {
+  if (!cleanAccountName || cleanAccountName.length > 80) {
     return res.status(400).json({
       success: false,
-      error: "Clé de reçu invalide ou non autorisée. La preuve de transfert doit vous appartenir."
+      error: "Le nom du compte (accountName) est obligatoire et ne doit pas dépasser 80 caractères."
+    });
+  }
+
+  if (cleanUserName.length > 80) {
+    return res.status(400).json({
+      success: false,
+      error: "Le nom d'utilisateur (userName) ne doit pas dépasser 80 caractères."
+    });
+  }
+
+  if (!cleanSenderPhone || cleanSenderPhone.length > 20) {
+    return res.status(400).json({
+      success: false,
+      error: "Le numéro émetteur (senderPhone) est obligatoire et ne doit pas dépasser 20 caractères."
+    });
+  }
+
+  if (!rawOperatorReference || rawOperatorReference.length > 64) {
+    return res.status(400).json({
+      success: false,
+      error: "La référence de transaction (operatorReference) est obligatoire et ne doit pas dépasser 64 caractères."
+    });
+  }
+
+  // Validation stricte de proofMediaUrl : clé R2 de l'utilisateur (wallet/proofs/{uid}/) ou https vers le domaine de stockage R2 configuré (refuse data: et URL libres)
+  const cleanProofKey = String(proofMediaUrl || "").trim();
+  if (!isValidUserProofMediaUrl(cleanProofKey, authUser.uid, "wallet/proofs")) {
+    return res.status(400).json({
+      success: false,
+      error: "Preuve de paiement invalide : clé de reçu non autorisée. La preuve de transfert doit être une clé R2 valide de votre compte ou une URL https vers le domaine de stockage officiel (data: et URL externes refusés)."
     });
   }
 
   let minTopupAmount = 500;
   let maxTopupAmount = 500000;
   try {
-    const configSnap = await adminDb.collection("appConfig").doc("wallet").get();
-    if (configSnap.exists) {
-      const cfg = configSnap.data();
-      if (typeof cfg?.minTopupAmount === "number" && cfg.minTopupAmount > 0) {
-        minTopupAmount = cfg.minTopupAmount;
-      }
-      if (typeof cfg?.maxTopupAmount === "number" && cfg.maxTopupAmount > 0) {
-        maxTopupAmount = cfg.maxTopupAmount;
+    if (db) {
+      const configSnap = await db.collection("appConfig").doc("wallet").get();
+      if (configSnap.exists) {
+        const cfg = configSnap.data();
+        if (typeof cfg?.minTopupAmount === "number" && cfg.minTopupAmount > 0) {
+          minTopupAmount = cfg.minTopupAmount;
+        }
+        if (typeof cfg?.maxTopupAmount === "number" && cfg.maxTopupAmount > 0) {
+          maxTopupAmount = cfg.maxTopupAmount;
+        }
       }
     }
   } catch (cfgErr) {
@@ -2237,7 +2613,7 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     });
   }
 
-  const validMethods = ["WAVE", "ORANGE_MONEY", "MTN_MOMO", "MOOV_MONEY"];
+  const validMethods = ["WAVE", "ORANGE_MONEY", "MTN_MOMO", "MOOV_MONEY", "PI_SPI"];
   if (!validMethods.includes(method)) {
     return res.status(400).json({
       success: false,
@@ -2268,28 +2644,51 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     });
   }
 
-  const normalizedReference = normalizeTransactionReference(operatorReference);
-  if (!normalizedReference || normalizedReference.length < 3) {
+  const normalizedReference = normalizeTransactionReference(rawOperatorReference);
+  if (!normalizedReference || normalizedReference.length < 3 || normalizedReference.length > 64) {
     return res.status(400).json({
       success: false,
-      error: "Référence de transaction trop courte ou invalide."
+      error: "Référence de transaction invalide (3 à 64 caractères requis)."
     });
+  }
+
+  if (!db) {
+    return res.status(503).json({ success: false, error: "Base de données indisponible." });
   }
 
   try {
     const topupId = `top_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-    const result = await adminDb.runTransaction(async (transaction) => {
+    const result = await db.runTransaction(async (transaction: any) => {
+      const rateLimitDocId = `wallet_topup_${authUser.uid}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 128);
+      const rateLimitRef = db.collection("rateLimits").doc(rateLimitDocId);
+
+      // 1. ALL READS FIRST
+      const rlSnap = await transaction.get(rateLimitRef);
+      const rlEval = evaluateFirestoreRateLimitWindow(rlSnap.exists ? rlSnap.data() : null, {
+        scope: "wallet_topup",
+        subject: authUser.uid,
+        windowMs: TOPUP_RATE_LIMIT_WINDOW_MS,
+        max: TOPUP_RATE_LIMIT_MAX_PER_HOUR,
+        nowMs: now
+      });
+      if (!rlEval.allowed) {
+        const rlErr: any = new Error("RATE_LIMIT_EXCEEDED: Trop de demandes de recharge récentes. Veuillez patienter avant de réessayer.");
+        rlErr.statusCode = 429;
+        rlErr.retryAfterSec = rlEval.retryAfterSec;
+        throw rlErr;
+      }
+
       const founderUids = await getFounderUids(authUser);
       if (!founderUids.has(authUser.uid)) {
-        const moduleRef = adminDb.collection("systemModules").doc("wallet_recharge");
+        const moduleRef = db.collection("systemModules").doc("wallet_recharge");
         const moduleSnap = await transaction.get(moduleRef);
         if (moduleSnap.exists && moduleSnap.data()?.active === false) {
           throw new Error("MODULE_DISABLED: Le module de rechargement du Wallet est temporairement suspendu.");
         }
       }
 
-      const existingRefQuery = adminDb.collection("creditTopups")
+      const existingRefQuery = db.collection("creditTopups")
         .where("method", "==", method)
         .where("operatorReference", "==", normalizedReference);
 
@@ -2298,7 +2697,7 @@ app.post("/api/wallet/topup-request", async (req, res) => {
         throw new Error("Cette référence de transaction a déjà été utilisée pour ce réseau.");
       }
 
-      const userPendingQuery = adminDb.collection("creditTopups")
+      const userPendingQuery = db.collection("creditTopups")
         .where("userId", "==", authUser.uid)
         .where("status", "==", "PENDING");
 
@@ -2307,29 +2706,33 @@ app.post("/api/wallet/topup-request", async (req, res) => {
         throw new Error("Vous avez déjà 3 demandes de recharge en attente de validation. Veuillez patienter avant d'en soumettre une nouvelle.");
       }
 
+      const finalUserName = (cleanUserName || authUser.email || "Citoyen AfriSOS").slice(0, 80);
+
       const newTopupDoc = {
         id: topupId,
         userId: authUser.uid,
-        userName: String(userName || authUser.email || "Citoyen AfriSOS").trim(),
-        userPhone: String(senderPhone).trim(),
-        senderPhone: String(senderPhone).trim(),
-        accountName: String(accountName).trim(),
+        userName: finalUserName,
+        userPhone: cleanSenderPhone,
+        senderPhone: cleanSenderPhone,
+        accountName: cleanAccountName,
         amount: parsedAmount,
         currency: "XOF",
         method,
         operatorReference: normalizedReference,
         transferTimestamp: transferDate.toISOString(),
-        proofMediaUrl: String(proofMediaUrl).trim(),
+        proofMediaUrl: cleanProofKey,
         status: "PENDING",
         createdAt: new Date().toISOString()
       };
 
-      transaction.set(adminDb.collection("creditTopups").doc(topupId), newTopupDoc);
+      // 2. WRITES
+      transaction.set(rateLimitRef, rlEval.docPayload);
+      transaction.set(db.collection("creditTopups").doc(topupId), newTopupDoc);
       return { success: true, topupId };
     });
 
     // Création notification interne + Push VAPID au Fondateur
-    if (result && result.success && result.topupId) {
+    if (result && result.success && result.topupId && adminDb) {
       try {
         const notifId = `notif_topup_${result.topupId}`;
         const notifPayload = {
@@ -2372,12 +2775,18 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     return res.status(200).json(result);
   } catch (err: any) {
     console.error("[Topup Request Error]:", err);
-    return res.status(400).json({
+    const statusCode = err?.statusCode === 429 ? 429 : 400;
+    if (statusCode === 429 && err?.retryAfterSec && typeof res.setHeader === "function") {
+      res.setHeader("Retry-After", String(err.retryAfterSec));
+    }
+    return res.status(statusCode).json({
       success: false,
       error: err.message || "Erreur lors de l'enregistrement de la recharge."
     });
   }
-});
+}
+
+app.post("/api/wallet/topup-request", handleWalletTopupRequest);
 
 // Route officielle de soumission d'une demande d'abonnement Business manuel
 app.post("/api/subscriptions/request", async (req, res) => {
@@ -2466,11 +2875,9 @@ app.post("/api/subscriptions/request", async (req, res) => {
     });
   }
 
-  // Validation stricte du préfixe de la clé R2 (subscriptions/proofs/<uid>/)
-  const cleanProofKey = String(proofMediaUrl || '').trim();
-  const isLegacyUrl = cleanProofKey.startsWith("http://") || cleanProofKey.startsWith("https://") || cleanProofKey.startsWith("data:");
-  const expectedPrefix = `subscriptions/proofs/${authUser.uid}/`;
-  if (!isLegacyUrl && !cleanProofKey.startsWith(expectedPrefix)) {
+  // Validation stricte de proofMediaUrl (subscriptions/proofs/<uid>/ ou https vers le domaine de stockage R2 configuré)
+  const cleanProofKey = String(proofMediaUrl || "").trim();
+  if (!isValidUserProofMediaUrl(cleanProofKey, authUser.uid, "subscriptions/proofs")) {
     return res.status(400).json({
       success: false,
       error: "Clé de reçu invalide ou non autorisée. La preuve de transfert doit vous appartenir."
@@ -10251,6 +10658,29 @@ if (vapidKeys.publicKey && vapidKeys.privateKey) {
   console.log("[VAPID] Clés VAPID absentes : les notifications Push Web sont désactivées.");
 }
 
+export function __setMockAdminDbForTests(mockDb: any): void {
+  if (process.env.VITEST || process.env.NODE_ENV === "test") {
+    adminDb = mockDb;
+  }
+}
+
+export function __setMockAuthUserForTests(
+  mockUser: { uid: string; email?: string; email_verified?: boolean; supremeFounder?: boolean } | null
+): void {
+  if (process.env.VITEST || process.env.NODE_ENV === "test") {
+    adminAuth = mockUser
+      ? {
+          verifyIdToken: async () => ({
+            uid: mockUser.uid,
+            email: mockUser.email || "citoyen@afrisos.online",
+            email_verified: mockUser.email_verified ?? true,
+            supremeFounder: mockUser.supremeFounder ?? false
+          })
+        }
+      : null;
+  }
+}
+
 // Secure token verification helper using Firebase Admin SDK
 async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; token?: string; email_verified?: boolean; supremeFounder?: boolean } | null> {
   const authHeader = req.headers.authorization;
@@ -11133,16 +11563,918 @@ app.post("/api/suggestions/notify-founder", requireAuthForSuggestion, async (req
   }
 });
 
-// 8. POST /api/sos/notify-contacts (Phase B Full Server-Side Envoi)
-app.post("/api/sos/notify-contacts", async (req, res) => {
+// ============================================================================
+// 7d. CONTACTS DE CONFIANCE VÉRIFIÉS (INVITATION & CONFIRMATION OPT-IN / OPT-OUT)
+// ============================================================================
+const TRUSTED_CONTACT_INVITE_DAILY_LIMIT = 5;
+const TRUSTED_CONTACT_INVITE_TTL_MS = 48 * 60 * 60 * 1000; // 48 heures
+const TRUSTED_CONTACT_CONFIRM_IP_LIMIT = 20;
+const TRUSTED_CONTACT_CONFIRM_IP_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+
+export function hashPhoneNumberForContact(cleanPhone: string): string {
+  return crypto.createHash("sha256").update(cleanPhone).digest("hex");
+}
+
+export function maskPhoneNumberForContact(cleanPhone: string): string {
+  const normalized = cleanPhone.trim();
+  if (normalized.length <= 4) return "****";
+  const prefix = normalized.slice(0, Math.min(6, Math.max(2, normalized.length - 4)));
+  const suffix = normalized.slice(-2);
+  const starsCount = Math.max(4, normalized.length - prefix.length - suffix.length);
+  return `${prefix}${"*".repeat(starsCount)}${suffix}`;
+}
+
+export function hashInviteToken(rawToken: string): string {
+  return crypto.createHash("sha256").update(rawToken).digest("hex");
+}
+
+function getClientIpAddress(req: express.Request): string {
+  const xff = req.headers["x-forwarded-for"];
+  const rawIp = Array.isArray(xff)
+    ? xff[0]
+    : typeof xff === "string"
+      ? xff.split(",")[0]
+      : req.ip || req.socket?.remoteAddress || "unknown";
+  return String(rawIp || "unknown").trim().slice(0, 128);
+}
+
+function decryptTrustedContactPhone(phoneEncrypted: any): string {
+  if (!phoneEncrypted) return "";
+  try {
+    const encObj = typeof phoneEncrypted === "string"
+      ? JSON.parse(phoneEncrypted)
+      : phoneEncrypted;
+    if (!encObj) return "";
+    return decryptSecretText(encObj).trim();
+  } catch {
+    return "";
+  }
+}
+
+function serializeTrustedContactForOwner(docId: string, data: Record<string, any>) {
+  const decryptedPhone = decryptTrustedContactPhone(data?.phoneEncrypted);
+  const phoneMasked = String(
+    data?.phoneMasked || (decryptedPhone ? maskPhoneNumberForContact(decryptedPhone) : "****")
+  );
+  const rawStatus = String(data?.status || "PENDING").toUpperCase();
+  const status: "PENDING" | "VERIFIED" | "OPTED_OUT" =
+    rawStatus === "VERIFIED" ? "VERIFIED" : rawStatus === "OPTED_OUT" ? "OPTED_OUT" : "PENDING";
+
+  return {
+    id: String(data?.id || docId),
+    name: String(data?.name || "Proche"),
+    relation: String(data?.relation || "Proche"),
+    phone: decryptedPhone || phoneMasked,
+    phoneMasked,
+    phoneHash: String(data?.phoneHash || ""),
+    whatsappEnabled: data?.whatsappEnabled !== false,
+    status,
+    verifiedAt: data?.verifiedAt || null,
+    optedOutAt: data?.optedOutAt || null,
+    invitedAt: data?.invitedAt || null,
+    inviteUrl: data?.inviteUrl || undefined,
+    inviteExpiresAt: data?.inviteExpiresAt || null,
+    updatedAt: data?.updatedAt || null
+  };
+}
+
+export const handleContactsList = async (req: express.Request, res: express.Response) => {
   const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser || !authUser.uid) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+
+  if (!adminDb) {
+    res.status(503).json({ error: "Service de base de données indisponible." });
+    return;
+  }
+
+  try {
+    const snap = await adminDb
+      .collection("users")
+      .doc(authUser.uid)
+      .collection("trustedContacts")
+      .get();
+
+    const contacts = (snap.docs || [])
+      .map((docSnap) => serializeTrustedContactForOwner(docSnap.id, docSnap.data() || {}))
+      .filter((c) => Boolean(c.phone || c.phoneMasked));
+
+    res.status(200).json({
+      success: true,
+      contacts
+    });
+  } catch (err: any) {
+    console.error("[Contacts List Error]:", err);
+    res.status(500).json({ error: "Erreur lors du chargement du cercle de confiance." });
+  }
+};
+
+app.get("/api/contacts", handleContactsList);
+
+export const handleContactsSync = async (req: express.Request, res: express.Response) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser || !authUser.uid) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+
+  if (!adminDb) {
+    res.status(503).json({ error: "Service de base de données indisponible." });
+    return;
+  }
+
+  const uid = authUser.uid;
+  const contactsCol = adminDb.collection("users").doc(uid).collection("trustedContacts");
+  const rawContacts = Array.isArray(req.body?.contacts) ? req.body.contacts.slice(0, 10) : [];
+  const rawDeletedIds = Array.isArray(req.body?.deletedIds) ? req.body.deletedIds.slice(0, 20) : [];
+  const rawDeletedPhones = Array.isArray(req.body?.deletedPhones) ? req.body.deletedPhones.slice(0, 20) : [];
+  const nowIso = new Date().toISOString();
+
+  try {
+    // 1. Apply explicit deletions
+    const idsToDelete = new Set<string>();
+    for (const rawId of rawDeletedIds) {
+      if (typeof rawId === "string" && rawId.trim()) {
+        idsToDelete.add(rawId.trim().slice(0, 80));
+      }
+    }
+    for (const rawPhone of rawDeletedPhones) {
+      if (typeof rawPhone === "string" && rawPhone.trim()) {
+        const clean = normalizePhoneNumber(rawPhone.trim());
+        if (clean) {
+          const pHash = hashPhoneNumberForContact(clean);
+          idsToDelete.add(`contact_${pHash.slice(0, 24)}`);
+        }
+      }
+    }
+
+    for (const delId of idsToDelete) {
+      const docRef = contactsCol.doc(delId);
+      if (typeof docRef.delete === "function") {
+        await docRef.delete().catch(() => {});
+      }
+    }
+
+    // 2. Apply upserts (preserving server-authoritative status VERIFIED / OPTED_OUT)
+    for (const item of rawContacts) {
+      if (!item || typeof item !== "object") continue;
+      const rawPhone = typeof item.phone === "string" ? item.phone.trim() : "";
+      if (!rawPhone || rawPhone.includes("*")) continue;
+      const cleanPhone = normalizePhoneNumber(rawPhone);
+      const digitsOnly = cleanPhone.replace(/[^0-9]/g, "");
+      if (digitsOnly.length < 8 || digitsOnly.length > 15) continue;
+
+      const phoneHash = hashPhoneNumberForContact(cleanPhone);
+      const contactId = `contact_${phoneHash.slice(0, 24)}`;
+      if (idsToDelete.has(contactId) || (typeof item.id === "string" && idsToDelete.has(item.id))) {
+        continue;
+      }
+
+      const contactRef = contactsCol.doc(contactId);
+      const existingSnap = await contactRef.get();
+      const existingData = existingSnap.exists ? existingSnap.data() || {} : {};
+
+      // Never allow client sync to forge VERIFIED or overwrite server status
+      const preservedStatus: "PENDING" | "VERIFIED" | "OPTED_OUT" =
+        existingData.status === "VERIFIED"
+          ? "VERIFIED"
+          : existingData.status === "OPTED_OUT"
+            ? "OPTED_OUT"
+            : "PENDING";
+
+      const name = typeof item.name === "string" && item.name.trim()
+        ? item.name.trim().slice(0, 60)
+        : String(existingData.name || "Proche");
+      const relation = typeof item.relation === "string" && item.relation.trim()
+        ? item.relation.trim().slice(0, 40)
+        : String(existingData.relation || "Proche");
+      const whatsappEnabled = item.whatsappEnabled !== undefined
+        ? Boolean(item.whatsappEnabled)
+        : existingData.whatsappEnabled !== false;
+
+      const phoneEncrypted = encryptSecretText(cleanPhone);
+      const phoneMasked = maskPhoneNumberForContact(cleanPhone);
+
+      await contactRef.set({
+        id: contactId,
+        uid,
+        name,
+        relation,
+        whatsappEnabled,
+        phoneHash,
+        phoneEncrypted,
+        phoneMasked,
+        status: preservedStatus,
+        verifiedAt: existingData.verifiedAt || null,
+        optedOutAt: existingData.optedOutAt || null,
+        invitedAt: existingData.invitedAt || null,
+        updatedAt: nowIso
+      }, { merge: true });
+    }
+
+    const finalSnap = await contactsCol.get();
+    const syncedContacts = (finalSnap.docs || [])
+      .map((docSnap) => serializeTrustedContactForOwner(docSnap.id, docSnap.data() || {}));
+
+    res.status(200).json({
+      success: true,
+      contacts: syncedContacts
+    });
+  } catch (err: any) {
+    console.error("[Contacts Sync Error]:", err);
+    res.status(500).json({ error: "Erreur lors de la synchronisation du cercle de confiance." });
+  }
+};
+
+app.post("/api/contacts/sync", handleContactsSync);
+
+export const handleContactDelete = async (req: express.Request, res: express.Response) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser || !authUser.uid) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+
+  if (!adminDb) {
+    res.status(503).json({ error: "Service de base de données indisponible." });
+    return;
+  }
+
+  const rawId = typeof req.params?.id === "string" ? req.params.id.trim() : "";
+  const rawPhone = typeof req.query?.phone === "string"
+    ? req.query.phone.trim()
+    : typeof req.body?.phone === "string"
+      ? req.body.phone.trim()
+      : "";
+
+  if (!rawId && !rawPhone) {
+    res.status(400).json({ error: "Identifiant du contact requis." });
+    return;
+  }
+
+  try {
+    const contactsCol = adminDb.collection("users").doc(authUser.uid).collection("trustedContacts");
+    if (rawId) {
+      const ref = contactsCol.doc(rawId);
+      if (typeof ref.delete === "function") {
+        await ref.delete().catch(() => {});
+      }
+    }
+    if (rawPhone && !rawPhone.includes("*")) {
+      const cleanPhone = normalizePhoneNumber(rawPhone);
+      if (cleanPhone) {
+        const phoneHash = hashPhoneNumberForContact(cleanPhone);
+        const refByHash = contactsCol.doc(`contact_${phoneHash.slice(0, 24)}`);
+        if (typeof refByHash.delete === "function") {
+          await refByHash.delete().catch(() => {});
+        }
+      }
+    }
+
+    res.status(200).json({ success: true, deletedId: rawId });
+  } catch (err: any) {
+    console.error("[Contact Delete Error]:", err);
+    res.status(500).json({ error: "Erreur lors de la suppression du contact." });
+  }
+};
+
+app.delete("/api/contacts/:id", handleContactDelete);
+
+export const handleContactInvite = async (req: express.Request, res: express.Response) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser || !authUser.uid) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+
+  // Contrôle d'adresse e-mail vérifiée : invitation de contacts bloquée si non vérifiée
+  if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
+    res.status(403).json({
+      success: false,
+      error: "EMAIL_NOT_VERIFIED",
+      message: "Veuillez confirmer votre adresse e-mail pour inviter des contacts de confiance."
+    });
+    return;
+  }
+
+  const rawPhone = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
+  const rawName = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 60) : "";
+  const rawRelation = typeof req.body?.relation === "string" ? req.body.relation.trim().slice(0, 40) : "Proche";
+  const whatsappEnabled = req.body?.whatsappEnabled !== false;
+  // Mode 'link' (ou sendSms === false) : génère uniquement le lien 48h /c/{jeton} (0 SMS serveur)
+  const isLinkOnlyMode = req.body?.mode === "link" || req.body?.sendSms === false;
+
+  const cleanPhone = normalizePhoneNumber(rawPhone);
+  const digitsOnly = cleanPhone.replace(/[^0-9]/g, "");
+
+  if (digitsOnly.length < 8 || digitsOnly.length > 15) {
+    res.status(400).json({ error: "Numéro de téléphone invalide (8 à 15 chiffres requis)." });
+    return;
+  }
+
+  if (!adminDb || typeof adminDb.runTransaction !== "function") {
+    res.status(503).json({ error: "Service de base de données indisponible (fail-closed)." });
+    return;
+  }
+
+  const uid = authUser.uid;
+  const phoneHash = hashPhoneNumberForContact(cleanPhone);
+  const contactId = `contact_${phoneHash.slice(0, 24)}`;
+  const phoneEncrypted = encryptSecretText(cleanPhone);
+  const phoneMasked = maskPhoneNumberForContact(cleanPhone);
+
+  const rawToken = crypto.randomBytes(24).toString("hex");
+  const tokenHash = hashInviteToken(rawToken);
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresAtMs = nowMs + TRUSTED_CONTACT_INVITE_TTL_MS;
+  const expiresAtIso = new Date(expiresAtMs).toISOString();
+  const dayBucket = nowIso.slice(0, 10); // YYYY-MM-DD UTC
+  const dayEndMs = Date.parse(`${dayBucket}T23:59:59.999Z`) + 24 * 60 * 60 * 1000;
+
+  const baseUrl = (process.env.APP_PUBLIC_URL || "https://afrisos.online").replace(/\/+$/, "");
+  const invitePath = `/c/${rawToken}`;
+  const inviteUrl = `${baseUrl}${invitePath}`;
+
+  const userRef = adminDb.collection("users").doc(uid);
+  const contactRef = userRef.collection("trustedContacts").doc(contactId);
+  const inviteDocRef = adminDb.collection("trustedContactInvites").doc(tokenHash);
+  const rateLimitRef = adminDb.collection("rateLimits").doc(`contact_invite_${uid}_${dayBucket}`);
+  const configDocRef = adminDb.collection("publicConfig").doc("system");
+
+  let inviterDisplayName = "Un proche";
+  let alreadyVerified = false;
+
+  try {
+    await adminDb.runTransaction(async (t) => {
+      // 1. READ PHASE (Fail-closed)
+      const [userSnap, contactSnap, rateSnap, configSnap] = await Promise.all([
+        t.get(userRef),
+        t.get(contactRef),
+        t.get(rateLimitRef),
+        t.get(configDocRef)
+      ]);
+
+      const userData = userSnap.exists ? userSnap.data() : {};
+      const candidateName = String(userData?.name || userData?.displayName || authUser.email?.split("@")[0] || "Un proche").trim();
+      if (candidateName) {
+        inviterDisplayName = candidateName.slice(0, 40);
+      }
+
+      if (contactSnap.exists) {
+        const existingContact = contactSnap.data();
+        if (existingContact?.status === "OPTED_OUT") {
+          throw new Error("CONTACT_OPTED_OUT");
+        }
+        if (existingContact?.status === "VERIFIED") {
+          alreadyVerified = true;
+          return;
+        }
+      }
+
+      // Rate limit: 5 invitations/jour/uid (avec TTL Firestore)
+      const rateDecision = evaluateFirestoreRateLimitWindow(
+        rateSnap.exists ? rateSnap.data() : undefined,
+        TRUSTED_CONTACT_INVITE_DAILY_LIMIT,
+        24 * 60 * 60 * 1000,
+        nowMs
+      );
+      if (!rateDecision.allowed) {
+        throw new Error("INVITE_RATE_LIMIT_EXCEEDED");
+      }
+
+      const configData = configSnap.exists ? configSnap.data() : {};
+      const smsMonthlyCount = Number(configData?.smsMonthlyCount || 0);
+      const smsInviteMonthlyCount = Number(configData?.smsInviteMonthlyCount || 0);
+
+      if (!isLinkOnlyMode) {
+        // Vérification plafond SMS : réserve dédiée aux invitations pour ne jamais épuiser le quota des vrais SOS
+        const smsEnabled = Boolean(configData?.smsServerEnabled);
+        const smsMonthlyLimit = Number(configData?.smsMonthlyLimit || 1000);
+        // Plafond mensuel des invitations plafonné à 50% par défaut (ou smsInviteMonthlyLimit configuré)
+        // afin de toujours préserver au moins 50% du plafond mensuel pour les alertes SOS réelles.
+        const configuredInviteLimit = Number(configData?.smsInviteMonthlyLimit || 0);
+        const smsInviteMonthlyLimit = configuredInviteLimit > 0 && configuredInviteLimit < smsMonthlyLimit
+          ? configuredInviteLimit
+          : Math.max(1, Math.floor(smsMonthlyLimit * 0.5));
+
+        const providerEnv = process.env.SMS_PROVIDER;
+        const apiUrlEnv = process.env.SMS_API_URL;
+        const apiKeyEnv = process.env.SMS_API_KEY;
+        const senderIdEnv = process.env.SMS_SENDER_ID;
+
+        if (!smsEnabled || !providerEnv || !apiUrlEnv || !apiKeyEnv || !senderIdEnv) {
+          throw new Error("SMS_SERVICE_DISABLED");
+        }
+
+        if (
+          smsMonthlyCount + 1 > smsInviteMonthlyLimit ||
+          smsInviteMonthlyCount + 1 > smsInviteMonthlyLimit ||
+          smsMonthlyCount + 1 > smsMonthlyLimit
+        ) {
+          throw new Error("INVITE_MONTHLY_CEILING_REACHED");
+        }
+      }
+
+      // 2. WRITE PHASE
+      t.set(rateLimitRef, {
+        key: `contact_invite_${uid}_${dayBucket}`,
+        uid,
+        count: rateDecision.nextCount,
+        resetAtMs: dayEndMs,
+        expiresAt: Timestamp.fromMillis(dayEndMs),
+        updatedAt: nowIso
+      }, { merge: true });
+
+      if (!isLinkOnlyMode) {
+        t.set(configDocRef, {
+          smsMonthlyCount: smsMonthlyCount + 1,
+          smsInviteMonthlyCount: smsInviteMonthlyCount + 1,
+          updatedAt: nowIso
+        }, { merge: true });
+      }
+
+      t.set(contactRef, {
+        id: contactId,
+        uid,
+        name: rawName || null,
+        relation: rawRelation || "Proche",
+        whatsappEnabled,
+        phoneHash,
+        phoneEncrypted,
+        phoneMasked,
+        status: "PENDING",
+        verifiedAt: null,
+        optedOutAt: null,
+        invitedAt: nowIso,
+        inviteExpiresAt: expiresAtIso,
+        updatedAt: nowIso
+      }, { merge: true });
+
+      t.set(inviteDocRef, {
+        tokenHash,
+        uid,
+        inviterName: inviterDisplayName,
+        contactId,
+        contactName: rawName || null,
+        phoneHash,
+        status: "PENDING",
+        createdAt: nowIso,
+        expiresAtMs,
+        expiresAt: Timestamp.fromMillis(expiresAtMs),
+        usedAt: null
+      });
+    });
+  } catch (txErr: any) {
+    const msg = txErr?.message || "";
+    if (msg === "CONTACT_OPTED_OUT") {
+      res.status(403).json({ error: "Ce contact a refusé de recevoir des alertes AfriSOS (opt-out)." });
+      return;
+    }
+    if (msg === "INVITE_RATE_LIMIT_EXCEEDED") {
+      res.status(429).json({ error: "Limite de 5 invitations de contacts de confiance par jour atteinte." });
+      return;
+    }
+    if (msg === "SMS_SERVICE_DISABLED") {
+      res.status(503).json({ error: "Le service d'envoi de SMS est actuellement désactivé ou non configuré." });
+      return;
+    }
+    if (msg === "INVITE_MONTHLY_CEILING_REACHED") {
+      res.status(403).json({ error: "Plafond mensuel de SMS d'invitation atteint (réserve SOS protégée)." });
+      return;
+    }
+    console.error("[Contact Invite Transaction Error (fail-closed)]:", txErr);
+    res.status(503).json({ error: "Impossible de vérifier les compteurs de sécurité. Envoi refusé (fail-closed)." });
+    return;
+  }
+
+  if (alreadyVerified) {
+    res.status(200).json({
+      success: true,
+      alreadyVerified: true,
+      contactId,
+      phoneMasked,
+      status: "VERIFIED",
+      message: "Ce contact de confiance est déjà vérifié."
+    });
+    return;
+  }
+
+  // Mode lien uniquement (0 SMS serveur) : renvoie directement le lien 48h /c/{jeton}
+  if (isLinkOnlyMode) {
+    res.status(200).json({
+      success: true,
+      mode: "link",
+      smsSent: false,
+      contactId,
+      phoneMasked,
+      status: "PENDING",
+      token: rawToken,
+      invitePath,
+      inviteUrl,
+      inviterName: inviterDisplayName,
+      expiresAt: expiresAtIso,
+      message: "Lien d'invitation valable 48h généré (0 SMS serveur)."
+    });
+    return;
+  }
+
+  // Envoi du SMS court d'invitation avec liens d'acceptation et de refus (valable 48h)
+  const acceptUrl = `${baseUrl}/api/contacts/confirm?token=${encodeURIComponent(rawToken)}&action=accept`;
+  const declineUrl = `${baseUrl}/api/contacts/confirm?token=${encodeURIComponent(rawToken)}&action=refuse`;
+  const rawSms = `${inviterDisplayName} vous ajoute comme contact de confiance AfriSOS. Pour accepter : ${acceptUrl}, pour refuser : ${declineUrl}`;
+  const smsText = cleanSmsText(rawSms);
+
+  try {
+    const providerEnv = process.env.SMS_PROVIDER;
+    const apiUrlEnv = process.env.SMS_API_URL || "";
+    const apiKeyEnv = process.env.SMS_API_KEY || "";
+    const senderIdEnv = process.env.SMS_SENDER_ID || "";
+    const smsProvider: SmsProvider = providerEnv === "HTTP"
+      ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
+      : new EmptySmsProvider();
+
+    const smsResult = await smsProvider.send(cleanPhone, smsText, {
+      sosId: `invite_${contactId}`,
+      contactId
+    });
+
+    if (smsResult.status !== "envoyé") {
+      res.status(502).json({
+        success: false,
+        contactId,
+        phoneMasked,
+        status: "PENDING",
+        token: rawToken,
+        invitePath,
+        inviteUrl,
+        error: "Échec de l'envoi du SMS d'invitation par l'opérateur."
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      smsSent: true,
+      contactId,
+      phoneMasked,
+      status: "PENDING",
+      token: rawToken,
+      invitePath,
+      inviteUrl,
+      inviterName: inviterDisplayName,
+      expiresAt: expiresAtIso,
+      message: "Invitation SMS envoyée au contact de confiance."
+    });
+  } catch (smsErr: any) {
+    console.error("[Contact Invite SMS Error]:", smsErr);
+    res.status(502).json({ error: "Erreur lors de l'envoi du SMS d'invitation." });
+  }
+};
+
+app.post("/api/contacts/invite", handleContactInvite);
+
+export const handleContactConfirm = async (req: express.Request, res: express.Response) => {
+  if (!adminDb || typeof adminDb.runTransaction !== "function") {
+    res.status(503).json({ error: "Service de base de données indisponible." });
+    return;
+  }
+
+  // Rate limit par IP dans Firestore avec TTL (fail-closed)
+  const clientIp = getClientIpAddress(req);
+  const ipHash = crypto.createHash("sha256").update(clientIp).digest("hex").slice(0, 32);
+  try {
+    const rateResult = await consumeFirestoreRateLimit(
+      `contact_confirm_ip_${ipHash}`,
+      TRUSTED_CONTACT_CONFIRM_IP_LIMIT,
+      TRUSTED_CONTACT_CONFIRM_IP_WINDOW_MS
+    );
+    if (!rateResult.allowed) {
+      res.status(429).json({ error: "Trop de tentatives. Veuillez réessayer ultérieurement." });
+      return;
+    }
+  } catch (rlErr) {
+    res.status(503).json({ error: "Vérification anti-abus indisponible." });
+    return;
+  }
+
+  const rawToken = typeof req.query?.token === "string"
+    ? req.query.token.trim()
+    : typeof req.body?.token === "string"
+      ? req.body.token.trim()
+      : "";
+
+  if (!rawToken || !/^[A-Za-z0-9_-]{16,128}$/.test(rawToken)) {
+    res.status(400).json({ error: "Jeton de confirmation invalide ou manquant." });
+    return;
+  }
+
+  const rawAction = String(
+    req.query?.action ?? req.body?.action ?? req.query?.decision ?? req.body?.decision ?? "accept"
+  ).trim().toLowerCase();
+
+  const tokenHash = hashInviteToken(rawToken);
+  const inviteDocRef = adminDb.collection("trustedContactInvites").doc(tokenHash);
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  // Consultation publique légère pour /c/{jeton} sans consommer le jeton
+  if (rawAction === "info" || req.path === "/api/contacts/invite-info") {
+    try {
+      const inviteSnap = await inviteDocRef.get();
+      if (!inviteSnap.exists) {
+        res.status(404).json({ error: "Jeton de confirmation introuvable." });
+        return;
+      }
+      const inviteData = inviteSnap.data() || {};
+      const uid = String(inviteData.uid || "");
+      const contactId = String(inviteData.contactId || "");
+      if (!uid || !contactId) {
+        res.status(404).json({ error: "Jeton de confirmation introuvable." });
+        return;
+      }
+      const [userSnap, contactSnap] = await Promise.all([
+        adminDb.collection("users").doc(uid).get(),
+        adminDb.collection("users").doc(uid).collection("trustedContacts").doc(contactId).get()
+      ]);
+      const userData = userSnap.exists ? userSnap.data() || {} : {};
+      const contactData = contactSnap.exists ? contactSnap.data() || {} : {};
+      const inviterName = String(
+        inviteData.inviterName || userData.name || userData.displayName || "Un proche"
+      ).trim();
+      const contactName = String(
+        contactData.name || inviteData.contactName || ""
+      ).trim();
+      const currentStatus = String(contactData.status || inviteData.finalStatus || inviteData.status || "PENDING");
+      const expiresAtMs = Number(inviteData.expiresAtMs || 0);
+      const expired = Boolean(expiresAtMs && nowMs > expiresAtMs && currentStatus === "PENDING");
+
+      res.status(200).json({
+        success: true,
+        inviterName,
+        contactName: contactName || null,
+        contactId,
+        status: currentStatus,
+        expired,
+        expiresAt: expiresAtMs ? new Date(expiresAtMs).toISOString() : null
+      });
+      return;
+    } catch (infoErr) {
+      console.error("[Contact Invite Info Error]:", infoErr);
+      res.status(500).json({ error: "Erreur serveur lors de la lecture de l'invitation." });
+      return;
+    }
+  }
+
+  const isDecline = ["refuse", "decline", "reject", "opt_out", "optout", "stop", "withdraw"].includes(rawAction);
+  const targetStatus: "VERIFIED" | "OPTED_OUT" = isDecline ? "OPTED_OUT" : "VERIFIED";
+
+  let idempotentReplay = false;
+  let withdrawnAfterVerify = false;
+  let resultingStatus: "VERIFIED" | "OPTED_OUT" = targetStatus;
+  let targetContactId = "";
+  let inviterName = "Un proche";
+
+  try {
+    await adminDb.runTransaction(async (t) => {
+      const inviteSnap = await t.get(inviteDocRef);
+      if (!inviteSnap.exists) {
+        throw new Error("TOKEN_NOT_FOUND");
+      }
+
+      const inviteData = inviteSnap.data() || {};
+      const uid = String(inviteData.uid || "");
+      const contactId = String(inviteData.contactId || "");
+      if (!uid || !contactId) {
+        throw new Error("TOKEN_NOT_FOUND");
+      }
+      targetContactId = contactId;
+      if (inviteData.inviterName) {
+        inviterName = String(inviteData.inviterName);
+      }
+
+      const contactRef = adminDb!.collection("users").doc(uid).collection("trustedContacts").doc(contactId);
+      const contactSnap = await t.get(contactRef);
+      const currentContactStatus = contactSnap.exists ? contactSnap.data()?.status : undefined;
+
+      // Idempotence & retrait à tout moment :
+      // - Si la décision demandée est identique à l'état actuel -> rejeu idempotent (200)
+      // - Si le contact était VERIFIED et demande à se retirer (OPTED_OUT) -> retrait autorisé à tout moment !
+      // - Si le contact était OPTED_OUT et tente d'accepter avec le même jeton -> jeton déjà utilisé (409)
+      if (inviteData.usedAt) {
+        const previousDecision = currentContactStatus || inviteData.finalStatus;
+        if (previousDecision === targetStatus) {
+          idempotentReplay = true;
+          resultingStatus = previousDecision;
+          return;
+        }
+        if (previousDecision === "VERIFIED" && targetStatus === "OPTED_OUT") {
+          withdrawnAfterVerify = true;
+          resultingStatus = "OPTED_OUT";
+          t.set(contactRef, {
+            status: "OPTED_OUT",
+            optedOutAt: nowIso,
+            updatedAt: nowIso
+          }, { merge: true });
+          t.set(inviteDocRef, {
+            finalStatus: "OPTED_OUT",
+            optedOutAt: nowIso,
+            updatedAt: nowIso
+          }, { merge: true });
+          return;
+        }
+        throw new Error("TOKEN_ALREADY_USED");
+      }
+
+      const expiresAtMs = Number(inviteData.expiresAtMs || 0);
+      if (targetStatus === "VERIFIED" && (!expiresAtMs || nowMs > expiresAtMs)) {
+        throw new Error("TOKEN_EXPIRED");
+      }
+      if (targetStatus === "OPTED_OUT" && !expiresAtMs) {
+        throw new Error("TOKEN_EXPIRED");
+      }
+
+      const contactUpdate: Record<string, any> = {
+        status: targetStatus,
+        updatedAt: nowIso
+      };
+      if (targetStatus === "VERIFIED") {
+        contactUpdate.verifiedAt = nowIso;
+        contactUpdate.optedOutAt = null;
+      } else {
+        contactUpdate.optedOutAt = nowIso;
+      }
+
+      t.set(contactRef, contactUpdate, { merge: true });
+      t.set(inviteDocRef, {
+        usedAt: nowIso,
+        finalStatus: targetStatus,
+        updatedAt: nowIso
+      }, { merge: true });
+    });
+
+    res.status(200).json({
+      success: true,
+      idempotent: idempotentReplay,
+      withdrawn: withdrawnAfterVerify,
+      contactId: targetContactId,
+      inviterName,
+      status: resultingStatus,
+      message: resultingStatus === "VERIFIED"
+        ? "Votre numéro est désormais confirmé comme contact de confiance AfriSOS."
+        : "Votre refus a été enregistré. Vous ne recevrez aucun SMS d'alerte."
+    });
+  } catch (err: any) {
+    const msg = err?.message || "";
+    if (msg === "TOKEN_NOT_FOUND") {
+      res.status(404).json({ error: "Jeton de confirmation introuvable." });
+      return;
+    }
+    if (msg === "TOKEN_EXPIRED") {
+      res.status(410).json({ error: "Ce lien de confirmation a expiré (validité 48h)." });
+      return;
+    }
+    if (msg === "TOKEN_ALREADY_USED") {
+      res.status(409).json({ error: "Ce jeton à usage unique a déjà été utilisé." });
+      return;
+    }
+    console.error("[Contact Confirm Error]:", err);
+    res.status(500).json({ error: "Erreur serveur lors de la confirmation du contact." });
+  }
+};
+
+app.get("/api/contacts/confirm", handleContactConfirm);
+app.post("/api/contacts/confirm", handleContactConfirm);
+app.get("/api/contacts/invite-info", handleContactConfirm);
+
+async function notifyVerifiedAfriSosContactsInAppAndPush(
+  ownerUid: string,
+  sosId: string,
+  sosData: Record<string, any>,
+  shareUrl: string,
+  verifiedContactsRaw: Array<Record<string, any>>
+): Promise<string[]> {
+  if (!adminDb || !Array.isArray(verifiedContactsRaw) || verifiedContactsRaw.length === 0) {
+    return [];
+  }
+
+  const notifiedUserIds: string[] = [];
+  const firstName = String(sosData?.userName || "Un proche").split(" ")[0];
+  const zoneName = String(sosData?.city || "Sa position");
+  const notifTitle = `🚨 Alerte SOS — ${sosData?.userName || "Un proche"}`;
+  const notifMessage = `${firstName} a déclenché une alerte SOS AfriSOS à ${zoneName}. Vous êtes dans son Cercle de confiance vérifié.`;
+
+  for (const c of verifiedContactsRaw) {
+    if (!c || c.status !== "VERIFIED") continue;
+    let targetUid = typeof c.linkedUserId === "string" && c.linkedUserId.trim() ? c.linkedUserId.trim() : "";
+    const decryptedPhone = decryptTrustedContactPhone(c.phoneEncrypted);
+    const cleanPhone = decryptedPhone ? normalizePhoneNumber(decryptedPhone) : "";
+    const phoneHash = String(c.phoneHash || (cleanPhone ? hashPhoneNumberForContact(cleanPhone) : ""));
+
+    if (!targetUid && adminDb) {
+      try {
+        if (phoneHash) {
+          const byHashSnap = await adminDb.collection("users").where("phoneHash", "==", phoneHash).limit(1).get();
+          if (!byHashSnap.empty) {
+            targetUid = byHashSnap.docs[0].id;
+          }
+        }
+        if (!targetUid && cleanPhone) {
+          const byPhoneSnap = await adminDb.collection("users").where("phone", "==", cleanPhone).limit(1).get();
+          if (!byPhoneSnap.empty) {
+            targetUid = byPhoneSnap.docs[0].id;
+          }
+        }
+        if (!targetUid && cleanPhone) {
+          const byPhoneNumSnap = await adminDb.collection("users").where("phoneNumber", "==", cleanPhone).limit(1).get();
+          if (!byPhoneNumSnap.empty) {
+            targetUid = byPhoneNumSnap.docs[0].id;
+          }
+        }
+      } catch {
+        // Ignorer les erreurs de recherche utilisateur non bloquantes
+      }
+    }
+
+    if (!targetUid || targetUid === ownerUid || notifiedUserIds.includes(targetUid)) {
+      continue;
+    }
+
+    try {
+      const notifId = `sos_trusted_${sosId}_${targetUid}`;
+      const notifDoc = {
+        id: notifId,
+        title: notifTitle,
+        message: notifMessage,
+        type: "sos_trusted_contact",
+        read: false,
+        createdAt: new Date().toISOString(),
+        metadata: {
+          sosId,
+          userId: ownerUid,
+          userName: sosData?.userName || "Un proche",
+          city: zoneName,
+          location: sosData?.location || null,
+          shareUrl
+        }
+      };
+
+      await adminDb
+        .collection("users")
+        .doc(targetUid)
+        .collection("notifications")
+        .doc(notifId)
+        .set(notifDoc, { merge: true });
+
+      notifiedUserIds.push(targetUid);
+
+      if (vapidKeys && vapidKeys.publicKey && vapidKeys.privateKey && !isBackgroundJobsDisabled) {
+        try {
+          const tokensSnap = await adminDb.collection("users").doc(targetUid).collection("push_tokens").get();
+          if (!tokensSnap.empty) {
+            webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+            const pushPayload = JSON.stringify({
+              title: notifTitle,
+              body: notifMessage,
+              icon: "/icons/icon-192.png",
+              badge: "/icons/icon-192.png",
+              tag: `afrisos_sos_trusted_${sosId}`,
+              data: { url: shareUrl, sosId, type: "sos_trusted_contact" }
+            });
+            for (const tokenDoc of tokensSnap.docs) {
+              const sub = tokenDoc.data();
+              if (sub && sub.endpoint && sub.keys) {
+                await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, pushPayload).catch(() => {});
+              }
+            }
+          }
+        } catch {
+          // Non bloquant
+        }
+      }
+    } catch {
+      // Non bloquant pour le reste du SOS
+    }
+  }
+
+  return notifiedUserIds;
+}
+
+// 8. POST /api/sos/notify-contacts (Phase B Full Server-Side Envoi)
+export let handleSosNotifyContacts: (req: express.Request, res: express.Response) => Promise<void>;
+app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: express.Request, res: express.Response) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     res.status(401).json({ error: "Authentification requise." });
     return;
   }
 
-  const { sosId, contacts: rawContacts } = req.body || {};
-  if (!sosId) {
+  // Note de sécurité : les numéros du body (req.body.contacts) sont strictement ignorés.
+  // Seuls les contacts VERIFIED stockés dans users/{uid}/trustedContacts sont utilisés.
+  const { sosId } = req.body || {};
+  if (!sosId || typeof sosId !== "string") {
     res.status(400).json({ error: "sosId manquant." });
     return;
   }
@@ -11167,52 +12499,65 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       return;
     }
 
-    // Always notify the Founder on SOS trigger with strict deduplication, regardless of SMS or contacts state
+    // Always notify the Founder on SOS trigger with strict deduplication, regardless of SMS or contacts state.
+    // Un vrai SOS n'est JAMAIS bloqué par une erreur SMS.
     const shareId = req.body?.shareId || sosData?.shareId;
     const shareUrl = shareId ? `https://afrisos.online/s/${shareId}` : `https://afrisos.online/?route=sos_monitoring&sosId=${sosId}`;
     triggerFounderSosPushWithDeduplication(sosId, sosData, shareUrl, 'REST_NOTIFY').catch((pushErr) => {
       console.warn("[SOS Notify Push Notification Warning]:", pushErr);
     });
 
-    // 2. Idempotence Check
+    // 2. Fast pre-check for idempotence (strict check is inside Firestore transaction below)
     if (sosData?.serverContactsNotifiedAt) {
       res.status(400).json({ error: "Les contacts de confiance ont déjà été notifiés par le serveur pour ce SOS." });
       return;
     }
 
-    // 3. Fetch publicConfig for SMS status, monthly count and limit
-    const configDocRef = adminDb.collection("publicConfig").doc("system");
-    const configSnap = await configDocRef.get();
-    const configData = configSnap.exists ? configSnap.data() : {};
-
-    const smsEnabled = Boolean(configData?.smsServerEnabled);
-    const smsMonthlyLimit = Number(configData?.smsMonthlyLimit || 1000);
-    const smsMonthlyCount = Number(configData?.smsMonthlyCount || 0);
-
+    // 3. Check SMS environment variables
     const providerEnv = process.env.SMS_PROVIDER;
     const apiUrlEnv = process.env.SMS_API_URL;
     const apiKeyEnv = process.env.SMS_API_KEY;
     const senderIdEnv = process.env.SMS_SENDER_ID;
 
+    const configDocRef = adminDb.collection("publicConfig").doc("system");
+    const configSnap = await configDocRef.get();
+    const configData = configSnap.exists ? configSnap.data() : {};
+    const smsEnabled = Boolean(configData?.smsServerEnabled);
+
     // 4. Verification if SMS Server is enabled and environment variables are present
     if (!smsEnabled || !providerEnv || !apiUrlEnv || !apiKeyEnv || !senderIdEnv) {
+      // Même si le serveur SMS est désactivé, les contacts VERIFIED qui ont un compte AfriSOS
+      // reçoivent leur notification in-app + WebPush.
+      const trustedSnapDisabled = await adminDb
+        .collection("users")
+        .doc(authUser.uid)
+        .collection("trustedContacts")
+        .get()
+        .catch(() => null);
+      const verifiedWhenDisabled = (trustedSnapDisabled?.docs || [])
+        .map((d: any) => ({ id: d.id, ...(d.data() as any) }))
+        .filter((c: any) => c && c.status === "VERIFIED");
+      const inAppNotifiedUserIds = await notifyVerifiedAfriSosContactsInAppAndPush(
+        authUser.uid,
+        sosId,
+        sosData || {},
+        shareUrl,
+        verifiedWhenDisabled
+      );
+
       res.status(200).json({
         success: false,
         disabled: true,
         results: [],
         sentCount: 0,
+        inAppNotifiedCount: inAppNotifiedUserIds.length,
+        inAppNotifiedUserIds,
         message: "L'envoi automatique de SMS par le serveur est actuellement désactivé ou non configuré."
       });
       return;
     }
 
-    // 5. Ceiling Limit Check (Monthly Count vs Limit)
-    if (smsMonthlyCount >= smsMonthlyLimit) {
-      res.status(403).json({ error: "Plafond global de SMS mensuels atteint par le système." });
-      return;
-    }
-
-    // 6. Compute effective Security Pack / Free limits (dailySosSmsLimit, maxAutoContacts)
+    // 5. Compute effective Security Pack / Free limits (dailySosSmsLimit, maxAutoContacts)
     const {
       computeEffectiveSecurityLimits,
       getUtcDateString
@@ -11230,47 +12575,180 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
     const dailyLimit = effective.dailySosSmsLimit;
     const maxAutoContacts = effective.maxAutoContacts;
 
-    // Validate emergency contacts strictly from request body (maxAutoContacts, valid phone, never stored in DB)
-    const incomingList: any[] = Array.isArray(rawContacts) ? rawContacts : [];
-    const contacts = incomingList
-      .filter((c) => {
-        if (!c || typeof c.phone !== "string") return false;
-        const digitsOnly = c.phone.replace(/[^0-9]/g, "");
-        return digitsOnly.length >= 8 && digitsOnly.length <= 15;
-      })
-      .slice(0, maxAutoContacts)
-      .map((c, idx) => ({
-        id: typeof c.id === "string" && c.id.trim() ? c.id.trim().slice(0, 64) : `cnt_${idx + 1}`,
-        phone: c.phone.trim()
-      }));
+    // 6. Load ONLY server-side VERIFIED trusted contacts from users/{uid}/trustedContacts
+    // Client-supplied contacts in req.body are completely ignored. OPTED_OUT and PENDING are never notified.
+    const trustedSnap = await adminDb
+      .collection("users")
+      .doc(authUser.uid)
+      .collection("trustedContacts")
+      .get();
+
+    const verifiedContactsRaw = (trustedSnap.docs || [])
+      .map((docSnap) => ({ id: docSnap.id, ...(docSnap.data() as any) }))
+      .filter((c) => c && c.status === "VERIFIED");
+
+    const contacts: Array<{ id: string; phone: string }> = [];
+    for (const c of verifiedContactsRaw) {
+      if (contacts.length >= maxAutoContacts) break;
+      const decryptedPhone = decryptTrustedContactPhone(c.phoneEncrypted);
+      if (!decryptedPhone) continue;
+      const digitsOnly = decryptedPhone.replace(/[^0-9]/g, "");
+      if (digitsOnly.length >= 8 && digitsOnly.length <= 15) {
+        contacts.push({
+          id: String(c.id).slice(0, 64),
+          phone: decryptedPhone
+        });
+      }
+    }
 
     if (contacts.length === 0) {
       res.status(200).json({
         success: true,
         results: [],
         sentCount: 0,
-        message: "Aucun contact de confiance valide fourni."
+        inAppNotifiedCount: 0,
+        inAppNotifiedUserIds: [],
+        message: "Aucun contact de confiance vérifié disponible pour ce compte."
       });
       return;
     }
 
-    // 7. Rate Limit Protection via sosNotifyCounters/{uid}_{YYYY-MM-DD UTC}
-    const utcDateStr = getUtcDateString(new Date());
+    // 7. Transactional Reservation & Fail-Closed Rate Limit / Ceiling Protection
+    // On réserve l'envoi dans une transaction Firestore AVANT d'appeler le fournisseur SMS :
+    // - Vérifie que serverContactsNotifiedAt n'est pas déjà défini (idempotence stricte anti-concurrence)
+    // - Vérifie et incrémente le compteur quotidien sosNotifyCounters/{uid}_{YYYY-MM-DD} + rateLimits avec TTL
+    // - Vérifie et incrémente le compteur mensuel global publicConfig/system.smsMonthlyCount
+    // - Si la lecture ou la transaction échoue, l'envoi SMS est REFUSÉ (fail-closed).
+    if (typeof adminDb.runTransaction !== "function") {
+      res.status(503).json({ error: "Transactions indisponibles. Envoi SMS refusé par sécurité (fail-closed)." });
+      return;
+    }
+
+    const nowDate = new Date();
+    const utcDateStr = getUtcDateString(nowDate);
+    const reservedAtIso = nowDate.toISOString();
+    const dayEndMs = Date.parse(`${utcDateStr}T23:59:59.999Z`) + 24 * 60 * 60 * 1000;
     const counterDocRef = adminDb.collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`);
+    const rateLimitDocRef = adminDb.collection("rateLimits").doc(`sos_notify_${authUser.uid}_${utcDateStr}`);
+
+    let reservedMonthlyCount = 0;
+    let effectiveMonthlyLimit = 1000;
+
     try {
-      const counterSnap = await counterDocRef.get();
-      const usedToday = counterSnap.exists ? Number(counterSnap.data()?.count || 0) : 0;
-      if (usedToday >= dailyLimit) {
+      await adminDb.runTransaction(async (t) => {
+        const [freshSosSnap, freshConfigSnap, counterSnap, rateSnap] = await Promise.all([
+          t.get(sosDocRef),
+          t.get(configDocRef),
+          t.get(counterDocRef),
+          t.get(rateLimitDocRef)
+        ]);
+
+        if (!freshSosSnap.exists) {
+          throw new Error("SOS_NOT_FOUND");
+        }
+        const freshSosData = freshSosSnap.data() || {};
+        if (freshSosData.serverContactsNotifiedAt) {
+          throw new Error("ALREADY_NOTIFIED");
+        }
+
+        const freshConfig = freshConfigSnap.exists ? freshConfigSnap.data() : {};
+        if (!freshConfig?.smsServerEnabled) {
+          throw new Error("SMS_DISABLED");
+        }
+
+        const smsMonthlyLimit = Number(freshConfig?.smsMonthlyLimit || 1000);
+        const smsMonthlyCount = Number(freshConfig?.smsMonthlyCount || 0);
+        effectiveMonthlyLimit = smsMonthlyLimit;
+
+        if (smsMonthlyCount >= smsMonthlyLimit || smsMonthlyCount + contacts.length > smsMonthlyLimit) {
+          throw new Error("MONTHLY_CEILING_REACHED");
+        }
+
+        const usedTodayCounter = counterSnap.exists ? Number(counterSnap.data()?.count || 0) : 0;
+        const rateDecision = evaluateFirestoreRateLimitWindow(
+          rateSnap.exists ? rateSnap.data() : undefined,
+          dailyLimit,
+          24 * 60 * 60 * 1000,
+          nowDate.getTime()
+        );
+
+        if (usedTodayCounter >= dailyLimit || !rateDecision.allowed) {
+          throw new Error("DAILY_LIMIT_REACHED");
+        }
+
+        reservedMonthlyCount = smsMonthlyCount + contacts.length;
+
+        // WRITE PHASE: Réservation atomique avant l'envoi SMS
+        t.set(sosDocRef, {
+          serverContactsNotifiedAt: reservedAtIso,
+          serverContactsNotifying: true
+        }, { merge: true });
+
+        t.set(counterDocRef, {
+          uid: authUser.uid,
+          date: utcDateStr,
+          count: usedTodayCounter + 1,
+          expiresAt: Timestamp.fromMillis(dayEndMs),
+          updatedAt: reservedAtIso
+        }, { merge: true });
+
+        t.set(rateLimitDocRef, {
+          key: `sos_notify_${authUser.uid}_${utcDateStr}`,
+          uid: authUser.uid,
+          count: Math.max(usedTodayCounter + 1, rateDecision.nextCount),
+          resetAtMs: dayEndMs,
+          expiresAt: Timestamp.fromMillis(dayEndMs),
+          updatedAt: reservedAtIso
+        }, { merge: true });
+
+        t.set(configDocRef, {
+          smsMonthlyCount: reservedMonthlyCount,
+          updatedAt: reservedAtIso
+        }, { merge: true });
+      });
+    } catch (txErr: any) {
+      const code = txErr?.message || "";
+      if (code === "ALREADY_NOTIFIED") {
+        res.status(400).json({ error: "Les contacts de confiance ont déjà été notifiés par le serveur pour ce SOS." });
+        return;
+      }
+      if (code === "SMS_DISABLED") {
+        res.status(200).json({
+          success: false,
+          disabled: true,
+          results: [],
+          sentCount: 0,
+          message: "L'envoi automatique de SMS par le serveur est actuellement désactivé."
+        });
+        return;
+      }
+      if (code === "MONTHLY_CEILING_REACHED") {
+        res.status(403).json({ error: "Plafond global de SMS mensuels atteint par le système." });
+        return;
+      }
+      if (code === "DAILY_LIMIT_REACHED") {
         res.status(429).json({
           error: `Limite de ${dailyLimit} SOS avec SMS automatiques atteinte aujourd'hui. Appelez directement les secours. Le Pack Sécurité augmente cette limite.`
         });
         return;
       }
-    } catch (limitErr) {
-      console.warn("[SOS Notify] Vérification compteur quotidien indisponible, envoi maintenu:", limitErr);
+      console.error("[SOS Notify] Échec lecture/transaction compteur (fail-closed):", txErr);
+      res.status(503).json({
+        error: "Vérification des compteurs SMS indisponible. Envoi SMS refusé par sécurité (fail-closed), mais votre alerte SOS est bien enregistrée."
+      });
+      return;
     }
 
-    // 8. Choose SmsProvider
+    // 8. Notification in-app + WebPush pour les contacts VERIFIED ayant un compte AfriSOS
+    const inAppNotifiedUserIds = await notifyVerifiedAfriSosContactsInAppAndPush(
+      authUser.uid,
+      sosId,
+      sosData || {},
+      shareUrl,
+      verifiedContactsRaw
+    );
+
+    // 9. Choose SmsProvider
     const smsProvider: SmsProvider = providerEnv === 'HTTP' 
       ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
       : new EmptySmsProvider();
@@ -11284,7 +12762,7 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
     const rawMessage = `${firstName} a declenche une alerte SOS AfriSOS a ${zoneName}. ${positionText}. Appelle-le ou prevenez les secours (170/180/185).`;
     const messageToSend = cleanSmsText(rawMessage);
 
-    // 9. Process and send SMS notifications
+    // 10. Process and send SMS notifications (un vrai SOS ne plante jamais si un SMS échoue)
     const serverSmsNotified = sosData?.serverSmsNotified || {};
     const notifiedIds: string[] = sosData?.serverSmsNotifiedIds || [];
     let smsSentCount = 0;
@@ -11300,7 +12778,14 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       if (!c.phone) continue;
       const cleanPhone = normalizePhoneNumber(c.phone);
 
-      const smsResult = await smsProvider.send(cleanPhone, messageToSend, { sosId, contactId: c.id });
+      let smsResult: SmsResult;
+      try {
+        smsResult = await smsProvider.send(cleanPhone, messageToSend, { sosId, contactId: c.id });
+      } catch (sendErr) {
+        console.warn("[SOS Notify] Erreur fournisseur SMS isolée (SOS maintenu):", sendErr);
+        smsResult = { id: "", status: 'échec' };
+      }
+
       const nowEntryIso = new Date().toISOString();
       const deliveryLabel = smsResult.status === 'envoyé' ? 'livré' : 'échec';
       serverSmsNotified[c.id] = {
@@ -11316,7 +12801,7 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
 
       results.push({
         contactId: c.id,
-        phone: cleanPhone,
+        phone: maskPhoneNumberForContact(cleanPhone),
         providerMessageId: smsResult.id,
         status: smsResult.status,
         ok: smsResult.status === 'envoyé'
@@ -11325,81 +12810,26 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       if (typeof sosDocRef.collection === "function") {
         await sosDocRef.collection("notifications").doc(c.id).set({
           contactId: c.id,
-          phone: cleanPhone,
+          phoneMasked: maskPhoneNumberForContact(cleanPhone),
           providerMessageId: smsResult.id || null,
           status: deliveryLabel,
           rawStatus: smsResult.status,
           timestamp: nowEntryIso
         }, { merge: true }).catch(() => {});
       }
-
-      // Automatic Retry Sequence after 20 seconds on failures
-      if (smsResult.status === 'échec') {
-        setTimeout(async () => {
-          console.log(`[SmsRetry] Retrying SMS to ${cleanPhone} (SOS: ${sosId})...`);
-          const retryResult = await smsProvider.send(cleanPhone, messageToSend, { sosId, contactId: c.id });
-          if (retryResult.status !== 'échec') {
-            const freshSnap = await sosDocRef.get();
-            if (freshSnap.exists) {
-              const freshData = freshSnap.data();
-              const freshNotified = { ...freshData?.serverSmsNotified };
-              const retryIso = new Date().toISOString();
-              freshNotified[c.id] = {
-                providerMessageId: retryResult.id,
-                status: retryResult.status,
-                timestamp: retryIso
-              };
-              const freshIds = Array.from(new Set([...(freshData?.serverSmsNotifiedIds || []), retryResult.id]));
-              await sosDocRef.update({
-                serverSmsNotified: freshNotified,
-                serverSmsNotifiedIds: freshIds
-              });
-              if (typeof sosDocRef.collection === "function") {
-                await sosDocRef.collection("notifications").doc(c.id).set({
-                  contactId: c.id,
-                  phone: cleanPhone,
-                  providerMessageId: retryResult.id || null,
-                  status: 'livré',
-                  rawStatus: retryResult.status,
-                  timestamp: retryIso
-                }, { merge: true }).catch(() => {});
-              }
-              // Increment monthly counts on retry success
-              await configDocRef.update({
-                smsMonthlyCount: FieldValue.increment(1)
-              });
-            }
-          }
-        }, 20000);
-      }
     }
 
-    // 10. Update Monthly Global Counts & Alert at 80%
-    const nextMonthlyCount = smsMonthlyCount + smsSentCount;
-    await configDocRef.update({
-      smsMonthlyCount: FieldValue.increment(smsSentCount)
-    });
+    const isCeilingAlertActive = reservedMonthlyCount >= (effectiveMonthlyLimit * 0.8);
 
-    const isCeilingAlertActive = nextMonthlyCount >= (smsMonthlyLimit * 0.8);
-
-    // 11. Update SOS Alert Document & Increment Daily Counter if at least 1 SMS sent
+    // 11. Finalize SOS Alert Document with SMS delivery statuses
     const notifiedAt = new Date().toISOString();
     await sosDocRef.update({
-      serverContactsNotifiedAt: notifiedAt,
+      serverContactsNotifiedAt: reservedAtIso,
+      serverContactsNotifying: false,
       serverSmsNotified,
-      serverSmsNotifiedIds: notifiedIds
-    });
-
-    if (smsSentCount > 0) {
-      await counterDocRef.set({
-        uid: authUser.uid,
-        date: utcDateStr,
-        count: FieldValue.increment(1),
-        updatedAt: notifiedAt
-      }, { merge: true }).catch((cntErr) => {
-        console.warn("[SOS Notify] Échec incrémentation sosNotifyCounters:", cntErr);
-      });
-    }
+      serverSmsNotifiedIds: notifiedIds,
+      trustedContactsInAppNotifiedUserIds: inAppNotifiedUserIds
+    }).catch(() => {});
 
     // 12. Log in deploymentAuditLogs
     await adminDb.collection("deploymentAuditLogs").add({
@@ -11408,33 +12838,49 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       action: "SMS_NOTIFY_CONTACTS",
       sosId,
       sentCount: smsSentCount,
+      inAppNotifiedCount: inAppNotifiedUserIds.length,
       warningAt80: isCeilingAlertActive
-    });
+    }).catch(() => {});
 
     res.json({
       success: smsSentCount > 0,
+      sosRecorded: true,
       results,
       sentCount: smsSentCount,
-      message: `${smsSentCount} SMS envoyé(s) avec succès par le serveur.`,
+      inAppNotifiedCount: inAppNotifiedUserIds.length,
+      inAppNotifiedUserIds,
+      message: smsSentCount > 0
+        ? `${smsSentCount} SMS envoyé(s) avec succès par le serveur.`
+        : "Alerte SOS maintenue, mais l'envoi SMS aux contacts a échoué.",
       warningAt80: isCeilingAlertActive
     });
   } catch (err: any) {
     console.error("[Notify Contacts server error]:", err);
     res.status(500).json({ error: "Erreur serveur lors de la notification des contacts." });
   }
-});
+}));
 
-// 9. POST /api/sms/delivery-status Webhook (Secured by Secret Token)
-app.post("/api/sms/delivery-status", async (req, res) => {
+// 9. POST /api/sms/delivery-status Webhook (Secured by Secret Token in Authorization header ONLY)
+export const handleSmsDeliveryStatus = async (req: express.Request, res: express.Response) => {
   const webhookSecret = (process.env.SMS_WEBHOOK_SECRET || "").trim();
   if (!webhookSecret) {
     res.status(503).json({ error: "Webhook non configuré" });
     return;
   }
 
-  const authHeader = typeof req.headers["authorization"] === "string" ? req.headers["authorization"] : "";
-  const querySecret = typeof req.query.secret === "string" ? req.query.secret : "";
-  const providedToken = authHeader ? authHeader.replace(/^Bearer\s+/i, "").trim() : querySecret.trim();
+  // Sécurité : refuser tout secret passé dans l'URL (?secret=...) pour éviter la fuite dans les journaux HTTP
+  if (req.query && req.query.secret !== undefined) {
+    res.status(401).json({ error: "Non autorise. Le secret ne doit jamais etre transmis dans l'URL (?secret=)." });
+    return;
+  }
+
+  const authHeader = typeof req.headers["authorization"] === "string" ? req.headers["authorization"].trim() : "";
+  if (!authHeader) {
+    res.status(401).json({ error: "Non autorise. En-tete Authorization requis." });
+    return;
+  }
+
+  const providedToken = authHeader.replace(/^Bearer\s+/i, "").trim();
 
   const expectedBuf = Buffer.from(webhookSecret, "utf8");
   const providedBuf = Buffer.from(providedToken, "utf8");
@@ -11501,7 +12947,9 @@ app.post("/api/sms/delivery-status", async (req, res) => {
     console.error("[SMS Webhook Error]:", err);
     res.status(500).json({ error: "Erreur serveur." });
   }
-});
+};
+
+app.post("/api/sms/delivery-status", handleSmsDeliveryStatus);
 
 // 10. POST /api/sos/test-sms-founder (Sovereign Founder Only Test SMS)
 app.post("/api/sos/test-sms-founder", async (req, res) => {
@@ -17100,6 +18548,13 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
+        return res.status(403).json({
+          success: false,
+          error: "EMAIL_NOT_VERIFIED",
+          message: "Veuillez confirmer votre adresse e-mail pour convertir des jetons."
+        });
       }
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible" });

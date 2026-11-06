@@ -218,13 +218,18 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
 
   const handleSave = async () => {
     if (!selectedMethod) return;
+    if (selectedMethod.id === 'pi_spi' && editingStatus === 'ACTIVE' && !editingPhone.trim()) {
+      setSaveErrorMsg("Veuillez saisir l'alias PI-SPI avant d'activer l'interrupteur.");
+      return;
+    }
     setIsSaving(true);
     setSaveSuccessMsg(null);
     setSaveErrorMsg(null);
     try {
       await savePaymentMethodConfig(selectedMethod.id, {
         phoneNumber: editingPhone.trim(),
-        status: editingStatus
+        alias: selectedMethod.id === 'pi_spi' ? editingPhone.trim() : undefined,
+        status: selectedMethod.id === 'pi_spi' && !editingPhone.trim() ? 'INACTIVE' : editingStatus
       });
       triggerQuickAction(`Moyen ${selectedMethod.name} mis à jour : ${editingStatus}`);
       setSaveSuccessMsg('Modifications enregistrées avec succès dans Firestore.');
@@ -327,7 +332,8 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
     paymentMethods.wave,
     paymentMethods.orange_money,
     paymentMethods.mtn_momo,
-    paymentMethods.moov_money
+    paymentMethods.moov_money,
+    paymentMethods.pi_spi
   ].filter(Boolean);
 
   const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
@@ -843,7 +849,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
 
                   <div className="space-y-1">
                     <span className="text-[9px] uppercase font-mono font-bold text-[#57524D] dark:text-slate-400 block">
-                      Numéro de réception :
+                      {gw.id === 'pi_spi' ? 'Alias PI-SPI :' : 'Numéro de réception :'}
                     </span>
                     {gw.phoneNumber ? (
                       <span className="font-mono text-xs font-bold text-[#171513] dark:text-white block truncate">
@@ -1102,23 +1108,25 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
 
               <div className="space-y-2">
                 <label className="block text-[11px] font-mono uppercase font-black text-[#57524D] dark:text-slate-300 tracking-wider">
-                  2. Numéro de paiement officiel
+                  {selectedMethod.id === 'pi_spi' ? '2. Alias PI-SPI officiel (tous réseaux)' : '2. Numéro de paiement officiel'}
                 </label>
                 <input
                   type="text"
                   value={editingPhone}
                   onChange={(e) => setEditingPhone(e.target.value)}
-                  placeholder="Ex: +225 07 00 00 00 00"
+                  placeholder={selectedMethod.id === 'pi_spi' ? 'Saisir votre alias PI-SPI officiel' : 'Ex: +225 07 00 00 00 00'}
                   className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#FAF7F0] dark:bg-[#050505] border border-[#D4AF37]/30 text-[#171513] dark:text-white font-mono focus:outline-none focus:border-[#D4AF37] text-sm"
                 />
                 <div className="text-[11px] text-[#57524D] dark:text-slate-400 leading-relaxed">
                   {editingPhone.trim() ? (
                     <span className="text-emerald-700 dark:text-emerald-400 font-bold block">
-                      ✓ Numéro enregistré pour les citoyens : <span className="font-mono">{editingPhone.trim()}</span>
+                      ✓ {selectedMethod.id === 'pi_spi' ? 'Alias PI-SPI' : 'Numéro'} enregistré pour les citoyens : <span className="font-mono">{editingPhone.trim()}</span>
                     </span>
                   ) : (
                     <span className="text-amber-700 dark:text-amber-400 italic font-semibold block">
-                      ℹ Aucun numéro configuré. L'application affichera « Non configuré » aux citoyens sans inventer de numéro fictif.
+                      ℹ {selectedMethod.id === 'pi_spi'
+                        ? "Aucun alias configuré. Tant que l'alias est vide, PI-SPI reste inactif et masqué dans le formulaire de recharge."
+                        : "Aucun numéro configuré. L'application affichera « Non configuré » aux citoyens sans inventer de numéro fictif."}
                     </span>
                   )}
                 </div>

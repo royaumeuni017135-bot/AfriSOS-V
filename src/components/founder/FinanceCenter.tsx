@@ -90,6 +90,11 @@ import {
   saveWalletConfig,
   DEFAULT_WALLET_CONFIG
 } from '../../services/walletService';
+import {
+  getPaymentMethodsConfig,
+  subscribePaymentMethods,
+  savePaymentMethodConfig
+} from '../../services/businessService';
 import { CreditTopupRequest, CreditLedgerEntry, WalletAppConfig } from '../../types';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
 import { useAuth } from '../../context/AuthContext';
@@ -157,9 +162,14 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const [betaInfoTextInput, setBetaInfoTextInput] = useState<string>("");
   const [depositDelayTextInput, setDepositDelayTextInput] = useState<string>("");
   const [depositWarningTextInput, setDepositWarningTextInput] = useState<string>("");
+  const [piSpiAliasInput, setPiSpiAliasInput] = useState<string>(() => getPaymentMethodsConfig().pi_spi?.phoneNumber || "");
+  const [piSpiActiveInput, setPiSpiActiveInput] = useState<boolean>(() => {
+    const cfg = getPaymentMethodsConfig().pi_spi;
+    return cfg?.status === 'ACTIVE' && Boolean(cfg?.phoneNumber?.trim());
+  });
   const [configSaveSuccess, setConfigSaveSuccess] = useState<string | null>(null);
   const [configSaveError, setConfigSaveError] = useState<string | null>(null);
-  const [isSavingConfig, setIsSavingConfig] = useState(false);
+  const [isSavingConfig, setIsSavingConfig] = useState<boolean>(false);
 
   // Modifiable validated amount per request
   const [customAmounts, setCustomAmounts] = useState<Record<string, number>>({});
@@ -265,10 +275,18 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       setDepositWarningTextInput(cfg.depositWarningText || "");
     });
 
+    const unsubPaymentMethods = subscribePaymentMethods((methods) => {
+      const piCfg = methods.pi_spi;
+      const cleanAlias = (piCfg?.alias || piCfg?.phoneNumber || "").trim();
+      setPiSpiAliasInput(cleanAlias);
+      setPiSpiActiveInput(piCfg?.status === 'ACTIVE' && Boolean(cleanAlias));
+    });
+
     return () => {
       unsubTopups();
       unsubLedger();
       unsubConfig();
+      unsubPaymentMethods();
     };
   }, []);
 
@@ -524,8 +542,26 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       return;
     }
 
+    if (piSpiActiveInput && !piSpiAliasInput.trim()) {
+      setConfigSaveError("Veuillez saisir l'alias PI-SPI avant d'activer le moyen PI-SPI.");
+      return;
+    }
+
     setIsSavingConfig(true);
     try {
+      if (isStrictFounderEmail) {
+        const cleanPiAlias = piSpiAliasInput.trim();
+        await savePaymentMethodConfig(
+          'pi_spi',
+          {
+            phoneNumber: cleanPiAlias,
+            alias: cleanPiAlias,
+            status: piSpiActiveInput && cleanPiAlias ? 'ACTIVE' : 'INACTIVE'
+          },
+          user?.email || FOUNDER_EMAIL
+        );
+      }
+
       const res = await saveWalletConfig({
         minTopupAmount: minAmountInput,
         maxTopupAmount: maxAmountInput,
@@ -537,8 +573,8 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       });
 
       if (res.success) {
-        setConfigSaveSuccess("Configuration enregistrée dans appConfig/wallet et auditée avec succès.");
-        onAddAuditLog(`Configuration Wallet modifiée : Min ${minAmountInput} XOF, Max ${maxAmountInput} XOF, Rapides [${parsedQuick.join(', ')}]`, 'system');
+        setConfigSaveSuccess("Configuration enregistrée dans appConfig/wallet et systemPaymentMethods/pi_spi avec succès.");
+        onAddAuditLog(`Configuration Wallet modifiée : Min ${minAmountInput} XOF, Max ${maxAmountInput} XOF, PI-SPI=${piSpiActiveInput && piSpiAliasInput.trim() ? 'ACTIVE' : 'INACTIVE'}`, 'system');
         setTimeout(() => setConfigSaveSuccess(null), 3500);
       } else {
         setConfigSaveError(res.error || "Erreur lors de l'enregistrement de la configuration.");
@@ -1084,6 +1120,62 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   </span>
                 );
               })}
+            </div>
+          </div>
+
+          {/* CONFIGURATION PI-SPI (TOUS RÉSEAUX) - FONDATEUR SUPRÊME */}
+          <div className="p-4 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/40 border border-[var(--afrisos-gold)]/40 space-y-3 text-xs">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h4 className="text-[11px] font-bold uppercase font-mono text-[var(--afrisos-gold)]">
+                  PI-SPI (tous réseaux) — Alias officiel & Interrupteur
+                </h4>
+                <p className="text-[10px] text-[var(--afrisos-text-secondary)] dark:text-gray-400">
+                  Enregistré dans Firestore (systemPaymentMethods/pi_spi) • Jamais en dur dans le code • Inactif par défaut tant que l'alias est vide
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={piSpiActiveInput && Boolean(piSpiAliasInput.trim())}
+                disabled={!isStrictFounderEmail || !piSpiAliasInput.trim()}
+                onClick={() => {
+                  if (!piSpiAliasInput.trim()) return;
+                  setPiSpiActiveInput((prev) => !prev);
+                }}
+                className={`px-3 py-1.5 rounded-full text-[10px] font-mono font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+                  piSpiActiveInput && piSpiAliasInput.trim()
+                    ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/40'
+                    : 'bg-gray-500/15 text-gray-500 dark:text-gray-400 border-gray-500/30'
+                }`}
+              >
+                {piSpiActiveInput && piSpiAliasInput.trim() ? '● PI-SPI ACTIF' : '○ PI-SPI INACTIF'}
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-[10px] uppercase font-mono font-bold text-[var(--afrisos-text-secondary)] dark:text-gray-400 mb-1">
+                Alias PI-SPI officiel (Wave, Orange Money, MTN, Moov)
+              </label>
+              <input
+                type="text"
+                disabled={!isStrictFounderEmail}
+                value={piSpiAliasInput}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPiSpiAliasInput(val);
+                  if (!val.trim()) {
+                    setPiSpiActiveInput(false);
+                  }
+                }}
+                placeholder="Saisissez l'alias PI-SPI officiel..."
+                className="w-full p-2.5 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[var(--afrisos-text)] text-xs focus:border-[var(--afrisos-gold)] outline-none font-mono disabled:opacity-50"
+              />
+              {!piSpiAliasInput.trim() && (
+                <span className="text-[10px] text-amber-600 dark:text-amber-400 font-mono mt-1 block">
+                  Tant que l'alias est vide ou l'interrupteur inactif, l'option « PI-SPI (tous réseaux) » reste masquée côté formulaire Wallet.
+                </span>
+              )}
             </div>
           </div>
 

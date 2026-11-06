@@ -5,7 +5,15 @@ import {
   getRedirectResult,
   signOut as firebaseSignOut, 
   onAuthStateChanged, 
-  User as FirebaseUser 
+  User as FirebaseUser,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  fetchSignInMethodsForEmail,
+  signInWithPhoneNumber,
+  RecaptchaVerifier,
+  ConfirmationResult
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore, getFirebaseConfigStatus } from '../config/firebase';
@@ -32,6 +40,7 @@ const GUEST_USER_ID = 'guest_user_id';
 export interface SystemConfig {
   googleLoginEnabled: boolean;
   appleLoginEnabled: boolean;
+  phoneLoginEnabled?: boolean;
   signupEnabled: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
@@ -57,6 +66,7 @@ export interface RaphaelConfig {
 export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   googleLoginEnabled: true,
   appleLoginEnabled: true,
+  phoneLoginEnabled: false,
   signupEnabled: true,
   maintenanceMode: false,
   maintenanceMessage: "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment.",
@@ -165,6 +175,14 @@ export interface AuthContextType {
   raphaelConfig: RaphaelConfig;
   signInWithGoogle: () => Promise<void>;
   signInWithApple: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<FirebaseUser>;
+  signUpWithEmail: (email: string, password: string) => Promise<FirebaseUser>;
+  signInOrSignUpWithEmail: (email: string, password: string) => Promise<{ isNewUser: boolean; user: FirebaseUser }>;
+  sendPasswordReset: (email: string) => Promise<{ success: boolean; message: string }>;
+  resendVerificationEmail: () => Promise<{ success: boolean; message: string }>;
+  refreshEmailVerification: () => Promise<boolean>;
+  sendPhoneOtp: (phoneNumber: string, recaptchaContainerId: string) => Promise<ConfirmationResult>;
+  confirmPhoneOtp: (confirmationResult: ConfirmationResult, verificationCode: string) => Promise<FirebaseUser>;
   continueAsGuest: () => void;
   signOutUser: (onConfirmedCallback?: () => void) => void;
   requestSignOut: (onConfirmedCallback?: () => void) => void;
@@ -1013,6 +1031,307 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const validateEmailFormat = (rawEmail: string): string => {
+    const trimmed = (rawEmail || '').trim().toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!trimmed || !emailRegex.test(trimmed)) {
+      throw new Error("Format d'adresse e-mail invalide.");
+    }
+    return trimmed;
+  };
+
+  const validatePasswordFormat = (password: string): void => {
+    if (!password || password.length < 8) {
+      throw new Error("Le mot de passe doit comporter au moins 8 caractères.");
+    }
+  };
+
+  const translateAuthError = (err: any): string => {
+    const code = err?.code || '';
+    const msg = (err?.message || '').toLowerCase();
+    if (code === 'auth/invalid-email' || msg.includes('invalid-email')) {
+      return "Format d'adresse e-mail invalide.";
+    }
+    if (code === 'auth/weak-password' || msg.includes('weak-password')) {
+      return "Le mot de passe doit comporter au moins 8 caractères.";
+    }
+    if (code === 'auth/wrong-password') {
+      return "Mot de passe incorrect. Vérifiez votre saisie ou utilisez « Mot de passe oublié ».";
+    }
+    if (code === 'auth/user-not-found') {
+      return "Aucun compte trouvé avec cette adresse e-mail. Vous pouvez créer votre compte.";
+    }
+    if (code === 'auth/invalid-credential') {
+      return "Identifiants invalides ou compte inexistant.";
+    }
+    if (code === 'auth/email-already-in-use') {
+      return "Cette adresse e-mail est déjà utilisée. Connectez-vous avec votre mot de passe ou utilisez « Mot de passe oublié ».";
+    }
+    if (code === 'auth/account-exists-with-different-credential') {
+      return "Cette adresse e-mail est déjà associée à un compte Google. Veuillez vous connecter avec Google.";
+    }
+    if (code === 'auth/too-many-requests' || msg.includes('too-many-requests')) {
+      return "Trop de tentatives infructueuses. Veuillez patienter quelques minutes avant de réessayer.";
+    }
+    if (code === 'auth/network-request-failed' || msg.includes('network')) {
+      return "Connexion réseau indisponible. Vérifiez votre connexion internet.";
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return "La connexion par e-mail/mot de passe n'est pas encore activée sur le projet Firebase.";
+    }
+    return err?.message || "Une erreur est survenue lors de l'authentification.";
+  };
+
+  const signInWithEmail = async (rawEmail: string, rawPassword: string): Promise<FirebaseUser> => {
+    setAuthError(null);
+    const email = validateEmailFormat(rawEmail);
+    validatePasswordFormat(rawPassword);
+
+    if (!isFirebaseConfigured || !auth) {
+      throw new Error("Configuration Firebase non disponible.");
+    }
+
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email, rawPassword);
+      setFirebaseUser(cred.user);
+      const memberProfile = createOrLoadMemberProfile(cred.user);
+      setUser(memberProfile);
+      setIsGuest(false);
+      setShowOnboarding(false);
+      setShowAuthModal(false);
+      localStorage.setItem(AUTH_MODE_KEY, 'email');
+      return cred.user;
+    } catch (err: any) {
+      const translated = translateAuthError(err);
+      setAuthError(translated);
+      throw new Error(translated);
+    }
+  };
+
+  const signUpWithEmail = async (rawEmail: string, rawPassword: string): Promise<FirebaseUser> => {
+    setAuthError(null);
+    if (systemConfig && systemConfig.signupEnabled === false) {
+      const err = "Les nouvelles inscriptions sont temporairement suspendues par le fondateur.";
+      setAuthError(err);
+      throw new Error(err);
+    }
+    const email = validateEmailFormat(rawEmail);
+    validatePasswordFormat(rawPassword);
+
+    if (!isFirebaseConfigured || !auth) {
+      throw new Error("Configuration Firebase non disponible.");
+    }
+
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, rawPassword);
+      
+      // Envoi automatique de l'e-mail de confirmation en français
+      try {
+        auth.languageCode = 'fr';
+        await sendEmailVerification(cred.user, {
+          url: 'https://afrisos.online',
+          handleCodeInApp: false
+        });
+      } catch (verificationErr) {
+        console.warn('[Auth] Envoi e-mail de confirmation non bloquant:', verificationErr);
+      }
+
+      setFirebaseUser(cred.user);
+      const memberProfile = createOrLoadMemberProfile(cred.user);
+      setUser(memberProfile);
+      setIsGuest(false);
+      setShowOnboarding(false);
+      setShowAuthModal(false);
+      localStorage.setItem(AUTH_MODE_KEY, 'email');
+      return cred.user;
+    } catch (err: any) {
+      const translated = translateAuthError(err);
+      setAuthError(translated);
+      throw new Error(translated);
+    }
+  };
+
+  const signInOrSignUpWithEmail = async (rawEmail: string, rawPassword: string): Promise<{ isNewUser: boolean; user: FirebaseUser }> => {
+    setAuthError(null);
+    const email = validateEmailFormat(rawEmail);
+    validatePasswordFormat(rawPassword);
+
+    if (!isFirebaseConfigured || !auth) {
+      throw new Error("Configuration Firebase non disponible.");
+    }
+
+    // Essayer de vérifier les méthodes d'abord si supporté
+    try {
+      const methods = await fetchSignInMethodsForEmail(auth, email);
+      if (methods && methods.length > 0) {
+        if (methods.includes('google.com') && !methods.includes('password')) {
+          const err = "Cette adresse e-mail est déjà associée à un compte Google. Veuillez vous connecter avec Google.";
+          setAuthError(err);
+          throw new Error(err);
+        }
+        const user = await signInWithEmail(email, rawPassword);
+        return { isNewUser: false, user };
+      } else if (methods && methods.length === 0) {
+        const user = await signUpWithEmail(email, rawPassword);
+        return { isNewUser: true, user };
+      }
+    } catch (fetchErr: any) {
+      // Si fetchSignInMethodsForEmail est désactivé par la protection d'énumération Firebase
+      // ou échoue, on tente la connexion directe
+    }
+
+    try {
+      const user = await signInWithEmail(email, rawPassword);
+      return { isNewUser: false, user };
+    } catch (signInErr: any) {
+      const msg = signInErr?.message || '';
+      // Si l'utilisateur n'existe pas de façon avérée, on tente l'inscription
+      if (msg.includes("Aucun compte trouvé")) {
+        const user = await signUpWithEmail(email, rawPassword);
+        return { isNewUser: true, user };
+      }
+      throw signInErr;
+    }
+  };
+
+  const sendPasswordReset = async (rawEmail: string): Promise<{ success: boolean; message: string }> => {
+    const email = validateEmailFormat(rawEmail);
+    if (!isFirebaseConfigured || !auth) {
+      throw new Error("Configuration Firebase non disponible.");
+    }
+
+    try {
+      auth.languageCode = 'fr';
+      await sendPasswordResetEmail(auth, email, {
+        url: 'https://afrisos.online',
+        handleCodeInApp: false
+      });
+    } catch (err: any) {
+      // Réponse strictement neutre pour éviter toute énumération d'adresses e-mail
+      console.warn('[Auth] Demande de réinitialisation de mot de passe traitée en mode confidentiel');
+    }
+
+    return {
+      success: true,
+      message: "Si ce compte existe, un e-mail vient d'être envoyé avec les instructions pour réinitialiser le mot de passe."
+    };
+  };
+
+  const resendVerificationEmail = async (): Promise<{ success: boolean; message: string }> => {
+    if (!auth?.currentUser) {
+      throw new Error("Aucun utilisateur connecté.");
+    }
+    if (auth.currentUser.emailVerified) {
+      return { success: true, message: "Votre adresse e-mail est déjà vérifiée." };
+    }
+    try {
+      auth.languageCode = 'fr';
+      await sendEmailVerification(auth.currentUser, {
+        url: 'https://afrisos.online',
+        handleCodeInApp: false
+      });
+      return {
+        success: true,
+        message: "Un e-mail de confirmation vient de vous être envoyé. Vérifiez votre boîte de réception et vos spams."
+      };
+    } catch (err: any) {
+      const translated = translateAuthError(err);
+      throw new Error(translated);
+    }
+  };
+
+  const refreshEmailVerification = async (): Promise<boolean> => {
+    if (!auth?.currentUser) return false;
+    try {
+      await auth.currentUser.reload();
+      const updatedUser = auth.currentUser;
+      setFirebaseUser(updatedUser);
+      return Boolean(updatedUser.emailVerified);
+    } catch (err) {
+      console.warn('[Auth] Impossible de rafraîchir le statut de vérification e-mail:', err);
+      return Boolean(auth.currentUser?.emailVerified);
+    }
+  };
+
+  // Authentification Téléphone (SMS OTP) — Désactivée par défaut
+  const normalizeIvorianPhoneNumber = (rawPhone: string): string => {
+    const clean = (rawPhone || '').replace(/[\s\-\.\(\)]/g, '');
+    let normalized = clean;
+    if (normalized.startsWith('00225')) {
+      normalized = '+' + normalized.slice(2);
+    } else if (normalized.startsWith('225')) {
+      normalized = '+' + normalized;
+    } else if (/^\d{10}$/.test(normalized)) {
+      normalized = '+225' + normalized;
+    }
+
+    if (!normalized.startsWith('+225') || normalized.length !== 14) {
+      throw new Error("Seuls les numéros ivoiriens (+225) sont autorisés (ex: +225 07 12 34 56 78).");
+    }
+    return normalized;
+  };
+
+  const sendPhoneOtp = async (phoneNumber: string, recaptchaContainerId: string): Promise<ConfirmationResult> => {
+    if (systemConfig && systemConfig.phoneLoginEnabled !== true) {
+      throw new Error("La connexion par téléphone est actuellement désactivée par le fondateur.");
+    }
+    if (!isFirebaseConfigured || !auth) {
+      throw new Error("Configuration Firebase non disponible.");
+    }
+
+    const normalized = normalizeIvorianPhoneNumber(phoneNumber);
+
+    // Rate-limiting anti-spam côté client : 1 envoi / minute / numéro
+    const lastSentKey = `phone_otp_last_sent_${normalized}`;
+    const lastSent = localStorage.getItem(lastSentKey);
+    if (lastSent && Date.now() - Number(lastSent) < 60000) {
+      const waitSeconds = Math.ceil((60000 - (Date.now() - Number(lastSent))) / 1000);
+      throw new Error(`Veuillez patienter ${waitSeconds}s avant de redemander un code SMS.`);
+    }
+
+    // Rate-limiting anti-spam appareil : 5 envois / jour
+    const dailyKey = `phone_otp_daily_${new Date().toISOString().slice(0, 10)}`;
+    const dailyCount = Number(localStorage.getItem(dailyKey) || '0');
+    if (dailyCount >= 5) {
+      throw new Error("Limite journalière d'envois de SMS atteinte pour cet appareil (5/jour max).");
+    }
+
+    try {
+      auth.languageCode = 'fr';
+      const appVerifier = new RecaptchaVerifier(auth, recaptchaContainerId, {
+        size: 'invisible'
+      });
+      const confirmationResult = await signInWithPhoneNumber(auth, normalized, appVerifier);
+      
+      localStorage.setItem(lastSentKey, String(Date.now()));
+      localStorage.setItem(dailyKey, String(dailyCount + 1));
+
+      return confirmationResult;
+    } catch (err: any) {
+      const translated = translateAuthError(err);
+      setAuthError(translated);
+      throw new Error(translated);
+    }
+  };
+
+  const confirmPhoneOtp = async (confirmationResult: ConfirmationResult, verificationCode: string): Promise<FirebaseUser> => {
+    try {
+      const cred = await confirmationResult.confirm(verificationCode);
+      setFirebaseUser(cred.user);
+      const memberProfile = createOrLoadMemberProfile(cred.user);
+      setUser(memberProfile);
+      setIsGuest(false);
+      setShowOnboarding(false);
+      setShowAuthModal(false);
+      localStorage.setItem(AUTH_MODE_KEY, 'phone');
+      return cred.user;
+    } catch (err: any) {
+      const translated = translateAuthError(err);
+      setAuthError(translated);
+      throw new Error(translated);
+    }
+  };
+
   const continueAsGuest = () => {
     setIsGuest(true);
     setUser(GUEST_USER);
@@ -1297,6 +1616,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         raphaelConfig,
         signInWithGoogle,
         signInWithApple,
+        signInWithEmail,
+        signUpWithEmail,
+        signInOrSignUpWithEmail,
+        sendPasswordReset,
+        resendVerificationEmail,
+        refreshEmailVerification,
+        sendPhoneOtp,
+        confirmPhoneOtp,
         continueAsGuest,
         signOutUser,
         requestSignOut,

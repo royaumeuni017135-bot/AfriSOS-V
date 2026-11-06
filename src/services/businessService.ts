@@ -9,13 +9,14 @@ const PAYMENTS_STORAGE_KEY = 'afrisos_payments_v1';
 const PAYMENT_METHODS_STORAGE_KEY = 'afrisos_payment_methods_v1';
 
 export type PaymentMethodStatus = 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'COMING_SOON';
-export type PaymentMethodId = 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money';
+export type PaymentMethodId = 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money' | 'pi_spi';
 
 export interface PaymentMethodConfig {
   id: PaymentMethodId;
   name: string;
-  operatorCode: 'WAVE' | 'ORANGE_MONEY' | 'MTN_MOMO' | 'MOOV_MONEY';
-  phoneNumber: string; // Numéro officiel ou vide si non configuré
+  operatorCode: 'WAVE' | 'ORANGE_MONEY' | 'MTN_MOMO' | 'MOOV_MONEY' | 'PI_SPI';
+  phoneNumber: string; // Numéro officiel ou alias PI-SPI (vide si non configuré)
+  alias?: string; // Alias PI-SPI (miroir de phoneNumber pour pi_spi)
   status: PaymentMethodStatus;
   updatedAt: string;
   updatedBy: string;
@@ -57,18 +58,44 @@ export const CANONICAL_PAYMENT_METHODS: Record<PaymentMethodId, PaymentMethodCon
     status: 'COMING_SOON',
     updatedAt: new Date().toISOString(),
     updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  pi_spi: {
+    id: 'pi_spi',
+    name: 'PI-SPI (tous réseaux)',
+    operatorCode: 'PI_SPI',
+    phoneNumber: '',
+    alias: '',
+    status: 'INACTIVE',
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
   }
 };
+
+function normalizePiSpiConfig(cfg: PaymentMethodConfig): PaymentMethodConfig {
+  const cleanAlias = (cfg.alias ?? cfg.phoneNumber ?? '').trim();
+  return {
+    ...cfg,
+    phoneNumber: cleanAlias,
+    alias: cleanAlias,
+    // PI-SPI est inactif par défaut tant que le fondateur n'a pas saisi l'alias et activé l'interrupteur
+    status: cleanAlias && cfg.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE'
+  };
+}
 
 function loadInitialPaymentMethods(): Record<PaymentMethodId, PaymentMethodConfig> {
   try {
     const raw = typeof window !== 'undefined' ? localStorage.getItem(PAYMENT_METHODS_STORAGE_KEY) : null;
     if (raw) {
       const parsed = JSON.parse(raw);
-      return {
+      const merged: Record<PaymentMethodId, PaymentMethodConfig> = {
         ...CANONICAL_PAYMENT_METHODS,
         ...parsed
       };
+      merged.pi_spi = normalizePiSpiConfig({
+        ...CANONICAL_PAYMENT_METHODS.pi_spi,
+        ...(parsed?.pi_spi || {})
+      });
+      return merged;
     }
   } catch (e) {
     console.error('Failed to parse payment methods from localStorage', e);
@@ -116,10 +143,11 @@ function ensureRemotePaymentMethodsSync(): void {
           snapshot.forEach(docSnap => {
             const id = docSnap.id as PaymentMethodId;
             if (CANONICAL_PAYMENT_METHODS[id]) {
-              inMemoryPaymentMethods[id] = {
+              const incoming = {
                 ...inMemoryPaymentMethods[id],
                 ...(docSnap.data() as Partial<PaymentMethodConfig>)
               };
+              inMemoryPaymentMethods[id] = id === 'pi_spi' ? normalizePiSpiConfig(incoming) : incoming;
               changed = true;
             }
           });
@@ -149,6 +177,18 @@ export function getPaymentMethodById(id: PaymentMethodId): PaymentMethodConfig {
   return inMemoryPaymentMethods[id] || CANONICAL_PAYMENT_METHODS[id];
 }
 
+export function resetPaymentMethodsForTests(): void {
+  inMemoryPaymentMethods = { ...CANONICAL_PAYMENT_METHODS };
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(PAYMENT_METHODS_STORAGE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+  notifyPaymentListeners();
+}
+
 export function subscribePaymentMethods(callback: PaymentMethodsListener): () => void {
   ensureRemotePaymentMethodsSync();
   paymentListeners.add(callback);
@@ -160,17 +200,18 @@ export function subscribePaymentMethods(callback: PaymentMethodsListener): () =>
 
 export async function savePaymentMethodConfig(
   id: PaymentMethodId,
-  updates: Partial<Pick<PaymentMethodConfig, 'phoneNumber' | 'status'>>,
+  updates: Partial<Pick<PaymentMethodConfig, 'phoneNumber' | 'alias' | 'status'>>,
   founderEmail: string = 'SUPREME_FOUNDER'
 ): Promise<boolean> {
   const current = inMemoryPaymentMethods[id] || CANONICAL_PAYMENT_METHODS[id];
-  const updated: PaymentMethodConfig = {
+  const rawUpdated: PaymentMethodConfig = {
     ...current,
     ...updates,
     id,
     updatedAt: new Date().toISOString(),
     updatedBy: founderEmail
   };
+  const updated: PaymentMethodConfig = id === 'pi_spi' ? normalizePiSpiConfig(rawUpdated) : rawUpdated;
 
   inMemoryPaymentMethods = {
     ...inMemoryPaymentMethods,
@@ -183,32 +224,38 @@ export async function savePaymentMethodConfig(
     console.error('Failed to save payment methods to localStorage', e);
   }
 
-  // Audit trail log for sovereign deployment tracking
-  try {
-    await AuditLogRepository.logDeploymentAction({
-      targetType: 'MODULE',
-      targetId: `payment_${id}`,
-      targetName: updated.name,
-      action: `Mise à jour moyen de paiement (${updated.name}): statut=${updated.status}, numéro=${updated.phoneNumber || 'Non configuré'}`,
-      previousValue: { status: current.status, phoneNumber: current.phoneNumber },
-      newValue: { status: updated.status, phoneNumber: updated.phoneNumber },
-      founderEmail
-    });
-  } catch (auditErr) {
-    console.warn('[BusinessService] Audit logging error:', auditErr);
-  }
+  notifyPaymentListeners();
 
-  // Firestore sync if available
-  if (db) {
+  const isVitestUnauthenticated =
+    typeof process !== 'undefined' && Boolean(process.env?.VITEST) && !auth?.currentUser;
+
+  if (!isVitestUnauthenticated) {
+    // Audit trail log for sovereign deployment tracking
     try {
-      const docRef = doc(db, 'systemPaymentMethods', id);
-      await setDoc(docRef, updated, { merge: true });
-    } catch (err) {
-      console.warn('[BusinessService] Firestore save error:', err);
+      await AuditLogRepository.logDeploymentAction({
+        targetType: 'MODULE',
+        targetId: `payment_${id}`,
+        targetName: updated.name,
+        action: `Mise à jour moyen de paiement (${updated.name}): statut=${updated.status}, numéro=${updated.phoneNumber || 'Non configuré'}`,
+        previousValue: { status: current.status, phoneNumber: current.phoneNumber },
+        newValue: { status: updated.status, phoneNumber: updated.phoneNumber },
+        founderEmail
+      });
+    } catch (auditErr) {
+      console.warn('[BusinessService] Audit logging error:', auditErr);
+    }
+
+    // Firestore sync if available
+    if (db) {
+      try {
+        const docRef = doc(db, 'systemPaymentMethods', id);
+        await setDoc(docRef, updated, { merge: true });
+      } catch (err) {
+        console.warn('[BusinessService] Firestore save error:', err);
+      }
     }
   }
 
-  notifyPaymentListeners();
   return true;
 }
 

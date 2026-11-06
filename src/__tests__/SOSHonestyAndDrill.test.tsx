@@ -38,7 +38,7 @@ vi.mock('../config/founder', async (importOriginal) => {
   };
 });
 
-import { SOSModal, SOS_NO_AUTO_SMS_MESSAGE, formatSosSentSmsMessage } from '../components/SOSModal';
+import { SOSModal, TrustedContactConfirmPublicView, SOS_NO_AUTO_SMS_MESSAGE, formatSosSentSmsMessage } from '../components/SOSModal';
 import { SOSRepository } from '../repositories/SOSRepository';
 import { EmergencyContactRepository } from '../repositories/EmergencyContactRepository';
 import { LocationService } from '../services/LocationService';
@@ -391,4 +391,147 @@ describe('SOS Honnêteté, Notification Fondateur, Écouteur Livraison & Mode Ex
     expect(copilotSrc).not.toContain('GEMINI_PRIMARY_MODEL');
     expect(copilotSrc).not.toContain('gemini-3-flash-preview');
   });
+
+  it('8. Cercle de confiance UI : pastilles (En attente / Vérifié / Refusé), résumé « 2 vérifiés sur 3 », conseil si 0 vérifié, bouton Inviter (48h) et mode hors ligne avec dernier lieu connu', async () => {
+    // 1. Cas 0 vérifié : affiche le conseil « Invite tes proches pour qu'ils soient prévenus automatiquement »
+    vi.spyOn(EmergencyContactRepository, 'getAll').mockReturnValue([
+      { id: 'c_p1', name: 'Maman', relation: 'Parent', phone: '+2250701020304', whatsappEnabled: true, status: 'PENDING' }
+    ]);
+
+    const { unmount } = render(<SOSModal isOpen={true} onClose={vi.fn()} selectedCity={TEST_CITY as any} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('trusted-circle-unverified-tip').textContent).toContain(
+      "Invite tes proches pour qu'ils soient prévenus automatiquement"
+    );
+    expect(screen.getByTestId('contact-status-pill-c_p1').textContent).toBe('En attente');
+    unmount();
+
+    // 2. Cas 2 vérifiés sur 3 + les 3 statuts (Vérifié, En attente, Refusé) + mode hors ligne avec Dernier lieu connu
+    EmergencyContactRepository.saveLastKnownPosition({
+      lat: 5.3601,
+      lng: -3.9902,
+      city: 'Abidjan',
+      addressName: 'Angré 8e Tranche'
+    });
+    vi.spyOn(LocationService, 'getCurrentPosition').mockResolvedValue({
+      lat: 0,
+      lng: 0,
+      locationAvailable: false,
+      source: 'none'
+    } as any);
+    vi.spyOn(EmergencyContactRepository, 'getAll').mockReturnValue([
+      { id: 'c1', name: 'Maman', relation: 'Parent', phone: '+2250701020304', whatsappEnabled: true, status: 'VERIFIED' },
+      { id: 'c2', name: 'Papa', relation: 'Parent', phone: '+2250501020304', whatsappEnabled: true, status: 'VERIFIED' },
+      { id: 'c3', name: 'Oncle', relation: 'Proche', phone: '+2250101020304', whatsappEnabled: false, status: 'OPTED_OUT' }
+    ]);
+    vi.spyOn(EmergencyContactRepository, 'inviteContact').mockResolvedValue({
+      ok: true,
+      contactId: 'c3',
+      status: 'PENDING',
+      token: 'tok_48h_abc',
+      inviteUrl: 'https://afrisos.online/c/tok_48h_abc',
+      expiresAt: new Date(Date.now() + 48 * 3600_000).toISOString()
+    });
+
+    render(<SOSModal isOpen={true} onClose={vi.fn()} selectedCity={TEST_CITY as any} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('trusted-circle-summary').textContent).toBe('2 vérifiés sur 3');
+    expect(screen.queryByTestId('trusted-circle-unverified-tip')).toBeNull();
+    expect(screen.getByTestId('contact-status-pill-c1').textContent).toBe('Vérifié');
+    expect(screen.getByTestId('contact-status-pill-c2').textContent).toBe('Vérifié');
+    expect(screen.getByTestId('contact-status-pill-c3').textContent).toBe('Refusé');
+
+    // Les liens sms: et tel: fonctionnent hors ligne sur TOUS les contacts et incluent le dernier lieu connu quand le GPS est indisponible
+    const smsLinkC1 = screen.getByTestId('contact-sms-link-c1') as HTMLAnchorElement;
+    const telLinkC1 = screen.getByTestId('contact-tel-link-c1') as HTMLAnchorElement;
+    expect(telLinkC1.getAttribute('href')).toBe('tel:+2250701020304');
+    expect(decodeURIComponent(smsLinkC1.getAttribute('href') || '')).toContain('Dernier lieu connu : Angré 8e Tranche');
+
+    // Clic sur « Inviter » pour c3 -> affiche les actions WhatsApp (48h) et Copier le lien
+    fireEvent.click(screen.getByTestId('contact-invite-btn-c3'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('contact-invite-actions-c3')).toBeTruthy();
+    expect(screen.getByTestId('contact-invite-whatsapp-c3')).toBeTruthy();
+    expect(screen.getByTestId('contact-copy-invite-c3')).toBeTruthy();
+  });
+
+  it('9. Page publique légère /c/{jeton} : affiche « {nom} souhaite t’ajouter comme contact de confiance AfriSOS », J’accepte, Je refuse et retrait à tout moment', async () => {
+    const fetchMock = vi
+      .fn()
+      // 1. Chargement initial GET /api/contacts/confirm?token=...&action=info
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          inviterName: 'Kouassi Marc',
+          contactName: 'Maman',
+          status: 'PENDING',
+          expired: false
+        })
+      })
+      // 2. Clic sur « J'accepte » -> VERIFIED
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          inviterName: 'Kouassi Marc',
+          status: 'VERIFIED',
+          message: 'Votre numéro est désormais confirmé comme contact de confiance AfriSOS.'
+        })
+      })
+      // 3. Clic sur « Me retirer du cercle de confiance » -> OPTED_OUT
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          inviterName: 'Kouassi Marc',
+          status: 'OPTED_OUT',
+          withdrawn: true,
+          message: "Votre refus a été enregistré. Vous ne recevrez aucun SMS d'alerte."
+        })
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<TrustedContactConfirmPublicView token="jeton_test_48h_valide_12345" />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('confirm-contact-headline').textContent).toBe(
+      "Kouassi Marc souhaite t'ajouter comme contact de confiance AfriSOS"
+    );
+    expect(screen.getByTestId('confirm-contact-accept-btn')).toBeTruthy();
+    expect(screen.getByTestId('confirm-contact-refuse-btn')).toBeTruthy();
+
+    // Acceptation
+    fireEvent.click(screen.getByTestId('confirm-contact-accept-btn'));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('confirm-contact-withdraw-btn')).toBeTruthy();
+
+    // Retrait à tout moment
+    fireEvent.click(screen.getByTestId('confirm-contact-withdraw-btn'));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('confirm-contact-opted-out')).toBeTruthy();
+  });
 });
+

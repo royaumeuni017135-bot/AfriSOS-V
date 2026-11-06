@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Server, Database, Terminal, RefreshCw, ShieldCheck, CheckCircle2, Play, AlertCircle, Sparkles, Eye, EyeOff, Trash2, Crown } from 'lucide-react';
+import { Server, Database, Terminal, RefreshCw, ShieldCheck, CheckCircle2, Play, AlertCircle, AlertTriangle, Sparkles, Eye, EyeOff, Trash2, Crown, Phone } from 'lucide-react';
 import { runFamilyPlansTests, TestResult } from '../../utils/familyPlansTests';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
@@ -25,6 +25,7 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
   const hasClaim = useSupremeFounderClaim();
   const isSovereignFounder = Boolean(hasClaim || isSupremeFounder(firebaseUser) || isSupremeFounder(user));
   const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
+  const isPhoneLoginEnabled = systemConfig?.phoneLoginEnabled === true;
   const [testResults, setTestResults] = useState<TestResult[] | null>(null);
   const [runningTests, setRunningTests] = useState(false);
   const [isDemoActive, setIsDemoActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
@@ -35,6 +36,14 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
     await updateSystemConfig({ sovereignSignalEnabled: next });
     addAuditLog(`Bouton Signal Souverain ${next ? 'RÉACTIVÉ' : 'DÉSACTIVÉ'} par le Fondateur`, 'security');
     triggerQuickAction(next ? 'Bouton Signal Souverain réactivé sur le menu Signaler !' : 'Bouton Signal Souverain désactivé.');
+  };
+
+  const handleTogglePhoneLogin = async () => {
+    if (!isSovereignFounder) return;
+    const next = !isPhoneLoginEnabled;
+    await updateSystemConfig({ phoneLoginEnabled: next });
+    addAuditLog(`Authentification Téléphone (SMS OTP) ${next ? 'ACTIVÉE' : 'DÉSACTIVÉE'} par le Fondateur`, 'security');
+    triggerQuickAction(next ? 'Authentification Téléphone (+225) activée !' : 'Authentification Téléphone désactivée.');
   };
 
   const handleToggleDemoMode = () => {
@@ -212,6 +221,62 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
                 <>
                   <Play className="w-4 h-4 fill-current" />
                   <span>RÉACTIVER LE BOUTON</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* CONTRÔLE DE L'AUTHENTIFICATION TÉLÉPHONE SMS OTP (FONDATEUR UNIQUEMENT) */}
+      {isSovereignFounder && (
+        <div
+          data-testid="founder-system-phone-auth-card"
+          className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border-2 border-[#D4AF37]/30 space-y-4 shadow-sm"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className={`p-2.5 rounded-2xl border transition-all ${isPhoneLoginEnabled ? 'bg-emerald-500/10 border-emerald-500 text-emerald-500' : 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-400'}`}>
+                <Phone className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">
+                    Connexion Citoyenne par SMS OTP (Téléphone)
+                  </h3>
+                  <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${
+                    isPhoneLoginEnabled 
+                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/40' 
+                      : 'bg-stone-500/10 text-stone-500 border-stone-500/40'
+                  }`}>
+                    {isPhoneLoginEnabled ? 'ACTIF (+225)' : 'DÉSACTIVÉ PAR DÉFAUT'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#6B6661] dark:text-gray-400 mt-1 max-w-md">
+                  Région limitée strictement à la Côte d'Ivoire (+225). Limite anti-abus : 1 envoi/min par numéro et 5 par jour par appareil. Requiert le passage au plan Blaze et la configuration SMS sur Firebase.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              data-testid="founder-system-toggle-phone-login"
+              onClick={handleTogglePhoneLogin}
+              className={`px-4 py-3 rounded-2xl text-xs font-black transition-all flex items-center gap-2 shadow-lg active:scale-95 cursor-pointer shrink-0 ${
+                isPhoneLoginEnabled
+                  ? 'bg-red-500/90 text-white hover:bg-red-600'
+                  : 'bg-emerald-600 text-white hover:bg-emerald-500'
+              }`}
+            >
+              {isPhoneLoginEnabled ? (
+                <>
+                  <AlertTriangle className="w-4 h-4" />
+                  <span>DÉSACTIVER LES SMS</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>ACTIVER LE MODULE SMS</span>
                 </>
               )}
             </button>

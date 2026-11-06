@@ -90,8 +90,10 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [newContactRelation, setNewContactRelation] = useState('Proche');
   const [newContactPhone, setNewContactPhone] = useState('');
   const [newContactWhatsapp, setNewContactWhatsapp] = useState(true);
-  const [hasConsent, setHasConsent] = useState(false);
   const [autoContactIndex, setAutoContactIndex] = useState<number | null>(null);
+  const [invitingContactId, setInvitingContactId] = useState<string | null>(null);
+  const [inviteLinks, setInviteLinks] = useState<Record<string, string>>({});
+  const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
 
   // Notifications & Feedback Toast
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
@@ -127,8 +129,13 @@ export const SOSModal: React.FC<SOSModalProps> = ({
     const currentActive = SOSRepository.getActiveSOS();
     setActiveSOS(currentActive);
 
-    // Load contacts
+    // Load contacts from local storage immediately (offline-first) and sync with cloud
     setContacts(EmergencyContactRepository.getAll());
+    EmergencyContactRepository.syncWithServer()
+      .then((merged) => {
+        setContacts(merged);
+      })
+      .catch(() => {});
 
     // Resolve official verified emergency numbers for current territory
     const territoryKey = selectedCity.id || selectedCity.name.toLowerCase();
@@ -142,6 +149,21 @@ export const SOSModal: React.FC<SOSModalProps> = ({
     // Fetch initial device & location status
     refreshStatus();
   }, [isOpen, selectedCity]);
+
+  // Synchronize pending local contact changes when network comes back online
+  useEffect(() => {
+    const handleOnlineSync = () => {
+      EmergencyContactRepository.syncWithServer()
+        .then((merged) => {
+          setContacts(merged);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('online', handleOnlineSync);
+    return () => {
+      window.removeEventListener('online', handleOnlineSync);
+    };
+  }, []);
 
   useEffect(() => {
     if (isOpen) return;
@@ -208,6 +230,22 @@ export const SOSModal: React.FC<SOSModalProps> = ({
       ]);
       setPositionResult(pos);
       setDeviceStatus(dev);
+      if (
+        pos &&
+        pos.locationAvailable &&
+        typeof pos.lat === 'number' &&
+        typeof pos.lng === 'number' &&
+        Number.isFinite(pos.lat) &&
+        Number.isFinite(pos.lng) &&
+        !(pos.lat === 0 && pos.lng === 0)
+      ) {
+        EmergencyContactRepository.saveLastKnownPosition({
+          lat: pos.lat,
+          lng: pos.lng,
+          city: selectedCity.name,
+          addressName: pos.addressName
+        });
+      }
     } catch (e) {
       console.warn('[SOSModal] Refresh status warning:', e);
     } finally {
@@ -226,10 +264,19 @@ export const SOSModal: React.FC<SOSModalProps> = ({
     !(positionResult.lat === 0 && positionResult.lng === 0)
   );
 
+  const lastKnownPosition = !hasRealGps ? EmergencyContactRepository.getLastKnownPosition() : null;
+  const fallbackPositionText = hasRealGps
+    ? (positionResult?.addressName || 'Position GPS en direct')
+    : lastKnownPosition
+      ? `Dernier lieu connu : ${lastKnownPosition.addressName || lastKnownPosition.city || `${lastKnownPosition.lat.toFixed(5)}, ${lastKnownPosition.lng.toFixed(5)}`} (https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)})`
+      : 'Position GPS indisponible';
+
   const accuracyStr = hasRealGps && positionResult?.accuracy ? `±${positionResult.accuracy}m` : 'Indisponible';
   const mapsUrl = hasRealGps && positionResult 
     ? `https://maps.google.com/?q=${positionResult.lat.toFixed(5)},${positionResult.lng.toFixed(5)}` 
-    : 'Position GPS indisponible (Activer la géolocalisation)';
+    : lastKnownPosition
+      ? `https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)}`
+      : 'Position GPS indisponible (Activer la géolocalisation)';
   
   const user = UserRepository.get() || {
     id: auth?.currentUser?.uid || 'guest_user',
@@ -273,7 +320,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
 
 Prénom : ${firstNameOnly}
 Ville/Territoire : ${selectedCity.name}
-📍 Position : ${hasRealGps ? (positionResult?.addressName || 'Position GPS en direct') : 'Position GPS indisponible'}
+📍 Position : ${fallbackPositionText}
 ${activeShareId ? `Suivi en direct : ${sovereignShareUrl}` : `Portail : https://afrisos.online`}
 
 🕒 Heure : ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
@@ -689,33 +736,77 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
   const handleAddContact = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newContactName.trim() || !newContactPhone.trim()) return;
-    if (!hasConsent) {
-      setNoticeMessage("Veuillez confirmer le consentement du contact d'urgence.");
-      setTimeout(() => setNoticeMessage(null), 3000);
-      return;
-    }
 
     const updated = EmergencyContactRepository.add({
       name: newContactName.trim(),
       relation: newContactRelation,
       phone: newContactPhone.trim(),
-      whatsappEnabled: newContactWhatsapp
+      whatsappEnabled: newContactWhatsapp,
+      status: 'PENDING'
     });
 
     setContacts(updated);
     setNewContactName('');
     setNewContactPhone('');
     setNewContactWhatsapp(true);
-    setHasConsent(false);
     setShowAddContact(false);
-    setNoticeMessage("Contact d'urgence ajouté avec succès.");
-    setTimeout(() => setNoticeMessage(null), 3000);
+    setNoticeMessage("Contact ajouté (En attente). Clique sur « Inviter » pour lui envoyer le lien de confirmation.");
+    setTimeout(() => setNoticeMessage(null), 4000);
   };
 
   // Remove Contact
   const handleRemoveContact = (id: string) => {
     const updated = EmergencyContactRepository.remove(id);
     setContacts(updated);
+  };
+
+  // Generate 48h verification link (/c/{jeton}) without sending server SMS
+  const handleInviteContact = async (contact: EmergencyContact) => {
+    if (invitingContactId) return;
+    setInvitingContactId(contact.id);
+    try {
+      const res = await EmergencyContactRepository.inviteContact(contact);
+      if (!res.ok) {
+        setNoticeMessage(res.error || "Impossible de générer le lien d'invitation.");
+        setTimeout(() => setNoticeMessage(null), 4000);
+        return;
+      }
+      const refreshed = EmergencyContactRepository.getAll();
+      setContacts(refreshed);
+      if (res.inviteUrl) {
+        const keyId = res.contactId || contact.id;
+        setInviteLinks((prev) => ({
+          ...prev,
+          [contact.id]: res.inviteUrl!,
+          [keyId]: res.inviteUrl!
+        }));
+      }
+      setNoticeMessage(
+        res.alreadyVerified
+          ? "Ce contact est déjà vérifié."
+          : "Lien d'invitation (valable 48h) prêt ! Envoie-le sur WhatsApp ou copie-le."
+      );
+      setTimeout(() => setNoticeMessage(null), 4000);
+    } finally {
+      setInvitingContactId(null);
+    }
+  };
+
+  const handleCopyInviteLink = async (contactId: string, inviteUrl: string) => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(inviteUrl);
+      }
+      setCopiedInviteId(contactId);
+      setNoticeMessage("Lien d'invitation (48h) copié !");
+      setTimeout(() => {
+        setCopiedInviteId(null);
+        setNoticeMessage(null);
+      }, 3000);
+    } catch {
+      setNoticeMessage(`Lien : ${inviteUrl}`);
+      setTimeout(() => setNoticeMessage(null), 5000);
+    }
   };
 
   const handleRecordProposedContact = async (contactId: string) => {
@@ -908,11 +999,15 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   const isOnline = navigator.onLine;
 
                   // Pre-filled short message construction (strictly https://afrisos.online/s/<shareId>, first name only)
-                  const zoneName = positionResult?.addressName || selectedCity.name;
+                  const zoneName = positionResult?.addressName || lastKnownPosition?.addressName || lastKnownPosition?.city || selectedCity.name;
                   const positionLink = activeShareId
                     ? ShareLocationService.getFullShareUrl(activeShareId)
                     : null;
-                  const positionText = positionLink ? `Position en direct : ${positionLink}` : "Position indisponible";
+                  const positionText = positionLink
+                    ? `Position en direct : ${positionLink}`
+                    : lastKnownPosition
+                      ? `Dernier lieu connu : https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)}`
+                      : "Position indisponible";
                   const shortMsg = `${firstNameOnly} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
 
                   return (
@@ -1027,11 +1122,15 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                       const isOnline = navigator.onLine;
 
                       // Pre-filled short message construction (strictly https://afrisos.online/s/<shareId>, first name only)
-                      const zoneName = positionResult?.addressName || selectedCity.name;
+                      const zoneName = positionResult?.addressName || lastKnownPosition?.addressName || lastKnownPosition?.city || selectedCity.name;
                       const positionLink = activeShareId
                         ? ShareLocationService.getFullShareUrl(activeShareId)
                         : null;
-                      const positionText = positionLink ? `Position en direct : ${positionLink}` : "Position indisponible";
+                      const positionText = positionLink
+                        ? `Position en direct : ${positionLink}`
+                        : lastKnownPosition
+                          ? `Dernier lieu connu : https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)}`
+                          : "Position indisponible";
                       const shortMsg = `${firstNameOnly} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
 
                       const isProposed = Boolean((activeSOS as any).proposedContactsNotified?.[c.id]);
@@ -1461,135 +1560,228 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
         </div>
 
         {/* 5. CERCLE DE CONFIANCE & DIFFUSION */}
-        <div className="p-4 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] space-y-3 mb-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-bold text-[#D4AF37] light:text-[#8C6D14] uppercase tracking-wider flex items-center gap-1.5 font-serif">
-              <Users className="w-4 h-4 text-[#D4AF37] light:text-[#8C6D14]" /> 🛡️ CERCLE DE CONFIANCE ({contacts.length})
-            </p>
-            <button
-              onClick={() => setShowAddContact(!showAddContact)}
-              className="flex items-center gap-1 text-xs text-[#D4AF37] light:text-[#8C6D14] font-bold hover:underline cursor-pointer"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>{showAddContact ? 'Fermer' : 'Ajouter un proche'}</span>
-            </button>
-          </div>
-
-          {showAddContact && (
-            <form onSubmit={handleAddContact} className="p-3 rounded-xl bg-black/50 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-2 text-xs animate-in fade-in">
-              <p className="text-[10px] text-gray-400 light:text-[#57524D] font-bold">
-                Indique un numéro qui reçoit des SMS. WhatsApp est un plus, pas une garantie.
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  placeholder="Nom (ex: Maman)"
-                  value={newContactName}
-                  onChange={(e) => setNewContactName(e.target.value)}
-                  required
-                  className="px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#857F76] focus:outline-none focus:border-[#D4AF37]"
-                />
-                <select
-                  value={newContactRelation}
-                  onChange={(e) => setNewContactRelation(e.target.value)}
-                  className="px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white focus:outline-none"
-                >
-                  <option value="Parent">Parent</option>
-                  <option value="Conjoint(e)">Conjoint(e)</option>
-                  <option value="Frère/Sœur">Frère/Sœur</option>
-                  <option value="Ami(e)">Ami(e)</option>
-                  <option value="Proche">Proche</option>
-                </select>
-              </div>
-              <input
-                type="tel"
-                placeholder="Numéro (+225...)"
-                value={newContactPhone}
-                onChange={(e) => setNewContactPhone(e.target.value)}
-                required
-                className="w-full px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#857F76] focus:outline-none focus:border-[#D4AF37]"
-              />
-
-              <label className="flex items-center gap-2 text-[10px] text-gray-300 light:text-[#333] cursor-pointer py-0.5 select-none">
-                <input
-                  type="checkbox"
-                  checked={newContactWhatsapp}
-                  onChange={(e) => setNewContactWhatsapp(e.target.checked)}
-                />
-                <span>Ce contact dispose de WhatsApp (optionnel)</span>
-              </label>
-              
-              <label className="flex items-start gap-2 text-[10px] text-gray-400 light:text-[#57524D] cursor-pointer py-1 select-none">
-                <input
-                  type="checkbox"
-                  checked={hasConsent}
-                  onChange={(e) => setHasConsent(e.target.checked)}
-                  className="mt-0.5"
-                  required
-                />
-                <span>
-                  Cette personne sera prévenue par SMS en cas de SOS. Je confirme que ce contact est d'accord.
-                </span>
-              </label>
-
-              <button
-                type="submit"
-                className="w-full py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] font-black text-xs hover:brightness-105 transition-all cursor-pointer"
-              >
-                Enregistrer
-              </button>
-            </form>
-          )}
-
-          {contacts.length === 0 ? (
-            <p className="text-xs text-gray-400 light:text-[#2C2C2C] font-semibold italic text-center py-2">
-              Aucun contact personnel configuré.
-            </p>
-          ) : (
-            <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
-              {contacts.map((c) => (
-                <div 
-                  key={c.id} 
-                  className="contact-card p-2.5 rounded-xl bg-black/40 light:bg-[#F5F5F0] border border-white/10 light:border-[#E5E0D5] flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <span className="font-bold text-[#171513] dark:text-white block truncate">
-                      {c.name} <span className="text-[10px] text-[#D4AF37] light:text-[#8C6D14] font-bold">({c.relation})</span>
+        {(() => {
+          const verifiedCount = contacts.filter((c) => c.status === 'VERIFIED').length;
+          return (
+            <div className="p-4 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] space-y-3 mb-4">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="text-xs font-bold text-[#D4AF37] light:text-[#8C6D14] uppercase tracking-wider flex items-center gap-1.5 font-serif">
+                    <Users className="w-4 h-4 text-[#D4AF37] light:text-[#8C6D14]" /> 🛡️ CERCLE DE CONFIANCE ({contacts.length})
+                  </p>
+                  {contacts.length > 0 && (
+                    <span
+                      data-testid="trusted-circle-summary"
+                      className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D4AF37]/15 text-[#D4AF37] light:bg-[#F5EAC4] light:text-[#8C6D14] border border-[#D4AF37]/30"
+                    >
+                      {verifiedCount} {verifiedCount > 1 ? 'vérifiés' : 'vérifié'} sur {contacts.length}
                     </span>
-                    <span className="text-[10px] text-gray-400 light:text-[#2C2C2C] font-mono font-bold block truncate">{c.phone}</span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <a
-                      href={`sms:${c.phone}?body=${encodeURIComponent(structuredMessage)}`}
-                      className="px-2.5 py-1.5 rounded-lg bg-blue-600/20 light:bg-[#EBF3FE] text-blue-400 light:text-[#004085] hover:bg-blue-600 hover:text-white transition-all font-black text-[11px] flex items-center gap-1 min-h-[36px]"
-                      title="Envoyer SMS"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5 text-blue-400 light:text-[#004085]" />
-                      <span>SMS</span>
-                    </a>
-                    <a
-                      href={`https://wa.me/${c.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(structuredMessage)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-whatsapp-action btn-whatsapp px-2.5 py-1.5 rounded-lg bg-emerald-600/20 light:bg-[#E8F8F5] text-emerald-400 light:text-[#075E54] hover:bg-emerald-600 hover:text-white transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px]"
-                      title="WhatsApp"
-                    >
-                      <Send className="w-3.5 h-3.5 text-emerald-400 light:text-[#075E54]" />
-                      <span>WhatsApp</span>
-                    </a>
-                    <button
-                      onClick={() => handleRemoveContact(c.id)}
-                      className="p-1.5 rounded-lg bg-white/5 light:bg-[#EFECE3] text-gray-400 light:text-[#1A1A1A] hover:text-red-500 transition-all min-h-[36px] flex items-center justify-center cursor-pointer"
-                      title="Supprimer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  )}
                 </div>
-              ))}
-            </div>
-          )}
+                <button
+                  onClick={() => setShowAddContact(!showAddContact)}
+                  className="flex items-center gap-1 text-xs text-[#D4AF37] light:text-[#8C6D14] font-bold hover:underline cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>{showAddContact ? 'Fermer' : 'Ajouter un proche'}</span>
+                </button>
+              </div>
+
+              {contacts.length > 0 && verifiedCount === 0 && (
+                <div
+                  data-testid="trusted-circle-unverified-tip"
+                  className="p-2.5 rounded-xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/30 light:border-amber-300 text-amber-300 light:text-amber-900 text-[11px] font-semibold flex items-center gap-2"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 light:text-amber-700 shrink-0" />
+                  <span>Invite tes proches pour qu'ils soient prévenus automatiquement</span>
+                </div>
+              )}
+
+              {showAddContact && (
+                <form onSubmit={handleAddContact} className="p-3 rounded-xl bg-black/50 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-2 text-xs animate-in fade-in">
+                  <p className="text-[10px] text-gray-400 light:text-[#57524D] font-bold">
+                    Indique un numéro qui reçoit des SMS. WhatsApp est un plus, pas une garantie.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Nom (ex: Maman)"
+                      value={newContactName}
+                      onChange={(e) => setNewContactName(e.target.value)}
+                      required
+                      className="px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#857F76] focus:outline-none focus:border-[#D4AF37]"
+                    />
+                    <select
+                      value={newContactRelation}
+                      onChange={(e) => setNewContactRelation(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white focus:outline-none"
+                    >
+                      <option value="Parent">Parent</option>
+                      <option value="Conjoint(e)">Conjoint(e)</option>
+                      <option value="Frère/Sœur">Frère/Sœur</option>
+                      <option value="Ami(e)">Ami(e)</option>
+                      <option value="Proche">Proche</option>
+                    </select>
+                  </div>
+                  <input
+                    type="tel"
+                    placeholder="Numéro (+225...)"
+                    value={newContactPhone}
+                    onChange={(e) => setNewContactPhone(e.target.value)}
+                    required
+                    className="w-full px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#857F76] focus:outline-none focus:border-[#D4AF37]"
+                  />
+
+                  <label className="flex items-center gap-2 text-[10px] text-gray-300 light:text-[#333] cursor-pointer py-0.5 select-none">
+                    <input
+                      type="checkbox"
+                      checked={newContactWhatsapp}
+                      onChange={(e) => setNewContactWhatsapp(e.target.checked)}
+                    />
+                    <span>Ce contact dispose de WhatsApp (optionnel)</span>
+                  </label>
+
+                  <p className="text-[10px] text-gray-400 light:text-[#57524D] py-0.5">
+                    Le contact sera ajouté avec le statut <strong>En attente</strong>. Utilise ensuite le bouton <strong>Inviter</strong> sur sa carte pour qu'il confirme son accord.
+                  </p>
+
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] font-black text-xs hover:brightness-105 transition-all cursor-pointer"
+                  >
+                    Enregistrer
+                  </button>
+                </form>
+              )}
+
+              {contacts.length === 0 ? (
+                <p className="text-xs text-gray-400 light:text-[#2C2C2C] font-semibold italic text-center py-2">
+                  Aucun contact personnel configuré.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {contacts.map((c) => {
+                    const status: 'PENDING' | 'VERIFIED' | 'OPTED_OUT' =
+                      c.status === 'VERIFIED' ? 'VERIFIED' : c.status === 'OPTED_OUT' ? 'OPTED_OUT' : 'PENDING';
+                    const statusLabel =
+                      status === 'VERIFIED' ? 'Vérifié' : status === 'OPTED_OUT' ? 'Refusé' : 'En attente';
+                    const statusBadgeClass =
+                      status === 'VERIFIED'
+                        ? 'bg-emerald-500/20 text-emerald-400 light:bg-emerald-100 light:text-emerald-800 border-emerald-500/30'
+                        : status === 'OPTED_OUT'
+                          ? 'bg-red-500/20 text-red-400 light:bg-red-100 light:text-red-800 border-red-500/30'
+                          : 'bg-amber-500/20 text-amber-300 light:bg-amber-100 light:text-amber-800 border-amber-500/30';
+                    const contactInviteUrl = inviteLinks[c.id] || c.inviteUrl;
+                    const inviteWhatsappMsg = `${firstNameOnly} souhaite t'ajouter comme contact de confiance AfriSOS. Confirme ou refuse ici (lien valable 48h) : ${contactInviteUrl || ''}`;
+
+                    return (
+                      <div 
+                        key={c.id} 
+                        className="contact-card p-2.5 rounded-xl bg-black/40 light:bg-[#F5F5F0] border border-white/10 light:border-[#E5E0D5] space-y-2 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-[#171513] dark:text-white truncate">
+                                {c.name} <span className="text-[10px] text-[#D4AF37] light:text-[#8C6D14] font-bold">({c.relation})</span>
+                              </span>
+                              <span
+                                data-testid={`contact-status-pill-${c.id}`}
+                                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${statusBadgeClass}`}
+                              >
+                                {statusLabel}
+                              </span>
+                            </div>
+                            <span className="text-[10px] text-gray-400 light:text-[#2C2C2C] font-mono font-bold block truncate">{c.phone}</span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                            {status !== 'VERIFIED' && (
+                              <button
+                                type="button"
+                                data-testid={`contact-invite-btn-${c.id}`}
+                                onClick={() => handleInviteContact(c)}
+                                disabled={invitingContactId === c.id}
+                                className="px-2 py-1.5 rounded-lg bg-[#D4AF37]/20 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#8C6D14] hover:bg-[#D4AF37] hover:text-black transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px] cursor-pointer disabled:opacity-50"
+                                title="Générer un lien d'invitation 48h (0 SMS serveur)"
+                              >
+                                <Share2 className="w-3 h-3" />
+                                <span>{invitingContactId === c.id ? '...' : 'Inviter'}</span>
+                              </button>
+                            )}
+                            <a
+                              href={`tel:${c.phone}`}
+                              data-testid={`contact-tel-link-${c.id}`}
+                              className="px-2 py-1.5 rounded-lg bg-white/10 light:bg-[#EFECE3] text-gray-200 light:text-[#1A1A1A] hover:bg-white/20 transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px]"
+                              title="Appeler (fonctionne hors ligne)"
+                            >
+                              <PhoneCall className="w-3.5 h-3.5" />
+                            </a>
+                            <a
+                              href={`sms:${c.phone}?body=${encodeURIComponent(structuredMessage)}`}
+                              data-testid={`contact-sms-link-${c.id}`}
+                              className="px-2.5 py-1.5 rounded-lg bg-blue-600/20 light:bg-[#EBF3FE] text-blue-400 light:text-[#004085] hover:bg-blue-600 hover:text-white transition-all font-black text-[11px] flex items-center gap-1 min-h-[36px]"
+                              title="Envoyer SMS"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5 text-blue-400 light:text-[#004085]" />
+                              <span>SMS</span>
+                            </a>
+                            <a
+                              href={`https://wa.me/${c.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(structuredMessage)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn-whatsapp-action btn-whatsapp px-2.5 py-1.5 rounded-lg bg-emerald-600/20 light:bg-[#E8F8F5] text-emerald-400 light:text-[#075E54] hover:bg-emerald-600 hover:text-white transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px]"
+                              title="WhatsApp"
+                            >
+                              <Send className="w-3.5 h-3.5 text-emerald-400 light:text-[#075E54]" />
+                              <span>WhatsApp</span>
+                            </a>
+                            <button
+                              onClick={() => handleRemoveContact(c.id)}
+                              className="p-1.5 rounded-lg bg-white/5 light:bg-[#EFECE3] text-gray-400 light:text-[#1A1A1A] hover:text-red-500 transition-all min-h-[36px] flex items-center justify-center cursor-pointer"
+                              title="Supprimer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {contactInviteUrl && status !== 'VERIFIED' && (
+                          <div
+                            data-testid={`contact-invite-actions-${c.id}`}
+                            className="pt-2 border-t border-white/10 light:border-[#E5E0D5] flex items-center justify-between gap-2 flex-wrap"
+                          >
+                            <span className="text-[10px] text-gray-400 light:text-[#57524D] font-mono truncate max-w-[180px]">
+                              {contactInviteUrl}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <a
+                                href={`https://wa.me/${c.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(inviteWhatsappMsg)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid={`contact-invite-whatsapp-${c.id}`}
+                                className="px-2 py-1 rounded-lg bg-emerald-600/20 text-emerald-400 light:bg-emerald-100 light:text-emerald-800 font-bold text-[10px] flex items-center gap-1 hover:bg-emerald-600 hover:text-white transition-all"
+                              >
+                                <Send className="w-3 h-3" />
+                                <span>WhatsApp (48h)</span>
+                              </a>
+                              <button
+                                type="button"
+                                data-testid={`contact-copy-invite-${c.id}`}
+                                onClick={() => handleCopyInviteLink(c.id, contactInviteUrl)}
+                                className="px-2 py-1 rounded-lg bg-[#D4AF37]/20 text-[#D4AF37] light:bg-[#F5EAC4] light:text-[#8C6D14] font-bold text-[10px] flex items-center gap-1 hover:bg-[#D4AF37] hover:text-black transition-all cursor-pointer"
+                              >
+                                {copiedInviteId === c.id ? <Check className="w-3 h-3" /> : <Share2 className="w-3 h-3" />}
+                                <span>{copiedInviteId === c.id ? 'Copié' : 'Copier le lien'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
           <div className={`grid gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5] ${broadcastSub.visible ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <button
@@ -1644,7 +1836,9 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
               </button>
             </div>
           )}
-        </div>
+            </div>
+          );
+        })()}
 
         {/* 6. SUIVI / FERMETURE */}
         <button
@@ -1658,3 +1852,204 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     </div>
   );
 };
+
+export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ token }) => {
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [inviterName, setInviterName] = useState('Un proche');
+  const [contactName, setContactName] = useState<string | null>(null);
+  const [status, setStatus] = useState<'PENDING' | 'VERIFIED' | 'OPTED_OUT'>('PENDING');
+  const [expired, setExpired] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    fetch(`/api/contacts/confirm?token=${encodeURIComponent(token)}&action=info`)
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok) {
+          setError(data?.error || 'Ce lien de confirmation est invalide ou introuvable.');
+          return;
+        }
+        if (data?.inviterName) setInviterName(data.inviterName);
+        if (data?.contactName) setContactName(data.contactName);
+        if (data?.status === 'VERIFIED' || data?.status === 'OPTED_OUT' || data?.status === 'PENDING') {
+          setStatus(data.status);
+        }
+        setExpired(Boolean(data?.expired));
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError("Impossible de charger l'invitation. Vérifie ta connexion internet.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const handleDecision = async (action: 'accept' | 'refuse' | 'withdraw') => {
+    if (submitting) return;
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+
+    try {
+      const res = await fetch('/api/contacts/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, action })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.error || 'Erreur lors de la validation de votre choix.');
+        return;
+      }
+      if (data?.inviterName) setInviterName(data.inviterName);
+      if (data?.status === 'VERIFIED' || data?.status === 'OPTED_OUT') {
+        setStatus(data.status);
+      }
+      setFeedback(
+        data?.message ||
+          (data?.status === 'VERIFIED'
+            ? 'Votre numéro est désormais confirmé comme contact de confiance AfriSOS.'
+            : "Votre refus ou retrait a été enregistré. Vous ne recevrez aucun SMS d'alerte.")
+      );
+    } catch {
+      setError('Erreur réseau. Veuillez réessayer.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      data-testid="trusted-contact-confirm-page"
+      className="min-h-screen bg-[#0A0A0A] text-white flex items-center justify-center p-4"
+    >
+      <div className="w-full max-w-md rounded-3xl bg-[#141414] border border-white/10 p-6 shadow-2xl space-y-5">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-6 h-6 text-[#D4AF37]" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#D4AF37]">
+              AfriSOS • Cercle de confiance
+            </p>
+            <h1 className="text-base font-black text-white">
+              Confirmation de contact d'urgence
+            </h1>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="py-6 text-center text-xs text-gray-400">
+            Vérification du lien d'invitation...
+          </div>
+        ) : error ? (
+          <div
+            data-testid="confirm-contact-error"
+            className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold"
+          >
+            {error}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-2">
+              <p
+                data-testid="confirm-contact-headline"
+                className="text-sm font-bold text-white leading-snug"
+              >
+                {inviterName} souhaite t'ajouter comme contact de confiance AfriSOS
+              </p>
+              {contactName && (
+                <p className="text-xs text-gray-400">
+                  Contact concerné : <strong className="text-gray-200">{contactName}</strong>
+                </p>
+              )}
+              <p className="text-xs text-gray-400 leading-relaxed">
+                En acceptant, tu pourras être prévenu(e) uniquement si {inviterName} déclenche une alerte SOS d'urgence. Tu peux refuser ou te retirer à tout moment.
+              </p>
+            </div>
+
+            {feedback && (
+              <div
+                data-testid="confirm-contact-feedback"
+                className={`p-3 rounded-xl text-xs font-bold border ${
+                  status === 'VERIFIED'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                }`}
+              >
+                {feedback}
+              </div>
+            )}
+
+            {expired && status === 'PENDING' ? (
+              <div
+                data-testid="confirm-contact-expired"
+                className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold"
+              >
+                Ce lien de confirmation a expiré (validité 48h). Demande à {inviterName} de te renvoyer une invitation.
+              </div>
+            ) : status === 'PENDING' ? (
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  data-testid="confirm-contact-accept-btn"
+                  disabled={submitting}
+                  onClick={() => handleDecision('accept')}
+                  className="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition-all cursor-pointer disabled:opacity-50"
+                >
+                  J'accepte
+                </button>
+                <button
+                  type="button"
+                  data-testid="confirm-contact-refuse-btn"
+                  disabled={submitting}
+                  onClick={() => handleDecision('refuse')}
+                  className="py-3 px-4 rounded-2xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 font-black text-xs transition-all cursor-pointer disabled:opacity-50"
+                >
+                  Je refuse
+                </button>
+              </div>
+            ) : status === 'VERIFIED' ? (
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>Statut actuel : Vérifié. Tu fais partie du Cercle de confiance de {inviterName}.</span>
+                </div>
+                <button
+                  type="button"
+                  data-testid="confirm-contact-withdraw-btn"
+                  disabled={submitting}
+                  onClick={() => handleDecision('withdraw')}
+                  className="w-full py-2.5 px-4 rounded-2xl bg-red-600/15 hover:bg-red-600/25 border border-red-500/30 text-red-300 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
+                >
+                  Me retirer du cercle de confiance
+                </button>
+              </div>
+            ) : (
+              <div
+                data-testid="confirm-contact-opted-out"
+                className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold"
+              >
+                Statut actuel : Refusé / Retiré. Tu ne recevras aucun SMS d'alerte SOS pour ce contact.
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+

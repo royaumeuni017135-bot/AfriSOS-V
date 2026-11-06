@@ -52,7 +52,8 @@ import { ScamReportView } from './components/Views/ScamReportView';
 import { PrefillReportDraftParams } from './services/copilotActions';
 import { FounderStandalonePage } from './components/founder/FounderStandalonePage';
 import { SettingsModal } from './components/SettingsModal';
-import { SOSModal } from './components/SOSModal';
+import { SOSModal, TrustedContactConfirmPublicView } from './components/SOSModal';
+import { EmergencyContactRepository } from './repositories/EmergencyContactRepository';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
 import { LeftDrawer } from './components/Navigation/LeftDrawer';
@@ -124,6 +125,7 @@ import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
+import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 
 function MainAppContent() {
   useKeyboardInset();
@@ -266,7 +268,17 @@ function MainAppContent() {
     if (p === '/terms' || p === '/terms/' || p === '/conditions' || p === '/cgu') return 'terms';
     return null;
   });
+  const [trustedContactInviteToken] = useState<string | null>(() => {
+    const m = window.location.pathname.match(/^\/c\/([A-Za-z0-9_-]{8,128})\/?$/i);
+    return m ? m[1] : null;
+  });
   const [legalInitialTab, setLegalInitialTab] = useState<'privacy' | 'terms'>('privacy');
+
+  // Synchronise le Cercle de confiance au chargement / connexion / retour réseau
+  useEffect(() => {
+    if (!firebaseUser?.uid) return;
+    EmergencyContactRepository.syncWithServer().catch(() => {});
+  }, [firebaseUser?.uid]);
 
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
@@ -1258,6 +1270,11 @@ function MainAppContent() {
     );
   }
 
+  // Route publique légère /c/:jeton pour l'acceptation, le refus ou le retrait d'un contact de confiance AfriSOS
+  if (trustedContactInviteToken) {
+    return <TrustedContactConfirmPublicView token={trustedContactInviteToken} />;
+  }
+
   // Routes publiques légales /privacy et /terms accessibles immédiatement sans connexion ni écran de démarrage
   if (publicLegalRoute) {
     return (
@@ -1365,6 +1382,9 @@ function MainAppContent() {
           <span className="text-center font-extrabold tracking-wide uppercase select-none">{systemConfig.globalBanner.text}</span>
         </div>
       )}
+
+      {/* Bandeau discret non bloquant pour les e-mails non vérifiés */}
+      <UnverifiedEmailBanner />
       
       {/* TOAST GLOBAL */}
       {toastMessage && (
