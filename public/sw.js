@@ -1,11 +1,13 @@
 importScripts('/push-handlers.js');
 
-const CACHE_NAME = 'afrisos-v0.9.2-beta';
-const SW_VERSION = 'v1.4.6';
+const CACHE_NAME = 'afrisos-v0.9.3-beta';
+const SW_VERSION = 'v1.4.7';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
+const OFFLINE_FALLBACK_URL = '/offline.html';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
+  OFFLINE_FALLBACK_URL,
   '/manifest.json',
   '/version.json',
   '/.well-known/assetlinks.json',
@@ -62,7 +64,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch handling: Full offline PWA support required by Chromium
+// Fetch handling: Full offline PWA support required by Chromium & PWABuilder
 self.addEventListener('fetch', (event) => {
   // Only handle GET requests
   if (event.request.method !== 'GET') return;
@@ -92,7 +94,7 @@ self.addEventListener('fetch', (event) => {
     return; // Let browser handle these directly
   }
 
-  // 1. Navigation requests (HTML page loads / SPA routes): Network-first
+  // 1. Navigation requests (HTML page loads / SPA routes): Network-first with French offline fallback
   if (event.request.mode === 'navigate' || event.request.headers.get('accept')?.includes('text/html')) {
     event.respondWith(
       fetch(event.request)
@@ -103,15 +105,22 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => {
+        .catch(async () => {
           console.log('[SW] Offline navigation fallback triggered');
-          return caches.match('/') || caches.match('/index.html');
+          const cachedShell = (await caches.match('/')) || (await caches.match('/index.html'));
+          if (cachedShell) return cachedShell;
+          const offlineFallback = await caches.match(OFFLINE_FALLBACK_URL);
+          if (offlineFallback) return offlineFallback;
+          return new Response(
+            '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AfriSOS — Pas de connexion</title></head><body style="font-family:sans-serif;text-align:center;padding:40px;"><h1>Pas de connexion</h1><p>Vérifiez votre connexion Internet et réessayez.</p><button onclick="location.reload()">Réessayer</button></body></html>',
+            { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+          );
         })
     );
     return;
   }
 
-  // 2. Network-first for dynamic files (manifest, version, assetlinks, API)
+  // 2. Network-first for dynamic files (manifest, version, assetlinks)
   if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/manifest.json') || url.pathname.includes('/.well-known/')) {
     event.respondWith(
       fetch(event.request)
@@ -122,12 +131,15 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => caches.match(event.request))
+        .catch(async () => {
+          const cached = await caches.match(event.request);
+          return cached || new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } });
+        })
     );
     return;
   }
 
-  // 3. Stale-while-revalidate for images and icons only
+  // 3. Stale-while-revalidate for static assets, images and icons
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request)
@@ -138,7 +150,9 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => cachedResponse);
+        .catch(() => {
+          return cachedResponse || new Response('', { status: 504, statusText: 'Offline' });
+        });
 
       return cachedResponse || fetchPromise;
     })

@@ -260,6 +260,13 @@ function MainAppContent() {
   const [isSharedPositionRoute, setIsSharedPositionRoute] = useState(
     /^\/(?:s|position-partagee)(?:\/|$)/i.test(window.location.pathname)
   );
+  const [publicLegalRoute, setPublicLegalRoute] = useState<'privacy' | 'terms' | null>(() => {
+    const p = window.location.pathname.toLowerCase();
+    if (p === '/privacy' || p === '/privacy/' || p === '/confidentialite') return 'privacy';
+    if (p === '/terms' || p === '/terms/' || p === '/conditions' || p === '/cgu') return 'terms';
+    return null;
+  });
+  const [legalInitialTab, setLegalInitialTab] = useState<'privacy' | 'terms'>('privacy');
 
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
@@ -598,6 +605,12 @@ function MainAppContent() {
       setIsVerifyPassRoute(false);
     }
 
+    if (publicLegalRoute) {
+      window.history.pushState({}, '', '/');
+      setPublicLegalRoute(null);
+      return;
+    }
+
     const currentState = navStack[navStack.length - 1];
     const wasFromDrawer = currentState?.fromDrawer;
 
@@ -743,14 +756,24 @@ function MainAppContent() {
 
   useEffect(() => {
     const handlePopState = () => {
+      const p = window.location.pathname.toLowerCase();
       setIsFounderRoute(window.location.pathname === '/The_Throne_Of_Sylvester_Founder');
       setIsVerifyPassRoute(window.location.pathname.startsWith('/verify-pass'));
       setIsSharedPositionRoute(window.location.pathname.startsWith('/position-partagee'));
+      if (p === '/privacy' || p === '/privacy/' || p === '/confidentialite') {
+        setPublicLegalRoute('privacy');
+        return;
+      }
+      if (p === '/terms' || p === '/terms/' || p === '/conditions' || p === '/cgu') {
+        setPublicLegalRoute('terms');
+        return;
+      }
+      setPublicLegalRoute(null);
       navigateBack();
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [navStack, isDrawerOpen, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, isFounderReportChoiceOpen, isReportOpen, isSovereignReportOpen, secondaryView, activeTab]);
+  }, [navStack, isDrawerOpen, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, isFounderReportChoiceOpen, isReportOpen, isSovereignReportOpen, secondaryView, activeTab, publicLegalRoute]);
 
   // Support Deep-linking & Clic Notifications Système (Phase 13.1)
   useEffect(() => {
@@ -769,6 +792,13 @@ function MainAppContent() {
         if (targetRoute === 'sentinel' || targetRoute === 'sentinelle' || targetRoute === 'sentinelles' || targetRoute.startsWith('sentinel')) {
           setActiveTab('sentinel');
           setSecondaryView('none');
+        } else if (targetRoute === 'report' || targetRoute === 'signaler') {
+          setActiveTab('report');
+          setSecondaryView('none');
+        } else if (targetRoute === 'privacy' || targetRoute === 'confidentialite') {
+          setPublicLegalRoute('privacy');
+        } else if (targetRoute === 'terms' || targetRoute === 'conditions' || targetRoute === 'cgu') {
+          setPublicLegalRoute('terms');
         } else if (targetRoute === 'notifications') {
           setActiveTab('alerts');
           setSecondaryView('none');
@@ -1228,6 +1258,28 @@ function MainAppContent() {
     );
   }
 
+  // Routes publiques légales /privacy et /terms accessibles immédiatement sans connexion ni écran de démarrage
+  if (publicLegalRoute) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#FBF9F4] dark:bg-[#050505] overflow-y-auto">
+        <LegalTextView
+          initialTab={publicLegalRoute}
+          onTabChange={(tab) => {
+            setPublicLegalRoute(tab);
+            const targetPath = tab === 'privacy' ? '/privacy' : '/terms';
+            if (window.location.pathname !== targetPath) {
+              window.history.replaceState({}, '', targetPath);
+            }
+          }}
+          onBack={() => {
+            window.history.pushState({}, '', '/');
+            setPublicLegalRoute(null);
+          }}
+        />
+      </div>
+    );
+  }
+
   // Écran d'accueil de marque synchronisé : attend l'authentification ET le registre des modules
   if (!splashDone) {
     return <SplashScreen ready={isAppBootReady} onDone={() => setSplashDone(true)} />;
@@ -1381,7 +1433,13 @@ function MainAppContent() {
       )}
 
       {/* Onboarding Screen (Welcome + Choice: Google vs Guest) */}
-      <OnboardingScreen onOpenLegalTexts={() => changeView('legal')} />
+      <OnboardingScreen
+        onOpenLegalTexts={(tab = 'privacy') => {
+          setLegalInitialTab(tab);
+          window.history.pushState({ publicLegal: tab }, '', tab === 'privacy' ? '/privacy' : '/terms');
+          setPublicLegalRoute(tab);
+        }}
+      />
 
       {/* Auth Required Modal Popup */}
       <AuthRequiredModal />
@@ -1883,7 +1941,7 @@ function MainAppContent() {
         {/* Secondary View: Textes Légaux */}
         {secondaryView === 'legal' && (
           <ViewScrollContainer viewKey="sec_legal" isActive={true} scrollable={true} padding={false} className="">
-            <LegalTextView onBack={navigateBack} />
+            <LegalTextView initialTab={legalInitialTab} onBack={navigateBack} />
           </ViewScrollContainer>
         )}
 
