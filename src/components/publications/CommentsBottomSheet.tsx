@@ -412,10 +412,6 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
             })
           )}
           <div ref={commentsEndRef} />
-          {/* Espace dynamique pour que la liste défilante reste accessible au-dessus de la barre surélevée */}
-          {keyboardInset > 0 && (
-            <div style={{ height: `${keyboardInset}px` }} className="shrink-0 transition-all duration-200" />
-          )}
         </div>
 
         {/* Barre de saisie fixée en bas : se place juste au-dessus du clavier sans redimensionner ni soulever le panneau */}

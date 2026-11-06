@@ -1404,7 +1404,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
   const scrollToBottom = (force = false) => {
     if (force || isAutoScrollEnabled.current) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
   };
 
@@ -2576,7 +2576,6 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             )}
 
             <div ref={messagesEndRef} />
-            <div style={{ height: `${keyboardInset}px` }} className="shrink-0" />
           </div>
 
           {/* FIXED BOTTOM COMPOSER */}

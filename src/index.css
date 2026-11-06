@@ -1076,6 +1076,16 @@ body.light .btn-delete-account:hover *,
 }
 
 /* ==========================================================================
+   Ajustement Clavier Virtuel pour Modales & Fenêtres Plein Écran (:has(input, textarea))
+   ========================================================================== */
+html[data-keyboard-open="true"] .fixed:has(input, textarea):not(:has(.afrisos-composer)),
+html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.afrisos-composer)) {
+  bottom: var(--afrisos-keyboard-h, 0px) !important;
+  overflow-y: auto !important;
+  transition: bottom 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ==========================================================================
    Protection permanente anti-hachures GPU Android Chrome pour Raphaël AI
    ========================================================================== */
 [data-copilot-messages-container],

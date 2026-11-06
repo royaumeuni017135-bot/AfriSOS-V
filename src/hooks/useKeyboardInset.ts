@@ -102,15 +102,14 @@ export function useKeyboardInset(minThreshold: number = 60): KeyboardInsetInfo {
 
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
-    const scrollToActiveInput = (currentInset: number) => {
-      if (currentInset <= 0) return;
+    const scrollToActiveInputCenter = () => {
       const activeEl = document.activeElement;
       if (!activeEl) return;
       const tagName = activeEl.tagName.toUpperCase();
       const isEditable = tagName === 'INPUT' || tagName === 'TEXTAREA' || activeEl.getAttribute('contenteditable') === 'true';
       if (isEditable) {
         try {
-          activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          activeEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
         } catch {}
       }
     };
@@ -121,7 +120,7 @@ export function useKeyboardInset(minThreshold: number = 60): KeyboardInsetInfo {
       setInset(prev => {
         if (prev !== effectiveInset) {
           if (effectiveInset > 0) {
-            setTimeout(() => scrollToActiveInput(effectiveInset), 50);
+            setTimeout(() => scrollToActiveInputCenter(), 50);
           }
           return effectiveInset;
         }
@@ -137,6 +136,8 @@ export function useKeyboardInset(minThreshold: number = 60): KeyboardInsetInfo {
 
     const handleFocusIn = () => {
       update();
+      setTimeout(scrollToActiveInputCenter, 250);
+      setTimeout(scrollToActiveInputCenter, 500);
     };
 
     const vv = window.visualViewport;
