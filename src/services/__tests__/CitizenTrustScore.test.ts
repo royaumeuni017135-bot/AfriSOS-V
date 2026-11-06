@@ -21,10 +21,12 @@ import {
   runUserTrustPeriodicRecalculation,
   handleGetMyTrust,
   handleGetAdminUserTrust,
+  handleMarkIncidentFalse,
   resetInMemoryUserTrustStore,
   seedInMemoryTrustIncident,
   seedInMemoryUserTrustRecord,
-  getInMemoryUserTrustRecord
+  getInMemoryUserTrustRecord,
+  getInMemoryTrustIncident
 } from '../../../server';
 import { FOUNDER_UID } from '../../config/founder';
 
@@ -32,9 +34,13 @@ function createMockTrustReqRes(params: {
   uid?: string | null;
   supremeFounder?: boolean;
   targetUidParam?: string;
+  incidentIdParam?: string;
 }) {
   const req: any = {
-    params: params.targetUidParam ? { uid: params.targetUidParam } : {},
+    params: {
+      ...(params.targetUidParam ? { uid: params.targetUidParam } : {}),
+      ...(params.incidentIdParam ? { id: params.incidentIdParam } : {})
+    },
     headers: {},
     trustTestAuthUser:
       params.uid === null
@@ -178,32 +184,73 @@ describe('Score de confiance citoyen — Mesure uniquement (userTrust/{uid})', (
     expect(res.score).toBe(45); // 50 - 5
   });
 
-  it('4. Marqué faux par le fondateur = -15', async () => {
+  it('4. Marqué faux par le fondateur (founderVerdict: "FALSE") = -15', async () => {
     const uid = 'author_false_report';
 
     seedInMemoryTrustIncident({
       id: 'inc_false_1',
       authorId: uid,
       createdAt: TWO_HOURS_AGO_ISO,
-      confidenceStatus: 'rejete',
+      founderVerdict: 'FALSE',
+      founderVerdictAt: TWO_HOURS_AGO_ISO,
       confirmerIds: [],
       contesterIds: []
     });
 
+    // Sans record existant : score brut 50 - 15 = 35
     const res = await computeUserTrust(uid, { nowMs: NOW_MS });
     expect(res.falseCount).toBe(1);
     expect(res.score).toBe(35); // 50 - 15
   });
 
+  it('4b. Anti-manipulation : auto-mise de confidenceStatus="confirme" par auteur ou sans tiers distincts = 0 point', async () => {
+    const uid = 'author_trying_fake_confirm';
+
+    // L'auteur tente de s'attribuer +3 en mettant confidenceStatus = 'confirme' avec son propre uid
+    seedInMemoryTrustIncident({
+      id: 'inc_fake_confirm',
+      authorId: uid,
+      createdAt: TWO_HOURS_AGO_ISO,
+      confidenceStatus: 'confirme',
+      confirmerIds: [uid],
+      sentinelConfirmerIds: [],
+      contesterIds: []
+    });
+
+    const res = await computeUserTrust(uid, { nowMs: NOW_MS });
+    expect(res.confirmedCount).toBe(0);
+    expect(res.score).toBe(50); // Base 50, strictement aucun point gagné
+  });
+
+  it('4c. Anti-manipulation : confidenceStatus="rejete" posé par un tiers sans founderVerdict ni 3 contestations = 0 point de pénalité', async () => {
+    const uid = 'author_attacked_by_fake_reject';
+
+    // Un tiers tente de faire perdre 15 points en modifiant confidenceStatus = 'rejete'
+    seedInMemoryTrustIncident({
+      id: 'inc_fake_reject',
+      authorId: uid,
+      createdAt: TWO_HOURS_AGO_ISO,
+      confidenceStatus: 'rejete',
+      confirmerIds: [],
+      contesterIds: ['malicious_voter'] // 1 seule contestation (< 3)
+    });
+
+    const res = await computeUserTrust(uid, { nowMs: NOW_MS });
+    expect(res.falseCount).toBe(0);
+    expect(res.contestedCount).toBe(0);
+    expect(res.score).toBe(50); // Base 50, aucune pénalité de -15 subie !
+  });
+
   it('5. Bornage à 0 et 100', async () => {
-    // Bornage inférieur à 0 : 4 signalements marqués faux par le fondateur -> 50 - 60 = -10 -> borné à 0
+    // Bornage inférieur à 0 : 4 signalements marqués faux par le fondateur (founderVerdict: 'FALSE') -> 50 - 60 = -10 -> borné à 0
     const uidLow = 'author_clamped_zero';
     for (let i = 1; i <= 4; i++) {
       seedInMemoryTrustIncident({
         id: `inc_low_${i}`,
         authorId: uidLow,
         createdAt: TWO_HOURS_AGO_ISO,
-        confidenceStatus: 'rejete'
+        founderVerdict: 'FALSE',
+        founderVerdictAt: TWO_HOURS_AGO_ISO
       });
     }
     const resLow = await computeUserTrust(uidLow, { nowMs: NOW_MS });
@@ -247,13 +294,15 @@ describe('Score de confiance citoyen — Mesure uniquement (userTrust/{uid})', (
       id: 'inc_drop_1',
       authorId: uidDrop,
       createdAt: TWO_HOURS_AGO_ISO,
-      confidenceStatus: 'rejete'
+      founderVerdict: 'FALSE',
+      founderVerdictAt: TWO_HOURS_AGO_ISO
     });
     seedInMemoryTrustIncident({
       id: 'inc_drop_2',
       authorId: uidDrop,
       createdAt: TWO_HOURS_AGO_ISO,
-      confidenceStatus: 'rejete'
+      founderVerdict: 'FALSE',
+      founderVerdictAt: TWO_HOURS_AGO_ISO
     });
 
     const firstPassToday = await computeUserTrust(uidDrop, { nowMs: NOW_MS });
@@ -265,7 +314,8 @@ describe('Score de confiance citoyen — Mesure uniquement (userTrust/{uid})', (
       id: 'inc_drop_3',
       authorId: uidDrop,
       createdAt: TWO_HOURS_AGO_ISO,
-      confidenceStatus: 'rejete'
+      founderVerdict: 'FALSE',
+      founderVerdictAt: TWO_HOURS_AGO_ISO
     });
     const secondPassSameDay = await computeUserTrust(uidDrop, {
       nowMs: NOW_MS + 60 * 60 * 1000
@@ -303,6 +353,57 @@ describe('Score de confiance citoyen — Mesure uniquement (userTrust/{uid})', (
 
     const riseToday = await computeUserTrust(uidRise, { nowMs: NOW_MS });
     expect(riseToday.score).toBe(60); // Limité à +10 par rapport à 50
+  });
+
+  it('6b. Route POST /api/admin/incidents/:id/mark-false : authentification et verdict fondateur avec recalcul', async () => {
+    const targetAuthor = 'author_marked_false_by_route';
+    seedInMemoryTrustIncident({
+      id: 'inc_route_test_1',
+      authorId: targetAuthor,
+      createdAt: TWO_HOURS_AGO_ISO,
+      title: 'Signalement manifestement faux',
+      confirmerIds: [],
+      contesterIds: []
+    });
+
+    // 1. Refus si non authentifié (401)
+    const { req: req401, res: res401, getStatus: getStatus401 } = createMockTrustReqRes({
+      uid: null,
+      incidentIdParam: 'inc_route_test_1'
+    });
+    await handleMarkIncidentFalse(req401, res401);
+    expect(getStatus401()).toBe(401);
+
+    // 2. Refus si citoyen non-fondateur (403)
+    const { req: req403, res: res403, getStatus: getStatus403 } = createMockTrustReqRes({
+      uid: 'simple_citizen_user',
+      supremeFounder: false,
+      incidentIdParam: 'inc_route_test_1'
+    });
+    await handleMarkIncidentFalse(req403, res403);
+    expect(getStatus403()).toBe(403);
+
+    // 3. Succès si fondateur (200)
+    const { req: req200, res: res200, getStatus: getStatus200, getBody: getBody200 } = createMockTrustReqRes({
+      uid: FOUNDER_UID,
+      supremeFounder: true,
+      incidentIdParam: 'inc_route_test_1'
+    });
+    await handleMarkIncidentFalse(req200, res200);
+    expect(getStatus200()).toBe(200);
+    expect(getBody200().success).toBe(true);
+    expect(getBody200().founderVerdict).toBe('FALSE');
+
+    // 4. L'incident stocké en base a bien founderVerdict: 'FALSE'
+    const updatedInc = getInMemoryTrustIncident('inc_route_test_1');
+    expect(updatedInc?.founderVerdict).toBe('FALSE');
+    expect(updatedInc?.founderVerdictAt).toBeTruthy();
+
+    // 5. Le score de confiance de l'auteur a été recalculé (50 - 15 = 35)
+    const authorRecord = getInMemoryUserTrustRecord(targetAuthor);
+    expect(authorRecord).not.toBeNull();
+    expect(authorRecord?.falseCount).toBe(1);
+    expect(authorRecord?.score).toBe(35);
   });
 
   it('7. Écriture userTrust impossible par le client dans firestore.rules (lecture réservée à l\'intéressé et au fondateur)', () => {

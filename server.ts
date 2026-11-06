@@ -11598,6 +11598,10 @@ export function getInMemoryUserTrustRecord(uid: string): UserTrustRecord | null 
   return inMemoryUserTrustStore.get(uid) || null;
 }
 
+export function getInMemoryTrustIncident(id: string): Record<string, any> | null {
+  return inMemoryTrustIncidents.get(id) || null;
+}
+
 /**
  * Recalcule le score de confiance citoyen DEPUIS ZÉRO à partir des signalements
  * des 90 derniers jours de cet auteur (`uid`).
@@ -11691,33 +11695,16 @@ export async function computeUserTrust(
         .filter((id) => id.length > 0 && id !== cleanUid)
     );
 
-    // Signalement marqué faux par le fondateur
-    const isMarkedFalseByFounder = Boolean(
-      inc.confidenceStatus === "rejete" ||
-      inc.markedFalseByFounder === true ||
-      inc.isFalse === true ||
-      inc.isFalseReport === true ||
-      inc.founderStatus === "FALSE" ||
-      inc.founderStatus === "faux" ||
-      inc.founderStatus === "rejete" ||
-      inc.status === "FALSE" ||
-      inc.status === "REJECTED"
-    );
+    // Signalement marqué faux par le fondateur : UNIQUEMENT via founderVerdict === 'FALSE' écrit côté serveur (Admin SDK)
+    const isMarkedFalseByFounder = inc.founderVerdict === "FALSE";
 
     // Signalement validé par un Sentinelle ou le fondateur (hors auto-vote)
+    // Ne se base QUE sur des confirmerIds distincts (≥ 2 autres citoyens) ou sentinelConfirmerIds, jamais sur confidenceStatus seul
     const isValidatedBySentinelOrFounder = Boolean(
       !isMarkedFalseByFounder &&
       (
         distinctOtherSentinelConfirmers.size >= 1 ||
-        distinctOtherConfirmers.has(FOUNDER_UID) ||
-        inc.validatedByFounder === true ||
-        inc.certifiedByFounder === true ||
-        inc.validatedBySentinel === true ||
-        inc.founderStatus === "VALIDATED" ||
-        inc.founderStatus === "CERTIFIED" ||
-        (inc.confidenceStatus === "confirme" &&
-          rawConfirmers.length === 0 &&
-          rawSentinelConfirmers.length === 0)
+        distinctOtherConfirmers.has(FOUNDER_UID)
       )
     );
 
@@ -12061,6 +12048,106 @@ export async function handleGetAdminUserTrust(req: express.Request, res: express
 }
 
 app.get("/api/admin/trust/:uid", handleGetAdminUserTrust);
+
+// Route 3 : POST /api/admin/incidents/:id/mark-false (réservé au fondateur)
+export async function handleMarkIncidentFalse(req: express.Request, res: express.Response): Promise<void> {
+  try {
+    const authUser =
+      (req as any).trustTestAuthUser !== undefined
+        ? (req as any).trustTestAuthUser
+        : await authenticateFirebaseRequest(req);
+
+    if (!authUser || !authUser.uid) {
+      res.status(401).json({ error: "Authentification requise." });
+      return;
+    }
+
+    let isFounder = Boolean(authUser.supremeFounder === true || authUser.uid === FOUNDER_UID);
+    if (!isFounder && !process.env.VITEST) {
+      const founderUids = await getFounderUids(authUser);
+      isFounder = founderUids.has(authUser.uid);
+    }
+
+    if (!isFounder) {
+      res.status(403).json({ error: "Accès réservé au fondateur." });
+      return;
+    }
+
+    const incidentId = String(req.params?.id || "").trim();
+    if (!incidentId) {
+      res.status(400).json({ error: "Identifiant du signalement (id) requis." });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    let authorId: string | null = null;
+    let found = false;
+
+    // Mise à jour Firestore Admin SDK si disponible
+    if (adminDb && !process.env.VITEST) {
+      const incRef = adminDb.collection("incidents").doc(incidentId);
+      const incSnap = await incRef.get();
+      if (!incSnap.exists) {
+        res.status(404).json({ error: "Signalement introuvable." });
+        return;
+      }
+      found = true;
+      const data = incSnap.data() || {};
+      authorId = typeof data.authorId === "string" ? data.authorId : null;
+      await incRef.update({
+        founderVerdict: "FALSE",
+        founderVerdictAt: nowIso,
+        status: "REJECTED",
+        confidenceStatus: "rejete",
+        updatedAt: nowIso
+      });
+    }
+
+    // Mise à jour in-memory pour les tests ou environnement de dev
+    if (inMemoryTrustIncidents.has(incidentId)) {
+      found = true;
+      const inc = inMemoryTrustIncidents.get(incidentId)!;
+      authorId = inc.authorId || authorId;
+      inMemoryTrustIncidents.set(incidentId, {
+        ...inc,
+        founderVerdict: "FALSE",
+        founderVerdictAt: nowIso,
+        status: "REJECTED",
+        confidenceStatus: "rejete",
+        updatedAt: nowIso
+      });
+    }
+
+    if (!found && process.env.VITEST && !adminDb) {
+      res.status(404).json({ error: "Signalement introuvable." });
+      return;
+    }
+
+    // Recalcul du score de confiance de l'auteur
+    let updatedTrustRecord: UserTrustRecord | null = null;
+    if (authorId) {
+      try {
+        updatedTrustRecord = await computeUserTrust(authorId, { persist: true });
+      } catch (trustErr) {
+        console.warn(`[handleMarkIncidentFalse] Erreur recalcul score de confiance auteur ${authorId}:`, trustErr);
+      }
+    }
+
+    res.json({
+      success: true,
+      incidentId,
+      founderVerdict: "FALSE",
+      founderVerdictAt: nowIso,
+      authorId,
+      newAuthorTrustScore: updatedTrustRecord?.score ?? null
+    });
+  } catch (err: any) {
+    console.error("[POST /api/admin/incidents/:id/mark-false Error]:", err?.message || err);
+    res.status(500).json({ error: "Erreur lors du marquage du signalement comme faux." });
+  }
+}
+
+app.post("/api/admin/incidents/:id/mark-false", handleMarkIncidentFalse);
 
 // Vite middleware & Static serving
 async function startServer() {

@@ -4,6 +4,7 @@ import { Incident, SOSAlertData } from '../../types';
 import { voteIncident, saveIncidents } from '../../utils/storage';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { auth } from '../../config/firebase';
+import { markIncidentAsFalse } from '../../services/IncidentTrustService';
 
 interface EmergencyCenterProps {
   incidents: Incident[];
@@ -62,11 +63,12 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
   };
 
   const handleDelete = (id: string) => {
+    markIncidentAsFalse(id).catch(err => console.warn('[markIncidentAsFalse Error]:', err));
     const updated = incidents.filter(i => i.id !== id);
     setIncidents(updated);
     saveIncidents(updated);
-    addAuditLog(`Archivage d'urgence de l'incident #${id}`, 'moderation');
-    triggerQuickAction(`Incident #${id} archivé et retiré du flux critique.`);
+    addAuditLog(`Archivage d'urgence et rejet de l'incident #${id}`, 'moderation');
+    triggerQuickAction(`Incident #${id} marqué faux et archivé.`);
   };
 
   const filtered = incidents.filter(i => {

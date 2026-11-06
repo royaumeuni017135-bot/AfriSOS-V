@@ -25,6 +25,7 @@ import { PublicationService } from '../../services/PublicationService';
 import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { ScamValidationQueue } from './ScamValidationQueue';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
+import { markIncidentAsFalse } from '../../services/IncidentTrustService';
 
 interface ModerationCenterProps {
   incidents: Incident[];
@@ -419,14 +420,16 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
 
                     <button
                       onClick={async () => {
+                        await markIncidentAsFalse(inc.id);
                         await archiveDoc(inc.id);
                         onArchiveIncident(inc.id);
-                        triggerQuickAction(`Incident #${inc.id} archivé.`);
+                        triggerQuickAction(`Incident #${inc.id} marqué faux et archivé.`);
                       }}
                       className="flex-1 py-2.5 px-3 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-400 hover:bg-rose-500/25 font-black border border-rose-500/30 transition-all text-center flex items-center justify-center gap-1.5 min-h-[40px] cursor-pointer active:scale-95"
+                      title="Marquer comme faux signalement (-15) et archiver"
                     >
                       <Archive className="w-4 h-4" />
-                      <span>Archiver</span>
+                      <span>Rejeter (Faux)</span>
                     </button>
                   </div>
                 </div>

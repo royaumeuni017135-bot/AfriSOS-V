@@ -23,6 +23,7 @@ import { FounderOverview } from './FounderOverview';
 import { FounderPolesView } from './FounderPolesView';
 import { SentinelCenter } from './SentinelCenter';
 import { UsersCenter } from './UsersCenter';
+import { markIncidentAsFalse } from '../../services/IncidentTrustService';
 import { AccountTrashCenter } from './AccountTrashCenter';
 import { BusinessCenter } from './BusinessCenter';
 import { EmergencyCenter } from './EmergencyCenter';
@@ -282,11 +283,12 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   };
 
   const handleArchiveIncident = (id: string) => {
+    markIncidentAsFalse(id).catch(err => console.warn('[markIncidentAsFalse Error]:', err));
     const updated = incidents.filter(i => i.id !== id);
     setIncidents(updated);
     saveIncidents(updated);
-    addAuditLog(`Archivage de l'incident #${id} par le Fondateur`, 'moderation');
-    triggerQuickAction(`Incident #${id} archivé.`);
+    addAuditLog(`Archivage et rejet de l'incident #${id} par le Fondateur`, 'moderation');
+    triggerQuickAction(`Incident #${id} marqué faux et archivé.`);
   };
 
   // ==========================================
