@@ -2,6 +2,7 @@ import React, { useState, useLayoutEffect, useRef } from 'react';
 import { render, fireEvent, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { ViewScrollContainer, resetViewScrollPosition, getSavedScrollPosition } from '../Navigation/ViewScrollContainer';
+import { PageContainer, resetPageScrollPosition } from '../Navigation/PageContainer';
 
 const MockProfileWithEditTransition: React.FC = () => {
   const [viewingEditProfile, setViewingEditProfile] = useState(false);
@@ -73,24 +74,90 @@ describe('ProfileView <-> Edit Profile Scroll Isolation', () => {
     expect(getSavedScrollPosition('profile')).toBe(0);
   });
 
-  it('preserves saved scroll position for other views (e.g., feed, notifications)', () => {
+  it('resets scroll position to 0 by default when switching away and back to a view', () => {
     const { rerender } = render(
-      <ViewScrollContainer viewKey="feed" isActive={true}>
-        <div>Fil Communautaire</div>
+      <ViewScrollContainer viewKey="explore" isActive={true}>
+        <div>Explorer</div>
       </ViewScrollContainer>
     );
 
-    const feedContainer = document.getElementById('view-scroll-container-feed') as HTMLDivElement;
-    feedContainer.scrollTop = 350;
-    fireEvent.scroll(feedContainer, { target: { scrollTop: 350 } });
-    expect(getSavedScrollPosition('feed')).toBe(350);
+    const exploreContainer = document.getElementById('view-scroll-container-explore') as HTMLDivElement;
+    exploreContainer.scrollTop = 350;
+    fireEvent.scroll(exploreContainer, { target: { scrollTop: 350 } });
 
-    // Switch away and back
+    // Switch away
     rerender(
-      <ViewScrollContainer viewKey="feed" isActive={false}>
-        <div>Fil Communautaire</div>
+      <ViewScrollContainer viewKey="explore" isActive={false}>
+        <div>Explorer</div>
       </ViewScrollContainer>
     );
-    expect(getSavedScrollPosition('feed')).toBe(350);
+
+    // Switch back without preserveScroll (default: returns to top 0)
+    rerender(
+      <ViewScrollContainer viewKey="explore" isActive={true}>
+        <div>Explorer</div>
+      </ViewScrollContainer>
+    );
+    expect(exploreContainer.scrollTop).toBe(0);
+    expect(getSavedScrollPosition('explore')).toBe(0);
+  });
+
+  it('preserves saved scroll position when preserveScroll={true} (returning from detail)', () => {
+    const { rerender } = render(
+      <ViewScrollContainer viewKey="home" isActive={true} preserveScroll={true}>
+        <div>Fil d accueil</div>
+      </ViewScrollContainer>
+    );
+
+    const homeContainer = document.getElementById('view-scroll-container-home') as HTMLDivElement;
+    homeContainer.scrollTop = 500;
+    fireEvent.scroll(homeContainer, { target: { scrollTop: 500 } });
+    expect(getSavedScrollPosition('home')).toBe(500);
+
+    // Switch away (opened detail)
+    rerender(
+      <ViewScrollContainer viewKey="home" isActive={false} preserveScroll={true}>
+        <div>Fil d accueil</div>
+      </ViewScrollContainer>
+    );
+
+    // Switch back with preserveScroll={true} (returning from detail)
+    rerender(
+      <ViewScrollContainer viewKey="home" isActive={true} preserveScroll={true}>
+        <div>Fil d accueil</div>
+      </ViewScrollContainer>
+    );
+    expect(homeContainer.scrollTop).toBe(500);
+    expect(getSavedScrollPosition('home')).toBe(500);
+  });
+});
+
+describe('PageContainer Scroll Behavior', () => {
+  it('resets scroll to 0 when returning after view change and resetPageScrollPosition clears stored offset', () => {
+    const { rerender } = render(
+      <PageContainer restoreScrollKey="wallet-test" preserveScroll={true}>
+        <div>Contenu Portefeuille</div>
+      </PageContainer>
+    );
+
+    const container = document.getElementById('page-container-wallet-test') as HTMLElement;
+    expect(container).toBeTruthy();
+
+    // Scroll down inside PageContainer with preserveScroll={true}
+    container.scrollTop = 450;
+    fireEvent.scroll(container);
+    expect(sessionStorage.getItem('scroll_wallet-test')).toBe('450');
+
+    // Navigating away / view change triggers resetPageScrollPosition
+    resetPageScrollPosition('wallet-test');
+    expect(sessionStorage.getItem('scroll_wallet-test')).toBeNull();
+
+    // When remounting/returning to the page without preserveScroll (default false: returns to top 0)
+    rerender(
+      <PageContainer restoreScrollKey="wallet-test" preserveScroll={false}>
+        <div>Contenu Portefeuille Rechargé</div>
+      </PageContainer>
+    );
+    expect(container.scrollTop).toBe(0);
   });
 });

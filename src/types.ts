@@ -256,6 +256,7 @@ export interface SentinelleUser {
   email?: string;
   createdAt?: string;
   avatar: string;
+  avatarPrivate?: string;
   publicAvatar?: string;
   city: string;
   district: string;

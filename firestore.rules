@@ -250,7 +250,7 @@ service cloud.firestore {
           (
             resource.data.authorId == request.auth.uid &&
             request.resource.data.get('description', '').size() <= 5000 &&
-            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['intelligenceStatus', 'confirmationsCount', 'contestationsCount', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds'])
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['intelligenceStatus', 'founderVerdict', 'founderVerdictAt', 'confirmationsCount', 'contestationsCount', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds'])
           ) ||
           // Votes & confirmations communautaires (self-only set diff + ±1 compteur)
           isValidIncidentVoteUpdate()
@@ -1029,6 +1029,12 @@ service cloud.firestore {
     // auditLogs collection (lecture et écriture client strictement interdites)
     match /auditLogs/{docId} {
       allow read, write: if false;
+    }
+
+    // Score de confiance citoyen (userTrust/{uid}) : lecture réservée à l'intéressé et au fondateur, écriture interdite au client
+    match /userTrust/{uid} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == uid);
+      allow write: if false;
     }
   }
 }

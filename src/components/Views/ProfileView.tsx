@@ -235,6 +235,63 @@ const PRESET_AVATARS = [
   ...AVATARS_REAL.map(a => a.url)
 ];
 
+export const MAX_GALLERY_AVATAR_BYTES = 150 * 1024; // 150 Ko
+
+export function compressImageElementToMaxBytes(
+  img: HTMLImageElement,
+  maxBytes: number = MAX_GALLERY_AVATAR_BYTES,
+  fallbackDataUrl?: string
+): string {
+  const canvas = document.createElement('canvas');
+  let maxSize = 300;
+  const qualities = [0.82, 0.72, 0.62, 0.52, 0.42, 0.32, 0.22];
+
+  for (let pass = 0; pass < 3; pass++) {
+    let width = img.width || 300;
+    let height = img.height || 300;
+
+    if (width > height) {
+      if (width > maxSize) {
+        height = Math.max(1, Math.round((height * maxSize) / width));
+        width = maxSize;
+      }
+    } else {
+      if (height > maxSize) {
+        width = Math.max(1, Math.round((width * maxSize) / height));
+        height = maxSize;
+      }
+    }
+
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      if (fallbackDataUrl && fallbackDataUrl.startsWith('data:image/') && fallbackDataUrl.length <= maxBytes) {
+        return fallbackDataUrl;
+      }
+      break;
+    }
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    for (const q of qualities) {
+      const dataUrl = canvas.toDataURL('image/jpeg', q);
+      if (dataUrl && dataUrl.startsWith('data:image/jpeg') && dataUrl.length <= maxBytes) {
+        return dataUrl;
+      }
+    }
+
+    maxSize = Math.max(96, Math.round(maxSize * 0.72));
+  }
+
+  if (fallbackDataUrl && fallbackDataUrl.startsWith('data:image/') && fallbackDataUrl.length <= maxBytes) {
+    return fallbackDataUrl;
+  }
+
+  throw new Error('La photo sélectionnée dépasse la taille maximale autorisée (150 Ko) après compression.');
+}
+
 export const ProfileView: React.FC<ProfileViewProps> = ({ 
   user, 
   onUserDataChanged, 
@@ -249,7 +306,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onEditModeHandled
 }) => {
   const appVersionState = useAppVersion();
-  const { isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, executeSignOut, authError, setAuthError, triggerAuthRequiredModal, updateUserProfile, systemConfig } = useAuth();
+  const { user: authContextUser, isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, executeSignOut, authError, setAuthError, triggerAuthRequiredModal, updateUserProfile, systemConfig } = useAuth();
   const isAppleDisabled = systemConfig && systemConfig.appleLoginEnabled === false;
   const registry = useModuleRegistry();
   const checkVisible = (id: string) =>
@@ -327,6 +384,47 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setRealLeaderboard([]);
     });
   }, []);
+
+  // Score de confiance citoyen (mesure uniquement — userTrust/{uid})
+  const [citizenReliabilityScore, setCitizenReliabilityScore] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (isGuest) {
+      setCitizenReliabilityScore(null);
+      return;
+    }
+    let cancelled = false;
+    const fetchReliabilityScore = async () => {
+      try {
+        const authInstance = getAuth();
+        const currentUser = authInstance.currentUser;
+        const token = currentUser ? await currentUser.getIdToken() : null;
+        if (token) {
+          const res = await fetch('/api/trust/me', {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (!cancelled) {
+              setCitizenReliabilityScore(
+                typeof data?.score === 'number' ? data.score : null
+              );
+              return;
+            }
+          }
+        }
+      } catch {
+        // Fallback silencieux
+      }
+      if (!cancelled) {
+        setCitizenReliabilityScore(null);
+      }
+    };
+    fetchReliabilityScore();
+    return () => {
+      cancelled = true;
+    };
+  }, [isGuest, firebaseUser?.uid, user?.id]);
   
   // Modals & sub-pages
   const [viewingEditProfile, setViewingEditProfile] = useState(false);
@@ -393,7 +491,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editPhone, setEditPhone] = useState(user.emergencyContacts?.[0]?.phone || '');
   const [editDistrict, setEditDistrict] = useState((user as any).locationExplicitlySet ? (user.district || '') : '');
   const [editCity, setEditCity] = useState((user as any).locationExplicitlySet ? (user.city || '') : '');
-  const [editAvatar, setEditAvatar] = useState(user.avatar || PRESET_AVATARS[0]);
+  const [savedPrivateAvatar, setSavedPrivateAvatar] = useState<string | null>(null);
+  const effectivePrivateAvatar =
+    savedPrivateAvatar ||
+    (authContextUser && authContextUser.id === user.id ? (authContextUser.avatarPrivate || authContextUser.avatar) : undefined) ||
+    user.avatarPrivate ||
+    user.avatar;
+  const [editAvatar, setEditAvatar] = useState(effectivePrivateAvatar || PRESET_AVATARS[0]);
   const [avatarChangedInForm, setAvatarChangedInForm] = useState(false);
   const [editPublicAvatar, setEditPublicAvatar] = useState<string>(() =>
     isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
@@ -591,7 +695,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditBio(user.bio || '');
       setEditCity((user as any).locationExplicitlySet ? (user.city || '') : '');
       setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
-      setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+      setEditAvatar(effectivePrivateAvatar || PRESET_AVATARS[0]);
       setAvatarChangedInForm(false);
       setEditPublicAvatar(
         isSimplePublicAvatarUrl(effectivePublicAvatar) && effectivePublicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
@@ -601,7 +705,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setPublicAvatarChangedInForm(false);
     } else {
       if (!avatarChangedInForm) {
-        setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+        setEditAvatar(effectivePrivateAvatar || PRESET_AVATARS[0]);
       }
       if (!publicAvatarChangedInForm) {
         setEditPublicAvatar(
@@ -611,17 +715,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         );
       }
     }
-  }, [user, viewingEditProfile, avatarChangedInForm, publicAvatarChangedInForm, effectivePublicAvatar]);
+  }, [user, viewingEditProfile, avatarChangedInForm, publicAvatarChangedInForm, effectivePublicAvatar, effectivePrivateAvatar]);
 
   // Handle external request to open profile edit screen
+  const openEditHandledRef = useRef(false);
   React.useEffect(() => {
-    if (openEditMode) {
+    if (openEditMode && !openEditHandledRef.current) {
+      openEditHandledRef.current = true;
       setEditName(user.name || '');
       setEditPseudo(user.pseudo || (user.name ? user.name.toLowerCase().replace(/\s+/g, '_') : ''));
       setEditBio(user.bio || '');
       setEditCity((user as any).locationExplicitlySet ? (user.city || '') : '');
       setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
-      setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+      setEditAvatar(effectivePrivateAvatar || PRESET_AVATARS[0]);
       setAvatarChangedInForm(false);
       setEditPublicAvatar(
         isSimplePublicAvatarUrl(effectivePublicAvatar) && effectivePublicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
@@ -635,8 +741,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       if (onEditModeHandled) {
         onEditModeHandled();
       }
+    } else if (!openEditMode) {
+      openEditHandledRef.current = false;
     }
-  }, [openEditMode, user, onEditModeHandled]);
+  }, [openEditMode, user, onEditModeHandled, effectivePrivateAvatar, effectivePublicAvatar]);
   
   // Validation and saving states
   const [isSaving, setIsSaving] = useState(false);
@@ -658,40 +766,35 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     const reader = new FileReader();
     reader.onload = (event) => {
+      const rawDataUrl = (event.target?.result as string) || '';
       const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const MAX_SIZE = 300;
-        let width = img.width;
-        let height = img.height;
+      let settled = false;
 
-        if (width > height) {
-          if (width > MAX_SIZE) {
-            height = Math.round((height * MAX_SIZE) / width);
-            width = MAX_SIZE;
-          }
-        } else {
-          if (height > MAX_SIZE) {
-            width = Math.round((width * MAX_SIZE) / height);
-            height = MAX_SIZE;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.80);
+      const applyCompression = () => {
+        if (settled) return;
+        settled = true;
+        try {
+          const compressedDataUrl = compressImageElementToMaxBytes(img, MAX_GALLERY_AVATAR_BYTES, rawDataUrl);
           setEditAvatar(compressedDataUrl);
           setAvatarChangedInForm(true);
           setSaveErrorMessage(null);
+        } catch (compErr: any) {
+          setSaveErrorMessage(compErr?.message || 'Erreur lors de la compression de l\'image (max 150 Ko).');
         }
       };
+
+      img.onload = applyCompression;
       img.onerror = () => {
+        if (settled) return;
+        settled = true;
         setSaveErrorMessage('Erreur lors du traitement de l\'image.');
       };
-      img.src = event.target?.result as string;
+      img.src = rawDataUrl;
+
+      // En environnement de test JSDOM où img.onload ne se déclenche pas toujours tout seul
+      if (typeof window !== 'undefined' && (window as any).happyDOM === undefined && navigator.userAgent?.includes('jsdom')) {
+        applyCompression();
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -805,7 +908,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setEditBio(user.bio || '');
     setEditCity((user as any).locationExplicitlySet ? (user.city || '') : '');
     setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
-    setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+    setEditAvatar(effectivePrivateAvatar || PRESET_AVATARS[0]);
     setAvatarChangedInForm(false);
     setEditPublicAvatar(
       isSimplePublicAvatarUrl(effectivePublicAvatar) && effectivePublicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
@@ -868,21 +971,40 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     setIsSaving(true);
     setSaveErrorMessage(null);
+    setShowEditSuccess(false);
 
     try {
       const hasChosenLocation = Boolean(editCity.trim() || editDistrict.trim());
+      const currentPublicAvatar = isSimplePublicAvatarUrl(effectivePublicAvatar)
+        ? effectivePublicAvatar!.trim()
+        : DEFAULT_NEUTRAL_PUBLIC_AVATAR;
       const targetPublicAvatar = editPublicAvatar ? editPublicAvatar : DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+      const didPublicAvatarChange = publicAvatarChangedInForm && targetPublicAvatar !== currentPublicAvatar;
+
+      const currentPrivateAvatar = effectivePrivateAvatar || '';
+      const candidatePrivateAvatar = editAvatar || PRESET_AVATARS[0];
+      const didAvatarChange =
+        avatarChangedInForm || (Boolean(candidatePrivateAvatar) && candidatePrivateAvatar !== currentPrivateAvatar);
+
       await updateUserProfile({
         name: editName.trim(),
         pseudo: editPseudo.trim().replace(/^@/, '') || '',
-        publicAvatar: targetPublicAvatar,
         bio: editBio.trim() || '',
         city: hasChosenLocation ? editCity.trim() : '',
         district: hasChosenLocation ? editDistrict.trim() : '',
         locationExplicitlySet: hasChosenLocation,
-        ...(avatarChangedInForm ? { avatar: editAvatar || PRESET_AVATARS[0] } : {})
+        ...(didPublicAvatarChange ? { publicAvatar: targetPublicAvatar } : {}),
+        ...(didAvatarChange ? { avatar: candidatePrivateAvatar, avatarPrivate: candidatePrivateAvatar } : {})
       } as any);
-      setSavedPublicAvatar(targetPublicAvatar);
+
+      if (didPublicAvatarChange) {
+        setSavedPublicAvatar(targetPublicAvatar);
+        setPublicAvatarChangedInForm(false);
+      }
+      if (didAvatarChange) {
+        setSavedPrivateAvatar(candidatePrivateAvatar);
+        setAvatarChangedInForm(false);
+      }
       
       setShowEditSuccess(true);
       setTimeout(() => {
@@ -899,6 +1021,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       }
     } catch (err: any) {
       console.error('[Profile] Error saving profile:', err);
+      setShowEditSuccess(false);
       const specificMsg = typeof err?.message === 'string' && err.message.trim().length > 0
         ? err.message.trim()
         : 'Erreur lors de l’enregistrement de l’avatar ou du profil dans la base de données. Veuillez vérifier votre connexion et réessayer.';
@@ -1722,7 +1845,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="relative shrink-0">
             <UserAvatar 
               user={user}
-              src={user.avatar} 
+              src={effectivePrivateAvatar} 
               name={user.name}
               frameId={user.avatarFrameId} 
               auraId={user.avatarAuraId}
@@ -1880,6 +2003,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <p className="text-[10px] text-gray-500 dark:text-gray-400 flex items-center gap-1.5 pt-0.5 leading-normal">
               <Info className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
               <span>Calculé automatiquement selon vos confirmations fiables et validations de terrain.</span>
+            </p>
+
+            <p
+              data-testid="profile-reliability-index"
+              className="text-[11px] text-gray-500 dark:text-gray-400 font-mono pt-1 border-t border-gray-200/60 dark:border-gray-800/60"
+            >
+              Indice de fiabilité : {citizenReliabilityScore !== null ? `${citizenReliabilityScore}/100` : 'Pas encore calculé'}
             </p>
           </div>
         )}

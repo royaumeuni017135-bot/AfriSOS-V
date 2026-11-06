@@ -23,6 +23,7 @@ import { FounderOverview } from './FounderOverview';
 import { FounderPolesView } from './FounderPolesView';
 import { SentinelCenter } from './SentinelCenter';
 import { UsersCenter } from './UsersCenter';
+import { markIncidentAsFalse } from '../../services/IncidentTrustService';
 import { AccountTrashCenter } from './AccountTrashCenter';
 import { BusinessCenter } from './BusinessCenter';
 import { EmergencyCenter } from './EmergencyCenter';
@@ -37,7 +38,7 @@ import { SupportCenter } from './SupportCenter';
 import { AdminManagementCenter } from './AdminManagementCenter';
 import { FounderDeploymentCenter } from './FounderDeploymentCenter';
 import { FounderMaintenanceCenter } from './FounderMaintenanceCenter';
-import { ViewScrollContainer } from '../Navigation/ViewScrollContainer';
+import { ViewScrollContainer, resetViewScrollPosition } from '../Navigation/ViewScrollContainer';
 import { AppPreviewControl } from './preview/AppPreviewControl';
 import { LiveCommandCenter } from './LiveCommandCenter';
 import { FounderTerritoryCenter } from './territory/FounderTerritoryCenter';
@@ -83,6 +84,11 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   const [activeTab, setActiveTab] = useState<FounderTab>(initialTab);
   const [raphaelSubTab, setRaphaelSubTab] = useState<'engine' | 'dev' | 'ussd'>('engine');
   const [internalSecurityModalOpen, setInternalSecurityModalOpen] = useState(false);
+
+  // Remet le défilement à zéro à chaque changement d'onglet dans le Tableau Fondateur
+  useEffect(() => {
+    resetViewScrollPosition(`founder-${activeTab}`);
+  }, [activeTab]);
 
   useEffect(() => {
     if (initialTab) {
@@ -280,8 +286,17 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     const updated = incidents.filter(i => i.id !== id);
     setIncidents(updated);
     saveIncidents(updated);
-    addAuditLog(`Archivage de l'incident #${id} par le Fondateur`, 'moderation');
-    triggerQuickAction(`Incident #${id} archivé.`);
+    addAuditLog(`Archivage de l'incident #${id} par le Fondateur (sans pénalité)`, 'moderation');
+    triggerQuickAction(`Incident #${id} archivé sans pénalité.`);
+  };
+
+  const handleRejectIncidentAsFalse = async (id: string) => {
+    await markIncidentAsFalse(id).catch(err => console.warn('[markIncidentAsFalse Error]:', err));
+    const updated = incidents.filter(i => i.id !== id);
+    setIncidents(updated);
+    saveIncidents(updated);
+    addAuditLog(`Rejet souverain (Faux) de l'incident #${id} par le Fondateur (-15 pts)`, 'moderation');
+    triggerQuickAction(`Incident #${id} marqué faux (-15 pts) et rejeté.`);
   };
 
   // ==========================================
@@ -667,6 +682,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             incidents={incidents}
             onCertifyIncident={handleCertifyIncident}
             onArchiveIncident={handleArchiveIncident}
+            onRejectIncidentAsFalse={handleRejectIncidentAsFalse}
             triggerQuickAction={triggerQuickAction}
           />
         </ViewScrollContainer>

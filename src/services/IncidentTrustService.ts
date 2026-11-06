@@ -1,4 +1,5 @@
 import { Incident } from '../types';
+import { auth } from '../config/firebase';
 
 export interface TrustEvaluation {
   score: number; // 0 to 100
@@ -117,4 +118,33 @@ export function detectDuplicateIncidents(newIncident: Incident, existingIncident
   }
 
   return null;
+}
+
+/**
+ * Route serveur POST /api/admin/incidents/:id/mark-false réservée au fondateur.
+ * Applique le verdict souverain 'FALSE' (Admin SDK) et recalcule le score de confiance de l'auteur.
+ */
+export async function markIncidentAsFalse(incidentId: string): Promise<{ success: boolean; error?: string }> {
+  const cleanId = String(incidentId || '').trim();
+  if (!cleanId) return { success: false, error: 'Identifiant incident requis' };
+
+  try {
+    const token = await auth?.currentUser?.getIdToken();
+    const res = await fetch(`/api/admin/incidents/${encodeURIComponent(cleanId)}/mark-false`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      }
+    });
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return { success: false, error: data?.error || `HTTP ${res.status}` };
+    }
+    return { success: true };
+  } catch (err: any) {
+    console.warn(`[markIncidentAsFalse] Erreur réseau pour ${cleanId}:`, err);
+    return { success: false, error: err?.message || 'Erreur réseau' };
+  }
 }

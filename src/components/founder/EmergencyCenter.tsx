@@ -65,7 +65,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
     const updated = incidents.filter(i => i.id !== id);
     setIncidents(updated);
     saveIncidents(updated);
-    addAuditLog(`Archivage d'urgence de l'incident #${id}`, 'moderation');
+    addAuditLog(`Archivage d'urgence de l'incident #${id} (sans pénalité)`, 'moderation');
     triggerQuickAction(`Incident #${id} archivé et retiré du flux critique.`);
   };
 
