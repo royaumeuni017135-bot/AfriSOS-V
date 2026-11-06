@@ -118,17 +118,9 @@ export function checkAndUnlockBadges(user: SentinelleUser, _userIncidents?: Inci
 
   const updatedBadges: Badge[] = ALL_BADGES.map((badgeDef) => {
     const existing = currentBadgesMap.get(badgeDef.id);
-    let shouldUnlock = existing ? existing.unlocked : false;
-
-    // Seuls les badges mesurables côté serveur sont évalués
-    if (!shouldUnlock && badgeDef.isServerMeasurable) {
-      if (badgeDef.id === 'b1' && (user.totalReports || 0) >= 1) shouldUnlock = true;
-      if (badgeDef.id === 'b2' && (user.totalReports || 0) >= 5) shouldUnlock = true;
-      if (badgeDef.id === 'b4' && (user.totalConfirmations || 0) >= 5) shouldUnlock = true;
-      if (badgeDef.id === 'b5' && (user.totalReports || 0) >= 10 && (user.trustScore || 0) >= 80) shouldUnlock = true;
-      if (badgeDef.id === 'b6' && (user.points || 0) >= 500) shouldUnlock = true;
-      if (badgeDef.id === 'b8' && (user.points || 0) >= 1000) shouldUnlock = true;
-    }
+    // Aucun badge n'est débloqué localement : les compteurs de l'appareil sont modifiables
+    // par l'utilisateur. Seul le serveur (/api/badges/check) peut accorder un badge.
+    const shouldUnlock = existing ? Boolean(existing.unlocked) : false;
 
     const isNowUnlocked = shouldUnlock;
     const unlockedAt = isNowUnlocked ? (existing?.unlockedAt || new Date().toISOString()) : undefined;
