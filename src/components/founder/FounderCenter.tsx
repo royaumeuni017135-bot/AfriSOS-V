@@ -283,12 +283,20 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   };
 
   const handleArchiveIncident = (id: string) => {
-    markIncidentAsFalse(id).catch(err => console.warn('[markIncidentAsFalse Error]:', err));
     const updated = incidents.filter(i => i.id !== id);
     setIncidents(updated);
     saveIncidents(updated);
-    addAuditLog(`Archivage et rejet de l'incident #${id} par le Fondateur`, 'moderation');
-    triggerQuickAction(`Incident #${id} marqué faux et archivé.`);
+    addAuditLog(`Archivage de l'incident #${id} par le Fondateur (sans pénalité)`, 'moderation');
+    triggerQuickAction(`Incident #${id} archivé sans pénalité.`);
+  };
+
+  const handleRejectIncidentAsFalse = async (id: string) => {
+    await markIncidentAsFalse(id).catch(err => console.warn('[markIncidentAsFalse Error]:', err));
+    const updated = incidents.filter(i => i.id !== id);
+    setIncidents(updated);
+    saveIncidents(updated);
+    addAuditLog(`Rejet souverain (Faux) de l'incident #${id} par le Fondateur (-15 pts)`, 'moderation');
+    triggerQuickAction(`Incident #${id} marqué faux (-15 pts) et rejeté.`);
   };
 
   // ==========================================
@@ -674,6 +682,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             incidents={incidents}
             onCertifyIncident={handleCertifyIncident}
             onArchiveIncident={handleArchiveIncident}
+            onRejectIncidentAsFalse={handleRejectIncidentAsFalse}
             triggerQuickAction={triggerQuickAction}
           />
         </ViewScrollContainer>

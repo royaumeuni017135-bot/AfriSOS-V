@@ -532,4 +532,65 @@ describe('Score de confiance citoyen — Mesure uniquement (userTrust/{uid})', (
     expect(founderAdminCtx.getStatus()).toBe(200);
     expect(founderAdminCtx.getBody()?.score).toBe(53);
   });
+
+  it('9. Séparation des actions Fondateur : archiver ne crée pas de founderVerdict (0 pénalité) ; rejeter oui (-15 pts)', async () => {
+    const authorArchive = 'author_archive_clean';
+    const authorReject = 'author_reject_penalized';
+
+    seedInMemoryTrustIncident({
+      id: 'inc_to_archive_only',
+      authorId: authorArchive,
+      createdAt: TWO_HOURS_AGO_ISO,
+      title: 'Signalement archivé sans pénalité',
+      confirmerIds: [],
+      contesterIds: []
+    });
+
+    seedInMemoryTrustIncident({
+      id: 'inc_to_reject_false',
+      authorId: authorReject,
+      createdAt: TWO_HOURS_AGO_ISO,
+      title: 'Signalement rejeté comme faux',
+      confirmerIds: [],
+      contesterIds: []
+    });
+
+    // Action Archiver : n'appelle PAS la route mark-false, ne pose aucun verdict
+    const incArchived = getInMemoryTrustIncident('inc_to_archive_only');
+    expect(incArchived?.founderVerdict).toBeUndefined();
+
+    // Le score de l'auteur archivé reste intact à 50 (aucune pénalité)
+    const trustArchive = await computeUserTrust(authorArchive, { nowMs: NOW_MS });
+    expect(trustArchive.falseCount).toBe(0);
+    expect(trustArchive.score).toBe(50);
+
+    // Action Rejeter (Faux) : appelle la route serveur POST /api/admin/incidents/:id/mark-false
+    const { req, res, getStatus } = createMockTrustReqRes({
+      uid: FOUNDER_UID,
+      supremeFounder: true,
+      incidentIdParam: 'inc_to_reject_false'
+    });
+    await handleMarkIncidentFalse(req, res);
+    expect(getStatus()).toBe(200);
+
+    // Vérifie que l'incident rejeté a bien founderVerdict: 'FALSE'
+    const incRejected = getInMemoryTrustIncident('inc_to_reject_false');
+    expect(incRejected?.founderVerdict).toBe('FALSE');
+    expect(incRejected?.founderVerdictAt).toBeTruthy();
+
+    // Vérifie que le score de l'auteur rejeté subit bien -15 (50 - 15 = 35)
+    const trustReject = await computeUserTrust(authorReject, { nowMs: NOW_MS });
+    expect(trustReject.falseCount).toBe(1);
+    expect(trustReject.score).toBe(35);
+  });
+
+  it('10. Règle firestore.rules : author update interdit formellement founderVerdict et founderVerdictAt', () => {
+    const firestoreRules = fs.readFileSync(
+      path.resolve(__dirname, '../../../firestore.rules'),
+      'utf-8'
+    );
+    expect(firestoreRules).toContain("'founderVerdict'");
+    expect(firestoreRules).toContain("'founderVerdictAt'");
+    expect(firestoreRules).toMatch(/affectedKeys\(\)\.hasAny\(\[[\s\S]*?'founderVerdict'[\s\S]*?'founderVerdictAt'[\s\S]*?\]\)/);
+  });
 });

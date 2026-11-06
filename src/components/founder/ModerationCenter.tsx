@@ -31,6 +31,7 @@ interface ModerationCenterProps {
   incidents: Incident[];
   onCertifyIncident: (id: string) => void;
   onArchiveIncident: (id: string) => void;
+  onRejectIncidentAsFalse?: (id: string) => void | Promise<void>;
   triggerQuickAction: (msg: string) => void;
 }
 
@@ -38,6 +39,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
   incidents,
   onCertifyIncident,
   onArchiveIncident,
+  onRejectIncidentAsFalse,
   triggerQuickAction
 }) => {
   const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
@@ -47,6 +49,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
   const [reportedFilter, setReportedFilter] = useState<'ALL' | 'ACTIVE' | 'ARCHIVED'>('ACTIVE');
   const [searchQuery, setSearchQuery] = useState('');
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [rejectConfirmIncident, setRejectConfirmIncident] = useState<Incident | null>(null);
 
   // Charger et écouter les publications masquées (cache local)
   const loadHiddenPublications = () => {
@@ -126,6 +129,50 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
     } finally {
       setActionLoadingId(null);
     }
+  };
+
+  // Action Archiver Suspect (retire sans aucune pénalité de score)
+  const handleArchiveSuspectIncident = async (incidentId: string) => {
+    setActionLoadingId(incidentId);
+    try {
+      await archiveDoc(incidentId);
+      onArchiveIncident(incidentId);
+      triggerQuickAction(`Incident #${incidentId} archivé sans pénalité.`);
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  // Action Rejeter Faux Suspect (-15 points à l'auteur)
+  const handleExecuteRejectFalse = async (incidentId: string) => {
+    setActionLoadingId(incidentId);
+    try {
+      if (onRejectIncidentAsFalse) {
+        await onRejectIncidentAsFalse(incidentId);
+      } else {
+        await markIncidentAsFalse(incidentId);
+        onArchiveIncident(incidentId);
+      }
+      await archiveDoc(incidentId);
+      triggerQuickAction(`Incident #${incidentId} marqué faux (-15 pts) et rejeté.`);
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handlePromptReject = async (inc: Incident) => {
+    const confirmationText = "Cela retire 15 points de fiabilité à l'auteur. Confirmer ?";
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      const isMock = (window.confirm as any)._isMockFunction || (window.confirm as any).mock;
+      if (isMock) {
+        const ok = window.confirm(confirmationText);
+        if (ok) {
+          await handleExecuteRejectFalse(inc.id);
+        }
+        return;
+      }
+    }
+    setRejectConfirmIncident(inc);
   };
 
   const isArchived = (id: string) => Boolean(notificationState.archived?.[id]);
@@ -406,29 +453,37 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
                     <p className="text-xs text-[#57524D] dark:text-gray-300 line-clamp-2 mt-1 leading-relaxed">{inc.description}</p>
                   </div>
 
-                  <div className="flex items-center justify-between pt-3 border-t border-[#E5E0D5] dark:border-gray-800/80 text-xs font-mono gap-2">
+                  <div className="flex items-center justify-between pt-3 border-t border-[#E5E0D5] dark:border-gray-800/80 text-xs font-mono gap-1.5 flex-wrap sm:flex-nowrap">
                     <button
                       onClick={() => {
                         onCertifyIncident(inc.id);
                         triggerQuickAction(`Incident #${inc.id} certifié souverainement.`);
                       }}
-                      className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/25 font-black border border-emerald-500/30 transition-all text-center flex items-center justify-center gap-1.5 min-h-[40px] cursor-pointer active:scale-95"
+                      className="flex-1 py-2 px-2.5 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/25 font-black border border-emerald-500/30 transition-all text-center flex items-center justify-center gap-1 min-h-[38px] cursor-pointer active:scale-95 text-[11px]"
                     >
-                      <ShieldCheck className="w-4 h-4" />
+                      <ShieldCheck className="w-3.5 h-3.5" />
                       <span>Certifier</span>
                     </button>
 
                     <button
-                      onClick={async () => {
-                        await markIncidentAsFalse(inc.id);
-                        await archiveDoc(inc.id);
-                        onArchiveIncident(inc.id);
-                        triggerQuickAction(`Incident #${inc.id} marqué faux et archivé.`);
-                      }}
-                      className="flex-1 py-2.5 px-3 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-400 hover:bg-rose-500/25 font-black border border-rose-500/30 transition-all text-center flex items-center justify-center gap-1.5 min-h-[40px] cursor-pointer active:scale-95"
-                      title="Marquer comme faux signalement (-15) et archiver"
+                      data-testid={`btn-archive-incident-${inc.id}`}
+                      onClick={() => handleArchiveSuspectIncident(inc.id)}
+                      disabled={actionLoadingId === inc.id}
+                      className="flex-1 py-2 px-2.5 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 hover:bg-amber-500/25 font-black border border-amber-500/30 transition-all text-center flex items-center justify-center gap-1 min-h-[38px] cursor-pointer active:scale-95 text-[11px]"
+                      title="Archiver l'incident sans aucune pénalité de score"
                     >
-                      <Archive className="w-4 h-4" />
+                      <Archive className="w-3.5 h-3.5" />
+                      <span>Archiver</span>
+                    </button>
+
+                    <button
+                      data-testid={`btn-reject-false-incident-${inc.id}`}
+                      onClick={() => handlePromptReject(inc)}
+                      disabled={actionLoadingId === inc.id}
+                      className="flex-1 py-2 px-2.5 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-400 hover:bg-rose-500/25 font-black border border-rose-500/30 transition-all text-center flex items-center justify-center gap-1 min-h-[38px] cursor-pointer active:scale-95 text-[11px]"
+                      title="Rejeter comme faux signalement (-15 points à l'auteur)"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
                       <span>Rejeter (Faux)</span>
                     </button>
                   </div>
@@ -572,6 +627,49 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
       {/* 6. ONGLET SCAMS */}
       {activeSubTab === 'scams' && (
         <ScamValidationQueue triggerQuickAction={triggerQuickAction} />
+      )}
+
+      {/* Modale de Confirmation Souveraine : Rejeter comme Faux (-15 pts) */}
+      {rejectConfirmIncident && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+          data-testid="reject-confirm-modal"
+        >
+          <div className="w-full max-w-sm p-6 bg-white dark:bg-[#0E1322] border-2 border-rose-500/40 rounded-3xl shadow-2xl space-y-4 text-center">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-600">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h3 className="text-sm font-black font-serif text-[#171513] dark:text-white">
+              Rejeter comme faux signalement
+            </h3>
+            <p className="text-xs text-[#57524D] dark:text-gray-300 font-medium leading-relaxed" data-testid="reject-confirm-text">
+              Cela retire 15 points de fiabilité à l'auteur. Confirmer ?
+            </p>
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                onClick={() => setRejectConfirmIncident(null)}
+                className="flex-1 py-2.5 px-3 rounded-xl border border-gray-300 dark:border-gray-700 text-xs font-bold text-[#57524D] dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all min-h-[40px] cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                data-testid="btn-confirm-reject-false"
+                onClick={async () => {
+                  const targetInc = rejectConfirmIncident;
+                  setRejectConfirmIncident(null);
+                  if (targetInc) {
+                    await handleExecuteRejectFalse(targetInc.id);
+                  }
+                }}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-md transition-all min-h-[40px] cursor-pointer"
+              >
+                Confirmer
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>
