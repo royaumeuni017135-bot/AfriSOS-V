@@ -309,6 +309,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const appVersionState = useAppVersion();
   const { user: authContextUser, isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, executeSignOut, authError, setAuthError, triggerAuthRequiredModal, updateUserProfile, systemConfig } = useAuth();
   const isAppleDisabled = systemConfig && systemConfig.appleLoginEnabled === false;
+  const isEmailDisabled = systemConfig && systemConfig.emailLoginEnabled === false;
   const registry = useModuleRegistry();
   const checkVisible = (id: string) =>
     typeof registry.isModuleVisible === 'function'
@@ -1991,11 +1992,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => triggerAuthRequiredModal("Connexion avec e-mail et mot de passe")}
-                className="w-full py-3 px-4 rounded-xl bg-[#F4EFE6] dark:bg-stone-800/80 hover:bg-[#EBE4D8] dark:hover:bg-stone-700/80 text-gray-900 dark:text-white border border-[#D4AF37]/50 font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-98 min-h-[44px] cursor-pointer"
+                disabled={isEmailDisabled}
+                onClick={isEmailDisabled ? undefined : () => triggerAuthRequiredModal("Connexion avec e-mail et mot de passe")}
+                className={`w-full py-3 px-4 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-98 min-h-[44px] ${
+                  isEmailDisabled
+                    ? 'opacity-60 cursor-not-allowed bg-gray-200 dark:bg-gray-800 text-gray-500 shadow-none'
+                    : 'bg-[#F4EFE6] dark:bg-stone-800/80 hover:bg-[#EBE4D8] dark:hover:bg-stone-700/80 text-gray-900 dark:text-white border border-[#D4AF37]/50 cursor-pointer'
+                }`}
               >
-                <Mail className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37]" />
-                <span>Se connecter avec e-mail et mot de passe</span>
+                <Mail className={`w-4 h-4 ${isEmailDisabled ? 'opacity-30' : 'text-[#A98720] dark:text-[#D4AF37]'}`} />
+                <span>{isEmailDisabled ? 'E-mail (Indisponible)' : 'Se connecter avec e-mail et mot de passe'}</span>
               </button>
             </div>
           </div>
