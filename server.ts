@@ -12217,10 +12217,10 @@ export const badgesCheckRateLimiter = rateLimit({
 
 export async function handleCheckBadges(req: express.Request, res: express.Response): Promise<void> {
   try {
-    const authUser =
-      (req as any).badgeTestAuthUser !== undefined
-        ? (req as any).badgeTestAuthUser
-        : await authenticateFirebaseRequest(req);
+    const isVitest = Boolean(process.env.VITEST);
+    const authUser = isVitest && (req as any).badgeTestAuthUser !== undefined
+      ? (req as any).badgeTestAuthUser
+      : await authenticateFirebaseRequest(req);
 
     if (!authUser || !authUser.uid) {
       res.status(401).json({ success: false, error: "Authentification requise." });
@@ -12231,7 +12231,7 @@ export async function handleCheckBadges(req: express.Request, res: express.Respo
     let userData: any = null;
     let userRef: any = null;
 
-    if (inMemoryBadgeUsers.has(uid)) {
+    if (isVitest && inMemoryBadgeUsers.has(uid)) {
       userData = inMemoryBadgeUsers.get(uid);
     } else if (adminDb) {
       userRef = adminDb.collection("users").doc(uid);
@@ -12241,138 +12241,179 @@ export async function handleCheckBadges(req: express.Request, res: express.Respo
       }
     }
 
-    if (!userData && !process.env.VITEST) {
+    if (!userData && !isVitest) {
       res.status(404).json({ success: false, error: "Utilisateur non trouvé." });
       return;
     }
 
     userData = userData || {};
 
+    // =========================================================================
+    // SÉCURISATION SOUVERAINE DES DONNÉES POUR L'ATTRIBUTION DES BADGES
+    // Les champs manipulables par le client dans users/{uid} sont STRICTEMENT IGNORÉS.
+    // Seuls les champs protégés par firestore.rules (points, xp, contributions, trustScore)
+    // sont acceptés. Toutes les autres métriques proviennent EXCLUSIVEMENT de l'Admin SDK.
+    // =========================================================================
+
+    // 1. Points / XP (protégé par firestore.rules)
     const points = typeof userData.points === "number" ? userData.points : (typeof userData.xp === "number" ? userData.xp : 0);
-    const totalConfirmations = typeof userData.totalConfirmations === "number" ? userData.totalConfirmations : (Object.keys(userData.votedIncidents || {}).length || 0);
-    let totalReports = typeof userData.contributions === "number" ? userData.contributions : (typeof userData.totalReports === "number" ? userData.totalReports : 0);
 
-    if (adminDb && !process.env.VITEST) {
-      try {
-        const countSnap = await adminDb.collection("incidents").where("authorId", "==", uid).count().get();
-        const dbCount = countSnap.data().count;
-        if (dbCount > totalReports) {
-          totalReports = dbCount;
-        }
-      } catch {
-        // Fallback compteur document
-      }
-    }
-
-    // 1. Ancienneté (jours depuis createdAt)
-    const createdAtStr = userData.createdAt || (authUser as any).metadata?.creationTime;
-    let seniorityDays = 0;
-    if (createdAtStr) {
-      try {
-        const createdMs = new Date(createdAtStr).getTime();
-        if (!isNaN(createdMs)) {
-          seniorityDays = Math.max(0, Math.floor((Date.now() - createdMs) / (1000 * 60 * 60 * 24)));
-        }
-      } catch {}
-    }
-    if (inMemoryBadgeUsers.has(uid) && typeof inMemoryBadgeUsers.get(uid)?.seniorityDays === "number") {
-      seniorityDays = inMemoryBadgeUsers.get(uid).seniorityDays;
-    }
-
-    // 2. Publications citoyennes réelles
-    let publicationsCount = typeof userData.publicationsCount === "number"
-      ? userData.publicationsCount
-      : (typeof userData.mockPublicationsCount === "number" ? userData.mockPublicationsCount : 0);
-    if (adminDb && !process.env.VITEST) {
-      try {
-        const pubSnap = await adminDb.collection("publications").where("authorId", "==", uid).count().get();
-        const pCount = pubSnap.data().count;
-        if (pCount > publicationsCount) publicationsCount = pCount;
-      } catch {}
-    }
-    if (inMemoryBadgeUsers.has(uid) && typeof inMemoryBadgeUsers.get(uid)?.publicationsCount === "number") {
-      publicationsCount = inMemoryBadgeUsers.get(uid).publicationsCount;
-    }
-
-    // 3. Signalements d'arnaques validés
-    let scamReportsCount = typeof userData.scamReportsCount === "number"
-      ? userData.scamReportsCount
-      : (typeof userData.mockScamReportsCount === "number" ? userData.mockScamReportsCount : 0);
-    if (adminDb && !process.env.VITEST) {
-      try {
-        const scamSnap = await adminDb.collection("scamReports").where("reporterId", "==", uid).where("status", "==", "VALIDATED").count().get();
-        const sCount = scamSnap.data().count;
-        if (sCount > scamReportsCount) scamReportsCount = sCount;
-      } catch {}
-    }
-    if (inMemoryBadgeUsers.has(uid) && typeof inMemoryBadgeUsers.get(uid)?.scamReportsCount === "number") {
-      scamReportsCount = inMemoryBadgeUsers.get(uid).scamReportsCount;
-    }
-
-    // 4. Demandes de service / entraide
-    let serviceRequestsCount = typeof userData.serviceRequestsCount === "number"
-      ? userData.serviceRequestsCount
-      : (typeof userData.mockServiceRequestsCount === "number" ? userData.mockServiceRequestsCount : 0);
-    if (adminDb && !process.env.VITEST) {
-      try {
-        const srvSnap = await adminDb.collection("serviceRequests").where("userId", "==", uid).count().get();
-        const reqCount = srvSnap.data().count;
-        if (reqCount > serviceRequestsCount) serviceRequestsCount = reqCount;
-      } catch {}
-    }
-    if (inMemoryBadgeUsers.has(uid) && typeof inMemoryBadgeUsers.get(uid)?.serviceRequestsCount === "number") {
-      serviceRequestsCount = inMemoryBadgeUsers.get(uid).serviceRequestsCount;
-    }
-
-    // 5. Partages de position en direct
-    let sharedLocationsCount = typeof userData.sharedLocationsCount === "number"
-      ? userData.sharedLocationsCount
-      : (typeof userData.mockSharedLocationsCount === "number" ? userData.mockSharedLocationsCount : 0);
-    if (adminDb && !process.env.VITEST) {
-      try {
-        const locSnap = await adminDb.collection("sharedLocations").where("userId", "==", uid).count().get();
-        const locCount = locSnap.data().count;
-        if (locCount > sharedLocationsCount) sharedLocationsCount = locCount;
-      } catch {}
-    }
-    if (inMemoryBadgeUsers.has(uid) && typeof inMemoryBadgeUsers.get(uid)?.sharedLocationsCount === "number") {
-      sharedLocationsCount = inMemoryBadgeUsers.get(uid).sharedLocationsCount;
-    }
-
-    // 6. Progression Raphaël (niveau & check-ins)
-    let raphaelLevel = typeof userData.raphaelLevel === "number"
-      ? userData.raphaelLevel
-      : (typeof userData.mockRaphaelLevel === "number" ? userData.mockRaphaelLevel : 1);
-    let raphaelCheckins = typeof userData.raphaelCheckins === "number"
-      ? userData.raphaelCheckins
-      : (typeof userData.mockRaphaelCheckins === "number" ? userData.mockRaphaelCheckins : 0);
-    if (adminDb && !process.env.VITEST) {
-      try {
-        const raphSnap = await adminDb.collection("users").doc(uid).collection("raphaelProgress").doc("state").get();
-        if (raphSnap.exists) {
-          const rData = raphSnap.data() as any;
-          if (typeof rData?.level === "number") raphaelLevel = Math.max(raphaelLevel, rData.level);
-          const cProgress = rData?.conditionsProgress || {};
-          const checks = typeof cProgress?.daily_checkins === "number" ? cProgress.daily_checkins : (cProgress?.last_daily_checkin_date ? 1 : 0);
-          if (checks > raphaelCheckins) raphaelCheckins = checks;
-        }
-      } catch {}
-    }
-    if (inMemoryBadgeUsers.has(uid)) {
-      const mem = inMemoryBadgeUsers.get(uid);
-      if (typeof mem.raphaelLevel === "number") raphaelLevel = mem.raphaelLevel;
-      if (typeof mem.mockRaphaelLevel === "number") raphaelLevel = mem.mockRaphaelLevel;
-      if (typeof mem.raphaelCheckins === "number") raphaelCheckins = mem.raphaelCheckins;
-      if (typeof mem.mockRaphaelCheckins === "number") raphaelCheckins = mem.mockRaphaelCheckins;
-    }
-
+    // 2. Score de confiance citoyen (protégé par firestore.rules)
     const trustScore = typeof userData.trustScore === "number" ? userData.trustScore : 50;
-    const founderBadgeGranted = Boolean(userData.founderBadgeGranted);
-    const founderGrantedBadgeIds: string[] = Array.isArray(userData.founderGrantedBadgeIds)
-      ? userData.founderGrantedBadgeIds
-      : (Array.isArray(userData.mockFounderDistinctions)
-        ? userData.mockFounderDistinctions
-        : (Array.isArray(userData.founderDistinctions) ? userData.founderDistinctions : []));
+
+    let totalReports = 0;
+    let totalConfirmations = 0;
+    let seniorityDays = 0;
+    let publicationsCount = 0;
+    let scamReportsCount = 0;
+    let serviceRequestsCount = 0;
+    let sharedLocationsCount = 0;
+    let raphaelLevel = 1;
+    let raphaelCheckins = 0;
+    let founderGrantedBadgeIds: string[] = [];
+
+    if (!isVitest) {
+      // ----------------- MODE PRODUCTION (Admin SDK uniquement) -----------------
+
+      // A. Signalements réels (incidents où authorId == uid)
+      if (adminDb) {
+        try {
+          const countSnap = await adminDb.collection("incidents").where("authorId", "==", uid).count().get();
+          totalReports = countSnap.data().count;
+        } catch (e) {
+          console.warn("[POST /api/badges/check] Erreur count incidents:", e);
+          totalReports = typeof userData.contributions === "number" ? userData.contributions : 0;
+        }
+      }
+
+      // B. Confirmations réelles (incidents où confirmerIds contient uid et authorId != uid)
+      if (adminDb) {
+        try {
+          const confSnap = await adminDb.collection("incidents")
+            .where("confirmerIds", "array-contains", uid)
+            .get();
+          // Ne compter que les confirmations sur les signalements d'autres citoyens (authorId != uid)
+          totalConfirmations = confSnap.docs.filter(doc => doc.data().authorId !== uid).length;
+        } catch (e) {
+          console.warn("[POST /api/badges/check] Erreur count confirmations:", e);
+        }
+      }
+
+      // C. Ancienneté : date de création du compte Firebase Auth (metadata.creationTime)
+      if (adminAuth) {
+        try {
+          const userRecord = await adminAuth.getUser(uid);
+          const creationTime = userRecord?.metadata?.creationTime;
+          if (creationTime) {
+            const createdMs = new Date(creationTime).getTime();
+            if (!isNaN(createdMs)) {
+              seniorityDays = Math.max(0, Math.floor((Date.now() - createdMs) / (1000 * 60 * 60 * 24)));
+            }
+          }
+        } catch (e) {
+          console.warn("[POST /api/badges/check] Erreur adminAuth.getUser:", e);
+        }
+      }
+
+      // D. Publications citoyennes réelles (publications où authorId == uid)
+      if (adminDb) {
+        try {
+          const pubSnap = await adminDb.collection("publications").where("authorId", "==", uid).count().get();
+          publicationsCount = pubSnap.data().count;
+        } catch (e) {
+          console.warn("[POST /api/badges/check] Erreur count publications:", e);
+        }
+      }
+
+      // E. Signalements d'arnaques validés (scamReports où reporterId == uid et status == 'VALIDATED')
+      if (adminDb) {
+        try {
+          const scamSnap = await adminDb.collection("scamReports")
+            .where("reporterId", "==", uid)
+            .where("status", "==", "VALIDATED")
+            .count().get();
+          scamReportsCount = scamSnap.data().count;
+        } catch (e) {
+          console.warn("[POST /api/badges/check] Erreur count scamReports:", e);
+        }
+      }
+
+      // F. Demandes de service / entraide (serviceRequests où userId == uid)
+      if (adminDb) {
+        try {
+          const srvSnap = await adminDb.collection("serviceRequests").where("userId", "==", uid).count().get();
+          serviceRequestsCount = srvSnap.data().count;
+        } catch (e) {
+          console.warn("[POST /api/badges/check] Erreur count serviceRequests:", e);
+        }
+      }
+
+      // G. Partages de position en direct (sharedLocations où userId == uid)
+      if (adminDb) {
+        try {
+          const locSnap = await adminDb.collection("sharedLocations").where("userId", "==", uid).count().get();
+          sharedLocationsCount = locSnap.data().count;
+        } catch (e) {
+          console.warn("[POST /api/badges/check] Erreur count sharedLocations:", e);
+        }
+      }
+
+      // H. Progression Raphaël : SEUL `level` est protégé par firestore.rules
+      // conditionsProgress n'étant pas protégé par les règles Firestore, raphaelCheckins n'est PAS lu.
+      if (adminDb) {
+        try {
+          const raphSnap = await adminDb.collection("users").doc(uid).collection("raphaelProgress").doc("state").get();
+          if (raphSnap.exists) {
+            const rData = raphSnap.data() as any;
+            if (typeof rData?.level === "number") {
+              raphaelLevel = rData.level;
+            }
+          }
+        } catch (e) {
+          console.warn("[POST /api/badges/check] Erreur lecture raphaelProgress:", e);
+        }
+      }
+
+      // I. Distinctions du Fondateur : collection serveur sécurisée badgeGrants/{uid} UNIQUEMENT
+      if (adminDb) {
+        try {
+          const grantSnap = await adminDb.collection("badgeGrants").doc(uid).get();
+          if (grantSnap.exists) {
+            const gData = grantSnap.data() as any;
+            if (Array.isArray(gData?.grantedBadgeIds)) {
+              founderGrantedBadgeIds = gData.grantedBadgeIds;
+            }
+          }
+        } catch (e) {
+          console.warn("[POST /api/badges/check] Erreur lecture badgeGrants:", e);
+        }
+      }
+
+    } else {
+      // ----------------- MODE VITEST (Harnais de test en mémoire) -----------------
+      const mem = (inMemoryBadgeUsers.get(uid) || userData || {}) as any;
+
+      totalReports = typeof mem.totalReports === "number" ? mem.totalReports : (typeof mem.contributions === "number" ? mem.contributions : 0);
+      totalConfirmations = typeof mem.totalConfirmations === "number" ? mem.totalConfirmations : 0;
+      if (typeof mem.seniorityDays === "number") {
+        seniorityDays = mem.seniorityDays;
+      } else if (mem.createdAt) {
+        const createdMs = new Date(mem.createdAt).getTime();
+        if (!isNaN(createdMs)) seniorityDays = Math.max(0, Math.floor((Date.now() - createdMs) / (1000 * 60 * 60 * 24)));
+      }
+      publicationsCount = typeof mem.publicationsCount === "number" ? mem.publicationsCount : (typeof mem.mockPublicationsCount === "number" ? mem.mockPublicationsCount : 0);
+      scamReportsCount = typeof mem.scamReportsCount === "number" ? mem.scamReportsCount : (typeof mem.mockScamReportsCount === "number" ? mem.mockScamReportsCount : 0);
+      serviceRequestsCount = typeof mem.serviceRequestsCount === "number" ? mem.serviceRequestsCount : (typeof mem.mockServiceRequestsCount === "number" ? mem.mockServiceRequestsCount : 0);
+      sharedLocationsCount = typeof mem.sharedLocationsCount === "number" ? mem.sharedLocationsCount : (typeof mem.mockSharedLocationsCount === "number" ? mem.mockSharedLocationsCount : 0);
+      raphaelLevel = typeof mem.raphaelLevel === "number" ? mem.raphaelLevel : (typeof mem.mockRaphaelLevel === "number" ? mem.mockRaphaelLevel : 1);
+      raphaelCheckins = typeof mem.raphaelCheckins === "number" ? mem.raphaelCheckins : (typeof mem.mockRaphaelCheckins === "number" ? mem.mockRaphaelCheckins : 0);
+
+      founderGrantedBadgeIds = Array.isArray(mem.badgeGrants)
+        ? mem.badgeGrants
+        : (Array.isArray(mem.mockFounderDistinctions) ? mem.mockFounderDistinctions : []);
+    }
+
+    const founderBadgeGranted = false; // Jamais lu depuis le document client
 
     const rawBadges: any[] = Array.isArray(userData.badges) ? [...userData.badges] : [];
     const existingMap = new Map<string, any>(rawBadges.map((b: any) => [b.id, b]));
@@ -12527,10 +12568,10 @@ export async function handleCheckBadges(req: express.Request, res: express.Respo
 
 export async function handleCelebrateBadge(req: express.Request, res: express.Response): Promise<void> {
   try {
-    const authUser =
-      (req as any).badgeTestAuthUser !== undefined
-        ? (req as any).badgeTestAuthUser
-        : await authenticateFirebaseRequest(req);
+    const isVitest = Boolean(process.env.VITEST);
+    const authUser = isVitest && (req as any).badgeTestAuthUser !== undefined
+      ? (req as any).badgeTestAuthUser
+      : await authenticateFirebaseRequest(req);
 
     if (!authUser || !authUser.uid) {
       res.status(401).json({ success: false, error: "Authentification requise." });
@@ -12551,7 +12592,7 @@ export async function handleCelebrateBadge(req: express.Request, res: express.Re
     let userData: any = null;
     let userRef: any = null;
 
-    if (inMemoryBadgeUsers.has(uid)) {
+    if (isVitest && inMemoryBadgeUsers.has(uid)) {
       userData = inMemoryBadgeUsers.get(uid);
     } else if (adminDb) {
       userRef = adminDb.collection("users").doc(uid);
@@ -12559,7 +12600,7 @@ export async function handleCelebrateBadge(req: express.Request, res: express.Re
       if (snap.exists) userData = snap.data();
     }
 
-    if (!userData && !process.env.VITEST) {
+    if (!userData && !isVitest) {
       res.status(404).json({ success: false, error: "Utilisateur non trouvé." });
       return;
     }
@@ -12587,7 +12628,7 @@ export async function handleCelebrateBadge(req: express.Request, res: express.Re
           updatedAt: FieldValue.serverTimestamp()
         });
       }
-      if (inMemoryBadgeUsers.has(uid)) {
+      if (isVitest && inMemoryBadgeUsers.has(uid)) {
         inMemoryBadgeUsers.set(uid, {
           ...inMemoryBadgeUsers.get(uid),
           badges: updatedBadges
@@ -12610,10 +12651,10 @@ export async function handleCelebrateBadge(req: express.Request, res: express.Re
 
 export async function handleAdminGrantBadge(req: express.Request, res: express.Response): Promise<void> {
   try {
-    const authUser =
-      (req as any).badgeTestAuthUser !== undefined
-        ? (req as any).badgeTestAuthUser
-        : await authenticateFirebaseRequest(req);
+    const isVitest = Boolean(process.env.VITEST);
+    const authUser = isVitest && (req as any).badgeTestAuthUser !== undefined
+      ? (req as any).badgeTestAuthUser
+      : await authenticateFirebaseRequest(req);
 
     if (!authUser || !authUser.uid) {
       res.status(401).json({ success: false, error: "Authentification requise." });
@@ -12621,7 +12662,7 @@ export async function handleAdminGrantBadge(req: express.Request, res: express.R
     }
 
     const isFounder = authUser.supremeFounder === true || authUser.uid === FOUNDER_UID;
-    if (!isFounder && !process.env.VITEST) {
+    if (!isFounder && !isVitest) {
       res.status(403).json({ success: false, error: "Action réservée au Fondateur Suprême." });
       return;
     }
@@ -12640,7 +12681,7 @@ export async function handleAdminGrantBadge(req: express.Request, res: express.R
 
     let targetUserData: any = null;
     let targetRef: any = null;
-    if (inMemoryBadgeUsers.has(targetUid)) {
+    if (isVitest && inMemoryBadgeUsers.has(targetUid)) {
       targetUserData = inMemoryBadgeUsers.get(targetUid);
     } else if (adminDb) {
       targetRef = adminDb.collection("users").doc(targetUid);
@@ -12648,7 +12689,7 @@ export async function handleAdminGrantBadge(req: express.Request, res: express.R
       if (snap.exists) targetUserData = snap.data();
     }
 
-    if (!targetUserData && !process.env.VITEST) {
+    if (!targetUserData && !isVitest) {
       res.status(404).json({ success: false, error: "Utilisateur cible introuvable." });
       return;
     }
@@ -12676,18 +12717,29 @@ export async function handleAdminGrantBadge(req: express.Request, res: express.R
       existingBadges.push(grantedBadge);
     }
 
-    if (targetRef) {
+    // 1. Écriture dans la collection serveur sécurisée badgeGrants/{targetUid}
+    if (adminDb && !isVitest) {
+      await adminDb.collection("badgeGrants").doc(targetUid).set({
+        grantedBadgeIds: FieldValue.arrayUnion(badgeId),
+        updatedAt: FieldValue.serverTimestamp(),
+        grantedBy: authUser.uid
+      }, { merge: true });
+    }
+
+    // 2. Mise à jour du profil utilisateur
+    if (targetRef && !isVitest) {
       await targetRef.update({
         badges: existingBadges,
         updatedAt: FieldValue.serverTimestamp()
       });
     }
 
-    if (inMemoryBadgeUsers.has(targetUid)) {
-      inMemoryBadgeUsers.set(targetUid, {
-        ...inMemoryBadgeUsers.get(targetUid),
-        badges: existingBadges
-      });
+    if (isVitest && inMemoryBadgeUsers.has(targetUid)) {
+      const mem = inMemoryBadgeUsers.get(targetUid);
+      const curGrants = Array.isArray(mem.badgeGrants) ? [...mem.badgeGrants] : [];
+      if (!curGrants.includes(badgeId)) curGrants.push(badgeId);
+      mem.badgeGrants = curGrants;
+      mem.badges = existingBadges;
     }
 
     res.json({
