@@ -1850,6 +1850,15 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
     });
   }
 
+  // Contrôle d'adresse e-mail vérifiée : dépenses bloquées si l'e-mail n'est pas validé
+  if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
+    return res.status(403).json({
+      success: false,
+      error: "EMAIL_NOT_VERIFIED",
+      message: "Veuillez confirmer votre adresse e-mail pour effectuer des paiements ou des dépenses."
+    });
+  }
+
   const db = (req as any)._testDb || adminDb;
   if (!(req as any)._skipModuleCheck) {
     const modCheck = await assertModuleOperationalForCitizen(req, "wallet", "Wallet Souverain");
@@ -2479,6 +2488,15 @@ export async function handleWalletTopupRequest(req: express.Request, res: expres
     return res.status(401).json({ 
       success: false, 
       error: "Non autorisé: Authentification requise." 
+    });
+  }
+
+  // Contrôle d'adresse e-mail vérifiée : les utilisateurs avec e-mail non vérifié ne peuvent pas recharger
+  if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
+    return res.status(403).json({
+      success: false,
+      error: "EMAIL_NOT_VERIFIED",
+      message: "Veuillez confirmer votre adresse e-mail pour accéder aux recharges de portefeuille."
     });
   }
 
@@ -11825,9 +11843,19 @@ export const handleContactDelete = async (req: express.Request, res: express.Res
 app.delete("/api/contacts/:id", handleContactDelete);
 
 export const handleContactInvite = async (req: express.Request, res: express.Response) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser || !authUser.uid) {
     res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+
+  // Contrôle d'adresse e-mail vérifiée : invitation de contacts bloquée si non vérifiée
+  if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
+    res.status(403).json({
+      success: false,
+      error: "EMAIL_NOT_VERIFIED",
+      message: "Veuillez confirmer votre adresse e-mail pour inviter des contacts de confiance."
+    });
     return;
   }
 
@@ -12437,7 +12465,7 @@ async function notifyVerifiedAfriSosContactsInAppAndPush(
 // 8. POST /api/sos/notify-contacts (Phase B Full Server-Side Envoi)
 export let handleSosNotifyContacts: (req: express.Request, res: express.Response) => Promise<void>;
 app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: express.Request, res: express.Response) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     res.status(401).json({ error: "Authentification requise." });
     return;
@@ -18520,6 +18548,13 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
+        return res.status(403).json({
+          success: false,
+          error: "EMAIL_NOT_VERIFIED",
+          message: "Veuillez confirmer votre adresse e-mail pour convertir des jetons."
+        });
       }
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible" });

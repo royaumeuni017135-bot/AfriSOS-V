@@ -356,6 +356,14 @@ export class PublicationService {
     publication?: CitizenPublication; 
     error?: string; 
   }> {
+    // 0. Contrôle de vérification d'e-mail : publication bloquée pour les comptes e-mail non vérifiés
+    if (auth?.currentUser?.email && auth.currentUser.emailVerified === false && !this.isFounder(auth.currentUser.email)) {
+      return {
+        success: false,
+        error: "Veuillez confirmer votre adresse e-mail pour publier sur le fil citoyen."
+      };
+    }
+
     // 1. Validation de contenu : Accepte PHOTO, VIDEO ou publication TEXTE / sans média
     const captionTrimmed = (input.caption || input.title || '').trim();
     const isTextOnly = input.mediaType === 'TEXT' || (!input.mediaUrl && captionTrimmed.length > 0);

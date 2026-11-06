@@ -125,6 +125,7 @@ import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
+import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 
 function MainAppContent() {
   useKeyboardInset();
@@ -1381,6 +1382,9 @@ function MainAppContent() {
           <span className="text-center font-extrabold tracking-wide uppercase select-none">{systemConfig.globalBanner.text}</span>
         </div>
       )}
+
+      {/* Bandeau discret non bloquant pour les e-mails non vérifiés */}
+      <UnverifiedEmailBanner />
       
       {/* TOAST GLOBAL */}
       {toastMessage && (
