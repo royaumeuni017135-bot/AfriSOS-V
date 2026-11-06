@@ -206,12 +206,23 @@ export interface Badge {
   tier?: BadgeTier;
 }
 
+export type TrustedContactStatus = 'PENDING' | 'VERIFIED' | 'OPTED_OUT';
+
 export interface EmergencyContact {
   id: string;
   name: string;
   relation: string; // e.g., 'Maman', 'Papa', 'Conjoint(e)', 'Frère/Sœur', 'Proche'
   phone: string;
   whatsappEnabled?: boolean;
+  status?: TrustedContactStatus;
+  phoneHash?: string;
+  phoneMasked?: string;
+  verifiedAt?: string | null;
+  optedOutAt?: string | null;
+  invitedAt?: string | null;
+  inviteToken?: string;
+  inviteUrl?: string;
+  inviteExpiresAt?: string | null;
 }
 
 export type SOSStatus = 

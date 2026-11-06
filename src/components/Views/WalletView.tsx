@@ -522,7 +522,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
     if (!selectedItemForCheckout) return;
     setCheckoutIsLoading(true);
 
-    const idempotencyKey = `pur_${userId}_${selectedItemForCheckout.id}_${Date.now()}`;
+    const idempotencyKey = `pur_${userId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20)}_${selectedItemForCheckout.id.replace(/[^A-Za-z0-9_-]/g, '')}_${Date.now()}`.slice(0, 64);
     let res;
 
     // Check if it's a plan subscription
