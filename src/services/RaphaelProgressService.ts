@@ -14,6 +14,7 @@ import {
   RAPHAEL_DAILY_CHECKIN_XP
 } from '../types/raphaelProgress';
 import { UserRepository } from '../repositories/UserRepository';
+import { BadgeService } from './BadgeService';
 
 const PROGRESS_STORAGE_KEY_PREFIX = 'afrisos_raphael_progress_v1';
 const FEATURES_STORAGE_KEY = 'afrisos_raphael_features_v1';
@@ -143,6 +144,7 @@ export class RaphaelProgressService {
         if (data.success && data.progress) {
           const cacheKey = `${PROGRESS_STORAGE_KEY_PREFIX}_${userId}`;
           localStorage.setItem(cacheKey, JSON.stringify(data.progress));
+          BadgeService.checkServerBadges().catch(() => {});
           return data.progress as RaphaelProgress;
         }
       }

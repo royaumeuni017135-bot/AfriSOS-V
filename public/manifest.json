@@ -2,10 +2,14 @@
   "name": "AfriSOS",
   "short_name": "AfriSOS",
   "description": "Votre sécurité. Notre communauté. Infrastructure & Renseignement Territorial.",
+  "lang": "fr",
+  "dir": "ltr",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "prefer_related_applications": false,
   "background_color": "#FAF7F0",
   "theme_color": "#D4AF37",
   "orientation": "portrait",
@@ -33,6 +37,70 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Signaler",
+      "short_name": "Signaler",
+      "description": "Signaler rapidement un incident ou une urgence",
+      "url": "/?tab=report",
+      "icons": [
+        {
+          "src": "/icons/icon-sos-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Carte",
+      "short_name": "Carte",
+      "description": "Ouvrir la carte de vigilance en temps réel",
+      "url": "/?tab=map",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Mon profil",
+      "short_name": "Mon profil",
+      "description": "Accéder à mon profil citoyen et mes badges",
+      "url": "/?tab=profile",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/home-1080x1920.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Fil de vigilance citoyenne et alertes en temps réel"
+    },
+    {
+      "src": "/screenshots/map-1080x1920.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Carte interactive des signalements de quartier"
+    },
+    {
+      "src": "/screenshots/report-1080x1920.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Signalement civique rapide avec preuves visuelles"
     }
   ],
   "categories": ["navigation", "social", "utilities", "news"]

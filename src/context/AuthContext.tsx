@@ -663,6 +663,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 totalReports: typeof uData?.contributions === 'number' ? uData.contributions : (currentSaved.totalReports || 0),
                 sentinelStatus: uData?.sentinelStatus || currentSaved.sentinelStatus || 'NONE',
                 sentinelRankTitle: uData?.sentinelRankTitle || currentSaved.sentinelRankTitle || '',
+                badges: Array.isArray(uData?.badges) ? uData.badges : (currentSaved.badges || memberProfile.badges || []),
+                totalConfirmations: typeof uData?.totalConfirmations === 'number' ? uData.totalConfirmations : (currentSaved.totalConfirmations || 0),
                 privacyVersion: typeof uData?.privacyVersion === 'number' ? uData.privacyVersion : currentSaved.privacyVersion,
                 termsVersion: typeof uData?.termsVersion === 'number' ? uData.termsVersion : currentSaved.termsVersion,
                 acceptedAt: uData?.acceptedAt || currentSaved.acceptedAt

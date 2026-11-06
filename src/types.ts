@@ -178,6 +178,21 @@ export interface RiskZone {
   updatedAt: string;
 }
 
+export type BadgeCategory = 
+  | 'reporter' 
+  | 'community' 
+  | 'guardian' 
+  | 'special' 
+  | 'founder' 
+  | 'seniority' 
+  | 'publications' 
+  | 'xp' 
+  | 'raphael' 
+  | 'trust' 
+  | 'solidarity';
+
+export type BadgeTier = 'bronze' | 'silver' | 'gold';
+
 export interface Badge {
   id: string;
   name: string;
@@ -185,7 +200,10 @@ export interface Badge {
   icon: string;
   unlocked: boolean;
   unlockedAt?: string;
-  category: 'reporter' | 'community' | 'guardian' | 'special' | 'founder';
+  celebratedAt?: string;
+  congratsMessage?: string;
+  category: BadgeCategory;
+  tier?: BadgeTier;
 }
 
 export interface EmergencyContact {

@@ -23,6 +23,38 @@ export const LegalTextRenderer: React.FC<LegalTextRendererProps> = ({
 
   const lines = processed.split('\n');
 
+  const renderInlineLinks = (text: string) => {
+    const urlOrEmailRegex = /(https?:\/\/[^\s)]+|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
+    const parts = text.split(urlOrEmailRegex);
+    return parts.map((part, i) => {
+      if (/^https?:\/\//i.test(part)) {
+        return (
+          <a
+            key={i}
+            href={part}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#8A6A12] dark:text-[#D4AF37] underline font-semibold break-all"
+          >
+            {part}
+          </a>
+        );
+      }
+      if (/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(part)) {
+        return (
+          <a
+            key={i}
+            href={`mailto:${part}`}
+            className="text-[#8A6A12] dark:text-[#D4AF37] underline font-semibold"
+          >
+            {part}
+          </a>
+        );
+      }
+      return part;
+    });
+  };
+
   return (
     <div className={`space-y-3 text-[15px] leading-[1.6] text-[#2B2723] dark:text-slate-200 ${className}`}>
       {lines.map((line, idx) => {
@@ -48,13 +80,13 @@ export const LegalTextRenderer: React.FC<LegalTextRendererProps> = ({
           return (
             <div key={idx} className="flex items-start space-x-2 pl-3 text-[15px] leading-[1.6] text-[#2B2723] dark:text-slate-200">
               <span className="text-[#2B2723] dark:text-slate-200 font-bold select-none">•</span>
-              <span className="text-[#2B2723] dark:text-slate-200">{trimmed.replace(/^[-*]\s*/, '')}</span>
+              <span className="text-[#2B2723] dark:text-slate-200">{renderInlineLinks(trimmed.replace(/^[-*]\s*/, ''))}</span>
             </div>
           );
         }
         return (
           <p key={idx} className="text-[15px] leading-[1.6] text-[#2B2723] dark:text-slate-200">
-            {trimmed}
+            {renderInlineLinks(trimmed)}
           </p>
         );
       })}

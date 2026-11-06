@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FileText, ArrowLeft, ShieldCheck } from 'lucide-react';
-import { getLegalDocument, LegalDocument } from '../../services/legalDocumentsService';
+import { getLegalDocument, LegalDocument, DEFAULT_PRIVACY_CONTENT, DEFAULT_TERMS_CONTENT } from '../../services/legalDocumentsService';
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 import { LegalTextRenderer } from '../common/LegalTextRenderer';
 import { db, isFirestore } from '../../config/firebase';
@@ -9,14 +9,19 @@ import { doc, onSnapshot } from 'firebase/firestore';
 interface LegalTextViewProps {
   onBack: () => void;
   initialTab?: 'privacy' | 'terms';
+  onTabChange?: (tab: 'privacy' | 'terms') => void;
 }
 
-export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab = 'privacy' }) => {
+export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab = 'privacy', onTabChange }) => {
   const [activeTab, setActiveTab] = useState<'privacy' | 'terms'>(initialTab);
-  const [privacyDoc, setPrivacyDoc] = useState<LegalDocument | null>(null);
-  const [termsDoc, setTermsDoc] = useState<LegalDocument | null>(null);
+  const [privacyDoc, setPrivacyDoc] = useState<LegalDocument>(DEFAULT_PRIVACY_CONTENT);
+  const [termsDoc, setTermsDoc] = useState<LegalDocument>(DEFAULT_TERMS_CONTENT);
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     let unsubPrivacy = () => {};
@@ -28,21 +33,21 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
         if (snap.exists() && snap.data()?.published) {
           setPrivacyDoc(snap.data() as LegalDocument);
         } else {
-          setPrivacyDoc(null);
+          setPrivacyDoc(DEFAULT_PRIVACY_CONTENT);
         }
-      }, () => setPrivacyDoc(null));
+      }, () => setPrivacyDoc(DEFAULT_PRIVACY_CONTENT));
 
       const termsRef = doc(db, 'legalDocuments', 'terms');
       unsubTerms = onSnapshot(termsRef, (snap) => {
         if (snap.exists() && snap.data()?.published) {
           setTermsDoc(snap.data() as LegalDocument);
         } else {
-          setTermsDoc(null);
+          setTermsDoc(DEFAULT_TERMS_CONTENT);
         }
-      }, () => setTermsDoc(null));
+      }, () => setTermsDoc(DEFAULT_TERMS_CONTENT));
     } else {
-      getLegalDocument('privacy').then(setPrivacyDoc);
-      getLegalDocument('terms').then(setTermsDoc);
+      getLegalDocument('privacy').then(setPrivacyDoc).catch(() => setPrivacyDoc(DEFAULT_PRIVACY_CONTENT));
+      getLegalDocument('terms').then(setTermsDoc).catch(() => setTermsDoc(DEFAULT_TERMS_CONTENT));
     }
 
     const unsubContact = subscribeToContactSettings((settings) => {
@@ -57,6 +62,13 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
       unsubContact();
     };
   }, []);
+
+  const handleSelectTab = (tab: 'privacy' | 'terms') => {
+    setActiveTab(tab);
+    if (onTabChange) {
+      onTabChange(tab);
+    }
+  };
 
   const currentDoc = activeTab === 'privacy' ? privacyDoc : termsDoc;
 
@@ -82,7 +94,7 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
       <div className="max-w-4xl w-full mx-auto p-3.5 sm:p-6 space-y-4 sm:space-y-6">
         <div className="flex items-center justify-center bg-white dark:bg-[#0A0D14] p-1.5 rounded-2xl border border-[#D4AF37]/30 dark:border-gray-800 shadow-md">
           <button
-            onClick={() => setActiveTab('privacy')}
+            onClick={() => handleSelectTab('privacy')}
             className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
               activeTab === 'privacy'
                 ? 'bg-[#D4AF37] text-slate-950 shadow-md'
@@ -92,7 +104,7 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
             <span>Politique de Confidentialité</span>
           </button>
           <button
-            onClick={() => setActiveTab('terms')}
+            onClick={() => handleSelectTab('terms')}
             className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
               activeTab === 'terms'
                 ? 'bg-[#D4AF37] text-slate-950 shadow-md'
@@ -109,7 +121,7 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
             <div className="text-center py-16 text-[#57524D] dark:text-slate-400 text-sm animate-pulse">
               Chargement des textes légaux en temps réel...
             </div>
-          ) : currentDoc && currentDoc.published ? (
+          ) : currentDoc ? (
             <div className="space-y-6">
               <div className="flex items-center justify-between border-b border-[#E5E0D5] dark:border-gray-800 pb-4">
                 <h2 className="text-xl sm:text-2xl font-bold font-serif text-[#8A6A12] dark:text-[#D4AF37]">

@@ -7,7 +7,7 @@ import { acceptLegalConsent } from '../services/legalDocumentsService';
 const LEGAL_ACCEPTED_KEY = 'afrisos_legal_accepted_v1';
 
 interface OnboardingScreenProps {
-  onOpenLegalTexts?: () => void;
+  onOpenLegalTexts?: (tab?: 'privacy' | 'terms') => void;
 }
 
 export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalTexts }) => {
@@ -140,7 +140,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
                 J'accepte la{' '}
                 <button
                   type="button"
-                  onClick={(e) => { e.preventDefault(); if (onOpenLegalTexts) onOpenLegalTexts(); }}
+                  onClick={(e) => { e.preventDefault(); if (onOpenLegalTexts) onOpenLegalTexts('privacy'); }}
                   className="text-[#A98720] dark:text-[#D4AF37] underline font-bold cursor-pointer"
                 >
                   Politique de confidentialité
@@ -148,7 +148,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
                 et les{' '}
                 <button
                   type="button"
-                  onClick={(e) => { e.preventDefault(); if (onOpenLegalTexts) onOpenLegalTexts(); }}
+                  onClick={(e) => { e.preventDefault(); if (onOpenLegalTexts) onOpenLegalTexts('terms'); }}
                   className="text-[#A98720] dark:text-[#D4AF37] underline font-bold cursor-pointer"
                 >
                   Conditions d'utilisation
@@ -162,7 +162,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
               En continuant, vous acceptez la{' '}
               <button
                 type="button"
-                onClick={(e) => { e.preventDefault(); if (onOpenLegalTexts) onOpenLegalTexts(); }}
+                onClick={(e) => { e.preventDefault(); if (onOpenLegalTexts) onOpenLegalTexts('privacy'); }}
                 className="text-[#A98720] dark:text-[#D4AF37] underline font-bold cursor-pointer"
               >
                 Politique de confidentialité
@@ -170,7 +170,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
               et les{' '}
               <button
                 type="button"
-                onClick={(e) => { e.preventDefault(); if (onOpenLegalTexts) onOpenLegalTexts(); }}
+                onClick={(e) => { e.preventDefault(); if (onOpenLegalTexts) onOpenLegalTexts('terms'); }}
                 className="text-[#A98720] dark:text-[#D4AF37] underline font-bold cursor-pointer"
               >
                 Conditions d'utilisation

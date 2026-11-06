@@ -42,7 +42,7 @@ export const INITIAL_BADGES: Badge[] = [
   },
   {
     id: 'b5',
-    name: 'Sentinelle Locale',
+    name: 'Gardien Fiable',
     description: 'Protecteur reconnu de son quartier principal.',
     icon: '🛡️',
     unlocked: true,
@@ -52,7 +52,7 @@ export const INITIAL_BADGES: Badge[] = [
   {
     id: 'b6',
     name: 'Top Contributeur',
-    description: 'Fait partie du Top 10 des Sentinelles ce mois-ci.',
+    description: 'Fait partie du Top 10 des contributeurs ce mois-ci.',
     icon: '🏆',
     unlocked: false,
     category: 'special'
@@ -77,7 +77,7 @@ export const INITIAL_BADGES: Badge[] = [
   {
     id: 'b9',
     name: 'Héros du Mois',
-    description: 'Élu meilleure Sentinelle communautaire de la région.',
+    description: 'Élu meilleur citoyen communautaire de la région.',
     icon: '👑',
     unlocked: false,
     category: 'special'

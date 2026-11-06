@@ -5,7 +5,7 @@ import { UserRepository } from '../repositories/UserRepository';
 import { FavoriteRepository } from '../repositories/FavoriteRepository';
 import { NotificationRepository } from '../repositories/NotificationRepository';
 import { applyPointsToUser } from '../services/PointsService';
-import { checkAndUnlockBadges } from '../services/BadgeService';
+import { BadgeService, checkAndUnlockBadges } from '../services/BadgeService';
 import { generateStablePublicPseudo, getSafePublicAvatar } from './publicIdentity';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
 import { calculateInitialExpiresAt, calculateExtendedExpiresAtOnConfirmation } from '../config/expirationConfig';
@@ -652,6 +652,7 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     updatedUser.badges = badgeResult.updatedBadges;
 
     saveUser(updatedUser);
+    BadgeService.checkServerBadges().catch(() => {});
   }
 
   // 6. Notifications
@@ -868,6 +869,7 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
     updatedUser.badges = badgeResult.updatedBadges;
 
     saveUser(updatedUser);
+    BadgeService.checkServerBadges().catch(() => {});
 
     NotificationRepository.add({
       title: `👍 +${pointsEarned} XP ! Confirmation enregistrée`,
