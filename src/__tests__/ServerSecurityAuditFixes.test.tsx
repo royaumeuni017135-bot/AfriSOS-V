@@ -1,7 +1,26 @@
+import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 
 vi.mock('vite', () => ({
   createServer: vi.fn()
+}));
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({
+    user: null,
+    isGuest: false,
+    systemConfig: { topupEnabled: true }
+  })
+}));
+
+vi.mock('../context/ModuleRegistryContext', () => ({
+  useSubFeature: () => ({ active: true, visible: true }),
+  useModuleRegistry: () => ({
+    getModuleStatus: () => 'ACTIVE',
+    isModuleCitizenVisible: () => true,
+    isSuperFounder: false
+  })
 }));
 
 import {
@@ -28,6 +47,12 @@ import {
 import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
 import { EmergencyContactRepository } from '../repositories/EmergencyContactRepository';
 import { UserRepository } from '../repositories/UserRepository';
+import { WalletView } from '../components/Views/WalletView';
+import {
+  getPaymentMethodsConfig,
+  savePaymentMethodConfig,
+  resetPaymentMethodsForTests
+} from '../services/businessService';
 
 function createInMemoryFirestore(initialStore: Record<string, Record<string, any>> = {}) {
   const store: Record<string, Record<string, any>> = {};
@@ -1149,5 +1174,143 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       expect(EmergencyContactRepository.getSyncQueue().upserts).toHaveLength(0);
     });
   });
+
+  // ==========================================================================
+  // POINT 8 : Moyen de paiement PI-SPI (tous réseaux)
+  // ==========================================================================
+  describe('8. Moyen de paiement PI-SPI (tous réseaux) : serveur, unicité de référence et visibilité WalletView', () => {
+    beforeEach(() => {
+      resetPaymentMethodsForTests();
+    });
+
+    it('accepte le réseau PI_SPI sur /api/wallet/topup-request et refuse une référence en double sur PI_SPI', async () => {
+      const mockDb = createInMemoryFirestore({});
+      __setMockAdminDbForTests(mockDb);
+
+      const nowIso = new Date().toISOString();
+
+      // 1. Première demande PI_SPI valide -> 200
+      const res1 = createMockRes();
+      await handleWalletTopupRequest(
+        {
+          headers: { authorization: 'Bearer test' },
+          body: {
+            amountXof: 5000,
+            paymentMethod: 'PI_SPI',
+            senderPhone: '+2250708091011',
+            accountName: 'Kouassi Marc',
+            operatorReference: 'PISPI-2026-0001',
+            transferTimestamp: nowIso,
+            proofMediaUrl: 'wallet/proofs/user_citoyen_1/recu_pispi_1.png'
+          }
+        } as any,
+        res1
+      );
+
+      expect(res1.statusCode).toBe(200);
+      expect(res1.body?.success).toBe(true);
+      expect(res1.body?.topupId).toMatch(/^top_/);
+
+      const storedDoc = mockDb.store['creditTopups']?.[res1.body.topupId];
+      expect(storedDoc).toBeDefined();
+      expect(storedDoc.method).toBe('PI_SPI');
+      expect(storedDoc.operatorReference).toBe('PISPI-2026-0001');
+
+      // 2. Même référence sur PI_SPI (même avec espaces/casse différents) -> 400 refusée
+      const resDuplicate = createMockRes();
+      await handleWalletTopupRequest(
+        {
+          headers: { authorization: 'Bearer test' },
+          body: {
+            amountXof: 5000,
+            paymentMethod: 'PI_SPI',
+            senderPhone: '+2250708091011',
+            accountName: 'Kouassi Marc',
+            operatorReference: '  pispi-2026-0001  ',
+            transferTimestamp: nowIso,
+            proofMediaUrl: 'wallet/proofs/user_citoyen_1/recu_pispi_2.png'
+          }
+        } as any,
+        resDuplicate
+      );
+
+      expect(resDuplicate.statusCode).toBe(400);
+      expect(resDuplicate.body?.error).toContain('Cette référence de transaction a déjà été utilisée pour ce réseau');
+    });
+
+    it('est inactif par défaut (alias vide) et masque PI-SPI dans WalletView tant que l’alias est vide ou l’interrupteur inactif', async () => {
+      // Par défaut : alias vide, statut INACTIVE
+      const initialCfg = getPaymentMethodsConfig().pi_spi;
+      expect(initialCfg.phoneNumber).toBe('');
+      expect(initialCfg.status).toBe('INACTIVE');
+
+      // Même si on tente d'activer PI-SPI avec un alias vide, il reste INACTIVE
+      await act(async () => {
+        await savePaymentMethodConfig('pi_spi', { phoneNumber: '   ', status: 'ACTIVE' });
+      });
+      expect(getPaymentMethodsConfig().pi_spi.status).toBe('INACTIVE');
+
+      render(
+        <WalletView
+          userId="user_citoyen_1"
+          userName="Kouassi Marc"
+          onOpenPlans={() => {}}
+        />
+      );
+
+      // Ouvre l'onglet Recharger
+      const rechargeBtns = screen.getAllByRole('button', { name: /Recharger/i });
+      fireEvent.click(rechargeBtns[0]);
+
+      // Wave est visible, mais PI-SPI (tous réseaux) est masqué car l'alias est vide
+      expect(screen.getByRole('button', { name: /Wave/i })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /PI-SPI/i })).toBeNull();
+
+      // Si l'alias est renseigné mais l'interrupteur est INACTIVE, PI-SPI reste masqué
+      await act(async () => {
+        await savePaymentMethodConfig('pi_spi', { phoneNumber: '@afrisos.bceao', status: 'INACTIVE' });
+      });
+      expect(screen.queryByRole('button', { name: /PI-SPI/i })).toBeNull();
+    });
+
+    it('affiche PI-SPI (tous réseaux), la consigne exacte, l’alias et le bouton Copier lorsque l’alias est configuré et l’interrupteur actif', async () => {
+      await act(async () => {
+        await savePaymentMethodConfig('pi_spi', {
+          phoneNumber: 'AFRISOS@PISPI',
+          alias: 'AFRISOS@PISPI',
+          status: 'ACTIVE'
+        });
+      });
+
+      render(
+        <WalletView
+          userId="user_citoyen_1"
+          userName="Kouassi Marc"
+          onOpenPlans={() => {}}
+        />
+      );
+
+      // Ouvre l'onglet Recharger
+      const rechargeBtns = screen.getAllByRole('button', { name: /Recharger/i });
+      fireEvent.click(rechargeBtns[0]);
+
+      // Le bouton PI-SPI (tous réseaux) est maintenant visible
+      const piSpiBtn = screen.getByRole('button', { name: /PI-SPI \(tous réseaux\)/i });
+      expect(piSpiBtn).toBeTruthy();
+
+      // Sélectionne PI-SPI
+      fireEvent.click(piSpiBtn);
+
+      // Vérifie la consigne exacte, l'alias et le bouton Copier
+      expect(
+        screen.getByText(
+          /Dans votre appli \(Wave, Orange Money, MTN ou Moov\), choisissez PI-SPI \/ payer avec un alias, saisissez l'alias ci-dessous, le montant exact, puis copiez la référence de la transaction/i
+        )
+      ).toBeTruthy();
+      expect(screen.getByText('AFRISOS@PISPI')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Copier' })).toBeTruthy();
+    });
+  });
 });
+
 

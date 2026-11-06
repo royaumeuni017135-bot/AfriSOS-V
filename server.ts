@@ -2595,7 +2595,7 @@ export async function handleWalletTopupRequest(req: express.Request, res: expres
     });
   }
 
-  const validMethods = ["WAVE", "ORANGE_MONEY", "MTN_MOMO", "MOOV_MONEY"];
+  const validMethods = ["WAVE", "ORANGE_MONEY", "MTN_MOMO", "MOOV_MONEY", "PI_SPI"];
   if (!validMethods.includes(method)) {
     return res.status(400).json({
       success: false,

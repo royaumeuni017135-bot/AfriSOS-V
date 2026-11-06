@@ -559,7 +559,7 @@ export interface UserPlan {
 }
 
 export type SubscriptionRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
-export type SubscriptionPaymentMethod = 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money';
+export type SubscriptionPaymentMethod = 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money' | 'pi_spi';
 
 export interface SubscriptionRequest {
   id: string;
@@ -613,7 +613,7 @@ export interface Payment {
   amountXof: number;
   currency: 'FCFA';
   status: PaymentStatus;
-  paymentMethod: 'orange_money' | 'mtn_momo' | 'wave' | 'moov_money' | 'card' | 'cash';
+  paymentMethod: 'orange_money' | 'mtn_momo' | 'wave' | 'moov_money' | 'pi_spi' | 'card' | 'cash';
   createdAt: string;
   referenceId?: string;
 }
@@ -817,7 +817,7 @@ export interface CreditTopupRequest {
 // ==========================================
 
 export type WalletCurrency = 'XOF';
-export type PaymentMethodType = 'WAVE' | 'ORANGE_MONEY' | 'MTN_MOMO' | 'MOOV_MONEY' | 'CARD';
+export type PaymentMethodType = 'WAVE' | 'ORANGE_MONEY' | 'MTN_MOMO' | 'MOOV_MONEY' | 'PI_SPI' | 'CARD';
 export type TransactionType = 'DEPOSIT' | 'WITHDRAWAL' | 'PURCHASE' | 'REFUND' | 'ADJUSTMENT' | 'FAMILY_SUBSCRIPTION';
 export type FinancialStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
 
