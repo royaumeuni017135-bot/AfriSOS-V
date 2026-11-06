@@ -67,6 +67,7 @@ import { SignOutConfirmationModal } from './components/auth/SignOutConfirmationM
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
 import { MediaJobIndicator } from './components/shared/MediaJobIndicator';
+import { BadgeCelebrationModal } from './components/Badges/BadgeCelebrationModal';
 
 import { 
   Incident, 
@@ -2354,6 +2355,9 @@ function MainAppContent() {
 
       {/* PWA Bottom Sheet intelligente d'invitation à l'installation */}
       <PwaInstallPrompt isReady={isHomeDisplayedAndReady} />
+
+      {/* Pop-up global de félicitations pour les badges civiques nouvellement débloqués */}
+      <BadgeCelebrationModal />
     </div>
   );
 }

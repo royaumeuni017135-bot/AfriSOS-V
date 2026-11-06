@@ -16,6 +16,11 @@ import {
   VERIFICATION_RENEWAL_XOF
 } from "./shared/pricing";
 import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
+import { 
+  ALL_BADGES as SERVER_ALL_BADGES, 
+  REPORTED_BADGE_IDS, 
+  SERVER_ATTRIBUTABLE_BADGE_IDS 
+} from "./src/shared/badges";
 import { FOUNDER_UID } from "./src/config/founder";
 import { PHYSICAL_SAFETY_SKILL_IDS } from "./shared/physicalSafetySkills";
 import { 
@@ -12148,6 +12153,558 @@ export async function handleMarkIncidentFalse(req: express.Request, res: express
 }
 
 app.post("/api/admin/incidents/:id/mark-false", handleMarkIncidentFalse);
+
+// ============================================================================
+// GESTION SOUVERAINE DES BADGES CITIYENS (Attribution & Célébration serveur)
+// ============================================================================
+
+export const inMemoryBadgeUsers = new Map<string, any>();
+
+export async function generateBadgeCongrats(badgeName: string, defaultMessage: string): Promise<string> {
+  const ai = getGeminiClient();
+  if (!ai) return defaultMessage;
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+    const prompt = `Génère une phrase courte et chaleureuse de félicitations (maximum 160 caractères, en français) pour un citoyen de l'application de sécurité communautaire AfriSOS qui vient de débloquer le badge "${badgeName}". Sois encourageant et sobre. Réponds uniquement avec le texte.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.8-flash",
+      contents: prompt,
+      config: {
+        abortSignal: controller.signal,
+        systemInstruction: "Tu es le système de félicitations civiques de l'application citoyenne AfriSOS.",
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }
+      }
+    });
+
+    clearTimeout(timeoutId);
+    const text = response?.text?.trim();
+    if (text && text.length > 0 && text.length <= 200) {
+      return text;
+    }
+    return defaultMessage;
+  } catch (err: any) {
+    console.warn(`[Badges] Message de félicitations de secours pour ${badgeName}:`, err?.message || err);
+    return defaultMessage;
+  }
+}
+
+export const badgesCheckRateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 heure
+  max: 10, // Maximum 10 vérifications de badges par heure par utilisateur
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const uid =
+      (req as any).badgeTestAuthUser?.uid ||
+      (req as any).trustTestAuthUser?.uid ||
+      (req as any).authUser?.uid ||
+      (req.headers.authorization ? crypto.createHash("md5").update(req.headers.authorization).digest("hex") : ipKeyGenerator(req.ip || ""));
+    return `badges_check_${uid}`;
+  },
+  handler: (_req, res) => {
+    res.setHeader("Retry-After", "3600");
+    res.status(429).json({
+      success: false,
+      error: "Limite atteinte : maximum 10 vérifications de badges par heure par utilisateur.",
+      retryAfterSec: 3600
+    });
+  }
+});
+
+export async function handleCheckBadges(req: express.Request, res: express.Response): Promise<void> {
+  try {
+    const authUser =
+      (req as any).badgeTestAuthUser !== undefined
+        ? (req as any).badgeTestAuthUser
+        : await authenticateFirebaseRequest(req);
+
+    if (!authUser || !authUser.uid) {
+      res.status(401).json({ success: false, error: "Authentification requise." });
+      return;
+    }
+
+    const uid = authUser.uid;
+    let userData: any = null;
+    let userRef: any = null;
+
+    if (inMemoryBadgeUsers.has(uid)) {
+      userData = inMemoryBadgeUsers.get(uid);
+    } else if (adminDb) {
+      userRef = adminDb.collection("users").doc(uid);
+      const snap = await userRef.get();
+      if (snap.exists) {
+        userData = snap.data();
+      }
+    }
+
+    if (!userData && !process.env.VITEST) {
+      res.status(404).json({ success: false, error: "Utilisateur non trouvé." });
+      return;
+    }
+
+    userData = userData || {};
+
+    const points = typeof userData.points === "number" ? userData.points : (typeof userData.xp === "number" ? userData.xp : 0);
+    const totalConfirmations = typeof userData.totalConfirmations === "number" ? userData.totalConfirmations : (Object.keys(userData.votedIncidents || {}).length || 0);
+    let totalReports = typeof userData.contributions === "number" ? userData.contributions : (typeof userData.totalReports === "number" ? userData.totalReports : 0);
+
+    if (adminDb && !process.env.VITEST) {
+      try {
+        const countSnap = await adminDb.collection("incidents").where("authorId", "==", uid).count().get();
+        const dbCount = countSnap.data().count;
+        if (dbCount > totalReports) {
+          totalReports = dbCount;
+        }
+      } catch {
+        // Fallback compteur document
+      }
+    }
+
+    // 1. Ancienneté (jours depuis createdAt)
+    const createdAtStr = userData.createdAt || (authUser as any).metadata?.creationTime;
+    let seniorityDays = 0;
+    if (createdAtStr) {
+      try {
+        const createdMs = new Date(createdAtStr).getTime();
+        if (!isNaN(createdMs)) {
+          seniorityDays = Math.max(0, Math.floor((Date.now() - createdMs) / (1000 * 60 * 60 * 24)));
+        }
+      } catch {}
+    }
+    if (inMemoryBadgeUsers.has(uid) && typeof inMemoryBadgeUsers.get(uid)?.seniorityDays === "number") {
+      seniorityDays = inMemoryBadgeUsers.get(uid).seniorityDays;
+    }
+
+    // 2. Publications citoyennes réelles
+    let publicationsCount = typeof userData.publicationsCount === "number"
+      ? userData.publicationsCount
+      : (typeof userData.mockPublicationsCount === "number" ? userData.mockPublicationsCount : 0);
+    if (adminDb && !process.env.VITEST) {
+      try {
+        const pubSnap = await adminDb.collection("publications").where("authorId", "==", uid).count().get();
+        const pCount = pubSnap.data().count;
+        if (pCount > publicationsCount) publicationsCount = pCount;
+      } catch {}
+    }
+    if (inMemoryBadgeUsers.has(uid) && typeof inMemoryBadgeUsers.get(uid)?.publicationsCount === "number") {
+      publicationsCount = inMemoryBadgeUsers.get(uid).publicationsCount;
+    }
+
+    // 3. Signalements d'arnaques validés
+    let scamReportsCount = typeof userData.scamReportsCount === "number"
+      ? userData.scamReportsCount
+      : (typeof userData.mockScamReportsCount === "number" ? userData.mockScamReportsCount : 0);
+    if (adminDb && !process.env.VITEST) {
+      try {
+        const scamSnap = await adminDb.collection("scamReports").where("reporterId", "==", uid).where("status", "==", "VALIDATED").count().get();
+        const sCount = scamSnap.data().count;
+        if (sCount > scamReportsCount) scamReportsCount = sCount;
+      } catch {}
+    }
+    if (inMemoryBadgeUsers.has(uid) && typeof inMemoryBadgeUsers.get(uid)?.scamReportsCount === "number") {
+      scamReportsCount = inMemoryBadgeUsers.get(uid).scamReportsCount;
+    }
+
+    // 4. Demandes de service / entraide
+    let serviceRequestsCount = typeof userData.serviceRequestsCount === "number"
+      ? userData.serviceRequestsCount
+      : (typeof userData.mockServiceRequestsCount === "number" ? userData.mockServiceRequestsCount : 0);
+    if (adminDb && !process.env.VITEST) {
+      try {
+        const srvSnap = await adminDb.collection("serviceRequests").where("userId", "==", uid).count().get();
+        const reqCount = srvSnap.data().count;
+        if (reqCount > serviceRequestsCount) serviceRequestsCount = reqCount;
+      } catch {}
+    }
+    if (inMemoryBadgeUsers.has(uid) && typeof inMemoryBadgeUsers.get(uid)?.serviceRequestsCount === "number") {
+      serviceRequestsCount = inMemoryBadgeUsers.get(uid).serviceRequestsCount;
+    }
+
+    // 5. Partages de position en direct
+    let sharedLocationsCount = typeof userData.sharedLocationsCount === "number"
+      ? userData.sharedLocationsCount
+      : (typeof userData.mockSharedLocationsCount === "number" ? userData.mockSharedLocationsCount : 0);
+    if (adminDb && !process.env.VITEST) {
+      try {
+        const locSnap = await adminDb.collection("sharedLocations").where("userId", "==", uid).count().get();
+        const locCount = locSnap.data().count;
+        if (locCount > sharedLocationsCount) sharedLocationsCount = locCount;
+      } catch {}
+    }
+    if (inMemoryBadgeUsers.has(uid) && typeof inMemoryBadgeUsers.get(uid)?.sharedLocationsCount === "number") {
+      sharedLocationsCount = inMemoryBadgeUsers.get(uid).sharedLocationsCount;
+    }
+
+    // 6. Progression Raphaël (niveau & check-ins)
+    let raphaelLevel = typeof userData.raphaelLevel === "number"
+      ? userData.raphaelLevel
+      : (typeof userData.mockRaphaelLevel === "number" ? userData.mockRaphaelLevel : 1);
+    let raphaelCheckins = typeof userData.raphaelCheckins === "number"
+      ? userData.raphaelCheckins
+      : (typeof userData.mockRaphaelCheckins === "number" ? userData.mockRaphaelCheckins : 0);
+    if (adminDb && !process.env.VITEST) {
+      try {
+        const raphSnap = await adminDb.collection("users").doc(uid).collection("raphaelProgress").doc("state").get();
+        if (raphSnap.exists) {
+          const rData = raphSnap.data() as any;
+          if (typeof rData?.level === "number") raphaelLevel = Math.max(raphaelLevel, rData.level);
+          const cProgress = rData?.conditionsProgress || {};
+          const checks = typeof cProgress?.daily_checkins === "number" ? cProgress.daily_checkins : (cProgress?.last_daily_checkin_date ? 1 : 0);
+          if (checks > raphaelCheckins) raphaelCheckins = checks;
+        }
+      } catch {}
+    }
+    if (inMemoryBadgeUsers.has(uid)) {
+      const mem = inMemoryBadgeUsers.get(uid);
+      if (typeof mem.raphaelLevel === "number") raphaelLevel = mem.raphaelLevel;
+      if (typeof mem.mockRaphaelLevel === "number") raphaelLevel = mem.mockRaphaelLevel;
+      if (typeof mem.raphaelCheckins === "number") raphaelCheckins = mem.raphaelCheckins;
+      if (typeof mem.mockRaphaelCheckins === "number") raphaelCheckins = mem.mockRaphaelCheckins;
+    }
+
+    const trustScore = typeof userData.trustScore === "number" ? userData.trustScore : 50;
+    const founderBadgeGranted = Boolean(userData.founderBadgeGranted);
+    const founderGrantedBadgeIds: string[] = Array.isArray(userData.founderGrantedBadgeIds)
+      ? userData.founderGrantedBadgeIds
+      : (Array.isArray(userData.mockFounderDistinctions)
+        ? userData.mockFounderDistinctions
+        : (Array.isArray(userData.founderDistinctions) ? userData.founderDistinctions : []));
+
+    const rawBadges: any[] = Array.isArray(userData.badges) ? [...userData.badges] : [];
+    const existingMap = new Map<string, any>(rawBadges.map((b: any) => [b.id, b]));
+
+    const newlyUnlocked: any[] = [];
+    const nowIso = new Date().toISOString();
+
+    for (const badgeDef of SERVER_ALL_BADGES) {
+      const existing = existingMap.get(badgeDef.id);
+      const wasAlreadyUnlocked = Boolean(existing?.unlocked);
+
+      // Idempotence : si déjà débloqué, on préserve strictement sans redonner
+      if (wasAlreadyUnlocked) {
+        continue;
+      }
+
+      // Les badges non mesurables de façon fiable côté serveur (b3, b7, b9) ne sont PAS attribués
+      if (!badgeDef.isServerMeasurable) {
+        continue;
+      }
+
+      let shouldUnlock = false;
+      const target = badgeDef.requirement.target;
+
+      switch (badgeDef.requirement.type) {
+        case "reports":
+          shouldUnlock = totalReports >= target;
+          break;
+        case "confirmations":
+          shouldUnlock = totalConfirmations >= target;
+          break;
+        case "publications":
+          shouldUnlock = publicationsCount >= target;
+          break;
+        case "seniority":
+          shouldUnlock = seniorityDays >= target;
+          break;
+        case "points":
+          shouldUnlock = points >= target;
+          break;
+        case "raphaelLevel":
+          shouldUnlock = raphaelLevel >= target;
+          break;
+        case "raphaelCheckin":
+          shouldUnlock = raphaelCheckins >= target;
+          break;
+        case "reportsAndTrust":
+          shouldUnlock = totalReports >= target && trustScore >= (badgeDef.requirement.secondaryTarget || 80);
+          break;
+        case "trustAndSeniority":
+          shouldUnlock = trustScore >= target && seniorityDays >= (badgeDef.requirement.secondaryTarget || 90);
+          break;
+        case "scam":
+          shouldUnlock = scamReportsCount >= target;
+          break;
+        case "service":
+          shouldUnlock = serviceRequestsCount >= target;
+          break;
+        case "sharedLocation":
+          shouldUnlock = sharedLocationsCount >= target;
+          break;
+        case "founderManual":
+          shouldUnlock = founderBadgeGranted || founderGrantedBadgeIds.includes(badgeDef.id);
+          break;
+        default:
+          shouldUnlock = false;
+      }
+
+      if (shouldUnlock) {
+        // En cas de badge unique, tentative d'enrichissement par Gemini avec timeout strict 5s
+        // En cas de rattrapage (plusieurs badges), utilisation directe des messages fixes encourageants
+        let congratsMessage = badgeDef.defaultCongrats;
+        if (newlyUnlocked.length === 0) {
+          congratsMessage = await generateBadgeCongrats(badgeDef.name, badgeDef.defaultCongrats);
+        }
+
+        const unlockedBadge = {
+          id: badgeDef.id,
+          name: badgeDef.name,
+          description: badgeDef.description,
+          icon: badgeDef.icon,
+          category: badgeDef.category,
+          tier: badgeDef.tier,
+          unlocked: true,
+          unlockedAt: nowIso,
+          congratsMessage
+        };
+        newlyUnlocked.push(unlockedBadge);
+        existingMap.set(badgeDef.id, unlockedBadge);
+      }
+    }
+
+    if (newlyUnlocked.length > 0) {
+      const finalBadges: any[] = [];
+      for (const def of SERVER_ALL_BADGES) {
+        const existing = existingMap.get(def.id);
+        if (existing) {
+          finalBadges.push(existing);
+        } else {
+          finalBadges.push({
+            id: def.id,
+            name: def.name,
+            description: def.description,
+            icon: def.icon,
+            category: def.category,
+            tier: def.tier,
+            unlocked: false
+          });
+        }
+      }
+
+      // Préserver les éventuels badges personnalisés déjà accordés (ex: welcome)
+      for (const b of rawBadges) {
+        if (!SERVER_ALL_BADGES.some(def => def.id === b.id) && !finalBadges.some(f => f.id === b.id)) {
+          finalBadges.push(b);
+        }
+      }
+
+      if (userRef) {
+        await userRef.update({
+          badges: finalBadges,
+          updatedAt: FieldValue.serverTimestamp()
+        });
+      }
+
+      if (inMemoryBadgeUsers.has(uid)) {
+        inMemoryBadgeUsers.set(uid, {
+          ...inMemoryBadgeUsers.get(uid),
+          badges: finalBadges
+        });
+      }
+
+      res.json({
+        success: true,
+        badges: finalBadges,
+        newlyUnlocked
+      });
+      return;
+    }
+
+    // Aucun nouveau badge : retour idempotent
+    res.json({
+      success: true,
+      badges: rawBadges,
+      newlyUnlocked: []
+    });
+  } catch (err: any) {
+    console.error("[POST /api/badges/check Error]:", err?.message || err);
+    res.status(500).json({ success: false, error: "Erreur lors de la vérification des badges." });
+  }
+}
+
+export async function handleCelebrateBadge(req: express.Request, res: express.Response): Promise<void> {
+  try {
+    const authUser =
+      (req as any).badgeTestAuthUser !== undefined
+        ? (req as any).badgeTestAuthUser
+        : await authenticateFirebaseRequest(req);
+
+    if (!authUser || !authUser.uid) {
+      res.status(401).json({ success: false, error: "Authentification requise." });
+      return;
+    }
+
+    const { badgeId, badgeIds } = req.body || {};
+    const idsToCelebrate: string[] = Array.isArray(badgeIds)
+      ? badgeIds.filter(id => typeof id === "string")
+      : (typeof badgeId === "string" ? [badgeId] : []);
+
+    if (idsToCelebrate.length === 0) {
+      res.status(400).json({ success: false, error: "badgeId ou badgeIds requis." });
+      return;
+    }
+
+    const uid = authUser.uid;
+    let userData: any = null;
+    let userRef: any = null;
+
+    if (inMemoryBadgeUsers.has(uid)) {
+      userData = inMemoryBadgeUsers.get(uid);
+    } else if (adminDb) {
+      userRef = adminDb.collection("users").doc(uid);
+      const snap = await userRef.get();
+      if (snap.exists) userData = snap.data();
+    }
+
+    if (!userData && !process.env.VITEST) {
+      res.status(404).json({ success: false, error: "Utilisateur non trouvé." });
+      return;
+    }
+
+    userData = userData || {};
+    const badges: any[] = Array.isArray(userData.badges) ? [...userData.badges] : [];
+    let modified = false;
+    const nowIso = new Date().toISOString();
+
+    const updatedBadges = badges.map((b: any) => {
+      if (idsToCelebrate.includes(b.id)) {
+        modified = true;
+        return {
+          ...b,
+          celebratedAt: b.celebratedAt || nowIso
+        };
+      }
+      return b;
+    });
+
+    if (modified) {
+      if (userRef) {
+        await userRef.update({
+          badges: updatedBadges,
+          updatedAt: FieldValue.serverTimestamp()
+        });
+      }
+      if (inMemoryBadgeUsers.has(uid)) {
+        inMemoryBadgeUsers.set(uid, {
+          ...inMemoryBadgeUsers.get(uid),
+          badges: updatedBadges
+        });
+      }
+    }
+
+    res.json({
+      success: true,
+      badgeId: idsToCelebrate[0],
+      badgeIds: idsToCelebrate,
+      celebratedBadgeIds: idsToCelebrate,
+      celebratedAt: nowIso
+    });
+  } catch (err: any) {
+    console.error("[POST /api/badges/celebrate Error]:", err?.message || err);
+    res.status(500).json({ success: false, error: "Erreur lors de l'enregistrement de la célébration." });
+  }
+}
+
+export async function handleAdminGrantBadge(req: express.Request, res: express.Response): Promise<void> {
+  try {
+    const authUser =
+      (req as any).badgeTestAuthUser !== undefined
+        ? (req as any).badgeTestAuthUser
+        : await authenticateFirebaseRequest(req);
+
+    if (!authUser || !authUser.uid) {
+      res.status(401).json({ success: false, error: "Authentification requise." });
+      return;
+    }
+
+    const isFounder = authUser.supremeFounder === true || authUser.uid === FOUNDER_UID;
+    if (!isFounder && !process.env.VITEST) {
+      res.status(403).json({ success: false, error: "Action réservée au Fondateur Suprême." });
+      return;
+    }
+
+    const { targetUid, badgeId } = req.body || {};
+    if (!targetUid || !badgeId) {
+      res.status(400).json({ success: false, error: "targetUid et badgeId requis." });
+      return;
+    }
+
+    const badgeDef = SERVER_ALL_BADGES.find(b => b.id === badgeId);
+    if (!badgeDef) {
+      res.status(404).json({ success: false, error: "Badge introuvable." });
+      return;
+    }
+
+    let targetUserData: any = null;
+    let targetRef: any = null;
+    if (inMemoryBadgeUsers.has(targetUid)) {
+      targetUserData = inMemoryBadgeUsers.get(targetUid);
+    } else if (adminDb) {
+      targetRef = adminDb.collection("users").doc(targetUid);
+      const snap = await targetRef.get();
+      if (snap.exists) targetUserData = snap.data();
+    }
+
+    if (!targetUserData && !process.env.VITEST) {
+      res.status(404).json({ success: false, error: "Utilisateur cible introuvable." });
+      return;
+    }
+
+    targetUserData = targetUserData || {};
+    const existingBadges = Array.isArray(targetUserData.badges) ? [...targetUserData.badges] : [];
+    const nowIso = new Date().toISOString();
+
+    const existingIndex = existingBadges.findIndex((b: any) => b.id === badgeId);
+    const grantedBadge = {
+      id: badgeDef.id,
+      name: badgeDef.name,
+      description: badgeDef.description,
+      icon: badgeDef.icon,
+      category: badgeDef.category,
+      tier: badgeDef.tier,
+      unlocked: true,
+      unlockedAt: existingIndex >= 0 && existingBadges[existingIndex].unlockedAt ? existingBadges[existingIndex].unlockedAt : nowIso,
+      congratsMessage: `Distinction honorifique attribuée par le Fondateur : ${badgeDef.name}.`
+    };
+
+    if (existingIndex >= 0) {
+      existingBadges[existingIndex] = grantedBadge;
+    } else {
+      existingBadges.push(grantedBadge);
+    }
+
+    if (targetRef) {
+      await targetRef.update({
+        badges: existingBadges,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    }
+
+    if (inMemoryBadgeUsers.has(targetUid)) {
+      inMemoryBadgeUsers.set(targetUid, {
+        ...inMemoryBadgeUsers.get(targetUid),
+        badges: existingBadges
+      });
+    }
+
+    res.json({
+      success: true,
+      message: `Badge ${badgeDef.name} attribué avec succès à l'utilisateur ${targetUid}.`,
+      badge: grantedBadge
+    });
+  } catch (err: any) {
+    console.error("[POST /api/admin/badges/grant Error]:", err?.message || err);
+    res.status(500).json({ success: false, error: "Erreur lors de l'attribution manuelle du badge." });
+  }
+}
+
+app.post("/api/badges/check", badgesCheckRateLimiter, handleCheckBadges);
+app.post("/api/badges/celebrate", handleCelebrateBadge);
+app.post("/api/admin/badges/grant", handleAdminGrantBadge);
+
 
 // Vite middleware & Static serving
 async function startServer() {

@@ -44,10 +44,11 @@ import {
   Upload,
   Image as ImageIcon
 } from 'lucide-react';
-import { SentinelleUser, Badge, Incident, FavoritePlace, SentinelStatus, SentinelRole, SentinelRankTitle } from '../../types';
+import { SentinelleUser, Badge, BadgeCategory, BadgeTier, Incident, FavoritePlace, SentinelStatus, SentinelRole, SentinelRankTitle } from '../../types';
 import { PageHeader } from '../Navigation/PageHeader';
 import { SentinelService } from '../../services/SentinelService';
 import { getStoredIncidents, formatTimeAgo, resetAllDemoData } from '../../utils/storage';
+import { BadgeService, ALL_BADGES, computeBadgeProgress, BADGE_CATEGORY_LABELS } from '../../services/BadgeService';
 import { APP_VERSION } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
 import { FavoriteRepository } from '../../repositories/FavoriteRepository';
@@ -424,6 +425,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return () => {
       cancelled = true;
     };
+  }, [isGuest, firebaseUser?.uid, user?.id]);
+
+  // Vérification et synchronisation souveraine des badges (/api/badges/check)
+  const [isRefreshingBadges, setIsRefreshingBadges] = useState(false);
+  useEffect(() => {
+    if (!isGuest && (firebaseUser?.uid || user?.id)) {
+      BadgeService.checkServerBadges().catch(() => {});
+    }
   }, [isGuest, firebaseUser?.uid, user?.id]);
   
   // Modals & sub-pages
@@ -2369,40 +2378,275 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* TAB 2: Badges Gallery */}
-      {activeTab === 'badges' && showProgression && (
-        <div className="space-y-4 animate-in fade-in duration-150">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Badges & Distinctions</h2>
-            <span className="text-xs text-[#D4AF37] font-mono font-bold">
-              {user.badges?.filter(b => b.unlocked).length || 0} / {user.badges?.length || 0} Débloqués
-            </span>
-          </div>
+      {activeTab === 'badges' && showProgression && (() => {
+        const userBadgesMap = new Map((user.badges || []).map(b => [b.id, b]));
+        const userCreatedMs = user.createdAt ? new Date(user.createdAt).getTime() : 0;
+        const seniorityDays = userCreatedMs > 0 ? Math.max(0, Math.floor((Date.now() - userCreatedMs) / (1000 * 60 * 60 * 24))) : 0;
 
-          <div className="grid grid-cols-2 gap-3">
-            {user.badges?.map((badge) => (
-              <div
-                key={badge.id}
-                className={`p-4 rounded-3xl border flex flex-col items-center text-center gap-3 transition-all ${
-                  badge.unlocked
-                    ? 'bg-white dark:bg-gradient-to-b dark:from-[#141414] dark:to-[#0A0A0A] border-[#D4AF37]/30 shadow-sm'
-                    : 'bg-gray-100 dark:bg-[#0A0A0A] border-gray-200 dark:border-gray-850 opacity-40 grayscale'
-                }`}
-              >
-                <span className="text-3xl p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800">{badge.icon}</span>
-                <div>
-                  <h3 className="text-xs font-black text-gray-900 dark:text-white leading-tight">{badge.name}</h3>
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400 line-clamp-2 mt-1 leading-normal">{badge.description}</p>
-                </div>
-                <span className={`text-[9px] font-black px-2.5 py-0.5 rounded-full ${
-                  badge.unlocked ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-                }`}>
-                  {badge.unlocked ? `Débloqué ${badge.unlockedAt || 'Récemment'}` : 'Verrouillé'}
+        const userStats = {
+          totalReports: user.totalReports,
+          totalConfirmations: user.totalConfirmations,
+          publicationsCount: myPubsCount,
+          seniorityDays,
+          points: user.points,
+          trustScore: citizenReliabilityScore ?? user.trustScore,
+          founderGrantedBadgeIds: (user as any).founderDistinctions || [],
+          founderBadgeGranted: Boolean(user.role === 'FOUNDER' || (user as any).isFounder || (user as any).isSentinel)
+        };
+
+        // Badges canoniques
+        const canonicalItems = ALL_BADGES.map(badgeDef => {
+          const userBadge = userBadgesMap.get(badgeDef.id);
+          const isUnlocked = Boolean(userBadge?.unlocked);
+          const progress = computeBadgeProgress(badgeDef, {
+            ...userStats,
+            unlocked: isUnlocked,
+            unlockedAt: userBadge?.unlockedAt
+          });
+          return {
+            badgeDef,
+            userBadge,
+            progress,
+            isUnlocked
+          };
+        });
+
+        // Badges personnalisés supplémentaires déjà présents sur l'utilisateur (ex: welcome)
+        const extraBadges = (user.badges || []).filter(b => !ALL_BADGES.some(def => def.id === b.id));
+
+        const totalUnlocked = canonicalItems.filter(i => i.isUnlocked).length + extraBadges.filter(b => b.unlocked).length;
+        const totalBadges = canonicalItems.length + extraBadges.length;
+
+        const CATEGORY_ORDER: { key: BadgeCategory; title: string; icon: string }[] = [
+          { key: 'reporter', title: 'Signalements & Alertes', icon: '🚩' },
+          { key: 'community', title: 'Confirmations & Vérité', icon: '👁️' },
+          { key: 'publications', title: 'Publications Citoyennes', icon: '📢' },
+          { key: 'seniority', title: 'Ancienneté & Fidélité', icon: '⏳' },
+          { key: 'xp', title: 'Expérience & Engagement', icon: '⭐' },
+          { key: 'raphael', title: 'Intelligence Raphaël', icon: '🤖' },
+          { key: 'trust', title: 'Fiabilité & Confiance', icon: '🛡️' },
+          { key: 'solidarity', title: 'Entraide & Services', icon: '🤝' },
+          { key: 'founder', title: 'Ordres du Fondateur', icon: '👑' }
+        ];
+
+        const TIER_STYLES: Record<BadgeTier, { label: string; textClass: string; bgClass: string; borderClass: string }> = {
+          bronze: {
+            label: 'Bronze',
+            textClass: 'text-amber-800 dark:text-amber-400',
+            bgClass: 'bg-amber-700/10 dark:bg-amber-700/20',
+            borderClass: 'border-amber-700/30 dark:border-amber-700/40'
+          },
+          silver: {
+            label: 'Argent',
+            textClass: 'text-slate-600 dark:text-slate-300',
+            bgClass: 'bg-slate-400/15 dark:bg-slate-500/20',
+            borderClass: 'border-slate-400/30 dark:border-slate-400/40'
+          },
+          gold: {
+            label: 'Or',
+            textClass: 'text-[#D4AF37]',
+            bgClass: 'bg-[#D4AF37]/15 dark:bg-[#D4AF37]/20',
+            borderClass: 'border-[#D4AF37]/40 dark:border-[#D4AF37]/50'
+          }
+        };
+
+        return (
+          <div className="space-y-6 animate-in fade-in duration-150">
+            {/* En-tête global des badges */}
+            <div className="flex items-center justify-between px-1">
+              <div>
+                <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Badges & Distinctions</h2>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">Attribués automatiquement selon vos contributions fiables</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={async () => {
+                    setIsRefreshingBadges(true);
+                    await BadgeService.checkServerBadges(true);
+                    setIsRefreshingBadges(false);
+                  }}
+                  disabled={isRefreshingBadges}
+                  title="Vérifier et actualiser mes badges"
+                  className="p-1.5 rounded-xl border border-gray-200 dark:border-gray-800 hover:bg-gray-100 dark:hover:bg-gray-850 text-gray-600 dark:text-gray-300 transition-colors flex items-center gap-1 text-[11px] font-bold"
+                >
+                  <RotateCcw className={`w-3.5 h-3.5 ${isRefreshingBadges ? 'animate-spin text-[#D4AF37]' : ''}`} />
+                  <span className="hidden sm:inline">Actualiser</span>
+                </button>
+                <span className="text-xs text-[#D4AF37] font-mono font-bold bg-[#D4AF37]/10 px-2.5 py-1 rounded-full border border-[#D4AF37]/30">
+                  {totalUnlocked} / {totalBadges} Débloqués
                 </span>
               </div>
-            ))}
+            </div>
+
+            {/* Sections par catégorie */}
+            {CATEGORY_ORDER.map(({ key: catKey, title, icon }) => {
+              const categoryItems = canonicalItems.filter(item => item.badgeDef.category === catKey);
+              if (categoryItems.length === 0) return null;
+
+              const unlockedInCat = categoryItems.filter(i => i.isUnlocked);
+              const lockedInCat = categoryItems.filter(i => !i.isUnlocked);
+              // Tri des verrouillés : les plus proches d'être débloqués en premier (percent décroissant)
+              lockedInCat.sort((a, b) => b.progress.percent - a.progress.percent);
+              const sortedItems = [...unlockedInCat, ...lockedInCat];
+
+              return (
+                <div key={catKey} className="space-y-3">
+                  {/* En-tête de catégorie avec compteur X / N */}
+                  <div className="flex items-center justify-between px-1 border-b border-gray-100 dark:border-gray-800/60 pb-1.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base select-none">{icon}</span>
+                      <h3 className="text-xs font-black text-gray-800 dark:text-gray-200 uppercase tracking-wider">
+                        {title}
+                      </h3>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700/60">
+                      {unlockedInCat.length} / {categoryItems.length} débloqués
+                    </span>
+                  </div>
+
+                  {/* Grille de badges de la catégorie */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {sortedItems.map(({ badgeDef, userBadge, progress, isUnlocked }) => {
+                      const tierStyle = badgeDef.tier ? TIER_STYLES[badgeDef.tier] : TIER_STYLES.bronze;
+
+                      return (
+                        <div
+                          key={badgeDef.id}
+                          className={`p-4 rounded-3xl border flex flex-col justify-between gap-3 transition-all ${
+                            isUnlocked
+                              ? 'bg-white dark:bg-gradient-to-b dark:from-[#171717] dark:to-[#0C0C0C] border-[#D4AF37]/40 shadow-sm'
+                              : 'bg-gray-50 dark:bg-[#0A0A0A] border-gray-200 dark:border-gray-850/80 opacity-80'
+                          }`}
+                        >
+                          <div className="flex items-start gap-3">
+                            <span className={`text-3xl p-3 rounded-2xl border shrink-0 ${
+                              isUnlocked
+                                ? 'bg-gradient-to-b from-amber-50 to-white dark:from-black/60 dark:to-black/30 border-[#D4AF37]/40 shadow-sm'
+                                : 'bg-gray-100 dark:bg-black/40 border-gray-200 dark:border-gray-800 grayscale opacity-60'
+                            }`}>
+                              {badgeDef.icon}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1 flex-wrap">
+                                <h4 className={`text-xs font-black truncate ${isUnlocked ? 'text-gray-900 dark:text-white' : 'text-gray-600 dark:text-gray-300'}`}>
+                                  {badgeDef.name}
+                                </h4>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {badgeDef.tier && (
+                                    <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-md border ${tierStyle.bgClass} ${tierStyle.textClass} ${tierStyle.borderClass}`}>
+                                      {tierStyle.label}
+                                    </span>
+                                  )}
+                                  {isUnlocked ? (
+                                    <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                                      ✓ Débloqué
+                                    </span>
+                                  ) : (
+                                    <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-500">
+                                      Verrouillé
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <p className="text-[10px] text-gray-500 dark:text-gray-400 line-clamp-2 mt-1 leading-relaxed">
+                                {badgeDef.description}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Zone de progression / statut */}
+                          {isUnlocked ? (
+                            <div className="pt-2 border-t border-gray-100 dark:border-gray-850/60 flex items-center justify-between text-[10px] text-gray-400">
+                              <span>Attribué officiellement</span>
+                              <span className="font-mono">
+                                {userBadge?.unlockedAt ? (userBadge.unlockedAt.includes('T') ? new Date(userBadge.unlockedAt).toLocaleDateString('fr-FR') : userBadge.unlockedAt) : 'Actif'}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="pt-2 border-t border-gray-100 dark:border-gray-850/60 space-y-1.5">
+                              {progress.isServerMeasurable ? (
+                                <>
+                                  <div className="flex items-center justify-between text-[10px]">
+                                    <span className="text-gray-500 dark:text-gray-400">Progression :</span>
+                                    <span className="font-mono font-bold text-[#D4AF37]">{progress.progressLabel} ({progress.percent}%)</span>
+                                  </div>
+                                  <div className="w-full bg-gray-200 dark:bg-gray-800 rounded-full h-1.5 overflow-hidden">
+                                    <div
+                                      className="bg-gradient-to-r from-amber-500 to-[#D4AF37] h-1.5 rounded-full transition-all duration-300"
+                                      style={{ width: `${progress.percent}%` }}
+                                    />
+                                  </div>
+                                  <p className="text-[9px] text-gray-500 dark:text-gray-400 italic">
+                                    À faire : {progress.actionText}
+                                  </p>
+                                </>
+                              ) : (
+                                <div className="p-2 rounded-xl bg-amber-500/5 border border-amber-500/20 text-[10px] text-amber-800 dark:text-amber-300/90 leading-tight">
+                                  <span className="font-bold">Reporté : </span>
+                                  <span>{progress.unsupportedReason || "Critère en cours d'intégration"}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Badges personnalisés supplémentaires (ex: welcome) */}
+            {extraBadges.length > 0 && (
+              <div className="space-y-3 pt-2">
+                <div className="flex items-center justify-between px-1 border-b border-gray-100 dark:border-gray-800/60 pb-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-base select-none">✨</span>
+                    <h3 className="text-xs font-black text-gray-800 dark:text-gray-200 uppercase tracking-wider">
+                      Distinctions Spéciales
+                    </h3>
+                  </div>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700/60">
+                    {extraBadges.filter(b => b.unlocked).length} / {extraBadges.length} débloqués
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {extraBadges.map((badge) => (
+                    <div
+                      key={badge.id}
+                      className="p-4 rounded-3xl border bg-white dark:bg-gradient-to-b dark:from-[#171717] dark:to-[#0C0C0C] border-[#D4AF37]/40 shadow-sm flex flex-col justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3">
+                        <span className="text-3xl p-3 rounded-2xl border shrink-0 bg-gradient-to-b from-amber-50 to-white dark:from-black/60 dark:to-black/30 border-[#D4AF37]/40 shadow-sm">
+                          {badge.icon}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <h4 className="text-xs font-black truncate text-gray-900 dark:text-white">
+                              {badge.name}
+                            </h4>
+                            <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 shrink-0">
+                              ✓ Débloqué
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-gray-500 dark:text-gray-400 line-clamp-2 mt-1 leading-relaxed">
+                            {badge.description}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="pt-2 border-t border-gray-100 dark:border-gray-850/60 flex items-center justify-between text-[10px] text-gray-400">
+                        <span>Badge spécial</span>
+                        <span className="font-mono">{badge.unlockedAt || 'Actif'}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* TAB 3: Favorites Management */}
       {activeTab === 'favorites' && showFavorites && (
