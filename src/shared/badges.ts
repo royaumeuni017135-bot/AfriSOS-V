@@ -43,9 +43,11 @@ export const BADGE_CATEGORY_LABELS: Record<BadgeCategory, { label: string; icon:
   trust: { label: 'Fiabilité & Confiance', icon: '🛡️' },
   solidarity: { label: 'Entraide & Services', icon: '🤝' },
   founder: { label: 'Ordres du Fondateur', icon: '👑' },
-  guardian: { label: 'Sentinelles & Gardiens', icon: '🛡️' },
+  guardian: { label: 'Gardiens & Fiabilité', icon: '🛡️' },
   special: { label: 'Distinctions Spéciales', icon: '✨' }
 };
+
+export const BADGE_CATEGORIES = BADGE_CATEGORY_LABELS;
 
 export const ALL_BADGES: BadgeDefinition[] = [
   // ==========================================
@@ -85,7 +87,7 @@ export const ALL_BADGES: BadgeDefinition[] = [
   },
   {
     id: 'b10',
-    name: 'Sentinelle Vigilante',
+    name: 'Vigie Citoyenne',
     description: 'A publié 10 signalements validés sur le réseau.',
     icon: '🛡️',
     category: 'reporter',
@@ -275,7 +277,7 @@ export const ALL_BADGES: BadgeDefinition[] = [
   },
   {
     id: 'b18',
-    name: 'Sentinelle Établie',
+    name: 'Citoyen Établi',
     description: 'Compte membre actif depuis plus de 30 jours (1 mois).',
     icon: '🌲',
     category: 'seniority',
@@ -447,7 +449,7 @@ export const ALL_BADGES: BadgeDefinition[] = [
   // ==========================================
   {
     id: 'b5',
-    name: 'Sentinelle Locale',
+    name: 'Gardien Fiable',
     description: 'A atteint 10 signalements confirmés avec un score de confiance ≥ 80.',
     icon: '🛡️',
     category: 'trust',
@@ -460,7 +462,7 @@ export const ALL_BADGES: BadgeDefinition[] = [
       unit: 'signalements & confiance',
       actionText: 'Atteindre 10 signalements confirmés avec un score de confiance ≥ 80'
     },
-    defaultCongrats: 'Remarquable ! 10 signalements et une grande fiabilité : vous incarnez l\'esprit Sentinelle.'
+    defaultCongrats: 'Remarquable ! 10 signalements et une grande fiabilité : vous incarnez l\'esprit citoyen.'
   },
   {
     id: 'b26',

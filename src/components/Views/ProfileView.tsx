@@ -2426,7 +2426,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           { key: 'raphael', title: 'Intelligence Raphaël', icon: '🤖' },
           { key: 'trust', title: 'Fiabilité & Confiance', icon: '🛡️' },
           { key: 'solidarity', title: 'Entraide & Services', icon: '🤝' },
-          { key: 'founder', title: 'Ordres du Fondateur', icon: '👑' }
+          { key: 'founder', title: 'Ordres du Fondateur', icon: '👑' },
+          { key: 'guardian', title: 'Gardiens & Fiabilité', icon: '🛡️' },
+          { key: 'special', title: 'Distinctions Spéciales', icon: '✨' }
         ];
 
         const TIER_STYLES: Record<BadgeTier, { label: string; textClass: string; bgClass: string; borderClass: string }> = {

@@ -75,8 +75,8 @@ describe('BadgeCelebrationModal Component', () => {
 
     const badge2: Badge = {
       id: 'b4',
-      name: 'Observateur Vigilant',
-      description: 'Desc 2',
+      name: 'Ancien Nom Brut',
+      description: 'Ancienne Desc Brute',
       icon: '👁️',
       tier: 'bronze',
       category: 'community',
@@ -93,11 +93,11 @@ describe('BadgeCelebrationModal Component', () => {
       expect(screen.getByText(/Tu as débloqué 2 badges !/)).toBeDefined();
     });
 
-    // Les deux badges sont listés dans la vue de synthèse
+    // Les deux badges sont résolus selon le catalogue officiel partagé (nom & description canoniques)
     expect(screen.getByText('Premier Signalement')).toBeDefined();
     expect(screen.getByText('Observateur Vigilant')).toBeDefined();
-    expect(screen.getByText('Desc 1')).toBeDefined();
-    expect(screen.getByText('Desc 2')).toBeDefined();
+    expect(screen.getByText(/A publié au moins un signalement utile/)).toBeDefined();
+    expect(screen.getByText(/A effectué plus de 5 confirmations/)).toBeDefined();
 
     // Bouton unique de validation groupée
     const submitBtn = screen.getByRole('button', { name: /Super ! Tout valider \(2\)/i });
@@ -115,5 +115,42 @@ describe('BadgeCelebrationModal Component', () => {
     await waitFor(() => {
       expect(screen.queryByText(/Tu as débloqué 2 badges !/)).toBeNull();
     });
+  });
+
+  it('3. Rétro-compatibilité : les badges enregistrés avec l\'ancien nom Sentinelle sont affichés avec le nouveau nom du catalogue', async () => {
+    vi.spyOn(BadgeService, 'markBadgeCelebrated').mockResolvedValue(true);
+
+    render(<BadgeCelebrationModal />);
+
+    // Simule un badge b10 avec l'ancien nom "Sentinelle Vigilante" provenant du profil
+    const legacyBadge: Badge = {
+      id: 'b10',
+      name: 'Sentinelle Vigilante',
+      description: 'Ancien texte Sentinelle',
+      icon: '🛡️',
+      tier: 'silver',
+      category: 'reporter',
+      unlocked: true,
+      congratsMessage: "Bravo Sentinelle pour votre mission !"
+    };
+
+    window.dispatchEvent(new CustomEvent('afrisos_celebrate_badges', {
+      detail: { badges: [legacyBadge] }
+    }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Nouveau Badge Débloqué !')).toBeDefined();
+    });
+
+    // Le nom affiché doit être 'Vigie Citoyenne' et non 'Sentinelle Vigilante'
+    expect(screen.getByText('Vigie Citoyenne')).toBeDefined();
+    expect(screen.queryByText('Sentinelle Vigilante')).toBeNull();
+
+    // La description affichée provient du catalogue
+    expect(screen.getByText('A publié 10 signalements validés sur le réseau.')).toBeDefined();
+
+    // Le message de félicitations ne mentionne pas Sentinelle
+    expect(screen.queryByText(/Bravo Sentinelle/)).toBeNull();
+    expect(screen.getByText(/vigie essentielle pour la communauté/)).toBeDefined();
   });
 });

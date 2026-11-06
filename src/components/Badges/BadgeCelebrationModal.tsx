@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Badge, BadgeTier } from '../../types';
 import { BadgeService } from '../../services/BadgeService';
+import { ALL_BADGES } from '../../shared/badges';
 import { Sparkles, Award, CheckCircle2 } from 'lucide-react';
 
 const TIER_CONFIG: Record<BadgeTier, { label: string; textClass: string; bgClass: string; borderClass: string }> = {
@@ -22,6 +23,31 @@ const TIER_CONFIG: Record<BadgeTier, { label: string; textClass: string; bgClass
     bgClass: 'bg-[#D4AF37]/15 dark:bg-[#D4AF37]/20',
     borderClass: 'border-[#D4AF37]/40 dark:border-[#D4AF37]/50'
   }
+};
+
+/**
+ * Résout les métadonnées officielles depuis le catalogue partagé ALL_BADGES via badge.id,
+ * garantissant que les badges enregistrés dans users/{uid}.badges avec d'anciens libellés
+ * ou des objets bruts s'affichent toujours avec le nom, l'icône, la description et la catégorie actuels.
+ */
+const resolveBadgeDisplay = (badge: Badge): Badge => {
+  const def = ALL_BADGES.find(b => b.id === badge.id);
+  if (!def) return badge;
+
+  const hasLegacySentinelCongrats = badge.congratsMessage && /sentinel/i.test(badge.congratsMessage);
+  const congratsMessage = (!hasLegacySentinelCongrats && badge.congratsMessage)
+    ? badge.congratsMessage
+    : (def.defaultCongrats || badge.congratsMessage);
+
+  return {
+    ...badge,
+    name: def.name,
+    icon: def.icon,
+    description: def.description,
+    category: def.category,
+    tier: def.tier || badge.tier,
+    congratsMessage
+  };
 };
 
 export const BadgeCelebrationModal: React.FC = () => {
@@ -72,8 +98,9 @@ export const BadgeCelebrationModal: React.FC = () => {
 
   if (!activeBadges || activeBadges.length === 0) return null;
 
-  const isMultiBadge = activeBadges.length > 1;
-  const singleBadge = activeBadges[0];
+  const resolvedBadges = activeBadges.map(resolveBadgeDisplay);
+  const isMultiBadge = resolvedBadges.length > 1;
+  const singleBadge = resolvedBadges[0];
 
   return (
     <div 
@@ -100,7 +127,7 @@ export const BadgeCelebrationModal: React.FC = () => {
               <span>Rattrapage Récompenses Citoyennes</span>
             </div>
             <h2 id="badge-celebration-title" className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white font-serif">
-              🎉 Tu as débloqué {activeBadges.length} badges !
+              🎉 Tu as débloqué {resolvedBadges.length} badges !
             </h2>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-sm mx-auto">
               Félicitations pour votre engagement continu au service de la communauté.
@@ -109,7 +136,7 @@ export const BadgeCelebrationModal: React.FC = () => {
 
           {/* Grille défilable de badges */}
           <div className="flex-1 overflow-y-auto no-scrollbar space-y-2.5 my-2 pr-1 max-h-[50vh]">
-            {activeBadges.map((badge) => {
+            {resolvedBadges.map((badge) => {
               const tierInfo = badge.tier ? TIER_CONFIG[badge.tier] : TIER_CONFIG.bronze;
               return (
                 <div 

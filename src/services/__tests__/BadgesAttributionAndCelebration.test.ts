@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { 
   ALL_BADGES, 
+  BADGE_CATEGORIES,
   REPORTED_BADGE_IDS, 
   SERVER_ATTRIBUTABLE_BADGE_IDS, 
   computeBadgeProgress 
@@ -539,5 +540,33 @@ describe('Système Souverain d\'Attribution et de Célébration des Badges', () 
     // Comme b31 était déjà débloqué via la route d'attribution, il figure dans les badges actifs
     const allBadgesIds = checkResponse.badges.map((b: any) => b.id);
     expect(allBadgesIds).toContain('b31');
+  });
+
+  it('12. Rénovation éditoriale : b10, b18, b5 renommés et aucune mention de Sentinelle dans le catalogue de badges', () => {
+    const b10 = ALL_BADGES.find(b => b.id === 'b10');
+    expect(b10?.name).toBe('Vigie Citoyenne');
+
+    const b18 = ALL_BADGES.find(b => b.id === 'b18');
+    expect(b18?.name).toBe('Citoyen Établi');
+
+    const b5 = ALL_BADGES.find(b => b.id === 'b5');
+    expect(b5?.name).toBe('Gardien Fiable');
+    expect(b5?.defaultCongrats).toContain("l'esprit citoyen");
+    expect(b5?.defaultCongrats).not.toContain("Sentinelle");
+
+    // Catégorie guardian renommée en "Gardiens & Fiabilité"
+    expect(BADGE_CATEGORIES.guardian.label).toBe('Gardiens & Fiabilité');
+
+    // Vérification globale : aucun badge du catalogue ne mentionne "Sentinelle" ou "Sentinel"
+    for (const badge of ALL_BADGES) {
+      expect(badge.name.toLowerCase()).not.toContain('sentinelle');
+      expect(badge.name.toLowerCase()).not.toContain('sentinel');
+      expect(badge.description.toLowerCase()).not.toContain('sentinelle');
+      expect(badge.description.toLowerCase()).not.toContain('sentinel');
+      if (badge.defaultCongrats) {
+        expect(badge.defaultCongrats.toLowerCase()).not.toContain('sentinelle');
+        expect(badge.defaultCongrats.toLowerCase()).not.toContain('sentinel');
+      }
+    }
   });
 });
