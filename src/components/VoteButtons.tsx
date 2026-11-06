@@ -250,17 +250,19 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
         aria-pressed={effectiveIsLiked}
         className={`h-9 min-h-[36px] min-w-[48px] px-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors select-none shrink-0 relative touch-manipulation cursor-pointer active:scale-95 before:absolute before:-inset-1 before:content-[''] ${
           effectiveIsLiked
-            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-400 shadow-xs'
+            ? 'bg-emerald-500/20 border-emerald-500 text-[#0B5D3B] dark:text-emerald-300 shadow-xs'
             : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-emerald-500/50'
         }`}
         title={isIncidentItem ? 'Confirmer ce signalement' : "J'aime"}
       >
         <ThumbsUp
-          className={`w-4 h-4 shrink-0 ${effectiveIsLiked ? 'fill-current text-emerald-500' : ''}`}
+          className={`w-4 h-4 shrink-0 ${effectiveIsLiked ? 'fill-current text-[#0B5D3B] dark:text-emerald-400' : ''}`}
         />
         <span
           data-testid={`like-count-${itemId}`}
-          className="text-[11px] font-mono font-bold tabular-nums min-w-[1.25rem] text-center inline-block"
+          className={`text-[11px] font-mono font-extrabold tabular-nums min-w-[1.25rem] text-center inline-block ${
+            effectiveIsLiked ? 'text-[#0B5D3B] dark:text-emerald-300' : 'text-gray-900 dark:text-gray-100'
+          }`}
         >
           {effectiveLikesCount}
         </span>
