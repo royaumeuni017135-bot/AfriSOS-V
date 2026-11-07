@@ -501,7 +501,7 @@ export class MediaUploadService {
     });
   }
 
-  private static async extractPosterAtTime(videoFile: File, targetTime: number): Promise<Blob | undefined> {
+  private static async generateVideoPosterBlob(videoFile: File): Promise<Blob | undefined> {
     return new Promise((resolve) => {
       try {
         const video = document.createElement('video');
@@ -512,47 +512,37 @@ export class MediaUploadService {
         video.src = objectUrl;
 
         let hasResolved = false;
-        let timer: any = null;
         const finish = (blob?: Blob) => {
           if (hasResolved) return;
           hasResolved = true;
-          if (timer) clearTimeout(timer);
-          try {
-            video.pause();
-            video.removeAttribute('src');
-            video.load();
-            video.remove();
-          } catch (_) {}
           URL.revokeObjectURL(objectUrl);
           resolve(blob);
         };
 
         const captureFrame = () => {
           try {
-            if (video.videoWidth > 0 && video.videoHeight > 0) {
-              const canvas = document.createElement('canvas');
-              let w = video.videoWidth || 640;
-              let h = video.videoHeight || 360;
-              const maxDim = 640;
-              if (w > maxDim || h > maxDim) {
-                if (w > h) {
-                  h = Math.round((h * maxDim) / w);
-                  w = maxDim;
-                } else {
-                  w = Math.round((w * maxDim) / h);
-                  h = maxDim;
-                }
+            const canvas = document.createElement('canvas');
+            let w = video.videoWidth || 640;
+            let h = video.videoHeight || 360;
+            const maxDim = 640;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
               }
-              canvas.width = w;
-              canvas.height = h;
-              const ctx = canvas.getContext('2d');
-              if (ctx) {
-                ctx.drawImage(video, 0, 0, w, h);
-                canvas.toBlob((blob) => {
-                  finish(blob || undefined);
-                }, 'image/jpeg', 0.8);
-                return;
-              }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(video, 0, 0, w, h);
+              canvas.toBlob((blob) => {
+                finish(blob || undefined);
+              }, 'image/jpeg', 0.8);
+              return;
             }
           } catch (err) {
             console.warn('[MEDIA] Error drawing poster canvas:', err);
@@ -566,8 +556,8 @@ export class MediaUploadService {
 
         const trySeek = () => {
           try {
-            const duration = video.duration || 2;
-            const seekTime = duration > targetTime ? targetTime : (duration > 0.1 ? 0.1 : 0);
+            const duration = video.duration || 1;
+            const seekTime = duration > 0.5 ? 0.5 : 0.1;
             video.currentTime = seekTime;
           } catch {
             captureFrame();
@@ -580,24 +570,13 @@ export class MediaUploadService {
         };
 
         video.onerror = () => finish(undefined);
-        timer = setTimeout(() => {
+        setTimeout(() => {
+          // Si on n'a pas encore résolu après 3s, tente de capturer l'état actuel ou abandonne
           captureFrame();
-        }, 3000);
+        }, 3500);
       } catch {
         resolve(undefined);
       }
     });
-  }
-
-  private static async generateVideoPosterBlob(videoFile: File): Promise<Blob | undefined> {
-    // 1ère tentative à 0,5 s
-    const firstAttempt = await this.extractPosterAtTime(videoFile, 0.5);
-    if (firstAttempt) {
-      return firstAttempt;
-    }
-
-    // 2ème tentative à 1,0 s avant d'abandonner
-    console.warn('[MEDIA] Tentative de miniature vidéo à 0.5s échouée, nouvel essai à 1.0s...');
-    return await this.extractPosterAtTime(videoFile, 1.0);
   }
 }
