@@ -1,7 +1,7 @@
 importScripts('/push-handlers.js');
 
-const CACHE_NAME = 'afrisos-v0.9.3-beta';
-const SW_VERSION = 'v1.4.7';
+const CACHE_NAME = 'afrisos-v1.0.0';
+const SW_VERSION = 'v1.4.8';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const OFFLINE_FALLBACK_URL = '/offline.html';
 const ASSETS_TO_CACHE = [
@@ -9,7 +9,6 @@ const ASSETS_TO_CACHE = [
   '/index.html',
   OFFLINE_FALLBACK_URL,
   '/manifest.json',
-  '/version.json',
   '/.well-known/assetlinks.json',
   '/branding/afrisos-symbol.svg',
   '/branding/afrisos-symbol-light.svg',
@@ -121,8 +120,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Network-first for dynamic files (manifest, version, assetlinks)
-  if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/manifest.json') || url.pathname.includes('/.well-known/')) {
+  // 2. Network-first without cache for /version.json
+  if (url.pathname === '/version.json' || url.pathname.endsWith('/version.json')) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-store' }).catch(() => {
+        return new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } });
+      })
+    );
+    return;
+  }
+
+  // 2b. Network-first for dynamic files (manifest, assetlinks)
+  if (url.pathname.endsWith('/manifest.json') || url.pathname.includes('/.well-known/')) {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {

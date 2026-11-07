@@ -758,10 +758,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
             <button
               type="button"
               onClick={onOpenSOS}
-              className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-md active:scale-95 transition-all shrink-0 min-h-[44px] cursor-pointer"
+              className="relative before:absolute before:-inset-[7px] before:content-[''] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-red-600 hover:bg-red-700 text-white font-black text-[11px] leading-[14px] uppercase tracking-wider flex items-center gap-[4px] shadow-md active:scale-95 transition-all shrink-0 whitespace-nowrap cursor-pointer"
               title="Déclencher une alerte vitale"
             >
-              <ShieldAlert className="w-4 h-4" />
+              <ShieldAlert className="w-[14px] h-[14px] shrink-0" />
               <span>SOS</span>
             </button>
           ) : undefined

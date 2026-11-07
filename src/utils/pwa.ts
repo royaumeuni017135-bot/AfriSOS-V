@@ -1,20 +1,24 @@
 /// <reference types="vite/client" />
+import { APP_COMMIT } from '../config/appVersion';
 
 export interface VersionData {
   version: string;
   buildTime: string;
-  message: string;
+  commit?: string;
+  message?: string;
 }
 
 let waitingWorker: ServiceWorker | null = null;
 let isRefreshing = false;
 let isRegistered = false;
+let hasControllerChangeListener = false;
 
 export const PWA_DISMISSED_STORAGE_KEY = 'afrisos_pwa_install_dismissed_permanently_v1';
 export const PWA_LEGACY_BANNER_DISMISSED_KEY = 'afrisos_pwa_banner_dismissed';
 export const PWA_INSTALLED_STORAGE_KEY = 'afrisos_pwa_installed_v2';
 export const PWA_LEGACY_DISMISS_DATA_KEY = 'afrisos_pwa_dismiss_data_v2';
 export const PWA_DISMISS_SYNC_EVENT = 'afrisos:pwa-install-dismissed';
+export const AFRISOS_NOTIFIED_COMMIT_KEY = 'afrisos_notified_commit';
 
 export function isStandaloneModeSync(): boolean {
   if (typeof window === 'undefined') return false;
@@ -78,6 +82,22 @@ export function markPwaInstalledPermanently(): void {
   } catch {
     // Ignore
   }
+}
+
+function attachControllerChangeListener(requirePriorController: boolean, hadControllerBeforeRegister: boolean): void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || hasControllerChangeListener) {
+    return;
+  }
+  hasControllerChangeListener = true;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (requirePriorController && !hadControllerBeforeRegister && !waitingWorker) {
+      return;
+    }
+    if (!isRefreshing) {
+      isRefreshing = true;
+      window.location.reload();
+    }
+  });
 }
 
 export function registerServiceWorker(): void {
@@ -153,16 +173,8 @@ export function registerServiceWorker(): void {
     } else {
       window.addEventListener('load', doRegister);
     }
-    
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadControllerBeforeRegister) {
-        return;
-      }
-      if (!isRefreshing) {
-        isRefreshing = true;
-        window.location.reload();
-      }
-    });
+
+    attachControllerChangeListener(true, hadControllerBeforeRegister);
   } else {
     console.warn('[PWA] Service Workers are not supported in this browser environment.');
   }
@@ -170,7 +182,7 @@ export function registerServiceWorker(): void {
 
 export async function fetchLatestVersionData(): Promise<VersionData | null> {
   try {
-    const res = await fetch(`/version.json?t=${Date.now()}`);
+    const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return null;
     return await res.json();
   } catch (err) {
@@ -179,10 +191,91 @@ export async function fetchLatestVersionData(): Promise<VersionData | null> {
   return null;
 }
 
-export function applyVersionUpdate(): void {
+export function dismissCommitUpdate(commit?: string): void {
+  if (!commit) return;
+  try {
+    sessionStorage.setItem(AFRISOS_NOTIFIED_COMMIT_KEY, commit);
+  } catch {
+    // Ignore sessionStorage errors
+  }
+}
+
+/**
+ * Vérifie si un nouveau commit a réellement été déployé sur le serveur via /version.json.
+ * Ne déclenche une mise à jour qu'une seule fois par commit (mémorisé en sessionStorage).
+ */
+export async function checkForNewDeploy(currentCommit: string = APP_COMMIT): Promise<VersionData | null> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return null;
+  }
+  if (!currentCommit || currentCommit === 'dev') {
+    return null;
+  }
+
+  try {
+    const res = await fetch('/version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || typeof data.commit !== 'string' || !data.commit.trim() || data.commit === 'dev') {
+      return null;
+    }
+
+    const remoteCommit = data.commit.trim();
+    if (remoteCommit === currentCommit) {
+      return null;
+    }
+
+    try {
+      const alreadyNotifiedCommit = sessionStorage.getItem(AFRISOS_NOTIFIED_COMMIT_KEY);
+      if (alreadyNotifiedCommit === remoteCommit) {
+        return null;
+      }
+      sessionStorage.setItem(AFRISOS_NOTIFIED_COMMIT_KEY, remoteCommit);
+    } catch {
+      // Ignore sessionStorage errors
+    }
+
+    return {
+      version: data.version || '1.0.0',
+      buildTime: data.buildTime || new Date().toISOString(),
+      commit: remoteCommit,
+      message: "Une nouvelle version d'AfriSOS est disponible"
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function applyVersionUpdate(): Promise<void> {
+  if (isRefreshing) return;
+
   if (waitingWorker) {
+    attachControllerChangeListener(false, true);
     waitingWorker.postMessage({ action: 'skipWaiting' });
-  } else {
+    return;
+  }
+
+  isRefreshing = true;
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    try {
+      const keys = await window.caches.keys();
+      await Promise.all(keys.map((key) => window.caches.delete(key)));
+    } catch {
+      // Ignore cache deletion errors
+    }
+  }
+  if (typeof window !== 'undefined') {
     window.location.reload();
   }
 }
+
+export function setWaitingWorkerForTests(worker: ServiceWorker | null): void {
+  waitingWorker = worker;
+}
+
+export function resetPwaRefreshStateForTests(): void {
+  waitingWorker = null;
+  isRefreshing = false;
+  hasControllerChangeListener = false;
+}
+

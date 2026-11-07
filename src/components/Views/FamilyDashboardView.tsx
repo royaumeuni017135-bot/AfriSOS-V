@@ -633,7 +633,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         onBack={onBack}
         className="!rounded-none !m-0 !mb-0 sticky top-0 z-30"
         rightAction={
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-[6px]">
             <FounderTestSwitch
               page="family"
               isActive={founderTestModeEnabled}
@@ -641,15 +641,15 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             />
             {circle && (
               <>
-                <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold font-mono bg-amber-500/15 text-amber-400 border border-amber-500/30 hidden sm:inline-block">
+                <span className="px-[8px] py-[2px] rounded-full text-[9px] leading-[12px] font-bold font-mono bg-amber-500/15 text-amber-400 border border-amber-500/30 hidden sm:inline-block whitespace-nowrap">
                   {currentPlanInfo?.name}
                 </span>
                 <button
                   onClick={() => setIsSettingsOpen(true)}
-                  className="p-2 rounded-xl bg-[var(--gold)]/15 text-[var(--gold)] border border-[var(--gold)]/20 hover:bg-[var(--gold)]/20 transition-all active:scale-95 cursor-pointer"
+                  className="relative before:absolute before:-inset-[7px] before:content-[''] w-[30px] h-[30px] rounded-[10px] bg-[var(--gold)]/15 text-[var(--gold)] border border-[var(--gold)]/20 hover:bg-[var(--gold)]/20 flex items-center justify-center transition-all active:scale-95 shrink-0 cursor-pointer"
                   title="Paramètres avancés"
                 >
-                  <Settings className="w-4 h-4" />
+                  <Settings className="w-[14px] h-[14px]" />
                 </button>
               </>
             )}

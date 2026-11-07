@@ -1,16 +1,18 @@
 /**
  * AfriSOS - Source Unique de Vérité pour les Versions Logicielles Déployées
  * 
- * Version initiale 0.9.0 (Bêta officielle)
+ * Version officielle 1.0.0
  */
 
 declare const __APP_VERSION__: string | undefined;
 declare const __BUILD_TIME__: string | undefined;
+declare const __APP_COMMIT__: string | undefined;
 
-export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.9.0';
+export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0';
 export const BUILD_TIME = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : '2026-10-19T00:00:00.000Z';
-export const FOUNDER_VERSION = '0.9.0';
-export const SERVER_VERSION = '0.9.0';
+export const APP_COMMIT = typeof __APP_COMMIT__ !== 'undefined' ? __APP_COMMIT__ : 'dev';
+export const FOUNDER_VERSION = '1.0.0';
+export const SERVER_VERSION = '1.0.0';
 
 export interface ComponentVersionInfo {
   id: string;
@@ -40,7 +42,7 @@ export const INITIAL_COMPONENT_VERSIONS: Record<string, ComponentVersionInfo> = 
     description: 'Interface citoyenne PWA (signalements, navigation, SOS, carte et wallet).',
     sourceFile: 'public/version.json & src/config/appVersion.ts',
     releasedAt: '2026-10-02T00:00:00Z',
-    notes: 'Version 0.9.0 Bêta : Lancement officiel avec architecture server-authoritative.'
+    notes: 'Version 1.0.0 : Lancement officiel avec architecture server-authoritative.'
   },
   FOUNDER: {
     id: 'FOUNDER',
@@ -50,7 +52,7 @@ export const INITIAL_COMPONENT_VERSIONS: Record<string, ComponentVersionInfo> = 
     description: 'Console souveraine de commandement, gouvernance, audits et modération.',
     sourceFile: 'src/config/appVersion.ts',
     releasedAt: '2026-10-02T00:00:00Z',
-    notes: 'Version 0.9.0 Bêta : Centre de déploiement, audit temps réel et registre de versions.'
+    notes: 'Version 1.0.0 : Centre de déploiement, audit temps réel et registre de versions.'
   },
   SERVER: {
     id: 'SERVER',
@@ -60,7 +62,7 @@ export const INITIAL_COMPONENT_VERSIONS: Record<string, ComponentVersionInfo> = 
     description: 'Backend Node.js/Express, endpoints financiers, notifications et auth Firebase.',
     sourceFile: 'server.ts & api/health.ts',
     releasedAt: '2026-10-02T00:00:00Z',
-    notes: 'Version 0.9.0 Bêta : Vérification stricte des tokens et transactions grand livre.'
+    notes: 'Version 1.0.0 : Vérification stricte des tokens et transactions grand livre.'
   },
   RAPHAEL_ENGINE: {
     id: 'RAPHAEL_ENGINE',

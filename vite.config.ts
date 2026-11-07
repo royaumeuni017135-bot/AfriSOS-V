@@ -7,9 +7,11 @@ import {defineConfig, loadEnv} from 'vite';
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const pkgPath = path.resolve(__dirname, 'package.json');
-  const pkg = fs.existsSync(pkgPath) ? JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) : { version: '0.9.0' };
-  const appVersion: string = pkg.version || '0.9.0';
+  const pkg = fs.existsSync(pkgPath) ? JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) : { version: '1.0.0' };
+  const appVersion: string = pkg.version || '1.0.0';
   const buildTime: string = new Date().toISOString();
+  const rawCommit: string = process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'dev';
+  const appCommit: string = rawCommit === 'dev' ? 'dev' : rawCommit.slice(0, 7);
 
   if (command === 'build') {
     try {
@@ -20,7 +22,7 @@ export default defineConfig(({ mode, command }) => {
           {
             version: appVersion,
             buildTime,
-            message: `AfriSOS v${appVersion} (Bêta) - Registre souverain des versions`
+            commit: appCommit
           },
           null,
           2
@@ -36,6 +38,7 @@ export default defineConfig(({ mode, command }) => {
     define: {
       __APP_VERSION__: JSON.stringify(appVersion),
       __BUILD_TIME__: JSON.stringify(buildTime),
+      __APP_COMMIT__: JSON.stringify(appCommit),
       'import.meta.env.VITE_FIREBASE_API_KEY': JSON.stringify(env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0"),
       'import.meta.env.VITE_FIREBASE_AUTH_DOMAIN': JSON.stringify(env.VITE_FIREBASE_AUTH_DOMAIN || "afri-3e790.firebaseapp.com"),
       'import.meta.env.VITE_FIREBASE_PROJECT_ID': JSON.stringify(env.VITE_FIREBASE_PROJECT_ID || "afri-3e790"),

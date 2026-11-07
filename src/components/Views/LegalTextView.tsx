@@ -75,19 +75,19 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
   return (
     <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
       {/* Top Bar */}
-      <div className="afrisos-safe-header sticky top-0 z-20 bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-4 py-4 flex items-center justify-between">
+      <div className="afrisos-safe-header sticky top-0 z-20 bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-[12px] py-[10px] flex items-center justify-between gap-[8px]">
         <button
           onClick={onBack}
-          className="flex items-center space-x-2 px-3.5 py-2 min-w-[44px] min-h-[44px] rounded-xl bg-[#FAF7F0] dark:bg-[#121620] text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white transition-all cursor-pointer text-xs font-bold border border-[#E5E0D5] dark:border-gray-800"
+          className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-[#FAF7F0] dark:bg-[#121620] text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white transition-all cursor-pointer text-[11px] leading-[14px] font-bold border border-[#E5E0D5] dark:border-gray-800 shrink-0"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-[14px] h-[14px] shrink-0" />
           <span>Retour</span>
         </button>
-        <div className="flex items-center space-x-2">
-          <FileText className="w-5 h-5 text-[#8A6A12] dark:text-[#D4AF37]" />
-          <h1 className="text-base font-bold font-serif text-[#171513] dark:text-white">Textes Légaux & Réglementaires</h1>
+        <div className="flex items-center gap-[8px] min-w-0">
+          <FileText className="w-[16px] h-[16px] text-[#8A6A12] dark:text-[#D4AF37] shrink-0" />
+          <h1 className="text-[16px] leading-[20px] font-bold font-serif text-[#171513] dark:text-white truncate">Textes Légaux & Réglementaires</h1>
         </div>
-        <div className="w-16" />
+        <div className="w-[40px] shrink-0 hidden sm:block" />
       </div>
 
       {/* Tabs */}

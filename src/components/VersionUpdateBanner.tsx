@@ -1,37 +1,47 @@
 import React from 'react';
-import { RefreshCw } from 'lucide-react';
 import { VersionData } from '../utils/pwa';
-import { AfriSOSLogo } from './branding/AfriSOSLogo';
 
 interface VersionUpdateBannerProps {
   versionData: VersionData;
   onApplyUpdate: () => void;
+  onDismiss?: () => void;
 }
 
 export const VersionUpdateBanner: React.FC<VersionUpdateBannerProps> = ({
-  versionData,
-  onApplyUpdate
+  onApplyUpdate,
+  onDismiss
 }) => {
   return (
-    <div className="sticky top-[var(--afrisos-top-chrome-h,53px)] z-30 w-full bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37] text-black px-3 py-2 shadow-lg animate-in slide-in-from-top duration-300">
-      <div className="flex items-center justify-between max-w-lg mx-auto text-xs font-semibold">
-        <div className="flex items-center gap-2 pr-2">
-          <div className="p-0.5 rounded-md bg-[#3A3A3A] light:bg-[#FAF7F0] border border-white/10 light:border-black/10 flex items-center justify-center shrink-0">
-            <AfriSOSLogo variant="symbol" size="sm" animated={true} />
-          </div>
-          <div>
-            <span className="font-extrabold block text-[11px]">🚀 AfriSOS {versionData.version} est disponible</span>
-            <span className="text-[10px] text-gray-900 opacity-90 line-clamp-1">Cliquez pour appliquer la mise à jour instantanée.</span>
-          </div>
+    <div
+      role="status"
+      data-testid="version-update-banner"
+      className="fixed top-[var(--afrisos-top-chrome-h,53px)] left-0 right-0 z-40 w-full bg-[#141416]/95 light:bg-[#FAF8F5]/95 border-b border-gray-800 light:border-[#DCD6C8] text-gray-100 light:text-[#171513] px-3 py-1.5 shadow-sm"
+    >
+      <div className="flex items-center justify-between gap-2 max-w-lg mx-auto text-xs">
+        <span className="font-medium text-[11px] sm:text-xs truncate">
+          Une nouvelle version d'AfriSOS est disponible
+        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onApplyUpdate}
+            className="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-white light:bg-[#171513] light:hover:bg-[#2C2824] light:text-[#FAF8F5] font-semibold text-[11px] transition-colors cursor-pointer"
+          >
+            Mettre à jour
+          </button>
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label="Fermer"
+              className="w-6 h-6 rounded-lg flex items-center justify-center text-gray-400 hover:text-white light:text-[#57524D] light:hover:text-[#171513] hover:bg-white/10 light:hover:bg-black/5 text-xs transition-colors cursor-pointer"
+            >
+              ✕
+            </button>
+          )}
         </div>
-        <button
-          onClick={onApplyUpdate}
-          className="flex items-center gap-1 bg-black light:bg-[#FAF7F0] text-[#D4AF37] light:text-[#8C7322] hover:bg-gray-900 light:hover:bg-[#EAE5D9] border border-transparent light:border-[#E5DFD5] px-3 py-1.5 rounded-xl font-bold text-[11px] shrink-0 shadow transition-all active:scale-95"
-        >
-          <RefreshCw className="w-3 h-3" />
-          <span>Actualiser</span>
-        </button>
       </div>
     </div>
   );
 };
+

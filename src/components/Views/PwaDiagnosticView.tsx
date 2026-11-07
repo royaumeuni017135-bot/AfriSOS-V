@@ -281,9 +281,9 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
           <button
             onClick={runAllDiagnostics}
             disabled={loading}
-            className="px-3 py-1.5 rounded-xl bg-[var(--card)] hover:bg-[var(--card-hover)] text-[var(--text-primary)] border border-[var(--gold)]/30 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+            className="relative before:absolute before:-inset-[7px] before:content-[''] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-[var(--card)] hover:bg-[var(--card-hover)] text-[var(--text-primary)] border border-[var(--gold)]/30 text-[11px] leading-[14px] font-bold flex items-center gap-[4px] shrink-0 whitespace-nowrap transition-all cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-[var(--gold)] ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-[14px] h-[14px] text-[var(--gold)] shrink-0 ${loading ? 'animate-spin' : ''}`} />
             <span>Actualiser</span>
           </button>
         }

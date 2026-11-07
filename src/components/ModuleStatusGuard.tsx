@@ -154,9 +154,9 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
             <button
               type="button"
               onClick={handleBackClick}
-              className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-white/5 hover:bg-white/10 dark:bg-black/60 dark:hover:bg-black/80 border border-amber-500/40 text-amber-300 hover:text-amber-200 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-lg active:scale-95 cursor-pointer"
+              className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-white/5 hover:bg-white/10 dark:bg-black/60 dark:hover:bg-black/80 border border-amber-500/40 text-amber-300 hover:text-amber-200 text-[11px] leading-[14px] font-bold transition-all duration-300 shadow-sm active:scale-95 cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4 text-amber-400" />
+              <ArrowLeft className="w-[14px] h-[14px] text-amber-400 shrink-0" />
               <span>Retour</span>
             </button>
           )}
@@ -203,9 +203,9 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
             <button
               type="button"
               onClick={handleBackClick}
-              className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full bg-[#FAF7F0] hover:bg-[#F2ECE0] border border-[#D4AF37] text-[#7A5B00] hover:text-black dark:bg-gradient-to-r dark:from-[#D4AF37]/20 dark:via-[#D4AF37]/10 dark:to-[#D4AF37]/20 dark:hover:from-[#D4AF37]/30 dark:hover:to-[#D4AF37]/30 dark:border-[#D4AF37]/60 dark:text-[#D4AF37] dark:hover:text-white text-xs font-black uppercase tracking-[0.2em] transition-all duration-300 shadow-md active:scale-95 cursor-pointer"
+              className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-[#FAF7F0] hover:bg-[#F2ECE0] border border-[#D4AF37] text-[#7A5B00] hover:text-black dark:bg-gradient-to-r dark:from-[#D4AF37]/20 dark:via-[#D4AF37]/10 dark:to-[#D4AF37]/20 dark:hover:from-[#D4AF37]/30 dark:hover:to-[#D4AF37]/30 dark:border-[#D4AF37]/60 dark:text-[#D4AF37] dark:hover:text-white text-[11px] leading-[14px] font-bold transition-all duration-300 shadow-sm active:scale-95 cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4 text-[#8C6B10] dark:text-[#D4AF37]" />
+              <ArrowLeft className="w-[14px] h-[14px] text-[#8C6B10] dark:text-[#D4AF37] shrink-0" />
               <span>Retour</span>
             </button>
           )}
@@ -245,9 +245,9 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
             <button
               type="button"
               onClick={handleBackClick}
-              className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-white/5 hover:bg-white/10 dark:bg-black/60 dark:hover:bg-black/80 border border-rose-500/40 text-rose-300 hover:text-rose-200 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-lg active:scale-95 cursor-pointer"
+              className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-white/5 hover:bg-white/10 dark:bg-black/60 dark:hover:bg-black/80 border border-rose-500/40 text-rose-300 hover:text-rose-200 text-[11px] leading-[14px] font-bold transition-all duration-300 shadow-sm active:scale-95 cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4 text-rose-400" />
+              <ArrowLeft className="w-[14px] h-[14px] text-rose-400 shrink-0" />
               <span>Retour</span>
             </button>
           )}
@@ -287,9 +287,9 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
           <button
             type="button"
             onClick={handleBackClick}
-            className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-white/5 hover:bg-white/10 dark:bg-black/60 dark:hover:bg-black/80 border border-red-500/40 text-red-300 hover:text-red-200 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-lg active:scale-95 cursor-pointer"
+            className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-white/5 hover:bg-white/10 dark:bg-black/60 dark:hover:bg-black/80 border border-red-500/40 text-red-300 hover:text-red-200 text-[11px] leading-[14px] font-bold transition-all duration-300 shadow-sm active:scale-95 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 text-red-400" />
+            <ArrowLeft className="w-[14px] h-[14px] text-red-400 shrink-0" />
             <span>Retour</span>
           </button>
         )}

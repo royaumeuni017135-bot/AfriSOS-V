@@ -107,7 +107,7 @@ function getServerVersion(): string {
   } catch {
     // Fallback silencieux
   }
-  return "0.9.0";
+  return "1.0.0";
 }
 const SERVER_VERSION = getServerVersion();
 

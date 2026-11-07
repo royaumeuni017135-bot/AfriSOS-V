@@ -316,9 +316,9 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           onOpenFounderDashboard ? (
             <button
               onClick={onOpenFounderDashboard}
-              className="px-3 py-1.5 rounded-xl bg-[var(--gold)]/10 border border-[var(--gold)]/30 text-[var(--gold)] hover:bg-[var(--gold)] hover:text-black transition-all text-xs font-black flex items-center gap-1.5 cursor-pointer"
+              className="relative before:absolute before:-inset-[7px] before:content-[''] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-[var(--gold)]/10 border border-[var(--gold)]/30 text-[var(--gold)] hover:bg-[var(--gold)] hover:text-black transition-all text-[11px] leading-[14px] font-black flex items-center gap-[4px] shrink-0 whitespace-nowrap cursor-pointer"
             >
-              <ShieldAlert className="w-3.5 h-3.5" />
+              <ShieldAlert className="w-[14px] h-[14px] shrink-0" />
               <span>The Throne</span>
             </button>
           ) : undefined

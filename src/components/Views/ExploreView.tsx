@@ -103,9 +103,9 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           showMonetization ? (
             <button
               onClick={onOpenMonetization}
-              className="flex items-center gap-1.5 text-xs font-extrabold px-3.5 py-2 rounded-2xl bg-[var(--gold)]/20 text-[var(--gold)] border border-[var(--gold)]/40 hover:bg-[var(--gold)]/30 active:scale-95 transition-all shrink-0 cursor-pointer"
+              className="relative before:absolute before:-inset-[7px] before:content-[''] flex items-center gap-[4px] text-[11px] leading-[14px] font-extrabold h-[30px] px-[10px] py-[4px] rounded-[10px] bg-[var(--gold)]/20 text-[var(--gold)] border border-[var(--gold)]/40 hover:bg-[var(--gold)]/30 active:scale-95 transition-all shrink-0 whitespace-nowrap cursor-pointer"
             >
-              <Sparkles className="w-4 h-4" />
+              <Sparkles className="w-[14px] h-[14px] shrink-0" />
               <span className="hidden sm:inline">Marketplace</span>
               <span className="sm:hidden">Pro</span>
             </button>

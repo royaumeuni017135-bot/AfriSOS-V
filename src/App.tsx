@@ -112,7 +112,8 @@ import { APP_VERSION, BUILD_TIME } from './config/appVersion';
 import { AppVersionService, isNewerVersion } from './services/appVersionService';
 import { 
   registerServiceWorker, 
-  fetchLatestVersionData, 
+  checkForNewDeploy,
+  dismissCommitUpdate,
   applyVersionUpdate, 
   VersionData,
   dismissPwaInstallPermanently,
@@ -1024,37 +1025,32 @@ function MainAppContent() {
     // Register SW
     registerServiceWorker();
 
-    const handlePwaUpdate = async () => {
-      const data = await fetchLatestVersionData();
-      if (data) {
-        setUpdateAvailable(data);
-      } else {
-        setUpdateAvailable({
-          version: 'Nouvelle version',
-          buildTime: new Date().toISOString(),
-          message: 'Mise à jour disponible'
-        });
+    const runDeployCheck = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const newDeploy = await checkForNewDeploy();
+      if (newDeploy) {
+        setUpdateAvailable(newDeploy);
       }
     };
-    
-    window.addEventListener('pwa-update-available', handlePwaUpdate);
 
-    // Écoute en temps réel de la version souveraine (publicConfig/appVersion)
-    // Le bandeau "Actualiser" apparaît uniquement si un NOUVEAU BUILD est réellement déployé (buildTime > BUILD_TIME), jamais sur le seul numéro
-    const unsubPublicVersion = AppVersionService.subscribePublicAppVersion((config) => {
-      if (config && config.currentVersion) {
-        const hasNewDeployedBuild = Boolean(
-          config.buildTime && new Date(config.buildTime).getTime() > new Date(BUILD_TIME).getTime()
-        );
-        if (hasNewDeployedBuild) {
-          setUpdateAvailable({
-            version: config.currentVersion.startsWith('v') ? config.currentVersion : `v${config.currentVersion}`,
-            buildTime: config.buildTime || new Date().toISOString(),
-            message: config.notes || `Nouvelle version v${config.currentVersion} disponible.`
-          });
-        }
+    const handlePwaUpdate = () => {
+      runDeployCheck();
+    };
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        runDeployCheck();
       }
-    });
+    };
+
+    const startupTimer = setTimeout(runDeployCheck, 5000);
+    const periodicTimer = setInterval(runDeployCheck, 10 * 60 * 1000);
+
+    window.addEventListener('pwa-update-available', handlePwaUpdate);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Lecture seule de publicConfig/appVersion pour l'affichage du numéro en cache uniquement (ne déclenche jamais le bandeau)
+    const unsubPublicVersion = AppVersionService.subscribePublicAppVersion(() => {});
 
     // PWA install prompt handler for Android Chrome
     const handleBeforeInstallPrompt = (e: Event) => {
@@ -1076,10 +1072,13 @@ function MainAppContent() {
     window.addEventListener('pwa-prompt-captured', handleCaptured);
     window.addEventListener('appinstalled', handleAppInstalled);
     return () => {
+      clearTimeout(startupTimer);
+      clearInterval(periodicTimer);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('pwa-prompt-captured', handleCaptured);
       window.removeEventListener('appinstalled', handleAppInstalled);
       window.removeEventListener('pwa-update-available', handlePwaUpdate);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       unsubPublicVersion();
       window.removeEventListener('afrisos_votes_restored', handleVotesRestored);
       unsubscribeIncidents();
@@ -1517,6 +1516,10 @@ function MainAppContent() {
         <VersionUpdateBanner
           versionData={updateAvailable}
           onApplyUpdate={applyVersionUpdate}
+          onDismiss={() => {
+            dismissCommitUpdate(updateAvailable.commit);
+            setUpdateAvailable(null);
+          }}
         />
       )}
 

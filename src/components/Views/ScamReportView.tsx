@@ -100,15 +100,15 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
   return (
     <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#FAF7F0] dark:bg-[#06080D] text-[#171513] dark:text-white flex flex-col">
       {/* Top Bar */}
-      <div className="afrisos-safe-header sticky top-0 z-30 bg-white/90 dark:bg-[#0A0D14]/90 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="afrisos-safe-header sticky top-0 z-30 bg-white/90 dark:bg-[#0A0D14]/90 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-[12px] py-[10px] flex items-center justify-between gap-[8px]">
+        <div className="flex items-center gap-[8px] flex-1 min-w-0">
           <AndroidBackButton onClick={onBack} />
-          <div>
-            <h1 className="text-base font-black font-serif tracking-wide flex items-center gap-2">
-              <ShieldAlert className="w-5 h-5 text-amber-500" />
-              Chasseur d'arnaques
+          <div className="flex-1 min-w-0">
+            <h1 className="text-[18px] leading-[22px] font-black font-serif tracking-tight flex items-center gap-[8px] truncate">
+              <ShieldAlert className="w-[16px] h-[16px] text-amber-500 shrink-0" />
+              <span className="truncate">Chasseur d'arnaques</span>
             </h1>
-            <p className="text-[11px] text-[#57524D] dark:text-gray-400">
+            <p className="text-[10px] leading-[14px] line-clamp-1 text-[#57524D] dark:text-gray-400">
               Signalement souverain & vérification communautaire
             </p>
           </div>
@@ -128,7 +128,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
               Votre signalement a été enregistré en file d'attente sécurisée (statut <strong>PENDING</strong>). 
               Dès validation par la modération du fondateur, l'empreinte cryptographique sera activée pour avertir les citoyens.
             </p>
-            <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
+            <div className="pt-2 flex flex-col sm:flex-row items-center gap-3 justify-center">
               <button
                 type="button"
                 onClick={() => setSuccessReportId(null)}
@@ -139,7 +139,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
               <button
                 type="button"
                 onClick={onBack}
-                className="px-5 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-mono font-bold text-xs hover:bg-gray-200 dark:hover:bg-gray-700 transition-all cursor-pointer"
+                className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center justify-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-mono font-bold text-[11px] leading-[14px] hover:bg-gray-200 dark:hover:bg-gray-700 transition-all cursor-pointer"
               >
                 Retour
               </button>

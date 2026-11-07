@@ -461,19 +461,19 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 loadRequestHistory();
                 setViewState('HISTORY');
               }}
-              className="p-2 px-2.5 rounded-xl bg-white/5 light:bg-black/5 border border-[var(--gold)]/30 text-[var(--gold)] font-bold text-xs flex items-center gap-1.5 active:scale-95 cursor-pointer"
+              className="relative before:absolute before:-inset-[7px] before:content-[''] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-white/5 light:bg-black/5 border border-[var(--gold)]/30 text-[var(--gold)] font-bold text-[11px] leading-[14px] flex items-center gap-[4px] active:scale-95 shrink-0 whitespace-nowrap cursor-pointer"
               title="Consulter l'historique"
             >
-              <History className="w-4 h-4" />
+              <History className="w-[14px] h-[14px] shrink-0" />
               <span className="hidden sm:inline">Historique</span>
             </button>
           ) : viewState === 'MATCHES' ? (
             <button 
               onClick={executeMatchingEngine}
-              className="p-2 rounded-xl bg-white/5 light:bg-black/5 border border-[var(--gold)]/30 text-[var(--gold)] active:scale-95 cursor-pointer"
+              className="relative before:absolute before:-inset-[7px] before:content-[''] w-[30px] h-[30px] rounded-[10px] bg-white/5 light:bg-black/5 border border-[var(--gold)]/30 text-[var(--gold)] flex items-center justify-center active:scale-95 shrink-0 cursor-pointer"
               title="Rafraîchir"
             >
-              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-[14px] h-[14px] ${isLoading ? 'animate-spin' : ''}`} />
             </button>
           ) : undefined
         }
