@@ -1868,7 +1868,9 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
     setLoading(true);
     setError(null);
 
-    fetch(`/api/contacts/confirm?token=${encodeURIComponent(token)}&action=info`)
+    fetch(`/api/contacts/confirm?token=${encodeURIComponent(token)}&action=info`, {
+      method: 'GET'
+    })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
         if (cancelled) return;
@@ -1904,9 +1906,20 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
     setFeedback(null);
 
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (auth?.currentUser && typeof auth.currentUser.getIdToken === 'function') {
+        try {
+          const idToken = await auth.currentUser.getIdToken();
+          if (idToken) {
+            headers['Authorization'] = `Bearer ${idToken}`;
+          }
+        } catch {
+          // Poursuite sans jeton si la session locale ne répond pas
+        }
+      }
       const res = await fetch('/api/contacts/confirm', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ token, action })
       });
       const data = await res.json().catch(() => ({}));

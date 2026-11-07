@@ -583,7 +583,7 @@ body,
 body {
   background-color: var(--bg);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: none;
 }
@@ -811,7 +811,7 @@ html.font-family-barlow, html.font-family-barlow * {
   font-family: 'Barlow Condensed', sans-serif !important;
 }
 html.font-family-system, html.font-family-system * {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
 }
 
 /* Font Selector Specific Previews - High Specificity to render options in their own font */
@@ -855,7 +855,7 @@ html .font-preview-barlow, html * .font-preview-barlow, .font-preview-barlow {
   font-family: 'Barlow Condensed', sans-serif !important;
 }
 html .font-preview-system, html * .font-preview-system, .font-preview-system {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
 }
 
 /* Global Text Size Scaling (rem-based scaling on HTML level) */
