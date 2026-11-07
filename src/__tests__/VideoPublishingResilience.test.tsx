@@ -11,6 +11,7 @@ import { MediaUploadService } from '../services/MediaUploadService';
 import { PublicationService } from '../services/PublicationService';
 import { ReportView } from '../components/Views/ReportView';
 import { MediaJobIndicator } from '../components/shared/MediaJobIndicator';
+import { storeOfflineMediaFile } from '../services/OfflineReportQueue';
 import { CityPreset } from '../types';
 
 vi.mock('../utils/videoCompression', () => ({
@@ -314,4 +315,150 @@ describe('Résilience Publication Vidéo & Préparation MediaJobQueue', () => {
     // Vérifier la présence du texte « Préparation de la vidéo… »
     expect(screen.getByText('Préparation de la vidéo…')).toBeTruthy();
   });
+
+  it('5. IndexedDB qui annule sans erreur (tx.onabort) → enqueue réussit quand même avec le fichier en mémoire', async () => {
+    (storeOfflineMediaFile as any).mockRejectedValueOnce(
+      new Error('Transaction IndexedDB interrompue (onabort)')
+    );
+
+    const videoFile = new File(['fake-video-content'], 'accident.mp4', { type: 'video/mp4' });
+    const filesMap = new Map<string, File>();
+    const storageKey = 'vid_abort_test';
+    filesMap.set(storageKey, videoFile);
+
+    const jobId = await MediaJobQueue.enqueue({
+      sourceForm: 'REPORT',
+      title: 'Témoignage vidéo',
+      caption: 'Témoignage vidéo',
+      videos: [{
+        id: 'v_abort',
+        storageKey,
+        name: 'accident.mp4',
+        size: videoFile.size
+      }]
+    }, filesMap);
+
+    // Enqueue a réussi et a renvoyé un identifiant
+    expect(jobId).toBeTruthy();
+    expect(jobId.startsWith('job_')).toBe(true);
+
+    // Le fichier est bien conservé dans memoryFiles
+    expect((MediaJobQueue as any).memoryFiles.get(storageKey)).toBe(videoFile);
+  });
+
+  it('6. enqueue qui ne répond jamais → après 15 s, le message d\'erreur s\'affiche et le bouton redevient actif', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    // Mock enqueue pour ne jamais répondre (promesse en suspens infini)
+    vi.spyOn(MediaJobQueue, 'enqueue').mockImplementation(() => {
+      return new Promise<string>(() => {});
+    });
+
+    const onReportSuccess = vi.fn();
+    const onClose = vi.fn();
+    const videoFile = new File(['fake-video-content'], 'accident.mp4', { type: 'video/mp4' });
+
+    render(
+      <ReportView
+        selectedCity={mockCity}
+        onReportSuccess={onReportSuccess}
+        onClose={onClose}
+        initialDescription="Accident grave constaté sur le boulevard avec ralentissement"
+        initialMediaFiles={[videoFile]}
+        initialDraft={{
+          type: 'accident',
+          severity: 'eleve',
+          district: 'Cocody',
+          addressName: 'Boulevard Mitterrand',
+          description: 'Accident grave constaté sur le boulevard avec ralentissement',
+          latitude: 5.3364,
+          longitude: -4.0267
+        } as any}
+      />
+    );
+
+    // Ouvrir la modale de confirmation
+    const publishBtn = screen.getByRole('button', { name: /Publier/i });
+    fireEvent.click(publishBtn);
+
+    const confirmBtn = await screen.findByRole('button', { name: /Confirmer & Envoyer/i });
+    fireEvent.click(confirmBtn);
+
+    // Avancer le temps au-delà de 15 secondes
+    await act(async () => {
+      vi.advanceTimersByTime(16000);
+    });
+
+    // Le message d'erreur clair s'affiche
+    await waitFor(() => {
+      const errorMsg = screen.getByTestId('report-submission-error');
+      expect(errorMsg).toBeTruthy();
+      expect(errorMsg.textContent).toContain(
+        "La vidéo n'a pas pu être préparée pour l'envoi. Essaie une vidéo plus courte ou réessaie."
+      );
+    });
+
+    // Le formulaire est ouvert et le bouton Publier redevient actif (isSubmitting = false)
+    expect((screen.getByRole('button', { name: /Publier/i }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('7. pendant l\'envoi le bouton est désactivé et affiche « Envoi en cours… »', async () => {
+    let resolveEnqueue: any;
+    vi.spyOn(MediaJobQueue, 'enqueue').mockImplementation(() => {
+      return new Promise<string>((resolve) => {
+        resolveEnqueue = resolve;
+      });
+    });
+
+    const onReportSuccess = vi.fn();
+    const onClose = vi.fn();
+    const videoFile = new File(['fake-video-content'], 'accident.mp4', { type: 'video/mp4' });
+
+    render(
+      <ReportView
+        selectedCity={mockCity}
+        onReportSuccess={onReportSuccess}
+        onClose={onClose}
+        initialDescription="Accident grave constaté sur le boulevard avec ralentissement"
+        initialMediaFiles={[videoFile]}
+        initialDraft={{
+          type: 'accident',
+          severity: 'eleve',
+          district: 'Cocody',
+          addressName: 'Boulevard Mitterrand',
+          description: 'Accident grave constaté sur le boulevard avec ralentissement',
+          latitude: 5.3364,
+          longitude: -4.0267
+        } as any}
+      />
+    );
+
+    // Ouvrir la modale de confirmation
+    const publishBtn = screen.getByRole('button', { name: /Publier/i });
+    fireEvent.click(publishBtn);
+
+    const confirmBtn = await screen.findByRole('button', { name: /Confirmer & Envoyer/i });
+    fireEvent.click(confirmBtn);
+
+    // Pendant l'envoi, le bouton affiche « Envoi en cours… » et est désactivé
+    await waitFor(() => {
+      const sendingBtn = screen.getByRole('button', { name: /Envoi en cours…/i });
+      expect(sendingBtn).toBeTruthy();
+      expect((sendingBtn as HTMLButtonElement).disabled).toBe(true);
+      // Le bouton Annuler est aussi désactivé
+      const cancelBtn = screen.getByRole('button', { name: /Annuler/i });
+      expect((cancelBtn as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    // Résoudre l'envoi
+    await act(async () => {
+      resolveEnqueue('job_done');
+    });
+
+    // La modale se ferme
+    await waitFor(() => {
+      expect(screen.queryByText(/Confirmer l'envoi du signalement/i)).toBeNull();
+    });
+  });
 });
+

@@ -1044,6 +1044,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
 
     if (isGuest || !firebaseUser) {
+      setIsPublishModalOpen(false);
       triggerAuthRequiredModal("Pour publier une observation citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
@@ -1061,7 +1062,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         filesMap.set(storageKey, quickMediaFile);
 
         try {
-          await MediaJobQueue.enqueue({
+          const enqueuePromise = MediaJobQueue.enqueue({
             sourceForm: 'HOME_QUICK',
             caption: quickCaption.trim(),
             title: quickCaption.trim(),
@@ -1094,6 +1095,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
               size: quickMediaFile.size
             }]
           }, filesMap);
+
+          let enqueueTimer: any;
+          const timeoutPromise = new Promise<never>((_, reject) => {
+            enqueueTimer = setTimeout(() => {
+              reject(new Error("Délai de préparation de la vidéo dépassé (15s)"));
+            }, 15000);
+          });
+
+          await Promise.race([enqueuePromise, timeoutPromise]).finally(() => {
+            clearTimeout(enqueueTimer);
+          });
 
           setQuickCaption('');
           setQuickMediaPreview(null);

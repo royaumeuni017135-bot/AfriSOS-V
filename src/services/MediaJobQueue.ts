@@ -169,7 +169,11 @@ export class MediaJobQueueService {
     if (filesMap) {
       for (const [key, file] of filesMap.entries()) {
         this.memoryFiles.set(key, file);
-        await storeOfflineMediaFile(key, file);
+        try {
+          await storeOfflineMediaFile(key, file);
+        } catch (idbErr) {
+          console.warn(`[MediaJobQueue] Échec ou expiration d'écriture IndexedDB pour ${key}, fichier maintenu en mémoire vive:`, idbErr);
+        }
       }
     }
 

@@ -24,7 +24,8 @@ import {
   X, 
   AlertCircle, 
   Info, 
-  Settings
+  Settings,
+  Loader2
 } from 'lucide-react';
 import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint, MediaItem } from '../../types';
 import { getExpirationDurationHours } from '../../config/expirationConfig';
@@ -448,9 +449,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const executeFinalSubmit = async () => {
     if (submissionLockRef.current) return;
     if (isGuest || !firebaseUser) {
+      setShowConfirmationModal(false);
       triggerAuthRequiredModal("Pour publier un signalement d'incident, vous devez vous connecter avec votre compte Google.");
       return;
     }
+
+    submissionLockRef.current = true;
+    setIsSubmitting(true);
 
     const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || "Incident"} · ${district}`;
     const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
@@ -520,9 +525,20 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       videos: videosToUpload
     };
 
-    // Enrôler dans la file MediaJobQueue (survit fermeture, verrouillage, coupure réseau)
+    // Enrôler dans la file MediaJobQueue avec délai maximum de 15 secondes
     try {
-      await MediaJobQueue.enqueue(jobPayload, filesMap);
+      const enqueuePromise = MediaJobQueue.enqueue(jobPayload, filesMap);
+      let enqueueTimer: any;
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        enqueueTimer = setTimeout(() => {
+          reject(new Error("Délai de préparation du signalement dépassé (15s)"));
+        }, 15000);
+      });
+
+      await Promise.race([enqueuePromise, timeoutPromise]).finally(() => {
+        clearTimeout(enqueueTimer);
+      });
+
       // Fermeture immédiate du résumé et du formulaire pour retour direct au fil SEULEMENT en cas de succès
       setShowConfirmationModal(false);
       onReportSuccess();
@@ -1069,16 +1085,25 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               <button
                 type="button"
                 onClick={() => setShowConfirmationModal(false)}
-                className="py-2.5 px-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 border border-gray-700 min-h-[44px]"
+                disabled={isSubmitting}
+                className="py-2.5 px-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 border border-gray-700 min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Annuler
               </button>
               <button
                 type="button"
                 onClick={executeFinalSubmit}
-                className="py-2.5 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] shadow-lg min-h-[44px] cursor-pointer"
+                disabled={isSubmitting}
+                className="py-2.5 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] shadow-lg min-h-[44px] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
               >
-                Confirmer & Envoyer
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Envoi en cours…</span>
+                  </>
+                ) : (
+                  <span>Confirmer & Envoyer</span>
+                )}
               </button>
             </div>
           </div>
