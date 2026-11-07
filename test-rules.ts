@@ -576,6 +576,36 @@ async function runTests() {
     }));
   });
 
+  // CAS 11 : PROTECTION DES CHAMPS TÉLÉPHONE VÉRIFIÉS SUR /USERS/{UID}
+  await runTestCase("CAS 11a : création de profil citoyen légitime sans champs téléphone réservés (Autorisée)", async () => {
+    const userRef = dbAlice.collection("users").doc(aliceId);
+    await assertSucceeds(userRef.set({
+      displayName: "Alice Citoyenne",
+      email: "alice@afrisos.online",
+      city: "Abidjan",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+  });
+
+  for (const forbiddenField of ["phoneHash", "phoneVerified", "isPhoneVerified", "linkedUserId"] as const) {
+    await runTestCase(`CAS 11b : création de /users/{uid} avec ${forbiddenField} par le client (Refusée)`, async () => {
+      const bobUserRef = dbBob.collection("users").doc(bobId);
+      await assertFails(bobUserRef.set({
+        displayName: "Bob",
+        [forbiddenField]: forbiddenField.includes("Verified") ? true : "forged_value"
+      }));
+    });
+
+    await runTestCase(`CAS 11c : mise à jour de /users/{uid} avec ${forbiddenField} par le client (Refusée)`, async () => {
+      const userRef = dbAlice.collection("users").doc(aliceId);
+      await assertFails(userRef.update({
+        [forbiddenField]: forbiddenField.includes("Verified") ? true : "forged_value",
+        updatedAt: new Date().toISOString()
+      }));
+    });
+  }
+
   console.log("\n==================================================================");
   console.log(`📊 BILAN COMPLET DES TESTS : ${passedCount} Réussi(s), ${failedCount} Échoué(s)`);
   console.log("==================================================================\n");

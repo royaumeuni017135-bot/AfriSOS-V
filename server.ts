@@ -12251,10 +12251,10 @@ export const handleContactConfirm = async (req: express.Request, res: express.Re
   const isDecline = ["refuse", "decline", "reject", "opt_out", "optout", "stop", "withdraw"].includes(rawAction);
   const targetStatus: "VERIFIED" | "OPTED_OUT" = isDecline ? "OPTED_OUT" : "VERIFIED";
 
-  // Si l'appelant envoie un jeton Firebase (ou _testAuthUser explicite), on identifie son uid
+  // Si l'appelant envoie un jeton Firebase (ou _testAuthUser uniquement sous VITEST), on identifie son uid
   const callerAuthUser =
     targetStatus === "VERIFIED"
-      ? (req as any)._testAuthUser || (await authenticateFirebaseRequest(req))
+      ? (process.env.VITEST ? (req as any)._testAuthUser : null) || (await authenticateFirebaseRequest(req))
       : null;
 
   let idempotentReplay = false;
@@ -12437,28 +12437,47 @@ async function findVerifiedAfriSosAccountForContact(params: {
   );
 
   // 1. Liaison téléphonique vérifiée par OTP dans phoneLinks (status === 'ACTIVE')
+  // Si plusieurs comptes distincts correspondent, on refuse toute ambiguïté.
+  const matchedLinkUserIds = new Set<string>();
   for (const h of candidateHashes) {
     try {
       const linkSnap = await adminDb.collection("phoneLinks").doc(h).get();
       if (linkSnap.exists) {
         const linkData = linkSnap.data() || {};
-        if (linkData.status === "ACTIVE" && linkData.userId) {
-          return String(linkData.userId);
+        if (linkData.status === "ACTIVE" && typeof linkData.userId === "string" && linkData.userId.trim()) {
+          matchedLinkUserIds.add(linkData.userId.trim());
         }
       }
     } catch {
       // Ignorer
     }
   }
+  if (matchedLinkUserIds.size > 1) {
+    return null;
+  }
+  if (matchedLinkUserIds.size === 1) {
+    return Array.from(matchedLinkUserIds)[0];
+  }
 
-  // 2. Compte explicitement lié (linkedUserId) si vérifié
+  // 2. Compte dont phoneVerified === true (comparaison stricte uniquement).
+  // Les champs en clair phone / phoneNumber, phoneVerified !== false et Boolean(phoneHash) sont strictement ignorés.
+  // Si plusieurs comptes correspondent au même hash, on ne renvoie aucun compte (aucune résolution ambiguë).
+  const matchedVerifiedUserIds = new Set<string>();
+
   if (params.linkedUserId) {
     try {
-      const uSnap = await adminDb.collection("users").doc(String(params.linkedUserId)).get();
-      if (uSnap.exists) {
-        const uData = uSnap.data() || {};
-        if (uData.phoneVerified !== false) {
-          return String(params.linkedUserId);
+      const targetId = String(params.linkedUserId).trim();
+      if (targetId) {
+        const uSnap = await adminDb.collection("users").doc(targetId).get();
+        if (uSnap.exists) {
+          const uData = uSnap.data() || {};
+          const uHash = typeof uData.phoneHash === "string" ? uData.phoneHash.trim() : "";
+          if (
+            uData.phoneVerified === true &&
+            (candidateHashes.length === 0 || (uHash && candidateHashes.includes(uHash)))
+          ) {
+            matchedVerifiedUserIds.add(targetId);
+          }
         }
       }
     } catch {
@@ -12466,15 +12485,17 @@ async function findVerifiedAfriSosAccountForContact(params: {
     }
   }
 
-  // 3. Recherche dans users par phoneHash ou numéro vérifié
   for (const h of candidateHashes) {
     try {
-      const qHash = await adminDb.collection("users").where("phoneHash", "==", h).limit(1).get();
+      const qHash = await adminDb.collection("users").where("phoneHash", "==", h).limit(2).get();
       if (!qHash.empty) {
+        if (qHash.docs.length > 1) {
+          return null;
+        }
         const docSnap = qHash.docs[0];
         const uData = docSnap.data() || {};
-        if (uData.phoneVerified !== false) {
-          return String(docSnap.id);
+        if (uData.phoneVerified === true) {
+          matchedVerifiedUserIds.add(String(docSnap.id));
         }
       }
     } catch {
@@ -12482,31 +12503,11 @@ async function findVerifiedAfriSosAccountForContact(params: {
     }
   }
 
-  const candidatePhones = Array.from(new Set([cleanPhone, normalizedPhone].filter(Boolean)));
-  for (const p of candidatePhones) {
-    try {
-      const qPhone = await adminDb.collection("users").where("phone", "==", p).limit(1).get();
-      if (!qPhone.empty) {
-        const docSnap = qPhone.docs[0];
-        const uData = docSnap.data() || {};
-        if (uData.phoneVerified === true || uData.isPhoneVerified === true || Boolean(uData.phoneHash)) {
-          return String(docSnap.id);
-        }
-      }
-      const qPhoneNum = await adminDb.collection("users").where("phoneNumber", "==", p).limit(1).get();
-      if (!qPhoneNum.empty) {
-        const docSnap = qPhoneNum.docs[0];
-        const uData = docSnap.data() || {};
-        if (uData.phoneVerified === true || uData.isPhoneVerified === true || Boolean(uData.phoneHash)) {
-          return String(docSnap.id);
-        }
-      }
-    } catch {
-      // Ignorer
-    }
+  if (matchedVerifiedUserIds.size !== 1) {
+    return null;
   }
 
-  return null;
+  return Array.from(matchedVerifiedUserIds)[0];
 }
 
 async function reserveSosRecipientNotificationSlot(
@@ -12588,34 +12589,22 @@ async function notifyVerifiedAfriSosContactsInAppAndPush(
 
   for (const c of verifiedContactsRaw) {
     if (!c || c.status !== "VERIFIED") continue;
-    let targetUid = typeof c.linkedUserId === "string" && c.linkedUserId.trim() ? c.linkedUserId.trim() : "";
     const decryptedPhone = decryptTrustedContactPhone(c.phoneEncrypted);
     const cleanPhone = decryptedPhone ? normalizePhoneNumber(decryptedPhone) : "";
-    const phoneHash = String(c.phoneHash || (cleanPhone ? hashPhoneNumberForContact(cleanPhone) : ""));
+    const phoneHash = String(c.phoneHash || (cleanPhone ? hashPhoneNumberForContact(cleanPhone) : "")).trim();
 
-    if (!targetUid && adminDb) {
-      try {
-        if (phoneHash) {
-          const byHashSnap = await adminDb.collection("users").where("phoneHash", "==", phoneHash).limit(1).get();
-          if (!byHashSnap.empty) {
-            targetUid = byHashSnap.docs[0].id;
-          }
-        }
-        if (!targetUid && cleanPhone) {
-          const byPhoneSnap = await adminDb.collection("users").where("phone", "==", cleanPhone).limit(1).get();
-          if (!byPhoneSnap.empty) {
-            targetUid = byPhoneSnap.docs[0].id;
-          }
-        }
-        if (!targetUid && cleanPhone) {
-          const byPhoneNumSnap = await adminDb.collection("users").where("phoneNumber", "==", cleanPhone).limit(1).get();
-          if (!byPhoneNumSnap.empty) {
-            targetUid = byPhoneNumSnap.docs[0].id;
-          }
-        }
-      } catch {
-        // Ignorer les erreurs de recherche utilisateur non bloquantes
+    let targetUid = "";
+    try {
+      const resolvedUid = await findVerifiedAfriSosAccountForContact({
+        phoneHash,
+        cleanPhone: decryptedPhone || cleanPhone,
+        linkedUserId: typeof c.linkedUserId === "string" ? c.linkedUserId.trim() : undefined
+      });
+      if (resolvedUid) {
+        targetUid = resolvedUid;
       }
+    } catch {
+      // Ignorer les erreurs de recherche utilisateur non bloquantes
     }
 
     if (!targetUid || targetUid === ownerUid || notifiedUserIds.includes(targetUid)) {

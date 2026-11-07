@@ -1092,7 +1092,8 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
             id: 'user_proche_afrisos',
             name: 'Awa Koné',
             phone: verifiedPhone,
-            phoneHash: verifiedHash
+            phoneHash: verifiedHash,
+            phoneVerified: true
           }
         },
         sosAlerts: {
@@ -1650,6 +1651,112 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       expect(resRefuseNoAuth.statusCode).toBe(200);
       expect(resRefuseNoAuth.body?.status).toBe('OPTED_OUT');
       expect(mockDb.store['users/user_citoyen_1/trustedContacts'].cnt_no_account.status).toBe('OPTED_OUT');
+    });
+
+    it('Anti-usurpation phoneHash/phone : refuse les profils avec phoneHash/phone falsifié (sans phoneVerified === true ni phoneLinks ACTIVE), refuse les hashes ambigus, protège firestore.rules et maintient le SOS + notification Fondateur', async () => {
+      // 1. Vérification statique de firestore.rules : phoneHash, phoneVerified, isPhoneVerified et linkedUserId sont interdits en create et update sur /users/{userId}
+      const fs = await import('fs');
+      const path = await import('path');
+      const rulesContent = fs.readFileSync(path.join(process.cwd(), 'firestore.rules'), 'utf8');
+      const usersMatchBlock = rulesContent.slice(
+        rulesContent.indexOf('match /users/{userId}'),
+        rulesContent.indexOf('match /tokenWallet/{docId}')
+      );
+      for (const field of ['phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId']) {
+        const occurrences = usersMatchBlock.split(`'${field}'`).length - 1;
+        // Doit figurer à la fois dans allow create et dans allow update
+        expect(occurrences).toBeGreaterThanOrEqual(2);
+      }
+
+      const victimPhone = '+2250766667777';
+      const victimHash = hashPhoneNumberForContact(victimPhone);
+      const ambiguousPhone = '+2250788880000';
+      const ambiguousHash = hashPhoneNumberForContact(ambiguousPhone);
+
+      const mockDb = createInMemoryFirestore({
+        publicConfig: {
+          system: {
+            smsServerEnabled: true,
+            smsMonthlyLimit: 200,
+            smsMonthlyCount: 0
+          }
+        },
+        users: {
+          user_citoyen_1: { name: 'Kouassi Marc' },
+          // Attaquant qui a écrit phone, phoneNumber, phoneHash et isPhoneVerified: true sur son profil (sans phoneVerified === true)
+          attacker_forged_profile: {
+            id: 'attacker_forged_profile',
+            name: 'Attaquant',
+            phone: victimPhone,
+            phoneNumber: victimPhone,
+            phoneHash: victimHash,
+            isPhoneVerified: true
+          },
+          // Deux comptes qui partagent le même phoneHash (même avec phoneVerified: true) -> ambiguïté
+          ambiguous_user_1: {
+            id: 'ambiguous_user_1',
+            name: 'Doublon 1',
+            phoneHash: ambiguousHash,
+            phoneVerified: true
+          },
+          ambiguous_user_2: {
+            id: 'ambiguous_user_2',
+            name: 'Doublon 2',
+            phoneHash: ambiguousHash,
+            phoneVerified: true
+          }
+        },
+        sosAlerts: {
+          sos_strict_1: {
+            id: 'sos_strict_1',
+            userId: 'user_citoyen_1',
+            userName: 'Kouassi Marc',
+            city: 'Cocody',
+            location: { lat: 5.35, lng: -4.01 }
+          }
+        },
+        'users/user_citoyen_1/trustedContacts': {
+          c_victim: {
+            id: 'c_victim',
+            status: 'VERIFIED',
+            phoneHash: victimHash,
+            phoneEncrypted: encryptSecretText(victimPhone),
+            phoneMasked: '+22507******77'
+          },
+          c_ambiguous: {
+            id: 'c_ambiguous',
+            status: 'VERIFIED',
+            phoneHash: ambiguousHash,
+            phoneEncrypted: encryptSecretText(ambiguousPhone),
+            phoneMasked: '+22507******00'
+          }
+        }
+      });
+      __setMockAdminDbForTests(mockDb);
+
+      // 2. Déclenchement du SOS :
+      // - Ni attacker_forged_profile (pas de phoneVerified === true) ni ambiguous_user_1/2 (hash ambigu) ne reçoivent l'alerte in-app !
+      // - Le SOS continue normalement (200 OK, SMS envoyés aux contacts, et notification Fondateur déclenchée / dédupliquée).
+      const resSos = createMockRes();
+      await handleSosNotifyContacts(
+        {
+          _testAuthUser: { uid: 'user_citoyen_1' },
+          body: { sosId: 'sos_strict_1' }
+        } as any,
+        resSos
+      );
+
+      expect(resSos.statusCode).toBe(200);
+      expect(resSos.body?.inAppNotifiedCount).toBe(0);
+      expect(resSos.body?.inAppNotifiedUserIds).toEqual([]);
+      expect(mockDb.store['users/attacker_forged_profile/notifications']).toBeUndefined();
+      expect(mockDb.store['users/ambiguous_user_1/notifications']).toBeUndefined();
+      expect(mockDb.store['users/ambiguous_user_2/notifications']).toBeUndefined();
+
+      // Le SOS lui-même n'est jamais bloqué : les 2 contacts VERIFIED sont traités par le flux SOS et le Fondateur est notifié
+      expect(resSos.body?.sentCount).toBe(2);
+      expect(mockDb.store['sosAlerts'].sos_strict_1.founderNotifiedAt).toBeTruthy();
+      expect(mockDb.store['sosAlerts'].sos_strict_1.serverContactsNotifiedAt).toBeTruthy();
     });
   });
 
