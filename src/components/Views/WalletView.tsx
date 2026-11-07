@@ -578,9 +578,9 @@ export const WalletView: React.FC<WalletViewProps> = ({
           <button 
             type="button"
             onClick={() => setIsBetaInfoOpen(true)} 
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 light:bg-black/5 border border-[var(--gold)]/35 text-xs font-bold text-[var(--text-primary)] hover:text-[var(--gold)] hover:border-[var(--gold)] hover:bg-[var(--gold)]/10 active:scale-95 transition-all shrink-0 cursor-pointer shadow-xs"
+            className="relative before:absolute before:-inset-[7px] before:content-[''] flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-white/5 light:bg-black/5 border border-[var(--gold)]/35 text-[11px] leading-[14px] font-bold text-[var(--text-primary)] hover:text-[var(--gold)] hover:border-[var(--gold)] hover:bg-[var(--gold)]/10 active:scale-95 transition-all shrink-0 whitespace-nowrap cursor-pointer shadow-xs"
           >
-            <Info className="w-4 h-4 text-[var(--gold)]" /> 
+            <Info className="w-[14px] h-[14px] text-[var(--gold)] shrink-0" /> 
             <span>Info bêta</span>
           </button>
         }

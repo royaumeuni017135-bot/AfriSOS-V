@@ -386,9 +386,9 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
           showSupportChat ? (
             <button
               onClick={onOpenSupportChat}
-              className="px-3 py-1.5 rounded-xl bg-[var(--gold)] text-black font-extrabold text-xs flex items-center gap-1.5 hover:brightness-110 transition-all shadow-xs shrink-0 cursor-pointer"
+              className="relative before:absolute before:-inset-[7px] before:content-[''] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-[var(--gold)] text-black font-extrabold text-[11px] leading-[14px] flex items-center gap-[4px] hover:brightness-110 transition-all shadow-xs shrink-0 whitespace-nowrap cursor-pointer"
             >
-              <MessageSquare className="w-3.5 h-3.5" />
+              <MessageSquare className="w-[14px] h-[14px] shrink-0" />
               <span className="hidden sm:inline">Support</span>
             </button>
           ) : undefined

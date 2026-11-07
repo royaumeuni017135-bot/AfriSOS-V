@@ -759,7 +759,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onBack={onBack}
         className={isModal ? '' : 'mx-0 mt-0 rounded-none mb-0 shrink-0'}
         rightAction={
-          <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-[var(--gold)]/15 text-[var(--gold)] border border-[var(--gold)]/30 font-bold whitespace-nowrap">
+          <span className="text-[10px] leading-[14px] font-mono px-2 py-0.5 px-[8px] py-[2px] rounded-full bg-[var(--gold)]/15 text-[var(--gold)] border border-[var(--gold)]/30 font-bold whitespace-nowrap">
             {appVersionState.displayVersion} PROD
           </span>
         }

@@ -334,11 +334,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             businessAccount && activeView === 'dashboard' ? (
               <button
                 onClick={() => setActiveView('settings')}
-                className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-xl bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 flex items-center justify-center text-[#57524D] dark:text-[#CBD5E1] hover:text-[#D4AF37] transition-all cursor-pointer"
+                className="relative before:absolute before:-inset-[7px] before:content-[''] w-[30px] h-[30px] rounded-[10px] bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 flex items-center justify-center text-[#57524D] dark:text-[#CBD5E1] hover:text-[#D4AF37] transition-all shrink-0 cursor-pointer"
                 aria-label="Paramètres de l'équipe"
                 title="Paramètres de l'équipe"
               >
-                <Settings className="w-5 h-5" />
+                <Settings className="w-[14px] h-[14px]" />
               </button>
             ) : null
           }

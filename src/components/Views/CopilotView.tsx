@@ -1933,8 +1933,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       <PageHeader
         title="Raphaël AI"
         subtitle={
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <span className="text-[10px] sm:text-xs font-mono tracking-wide text-gray-300 light:text-[#6B6661] truncate">
+          <div className="flex flex-col gap-[2px] min-w-0">
+            <span className="text-[10px] leading-[14px] font-mono tracking-wide text-gray-300 light:text-[#6B6661] truncate">
               Intelligence Territoriale • {selectedCity.name}
             </span>
             {isSkillsTabVisible ? (

@@ -345,9 +345,9 @@ export const AuthRequiredModal: React.FC = () => {
                   setValidationError(null);
                   setAuthView('providers');
                 }}
-                className="text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center gap-1 cursor-pointer font-bold"
+                className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] text-[11px] leading-[14px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer font-bold shrink-0"
               >
-                <ArrowLeft className="w-3 h-3" />
+                <ArrowLeft className="w-[14px] h-[14px] shrink-0" />
                 <span>Retour</span>
               </button>
             </div>
@@ -466,9 +466,9 @@ export const AuthRequiredModal: React.FC = () => {
                   setPhoneConfirmation(null);
                   setAuthView('providers');
                 }}
-                className="text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center gap-1 cursor-pointer font-bold"
+                className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] text-[11px] leading-[14px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer font-bold shrink-0"
               >
-                <ArrowLeft className="w-3 h-3" />
+                <ArrowLeft className="w-[14px] h-[14px] shrink-0" />
                 <span>Retour</span>
               </button>
             </div>

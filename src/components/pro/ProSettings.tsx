@@ -161,16 +161,16 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
   return (
     <div className="space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200">
       {/* Settings Navigation Bar */}
-      <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
+      <div className="flex items-center justify-between gap-[8px] pb-[8px] border-b border-gray-100 dark:border-gray-800">
         <button
           onClick={onBack}
-          className="min-h-[44px] px-3 rounded-xl bg-gray-100 dark:bg-white/5 text-[#171513] dark:text-white flex items-center gap-2 text-xs font-bold hover:bg-gray-200 dark:hover:bg-white/10 transition-all cursor-pointer"
+          className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-gray-100 dark:bg-white/5 text-[#171513] dark:text-white text-[11px] leading-[14px] font-bold hover:bg-gray-200 dark:hover:bg-white/10 transition-all cursor-pointer shrink-0"
           aria-label="Retour au tableau de bord"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-[14px] h-[14px] shrink-0" />
           <span>Retour</span>
         </button>
-        <h2 className="text-sm font-bold text-[#171513] dark:text-white">Paramètres de l'équipe</h2>
+        <h2 className="text-[14px] leading-[18px] font-bold text-[#171513] dark:text-white truncate">Paramètres de l'équipe</h2>
       </div>
 
       {error && (

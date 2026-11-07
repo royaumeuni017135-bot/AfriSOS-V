@@ -34,7 +34,7 @@ describe('iOS Safe Areas (@supports isolation), 44px Touch Targets, 100dvh & And
     expect(beforeSupports).not.toContain('env(safe-area-inset-top');
   });
 
-  it('keeps Android Production classes (-mx-4 -mt-4 p-4 mb-6 rounded-b-3xl) on PageHeader and delegates iOS negative margin to .afrisos-page-header-bleed + .afrisos-safe-header', () => {
+  it('uses fixed px classes on PageHeader and delegates iOS negative margin to .afrisos-page-header-bleed + .afrisos-safe-header', () => {
     const onBack = vi.fn();
     const { container } = render(
       <PageHeader
@@ -48,13 +48,47 @@ describe('iOS Safe Areas (@supports isolation), 44px Touch Targets, 100dvh & And
     expect(header).not.toBeNull();
     expect(header!.className).toContain('afrisos-safe-header');
     expect(header!.className).toContain('afrisos-page-header-bleed');
-    expect(header!.className).toContain('-mx-4 -mt-4 p-4 mb-6 rounded-b-3xl');
+    expect(header!.className).toContain('-mx-[16px] -mt-[16px] px-[12px] py-[10px] mb-[24px] rounded-b-[24px]');
     expect(header!.className).not.toContain('-mx-3');
     expect(header!.className).not.toContain('pt-[calc(');
 
     const backBtn = screen.getByRole('button', { name: 'Retour' });
-    expect(backBtn.className).toContain('min-w-[44px]');
-    expect(backBtn.className).toContain('min-h-[44px]');
+    expect(backBtn.className).toContain('h-[30px]');
+    expect(backBtn.className).toContain('px-[10px]');
+    expect(backBtn.className).toContain('py-[4px]');
+    expect(backBtn.className).toContain('text-[11px]');
+    expect(backBtn.className).toContain('relative');
+    expect(backBtn.className).toContain('before:absolute');
+    expect(backBtn.className).toContain('before:-inset-[7px]');
+  });
+
+  it('ensures AndroidBackButton preserves a >= 44px touch target (30px height + 2 * 7px ::before inset) and PageHeader contains no rem/text-xl/text-2xl units', () => {
+    const pageHeaderSrc = fs.readFileSync(path.join(rootDir, 'src/components/Navigation/PageHeader.tsx'), 'utf-8');
+    const backBtnSrc = fs.readFileSync(path.join(rootDir, 'src/components/Navigation/AndroidBackButton.tsx'), 'utf-8');
+
+    // PageHeader must not contain rem, text-xl, text-2xl, text-xs, p-4, gap-3, gap-2, w-8, h-8, w-4, h-4
+    expect(pageHeaderSrc).not.toMatch(/\brem\b/);
+    expect(pageHeaderSrc).not.toContain('text-xl');
+    expect(pageHeaderSrc).not.toContain('text-2xl');
+    expect(pageHeaderSrc).not.toContain('sm:text-2xl');
+    expect(pageHeaderSrc).not.toContain('sm:text-xs');
+    expect(pageHeaderSrc).not.toMatch(/\bp-4\b/);
+    expect(pageHeaderSrc).toContain('text-[18px]');
+    expect(pageHeaderSrc).toContain('text-[10px]');
+    expect(pageHeaderSrc).toContain('line-clamp-1');
+    expect(pageHeaderSrc).toContain('w-[28px] h-[28px]');
+    expect(pageHeaderSrc).toContain('w-[14px] h-[14px]');
+    expect(pageHeaderSrc).toContain('gap-[8px]');
+    expect(pageHeaderSrc).toContain('flex-1 min-w-0');
+    expect(pageHeaderSrc).toContain('shrink-0');
+
+    // AndroidBackButton must have 30px height + 7px inset on all sides => 30 + 14 = 44px touch target, and no rem units
+    expect(backBtnSrc).not.toMatch(/\brem\b/);
+    expect(backBtnSrc).toContain('h-[30px]');
+    expect(backBtnSrc).toContain('before:-inset-[7px]');
+    const visualHeight = 30;
+    const beforeInsetEachSide = 7;
+    expect(visualHeight + beforeInsetEachSide * 2).toBeGreaterThanOrEqual(44);
   });
 
   it('applies overflow-x-hidden on scrollable ViewScrollContainer', () => {

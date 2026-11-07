@@ -1263,16 +1263,16 @@ html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.a
   }
 
   .afrisos-page-header-bleed {
-    margin-left: -0.75rem;
-    margin-right: -0.75rem;
-    margin-top: -0.75rem;
-    top: -0.75rem;
+    margin-left: -12px;
+    margin-right: -12px;
+    margin-top: -12px;
+    top: -12px;
   }
 
   .afrisos-safe-header {
-    padding-top: calc(1rem + var(--safe-top, 0px));
-    padding-left: calc(1rem + var(--safe-left, 0px));
-    padding-right: calc(1rem + var(--safe-right, 0px));
+    padding-top: calc(10px + var(--safe-top, 0px));
+    padding-left: calc(12px + var(--safe-left, 0px));
+    padding-right: calc(12px + var(--safe-right, 0px));
   }
 
   .afrisos-safe-drawer-header {
