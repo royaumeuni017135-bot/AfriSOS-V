@@ -11589,12 +11589,7 @@ export function hashInviteToken(rawToken: string): string {
 }
 
 function getClientIpAddress(req: express.Request): string {
-  const xff = req.headers["x-forwarded-for"];
-  const rawIp = Array.isArray(xff)
-    ? xff[0]
-    : typeof xff === "string"
-      ? xff.split(",")[0]
-      : req.ip || req.socket?.remoteAddress || "unknown";
+  const rawIp = req.ip || req.socket?.remoteAddress || "unknown";
   return String(rawIp || "unknown").trim().slice(0, 128);
 }
 
@@ -12160,6 +12155,27 @@ export const handleContactConfirm = async (req: express.Request, res: express.Re
     return;
   }
 
+  const method = String(req.method || "GET").toUpperCase();
+  const rawAction = String(
+    req.query?.action ?? req.body?.action ?? req.query?.decision ?? req.body?.decision ?? ""
+  ).trim().toLowerCase();
+
+  const isInfoRequest = req.path === "/api/contacts/invite-info" || rawAction === "info";
+
+  if (method === "GET") {
+    if (!isInfoRequest) {
+      res.status(405).json({
+        error: "Méthode GET non autorisée pour modifier l'état d'un contact. Utilisez POST pour accept, refuse, opt_out ou withdraw."
+      });
+      return;
+    }
+  } else if (method !== "POST") {
+    res.status(405).json({
+      error: "Méthode HTTP non autorisée. Utilisez GET (action=info) ou POST."
+    });
+    return;
+  }
+
   const rawToken = typeof req.query?.token === "string"
     ? req.query.token.trim()
     : typeof req.body?.token === "string"
@@ -12171,17 +12187,13 @@ export const handleContactConfirm = async (req: express.Request, res: express.Re
     return;
   }
 
-  const rawAction = String(
-    req.query?.action ?? req.body?.action ?? req.query?.decision ?? req.body?.decision ?? "accept"
-  ).trim().toLowerCase();
-
   const tokenHash = hashInviteToken(rawToken);
   const inviteDocRef = adminDb.collection("trustedContactInvites").doc(tokenHash);
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
 
-  // Consultation publique légère pour /c/{jeton} sans consommer le jeton
-  if (rawAction === "info" || req.path === "/api/contacts/invite-info") {
+  // Consultation publique légère pour /c/{jeton} sans consommer le jeton (GET uniquement)
+  if (method === "GET" && isInfoRequest) {
     try {
       const inviteSnap = await inviteDocRef.get();
       if (!inviteSnap.exists) {
@@ -12228,8 +12240,22 @@ export const handleContactConfirm = async (req: express.Request, res: express.Re
     }
   }
 
+  const ALLOWED_POST_ACTIONS = ["accept", "refuse", "decline", "reject", "opt_out", "optout", "stop", "withdraw"];
+  if (!rawAction || !ALLOWED_POST_ACTIONS.includes(rawAction)) {
+    res.status(400).json({
+      error: "Action manquante ou inconnue. Valeurs autorisées en POST : accept, refuse, opt_out, withdraw."
+    });
+    return;
+  }
+
   const isDecline = ["refuse", "decline", "reject", "opt_out", "optout", "stop", "withdraw"].includes(rawAction);
   const targetStatus: "VERIFIED" | "OPTED_OUT" = isDecline ? "OPTED_OUT" : "VERIFIED";
+
+  // Si l'appelant envoie un jeton Firebase (ou _testAuthUser explicite), on identifie son uid
+  const callerAuthUser =
+    targetStatus === "VERIFIED"
+      ? (req as any)._testAuthUser || (await authenticateFirebaseRequest(req))
+      : null;
 
   let idempotentReplay = false;
   let withdrawnAfterVerify = false;
@@ -12257,7 +12283,35 @@ export const handleContactConfirm = async (req: express.Request, res: express.Re
 
       const contactRef = adminDb!.collection("users").doc(uid).collection("trustedContacts").doc(contactId);
       const contactSnap = await t.get(contactRef);
-      const currentContactStatus = contactSnap.exists ? contactSnap.data()?.status : undefined;
+      const contactData = contactSnap.exists ? contactSnap.data() || {} : {};
+      const currentContactStatus = contactData.status;
+
+      // Protection DÉFAUT 1 (b) sur l'acceptation (VERIFIED uniquement ; refus et retrait restent libres sans compte) :
+      // 1. Le propriétaire de l'invitation ne peut jamais accepter à la place de son contact.
+      // 2. Si le numéro du contact correspond à un compte AfriSOS vérifié, l'acceptation exige un jeton Bearer de ce compte.
+      let linkedVerifiedUid: string | null = null;
+      if (targetStatus === "VERIFIED") {
+        if (callerAuthUser && callerAuthUser.uid === uid) {
+          throw new Error("OWNER_SELF_CONFIRM_FORBIDDEN");
+        }
+
+        const contactPhoneHash = String(contactData.phoneHash || inviteData.phoneHash || "").trim();
+        const decryptedContactPhone = decryptTrustedContactPhone(contactData.phoneEncrypted);
+        linkedVerifiedUid = await findVerifiedAfriSosAccountForContact({
+          phoneHash: contactPhoneHash,
+          cleanPhone: decryptedContactPhone,
+          linkedUserId: contactData.linkedUserId || inviteData.linkedUserId
+        });
+
+        if (linkedVerifiedUid) {
+          if (linkedVerifiedUid === uid) {
+            throw new Error("OWNER_SELF_CONFIRM_FORBIDDEN");
+          }
+          if (!callerAuthUser || callerAuthUser.uid !== linkedVerifiedUid) {
+            throw new Error("LINKED_ACCOUNT_AUTH_REQUIRED");
+          }
+        }
+      }
 
       // Idempotence & retrait à tout moment :
       // - Si la décision demandée est identique à l'état actuel -> rejeu idempotent (200)
@@ -12303,6 +12357,9 @@ export const handleContactConfirm = async (req: express.Request, res: express.Re
       if (targetStatus === "VERIFIED") {
         contactUpdate.verifiedAt = nowIso;
         contactUpdate.optedOutAt = null;
+        if (linkedVerifiedUid) {
+          contactUpdate.linkedUserId = linkedVerifiedUid;
+        }
       } else {
         contactUpdate.optedOutAt = nowIso;
       }
@@ -12328,6 +12385,18 @@ export const handleContactConfirm = async (req: express.Request, res: express.Re
     });
   } catch (err: any) {
     const msg = err?.message || "";
+    if (msg === "OWNER_SELF_CONFIRM_FORBIDDEN") {
+      res.status(403).json({
+        error: "Le propriétaire de l'invitation ne peut pas accepter à la place de son contact de confiance."
+      });
+      return;
+    }
+    if (msg === "LINKED_ACCOUNT_AUTH_REQUIRED") {
+      res.status(403).json({
+        error: "Connecte-toi avec le compte lié à ce numéro pour confirmer"
+      });
+      return;
+    }
     if (msg === "TOKEN_NOT_FOUND") {
       res.status(404).json({ error: "Jeton de confirmation introuvable." });
       return;
@@ -12348,6 +12417,157 @@ export const handleContactConfirm = async (req: express.Request, res: express.Re
 app.get("/api/contacts/confirm", handleContactConfirm);
 app.post("/api/contacts/confirm", handleContactConfirm);
 app.get("/api/contacts/invite-info", handleContactConfirm);
+
+const SOS_RECIPIENT_DAILY_MAX_NOTIFICATIONS = 5;
+const SOS_RECIPIENT_DAILY_MAX_DISTINCT_SENDERS = 2;
+
+async function findVerifiedAfriSosAccountForContact(params: {
+  phoneHash?: string;
+  cleanPhone?: string;
+  linkedUserId?: string;
+}): Promise<string | null> {
+  if (!adminDb) return null;
+
+  const rawHash = String(params.phoneHash || "").trim();
+  const cleanPhone = String(params.cleanPhone || "").trim().replace(/\s+/g, "");
+  const normalizedPhone = cleanPhone ? normalizePhoneNumber(cleanPhone) : "";
+  const normalizedHash = normalizedPhone ? hashPhoneNumber(normalizedPhone) : "";
+  const candidateHashes = Array.from(
+    new Set([rawHash, cleanPhone ? hashPhoneNumberForContact(cleanPhone) : "", normalizedHash].filter(Boolean))
+  );
+
+  // 1. Liaison téléphonique vérifiée par OTP dans phoneLinks (status === 'ACTIVE')
+  for (const h of candidateHashes) {
+    try {
+      const linkSnap = await adminDb.collection("phoneLinks").doc(h).get();
+      if (linkSnap.exists) {
+        const linkData = linkSnap.data() || {};
+        if (linkData.status === "ACTIVE" && linkData.userId) {
+          return String(linkData.userId);
+        }
+      }
+    } catch {
+      // Ignorer
+    }
+  }
+
+  // 2. Compte explicitement lié (linkedUserId) si vérifié
+  if (params.linkedUserId) {
+    try {
+      const uSnap = await adminDb.collection("users").doc(String(params.linkedUserId)).get();
+      if (uSnap.exists) {
+        const uData = uSnap.data() || {};
+        if (uData.phoneVerified !== false) {
+          return String(params.linkedUserId);
+        }
+      }
+    } catch {
+      // Ignorer
+    }
+  }
+
+  // 3. Recherche dans users par phoneHash ou numéro vérifié
+  for (const h of candidateHashes) {
+    try {
+      const qHash = await adminDb.collection("users").where("phoneHash", "==", h).limit(1).get();
+      if (!qHash.empty) {
+        const docSnap = qHash.docs[0];
+        const uData = docSnap.data() || {};
+        if (uData.phoneVerified !== false) {
+          return String(docSnap.id);
+        }
+      }
+    } catch {
+      // Ignorer
+    }
+  }
+
+  const candidatePhones = Array.from(new Set([cleanPhone, normalizedPhone].filter(Boolean)));
+  for (const p of candidatePhones) {
+    try {
+      const qPhone = await adminDb.collection("users").where("phone", "==", p).limit(1).get();
+      if (!qPhone.empty) {
+        const docSnap = qPhone.docs[0];
+        const uData = docSnap.data() || {};
+        if (uData.phoneVerified === true || uData.isPhoneVerified === true || Boolean(uData.phoneHash)) {
+          return String(docSnap.id);
+        }
+      }
+      const qPhoneNum = await adminDb.collection("users").where("phoneNumber", "==", p).limit(1).get();
+      if (!qPhoneNum.empty) {
+        const docSnap = qPhoneNum.docs[0];
+        const uData = docSnap.data() || {};
+        if (uData.phoneVerified === true || uData.isPhoneVerified === true || Boolean(uData.phoneHash)) {
+          return String(docSnap.id);
+        }
+      }
+    } catch {
+      // Ignorer
+    }
+  }
+
+  return null;
+}
+
+async function reserveSosRecipientNotificationSlot(
+  phoneHash: string,
+  senderUid: string,
+  utcDateStr: string,
+  dayEndMs: number,
+  nowIso: string
+): Promise<{ allowed: boolean; reason?: string }> {
+  if (!adminDb || typeof adminDb.runTransaction !== "function" || !phoneHash) {
+    return { allowed: false, reason: "COUNTER_UNAVAILABLE" };
+  }
+
+  const recipientCounterRef = adminDb
+    .collection("sosRecipientNotifyCounters")
+    .doc(`${phoneHash}_${utcDateStr}`);
+
+  try {
+    let decision: { allowed: boolean; reason?: string } = { allowed: false };
+    await adminDb.runTransaction(async (t) => {
+      const snap = await t.get(recipientCounterRef);
+      const data = snap.exists ? snap.data() || {} : {};
+      const currentCount = Number(data.count || 0);
+      const existingSenders: string[] = Array.isArray(data.senderUids)
+        ? data.senderUids.map((u: any) => String(u)).filter(Boolean)
+        : [];
+      const hasSender = existingSenders.includes(senderUid);
+      const nextSenders = hasSender ? existingSenders : [...existingSenders, senderUid];
+
+      if (currentCount >= SOS_RECIPIENT_DAILY_MAX_NOTIFICATIONS) {
+        decision = { allowed: false, reason: "MAX_NOTIFICATIONS_PER_24H" };
+        return;
+      }
+      if (!hasSender && existingSenders.length >= SOS_RECIPIENT_DAILY_MAX_DISTINCT_SENDERS) {
+        decision = { allowed: false, reason: "MAX_DISTINCT_SENDERS_PER_24H" };
+        return;
+      }
+
+      t.set(
+        recipientCounterRef,
+        {
+          phoneHash,
+          date: utcDateStr,
+          count: currentCount + 1,
+          senderUids: nextSenders,
+          expiresAt: Timestamp.fromMillis(dayEndMs),
+          updatedAt: nowIso
+        },
+        { merge: true }
+      );
+      decision = { allowed: true };
+    });
+    return decision;
+  } catch (err: any) {
+    console.warn(
+      `[SOS Recipient Cap] Erreur transaction compteur destinataire (hash=${phoneHash.slice(0, 12)}...):`,
+      err?.message || err
+    );
+    return { allowed: false, reason: "COUNTER_ERROR" };
+  }
+}
 
 async function notifyVerifiedAfriSosContactsInAppAndPush(
   ownerUid: string,
@@ -12527,7 +12747,13 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     // 4. Verification if SMS Server is enabled and environment variables are present
     if (!smsEnabled || !providerEnv || !apiUrlEnv || !apiKeyEnv || !senderIdEnv) {
       // Même si le serveur SMS est désactivé, les contacts VERIFIED qui ont un compte AfriSOS
-      // reçoivent leur notification in-app + WebPush.
+      // reçoivent leur notification in-app + WebPush (dans la limite du plafond par destinataire).
+      const { getUtcDateString: getUtcDateStrDisabled } = await import("./src/config/securityPacks");
+      const nowDisabled = new Date();
+      const utcDateDisabled = getUtcDateStrDisabled(nowDisabled);
+      const dayEndDisabledMs = Date.parse(`${utcDateDisabled}T23:59:59.999Z`) + 24 * 60 * 60 * 1000;
+      const nowDisabledIso = nowDisabled.toISOString();
+
       const trustedSnapDisabled = await adminDb
         .collection("users")
         .doc(authUser.uid)
@@ -12537,12 +12763,35 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       const verifiedWhenDisabled = (trustedSnapDisabled?.docs || [])
         .map((d: any) => ({ id: d.id, ...(d.data() as any) }))
         .filter((c: any) => c && c.status === "VERIFIED");
+
+      const allowedWhenDisabled: Array<Record<string, any>> = [];
+      for (const c of verifiedWhenDisabled) {
+        const decryptedPhone = decryptTrustedContactPhone(c.phoneEncrypted);
+        const cleanPhone = decryptedPhone ? decryptedPhone.trim().replace(/\s+/g, "") : "";
+        const phoneHash = String(c.phoneHash || (cleanPhone ? hashPhoneNumberForContact(cleanPhone) : "")).trim();
+        if (!phoneHash) continue;
+        const slot = await reserveSosRecipientNotificationSlot(
+          phoneHash,
+          authUser.uid,
+          utcDateDisabled,
+          dayEndDisabledMs,
+          nowDisabledIso
+        );
+        if (!slot.allowed) {
+          console.warn(
+            `[SOS Notify] Contact ignoré (${slot.reason}) pour contactId=${c.id} (phoneHash=${phoneHash.slice(0, 12)}...).`
+          );
+          continue;
+        }
+        allowedWhenDisabled.push(c);
+      }
+
       const inAppNotifiedUserIds = await notifyVerifiedAfriSosContactsInAppAndPush(
         authUser.uid,
         sosId,
         sosData || {},
         shareUrl,
-        verifiedWhenDisabled
+        allowedWhenDisabled
       );
 
       res.status(200).json({
@@ -12587,16 +12836,20 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       .map((docSnap) => ({ id: docSnap.id, ...(docSnap.data() as any) }))
       .filter((c) => c && c.status === "VERIFIED");
 
-    const contacts: Array<{ id: string; phone: string }> = [];
+    const contacts: Array<{ id: string; phone: string; phoneHash: string; rawContact: Record<string, any> }> = [];
     for (const c of verifiedContactsRaw) {
       if (contacts.length >= maxAutoContacts) break;
       const decryptedPhone = decryptTrustedContactPhone(c.phoneEncrypted);
       if (!decryptedPhone) continue;
       const digitsOnly = decryptedPhone.replace(/[^0-9]/g, "");
       if (digitsOnly.length >= 8 && digitsOnly.length <= 15) {
+        const cleanPhone = decryptedPhone.trim().replace(/\s+/g, "");
+        const phoneHash = String(c.phoneHash || hashPhoneNumberForContact(cleanPhone)).trim();
         contacts.push({
           id: String(c.id).slice(0, 64),
-          phone: decryptedPhone
+          phone: decryptedPhone,
+          phoneHash,
+          rawContact: c
         });
       }
     }
@@ -12739,13 +12992,38 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       return;
     }
 
-    // 8. Notification in-app + WebPush pour les contacts VERIFIED ayant un compte AfriSOS
+    // 7bis. Garde-fou DÉFAUT 1 (a) : Plafond par destinataire sur tout le serveur
+    // Maximum 5 notifications par 24h et maximum 2 émetteurs (uid) différents par 24h par phoneHash.
+    // Si le plafond est atteint ou si le compteur destinataire échoue, on ignore CE contact seulement
+    // (sans bloquer le reste du SOS ni les autres contacts).
+    const allowedContactsForSms: Array<{ id: string; phone: string; phoneHash: string; rawContact: Record<string, any> }> = [];
+    const allowedVerifiedContactsForInApp: Array<Record<string, any>> = [];
+
+    for (const c of contacts) {
+      const slot = await reserveSosRecipientNotificationSlot(
+        c.phoneHash,
+        authUser.uid,
+        utcDateStr,
+        dayEndMs,
+        reservedAtIso
+      );
+      if (!slot.allowed) {
+        console.warn(
+          `[SOS Notify] Contact ignoré pour plafond/erreur compteur destinataire (${slot.reason}) : contactId=${c.id}, phoneHash=${c.phoneHash ? c.phoneHash.slice(0, 12) + "..." : "unknown"}`
+        );
+        continue;
+      }
+      allowedContactsForSms.push(c);
+      allowedVerifiedContactsForInApp.push(c.rawContact);
+    }
+
+    // 8. Notification in-app + WebPush pour les contacts VERIFIED autorisés ayant un compte AfriSOS
     const inAppNotifiedUserIds = await notifyVerifiedAfriSosContactsInAppAndPush(
       authUser.uid,
       sosId,
       sosData || {},
       shareUrl,
-      verifiedContactsRaw
+      allowedVerifiedContactsForInApp
     );
 
     // 9. Choose SmsProvider
@@ -12774,7 +13052,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       ok: boolean;
     }> = [];
 
-    for (const c of contacts) {
+    for (const c of allowedContactsForSms) {
       if (!c.phone) continue;
       const cleanPhone = normalizePhoneNumber(c.phone);
 

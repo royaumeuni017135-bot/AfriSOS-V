@@ -372,11 +372,13 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       });
       __setMockAdminDbForTests(mockDb);
 
-      // 1. Acceptation -> VERIFIED
+      // 1. Acceptation en POST -> VERIFIED
       const reqAccept: any = {
-        headers: { 'x-forwarded-for': '192.0.2.10' },
-        query: { token: rawTokenAccept, action: 'accept' },
-        body: {}
+        method: 'POST',
+        ip: '192.0.2.10',
+        headers: {},
+        query: {},
+        body: { token: rawTokenAccept, action: 'accept' }
       };
       const resAccept = createMockRes();
       await handleContactConfirm(reqAccept, resAccept);
@@ -391,11 +393,13 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       expect(resReplay.statusCode).toBe(200);
       expect(resReplay.body?.idempotent).toBe(true);
 
-      // 3. Refus -> OPTED_OUT
+      // 3. Refus en POST -> OPTED_OUT
       const reqRefuse: any = {
-        headers: { 'x-forwarded-for': '192.0.2.11' },
-        query: { token: rawTokenRefuse, action: 'refuse' },
-        body: {}
+        method: 'POST',
+        ip: '192.0.2.11',
+        headers: {},
+        query: {},
+        body: { token: rawTokenRefuse, action: 'refuse' }
       };
       const resRefuse = createMockRes();
       await handleContactConfirm(reqRefuse, resRefuse);
@@ -999,12 +1003,14 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       const rawToken = resInvite.body.token;
       const contactId = resInvite.body.contactId;
 
-      // 2. Lecture publique des informations de l'invitation (/c/{jeton} -> action=info)
+      // 2. Lecture publique des informations de l'invitation (/c/{jeton} -> GET action=info)
       const resInfo = createMockRes();
       await handleContactConfirm(
         {
+          method: 'GET',
           path: '/api/contacts/confirm',
-          headers: { 'x-forwarded-for': '198.51.100.10' },
+          ip: '198.51.100.10',
+          headers: {},
           query: { token: rawToken, action: 'info' },
           body: {}
         } as any,
@@ -1015,12 +1021,14 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       expect(resInfo.body?.contactName).toBe('Oncle Yao');
       expect(resInfo.body?.status).toBe('PENDING');
 
-      // 3. Le contact clique sur « J'accepte » -> passe à VERIFIED
+      // 3. Le contact clique sur « J'accepte » (POST) -> passe à VERIFIED
       const resAccept = createMockRes();
       await handleContactConfirm(
         {
+          method: 'POST',
           path: '/api/contacts/confirm',
-          headers: { 'x-forwarded-for': '198.51.100.10' },
+          ip: '198.51.100.10',
+          headers: {},
           query: {},
           body: { token: rawToken, action: 'accept' }
         } as any,
@@ -1030,12 +1038,14 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       expect(resAccept.body?.status).toBe('VERIFIED');
       expect(mockDb.store['users/user_citoyen_1/trustedContacts'][contactId].status).toBe('VERIFIED');
 
-      // 4. Plus tard, le contact décide de se retirer à tout moment (« Me retirer » -> action='withdraw')
+      // 4. Plus tard, le contact décide de se retirer à tout moment (« Me retirer » -> POST action='withdraw')
       const resWithdraw = createMockRes();
       await handleContactConfirm(
         {
+          method: 'POST',
           path: '/api/contacts/confirm',
-          headers: { 'x-forwarded-for': '198.51.100.10' },
+          ip: '198.51.100.10',
+          headers: {},
           query: {},
           body: { token: rawToken, action: 'withdraw' }
         } as any,
@@ -1050,8 +1060,10 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       const resWithdrawReplay = createMockRes();
       await handleContactConfirm(
         {
+          method: 'POST',
           path: '/api/contacts/confirm',
-          headers: { 'x-forwarded-for': '198.51.100.10' },
+          ip: '198.51.100.10',
+          headers: {},
           query: {},
           body: { token: rawToken, action: 'withdraw' }
         } as any,
@@ -1172,6 +1184,472 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       expect(synced[0].name).toBe('Frère Koffi');
       // File d'attente vidée après synchronisation réussie
       expect(EmergencyContactRepository.getSyncQueue().upserts).toHaveLength(0);
+    });
+
+    it('DÉFAUT 3 : GET est refusé (405) pour accept/refuse/sans action (aucune mutation) et accepté (200) pour info ; POST sans action ou action inconnue -> 400', async () => {
+      const rawToken = 'c'.repeat(48);
+      const tokenHash = hashInviteToken(rawToken);
+      const nowMs = Date.now();
+
+      const mockDb = createInMemoryFirestore({
+        users: {
+          user_citoyen_1: { name: 'Kouassi Marc' }
+        },
+        'users/user_citoyen_1/trustedContacts': {
+          cnt_d3: {
+            id: 'cnt_d3',
+            uid: 'user_citoyen_1',
+            name: 'Tante Awa',
+            phoneHash: 'h_d3',
+            phoneEncrypted: encryptSecretText('+2250700000099'),
+            phoneMasked: '+22507******99',
+            status: 'PENDING',
+            verifiedAt: null
+          }
+        },
+        trustedContactInvites: {
+          [tokenHash]: {
+            tokenHash,
+            uid: 'user_citoyen_1',
+            contactId: 'cnt_d3',
+            phoneHash: 'h_d3',
+            status: 'PENDING',
+            expiresAtMs: nowMs + 3600_000,
+            usedAt: null
+          }
+        }
+      });
+      __setMockAdminDbForTests(mockDb);
+
+      // 1. GET sans action -> 405 (ne doit PAS accepter par défaut)
+      const resGetNoAction = createMockRes();
+      await handleContactConfirm(
+        {
+          method: 'GET',
+          path: '/api/contacts/confirm',
+          ip: '198.51.100.20',
+          headers: {},
+          query: { token: rawToken },
+          body: {}
+        } as any,
+        resGetNoAction
+      );
+      expect(resGetNoAction.statusCode).toBe(405);
+      expect(mockDb.store['users/user_citoyen_1/trustedContacts'].cnt_d3.status).toBe('PENDING');
+
+      // 2. GET avec action=accept ou action=refuse -> 405
+      for (const forbiddenGetAction of ['accept', 'refuse', 'opt_out', 'withdraw']) {
+        const resGetMut = createMockRes();
+        await handleContactConfirm(
+          {
+            method: 'GET',
+            path: '/api/contacts/confirm',
+            ip: '198.51.100.20',
+            headers: {},
+            query: { token: rawToken, action: forbiddenGetAction },
+            body: {}
+          } as any,
+          resGetMut
+        );
+        expect(resGetMut.statusCode).toBe(405);
+        expect(mockDb.store['users/user_citoyen_1/trustedContacts'].cnt_d3.status).toBe('PENDING');
+      }
+
+      // 3. GET avec action=info -> 200 (lecture seule)
+      const resGetInfo = createMockRes();
+      await handleContactConfirm(
+        {
+          method: 'GET',
+          path: '/api/contacts/confirm',
+          ip: '198.51.100.20',
+          headers: {},
+          query: { token: rawToken, action: 'info' },
+          body: {}
+        } as any,
+        resGetInfo
+      );
+      expect(resGetInfo.statusCode).toBe(200);
+      expect(resGetInfo.body?.status).toBe('PENDING');
+      expect(mockDb.store['trustedContactInvites'][tokenHash].usedAt).toBeNull();
+
+      // 4. POST sans action -> 400
+      const resPostNoAction = createMockRes();
+      await handleContactConfirm(
+        {
+          method: 'POST',
+          path: '/api/contacts/confirm',
+          ip: '198.51.100.20',
+          headers: {},
+          query: {},
+          body: { token: rawToken }
+        } as any,
+        resPostNoAction
+      );
+      expect(resPostNoAction.statusCode).toBe(400);
+      expect(mockDb.store['users/user_citoyen_1/trustedContacts'].cnt_d3.status).toBe('PENDING');
+
+      // 5. POST avec action inconnue -> 400
+      const resPostUnknown = createMockRes();
+      await handleContactConfirm(
+        {
+          method: 'POST',
+          path: '/api/contacts/confirm',
+          ip: '198.51.100.20',
+          headers: {},
+          query: {},
+          body: { token: rawToken, action: 'hack_something' }
+        } as any,
+        resPostUnknown
+      );
+      expect(resPostUnknown.statusCode).toBe(400);
+      expect(mockDb.store['users/user_citoyen_1/trustedContacts'].cnt_d3.status).toBe('PENDING');
+    });
+
+    it('DÉFAUT 2 : un en-tête x-forwarded-for forgé ne contourne plus la limite anti-abus par IP (utilise req.ip)', async () => {
+      const rawToken = 'd'.repeat(48);
+      const tokenHash = hashInviteToken(rawToken);
+      const nowMs = Date.now();
+
+      const mockDb = createInMemoryFirestore({
+        users: {
+          user_citoyen_1: { name: 'Kouassi Marc' }
+        },
+        'users/user_citoyen_1/trustedContacts': {
+          cnt_d2: {
+            id: 'cnt_d2',
+            uid: 'user_citoyen_1',
+            status: 'PENDING'
+          }
+        },
+        trustedContactInvites: {
+          [tokenHash]: {
+            tokenHash,
+            uid: 'user_citoyen_1',
+            contactId: 'cnt_d2',
+            status: 'PENDING',
+            expiresAtMs: nowMs + 3600_000,
+            usedAt: null
+          }
+        }
+      });
+      __setMockAdminDbForTests(mockDb);
+
+      // L'attaquant garde la même vraie IP (req.ip = 203.0.113.55) mais forge un x-forwarded-for différent à chaque requête
+      for (let i = 1; i <= 20; i++) {
+        const resI = createMockRes();
+        await handleContactConfirm(
+          {
+            method: 'GET',
+            path: '/api/contacts/confirm',
+            ip: '203.0.113.55',
+            headers: { 'x-forwarded-for': `10.0.${Math.floor(i / 255)}.${i}` },
+            query: { token: rawToken, action: 'info' },
+            body: {}
+          } as any,
+          resI
+        );
+        expect(resI.statusCode).toBe(200);
+      }
+
+      // La 21e tentative est bloquée en 429 malgré un x-forwarded-for inédit
+      const res21 = createMockRes();
+      await handleContactConfirm(
+        {
+          method: 'GET',
+          path: '/api/contacts/confirm',
+          ip: '203.0.113.55',
+          headers: { 'x-forwarded-for': '199.99.99.99' },
+          query: { token: rawToken, action: 'info' },
+          body: {}
+        } as any,
+        res21
+      );
+      expect(res21.statusCode).toBe(429);
+    });
+
+    it('DÉFAUT 1 (a) : applique le plafond par destinataire (max 5 notifications / 24h et max 2 émetteurs distincts / 24h) sans bloquer le reste du SOS', async () => {
+      const targetPhone = '+2250711112222';
+      const targetHash = hashPhoneNumberForContact(targetPhone);
+      const otherPhone = '+2250733334444';
+      const otherHash = hashPhoneNumberForContact(otherPhone);
+
+      const mockDb = createInMemoryFirestore({
+        publicConfig: {
+          system: {
+            smsServerEnabled: true,
+            smsMonthlyLimit: 500,
+            smsMonthlyCount: 0
+          }
+        },
+        securitySettings: {
+          main: {
+            freeDailySosSmsLimit: 10
+          }
+        },
+        users: {
+          sender_1: { name: 'Émetteur 1' },
+          sender_2: { name: 'Émetteur 2' },
+          sender_3: { name: 'Émetteur 3' }
+        },
+        sosAlerts: {},
+        'users/sender_1/trustedContacts': {
+          c_shared: {
+            id: 'c_shared',
+            status: 'VERIFIED',
+            phoneHash: targetHash,
+            phoneEncrypted: encryptSecretText(targetPhone),
+            phoneMasked: '+22507******22'
+          }
+        },
+        'users/sender_2/trustedContacts': {
+          c_shared: {
+            id: 'c_shared',
+            status: 'VERIFIED',
+            phoneHash: targetHash,
+            phoneEncrypted: encryptSecretText(targetPhone),
+            phoneMasked: '+22507******22'
+          }
+        },
+        'users/sender_3/trustedContacts': {
+          c_shared: {
+            id: 'c_shared',
+            status: 'VERIFIED',
+            phoneHash: targetHash,
+            phoneEncrypted: encryptSecretText(targetPhone),
+            phoneMasked: '+22507******22'
+          },
+          c_other: {
+            id: 'c_other',
+            status: 'VERIFIED',
+            phoneHash: otherHash,
+            phoneEncrypted: encryptSecretText(otherPhone),
+            phoneMasked: '+22507******44'
+          }
+        }
+      });
+      __setMockAdminDbForTests(mockDb);
+
+      // 1. sender_1 déclenche 1 SOS -> destinataire notifié (1/5, émetteurs = [sender_1])
+      mockDb.store['sosAlerts']['sos_s1_1'] = { id: 'sos_s1_1', userId: 'sender_1', userName: 'Émetteur 1', city: 'Abidjan' };
+      const resS1 = createMockRes();
+      await handleSosNotifyContacts(
+        { _testAuthUser: { uid: 'sender_1' }, body: { sosId: 'sos_s1_1' } } as any,
+        resS1
+      );
+      expect(resS1.statusCode).toBe(200);
+      expect(resS1.body?.sentCount).toBe(1);
+
+      // 2. sender_2 déclenche 1 SOS -> destinataire notifié (2/5, émetteurs = [sender_1, sender_2])
+      mockDb.store['sosAlerts']['sos_s2_1'] = { id: 'sos_s2_1', userId: 'sender_2', userName: 'Émetteur 2', city: 'Abidjan' };
+      const resS2 = createMockRes();
+      await handleSosNotifyContacts(
+        { _testAuthUser: { uid: 'sender_2' }, body: { sosId: 'sos_s2_1' } } as any,
+        resS2
+      );
+      expect(resS2.statusCode).toBe(200);
+      expect(resS2.body?.sentCount).toBe(1);
+
+      // 3. sender_3 (3e émetteur distinct sur 24h) déclenche un SOS ayant c_shared ET c_other :
+      //    c_shared est ignoré (max 2 émetteurs distincts), mais le SOS continue et c_other est bien notifié !
+      mockDb.store['sosAlerts']['sos_s3_1'] = { id: 'sos_s3_1', userId: 'sender_3', userName: 'Émetteur 3', city: 'Abidjan' };
+      const resS3 = createMockRes();
+      await handleSosNotifyContacts(
+        { _testAuthUser: { uid: 'sender_3' }, body: { sosId: 'sos_s3_1' } } as any,
+        resS3
+      );
+      expect(resS3.statusCode).toBe(200);
+      expect(resS3.body?.sentCount).toBe(1);
+      expect(resS3.body?.results).toHaveLength(1);
+      expect(resS3.body?.results[0].contactId).toBe('c_other');
+
+      // 4. sender_1 envoie encore 3 SOS (total = 5 notifications pour targetHash sur 24h) -> tous passent
+      for (let k = 2; k <= 4; k++) {
+        const sosId = `sos_s1_${k}`;
+        mockDb.store['sosAlerts'][sosId] = { id: sosId, userId: 'sender_1', userName: 'Émetteur 1', city: 'Abidjan' };
+        const resK = createMockRes();
+        await handleSosNotifyContacts(
+          { _testAuthUser: { uid: 'sender_1' }, body: { sosId } } as any,
+          resK
+        );
+        expect(resK.statusCode).toBe(200);
+        expect(resK.body?.sentCount).toBe(1);
+      }
+
+      // 5. 6e notification vers targetHash en 24h (par sender_1) -> targetHash ignoré (plafond 5/24h atteint), la requête SOS réussit (200)
+      mockDb.store['sosAlerts']['sos_s1_6'] = { id: 'sos_s1_6', userId: 'sender_1', userName: 'Émetteur 1', city: 'Abidjan' };
+      const res6 = createMockRes();
+      await handleSosNotifyContacts(
+        { _testAuthUser: { uid: 'sender_1' }, body: { sosId: 'sos_s1_6' } } as any,
+        res6
+      );
+      expect(res6.statusCode).toBe(200);
+      expect(res6.body?.sentCount).toBe(0);
+      expect(res6.body?.results).toHaveLength(0);
+    });
+
+    it('DÉFAUT 1 (b) : interdit au propriétaire d’accepter son propre lien (403), exige le compte lié si le numéro appartient à un compte AfriSOS vérifié (403), mais autorise toujours refus et retrait sans compte', async () => {
+      const verifiedPhone = '+2250755556666';
+      const verifiedHash = hashPhoneNumberForContact(verifiedPhone);
+      const tokenNoAccount = 'e'.repeat(48);
+      const hashNoAccount = hashInviteToken(tokenNoAccount);
+      const tokenWithAccount = 'f'.repeat(48);
+      const hashWithAccount = hashInviteToken(tokenWithAccount);
+      const nowMs = Date.now();
+
+      const mockDb = createInMemoryFirestore({
+        users: {
+          user_citoyen_1: { name: 'Kouassi Marc' },
+          user_verified_contact: {
+            id: 'user_verified_contact',
+            name: 'Konan Serge',
+            phone: verifiedPhone,
+            phoneHash: verifiedHash,
+            phoneVerified: true
+          }
+        },
+        'users/user_citoyen_1/trustedContacts': {
+          cnt_no_account: {
+            id: 'cnt_no_account',
+            uid: 'user_citoyen_1',
+            phoneHash: 'hash_sans_compte',
+            phoneEncrypted: encryptSecretText('+2250788889999'),
+            phoneMasked: '+22507******99',
+            status: 'PENDING'
+          },
+          cnt_with_account: {
+            id: 'cnt_with_account',
+            uid: 'user_citoyen_1',
+            phoneHash: verifiedHash,
+            phoneEncrypted: encryptSecretText(verifiedPhone),
+            phoneMasked: '+22507******66',
+            status: 'PENDING'
+          }
+        },
+        trustedContactInvites: {
+          [hashNoAccount]: {
+            tokenHash: hashNoAccount,
+            uid: 'user_citoyen_1',
+            contactId: 'cnt_no_account',
+            phoneHash: 'hash_sans_compte',
+            status: 'PENDING',
+            expiresAtMs: nowMs + 3600_000,
+            usedAt: null
+          },
+          [hashWithAccount]: {
+            tokenHash: hashWithAccount,
+            uid: 'user_citoyen_1',
+            contactId: 'cnt_with_account',
+            phoneHash: verifiedHash,
+            status: 'PENDING',
+            expiresAtMs: nowMs + 3600_000,
+            usedAt: null
+          }
+        }
+      });
+      __setMockAdminDbForTests(mockDb);
+
+      // 1. Le propriétaire (user_citoyen_1) tente d'accepter lui-même son propre lien -> 403
+      const resOwnerSelfAccept = createMockRes();
+      await handleContactConfirm(
+        {
+          method: 'POST',
+          path: '/api/contacts/confirm',
+          ip: '198.51.100.30',
+          headers: { authorization: 'Bearer owner_token' },
+          _testAuthUser: { uid: 'user_citoyen_1' },
+          query: {},
+          body: { token: tokenNoAccount, action: 'accept' }
+        } as any,
+        resOwnerSelfAccept
+      );
+      expect(resOwnerSelfAccept.statusCode).toBe(403);
+      expect(mockDb.store['users/user_citoyen_1/trustedContacts'].cnt_no_account.status).toBe('PENDING');
+
+      // 2. Pour un contact ayant un compte AfriSOS vérifié, tentative d'acceptation sans être connecté -> 403
+      const resUnauthAccountAccept = createMockRes();
+      await handleContactConfirm(
+        {
+          method: 'POST',
+          path: '/api/contacts/confirm',
+          ip: '198.51.100.31',
+          headers: {},
+          query: {},
+          body: { token: tokenWithAccount, action: 'accept' }
+        } as any,
+        resUnauthAccountAccept
+      );
+      expect(resUnauthAccountAccept.statusCode).toBe(403);
+      expect(resUnauthAccountAccept.body?.error).toBe('Connecte-toi avec le compte lié à ce numéro pour confirmer');
+      expect(mockDb.store['users/user_citoyen_1/trustedContacts'].cnt_with_account.status).toBe('PENDING');
+
+      // 3. Tentative d'acceptation avec un mauvais compte AfriSOS -> 403
+      const resWrongAccountAccept = createMockRes();
+      await handleContactConfirm(
+        {
+          method: 'POST',
+          path: '/api/contacts/confirm',
+          ip: '198.51.100.31',
+          headers: { authorization: 'Bearer wrong_token' },
+          _testAuthUser: { uid: 'other_random_user' },
+          query: {},
+          body: { token: tokenWithAccount, action: 'accept' }
+        } as any,
+        resWrongAccountAccept
+      );
+      expect(resWrongAccountAccept.statusCode).toBe(403);
+      expect(resWrongAccountAccept.body?.error).toBe('Connecte-toi avec le compte lié à ce numéro pour confirmer');
+
+      // 4. Acceptation avec le bon compte AfriSOS (user_verified_contact) -> 200 VERIFIED
+      const resValidAccountAccept = createMockRes();
+      await handleContactConfirm(
+        {
+          method: 'POST',
+          path: '/api/contacts/confirm',
+          ip: '198.51.100.31',
+          headers: { authorization: 'Bearer valid_contact_token' },
+          _testAuthUser: { uid: 'user_verified_contact' },
+          query: {},
+          body: { token: tokenWithAccount, action: 'accept' }
+        } as any,
+        resValidAccountAccept
+      );
+      expect(resValidAccountAccept.statusCode).toBe(200);
+      expect(resValidAccountAccept.body?.status).toBe('VERIFIED');
+      expect(mockDb.store['users/user_citoyen_1/trustedContacts'].cnt_with_account.status).toBe('VERIFIED');
+
+      // 5. Retrait (withdraw) par tout porteur du lien SANS être connecté -> 200 OPTED_OUT
+      const resWithdrawNoAuth = createMockRes();
+      await handleContactConfirm(
+        {
+          method: 'POST',
+          path: '/api/contacts/confirm',
+          ip: '198.51.100.31',
+          headers: {},
+          query: {},
+          body: { token: tokenWithAccount, action: 'withdraw' }
+        } as any,
+        resWithdrawNoAuth
+      );
+      expect(resWithdrawNoAuth.statusCode).toBe(200);
+      expect(resWithdrawNoAuth.body?.status).toBe('OPTED_OUT');
+      expect(mockDb.store['users/user_citoyen_1/trustedContacts'].cnt_with_account.status).toBe('OPTED_OUT');
+
+      // 6. Refus (refuse) sans compte -> toujours possible (200 OPTED_OUT)
+      const resRefuseNoAuth = createMockRes();
+      await handleContactConfirm(
+        {
+          method: 'POST',
+          path: '/api/contacts/confirm',
+          ip: '198.51.100.32',
+          headers: {},
+          query: {},
+          body: { token: tokenNoAccount, action: 'refuse' }
+        } as any,
+        resRefuseNoAuth
+      );
+      expect(resRefuseNoAuth.statusCode).toBe(200);
+      expect(resRefuseNoAuth.body?.status).toBe('OPTED_OUT');
+      expect(mockDb.store['users/user_citoyen_1/trustedContacts'].cnt_no_account.status).toBe('OPTED_OUT');
     });
   });
 
