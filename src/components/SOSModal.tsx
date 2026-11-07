@@ -150,7 +150,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
     refreshStatus();
   }, [isOpen, selectedCity]);
 
-  // Synchronize pending local contact changes when network comes back online
+  // Synchronize pending local contact changes and pending SOS notifications when network comes back online
   useEffect(() => {
     const handleOnlineSync = () => {
       EmergencyContactRepository.syncWithServer()
@@ -158,10 +158,63 @@ export const SOSModal: React.FC<SOSModalProps> = ({
           setContacts(merged);
         })
         .catch(() => {});
+
+      const active = SOSRepository.getActiveSOS();
+      if (active && active.status !== 'RESOLVED' && active.status !== 'CANCELLED') {
+        const createdAtMs = active.createdAt
+          ? new Date(active.createdAt).getTime()
+          : active.timestamp
+            ? new Date(active.timestamp).getTime()
+            : 0;
+        const ageMs = Date.now() - createdAtMs;
+        if (ageMs > 30 * 60 * 1000) {
+          setNoticeMessage("Réseau revenu : prévenez vos proches manuellement");
+        }
+      }
     };
+
+    const handleSosContactsNotified = (e: any) => {
+      const detail = e?.detail;
+      if (!detail) return;
+      if (detail.expired) {
+        setNoticeMessage("Réseau revenu : prévenez vos proches manuellement");
+      } else if (detail.message) {
+        setNoticeMessage(detail.message);
+      }
+      if (detail.results && Array.isArray(detail.results)) {
+        const initialStatuses: Record<string, 'livré' | 'échec'> = {};
+        for (const r of detail.results) {
+          if (!r || typeof r !== 'object') continue;
+          const cid = r.contactId || r.id;
+          const st = String(r.status || '').toLowerCase().trim();
+          const isSuccess =
+            r.ok === true ||
+            r.success === true ||
+            st === 'envoyé' ||
+            st === 'envoye' ||
+            st === 'sent' ||
+            st === 'livré' ||
+            st === 'livre' ||
+            st === 'delivered';
+          if (cid) {
+            initialStatuses[cid] = isSuccess ? 'livré' : 'échec';
+          }
+        }
+        if (Object.keys(initialStatuses).length > 0) {
+          setContactNotifications((prev) => ({ ...prev, ...initialStatuses }));
+        }
+      }
+      const refreshedActive = SOSRepository.getActiveSOS();
+      if (refreshedActive) {
+        setActiveSOS({ ...refreshedActive });
+      }
+    };
+
     window.addEventListener('online', handleOnlineSync);
+    window.addEventListener('afrisos:sos-contacts-notified', handleSosContactsNotified as EventListener);
     return () => {
       window.removeEventListener('online', handleOnlineSync);
+      window.removeEventListener('afrisos:sos-contacts-notified', handleSosContactsNotified as EventListener);
     };
   }, []);
 
@@ -481,6 +534,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
         emergencyContactsNotified: contacts.map(c => c.id)
       });
 
+      if (ensuredShareId) {
+        created.shareId = ensuredShareId;
+        SOSRepository.setActiveSOS(created);
+      }
+
       setActiveSOS(created);
       setContactNotifications({});
 
@@ -575,6 +633,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
           console.warn('[SOSModal] Server SMS notify-contacts warning:', err);
         } finally {
           if (timeoutId) clearTimeout(timeoutId);
+          created.contactsNotificationAttempted = true;
+          created.contactsNotificationConfirmed = sentCount > 0;
+          created.contactsNotifiedAt = new Date().toISOString();
+          SOSRepository.setActiveSOS(created);
+          setActiveSOS({ ...created });
         }
       }
 
@@ -605,6 +668,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     setIsLoadingStatus(true);
     try {
       await SOSRepository.flushQueue();
+      await SOSRepository.syncPendingSOSNotification();
       const updated = SOSRepository.getActiveSOS();
       setActiveSOS(updated);
       setNoticeMessage("Synchronisation terminée.");

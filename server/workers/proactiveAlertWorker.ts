@@ -1,4 +1,4 @@
-import { Firestore } from "firebase-admin/firestore";
+import { Firestore, FieldValue } from "firebase-admin/firestore";
 import webpush from "web-push";
 import { RaphaelMemory } from "../../src/types/raphaelMemory";
 
@@ -167,10 +167,21 @@ export interface WatchedPlaceNotificationResult {
  * Si l'incident survient dans un rayon de 2 km (ou alertRadiusKm configuré),
  * crée une notification réelle dans Firestore (users/{uid}/notifications) et envoie un Web Push VAPID.
  */
+let isProactiveAlertsRunning = false;
+
+export function getIsProactiveAlertsRunning(): boolean {
+  return isProactiveAlertsRunning;
+}
+
+export function resetProactiveAlertsRunningForTest(): void {
+  isProactiveAlertsRunning = false;
+}
+
 export async function notifyWatchedPlacesForIncident(
   adminDb: Firestore | null,
   vapidKeys: { subject: string; publicKey: string; privateKey: string } | null,
-  incident: WatchedPlaceIncidentInput
+  incident: WatchedPlaceIncidentInput,
+  cachedPlaces?: any[]
 ): Promise<WatchedPlaceNotificationResult> {
   const summary: WatchedPlaceNotificationResult = {
     checkedPlaces: 0,
@@ -189,16 +200,22 @@ export async function notifyWatchedPlacesForIncident(
   }
 
   try {
-    const placesSnap = await adminDb.collectionGroup("favoritePlaces").get();
-    if (placesSnap.empty) return summary;
+    let placesDocs: any[] = [];
+    if (cachedPlaces && Array.isArray(cachedPlaces)) {
+      placesDocs = cachedPlaces;
+    } else {
+      const placesSnap = await adminDb.collectionGroup("favoritePlaces").get();
+      placesDocs = placesSnap.docs;
+    }
+    if (!placesDocs || placesDocs.length === 0) return summary;
 
     const incidentTypeLabel = formatIncidentTypeLabel(incident.type, incident.title);
 
-    for (const placeDoc of placesSnap.docs) {
-      const placeData = placeDoc.data();
+    for (const placeDoc of placesDocs) {
+      const placeData = typeof placeDoc.data === "function" ? placeDoc.data() : placeDoc;
       if (!placeData || placeData.active === false) continue;
 
-      const ownerUid = placeData.userId || placeDoc.ref.parent.parent?.id;
+      const ownerUid = placeData.userId || placeDoc.ref?.parent?.parent?.id;
       if (!ownerUid || ownerUid === "guest" || ownerUid === "guest_user_id") continue;
 
       const placeLat =
@@ -306,6 +323,19 @@ export async function notifyWatchedPlacesForIncident(
   return summary;
 }
 
+function getIncidentTimestampMs(data: any): number | null {
+  if (data?.createdAt) {
+    const t = new Date(data.createdAt).getTime();
+    if (!isNaN(t)) return t;
+  }
+  const alt = data?.timestamp || data?.updatedAt || data?.date;
+  if (alt) {
+    const t = typeof alt === "number" ? alt : new Date(alt).getTime();
+    if (!isNaN(t)) return t;
+  }
+  return null;
+}
+
 /**
  * MOTEUR D'ANALYSE PROACTIVE DE RAPHAËL (AfriSOS V2.0)
  * Évalue périodiquement les contextes utilisateurs (RaphaelMemory) et les Lieux Surveillés
@@ -328,15 +358,28 @@ export async function evaluateProactiveAlerts(
 
   if (!adminDb) return result;
 
+  if (isProactiveAlertsRunning) {
+    console.log("[Proactive Alerts Worker] Ignoré : une exécution est déjà en cours.");
+    return result;
+  }
+
+  isProactiveAlertsRunning = true;
+  let totalReads = 0;
+
   try {
     const now = Date.now();
-    const fourHoursAgo = new Date(now - 4 * 60 * 60 * 1000).toISOString();
+    const fourHoursAgoMs = now - 4 * 60 * 60 * 1000;
+    const fourHoursAgo = new Date(fourHoursAgoMs).toISOString();
 
-    // 1. Récupération des incidents actifs non résolus
+    // 1. Récupération bornée des incidents créés au cours des 4 dernières heures (max 300)
     const incidentsSnap = await adminDb.collection("incidents")
-      .where("status", "!=", "RESOLVED")
+      .where("createdAt", ">=", fourHoursAgo)
+      .limit(300)
       .get();
 
+    totalReads += Math.max(1, incidentsSnap.docs.length);
+
+    const candidatesForWatchedPlaces: Array<{ doc: any; data: any }> = [];
     const activeCriticalIncidents: Array<{
       id: string;
       title: string;
@@ -350,43 +393,106 @@ export async function evaluateProactiveAlerts(
     }> = [];
 
     for (const doc of incidentsSnap.docs) {
-      const data = doc.data();
-      const createdAt = data.createdAt || '';
-      const isSevere = data.severity === 'eleve' || data.severity === 'critique';
-      const isHazard = (data.type || '').toLowerCase().match(/(inondation|accident|agression|blocage|incendie|eboulement|manifestation|route_bloquee|danger|coupure|trafic)/);
+      const data = doc.data() || {};
+      const incidentTimeMs = getIncidentTimestampMs(data);
 
-      if (!createdAt || createdAt >= fourHoursAgo) {
-        // Évaluer la proximité avec chaque lieu surveillé (rayon 2 km par défaut)
-        const watchedRes = await notifyWatchedPlacesForIncident(adminDb, vapidKeys, {
-          id: doc.id,
-          type: data.type,
-          title: data.title,
-          description: data.description,
-          severity: data.severity,
-          lat: data.location?.lat ?? data.lat,
-          lng: data.location?.lng ?? data.lng,
-          location: data.location
-        });
-        if (watchedRes.notificationsCreated > 0) {
-          result.alertsSent += watchedRes.notificationsCreated;
+      // Traiter les incidents sans createdAt UNIQUEMENT s'ils ont moins de 4 h par un autre champ fiable ; sinon les ignorer
+      if (!incidentTimeMs || incidentTimeMs < fourHoursAgoMs) {
+        continue;
+      }
+
+      if (data.status === "RESOLVED" || data.confidenceStatus === "resolu") {
+        continue;
+      }
+
+      // Candidat pour les lieux surveillés : seulement si pas encore notifié et coordonnées valides
+      if (!data.watchedPlacesNotifiedAt) {
+        const lat = data.location?.lat ?? data.lat;
+        const lng = data.location?.lng ?? data.lng;
+        if (typeof lat === "number" && typeof lng === "number" && !isNaN(lat) && !isNaN(lng)) {
+          candidatesForWatchedPlaces.push({ doc, data });
         }
       }
 
-      if ((isSevere || isHazard) && (!createdAt || createdAt >= fourHoursAgo)) {
+      const isSevere = data.severity === "eleve" || data.severity === "critique";
+      const isHazard = (data.type || "")
+        .toLowerCase()
+        .match(/(inondation|accident|agression|blocage|incendie|eboulement|manifestation|route_bloquee|danger|coupure|trafic)/);
+
+      if (isSevere || isHazard) {
         activeCriticalIncidents.push({
           id: doc.id,
-          title: data.title || data.description?.slice(0, 45) || 'Incident en cours',
-          description: data.description || '',
-          district: (data.district || data.communeId || data.location?.addressName || '').toLowerCase(),
-          city: (data.city || data.location?.city || '').toLowerCase(),
-          severity: data.severity || 'modere',
-          type: data.type || 'INCIDENT',
+          title: data.title || data.description?.slice(0, 45) || "Incident en cours",
+          description: data.description || "",
+          district: (data.district || data.communeId || data.location?.addressName || "").toLowerCase(),
+          city: (data.city || data.location?.city || "").toLowerCase(),
+          severity: data.severity || "modere",
+          type: data.type || "INCIDENT",
           lat: data.location?.lat ?? data.lat,
           lng: data.location?.lng ?? data.lng
         });
       }
     }
 
+    // Traitement des lieux surveillés : lire favoritePlaces UNE SEULE FOIS, et seulement si au moins un incident à traiter
+    if (candidatesForWatchedPlaces.length > 0) {
+      const placesSnap = await adminDb.collectionGroup("favoritePlaces").get();
+      totalReads += Math.max(1, placesSnap.docs.length);
+      const cachedPlacesDocs = placesSnap.docs;
+
+      for (const { doc, data } of candidatesForWatchedPlaces) {
+        if (data.watchedPlacesNotifiedAt) {
+          continue;
+        }
+
+        let marked = false;
+        try {
+          await adminDb.runTransaction(async (transaction) => {
+            const docRef = adminDb.collection("incidents").doc(doc.id);
+            const snap = await transaction.get(docRef);
+            totalReads++;
+            if (!snap.exists) return;
+            const currentData = snap.data();
+            if (currentData?.watchedPlacesNotifiedAt) {
+              return;
+            }
+            transaction.update(docRef, {
+              watchedPlacesNotifiedAt: FieldValue.serverTimestamp()
+            });
+            marked = true;
+          });
+        } catch (txErr: any) {
+          console.warn(`[ProactiveAlertWorker] Transaction mark warning pour ${doc.id}:`, txErr?.message || txErr);
+          marked = false;
+        }
+
+        if (!marked) {
+          continue;
+        }
+
+        const watchedRes = await notifyWatchedPlacesForIncident(
+          adminDb,
+          vapidKeys,
+          {
+            id: doc.id,
+            type: data.type,
+            title: data.title,
+            description: data.description,
+            severity: data.severity,
+            lat: data.location?.lat ?? data.lat,
+            lng: data.location?.lng ?? data.lng,
+            location: data.location
+          },
+          cachedPlacesDocs
+        );
+
+        if (watchedRes.notificationsCreated > 0) {
+          result.alertsSent += watchedRes.notificationsCreated;
+        }
+      }
+    }
+
+    // Si aucun incident critique pour Raphaël Memory : ne pas relire raphaelMemory
     if (activeCriticalIncidents.length === 0) {
       return result;
     }
@@ -395,6 +501,7 @@ export async function evaluateProactiveAlerts(
 
     // 2. Parcourir les mémoires enregistrées dans users/{uid}/raphaelMemory
     const memorySnap = await adminDb.collectionGroup("raphaelMemory").get();
+    totalReads += Math.max(1, memorySnap.docs.length);
 
     for (const memDoc of memorySnap.docs) {
       if (memDoc.id !== 'profile') continue;
@@ -433,6 +540,7 @@ export async function evaluateProactiveAlerts(
       // 4. Anti-flood / Cooldown : Évite les notifications répétitives pour un même incident (cooldown de 3 heures)
       const alertLogRef = adminDb.collection("users").doc(uid).collection("proactiveAlerts").doc(matchingIncident.id);
       const alertLogSnap = await alertLogRef.get();
+      totalReads++;
       if (alertLogSnap.exists) {
         const lastSent = alertLogSnap.data()?.sentAt;
         if (lastSent && (now - new Date(lastSent).getTime()) < 3 * 60 * 60 * 1000) {
@@ -489,6 +597,9 @@ export async function evaluateProactiveAlerts(
     }
   } catch (err: any) {
     console.error("[Proactive Alerts Worker Error]:", err?.message || err);
+  } finally {
+    isProactiveAlertsRunning = false;
+    console.log(`[Proactive Alerts Worker] Exécution terminée : ${totalReads} lectures Firestore journalisées, ${result.alertsSent} notification(s) envoyée(s).`);
   }
 
   return result;

@@ -1,7 +1,7 @@
 importScripts('/push-handlers.js');
 
-const CACHE_NAME = 'afrisos-v1.0.0';
-const SW_VERSION = 'v1.4.8';
+const CACHE_NAME = 'afrisos-v1.0.1';
+const SW_VERSION = 'v1.4.9';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const OFFLINE_FALLBACK_URL = '/offline.html';
 const ASSETS_TO_CACHE = [
@@ -94,28 +94,48 @@ self.addEventListener('fetch', (event) => {
     return; // Let browser handle these directly
   }
 
-  // 1. Navigation requests (HTML page loads / SPA routes): Network-first with French offline fallback
+  // 1. Navigation requests (HTML page loads / SPA routes): Network-first with 4s timeout & French offline fallback
   if (event.request.mode === 'navigate' || event.request.headers.get('accept')?.includes('text/html')) {
     event.respondWith(
-      fetch(event.request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const copy = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
-          }
-          return networkResponse;
-        })
-        .catch(async () => {
-          console.log('[SW] Offline navigation fallback triggered');
-          const cachedShell = (await caches.match('/')) || (await caches.match('/index.html'));
-          if (cachedShell) return cachedShell;
-          const offlineFallback = await caches.match(OFFLINE_FALLBACK_URL);
-          if (offlineFallback) return offlineFallback;
-          return new Response(
-            '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AfriSOS — Pas de connexion</title></head><body style="font-family:sans-serif;text-align:center;padding:40px;"><h1>Pas de connexion</h1><p>Vérifiez votre connexion Internet et réessayez.</p><button onclick="location.reload()">Réessayer</button></body></html>',
-            { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-          );
-        })
+      (async () => {
+        let timerId;
+        const networkPromise = fetch(event.request)
+          .then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200) {
+              const copy = networkResponse.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
+            }
+            return networkResponse;
+          })
+          .catch(async () => {
+            console.log('[SW] Offline navigation fallback triggered');
+            const cachedShell = (await caches.match('/')) || (await caches.match('/index.html'));
+            if (cachedShell) return cachedShell;
+            const offlineFallback = await caches.match(OFFLINE_FALLBACK_URL);
+            if (offlineFallback) return offlineFallback;
+            return new Response(
+              '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AfriSOS — Pas de connexion</title></head><body style="font-family:sans-serif;text-align:center;padding:40px;"><h1>Pas de connexion</h1><p>Vérifiez votre connexion Internet et réessayez.</p><button onclick="location.reload()">Réessayer</button></body></html>',
+              { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+            );
+          });
+
+        const timeoutPromise = new Promise((resolve) => {
+          timerId = setTimeout(async () => {
+            const cachedShell = (await caches.match('/')) || (await caches.match('/index.html'));
+            if (cachedShell) {
+              console.log('[SW] Navigation network timeout (4s): serving cached shell');
+              resolve(cachedShell);
+            }
+          }, 4000);
+        });
+
+        const response = await Promise.race([networkPromise, timeoutPromise]);
+        if (response) {
+          clearTimeout(timerId);
+          return response;
+        }
+        return await networkPromise;
+      })()
     );
     return;
   }

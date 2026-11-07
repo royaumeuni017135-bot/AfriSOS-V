@@ -5,6 +5,7 @@ import { collection, doc, setDoc, updateDoc, getDocs, query, where } from 'fireb
 import { UserRepository } from './UserRepository';
 import { ProtectedTripRepository } from './ProtectedTripRepository';
 import { NotificationService } from '../services/NotificationService';
+import { EmergencyContactRepository } from './EmergencyContactRepository';
 
 const ACTIVE_SOS_STORAGE_KEY = 'afrisos_active_sos_v1';
 const SOS_HISTORY_STORAGE_KEY = 'afrisos_sos_history_v1';
@@ -14,9 +15,19 @@ const SOS_COOLDOWN_MS = 30 * 1000; // Cooldown anti-spam 30s
 
 export class SOSRepository {
   private static listenersInitialized = false;
+  private static isSyncingContactsNotification = false;
 
   /**
-   * Initializes network listener to automatically flush queued SOS alerts when reconnected.
+   * Reset listener status for tests
+   */
+  static resetAutoSyncForTests(): void {
+    this.listenersInitialized = false;
+    this.isSyncingContactsNotification = false;
+  }
+
+  /**
+   * Initializes network listener to automatically flush queued SOS alerts
+   * and notify contacts if within 30 minutes when reconnected.
    */
   static initAutoSync(): void {
     if (this.listenersInitialized || typeof window === 'undefined') return;
@@ -25,7 +36,143 @@ export class SOSRepository {
     window.addEventListener('online', () => {
       console.log('[SOSRepository] Network restored. Flushing offline SOS queue...');
       this.flushQueue().catch((err) => console.warn('[SOSRepository] Queue flush error:', err));
+      this.syncPendingSOSNotification().catch((err) => console.warn('[SOSRepository] Pending SOS notification error:', err));
     });
+  }
+
+  /**
+   * Au retour du réseau : si un SOS actif non résolu a moins de 30 minutes et que la notification
+   * des contacts n'a pas été confirmée, appelle UNE fois /api/sos/notify-contacts (même corps qu'au déclenchement, avec jeton Firebase),
+   * puis mémorise le résultat pour ne pas rappeler. Après 30 minutes, ne rien envoyer et notifier l'interface.
+   */
+  static async syncPendingSOSNotification(): Promise<{ called: boolean; expired: boolean; sentCount: number }> {
+    if (this.isSyncingContactsNotification) return { called: false, expired: false, sentCount: 0 };
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return { called: false, expired: false, sentCount: 0 };
+
+    const active = this.getActiveSOS();
+    if (!active || active.status === 'RESOLVED' || active.status === 'CANCELLED') {
+      return { called: false, expired: false, sentCount: 0 };
+    }
+
+    // Si la notification des contacts a déjà été confirmée ou tentée, ne pas rappeler
+    if (active.contactsNotificationConfirmed || active.contactsNotificationAttempted) {
+      return { called: false, expired: false, sentCount: 0 };
+    }
+
+    const createdAtMs = active.createdAt
+      ? new Date(active.createdAt).getTime()
+      : active.timestamp
+        ? new Date(active.timestamp).getTime()
+        : 0;
+    const now = Date.now();
+    const ageMs = now - createdAtMs;
+
+    // Si l'alerte a plus de 30 minutes : ne rien envoyer et afficher dans l'écran SOS
+    if (ageMs > 30 * 60 * 1000) {
+      active.contactsNotificationAttempted = true;
+      this.setActiveSOS(active);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('afrisos:sos-contacts-notified', {
+          detail: {
+            sosId: active.id,
+            expired: true,
+            message: 'Réseau revenu : prévenez vos proches manuellement',
+            results: [],
+            sentCount: 0
+          }
+        }));
+      }
+      return { called: false, expired: true, sentCount: 0 };
+    }
+
+    this.isSyncingContactsNotification = true;
+    // Mémoriser la tentative immédiatement pour empêcher tout double appel concurrent
+    active.contactsNotificationAttempted = true;
+    this.setActiveSOS(active);
+
+    let sentCount = 0;
+    let results: any[] = [];
+    let token = '';
+
+    try {
+      if (auth?.currentUser && typeof auth.currentUser.getIdToken === 'function') {
+        try {
+          token = await auth.currentUser.getIdToken();
+        } catch {
+          token = '';
+        }
+      }
+
+      const contacts = EmergencyContactRepository.getAll().slice(0, 5);
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      let timeoutId: any = null;
+      const timeoutPromise = new Promise<null>((resolve) => {
+        timeoutId = setTimeout(() => {
+          if (controller) controller.abort();
+          resolve(null);
+        }, 5000);
+      });
+
+      const fetchPromise = fetch('/api/sos/notify-contacts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          sosId: active.id,
+          shareId: active.shareId || undefined,
+          contacts: contacts.map(c => ({
+            id: c.id,
+            name: c.name,
+            relation: c.relation,
+            phone: c.phone
+          }))
+        }),
+        ...(controller ? { signal: controller.signal } : {})
+      });
+
+      const res = await Promise.race([fetchPromise, timeoutPromise]);
+      if (timeoutId) clearTimeout(timeoutId);
+
+      if (res && (res as Response).ok) {
+        const response = res as Response;
+        const data = await response.json().catch(() => null);
+        if (data && data.disabled !== true) {
+          results = Array.isArray(data.results) ? data.results : [];
+          for (const r of results) {
+            const st = String(r?.status || '').toLowerCase().trim();
+            const ok = r?.ok === true || r?.success === true || st === 'envoyé' || st === 'sent' || st === 'livré' || st === 'delivered';
+            if (ok) sentCount++;
+          }
+        }
+        active.contactsNotificationConfirmed = true;
+      }
+    } catch (err) {
+      console.warn('[SOSRepository] notify-contacts on reconnect warning:', err);
+    } finally {
+      this.isSyncingContactsNotification = false;
+      active.contactsNotifiedAt = new Date().toISOString();
+      this.setActiveSOS(active);
+    }
+
+    const message = sentCount > 0
+      ? `Alerte enregistrée. SMS envoyés à ${sentCount} contact(s)`
+      : "Alerte enregistrée. Aucun SMS automatique n'a été envoyé. Prévenez vos proches avec les boutons ci-dessous et appelez les secours (180, 185, 170)";
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('afrisos:sos-contacts-notified', {
+        detail: {
+          sosId: active.id,
+          expired: false,
+          sentCount,
+          results,
+          message
+        }
+      }));
+    }
+
+    return { called: true, expired: false, sentCount };
   }
 
   /**
