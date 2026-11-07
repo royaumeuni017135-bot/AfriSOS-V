@@ -269,6 +269,10 @@ export interface SOSAlertData {
   resolvedAt?: string;
   resolvedBy?: string;
   resolutionNote?: string;
+  contactsNotificationConfirmed?: boolean;
+  contactsNotificationAttempted?: boolean;
+  contactsNotifiedAt?: string;
+  shareId?: string;
 }
 
 export interface SentinelleUser {
