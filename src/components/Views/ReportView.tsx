@@ -24,7 +24,8 @@ import {
   X, 
   AlertCircle, 
   Info, 
-  Settings
+  Settings,
+  Loader2
 } from 'lucide-react';
 import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint, MediaItem } from '../../types';
 import { getExpirationDurationHours } from '../../config/expirationConfig';
@@ -141,14 +142,28 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       if (initialDraft.district) setDistrict(initialDraft.district);
       if (initialDraft.addressName) setAddressName(initialDraft.addressName);
       if (initialDraft.description) setDescription(initialDraft.description);
+      const draftLat = (initialDraft as any).latitude ?? (initialDraft as any).lat;
+      const draftLng = (initialDraft as any).longitude ?? (initialDraft as any).lng;
+      if (typeof draftLat === 'number' && typeof draftLng === 'number') {
+        setGpsLocation({ lat: draftLat, lng: draftLng });
+        setSelectedCoordinates({ lat: draftLat, lng: draftLng });
+      }
     }
   }, [initialDraft]);
 
   const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>([]);
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
 
-  const [gpsLocation, setGpsLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [selectedCoordinates, setSelectedCoordinates] = useState<{ lat: number; lng: number } | null>(null);
+  const initialDraftLat = (initialDraft as any)?.latitude ?? (initialDraft as any)?.lat;
+  const initialDraftLng = (initialDraft as any)?.longitude ?? (initialDraft as any)?.lng;
+  const hasInitialCoords = typeof initialDraftLat === 'number' && typeof initialDraftLng === 'number';
+
+  const [gpsLocation, setGpsLocation] = useState<{ lat: number; lng: number } | null>(
+    hasInitialCoords ? { lat: initialDraftLat, lng: initialDraftLng } : null
+  );
+  const [selectedCoordinates, setSelectedCoordinates] = useState<{ lat: number; lng: number } | null>(
+    hasInitialCoords ? { lat: initialDraftLat, lng: initialDraftLng } : null
+  );
   const [locationSource, setLocationSource] = useState<'GPS' | 'SEARCH' | 'MAP' | 'DEFAULT'>('DEFAULT');
 
   const [gpsStatus, setGpsStatus] = useState<'AUTHORIZED' | 'DENIED' | 'UNAVAILABLE' | 'TIMEOUT' | 'NOT_REQUESTED'>('NOT_REQUESTED');
@@ -227,6 +242,17 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       processFiles(initialMediaFiles);
     }
   }, []);
+
+  // Nettoyage des URLs d'aperçu à la fermeture du composant
+  useEffect(() => {
+    return () => {
+      selectedMedia.forEach(m => {
+        if (m.preview && m.preview.startsWith('blob:')) {
+          try { URL.revokeObjectURL(m.preview); } catch (_) {}
+        }
+      });
+    };
+  }, [selectedMedia]);
 
   const handleRequestGpsLocation = async () => {
     setIsLocating(true);
@@ -423,9 +449,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const executeFinalSubmit = async () => {
     if (submissionLockRef.current) return;
     if (isGuest || !firebaseUser) {
+      setShowConfirmationModal(false);
       triggerAuthRequiredModal("Pour publier un signalement d'incident, vous devez vous connecter avec votre compte Google.");
       return;
     }
+
+    submissionLockRef.current = true;
+    setIsSubmitting(true);
 
     const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || "Incident"} · ${district}`;
     const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
@@ -495,16 +525,33 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       videos: videosToUpload
     };
 
-    // Enrôler dans la file MediaJobQueue (survit fermeture, verrouillage, coupure réseau)
-    MediaJobQueue.enqueue(jobPayload, filesMap).catch((err) => {
-      console.error('[ReportView] Erreur MediaJobQueue.enqueue:', err);
-    });
+    // Enrôler dans la file MediaJobQueue avec délai maximum de 15 secondes
+    try {
+      const enqueuePromise = MediaJobQueue.enqueue(jobPayload, filesMap);
+      let enqueueTimer: any;
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        enqueueTimer = setTimeout(() => {
+          reject(new Error("Délai de préparation du signalement dépassé (15s)"));
+        }, 15000);
+      });
 
-    // Fermeture immédiate du résumé et du formulaire pour retour direct au fil
-    setShowConfirmationModal(false);
-    onReportSuccess();
-    if (onClose) onClose();
-    else if (onBack) onBack();
+      await Promise.race([enqueuePromise, timeoutPromise]).finally(() => {
+        clearTimeout(enqueueTimer);
+      });
+
+      // Fermeture immédiate du résumé et du formulaire pour retour direct au fil SEULEMENT en cas de succès
+      setShowConfirmationModal(false);
+      onReportSuccess();
+      if (onClose) onClose();
+      else if (onBack) onBack();
+    } catch (err: any) {
+      console.error('[ReportView] Erreur MediaJobQueue.enqueue:', err);
+      setShowConfirmationModal(false);
+      setSubmissionError("La vidéo n'a pas pu être préparée pour l'envoi. Essaie une vidéo plus courte ou réessaie.");
+    } finally {
+      submissionLockRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleCloseForm = () => {
@@ -558,6 +605,27 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* ZONE CONTENU DÉFILANT */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-4 afrisos-keyboard-scroll-pad">
+        {/* BANNIÈRE D'ERREUR PRÉPARATION / ENVOI */}
+        {submissionError && (
+          <div
+            data-testid="report-submission-error"
+            className="p-3 bg-red-950/80 border border-red-500/80 rounded-2xl text-red-200 text-xs flex items-start gap-2 shadow-lg"
+          >
+            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <p className="font-bold">{submissionError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSubmissionError(null)}
+              className="text-red-400 hover:text-white p-1 cursor-pointer"
+              aria-label="Fermer le message"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* 2. IDENTITÉ DU SIGNALEUR & PASTILLES (CATÉGORIE, LIEU, GRAVITÉ) */}
         <div className="space-y-2.5">
           <div className="flex items-center gap-3">
@@ -734,18 +802,31 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             </span>
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
               {selectedMedia.map((media) => (
-                <div key={media.id} className="relative rounded-xl overflow-hidden border border-gray-700 light:border-[#E5E0D5] bg-black aspect-square group">
+                <div key={media.id} className="relative rounded-xl overflow-hidden border border-gray-700 light:border-[#E5E0D5] bg-[#1c1917] aspect-square group">
                   {media.type === 'PHOTO' ? (
                     <img src={media.preview} alt="Aperçu" className="w-full h-full object-cover" />
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center bg-gray-900 text-gray-200 p-2 text-center">
-                      <Video className="w-6 h-6 text-[#D4AF37] mb-1" />
-                      <span className="text-[9px] truncate max-w-full font-mono text-white">{media.file.name}</span>
+                    <div className="w-full h-full relative bg-[#1c1917] flex items-center justify-center overflow-hidden">
+                      <video
+                        src={media.preview}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="w-full h-full object-cover bg-[#1c1917]"
+                      />
+                      <div className="absolute top-1 left-1 p-1 rounded-md bg-black/60 backdrop-blur-xs flex items-center justify-center pointer-events-none z-10 border border-white/10">
+                        <Video className="w-3 h-3 text-[#D4AF37]" />
+                      </div>
                     </div>
                   )}
                   <button
                     type="button"
-                    onClick={() => setSelectedMedia(prev => prev.filter(m => m.id !== media.id))}
+                    onClick={() => {
+                      if (media.preview && media.preview.startsWith('blob:')) {
+                        try { URL.revokeObjectURL(media.preview); } catch (_) {}
+                      }
+                      setSelectedMedia(prev => prev.filter(m => m.id !== media.id));
+                    }}
                     className="absolute top-1 right-1 p-1 rounded-full bg-black/75 text-white hover:bg-red-600 transition-colors cursor-pointer z-10"
                     title="Supprimer"
                   >
@@ -1004,16 +1085,25 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               <button
                 type="button"
                 onClick={() => setShowConfirmationModal(false)}
-                className="py-2.5 px-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 border border-gray-700 min-h-[44px]"
+                disabled={isSubmitting}
+                className="py-2.5 px-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 border border-gray-700 min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Annuler
               </button>
               <button
                 type="button"
                 onClick={executeFinalSubmit}
-                className="py-2.5 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] shadow-lg min-h-[44px] cursor-pointer"
+                disabled={isSubmitting}
+                className="py-2.5 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] shadow-lg min-h-[44px] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
               >
-                Confirmer & Envoyer
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Envoi en cours…</span>
+                  </>
+                ) : (
+                  <span>Confirmer & Envoyer</span>
+                )}
               </button>
             </div>
           </div>

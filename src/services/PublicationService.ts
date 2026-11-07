@@ -632,8 +632,9 @@ export class PublicationService {
   }
 
   /**
-   * Suppression d'une publication : autorisée UNIQUEMENT pour l'auteur ou le Fondateur Suprême.
-   * Attend la suppression Firestore avant de retirer la publication de la liste locale.
+   * Suppression d'une publication ou d'un signalement citoyen.
+   * Autorisée UNIQUEMENT pour l'auteur ou le Fondateur Suprême.
+   * Attend la suppression Firestore avant de retirer l'élément de la liste locale.
    */
   static async deletePublication(
     publicationId: string, 
@@ -642,28 +643,61 @@ export class PublicationService {
   ): Promise<{ success: boolean; error?: string }> {
     const all = PublicationRepository.getAll();
     const pub = all.find(p => p.id === publicationId);
-    if (!pub) {
-      return { success: false, error: 'Publication introuvable.' };
-    }
 
     const currentAuthUid = auth?.currentUser?.uid;
     const effectiveEmail = requestingUserEmail || auth?.currentUser?.email || undefined;
-    const isAuthor =
-      (Boolean(requestingUserId) && pub.authorId === requestingUserId) ||
-      (Boolean(currentAuthUid) && pub.authorId === currentAuthUid);
     const isSuperFounder =
       this.isFounder(effectiveEmail, { id: requestingUserId, uid: currentAuthUid, email: effectiveEmail }) ||
       isSupremeFounder(requestingUserId) ||
       isSupremeFounder(currentAuthUid);
 
-    if (!isAuthor && !isSuperFounder) {
-      return { 
-        success: false, 
-        error: 'Suppression refusée' 
-      };
+    if (pub) {
+      const isAuthor =
+        (Boolean(requestingUserId) && pub.authorId === requestingUserId) ||
+        (Boolean(currentAuthUid) && pub.authorId === currentAuthUid);
+
+      if (!isAuthor && !isSuperFounder) {
+        return { 
+          success: false, 
+          error: 'Suppression refusée' 
+        };
+      }
+
+      const res = await PublicationRepository.delete(publicationId);
+      if (res.success && pub.incidentId) {
+        // Si la publication était liée à un signalement, le supprimer aussi
+        await IncidentRepository.delete(pub.incidentId).catch(() => {});
+      }
+      return res;
     }
 
-    return await PublicationRepository.delete(publicationId);
+    // Si pas trouvé dans les publications, chercher dans les signalements citoyens
+    const allIncidents = IncidentRepository.getAll();
+    const incident = allIncidents.find(i => i.id === publicationId);
+    if (incident) {
+      const isIncidentAuthor =
+        (Boolean(requestingUserId) && incident.authorId === requestingUserId) ||
+        (Boolean(currentAuthUid) && incident.authorId === currentAuthUid);
+
+      if (!isIncidentAuthor && !isSuperFounder) {
+        return {
+          success: false,
+          error: 'Suppression refusée'
+        };
+      }
+
+      const res = await IncidentRepository.delete(publicationId);
+      if (res.success) {
+        // Si une publication est liée à ce signalement, la supprimer aussi pour éviter les doublons dans le fil
+        const linkedPub = all.find(p => p.incidentId === publicationId || p.emergencyEventId === publicationId);
+        if (linkedPub) {
+          await PublicationRepository.delete(linkedPub.id).catch(() => {});
+        }
+      }
+      return res;
+    }
+
+    return { success: false, error: 'Publication introuvable.' };
   }
 
   /**

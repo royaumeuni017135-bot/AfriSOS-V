@@ -70,18 +70,55 @@ function openOfflineDB(): Promise<IDBDatabase> {
 // ============================================================================
 
 export async function storeOfflineMediaFile(key: string, file: File): Promise<void> {
-  try {
-    const db = await openOfflineDB();
-    const tx = db.transaction(STORE_MEDIA, 'readwrite');
-    const store = tx.objectStore(STORE_MEDIA);
-    store.put(file, key);
-    return new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch (e) {
-    console.warn('[OfflineReportQueue] IndexedDB save media warning:', e);
-  }
+  const db = await openOfflineDB();
+  const tx = db.transaction(STORE_MEDIA, 'readwrite');
+  const store = tx.objectStore(STORE_MEDIA);
+
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { tx.abort(); } catch (_) {}
+      reject(new Error('Délai d\'écriture IndexedDB dépassé (8s)'));
+    }, 8000);
+
+    const cleanup = () => {
+      settled = true;
+      clearTimeout(timer);
+    };
+
+    tx.oncomplete = () => {
+      if (settled) return;
+      cleanup();
+      resolve();
+    };
+
+    tx.onerror = () => {
+      if (settled) return;
+      cleanup();
+      reject(tx.error || new Error('Erreur de transaction IndexedDB'));
+    };
+
+    tx.onabort = () => {
+      if (settled) return;
+      cleanup();
+      reject(tx.error || new Error('Transaction IndexedDB interrompue (onabort)'));
+    };
+
+    try {
+      const putReq = store.put(file, key);
+      putReq.onerror = () => {
+        if (settled) return;
+        cleanup();
+        reject(putReq.error || new Error('Erreur store.put IndexedDB'));
+      };
+    } catch (putErr) {
+      if (settled) return;
+      cleanup();
+      reject(putErr);
+    }
+  });
 }
 
 export async function getOfflineMediaFile(key: string): Promise<File | null> {

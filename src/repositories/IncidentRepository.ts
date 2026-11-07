@@ -14,6 +14,37 @@ const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
 const LEGACY_STORAGE_KEY_V1 = 'afrisos_incidents_v1';
 const PENDING_SYNC_KEY = 'afrisos_pending_incidents_sync_v1';
 const FOUNDER_DEMO_MODE_KEY = 'afrisos_founder_demo_mode_v1';
+const DELETED_INCIDENTS_STORAGE_KEY_V1 = 'afrisos_deleted_incident_ids_v1';
+const MAX_DELETED_INCIDENT_IDS = 200;
+
+export function getDeletedIncidentIds(): Set<string> {
+  try {
+    if (typeof window === 'undefined') return new Set();
+    const raw = localStorage.getItem(DELETED_INCIDENTS_STORAGE_KEY_V1);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function recordDeletedIncidentId(incidentId: string): void {
+  try {
+    if (typeof window === 'undefined' || !incidentId) return;
+    const raw = localStorage.getItem(DELETED_INCIDENTS_STORAGE_KEY_V1);
+    const list: string[] = raw ? JSON.parse(raw) : [];
+    const filtered = Array.isArray(list) ? list.filter(id => id !== incidentId) : [];
+    filtered.push(incidentId);
+    if (filtered.length > MAX_DELETED_INCIDENT_IDS) {
+      filtered.splice(0, filtered.length - MAX_DELETED_INCIDENT_IDS);
+    }
+    localStorage.setItem(DELETED_INCIDENTS_STORAGE_KEY_V1, JSON.stringify(filtered));
+  } catch (e) {
+    console.warn('[IncidentRepository] Failed to record deleted incident id:', e);
+  }
+}
+
 const lastIncidentCreationTimes = new Map<string, number>();
 const INCIDENT_COOLDOWN_MS = 30 * 1000; // Cooldown anti-spam de 30 secondes
 
@@ -235,6 +266,7 @@ export class IncidentRepository {
         localStorage.removeItem(LEGACY_STORAGE_KEY_V1);
       }
 
+      const deletedIds = getDeletedIncidentIds();
       const raw = typeof window !== 'undefined' ? localStorage.getItem(INCIDENTS_STORAGE_KEY_V2) : null;
       let list: Incident[] = [];
 
@@ -249,6 +281,10 @@ export class IncidentRepository {
         }
       }
 
+      if (deletedIds.size > 0) {
+        list = list.filter(i => !deletedIds.has(i.id));
+      }
+
       const mapped = list.map(inc => {
         if (!inc.expiresAt) {
           return {
@@ -260,10 +296,12 @@ export class IncidentRepository {
       });
       return this.normalizeAuthorAvatars(mapped);
     } catch {
-      return this.isDemoMode() ? FOUNDER_TEST_INCIDENTS.map(inc => ({
+      const deletedIds = getDeletedIncidentIds();
+      const fallbackList = this.isDemoMode() ? FOUNDER_TEST_INCIDENTS.map(inc => ({
         ...inc,
         expiresAt: inc.expiresAt || calculateInitialExpiresAt(inc.createdAt, inc.type)
       })) : [];
+      return deletedIds.size > 0 ? fallbackList.filter(i => !deletedIds.has(i.id)) : fallbackList;
     }
   }
 
@@ -503,6 +541,90 @@ export class IncidentRepository {
     return updated;
   }
 
+  /**
+   * Supprime un signalement par son identifiant dans Firestore puis dans le cache local.
+   * En cas d'échec Firestore, ne retire rien en local et renvoie une erreur explicite.
+   */
+  static async delete(incidentId: string): Promise<{ success: boolean; error?: string }> {
+    if (!incidentId) {
+      return { success: false, error: 'Identifiant de signalement manquant.' };
+    }
+
+    if (db) {
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const incidentRef = doc(db, 'incidents', incidentId);
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(() => {
+            const timeoutErr: any = new Error('Timeout suppression Firestore (10s)');
+            timeoutErr.code = 'delete-timeout';
+            reject(timeoutErr);
+          }, 10000);
+        });
+        await Promise.race([deleteDoc(incidentRef), timeoutPromise]);
+      } catch (err: any) {
+        console.warn('[IncidentRepository] Firestore delete error:', err);
+        const code = String(err?.code || '').toLowerCase();
+        const msg = String(err?.message || '').toLowerCase();
+        if (code === 'delete-timeout') {
+          return { success: false, error: 'Réseau indisponible, réessayez' };
+        }
+        if (
+          code.includes('permission-denied') ||
+          code.includes('unauthenticated') ||
+          msg.includes('permission') ||
+          msg.includes('insufficient permissions')
+        ) {
+          return { success: false, error: 'Suppression refusée' };
+        }
+        if (
+          code.includes('unavailable') ||
+          code.includes('network') ||
+          code.includes('deadline-exceeded') ||
+          msg.includes('offline') ||
+          msg.includes('network') ||
+          msg.includes('could not reach')
+        ) {
+          return { success: false, error: 'Réseau indisponible, réessayez' };
+        }
+        return { success: false, error: 'Suppression refusée ou réseau indisponible' };
+      } finally {
+        if (timeoutId !== undefined) {
+          clearTimeout(timeoutId);
+        }
+      }
+    }
+
+    // 1. Mémorise l'identifiant supprimé dans la liste locale anti-résurrection
+    recordDeletedIncidentId(incidentId);
+
+    // 2. Retire de la file d'envoi en attente (PENDING_SYNC_KEY)
+    try {
+      if (typeof window !== 'undefined') {
+        const rawPending = localStorage.getItem(PENDING_SYNC_KEY);
+        if (rawPending) {
+          const pendingList: Incident[] = JSON.parse(rawPending);
+          if (Array.isArray(pendingList)) {
+            const updatedPending = pendingList.filter(i => i.id !== incidentId);
+            localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(updatedPending));
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[IncidentRepository] Erreur nettoyage file attente après suppression:', e);
+    }
+
+    // 3. Retire le signalement de la liste locale et prévient les écrans abonnés
+    const list = this.getAll();
+    const filtered = list.filter(i => i.id !== incidentId);
+    this.saveAll(filtered);
+    return { success: true };
+  }
+
+  static resetFirestoreSyncForTests(): void {
+    isFirestoreSubscribed = false;
+  }
+
   static subscribe(callback: IncidentListener): () => void {
     listeners.add(callback);
     this.initFirestoreSync();
@@ -519,14 +641,17 @@ export class IncidentRepository {
       const incidentsCol = collection(db, 'incidents');
       onSnapshot(incidentsCol, (snapshot) => {
         const demoActive = this.isDemoMode();
+        const deletedIds = getDeletedIncidentIds();
 
         if (!snapshot.empty) {
           const firestoreIncidents: Incident[] = [];
           snapshot.forEach((docSnap) => {
             const docId = docSnap.id;
+            if (deletedIds.has(docId)) return;
             const rawData = docSnap.data() as Incident;
             if (!rawData) return;
             const data: Incident = { ...rawData, id: rawData.id || docId };
+            if (deletedIds.has(data.id)) return;
 
             if (data.title && data.location) {
               // Filtrage strict : tout incident mock est systématiquement exclu en mode réel
@@ -541,6 +666,7 @@ export class IncidentRepository {
           const map = new Map<string, Incident>();
           
           localIncidents.forEach(i => {
+            if (deletedIds.has(i.id)) return;
             if (demoActive || !isMockIncident(i)) {
               map.set(i.id, i);
             }
@@ -548,6 +674,7 @@ export class IncidentRepository {
 
           // Source de vérité Firestore
           firestoreIncidents.forEach(i => {
+            if (deletedIds.has(i.id)) return;
             if (demoActive || !isMockIncident(i)) {
               map.set(i.id, i);
             }
@@ -581,7 +708,7 @@ export class IncidentRepository {
         } else {
           // Si Firestore est vide (aucun signalement réel dans la base)
           if (!demoActive) {
-            const localClean = this.getAll().filter(i => !isMockIncident(i));
+            const localClean = this.getAll().filter(i => !isMockIncident(i) && !deletedIds.has(i.id));
             if (typeof window !== 'undefined') {
               localStorage.setItem(INCIDENTS_STORAGE_KEY_V2, JSON.stringify(localClean));
             }
