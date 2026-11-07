@@ -123,7 +123,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-label="Initialisation de la plateforme AfriSOS"
-      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none bg-gradient-to-b from-[#050811] via-[#091122] to-[#0E1B34] text-white transition-opacity duration-400 ease-out ${
+      className={`fixed inset-0 w-full h-[100vh] h-[100dvh] max-h-[100dvh] afrisos-dvh afrisos-ios-dvh z-50 flex flex-col justify-between overflow-hidden select-none bg-gradient-to-b from-[#050811] via-[#091122] to-[#0E1B34] text-white transition-opacity duration-400 ease-out ${
         isFadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       style={{
@@ -154,7 +154,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       `}</style>
 
       {/* --- 1. HAUT : HALO DOURÉ ET BOUCLIER + NOM LETTRE PAR LETTRE --- */}
-      <div className="pt-[18vh] sm:pt-[20vh] flex flex-col items-center justify-center px-4 relative z-20">
+      <div className="pt-[18vh] pt-[18dvh] sm:pt-[20vh] sm:pt-[20dvh] flex flex-col items-center justify-center px-4 relative z-20">
         <div
           className={`relative flex flex-col items-center transition-transform duration-300 ease-out ${
             isEndingZoom ? 'scale-105' : 'scale-100'

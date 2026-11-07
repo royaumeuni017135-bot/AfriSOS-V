@@ -119,22 +119,31 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
     const el = sidebarContainerRef.current;
     const rightEl = rightPanelContainerRef.current;
     const topEl = topChromeRef.current;
+    const docEl = typeof document !== 'undefined' ? document.documentElement : null;
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     let rafId: number | null = null;
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(() => {
         if (rafId) cancelAnimationFrame(rafId);
         rafId = requestAnimationFrame(() => {
-          updateWidths();
+          handleWindowResize();
         });
       });
       if (el) ro.observe(el);
       if (rightEl) ro.observe(rightEl);
       if (topEl) ro.observe(topEl);
+      if (docEl) ro.observe(docEl);
+    }
+    if (vv) {
+      vv.addEventListener('resize', handleWindowResize);
     }
 
     return () => {
       window.removeEventListener('resize', handleWindowResize);
+      if (vv) {
+        vv.removeEventListener('resize', handleWindowResize);
+      }
       if (rafId) cancelAnimationFrame(rafId);
       if (ro) {
         ro.disconnect();
@@ -149,7 +158,10 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
     : rightPanel;
 
   return (
-    <div className="w-full h-screen afrisos-ios-dvh flex items-stretch justify-center bg-[#050505] light:bg-[#FBF9F4] overflow-hidden relative">
+    <div
+      data-testid="android-page-outer-frame"
+      className="w-full flex-1 min-h-0 h-[100vh] h-[100dvh] max-h-[100dvh] afrisos-dvh afrisos-ios-dvh flex items-stretch justify-center bg-[#050505] light:bg-[#FBF9F4] overflow-hidden relative"
+    >
       {/* 1. Colonne Gauche Desktop (Menu latéral fixe) - Même plan et même hauteur exacte que le fil central */}
       {sidebar && (
         <div ref={sidebarContainerRef} className="hidden desktop:flex shrink-0 w-64 lg:w-72 xl:w-80 h-full">
@@ -160,7 +172,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
       {/* 2. Colonne Centrale (Vue actuelle, défile seule, max 820px sur desktop, ou pleine largeur si wideContent)
           IMPORTANT : Aucun z-index ni shadow sur desktop pour rester exactement sur le même plan que le menu latéral */}
       <div 
-        className={`flex-1 min-w-0 w-full ${wideContent ? 'max-w-full desktop:max-w-none' : 'max-w-full md:max-w-2xl desktop:max-w-[820px]'} h-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] shadow-2xl desktop:shadow-none md:border-x desktop:border-l-0 ${wideContent ? 'desktop:border-r-0' : 'desktop:border-r'} border-gray-800/80 light:border-[#E5E0D5] ${className}`} 
+        className={`flex-1 min-w-0 min-h-0 w-full ${wideContent ? 'max-w-full desktop:max-w-none' : 'max-w-full md:max-w-2xl desktop:max-w-[820px]'} h-full max-h-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] shadow-2xl desktop:shadow-none md:border-x desktop:border-l-0 ${wideContent ? 'desktop:border-r-0' : 'desktop:border-r'} border-gray-800/80 light:border-[#E5E0D5] ${className}`} 
         id="android-page-layout"
         data-testid="android-page-layout"
       >
@@ -170,7 +182,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
           </header>
         )}
         
-        <main className="flex-1 w-full overflow-hidden flex flex-col">
+        <main className="flex-1 min-h-0 w-full overflow-hidden flex flex-col">
           {children}
         </main>
 

@@ -341,7 +341,7 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen afrisos-ios-min-dvh bg-[#08080A] light:bg-[#FAF8F5] text-[#171513] dark:text-white pb-36">
+    <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#08080A] light:bg-[#FAF8F5] text-[#171513] dark:text-white pb-36">
       {/* Top Header Fixe */}
       <div className="afrisos-safe-header sticky top-0 z-30 bg-[#0E0E10]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md border-b border-gray-800 light:border-[#E5E0D5] px-4 py-3">
         <div className="max-w-2xl mx-auto flex items-center justify-between">

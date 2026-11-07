@@ -104,7 +104,7 @@
 
   --afrisos-text: #FFFFFF;
   --afrisos-text-secondary: #A1A1AA;
-  --afrisos-text-muted: #71717A;
+  --afrisos-text-muted: #9CA3AF;
   --afrisos-border: rgba(212, 175, 55, 0.20);
   --afrisos-border-subtle: rgba(255, 255, 255, 0.08);
 
@@ -137,7 +137,7 @@
 
   --afrisos-text: #171513;
   --afrisos-text-secondary: #57524D;
-  --afrisos-text-muted: #857F76;
+  --afrisos-text-muted: #5A5248;
   --afrisos-border: #E5E0D5;
   --afrisos-border-subtle: #EDE8DC;
 
@@ -570,6 +570,14 @@ body.dark .btn-apple span,
 .dark .btn-apple:disabled {
   opacity: 0.55 !important;
   cursor: not-allowed !important;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
@@ -1076,6 +1084,16 @@ body.light .btn-delete-account:hover *,
 }
 
 /* ==========================================================================
+   Ajustement Clavier Virtuel pour Modales & Fenêtres Plein Écran (:has(input, textarea))
+   ========================================================================== */
+html[data-keyboard-open="true"] .fixed:has(input, textarea):not(:has(.afrisos-composer)),
+html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.afrisos-composer)) {
+  bottom: var(--afrisos-keyboard-h, 0px) !important;
+  overflow-y: auto !important;
+  transition: bottom 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ==========================================================================
    Protection permanente anti-hachures GPU Android Chrome pour Raphaël AI
    ========================================================================== */
 [data-copilot-messages-container],
@@ -1189,7 +1207,26 @@ body.light .btn-delete-account:hover *,
 }
 
 /* ==========================================================================
-   Isolation stricte iOS (Safari / PWA) — Aucune règle hors @supports ne modifie Android
+   Hauteur dynamique universelle (Android Chrome + iOS Safari + Desktop)
+   100dvh avec repli 100vh pour tous les navigateurs
+   ========================================================================== */
+#android-page-layout,
+.afrisos-dvh,
+.afrisos-ios-dvh {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+
+.afrisos-min-dvh,
+.afrisos-ios-min-dvh {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* ==========================================================================
+   Isolation stricte iOS (Safari / PWA) — Zone sûre (encoche / barre d'accueil)
    ========================================================================== */
 @supports (-webkit-touch-callout: none) {
   :root {
@@ -1206,6 +1243,7 @@ body.light .btn-delete-account:hover *,
   }
 
   .afrisos-ios-min-dvh {
+    min-height: 100vh;
     min-height: 100dvh;
   }
 

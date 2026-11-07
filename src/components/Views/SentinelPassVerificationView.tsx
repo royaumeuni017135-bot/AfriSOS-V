@@ -64,7 +64,7 @@ export const SentinelPassVerificationView: React.FC<SentinelPassVerificationView
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0A0A0A] flex flex-col items-center justify-center p-6 space-y-4">
+      <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#0A0A0A] flex flex-col items-center justify-center p-6 space-y-4">
         <div className="w-12 h-12 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin"></div>
         <p className="text-[#D4AF37] font-bold animate-pulse uppercase tracking-widest text-xs">Vérification Souveraine...</p>
       </div>
@@ -73,7 +73,7 @@ export const SentinelPassVerificationView: React.FC<SentinelPassVerificationView
 
   if (error || !userData) {
     return (
-      <div className="min-h-screen bg-[#0A0A0A] p-6 flex flex-col items-center justify-center text-center space-y-6">
+      <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#0A0A0A] p-6 flex flex-col items-center justify-center text-center space-y-6">
         <XCircle className="w-16 h-16 text-red-500" />
         <div className="space-y-2">
           <h1 className="text-xl font-black text-white font-serif uppercase">Vérification Échouée</h1>
@@ -89,7 +89,7 @@ export const SentinelPassVerificationView: React.FC<SentinelPassVerificationView
   }
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] text-white p-4 sm:p-6 flex flex-col items-center space-y-8 pb-20">
+    <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#0A0A0A] text-white p-4 sm:p-6 flex flex-col items-center space-y-8 pb-20">
       {/* Back Button (Only if onBack is provided, which means we are in the app) */}
       {onBack && (
         <div className="w-full max-w-md">

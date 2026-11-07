@@ -1404,7 +1404,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
   const scrollToBottom = (force = false) => {
     if (force || isAutoScrollEnabled.current) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
   };
 
@@ -1919,7 +1919,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     <div
       data-copilot-view="true"
       data-copilot-fx={fxMode || undefined}
-      className="w-full h-full flex flex-col bg-[#050505] text-white light:bg-[#FBF9F4] light:text-[#171513] relative overflow-hidden"
+      className="w-full h-full min-h-0 max-h-full flex flex-col bg-[#050505] text-white light:bg-[#FBF9F4] light:text-[#171513] relative overflow-hidden"
     >
       
       {/* Toast visuel de confirmation des actions exécutées */}
@@ -2378,7 +2378,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             ref={scrollContainerRef}
             onScroll={handleScroll}
             data-copilot-messages-container="true"
-            className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4 bg-[#050505] light:bg-[#FBF9F4]"
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-4 bg-[#050505] light:bg-[#FBF9F4]"
           >
             {messages.map((msg, index) => {
               const isUser = msg.sender === 'user';
@@ -2576,7 +2576,6 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             )}
 
             <div ref={messagesEndRef} />
-            <div style={{ height: `${keyboardInset}px` }} className="shrink-0" />
           </div>
 
           {/* FIXED BOTTOM COMPOSER */}

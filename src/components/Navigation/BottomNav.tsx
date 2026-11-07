@@ -230,7 +230,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               }`}
             >
               <HomeIcon className={getNavTabIconClass(activeTab === 'home')} />
-              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-semibold tracking-tight truncate max-w-[68px] text-center">
+              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
                 Accueil
               </span>
             </button>
@@ -246,7 +246,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               }`}
             >
               <MapIcon className={getNavTabIconClass(activeTab === 'map')} />
-              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-semibold tracking-tight truncate max-w-[68px] text-center">
+              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
                 Carte
               </span>
             </button>
@@ -294,7 +294,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               }`}
             >
               <SentinelIcon className={getNavTabIconClass(activeTab === 'sentinel')} />
-              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-semibold tracking-tight truncate max-w-[68px] text-center">
+              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
                 Sentinelles
               </span>
             </button>
@@ -313,7 +313,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               {unreadAlertsCount > 0 && (
                 <span data-testid="bottom-tab-alerts-badge" className={NAV_UNREAD_BADGE_CLASS} />
               )}
-              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-semibold tracking-tight truncate max-w-[68px] text-center">
+              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
                 Notifications
               </span>
             </button>
@@ -329,7 +329,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               }`}
             >
               <ProfileIcon className={getNavTabIconClass(activeTab === 'profile')} />
-              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-semibold tracking-tight truncate max-w-[68px] text-center">
+              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
                 Profil
               </span>
             </button>

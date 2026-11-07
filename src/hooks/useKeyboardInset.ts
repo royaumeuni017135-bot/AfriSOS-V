@@ -24,15 +24,21 @@ function updateGlobalCssVar(inset: number) {
 export function useKeyboardInset(minThreshold: number = 60): KeyboardInsetInfo {
   const [inset, setInset] = useState<number>(0);
   const [rawInset, setRawInset] = useState<number>(0);
-  const initialInnerHeightRef = useRef<number>(typeof window !== 'undefined' ? window.innerHeight : 0);
+  const [keyboardOpenState, setKeyboardOpenState] = useState<boolean>(false);
+  const initialInnerHeightRef = useRef<number>(
+    typeof window !== 'undefined'
+      ? Math.max(window.innerHeight || 0, window.visualViewport?.height || 0)
+      : 0
+  );
 
-  // Active navigator.virtualKeyboard.overlaysContent = true si disponible
+  // Avec interactive-widget=resizes-content dans index.html, on laisse le navigateur
+  // redimensionner nativement la page sur Android Chrome (overlaysContent = false)
   useEffect(() => {
     if (typeof navigator !== 'undefined' && 'virtualKeyboard' in navigator) {
       try {
-        (navigator as any).virtualKeyboard.overlaysContent = true;
-      } catch (e) {
-        console.warn('[useKeyboardInset] Impossible d\'activer overlaysContent', e);
+        (navigator as any).virtualKeyboard.overlaysContent = false;
+      } catch {
+        // Ignore si en lecture seule
       }
     }
   }, []);
@@ -46,11 +52,11 @@ export function useKeyboardInset(minThreshold: number = 60): KeyboardInsetInfo {
   }, []);
 
   const calculateInset = useCallback(() => {
-    if (typeof window === 'undefined') return { effectiveInset: 0, rawDiff: 0 };
+    if (typeof window === 'undefined') return { effectiveInset: 0, rawDiff: 0, isOpen: false };
 
     // Mode PC / Tablette large (largeur >= 1100px ET hauteur >= 700px) : forcer 0
     if (window.innerWidth >= 1100 && window.innerHeight >= 700) {
-      return { effectiveInset: 0, rawDiff: 0 };
+      return { effectiveInset: 0, rawDiff: 0, isOpen: false };
     }
 
     const activeEl = document.activeElement;
@@ -85,15 +91,18 @@ export function useKeyboardInset(minThreshold: number = 60): KeyboardInsetInfo {
       }
     }
 
-    // 3. Gestion du cas où le navigateur redimensionne le layout viewport (innerHeight diminue avec le clavier)
-    // Quand innerHeight diminue, les éléments 'bottom: 0' sont DÉJÀ remontés d'autant par l'OS.
-    // L'inset effectif à appliquer en translateY est la différence entre la hauteur brute du clavier et la réduction de innerHeight.
+    // 3. Gestion du cas où le navigateur redimensionne le layout viewport (interactive-widget=resizes-content)
+    // Quand innerHeight diminue, les éléments 'bottom: 0' et 100dvh sont DÉJÀ remontés par l'OS.
+    // L'inset effectif à appliquer est la différence entre la hauteur brute du clavier et la réduction de innerHeight.
     const deltaH = isEditable ? Math.max(0, initialInnerHeightRef.current - window.innerHeight) : 0;
+    const effectiveRawDiff = Math.max(rawDiff, deltaH >= minThreshold ? deltaH : 0);
     const effectiveInset = Math.max(0, Math.round(rawDiff - deltaH));
+    const isOpen = effectiveInset > 0 || deltaH >= minThreshold;
 
     return {
       effectiveInset,
-      rawDiff: Math.max(0, Math.round(rawDiff))
+      rawDiff: Math.max(0, Math.round(effectiveRawDiff)),
+      isOpen
     };
   }, [minThreshold, updateInitialHeightIfNeeded]);
 
@@ -102,26 +111,29 @@ export function useKeyboardInset(minThreshold: number = 60): KeyboardInsetInfo {
 
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
-    const scrollToActiveInput = (currentInset: number) => {
-      if (currentInset <= 0) return;
-      const activeEl = document.activeElement;
+    const scrollToActiveInputCenter = () => {
+      const activeEl = document.activeElement as HTMLElement | null;
       if (!activeEl) return;
       const tagName = activeEl.tagName.toUpperCase();
       const isEditable = tagName === 'INPUT' || tagName === 'TEXTAREA' || activeEl.getAttribute('contenteditable') === 'true';
-      if (isEditable) {
+      if (isEditable && !activeEl.closest?.('.afrisos-composer')) {
         try {
-          activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          activeEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
         } catch {}
       }
     };
 
     const update = () => {
-      const { effectiveInset, rawDiff } = calculateInset();
+      const { effectiveInset, rawDiff, isOpen } = calculateInset();
       updateGlobalCssVar(effectiveInset);
+      if (typeof document !== 'undefined' && document.documentElement) {
+        document.documentElement.setAttribute('data-keyboard-open', isOpen ? 'true' : 'false');
+      }
+      setKeyboardOpenState(isOpen);
       setInset(prev => {
         if (prev !== effectiveInset) {
           if (effectiveInset > 0) {
-            setTimeout(() => scrollToActiveInput(effectiveInset), 50);
+            setTimeout(() => scrollToActiveInputCenter(), 50);
           }
           return effectiveInset;
         }
@@ -137,6 +149,8 @@ export function useKeyboardInset(minThreshold: number = 60): KeyboardInsetInfo {
 
     const handleFocusIn = () => {
       update();
+      setTimeout(scrollToActiveInputCenter, 250);
+      setTimeout(scrollToActiveInputCenter, 500);
     };
 
     const vv = window.visualViewport;
@@ -149,6 +163,14 @@ export function useKeyboardInset(minThreshold: number = 60): KeyboardInsetInfo {
       try {
         (navigator as any).virtualKeyboard.addEventListener('geometrychange', update);
       } catch {}
+    }
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && typeof document !== 'undefined' && document.documentElement) {
+      ro = new ResizeObserver(() => {
+        update();
+      });
+      ro.observe(document.documentElement);
     }
 
     window.addEventListener('resize', update);
@@ -170,6 +192,9 @@ export function useKeyboardInset(minThreshold: number = 60): KeyboardInsetInfo {
           (navigator as any).virtualKeyboard.removeEventListener('geometrychange', update);
         } catch {}
       }
+      if (ro) {
+        ro.disconnect();
+      }
       window.removeEventListener('resize', update);
       window.removeEventListener('orientationchange', update);
       window.removeEventListener('focusin', handleFocusIn);
@@ -180,7 +205,7 @@ export function useKeyboardInset(minThreshold: number = 60): KeyboardInsetInfo {
   return {
     keyboardInset: inset,
     rawKeyboardInset: rawInset,
-    isKeyboardOpen: inset > 0,
+    isKeyboardOpen: keyboardOpenState,
     initialInnerHeight: initialInnerHeightRef.current
   };
 }

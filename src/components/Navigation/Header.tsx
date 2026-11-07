@@ -259,11 +259,11 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* LIGNE 2 : SLOGAN ÉLÉGANT EN BAS DE L'EN-TÊTE */}
         <div className="flex items-center justify-center pt-0.5 pb-0.5">
-          <div className="flex items-center gap-2 text-[10.5px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#8C7322] select-none">
+          <div className="flex items-center gap-2 text-[10.5px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#7A6200] select-none">
             <span className="w-5 sm:w-8 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent" />
             <span className="font-medium drop-shadow-2xs">Le SOS à portée de main</span>
             <span className="text-[#FF3B30] font-normal not-italic">•</span>
-            <span className="font-normal opacity-90">Sécurité &amp; Solidarité</span>
+            <span className="font-normal">Sécurité &amp; Solidarité</span>
             <span className="w-5 sm:w-8 h-px bg-gradient-to-l from-transparent via-[#D4AF37]/50 to-transparent" />
           </div>
         </div>

@@ -90,7 +90,7 @@ export const FounderGate: React.FC<FounderGateProps> = ({
   };
 
   return (
-    <div className="w-screen h-screen flex flex-col items-center justify-center p-4 bg-[#030509] text-white font-sans overflow-y-auto selection:bg-[#D4AF37]/30 z-50">
+    <div className="w-full h-[100vh] h-[100dvh] afrisos-dvh afrisos-ios-dvh flex flex-col items-center justify-center p-4 bg-[#030509] text-white font-sans overflow-y-auto selection:bg-[#D4AF37]/30 z-50">
       {/* Background Decorative Aura */}
       <div className="fixed inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[#D4AF37]/15 via-[#030509]/90 to-[#030509] pointer-events-none" />
 

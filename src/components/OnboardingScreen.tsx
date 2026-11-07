@@ -229,11 +229,11 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 dark:bg-black/90 backdrop-blur-sm p-4 overflow-y-auto animate-in fade-in duration-300">
+    <div className="fixed inset-0 w-full h-[100vh] h-[100dvh] max-h-[100dvh] afrisos-dvh afrisos-ios-dvh z-50 flex items-center justify-center bg-black/75 dark:bg-black/90 backdrop-blur-sm p-4 overflow-y-auto animate-in fade-in duration-300">
       {/* Background radial gold glow */}
       <div className="absolute inset-0 bg-radial from-[#D4AF37]/10 via-transparent to-transparent pointer-events-none" />
 
-      <div className="w-full max-w-sm bg-[#FFFDF8] dark:bg-gradient-to-b dark:from-[#1A1A1A] dark:via-[#0E0E0E] dark:to-[#000000] border border-[#D4AF37]/50 dark:border-[#D4AF37]/30 rounded-3xl p-6 shadow-2xl relative space-y-4 text-[#171513] dark:text-white text-center my-auto animate-bottom-sheet max-h-[92vh] overflow-y-auto no-scrollbar">
+      <div className="w-full max-w-sm bg-[#FFFDF8] dark:bg-gradient-to-b dark:from-[#1A1A1A] dark:via-[#0E0E0E] dark:to-[#000000] border border-[#D4AF37]/50 dark:border-[#D4AF37]/30 rounded-3xl p-6 shadow-2xl relative space-y-4 text-[#171513] dark:text-white text-center my-auto animate-bottom-sheet max-h-[92vh] max-h-[92dvh] overflow-y-auto no-scrollbar">
         
         {/* Brand Header */}
         <div className="space-y-2 pt-1 flex flex-col items-center">
