@@ -89,7 +89,8 @@ self.addEventListener('fetch', (event) => {
     url.hostname.includes('googleapis') ||
     url.hostname.includes('googleusercontent') ||
     url.hostname.includes('sentry.io') ||
-    url.pathname.startsWith('/__/auth/')
+    url.pathname.startsWith('/__/auth/') ||
+    url.pathname.startsWith('/auth/action')
   ) {
     return; // Let browser handle these directly
   }

@@ -572,6 +572,14 @@ body.dark .btn-apple span,
   cursor: not-allowed !important;
 }
 
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body {
   background-color: var(--bg);
   color: var(--text-primary);
@@ -1199,7 +1207,26 @@ html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.a
 }
 
 /* ==========================================================================
-   Isolation stricte iOS (Safari / PWA) — Aucune règle hors @supports ne modifie Android
+   Hauteur dynamique universelle (Android Chrome + iOS Safari + Desktop)
+   100dvh avec repli 100vh pour tous les navigateurs
+   ========================================================================== */
+#android-page-layout,
+.afrisos-dvh,
+.afrisos-ios-dvh {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+
+.afrisos-min-dvh,
+.afrisos-ios-min-dvh {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* ==========================================================================
+   Isolation stricte iOS (Safari / PWA) — Zone sûre (encoche / barre d'accueil)
    ========================================================================== */
 @supports (-webkit-touch-callout: none) {
   :root {
@@ -1216,6 +1243,7 @@ html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.a
   }
 
   .afrisos-ios-min-dvh {
+    min-height: 100vh;
     min-height: 100dvh;
   }
 

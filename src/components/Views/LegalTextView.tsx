@@ -73,7 +73,7 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
   const currentDoc = activeTab === 'privacy' ? privacyDoc : termsDoc;
 
   return (
-    <div className="min-h-screen afrisos-ios-min-dvh bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
+    <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
       {/* Top Bar */}
       <div className="afrisos-safe-header sticky top-0 z-20 bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-4 py-4 flex items-center justify-between">
         <button

@@ -53,6 +53,7 @@ import { PrefillReportDraftParams } from './services/copilotActions';
 import { FounderStandalonePage } from './components/founder/FounderStandalonePage';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal, TrustedContactConfirmPublicView } from './components/SOSModal';
+import { AuthActionView } from './components/AuthActionView';
 import { EmergencyContactRepository } from './repositories/EmergencyContactRepository';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
@@ -262,6 +263,9 @@ function MainAppContent() {
   const [isSharedPositionRoute, setIsSharedPositionRoute] = useState(
     /^\/(?:s|position-partagee)(?:\/|$)/i.test(window.location.pathname)
   );
+  const [isAuthActionRoute, setIsAuthActionRoute] = useState(
+    window.location.pathname.startsWith('/auth/action')
+  );
   const [publicLegalRoute, setPublicLegalRoute] = useState<'privacy' | 'terms' | null>(() => {
     const p = window.location.pathname.toLowerCase();
     if (p === '/privacy' || p === '/privacy/' || p === '/confidentialite') return 'privacy';
@@ -401,7 +405,16 @@ function MainAppContent() {
       }
     };
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (vv) {
+      vv.addEventListener('resize', handleResize);
+    }
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      if (vv) {
+        vv.removeEventListener('resize', handleResize);
+      }
+    };
   }, []);
 
   const isFounderActiveInPc = Boolean(isDesktop && isSuperFounder && (isFounderRoute || secondaryView === 'founder'));
@@ -772,6 +785,7 @@ function MainAppContent() {
       setIsFounderRoute(window.location.pathname === '/The_Throne_Of_Sylvester_Founder');
       setIsVerifyPassRoute(window.location.pathname.startsWith('/verify-pass'));
       setIsSharedPositionRoute(window.location.pathname.startsWith('/position-partagee'));
+      setIsAuthActionRoute(window.location.pathname.startsWith('/auth/action'));
       if (p === '/privacy' || p === '/privacy/' || p === '/confidentialite') {
         setPublicLegalRoute('privacy');
         return;
@@ -1270,6 +1284,24 @@ function MainAppContent() {
     );
   }
 
+  // Route publique légère /auth/action pour le traitement des liens d'e-mail Firebase Auth
+  if (isAuthActionRoute) {
+    return (
+      <AuthActionView
+        onGoHome={() => {
+          window.history.pushState({}, '', '/');
+          setIsAuthActionRoute(false);
+          refreshAppData();
+        }}
+        onOpenAuthModal={() => {
+          window.history.pushState({}, '', '/');
+          setIsAuthActionRoute(false);
+          triggerAuthRequiredModal();
+        }}
+      />
+    );
+  }
+
   // Route publique légère /c/:jeton pour l'acceptation, le refus ou le retrait d'un contact de confiance AfriSOS
   if (trustedContactInviteToken) {
     return <TrustedContactConfirmPublicView token={trustedContactInviteToken} />;
@@ -1373,7 +1405,10 @@ function MainAppContent() {
   } catch {}
 
   return (
-    <div className="min-h-[100dvh] w-full transition-colors font-sans bg-[#030303] light:bg-[#ECE8DF] text-[var(--afri-text)] flex flex-col items-center justify-start overflow-x-hidden relative">
+    <div
+      data-testid="app-root-frame"
+      className="h-[100vh] h-[100dvh] max-h-[100dvh] afrisos-dvh afrisos-ios-dvh w-full transition-colors font-sans bg-[#030303] light:bg-[#ECE8DF] text-[var(--afri-text)] flex flex-col items-center justify-start overflow-hidden relative"
+    >
       
       {/* Bandeau Global d'Information (Temps réel) */}
       {systemConfig?.globalBanner?.active && systemConfig.globalBanner.text && (

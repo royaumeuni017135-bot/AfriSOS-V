@@ -330,7 +330,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
         )}
 
         {/* Liste défilante des commentaires (au-dessus du champ de saisie) */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-gray-50/40 dark:bg-[#121214] overscroll-contain">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5 bg-gray-50/40 dark:bg-[#121214] overscroll-contain">
           {comments.length === 0 ? (
             <div className="py-10 text-center space-y-1.5 px-4 my-auto">
               <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/10 text-[#D4AF37] flex items-center justify-center mx-auto text-xl shadow-inner">

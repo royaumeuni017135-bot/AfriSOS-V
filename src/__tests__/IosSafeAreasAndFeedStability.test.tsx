@@ -108,9 +108,10 @@ describe('iOS Safe Areas (@supports isolation), 44px Touch Targets, 100dvh & And
     expect(feedCardSrc).toContain('w-full max-w-full h-full object-cover');
   });
 
-  it('uses h-screen with .afrisos-ios-dvh on AndroidPageLayout so Android keeps h-screen and iOS gets 100dvh in @supports', () => {
+  it('uses 100dvh with 100vh fallback (.afrisos-dvh and .afrisos-ios-dvh) on AndroidPageLayout across all browsers', () => {
     const layoutSrc = fs.readFileSync(path.join(rootDir, 'src/components/Navigation/AndroidPageLayout.tsx'), 'utf-8');
-    expect(layoutSrc).toContain('h-screen afrisos-ios-dvh');
+    expect(layoutSrc).toContain('h-[100vh] h-[100dvh] max-h-[100dvh] afrisos-dvh afrisos-ios-dvh');
+    expect(layoutSrc).not.toContain('h-screen');
   });
 });
 
