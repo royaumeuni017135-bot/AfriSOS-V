@@ -202,6 +202,14 @@ export class MediaJobQueueService {
     this.processQueue();
   }
 
+  public getIsCompressing(): boolean {
+    return this.isCompressing;
+  }
+
+  public resetCompressingForTests(): void {
+    this.isCompressing = false;
+  }
+
   public async remove(id: string): Promise<void> {
     const job = this.jobs.find(j => j.id === id);
     if (job) {
@@ -342,50 +350,80 @@ export class MediaJobQueueService {
         // Vérifier si une compression est nécessaire
         let fileToUpload = originalFile;
 
-        // Attendre que le mutex de compression soit libre (une seule compression à la fois)
-        while (this.isCompressing) {
-          await new Promise(r => setTimeout(r, 500));
-        }
+        // Règle : saute FFmpeg quand la vidéo pèse 40 Mo ou moins et que le téléphone l'a déjà enregistrée en mp4 ou mov
+        const isMp4OrMov =
+          originalFile.type === 'video/mp4' ||
+          originalFile.type === 'video/quicktime' ||
+          /\.(mp4|mov)$/i.test(originalFile.name);
+        const isUnder40Mb = originalFile.size <= 40 * 1024 * 1024;
 
-        this.isCompressing = true;
-        job.state = 'compression';
-        job.progress = 5;
-        job.updatedAt = Date.now();
-        this.saveToStorage();
+        if (isUnder40Mb && isMp4OrMov) {
+          console.log('[MediaJobQueue] Vidéo <= 40 Mo en format MP4/MOV : envoi direct sans compression FFmpeg.');
+          fileToUpload = originalFile;
+        } else {
+          // Au-dessus de 40 Mo ou format exotique : tente la compression avec un délai maximum de 60 secondes
+          while (this.isCompressing) {
+            await new Promise(r => setTimeout(r, 500));
+          }
 
-        try {
-          // Essai 1 : 1080p standard
+          this.isCompressing = true;
+          job.state = 'compression';
+          job.progress = 5;
+          job.updatedAt = Date.now();
+          this.saveToStorage();
+
           try {
-            job.attempts++;
-            fileToUpload = await compressVideoBeforeUpload(originalFile, (pct) => {
-              job.progress = Math.round(5 + (pct * 0.45)); // 5% à 50%
-              this.notifySubscribers();
+            let compressionTimer: ReturnType<typeof setTimeout> | undefined;
+            const timeoutPromise = new Promise<never>((_, reject) => {
+              compressionTimer = setTimeout(() => {
+                const timeoutErr: any = new Error('Délai maximal de compression dépassé (60s)');
+                timeoutErr.code = 'COMPRESSION_TIMEOUT';
+                reject(timeoutErr);
+              }, 60000);
             });
-          } catch (firstErr) {
-            console.warn('[MediaJobQueue] Essai 1 (1080p) échoué, essai en 720p...', firstErr);
-            // Essai 2 : 720p
-            try {
+
+            const executeCompression = async (): Promise<File> => {
               job.attempts++;
-              fileToUpload = await compressVideoBeforeUpload(originalFile, (pct) => {
-                job.progress = Math.round(5 + (pct * 0.45));
-                this.notifySubscribers();
-              }, 720);
-            } catch (secondErr) {
-              console.warn('[MediaJobQueue] Essai 2 (720p) échoué, vérification repli original...', secondErr);
-              // Essai 3 : repli sur l'original si <= 150 Mo
+              try {
+                // Essai 1 : 1080p
+                return await compressVideoBeforeUpload(originalFile, (pct) => {
+                  job.progress = Math.round(5 + (pct * 0.45)); // 5% à 50%
+                  this.notifySubscribers();
+                });
+              } catch (firstErr) {
+                console.warn('[MediaJobQueue] Essai 1 (1080p) échoué, essai en 720p...', firstErr);
+                job.attempts++;
+                // Essai 2 : 720p
+                return await compressVideoBeforeUpload(originalFile, (pct) => {
+                  job.progress = Math.round(5 + (pct * 0.45));
+                  this.notifySubscribers();
+                }, 720);
+              }
+            };
+
+            try {
+              fileToUpload = await Promise.race([executeCompression(), timeoutPromise]);
+            } catch (compressionErr: any) {
+              console.warn('[MediaJobQueue] Compression vidéo échouée ou expirée (60s) :', compressionErr?.message || compressionErr);
+              // À l'expiration, ou en cas d'erreur, envoie l'original s'il pèse 150 Mo ou moins
               if (originalFile.size <= 150 * 1024 * 1024) {
+                console.log('[MediaJobQueue] Repli sur le fichier original sans compression.');
                 fileToUpload = originalFile;
               } else {
                 job.state = 'échec';
-                job.errorMessage = 'Vidéo impossible à compresser';
+                job.errorMessage = 'Vidéo impossible à compresser (taille > 150 Mo)';
                 job.updatedAt = Date.now();
                 this.saveToStorage();
                 return;
               }
+            } finally {
+              if (compressionTimer !== undefined) {
+                clearTimeout(compressionTimer);
+              }
             }
+          } finally {
+            this.isCompressing = false;
           }
-        } finally {
-          this.isCompressing = false;
         }
 
         // 2. PHASE D'ENVOI

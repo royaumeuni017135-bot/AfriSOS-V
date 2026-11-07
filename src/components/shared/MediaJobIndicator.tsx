@@ -134,7 +134,13 @@ export const MediaJobIndicator: React.FC = () => {
             transition: 'transform 0.15s ease, background-color 0.2s ease',
             outline: 'none'
           }}
-          title={hasFailed ? 'Échec de traitement vidéo' : 'Traitement vidéo en cours'}
+          title={
+            hasFailed
+              ? 'Échec de traitement vidéo'
+              : inProgressJob?.state === 'en_attente'
+              ? 'Préparation de la vidéo…'
+              : 'Traitement vidéo en cours'
+          }
         >
           {hasFailed ? (
             <span style={{ fontSize: '20px', fontWeight: '900', color: '#ffffff' }}>!</span>
@@ -343,7 +349,13 @@ export const MediaJobIndicator: React.FC = () => {
                   </div>
                   <div>
                     <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800' }}>
-                      {justFinished ? 'Signalement publié !' : inProgressJob?.state === 'en_attente' ? 'En file d\'attente' : 'Envoi en cours...'}
+                      {justFinished
+                        ? 'Signalement publié !'
+                        : inProgressJob?.state === 'en_attente'
+                        ? 'Préparation de la vidéo…'
+                        : inProgressJob?.state === 'compression'
+                        ? 'Compression de la vidéo…'
+                        : 'Envoi en cours...'}
                     </h3>
                     <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)' }}>
                       {inProgressJob?.payload.title || inProgressJob?.payload.caption || 'Envoi en arrière-plan'}
@@ -362,8 +374,10 @@ export const MediaJobIndicator: React.FC = () => {
                     lineHeight: '1.6'
                   }}
                 >
-                  {inProgressJob?.errorMessage?.includes('Envoi lent') || inProgressJob?.state === 'en_attente'
+                  {inProgressJob?.errorMessage?.includes('Envoi lent')
                     ? "Envoi lent : ton signalement sera envoyé dès que la connexion le permet."
+                    : inProgressJob?.state === 'en_attente'
+                    ? "Préparation de la vidéo… Tu peux continuer à naviguer, l'envoi se poursuit en arrière-plan."
                     : "Ton signalement est envoyé en arrière-plan. Tu peux fermer cette fenêtre et continuer à naviguer sans perdre ton envoi."}
                 </div>
 

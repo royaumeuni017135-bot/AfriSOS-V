@@ -1060,49 +1060,56 @@ export const HomeView: React.FC<HomeViewProps> = ({
         const filesMap = new Map<string, File>();
         filesMap.set(storageKey, quickMediaFile);
 
-        await MediaJobQueue.enqueue({
-          sourceForm: 'HOME_QUICK',
-          caption: quickCaption.trim(),
-          title: quickCaption.trim(),
-          authorId,
-          authorName: user.name,
-          authorPseudo,
-          authorAvatar: effectiveAvatar,
-          authorLevel: user.level,
-          city: selectedCity.name,
-          district: quickDistrict || selectedCity.districts?.[0] || selectedCity.name,
-          location: {
+        try {
+          await MediaJobQueue.enqueue({
+            sourceForm: 'HOME_QUICK',
+            caption: quickCaption.trim(),
+            title: quickCaption.trim(),
+            authorId,
+            authorName: user.name,
+            authorPseudo,
+            authorAvatar: effectiveAvatar,
+            authorLevel: user.level,
             city: selectedCity.name,
             district: quickDistrict || selectedCity.districts?.[0] || selectedCity.name,
-            zone: selectedCity.name,
-            addressName: quickDistrict ? `${quickDistrict}, ${selectedCity.name}` : selectedCity.name,
-            lat: selectedCity.lat,
-            lng: selectedCity.lng,
-            latitude: selectedCity.lat,
-            longitude: selectedCity.lng,
-            isGpsConfirmed: false
-          },
-          allowLikes: quickAllowLikes,
-          allowComments: quickAllowComments,
-          likesDisabled: !quickAllowLikes,
-          commentsDisabled: !quickAllowComments,
-          videos: [{
-            id: `vid_${Date.now()}`,
-            storageKey,
-            name: quickMediaFile.name,
-            size: quickMediaFile.size
-          }]
-        }, filesMap);
+            location: {
+              city: selectedCity.name,
+              district: quickDistrict || selectedCity.districts?.[0] || selectedCity.name,
+              zone: selectedCity.name,
+              addressName: quickDistrict ? `${quickDistrict}, ${selectedCity.name}` : selectedCity.name,
+              lat: selectedCity.lat,
+              lng: selectedCity.lng,
+              latitude: selectedCity.lat,
+              longitude: selectedCity.lng,
+              isGpsConfirmed: false
+            },
+            allowLikes: quickAllowLikes,
+            allowComments: quickAllowComments,
+            likesDisabled: !quickAllowLikes,
+            commentsDisabled: !quickAllowComments,
+            videos: [{
+              id: `vid_${Date.now()}`,
+              storageKey,
+              name: quickMediaFile.name,
+              size: quickMediaFile.size
+            }]
+          }, filesMap);
 
-        setQuickCaption('');
-        setQuickMediaPreview(null);
-        setQuickMediaFile(null);
-        setQuickMediaType('PHOTO');
-        setQuickAllowLikes(true);
-        setQuickAllowComments(true);
-        setIsPublishModalOpen(false);
-        showToast('Ta publication est en cours d\'envoi');
-        return;
+          setQuickCaption('');
+          setQuickMediaPreview(null);
+          setQuickMediaFile(null);
+          setQuickMediaType('PHOTO');
+          setQuickAllowLikes(true);
+          setQuickAllowComments(true);
+          setIsPublishModalOpen(false);
+          showToast('Ta publication est en cours d\'envoi');
+          return;
+        } catch (enqueueErr: any) {
+          console.error('[HomeView] Erreur MediaJobQueue.enqueue:', enqueueErr);
+          setQuickError("La vidéo n'a pas pu être préparée pour l'envoi. Essaie une vidéo plus courte ou réessaie.");
+          // NE ferme PAS le formulaire, garde les médias choisis
+          return;
+        }
       }
 
       const authUser = await waitForAuthenticatedUser(12000);
