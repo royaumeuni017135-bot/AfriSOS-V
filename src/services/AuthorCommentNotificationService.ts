@@ -1,7 +1,4 @@
-import { NotificationItem } from '../types';
-import { NotificationRepository } from '../repositories/NotificationRepository';
 import { auth } from '../config/firebase';
-import { parseTimestampToMs } from '../utils/timeAgo';
 
 export interface AuthorCommentNotificationInput {
   targetId: string;
@@ -26,7 +23,7 @@ export interface AuthorCommentNotificationInput {
 export interface AuthorCommentNotificationResult {
   notified: boolean;
   reason?: 'self_comment' | 'missing_ids' | 'already_processed';
-  notification?: NotificationItem;
+  notification?: any;
   commentCount?: number;
 }
 
@@ -56,8 +53,8 @@ export function buildAuthorCommentTexts(
 
 export class AuthorCommentNotificationService {
   /**
-   * Crée ou regroupe une notification anonyme pour l'auteur d'un signalement ou d'une publication
-   * lorsqu'un utilisateur commente son contenu.
+   * Notifie l'auteur d'un signalement ou d'une publication exclusivement via l'API serveur /api/notifications/author-comment.
+   * Aucune notification n'est stockée localement sur l'appareil du commentateur.
    */
   static notifyAuthorOfComment(input: AuthorCommentNotificationInput): AuthorCommentNotificationResult {
     const cleanAuthorId = typeof input.authorId === 'string' ? input.authorId.trim() : '';
@@ -69,7 +66,7 @@ export class AuthorCommentNotificationService {
       return { notified: false, reason: 'missing_ids' };
     }
 
-    // Règle : Ne jamais notifier l'auteur de son propre commentaire
+    // Règle : Ne jamais notifier l'auteur de son propre commentaire (auto-commentaire)
     const allCommenterIds = new Set<string>();
     if (cleanCommenterId) allCommenterIds.add(cleanCommenterId);
     if (Array.isArray(input.altCommenterIds)) {
@@ -86,85 +83,8 @@ export class AuthorCommentNotificationService {
 
     const targetKind: 'incident' | 'publication' =
       input.targetKind || (cleanTargetId.startsWith('inc_') ? 'incident' : 'publication');
-    const nowMs = typeof input.nowMs === 'number' ? input.nowMs : Date.now();
-    const groupingWindowMs =
-      typeof input.groupingWindowMs === 'number' && input.groupingWindowMs > 0
-        ? input.groupingWindowMs
-        : DEFAULT_COMMENT_GROUPING_WINDOW_MS;
 
-    const safeTargetId = cleanTargetId.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const deterministicNotifId = `notif_comment_${safeTargetId}`;
-
-    // Regroupement sur 1 heure basé sur l'état existant dans le dépôt
-    const existingNotif = NotificationRepository.getAll().find(n => n.id === deterministicNotifId);
-    const existingNotifMs = existingNotif ? (parseTimestampToMs(existingNotif.createdAt) ?? 0) : 0;
-    const isExistingWithinWindow = Boolean(
-      existingNotif && existingNotifMs > 0 && nowMs - existingNotifMs <= groupingWindowMs
-    );
-
-    const existingCommentIds: string[] = Array.isArray(existingNotif?.metadata?.commentIds)
-      ? existingNotif!.metadata.commentIds
-      : (existingNotif?.metadata?.commentId ? [existingNotif!.metadata.commentId] : []);
-
-    // Idempotence par commentId
-    if (existingCommentIds.includes(cleanCommentId)) {
-      return {
-        notified: false,
-        reason: 'already_processed',
-        notification: existingNotif,
-        commentCount: existingNotif?.metadata?.commentCount || 1
-      };
-    }
-
-    let commentCount = 1;
-    let nextCommentIds = [cleanCommentId];
-
-    if (isExistingWithinWindow && typeof existingNotif?.metadata?.commentCount === 'number') {
-      commentCount = Math.max(1, existingNotif.metadata.commentCount) + 1;
-      nextCommentIds = [...existingCommentIds, cleanCommentId];
-    }
-
-    const rawTitle = (input.title || input.caption || '').trim();
-    const firstPart = rawTitle.split(/[-–—•:\n]/)[0].trim();
-    const contentLabel = firstPart
-      ? (firstPart.length > 36 ? `${firstPart.slice(0, 36).trim()}…` : firstPart)
-      : (targetKind === 'incident' ? 'Signalement' : 'Publication');
-
-    const { title, message } = buildAuthorCommentTexts(targetKind, contentLabel, commentCount);
-
-    const safeMetadata: Record<string, any> = {
-      isAuthorCommentNotification: true,
-      targetId: cleanTargetId,
-      targetKind,
-      publicationId: cleanTargetId,
-      ...(targetKind === 'incident' ? { incidentId: cleanTargetId } : {}),
-      commentId: cleanCommentId,
-      commentIds: nextCommentIds,
-      commentCount,
-      openComments: '1',
-      targetAuthorId: cleanAuthorId
-    };
-
-    const createdAtIso = isExistingWithinWindow && existingNotif?.createdAt
-      ? existingNotif.createdAt
-      : new Date(nowMs).toISOString();
-
-    const updatedList = NotificationRepository.upsert({
-      id: deterministicNotifId,
-      title,
-      message,
-      type: 'comment',
-      severity: 'faible',
-      iconName: 'MessageCircle',
-      ...(targetKind === 'incident' ? { incidentId: cleanTargetId } : {}),
-      createdAt: createdAtIso,
-      read: false,
-      metadata: safeMetadata
-    });
-
-    const savedNotif = updatedList.find(n => n.id === deterministicNotifId);
-
-    // Synchronisation serveur asynchrone non-bloquante
+    // Notification uniquement via le serveur (/api/notifications/author-comment) sur users/{authorId}/notifications
     if (!input.skipServerSync && typeof window !== 'undefined' && auth?.currentUser) {
       auth.currentUser
         .getIdToken()
@@ -187,9 +107,7 @@ export class AuthorCommentNotificationService {
     }
 
     return {
-      notified: true,
-      notification: savedNotif,
-      commentCount
+      notified: true
     };
   }
 }
