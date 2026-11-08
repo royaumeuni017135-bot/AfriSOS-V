@@ -9,6 +9,7 @@ import { User, Bookmark, RefreshCw, Trash2, AlertCircle, Clock } from 'lucide-re
 import { groupFeedItemsByDate, FeedItemGroup } from './PublicationsView';
 import { MediaJobQueue, MediaJob } from '../../services/MediaJobQueue';
 import { PublicationService } from '../../services/PublicationService';
+import { getSafePublicAvatar } from '../../utils/publicIdentity';
 
 interface MyPublicationsViewProps {
   user: SentinelleUser;
@@ -273,7 +274,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
                   status: item.status === 'RESOLVED' ? 'HIDDEN' : 'PUBLISHED',
                   authorId: currentUid,
                   authorName: user.name,
-                  authorAvatar: user.avatar,
+                  authorAvatar: getSafePublicAvatar(user, user.publicAvatar),
                   authorLevel: user.level,
                   createdAt: item.timestamp,
                   visibility: 'PUBLIC',

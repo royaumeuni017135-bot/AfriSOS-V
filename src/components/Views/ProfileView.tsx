@@ -513,9 +513,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         firebaseUser?.providerData?.find((p) => p?.photoURL)?.photoURL ||
         (authContextUser as any)?.googlePhotoUrl ||
         (user as any)?.photoURL,
-      defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
+      defaultAvatar: ''
     });
-  const [editAvatar, setEditAvatar] = useState(effectivePrivateAvatar || PRESET_AVATARS[0]);
+  const [editAvatar, setEditAvatar] = useState(effectivePrivateAvatar || '');
   const [avatarChangedInForm, setAvatarChangedInForm] = useState(false);
   const [editPublicAvatar, setEditPublicAvatar] = useState<string>(() =>
     isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
@@ -713,7 +713,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditBio(user.bio || '');
       setEditCity((user as any).locationExplicitlySet ? (user.city || '') : '');
       setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
-      setEditAvatar(effectivePrivateAvatar || PRESET_AVATARS[0]);
+      setEditAvatar(effectivePrivateAvatar || '');
       setAvatarChangedInForm(false);
       setEditPublicAvatar(
         isSimplePublicAvatarUrl(effectivePublicAvatar) && effectivePublicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
@@ -723,7 +723,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setPublicAvatarChangedInForm(false);
     } else {
       if (!avatarChangedInForm) {
-        setEditAvatar(effectivePrivateAvatar || PRESET_AVATARS[0]);
+        setEditAvatar(effectivePrivateAvatar || '');
       }
       if (!publicAvatarChangedInForm) {
         setEditPublicAvatar(
@@ -745,7 +745,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditBio(user.bio || '');
       setEditCity((user as any).locationExplicitlySet ? (user.city || '') : '');
       setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
-      setEditAvatar(effectivePrivateAvatar || PRESET_AVATARS[0]);
+      setEditAvatar(effectivePrivateAvatar || '');
       setAvatarChangedInForm(false);
       setEditPublicAvatar(
         isSimplePublicAvatarUrl(effectivePublicAvatar) && effectivePublicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
@@ -926,7 +926,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setEditBio(user.bio || '');
     setEditCity((user as any).locationExplicitlySet ? (user.city || '') : '');
     setEditDistrict((user as any).locationExplicitlySet ? (user.district || '') : '');
-    setEditAvatar(effectivePrivateAvatar || PRESET_AVATARS[0]);
+    setEditAvatar(effectivePrivateAvatar || '');
     setAvatarChangedInForm(false);
     setEditPublicAvatar(
       isSimplePublicAvatarUrl(effectivePublicAvatar) && effectivePublicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
@@ -999,7 +999,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       const targetPublicAvatar = editPublicAvatar ? editPublicAvatar : DEFAULT_NEUTRAL_PUBLIC_AVATAR;
       const didPublicAvatarChange = publicAvatarChangedInForm && targetPublicAvatar !== currentPublicAvatar;
 
-      const candidatePrivateAvatar = editAvatar || PRESET_AVATARS[0];
+      const candidatePrivateAvatar = editAvatar || '';
       const didAvatarChange = avatarChangedInForm && Boolean(candidatePrivateAvatar);
 
       await updateUserProfile({
@@ -2817,7 +2817,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
               <div className="p-4 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 space-y-3">
                 <div className="flex items-center gap-3">
-                  <img src={user.avatar || PRESET_AVATARS[0]} className="w-12 h-12 rounded-full object-cover border border-[#D4AF37]" alt="" />
+                  <UserAvatar
+                    user={user}
+                    src={user.avatar}
+                    name={user.name}
+                    frameId={user.avatarFrameId}
+                    auraId={user.avatarAuraId}
+                    accessoryId={user.avatarAccessoryId}
+                    size={48}
+                  />
                   <div>
                     <span className="text-xs font-black text-gray-900 dark:text-white">{user.name}</span>
                     <span className="block text-[10px] text-gray-500 dark:text-gray-400 font-mono">ID Sentinelle : S-{(user.id || 'AFRI').substring(0, 5).toUpperCase()}</span>

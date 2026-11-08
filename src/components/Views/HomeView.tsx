@@ -1056,7 +1056,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       if (quickMediaType === 'VIDEO' && quickMediaFile) {
         const authorId = firebaseUser?.uid || auth?.currentUser?.uid || user.id;
         const authorPseudo = user.publicPseudo || generateStablePublicPseudo(authorId, user.role, user.name, user.email);
-        const effectiveAvatar = getSafePublicAvatar(user, user.avatar);
+        const effectiveAvatar = getSafePublicAvatar(user, user.publicAvatar);
         const storageKey = `vid_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
         const filesMap = new Map<string, File>();
         filesMap.set(storageKey, quickMediaFile);
@@ -1142,7 +1142,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       const authorId = firebaseUser?.uid || auth?.currentUser?.uid || user.id;
       const authorPseudo = user.publicPseudo || generateStablePublicPseudo(authorId, user.role, user.name, user.email);
-      const effectiveAvatar = getSafePublicAvatar(user, user.avatar);
+      const effectiveAvatar = getSafePublicAvatar(user, user.publicAvatar);
 
       const result = await PublicationService.createPublication({
         authorId,
