@@ -633,6 +633,18 @@ export class IncidentRepository {
     };
   }
 
+  static getPendingSyncIncidents(): Incident[] {
+    try {
+      if (typeof window === 'undefined') return [];
+      const raw = localStorage.getItem(PENDING_SYNC_KEY);
+      if (!raw) return [];
+      const list = JSON.parse(raw);
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+
   static initFirestoreSync(): void {
     if (!db || isFirestoreSubscribed) return;
     try {
@@ -642,79 +654,147 @@ export class IncidentRepository {
       onSnapshot(incidentsCol, (snapshot) => {
         const demoActive = this.isDemoMode();
         const deletedIds = getDeletedIncidentIds();
+        const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        const isFromCache = Boolean(snapshot.metadata?.fromCache);
 
-        if (!snapshot.empty) {
-          const firestoreIncidents: Incident[] = [];
+        // A.4: Sur docChanges de type 'removed', enregistrer l'ID et le retirer de tous les caches locaux
+        if (snapshot.docChanges) {
+          try {
+            snapshot.docChanges().forEach((change) => {
+              if (change.type === 'removed' && change.doc) {
+                const removedId = change.doc.id;
+                recordDeletedIncidentId(removedId);
+                // Retirer de la file d'attente locale PENDING_SYNC_KEY
+                try {
+                  if (typeof window !== 'undefined') {
+                    const rawPending = localStorage.getItem(PENDING_SYNC_KEY);
+                    if (rawPending) {
+                      const pendingList: Incident[] = JSON.parse(rawPending);
+                      if (Array.isArray(pendingList)) {
+                        const updatedPending = pendingList.filter(i => i.id !== removedId);
+                        localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(updatedPending));
+                      }
+                    }
+                  }
+                } catch (e) {
+                  console.warn('[IncidentRepository] Erreur suppression incident des pendingSync:', e);
+                }
+              }
+            });
+          } catch (e) {
+            console.warn('[IncidentRepository] Erreur lors du traitement de docChanges:', e);
+          }
+        }
+
+        // A.3: Si snapshot.metadata.fromCache est vrai et l'appareil est hors ligne, ne rien supprimer
+        if (isFromCache && isOffline) {
+          const localIncidents = this.getAll();
+          const map = new Map<string, Incident>();
           snapshot.forEach((docSnap) => {
             const docId = docSnap.id;
             if (deletedIds.has(docId)) return;
             const rawData = docSnap.data() as Incident;
             if (!rawData) return;
             const data: Incident = { ...rawData, id: rawData.id || docId };
-            if (deletedIds.has(data.id)) return;
-
-            if (data.title && data.location) {
-              // Filtrage strict : tout incident mock est systématiquement exclu en mode réel
+            if (!deletedIds.has(data.id) && data.title && data.location) {
               if (demoActive || (!isMockIncident(data) && !isMockIncident(docId))) {
-                firestoreIncidents.push(data);
+                map.set(data.id, data);
               }
             }
           });
-
-          // Récupère les incidents locaux légitimes de l'utilisateur
-          const localIncidents = this.getAll();
-          const map = new Map<string, Incident>();
-          
-          localIncidents.forEach(i => {
+          localIncidents.forEach((i) => {
             if (deletedIds.has(i.id)) return;
             if (demoActive || !isMockIncident(i)) {
-              map.set(i.id, i);
+              if (!map.has(i.id)) map.set(i.id, i);
             }
           });
-
-          // Source de vérité Firestore
-          firestoreIncidents.forEach(i => {
-            if (deletedIds.has(i.id)) return;
-            if (demoActive || !isMockIncident(i)) {
-              map.set(i.id, i);
-            }
-          });
-
-          const rawMerged = Array.from(map.values()).sort((a, b) => 
+          const mergedOffline = Array.from(map.values()).sort((a, b) =>
             new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
           );
-          const merged = this.normalizeAuthorAvatars(rawMerged);
-
-          const currentUid = auth?.currentUser?.uid;
-          const localUser = UserRepository.get();
-          const isCurrentUserOfficial =
-            Boolean(currentUid) &&
-            (isFounderOrCofounder(currentUid) || (localUser && localUser.id === currentUid && isFounderOrCofounder(localUser)));
-          if (db && currentUid && isCurrentUserOfficial) {
-            const latestAvatar = merged.find(i => i.authorId === currentUid && isFounderOrCofounder(i))?.authorAvatar;
-            if (latestAvatar && latestAvatar.startsWith('https://') && !latestAvatar.startsWith('data:') && !latestAvatar.includes('dicebear')) {
-              firestoreIncidents.forEach((rawInc) => {
-                if (rawInc.authorId === currentUid && isFounderOrCofounder(rawInc) && rawInc.authorAvatar !== latestAvatar) {
-                  updateDoc(doc(db, 'incidents', rawInc.id), { authorAvatar: latestAvatar }).catch(() => {});
-                }
-              });
-            }
-          }
-          
+          const normalizedOffline = this.normalizeAuthorAvatars(mergedOffline);
           if (typeof window !== 'undefined') {
-            localStorage.setItem(INCIDENTS_STORAGE_KEY_V2, JSON.stringify(merged));
+            localStorage.setItem(INCIDENTS_STORAGE_KEY_V2, JSON.stringify(normalizedOffline));
           }
-          notifyListeners(merged);
-        } else {
-          // Si Firestore est vide (aucun signalement réel dans la base)
-          if (!demoActive) {
-            const localClean = this.getAll().filter(i => !isMockIncident(i) && !deletedIds.has(i.id));
-            if (typeof window !== 'undefined') {
-              localStorage.setItem(INCIDENTS_STORAGE_KEY_V2, JSON.stringify(localClean));
+          notifyListeners(normalizedOffline);
+          return;
+        }
+
+        // A.1 & A.2: Source de vérité = snapshot Firestore
+        const firestoreIncidents: Incident[] = [];
+        snapshot.forEach((docSnap) => {
+          const docId = docSnap.id;
+          if (deletedIds.has(docId)) return;
+          const rawData = docSnap.data() as Incident;
+          if (!rawData) return;
+          const data: Incident = { ...rawData, id: rawData.id || docId };
+          if (deletedIds.has(data.id)) return;
+
+          if (data.title && data.location) {
+            if (demoActive || (!isMockIncident(data) && !isMockIncident(docId))) {
+              firestoreIncidents.push(data);
             }
-            notifyListeners(localClean);
+          }
+        });
+
+        const pendingSyncList = this.getPendingSyncIncidents();
+        const pendingSyncIds = new Set(pendingSyncList.map(i => i.id));
+
+        const currentUid = auth?.currentUser?.uid || UserRepository.get()?.id;
+        const nowMs = Date.now();
+        const TWO_MINUTES_MS = 2 * 60 * 1000;
+
+        const isRecentAuthorIncident = (inc: Incident): boolean => {
+          if (!currentUid || inc.authorId !== currentUid) return false;
+          const createdTime = new Date(inc.createdAt).getTime();
+          return Number.isFinite(createdTime) && (nowMs - createdTime < TWO_MINUTES_MS);
+        };
+
+        const map = new Map<string, Incident>();
+
+        // 1. Signalements issus du snapshot Firestore (Source de vérité)
+        firestoreIncidents.forEach((inc) => {
+          map.set(inc.id, inc);
+        });
+
+        // 2. Signalements locaux conservés uniquement sous conditions (a), (b), (c)
+        const existingLocalIncidents = this.getAll();
+        existingLocalIncidents.forEach((inc) => {
+          if (deletedIds.has(inc.id)) return;
+          if (map.has(inc.id)) return; // Déjà présent dans le snapshot
+
+          const isPending = pendingSyncIds.has(inc.id);
+          const isRecent = isRecentAuthorIncident(inc);
+          const isDemo = demoActive && (isMockIncident(inc) || isMockIncident(inc.id));
+
+          if (isPending || isRecent || isDemo) {
+            map.set(inc.id, inc);
+          }
+        });
+
+        const rawMerged = Array.from(map.values()).sort((a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+        const merged = this.normalizeAuthorAvatars(rawMerged);
+
+        const localUser = UserRepository.get();
+        const isCurrentUserOfficial =
+          Boolean(currentUid) &&
+          (isFounderOrCofounder(currentUid) || (localUser && localUser.id === currentUid && isFounderOrCofounder(localUser)));
+        if (db && currentUid && isCurrentUserOfficial) {
+          const latestAvatar = merged.find(i => i.authorId === currentUid && isFounderOrCofounder(i))?.authorAvatar;
+          if (latestAvatar && latestAvatar.startsWith('https://') && !latestAvatar.startsWith('data:') && !latestAvatar.includes('dicebear')) {
+            firestoreIncidents.forEach((rawInc) => {
+              if (rawInc.authorId === currentUid && isFounderOrCofounder(rawInc) && rawInc.authorAvatar !== latestAvatar) {
+                updateDoc(doc(db, 'incidents', rawInc.id), { authorAvatar: latestAvatar }).catch(() => {});
+              }
+            });
           }
         }
+
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(INCIDENTS_STORAGE_KEY_V2, JSON.stringify(merged));
+        }
+        notifyListeners(merged);
       }, (err) => {
         console.warn('[IncidentRepository] Firestore realtime listener warning:', err);
       });

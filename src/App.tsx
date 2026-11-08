@@ -851,6 +851,18 @@ function MainAppContent() {
             setSelectedAnnouncementId(annId);
             setSecondaryView('announcement');
           }
+        } else if (targetRoute === 'publication' || targetRoute === 'publications') {
+          const targetId = urlParams.get('targetId') || urlParams.get('id') || urlParams.get('publicationId') || urlParams.get('incidentId');
+          if (targetId) {
+            setFocusedPublicationId(targetId);
+          }
+          setPublicationsInitialFilter('ALL');
+          setSecondaryView('publications');
+          try {
+            if (window.history && window.history.replaceState) {
+              window.history.replaceState({}, document.title, window.location.pathname);
+            }
+          } catch (_) {}
         } else if (targetRoute === 'updates' || targetRoute === 'whats-new') {
           setSecondaryView('updates');
         } else if (targetRoute === 'copilot' || targetRoute === 'raphael') {
@@ -866,7 +878,14 @@ function MainAppContent() {
       const handleSwMessage = (event: MessageEvent) => {
         if (event.data && event.data.type === 'NOTIFICATION_CLICK') {
           const route = event.data.route;
-          if (route === 'notifications') {
+          const targetId = event.data.targetId || (event.data.data && (event.data.data.targetId || event.data.data.publicationId || event.data.data.incidentId));
+          if (route === 'publication' || route === 'publications') {
+            if (targetId) {
+              setFocusedPublicationId(targetId);
+            }
+            setPublicationsInitialFilter('ALL');
+            setSecondaryView('publications');
+          } else if (route === 'notifications') {
             setActiveTab('alerts');
             setSecondaryView('none');
           } else if (route === 'alerts') {
@@ -2040,6 +2059,7 @@ function MainAppContent() {
                 incidents={incidents}
                 alerts={alerts}
                 focusedPublicationId={focusedPublicationId}
+                onClearFocusedPublicationId={() => setFocusedPublicationId(null)}
                 initialFilter={publicationsInitialFilter}
                 onBack={navigateBack}
                 onOpenSOS={() => {

@@ -97,15 +97,22 @@ self.addEventListener('push', (event) => {
           (notifType === 'SOS' ? 'afrisos_sos_tag' : null) ||
           `afrisos_notif_${notifType}`;
 
+        const payloadData = data.data || {};
+        const targetId = payloadData.targetId || data.targetId || payloadData.incidentId || payloadData.publicationId || null;
+        const targetRoute = data.route || payloadData.route || (targetId ? 'publication' : 'notifications');
+        const targetUrl = data.url || payloadData.url || (targetId ? `/?route=${targetRoute}&targetId=${encodeURIComponent(targetId)}` : `/?route=${targetRoute}`);
+
         const options = {
           body: data.body || data.message || 'Notification de sécurité citoyenne AfriSOS.',
           icon: notifType === 'SOS' ? '/icons/icon-sos-192.png' : '/icons/icon-192.png',
           badge: notifType === 'SOS' ? '/icons/badge-sos-96.png' : '/icons/badge-96.png',
           tag: stableTag,
-          data: data.data || { 
+          data: { 
             type: notifType,
-            route: data.route || 'notifications', 
-            url: data.url || `/?route=${data.route || 'notifications'}` 
+            route: targetRoute, 
+            targetId: targetId,
+            url: targetUrl,
+            ...payloadData
           },
           renotify: data.renotify !== undefined ? data.renotify : true,
           requireInteraction: isUrgent,
@@ -141,8 +148,9 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   const notifData = event.notification.data || {};
-  const targetRoute = notifData.route || 'notifications';
-  const targetUrl = notifData.url || `/?route=${targetRoute}`;
+  const targetId = notifData.targetId || notifData.incidentId || notifData.publicationId || null;
+  const targetRoute = notifData.route || (targetId ? 'publication' : 'notifications');
+  const targetUrl = notifData.url || (targetId ? `/?route=${targetRoute}&targetId=${encodeURIComponent(targetId)}` : `/?route=${targetRoute}`);
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
@@ -154,8 +162,13 @@ self.addEventListener('notificationclick', (event) => {
             client.postMessage({
               type: 'NOTIFICATION_CLICK',
               route: targetRoute,
+              targetId: targetId,
               url: targetUrl,
-              data: notifData
+              data: {
+                ...notifData,
+                route: targetRoute,
+                targetId: targetId
+              }
             });
           }
           if ('navigate' in client && targetUrl) {

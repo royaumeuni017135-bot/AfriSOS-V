@@ -127,6 +127,7 @@ interface PublicationsViewProps {
   incidents: Incident[];
   alerts: Alert[];
   focusedPublicationId?: string | null;
+  onClearFocusedPublicationId?: () => void;
   initialFilter?: FeedFilter;
   onBack: () => void;
   onOpenSOS?: () => void;
@@ -139,6 +140,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   incidents,
   alerts,
   focusedPublicationId,
+  onClearFocusedPublicationId,
   initialFilter = 'ALL',
   onBack,
   onOpenSOS,
@@ -288,22 +290,63 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     });
   }, [selectedCity]);
 
-  // Scroll automatique et mise en évidence si ouvert depuis un clic carte
+  // Scroll automatique, réinitialisation des filtres et mise en évidence si ouvert depuis un clic carte ou notification
   useEffect(() => {
-    if (focusedPublicationId) {
-      const timer = setTimeout(() => {
-        const el = document.getElementById(`pub-card-${focusedPublicationId}`);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          el.classList.add('ring-2', 'ring-[#D4AF37]', 'shadow-2xl');
-          setTimeout(() => {
-            el.classList.remove('ring-2', 'ring-[#D4AF37]');
-          }, 3500);
+    if (!focusedPublicationId) return;
+
+    // Réinitialiser les filtres pour s'assurer que la carte ne soit pas masquée
+    setFilter('ALL');
+    setStatusFilter('ALL');
+    setCalendarSelectedDate(null);
+
+    let attempts = 0;
+    const maxAttempts = 17; // ~5 secondes (17 * 300ms)
+
+    const attemptScrollAndHighlight = (): boolean => {
+      attempts++;
+      const targetId = focusedPublicationId;
+      const el =
+        document.getElementById(`pub-card-${targetId}`) ||
+        document.querySelector(`[data-pub-id="${targetId}"]`) ||
+        document.querySelector(`[data-incident-id="${targetId}"]`);
+
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('ring-4', 'ring-[#D4AF37]', 'ring-offset-2', 'shadow-2xl', 'transition-all', 'duration-500');
+        setTimeout(() => {
+          el.classList.remove('ring-4', 'ring-[#D4AF37]', 'ring-offset-2', 'shadow-2xl');
+          if (onClearFocusedPublicationId) {
+            onClearFocusedPublicationId();
+          }
+        }, 3500);
+        return true;
+      }
+
+      if (attempts >= maxAttempts) {
+        showToast("Ce contenu n'existe plus ou n'est plus visible");
+        if (onClearFocusedPublicationId) {
+          onClearFocusedPublicationId();
         }
-      }, 250);
-      return () => clearTimeout(timer);
-    }
-  }, [focusedPublicationId, publications]);
+        return false;
+      }
+
+      return false;
+    };
+
+    const immediate = attemptScrollAndHighlight();
+    if (immediate) return;
+
+    const interval = setInterval(() => {
+      const done = attemptScrollAndHighlight();
+      if (done || attempts >= maxAttempts) {
+        clearInterval(interval);
+      }
+    }, 300);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, [focusedPublicationId, onClearFocusedPublicationId]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -978,32 +1021,33 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                     const isSaved = savedIds.includes(pub.id);
 
                     return (
-                      <FeedCard
-                        key={pub.id}
-                        publication={pub}
-                        currentUser={user}
-                        firebaseUser={firebaseUser}
-                        isGuest={isGuest}
-                        isSaved={isSaved}
-                        isSuperFounder={isSuperFounder}
-                        isRetrying={retryingPubId === pub.id}
-                        isVotePending={pendingVoteIds.has(pub.id)}
-                        onToggleLike={handleToggleLike}
-                        onToggleDislike={handleToggleDislike}
-                        triggerAuthRequiredModal={triggerAuthRequiredModal}
-                        onOpenComments={(p) => setCommentModalPub(p)}
-                        onShare={handleShare}
-                        onToggleSave={handleToggleSave}
-                        onOpenMap={onOpenMap}
-                        onOpenReport={handleOpenReportModal}
-                        onDelete={handleDelete}
-                        onFounderStatusChange={handleFounderStatusChange}
-                        onZoomMedia={(url, type) => {
-                          setZoomImageUrl(url);
-                          setZoomMediaType(type);
-                        }}
-                        onRetryPublish={handleRetryPublish}
-                      />
+                      <div key={pub.id} id={`pub-card-${pub.id}`} data-pub-id={pub.id}>
+                        <FeedCard
+                          publication={pub}
+                          currentUser={user}
+                          firebaseUser={firebaseUser}
+                          isGuest={isGuest}
+                          isSaved={isSaved}
+                          isSuperFounder={isSuperFounder}
+                          isRetrying={retryingPubId === pub.id}
+                          isVotePending={pendingVoteIds.has(pub.id)}
+                          onToggleLike={handleToggleLike}
+                          onToggleDislike={handleToggleDislike}
+                          triggerAuthRequiredModal={triggerAuthRequiredModal}
+                          onOpenComments={(p) => setCommentModalPub(p)}
+                          onShare={handleShare}
+                          onToggleSave={handleToggleSave}
+                          onOpenMap={onOpenMap}
+                          onOpenReport={handleOpenReportModal}
+                          onDelete={handleDelete}
+                          onFounderStatusChange={handleFounderStatusChange}
+                          onZoomMedia={(url, type) => {
+                            setZoomImageUrl(url);
+                            setZoomMediaType(type);
+                          }}
+                          onRetryPublish={handleRetryPublish}
+                        />
+                      </div>
                     );
                   }
 

@@ -91,10 +91,24 @@ export const AFRICAN_DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1522529
 export const MAX_PRIVATE_AVATAR_BYTES = 150 * 1024; // 150 Ko (153 600 octets)
 const SERVER_DEFAULT_UNSPLASH_PHOTO = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
 
+export function isRobotOrPlaceholderAvatar(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+
+  return (
+    lower.includes('dicebear') ||
+    trimmed === DEFAULT_NEUTRAL_PUBLIC_AVATAR ||
+    trimmed === SERVER_DEFAULT_UNSPLASH_PHOTO ||
+    trimmed === AFRICAN_DEFAULT_AVATAR
+  );
+}
+
 /**
  * Résout l'avatar privé de l'utilisateur selon l'ordre de priorité strict :
- * 1. Valeur privée enregistrée dans Firestore (uData.avatarPrivate)
- * 2. Valeur privée ou choix utilisateur local (localAvatarPrivate / localAvatar hors placeholder par défaut)
+ * 1. Valeur privée enregistrée par l'utilisateur (avatarPrivate dans Firestore ou local)
+ * 2. Photo réelle locale choisie par l'utilisateur (si non robot / non placeholder par défaut)
  * 3. Photo Google (fUser.photoURL / uData.photoURL)
  * 4. Défaut neutre (DEFAULT_NEUTRAL_PUBLIC_AVATAR)
  */
@@ -107,6 +121,8 @@ export function resolvePrivateAvatarPriority(params: {
   defaultAvatar?: string;
 }): string {
   const fallbackDefault = params.defaultAvatar || DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+
+  // 1. Photo privée explicitement choisie par l'utilisateur (avatarPrivate)
   const fsPrivate = typeof params.firestoreAvatarPrivate === 'string' ? params.firestoreAvatarPrivate.trim() : '';
   if (fsPrivate) {
     return fsPrivate;
@@ -117,32 +133,32 @@ export function resolvePrivateAvatarPriority(params: {
     return locPrivate;
   }
 
+  // 2. Photo Google
   const googlePhoto = typeof params.googlePhotoUrl === 'string' ? params.googlePhotoUrl.trim() : '';
   const fsPhoto = typeof params.firestorePhotoUrl === 'string' ? params.firestorePhotoUrl.trim() : '';
-  const locAvatar = typeof params.localAvatar === 'string' ? params.localAvatar.trim() : '';
+  const validGooglePhoto = googlePhoto || (fsPhoto && fsPhoto !== SERVER_DEFAULT_UNSPLASH_PHOTO ? fsPhoto : '');
 
-  if (
-    locAvatar &&
+  // Le champ « avatar » seul ne doit JAMAIS l'emporter sur la photo Google s'il contient un avatar robot/illustré/prédéfini/par défaut.
+  // Il n'est gardé que s'il s'agit d'une vraie photo choisie par l'utilisateur.
+  const locAvatar = typeof params.localAvatar === 'string' ? params.localAvatar.trim() : '';
+  const isLocAvatarRealPhoto =
+    Boolean(locAvatar) &&
     locAvatar !== fallbackDefault &&
-    locAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR &&
-    locAvatar !== SERVER_DEFAULT_UNSPLASH_PHOTO
-  ) {
+    !isRobotOrPlaceholderAvatar(locAvatar);
+
+  if (isLocAvatarRealPhoto) {
     return locAvatar;
   }
 
-  if (googlePhoto) {
-    return googlePhoto;
+  if (validGooglePhoto) {
+    return validGooglePhoto;
+  }
+
+  if (locAvatar && locAvatar !== fallbackDefault && !isRobotOrPlaceholderAvatar(locAvatar)) {
+    return locAvatar;
   }
 
   if (fsPhoto && fsPhoto !== SERVER_DEFAULT_UNSPLASH_PHOTO) {
-    return fsPhoto;
-  }
-
-  if (locAvatar) {
-    return locAvatar;
-  }
-
-  if (fsPhoto) {
     return fsPhoto;
   }
 

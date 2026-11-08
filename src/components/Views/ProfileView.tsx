@@ -53,7 +53,7 @@ import { APP_VERSION } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
 import { FavoriteRepository } from '../../repositories/FavoriteRepository';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, resolvePrivateAvatarPriority } from '../../context/AuthContext';
 import { PublicationService } from '../../services/PublicationService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { LanguageConfigService, LanguageItem, CANONICAL_LANGUAGES } from '../../services/LanguageConfigService';
@@ -504,9 +504,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [savedPrivateAvatar, setSavedPrivateAvatar] = useState<string | null>(null);
   const effectivePrivateAvatar =
     savedPrivateAvatar ||
-    (authContextUser && authContextUser.id === user.id ? (authContextUser.avatarPrivate || authContextUser.avatar) : undefined) ||
-    user.avatarPrivate ||
-    user.avatar;
+    resolvePrivateAvatarPriority({
+      firestoreAvatarPrivate: user.avatarPrivate,
+      localAvatarPrivate: authContextUser?.id === user.id ? authContextUser.avatarPrivate : user.avatarPrivate,
+      localAvatar: authContextUser?.id === user.id ? authContextUser.avatar : user.avatar,
+      googlePhotoUrl: (authContextUser as any)?.googlePhotoUrl || (user as any)?.photoURL,
+      defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
+    });
   const [editAvatar, setEditAvatar] = useState(effectivePrivateAvatar || PRESET_AVATARS[0]);
   const [avatarChangedInForm, setAvatarChangedInForm] = useState(false);
   const [editPublicAvatar, setEditPublicAvatar] = useState<string>(() =>
