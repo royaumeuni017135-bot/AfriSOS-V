@@ -247,6 +247,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const showCopilot = isModuleVisible('copilot');
   const showSupport = isModuleVisible('support');
   const showSupportChat = isModuleVisible('support_chat');
+  const showAbout = isModuleVisible('about');
   const currentUser = initialUser || authUser;
   const statusLabel = getUserStatusLabel(currentUser, {
     isSentinelModuleActive,
@@ -1870,7 +1871,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <p className="text-gray-400 light:text-[#57524D] leading-relaxed text-[11px]">
             AfriSOS est une plateforme communautaire panafricaine d'alerte citoyenne, de localisation d'urgence et d'entraide sécurisée. Conçue avec une approche Android-first, elle fonctionne de manière résiliente même en conditions de réseau dégradé.
           </p>
-          {onOpenAbout && (
+          {onOpenAbout && showAbout && (
             <button
               type="button"
               onClick={onOpenAbout}

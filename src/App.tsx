@@ -2060,7 +2060,9 @@ function MainAppContent() {
         {/* Secondary View: Qui est derrière AfriSOS */}
         {secondaryView === 'about' && (
           <ViewScrollContainer viewKey="sec_about" isActive={true} scrollable={true} padding={false} className="">
-            <AboutAfriSOSView onBack={navigateBack} onOpenLegal={() => changeView('legal')} />
+            <ModuleStatusGuard moduleId="about" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <AboutAfriSOSView onBack={navigateBack} onOpenLegal={() => changeView('legal')} />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
