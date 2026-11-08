@@ -38,6 +38,10 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
   const [freeSettings, setFreeSettings] = useState<SecuritySettingsConfig>(DEFAULT_SECURITY_SETTINGS);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savingFreeSettings, setSavingFreeSettings] = useState(false);
+  const [trialEnabled, setTrialEnabled] = useState(false);
+  const [trialDays, setTrialDays] = useState(7);
+  const [trialCampaignId, setTrialCampaignId] = useState('');
+  const [savingTrial, setSavingTrial] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [showNewPackForm, setShowNewPackForm] = useState(false);
@@ -96,6 +100,9 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
               updatedAt: data.settings.updatedAt,
               updatedBy: data.settings.updatedBy
             });
+            setTrialEnabled(data.settings.trialEnabled === true);
+            setTrialDays(Number(data.settings.trialDays) || 7);
+            setTrialCampaignId(String(data.settings.trialCampaignId || ''));
           }
         })
         .catch(() => {});
@@ -144,6 +151,9 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
                 updatedAt: d.updatedAt,
                 updatedBy: d.updatedBy
               });
+              setTrialEnabled(d.trialEnabled === true);
+              setTrialDays(Number(d.trialDays) || 7);
+              setTrialCampaignId(String(d.trialCampaignId || ''));
             }
           },
           (err) => {
@@ -317,6 +327,36 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
     }
   };
 
+  const handleSaveTrial = async (newCampaign: boolean) => {
+    if (newCampaign && !window.confirm("Lancer une nouvelle campagne ? Tous les utilisateurs, même ceux qui ont déjà fait l'essai, pourront le refaire une fois.")) {
+      return;
+    }
+    try {
+      setSavingTrial(true);
+      setFeedback(null);
+      const idToken = await auth?.currentUser?.getIdToken();
+      const res = await fetch('/api/admin/security-packs/trial-settings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        },
+        body: JSON.stringify({ trialEnabled, trialDays: Number(trialDays), newCampaign })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Échec de l'enregistrement de l'essai gratuit.");
+      }
+      if (data.settings?.trialCampaignId) setTrialCampaignId(data.settings.trialCampaignId);
+      setFeedback({ type: 'success', message: newCampaign ? 'Nouvelle campagne lancée : chacun peut refaire un essai.' : (data.message || 'Essai gratuit enregistré.') });
+      if (onNotify) onNotify('Réglages de l\'essai gratuit mis à jour.');
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err.message || "Erreur lors de l'enregistrement de l'essai." });
+    } finally {
+      setSavingTrial(false);
+    }
+  };
+
   const freeMaxDailySms = (Number(freeSettings.freeDailySosSmsLimit) || 0) * (Number(freeSettings.freeMaxAutoContacts) || 0);
   const newPackMaxDailySms = (Number(newPack.dailySosSmsLimit) || 0) * (Number(newPack.maxAutoContacts) || 0);
 
@@ -481,6 +521,58 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
             </button>
           </div>
         </form>
+
+        {/* Carte Essai gratuit (securitySettings/main : trialEnabled, trialDays, trialCampaignId) */}
+        <div className="p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/30 space-y-3 text-xs">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="font-serif font-black uppercase text-xs text-gray-900 dark:text-white">
+              🎁 Essai gratuit du Pack Sécurité
+            </span>
+            <span className={`px-2 py-0.5 rounded-lg border font-mono font-bold text-[10px] ${trialEnabled ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-gray-500/10 text-gray-600 dark:text-gray-400 border-gray-500/30'}`}>
+              {trialEnabled ? 'ACTIF' : 'DÉSACTIVÉ'}
+            </span>
+          </div>
+          <p className="text-[10.5px] text-gray-600 dark:text-gray-400">
+            Chaque utilisateur ne peut le faire qu'une seule fois. Il s'arrête tout seul à la fin du délai (6 SOS/jour, 5 contacts, comme un pack). Seul « Nouvelle campagne » permet à tout le monde de le refaire.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+            <label className="flex items-center gap-2 min-h-[40px] font-bold text-gray-800 dark:text-gray-200 cursor-pointer">
+              <input type="checkbox" checked={trialEnabled} onChange={(e) => setTrialEnabled(e.target.checked)} className="w-4 h-4" />
+              Essai ouvert aux utilisateurs
+            </label>
+            <div>
+              <label className="block text-[9.5px] font-mono font-bold text-gray-700 dark:text-gray-300 mb-1">Durée en jours (1-30)</label>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={trialDays}
+                onChange={(e) => setTrialDays(Number(e.target.value))}
+                className="w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white font-mono font-black text-xs"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => handleSaveTrial(false)}
+              disabled={savingTrial}
+              className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {savingTrial ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>Enregistrer l'essai</span>
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-emerald-500/20">
+            <span className="text-[10px] font-mono text-gray-500 dark:text-gray-400">Campagne : {trialCampaignId || 'aucune pour l\'instant'}</span>
+            <button
+              type="button"
+              onClick={() => handleSaveTrial(true)}
+              disabled={savingTrial}
+              className="text-[11px] font-bold text-amber-700 dark:text-[#D4AF37] underline cursor-pointer min-h-[32px] disabled:opacity-50"
+            >
+              Nouvelle campagne (réactiver l'essai pour tous)
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* BANNIÈRE FEEDBACK */}

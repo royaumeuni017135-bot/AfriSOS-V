@@ -24,6 +24,13 @@ export interface MySecurityPlanResponse {
     maxAutoContacts: number;
   };
   usedToday: number;
+  trial?: {
+    available: boolean;
+    enabled: boolean;
+    days: number;
+    alreadyUsed: boolean;
+    isActive: boolean;
+  };
 }
 
 export type SecurityPackPurchaseStatus =
@@ -85,6 +92,9 @@ export async function getPacks(): Promise<SecurityPacksResponse> {
         freeMaxAutoContacts: Number(
           data.settings.freeMaxAutoContacts ?? DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts
         ),
+        trialEnabled: data.settings.trialEnabled === true,
+        trialDays: Number(data.settings.trialDays) || undefined,
+        trialCampaignId: data.settings.trialCampaignId,
         updatedAt: data.settings.updatedAt,
         updatedBy: data.settings.updatedBy
       }
@@ -112,8 +122,41 @@ export async function getMyPlan(): Promise<MySecurityPlanResponse> {
       dailySosSmsLimit: DEFAULT_SECURITY_SETTINGS.freeDailySosSmsLimit,
       maxAutoContacts: DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts
     },
-    usedToday: Number(data.usedToday || 0)
+    usedToday: Number(data.usedToday || 0),
+    trial: data.trial || undefined
   };
+}
+
+export interface StartTrialResult {
+  success: boolean;
+  message?: string;
+  error?: string;
+  entitlement?: SecurityPackEntitlement;
+}
+
+/** Démarre l'essai gratuit (une seule fois par utilisateur et par campagne). */
+export async function startFreeTrial(): Promise<StartTrialResult> {
+  if (!assertEmailVerifiedForAction()) {
+    return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+  }
+  try {
+    const idToken = await getFirebaseIdToken();
+    const res = await fetch('/api/security-packs/trial/start', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${idToken}`
+      },
+      body: JSON.stringify({})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) {
+      return { success: false, error: data?.error || "Impossible d'activer l'essai gratuit." };
+    }
+    return { success: true, message: data.message, entitlement: data.entitlement };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Erreur réseau lors de l'activation de l'essai." };
+  }
 }
 
 export async function purchasePack(

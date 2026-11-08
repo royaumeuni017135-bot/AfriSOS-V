@@ -653,6 +653,28 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     updatedBy: 'SYSTEM_BOOTSTRAP'
   },
   {
+    id: 'about',
+    name: 'Qui est derrière AfriSOS',
+    shortDescription: 'Page publique de confiance : présentation, engagements et contact.',
+    description: 'Page « À propos » accessible depuis les Réglages : photo et mot du fondateur, engagements de confidentialité et coordonnées de contact.',
+    category: 'support',
+    status: 'ACTIVE',
+    route: 'about',
+    componentName: 'AboutAfriSOSView',
+    childrenIds: [],
+    allowGuest: true,
+    allowUser: true,
+    allowedRoles: ['GUEST', 'USER', 'SENTINEL', 'ADMIN', 'FOUNDER'],
+    showInNav: false,
+    showInDrawer: false,
+    showInExplore: false,
+    showInProfile: false,
+    showInHome: false,
+    dependencies: ['AboutAfriSOSView', 'aboutPageService'],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  {
     id: 'publications',
     name: 'Publications Citoyennes',
     shortDescription: 'Fil d\'actualité, médias et événements partagés par la communauté.',
