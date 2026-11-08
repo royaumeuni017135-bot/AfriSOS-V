@@ -233,6 +233,7 @@ const getModuleIcon = (id: string, category: string) => {
     case 'pro_dashboard': return Briefcase;
     case 'support': return HelpCircle;
     case 'support_chat': return MessageSquare;
+    case 'about': return Users;
     case 'settings': return Sliders;
     case 'pwa_diagnostic': return Smartphone;
     case 'founder_throne': return Crown;

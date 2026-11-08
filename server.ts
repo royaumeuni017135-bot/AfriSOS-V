@@ -16362,6 +16362,9 @@ async function startServer() {
           freeMaxAutoContacts: Number.isInteger(Number(rawSettings.freeMaxAutoContacts))
             ? Number(rawSettings.freeMaxAutoContacts)
             : DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts,
+          trialEnabled: rawSettings.trialEnabled === true,
+          trialDays: Number.isInteger(Number(rawSettings.trialDays)) ? Number(rawSettings.trialDays) : 7,
+          trialCampaignId: typeof rawSettings.trialCampaignId === "string" ? rawSettings.trialCampaignId : "",
           updatedAt: rawSettings.updatedAt || nowIso,
           updatedBy: rawSettings.updatedBy || "SYSTEM_DEFAULT"
         };
@@ -16621,6 +16624,137 @@ async function startServer() {
     }
   });
 
+  // 4b. POST /api/admin/security-packs/trial-settings : verifySupremeFounder
+  // Active / désactive l'essai gratuit, règle sa durée, et peut lancer une « nouvelle campagne »
+  // (seule façon de permettre à chacun de refaire un essai).
+  app.post("/api/admin/security-packs/trial-settings", async (req, res) => {
+    try {
+      const auth = await verifySupremeFounder(req);
+      if (!auth.authorized) {
+        return res.status(403).json({ success: false, error: auth.error || "Accès refusé : seul le Fondateur Suprême est autorisé." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+      const { TRIAL_MIN_DAYS, TRIAL_MAX_DAYS } = await import("./src/config/securityPacks");
+      const { trialEnabled, trialDays, newCampaign } = req.body || {};
+      const days = Number(trialDays);
+      if (typeof trialEnabled !== "boolean") {
+        return res.status(400).json({ success: false, error: "trialEnabled doit être vrai ou faux." });
+      }
+      if (!Number.isInteger(days) || days < TRIAL_MIN_DAYS || days > TRIAL_MAX_DAYS) {
+        return res.status(400).json({ success: false, error: `La durée de l'essai doit être un entier entre ${TRIAL_MIN_DAYS} et ${TRIAL_MAX_DAYS} jours.` });
+      }
+
+      const nowIso = new Date().toISOString();
+      const currentSnap = await adminDb.collection("securitySettings").doc("main").get();
+      const current: any = currentSnap.exists ? currentSnap.data() : {};
+      let campaignId = typeof current?.trialCampaignId === "string" ? current.trialCampaignId : "";
+      if (newCampaign === true || !campaignId) {
+        campaignId = `camp_${Date.now()}`;
+      }
+
+      const data = {
+        trialEnabled,
+        trialDays: days,
+        trialCampaignId: campaignId,
+        updatedAt: nowIso,
+        updatedBy: auth.uid || "SUPREME_FOUNDER"
+      };
+      await adminDb.collection("securitySettings").doc("main").set(data, { merge: true });
+
+      const auditRef = adminDb.collection("adminAuditLogs").doc();
+      await auditRef.set({
+        id: auditRef.id,
+        action: "UPDATE_SECURITY_TRIAL",
+        targetId: "main",
+        details: `Essai gratuit ${trialEnabled ? "activé" : "désactivé"} : ${days} jour(s)${newCampaign === true ? " (nouvelle campagne)" : ""}`,
+        performedBy: auth.uid,
+        performedByUid: auth.uid,
+        timestamp: nowIso
+      });
+
+      return res.json({ success: true, settings: data, message: "Réglages de l'essai gratuit enregistrés." });
+    } catch (err: any) {
+      console.error("[Admin Security Trial Settings Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la mise à jour de l'essai gratuit." });
+    }
+  });
+
+  // 4c. POST /api/security-packs/trial/start : authentifié ; une seule fois par utilisateur et par campagne
+  app.post("/api/security-packs/trial/start", async (req, res) => {
+    try {
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (rejectIfEmailUnverified(res, authUser)) return;
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+      const {
+        isSecurityPackEntitlementActive,
+        TRIAL_PACK_ID,
+        TRIAL_PACK_LABEL,
+        TRIAL_DAILY_SOS_SMS_LIMIT,
+        TRIAL_MAX_AUTO_CONTACTS,
+        TRIAL_MIN_DAYS,
+        TRIAL_MAX_DAYS
+      } = await import("./src/config/securityPacks");
+
+      const uid = authUser.uid;
+      const entRef = adminDb.collection("users").doc(uid).collection("entitlements").doc("securityPack");
+      const trialRef = adminDb.collection("users").doc(uid).collection("entitlements").doc("securityTrial");
+      const settingsRef = adminDb.collection("securitySettings").doc("main");
+
+      const result = await adminDb.runTransaction(async (tx: any) => {
+        const [settingsSnap, trialSnap, entSnap] = await Promise.all([tx.get(settingsRef), tx.get(trialRef), tx.get(entRef)]);
+        const settings: any = settingsSnap.exists ? settingsSnap.data() : {};
+        if (settings?.trialEnabled !== true) {
+          return { status: 403, body: { success: false, error: "L'essai gratuit n'est pas disponible actuellement." } };
+        }
+        const days = Number(settings?.trialDays);
+        if (!Number.isInteger(days) || days < TRIAL_MIN_DAYS || days > TRIAL_MAX_DAYS) {
+          return { status: 500, body: { success: false, error: "Configuration de l'essai invalide." } };
+        }
+        const campaignId = typeof settings?.trialCampaignId === "string" ? settings.trialCampaignId : "";
+        if (trialSnap.exists && String(trialSnap.data()?.campaignId || "") === campaignId) {
+          return { status: 409, body: { success: false, error: "Tu as déjà utilisé ton essai gratuit." } };
+        }
+        const nowMs = Date.now();
+        if (entSnap.exists && isSecurityPackEntitlementActive(entSnap.data() as any, nowMs)) {
+          return { status: 409, body: { success: false, error: "Tu as déjà un Pack Sécurité actif." } };
+        }
+        const nowIso = new Date(nowMs).toISOString();
+        const expiresAt = new Date(nowMs + days * 24 * 60 * 60 * 1000).toISOString();
+        const entitlement = {
+          packId: TRIAL_PACK_ID,
+          label: TRIAL_PACK_LABEL,
+          dailySosSmsLimit: TRIAL_DAILY_SOS_SMS_LIMIT,
+          maxAutoContacts: TRIAL_MAX_AUTO_CONTACTS,
+          startsAt: nowIso,
+          expiresAt,
+          updatedAt: nowIso
+        };
+        tx.set(entRef, entitlement);
+        tx.set(trialRef, { campaignId, startedAt: nowIso, expiresAt, days });
+        return {
+          status: 200,
+          body: {
+            success: true,
+            entitlement,
+            message: `Essai gratuit activé jusqu'au ${new Date(expiresAt).toLocaleDateString("fr-FR")}.`
+          }
+        };
+      });
+
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      console.error("[Security Trial Start Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'activation de l'essai gratuit." });
+    }
+  });
+
   // 5. GET /api/security-packs/me : authentifié
   app.get("/api/security-packs/me", async (req, res) => {
     try {
@@ -16648,10 +16782,11 @@ async function startServer() {
         });
       }
 
-      const [entitlementSnap, settingsSnap, counterSnap] = await Promise.all([
+      const [entitlementSnap, settingsSnap, counterSnap, trialSnap] = await Promise.all([
         adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get(),
         adminDb.collection("securitySettings").doc("main").get(),
-        adminDb.collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`).get()
+        adminDb.collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`).get(),
+        adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityTrial").get()
       ]);
 
       const computed = computeEffectiveSecurityLimits({
@@ -16662,11 +16797,25 @@ async function startServer() {
 
       const usedToday = counterSnap.exists ? Number(counterSnap.data()?.count || 0) : 0;
 
+      const rawSettings: any = settingsSnap.exists ? settingsSnap.data() : {};
+      const trialEnabled = rawSettings?.trialEnabled === true;
+      const campaignId = typeof rawSettings?.trialCampaignId === "string" ? rawSettings.trialCampaignId : "";
+      const trialUsedThisCampaign = trialSnap.exists && String(trialSnap.data()?.campaignId || "") === campaignId;
+      const hasActivePack = Boolean(computed.activeEntitlement);
+      const trial = {
+        available: trialEnabled && !trialUsedThisCampaign && !hasActivePack,
+        enabled: trialEnabled,
+        days: Number.isInteger(Number(rawSettings?.trialDays)) ? Number(rawSettings.trialDays) : 7,
+        alreadyUsed: trialUsedThisCampaign,
+        isActive: computed.activeEntitlement?.packId === "trial"
+      };
+
       return res.json({
         success: true,
         entitlement: computed.activeEntitlement,
         effective: computed.effective,
-        usedToday
+        usedToday,
+        trial
       });
     } catch (err: any) {
       console.error("[Get Security Pack Me Error]:", err);

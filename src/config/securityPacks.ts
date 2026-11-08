@@ -25,6 +25,10 @@ export interface SecurityPackConfig {
 export interface SecuritySettingsConfig {
   freeDailySosSmsLimit: number;
   freeMaxAutoContacts: number;
+  // Essai gratuit (piloté par le Fondateur ; désactivé tant que trialEnabled n'est pas vrai)
+  trialEnabled?: boolean;
+  trialDays?: number;
+  trialCampaignId?: string;
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -38,6 +42,14 @@ export interface SecurityPackEntitlement {
   expiresAt: string;
   updatedAt: string;
 }
+
+export const TRIAL_PACK_ID = 'trial';
+export const TRIAL_PACK_LABEL = 'Essai gratuit';
+export const TRIAL_DAILY_SOS_SMS_LIMIT = 6;
+export const TRIAL_MAX_AUTO_CONTACTS = 5;
+export const TRIAL_MIN_DAYS = 1;
+export const TRIAL_MAX_DAYS = 30;
+export const DEFAULT_TRIAL_DAYS = 7;
 
 export const DEFAULT_SECURITY_SETTINGS: SecuritySettingsConfig = {
   freeDailySosSmsLimit: 2,
@@ -273,7 +285,10 @@ export function evaluateSecurityPackPurchaseTx(params: {
 
   const newXofBalance = Math.floor(currentXofBalance) - serverPriceXof;
 
-  const isExistingActive = isSecurityPackEntitlementActive(existingEntitlement, nowMs);
+  // Un essai gratuit en cours ne se « cumule » pas : l'achat démarre aujourd'hui et remplace l'essai.
+  const isExistingActive =
+    isSecurityPackEntitlementActive(existingEntitlement, nowMs) &&
+    existingEntitlement?.packId !== TRIAL_PACK_ID;
   const baseExpiryMs = isExistingActive
     ? new Date(existingEntitlement!.expiresAt!).getTime()
     : nowMs;

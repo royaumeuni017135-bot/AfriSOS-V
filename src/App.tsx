@@ -36,6 +36,7 @@ import { TripProtectionView } from './components/Views/TripProtectionView';
 import { FamilyDashboardView } from './components/Views/FamilyDashboardView';
 import { SettingsView } from './components/Views/SettingsView';
 import { LegalTextView } from './components/Views/LegalTextView';
+import { AboutAfriSOSView } from './components/Views/AboutAfriSOSView';
 import { LegalConsentBanner } from './components/LegalConsentBanner';
 import { HelpSupportView } from './components/Views/HelpSupportView';
 import { SupportChatView } from './components/Views/SupportChatView';
@@ -253,7 +254,7 @@ function MainAppContent() {
   }, []);
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about'>('none');
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
@@ -288,7 +289,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about';
     fromDrawer?: boolean;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
@@ -2043,6 +2044,7 @@ function MainAppContent() {
                 onOpenHelp={() => changeView('help')}
                 onOpenSupportChat={() => changeView('support-chat')}
                 onOpenLegalTexts={() => changeView('legal')}
+                onOpenAbout={() => changeView('about')}
                 deferredPrompt={deferredPrompt}
                 onInstallPwa={() => {
                   if (deferredPrompt) {
@@ -2051,6 +2053,15 @@ function MainAppContent() {
                   }
                 }}
               />
+            </ModuleStatusGuard>
+          </ViewScrollContainer>
+        )}
+
+        {/* Secondary View: Qui est derrière AfriSOS */}
+        {secondaryView === 'about' && (
+          <ViewScrollContainer viewKey="sec_about" isActive={true} scrollable={true} padding={false} className="">
+            <ModuleStatusGuard moduleId="about" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <AboutAfriSOSView onBack={navigateBack} onOpenLegal={() => changeView('legal')} />
             </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
