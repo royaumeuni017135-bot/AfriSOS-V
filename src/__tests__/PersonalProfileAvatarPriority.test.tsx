@@ -274,4 +274,105 @@ describe('Personal Profile Avatar Priority & Sovereignty', () => {
       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'
     );
   });
+
+  it('(9) compte e-mail neuf sans photo -> avatar vide (pastille)', () => {
+    const resolved = resolvePrivateAvatarPriority({
+      localAvatar: '',
+      googlePhotoUrl: undefined,
+      firestorePhotoUrl: undefined,
+      localAvatarPrivate: undefined,
+      firestoreAvatarPrivate: undefined,
+      defaultAvatar: ''
+    });
+    expect(resolved).toBe('');
+  });
+
+  it('(10) compte e-mail avec ancien robot automatique dans avatar ou avatarPrivate -> bascule sur vide (pastille)', () => {
+    const resolvedFromRobotInAvatar = resolvePrivateAvatarPriority({
+      localAvatar: mockRobotAvatar,
+      googlePhotoUrl: undefined,
+      firestorePhotoUrl: undefined,
+      defaultAvatar: ''
+    });
+    expect(resolvedFromRobotInAvatar).toBe('');
+
+    const resolvedFromAutoRobotInPrivate = resolvePrivateAvatarPriority({
+      firestoreAvatarPrivate: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+      localAvatarPrivate: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+      googlePhotoUrl: undefined,
+      firestorePhotoUrl: undefined,
+      defaultAvatar: ''
+    });
+    expect(resolvedFromAutoRobotInPrivate).toBe('');
+  });
+
+  it('(11) compte avec robot choisi dans la grille AVATARS_3D -> conservé en avatar privé', async () => {
+    const { AVATARS_3D } = await import('../components/Views/ProfileView');
+    const chosenGridRobot = AVATARS_3D[1];
+
+    const resolved = resolvePrivateAvatarPriority({
+      firestoreAvatarPrivate: chosenGridRobot.url,
+      localAvatarPrivate: chosenGridRobot.url,
+      googlePhotoUrl: undefined
+    });
+    expect(resolved).toBe(chosenGridRobot.url);
+  });
+
+  it('(12) compte Google sans choix privé -> photo Google conservée', () => {
+    const resolved = resolvePrivateAvatarPriority({
+      googlePhotoUrl: mockGooglePhoto,
+      localAvatar: '',
+      firestoreAvatarPrivate: undefined,
+      localAvatarPrivate: undefined
+    });
+    expect(resolved).toBe(mockGooglePhoto);
+  });
+
+  it('(13) photo téléchargée (galerie base64) -> conservée en priorité', () => {
+    const resolved = resolvePrivateAvatarPriority({
+      firestoreAvatarPrivate: mockRealPhotoGallery,
+      googlePhotoUrl: mockGooglePhoto,
+      localAvatar: ''
+    });
+    expect(resolved).toBe(mockRealPhotoGallery);
+  });
+
+  it('(14) vie privée : l\'initiale de la personne n\'apparaît JAMAIS dans le fil public, getSafePublicAvatar renvoie toujours un avatar public robot/neutre', async () => {
+    const { getSafePublicAvatar } = await import('../utils/publicIdentity');
+    const citizenEmailUser: SentinelleUser = {
+      id: 'citizen_email_999',
+      name: 'Bamba Sekou',
+      email: 'bamba.sekou@example.com',
+      role: 'USER',
+      avatar: '',
+      avatarPrivate: undefined,
+      publicAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+      city: 'Abidjan',
+      district: 'Yopougon',
+      level: 'Nouveau',
+      badgeTitle: 'Citoyen',
+      points: 10,
+      trustScore: 20,
+      totalReports: 0,
+      totalConfirmations: 0,
+      usefulIncidentsCount: 0,
+      isOfficialNeighborhoodSentinelle: false,
+      badges: []
+    };
+
+    // getSafePublicAvatar doit retourner DEFAULT_NEUTRAL_PUBLIC_AVATAR et jamais '' ni de photo privée
+    const publicAvatarForFeed = getSafePublicAvatar(citizenEmailUser, citizenEmailUser.publicAvatar);
+    expect(publicAvatarForFeed).toBe(DEFAULT_NEUTRAL_PUBLIC_AVATAR);
+    expect(publicAvatarForFeed).not.toBe('');
+    expect(publicAvatarForFeed.startsWith('https://api.dicebear.com/')).toBe(true);
+
+    // Même si un citoyen a un avatar vide ou une photo de galerie, son publicAvatar pour publication reste l'avatar robot public
+    const publicAvatarFromObject = getSafePublicAvatar({
+      id: citizenEmailUser.id,
+      name: citizenEmailUser.name,
+      avatar: '',
+      publicAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
+    });
+    expect(publicAvatarFromObject).toBe(DEFAULT_NEUTRAL_PUBLIC_AVATAR);
+  });
 });

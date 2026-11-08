@@ -132,7 +132,7 @@ export function resolvePrivateAvatarPriority(params: {
   firestorePhotoUrl?: string | null;
   defaultAvatar?: string;
 }): string {
-  const fallbackDefault = params.defaultAvatar || DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+  const fallbackDefault = params.defaultAvatar !== undefined ? params.defaultAvatar : DEFAULT_NEUTRAL_PUBLIC_AVATAR;
 
   // 1. Photo privée explicitement choisie par l'utilisateur (avatarPrivate)
   const fsPrivate = typeof params.firestoreAvatarPrivate === 'string' ? params.firestoreAvatarPrivate.trim() : '';
@@ -394,7 +394,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localAvatarPrivate: cleanExistingPrivate,
         localAvatar: existing.avatar,
         googlePhotoUrl: fUserGooglePhoto,
-        defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
+        defaultAvatar: ''
       });
 
       memberProfile = UserRepository.sanitizeUser({
@@ -421,7 +421,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ? founderFixedPseudo 
         : generateStablePublicPseudo(fUser.uid, undefined, fUser.displayName, fUser.email);
 
-      const initialAvatar = fUserGooglePhoto || DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+      const initialAvatar = fUserGooglePhoto || '';
 
       memberProfile = UserRepository.sanitizeUser({
         id: fUser.uid,
@@ -505,7 +505,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               localAvatar: memberProfile.avatar,
               googlePhotoUrl: fUserGooglePhoto,
               firestorePhotoUrl: uData.photoURL,
-              defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
+              defaultAvatar: ''
             });
             if (hasAutoAssignedFsPrivate) {
               setDoc(userRef, { avatarPrivate: null }, { merge: true }).catch(() => {});
@@ -720,7 +720,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 localAvatar: currentSaved.avatar || memberProfile.avatar,
                 googlePhotoUrl: fUserSnapshotGooglePhoto,
                 firestorePhotoUrl: uData?.photoURL,
-                defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
+                defaultAvatar: ''
               });
               if (hasAutoAssignedSnapshotPrivate) {
                 setDoc(userRef, { avatarPrivate: null }, { merge: true }).catch(() => {});

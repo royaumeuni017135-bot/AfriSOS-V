@@ -109,7 +109,7 @@ export class PublicationService {
         id: q.reportKey,
         authorId: q.authorId || user.id,
         authorName: q.authorName || user.name,
-        authorAvatar: q.authorAvatar || user.avatar,
+        authorAvatar: q.authorAvatar || getSafePublicAvatar(user, user?.publicAvatar),
         authorLevel: q.authorLevel || user.level,
         caption: q.description,
         mediaType: q.mediaType || 'PHOTO',
