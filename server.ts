@@ -10665,17 +10665,35 @@ export function __setMockAdminDbForTests(mockDb: any): void {
 }
 
 export function __setMockAuthUserForTests(
-  mockUser: { uid: string; email?: string; email_verified?: boolean; supremeFounder?: boolean } | null
+  mockUser: {
+    uid: string;
+    email?: string;
+    email_verified?: boolean;
+    supremeFounder?: boolean;
+    generateEmailVerificationLink?: (email: string, actionCodeSettings?: any) => Promise<string>;
+    getUser?: (uid: string) => Promise<{ uid: string; email?: string; emailVerified?: boolean }>;
+  } | null
 ): void {
   if (process.env.VITEST || process.env.NODE_ENV === "test") {
     adminAuth = mockUser
       ? {
           verifyIdToken: async () => ({
             uid: mockUser.uid,
-            email: mockUser.email || "citoyen@afrisos.online",
+            email: mockUser.email !== undefined ? mockUser.email : "citoyen@afrisos.online",
             email_verified: mockUser.email_verified ?? true,
             supremeFounder: mockUser.supremeFounder ?? false
-          })
+          }),
+          getUser: mockUser.getUser
+            ? mockUser.getUser
+            : async (uid: string) => ({
+                uid,
+                email: mockUser.email !== undefined ? mockUser.email : "citoyen@afrisos.online",
+                emailVerified: mockUser.email_verified ?? true
+              }),
+          generateEmailVerificationLink: mockUser.generateEmailVerificationLink
+            ? mockUser.generateEmailVerificationLink
+            : async () =>
+                `https://afri-3e790.firebaseapp.com/__/auth/action?mode=verifyEmail&oobCode=mock_oob_code_123&continueUrl=${encodeURIComponent("https://afrisos.online")}&lang=fr`
         }
       : null;
   }
@@ -18598,6 +18616,9 @@ async function startServer() {
     }
   });
 
+  // 11b. POST /api/auth/send-verification-email : Envoi souverain de l'e-mail de validation d'adresse via Resend
+  app.post("/api/auth/send-verification-email", handleSendVerificationEmail);
+
   // 3c. User: Équiper ou déséquiper un cosmétique (cadre, aura, accessoire, avatar)
   app.post("/api/avatars/equip", async (req, res) => {
     try {
@@ -20511,6 +20532,267 @@ export async function executePurchaseWatcherNumber(
       throw err;
     }
   });
+}
+
+function buildAfriSOSVerificationEmailContent(verificationLink: string): { html: string; text: string } {
+  const html = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
+  <title>Bienvenue sur AfriSOS</title>
+</head>
+<body style="margin:0;padding:24px 12px;background-color:#F8FAFC;color:#111827;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:32px 24px;box-sizing:border-box;">
+          <tr>
+            <td align="center" style="padding-bottom:16px;">
+              <img src="https://afrisos.online/icons/icon-192.png" width="72" height="72" alt="AfriSOS" style="display:block;width:72px;height:72px;border-radius:16px;border:0;outline:none;text-decoration:none;margin:0 auto;" />
+              <div style="margin-top:10px;font-size:24px;font-weight:800;letter-spacing:0.04em;color:#111827;">AfriSOS</div>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding-bottom:16px;">
+              <h1 style="margin:0;font-size:22px;line-height:1.35;font-weight:800;color:#111827;">Bienvenue sur AfriSOS</h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-bottom:24px;font-size:16px;line-height:1.6;color:#1F2937;text-align:left;">
+              <p style="margin:0;">Tu viens de créer ton compte AfriSOS, l'application qui veille sur ta sécurité et celle de ta communauté. Confirme ton adresse e-mail pour l'activer.</p>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding-bottom:24px;">
+              <a href="${verificationLink}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#D4AF37;color:#111827;font-size:16px;font-weight:800;line-height:1.2;text-decoration:none;padding:16px 32px;border-radius:12px;border:1px solid #B8941F;">Valider mon adresse</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-bottom:20px;font-size:13px;line-height:1.5;color:#4B5563;word-break:break-all;text-align:left;">
+              <a href="${verificationLink}" target="_blank" rel="noopener noreferrer" style="color:#1D4ED8;text-decoration:underline;word-break:break-all;">${verificationLink}</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-top:16px;border-top:1px solid #E5E7EB;font-size:14px;line-height:1.55;color:#4B5563;text-align:left;">
+              <p style="margin:0 0 12px 0;">Pas reçu ou le lien ne marche pas ? Regarde aussi dans tes spams, puis demande un nouvel e-mail depuis l'application.</p>
+              <p style="margin:0 0 16px 0;">Si tu n'as pas créé de compte AfriSOS, ignore simplement ce message.</p>
+              <p style="margin:0;font-weight:700;color:#111827;">L'équipe AfriSOS</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const text = [
+    "AfriSOS",
+    "",
+    "Bienvenue sur AfriSOS",
+    "",
+    "Tu viens de créer ton compte AfriSOS, l'application qui veille sur ta sécurité et celle de ta communauté. Confirme ton adresse e-mail pour l'activer.",
+    "",
+    "Valider mon adresse :",
+    verificationLink,
+    "",
+    "Pas reçu ou le lien ne marche pas ? Regarde aussi dans tes spams, puis demande un nouvel e-mail depuis l'application.",
+    "",
+    "Si tu n'as pas créé de compte AfriSOS, ignore simplement ce message.",
+    "",
+    "L'équipe AfriSOS"
+  ].join("\n");
+
+  return { html, text };
+}
+
+export async function handleSendVerificationEmail(req: express.Request, res: express.Response) {
+  try {
+    // 1. Authentification par jeton Firebase uniquement
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser || !authUser.uid) {
+      return res.status(401).json({
+        success: false,
+        error: "Authentification requise."
+      });
+    }
+
+    // 2. Récupération de l'adresse e-mail et du statut depuis le compte Firebase (Admin SDK), jamais depuis req.body
+    if (!adminAuth || typeof adminAuth.getUser !== "function") {
+      return res.status(503).json({
+        success: false,
+        error: "Service d'authentification temporairement indisponible."
+      });
+    }
+
+    let accountEmail = "";
+    let isAlreadyVerified = false;
+    try {
+      const userRecord = await adminAuth.getUser(authUser.uid);
+      accountEmail = typeof userRecord?.email === "string" ? userRecord.email.trim() : "";
+      isAlreadyVerified = Boolean(userRecord?.emailVerified);
+    } catch {
+      return res.status(503).json({
+        success: false,
+        error: "Impossible de vérifier les informations du compte."
+      });
+    }
+
+    if (!accountEmail || isAlreadyVerified) {
+      return res.status(200).json({
+        success: true,
+        alreadyVerified: true
+      });
+    }
+
+    // 3. Vérification de la disponibilité de Firestore et limites de débit (fail-closed)
+    if (!adminDb || typeof adminDb.runTransaction !== "function" || typeof adminDb.collection !== "function") {
+      return res.status(503).json({
+        success: false,
+        error: "Service temporairement indisponible. Aucun e-mail envoyé."
+      });
+    }
+
+    const nowMs = typeof (req as any)._testNowMs === "number" ? (req as any)._testNowMs : Date.now();
+    const clientIp = getClientIpAddress(req);
+    const ipHash = crypto.createHash("sha256").update(clientIp).digest("hex").slice(0, 32);
+
+    // Limite par compte : 1 envoi toutes les 60 secondes
+    const cooldown60s = await consumeFirestoreRateLimit(
+      {
+        scope: "auth_verify_email_60s",
+        subject: authUser.uid,
+        max: 1,
+        windowMs: 60 * 1000,
+        nowMs
+      },
+      adminDb
+    );
+    if (!cooldown60s.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: "Patiente quelques minutes avant de demander un nouvel e-mail."
+      });
+    }
+
+    // Limite par compte : 5 envois par heure maximum
+    const hourlyAccount = await consumeFirestoreRateLimit(
+      {
+        scope: "auth_verify_email_hour",
+        subject: authUser.uid,
+        max: 5,
+        windowMs: 60 * 60 * 1000,
+        nowMs
+      },
+      adminDb
+    );
+    if (!hourlyAccount.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: "Patiente quelques minutes avant de demander un nouvel e-mail."
+      });
+    }
+
+    // Limite par adresse IP : 20 envois par heure maximum
+    const hourlyIp = await consumeFirestoreRateLimit(
+      {
+        scope: "auth_verify_email_ip_hour",
+        subject: ipHash,
+        max: 20,
+        windowMs: 60 * 60 * 1000,
+        nowMs
+      },
+      adminDb
+    );
+    if (!hourlyIp.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: "Patiente quelques minutes avant de demander un nouvel e-mail."
+      });
+    }
+
+    // 4 & 6. Vérification de RESEND_API_KEY et génération du lien de validation via Admin SDK
+    const resendApiKey = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
+    if (!resendApiKey) {
+      return res.status(503).json({
+        success: false,
+        error: "Service d'envoi d'e-mail temporairement indisponible."
+      });
+    }
+
+    if (typeof adminAuth.generateEmailVerificationLink !== "function") {
+      return res.status(503).json({
+        success: false,
+        error: "Service d'envoi d'e-mail temporairement indisponible."
+      });
+    }
+
+    let verificationLink = "";
+    try {
+      const generatedLink = await adminAuth.generateEmailVerificationLink(accountEmail, {
+        url: "https://afrisos.online",
+        handleCodeInApp: false
+      });
+      const parsedUrl = new URL(generatedLink);
+      const oobCode = (parsedUrl.searchParams.get("oobCode") || "").trim();
+      if (!oobCode) {
+        return res.status(503).json({
+          success: false,
+          error: "Impossible de générer le lien de validation."
+        });
+      }
+      verificationLink = `https://afrisos.online/auth/action?mode=verifyEmail&oobCode=${encodeURIComponent(oobCode)}&continueUrl=https%3A%2F%2Fafrisos.online&lang=fr`;
+    } catch {
+      // Ne jamais journaliser le lien ni le code oobCode
+      return res.status(503).json({
+        success: false,
+        error: "Impossible de générer le lien de validation."
+      });
+    }
+
+    // 5. Envoi de l'e-mail via POST HTTPS vers https://api.resend.com/emails
+    const { html, text } = buildAfriSOSVerificationEmailContent(verificationLink);
+
+    try {
+      const resendResponse = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          from: "AfriSOS <noreply@afrisos.online>",
+          reply_to: "afrisos.app@gmail.com",
+          to: accountEmail,
+          subject: "Confirme ton adresse e-mail pour AfriSOS",
+          html,
+          text
+        })
+      });
+
+      if (!resendResponse.ok) {
+        return res.status(503).json({
+          success: false,
+          error: "Service d'envoi d'e-mail temporairement indisponible."
+        });
+      }
+
+      return res.status(200).json({ success: true });
+    } catch {
+      return res.status(503).json({
+        success: false,
+        error: "Service d'envoi d'e-mail temporairement indisponible."
+      });
+    }
+  } catch {
+    return res.status(503).json({
+      success: false,
+      error: "Service d'envoi d'e-mail temporairement indisponible."
+    });
+  }
 }
 
 export { WATCHER_TOKEN_RATE_XOF, watcherPriceInTokens };

@@ -1159,13 +1159,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, rawPassword);
       
-      // Envoi automatique de l'e-mail de confirmation en français
+      // Envoi automatique de l'e-mail de confirmation en français (via serveur Resend puis repli Firebase)
       try {
-        auth.languageCode = 'fr';
-        await sendEmailVerification(cred.user, {
-          url: 'https://afrisos.online',
-          handleCodeInApp: false
-        });
+        const verificationResult = await requestVerificationEmailViaServerOrFallback(cred.user);
+        if (verificationResult.rateLimited) {
+          setAuthError("Patiente quelques minutes avant de demander un nouvel e-mail.");
+        }
       } catch (verificationErr) {
         console.warn('[Auth] Envoi e-mail de confirmation non bloquant:', verificationErr);
       }
@@ -1251,6 +1250,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   };
 
+  const requestVerificationEmailViaServerOrFallback = async (
+    targetUser: FirebaseUser
+  ): Promise<{ rateLimited: boolean }> => {
+    let shouldFallbackToFirebase = false;
+    try {
+      const idToken = typeof targetUser.getIdToken === 'function' ? await targetUser.getIdToken() : '';
+      const response = await fetch('/api/auth/send-verification-email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {})
+        }
+      });
+
+      if (response.status === 429) {
+        return { rateLimited: true };
+      }
+
+      if (!response.ok) {
+        shouldFallbackToFirebase = true;
+      } else {
+        const payload = await response.json().catch(() => null);
+        if (payload && payload.success === false) {
+          shouldFallbackToFirebase = true;
+        }
+      }
+    } catch {
+      shouldFallbackToFirebase = true;
+    }
+
+    if (shouldFallbackToFirebase && auth) {
+      auth.languageCode = 'fr';
+      await sendEmailVerification(targetUser, {
+        url: 'https://afrisos.online',
+        handleCodeInApp: false
+      });
+    }
+
+    return { rateLimited: false };
+  };
+
   const resendVerificationEmail = async (): Promise<{ success: boolean; message: string }> => {
     if (!auth?.currentUser) {
       throw new Error("Aucun utilisateur connecté.");
@@ -1258,17 +1298,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (auth.currentUser.emailVerified) {
       return { success: true, message: "Votre adresse e-mail est déjà vérifiée." };
     }
+    const RATE_LIMIT_MSG = "Patiente quelques minutes avant de demander un nouvel e-mail.";
     try {
-      auth.languageCode = 'fr';
-      await sendEmailVerification(auth.currentUser, {
-        url: 'https://afrisos.online',
-        handleCodeInApp: false
-      });
+      const verificationResult = await requestVerificationEmailViaServerOrFallback(auth.currentUser);
+      if (verificationResult.rateLimited) {
+        setAuthError(RATE_LIMIT_MSG);
+        throw new Error(RATE_LIMIT_MSG);
+      }
       return {
         success: true,
         message: "Un e-mail de confirmation vient de vous être envoyé. Vérifiez votre boîte de réception et vos spams."
       };
     } catch (err: any) {
+      if (err?.message === RATE_LIMIT_MSG) {
+        throw err;
+      }
       const translated = translateAuthError(err);
       throw new Error(translated);
     }
