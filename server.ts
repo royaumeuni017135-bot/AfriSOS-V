@@ -1840,6 +1840,25 @@ export async function consumeFirestoreRateLimit(
   }
 }
 
+export function isServerCallerEmailUnverified(authUser: any): boolean {
+  return Boolean(authUser && authUser.email && authUser.email_verified === false && !authUser.supremeFounder);
+}
+
+export function rejectIfEmailUnverified(res: express.Response, authUser: any, customMessage?: string): boolean {
+  if (isServerCallerEmailUnverified(authUser)) {
+    const msg =
+      customMessage ||
+      "Confirme ton adresse e-mail pour utiliser cette fonction. Ouvre ta boîte Gmail (regarde aussi les spams), puis clique sur « Valider mon adresse ».";
+    res.status(403).json({
+      success: false,
+      error: "EMAIL_NOT_VERIFIED",
+      message: msg
+    });
+    return true;
+  }
+  return false;
+}
+
 export async function handleWalletSpend(req: express.Request, res: express.Response) {
   const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
@@ -2790,13 +2809,14 @@ app.post("/api/wallet/topup-request", handleWalletTopupRequest);
 
 // Route officielle de soumission d'une demande d'abonnement Business manuel
 app.post("/api/subscriptions/request", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     return res.status(401).json({
       success: false,
       error: "Non autorisé: Authentification requise."
     });
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
 
   const modCheck = await assertModuleOperationalForCitizen(req, "monetization_plans", "Plans de Monétisation");
   if (!modCheck.allowed) {
@@ -5072,7 +5092,7 @@ const ALLOWED_URGENCIES = new Set(['LOW', 'NORMAL', 'HIGH', 'CRITICAL']);
 
 // Endpoint de création sécurisée des demandes de service par les citoyens
 app.post("/api/services/request", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     return res.status(401).json({ 
       success: false, 
@@ -5080,6 +5100,7 @@ app.post("/api/services/request", async (req, res) => {
       message: "Authentification requise pour commander un service." 
     });
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
 
   const modCheck = await assertModuleOperationalForCitizen(req, "services", "Services Citoyens");
   if (!modCheck.allowed) {
@@ -5667,11 +5688,12 @@ app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
 // Route déclenchée lors de la création d'un nouvel incident pour notifier les utilisateurs ayant un lieu surveillé à <= 2 km
 app.post("/api/incidents/notify-watched-places", async (req, res) => {
   try {
-    const authUser = await authenticateFirebaseRequest(req);
+    const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
     if (!authUser || !authUser.uid) {
       res.status(401).json({ success: false, error: "Authentification requise." });
       return;
     }
+    if (rejectIfEmailUnverified(res, authUser)) return;
     const uid = authUser.uid;
 
     // Rate limit : 10 requêtes par heure par uid
@@ -5976,10 +5998,11 @@ function checkScamGlobalRateLimit(uid: string): boolean {
 }
 
 app.post("/api/scam/report", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
   const { type, valeur, category, description } = req.body || {};
   if (!type || !valeur) {
     return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Type et valeur requis." });
@@ -6110,10 +6133,11 @@ function checkOutageGlobalRateLimit(uid: string): boolean {
 }
 
 app.post("/api/outage/report", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
   const { type, communeId, district } = req.body || {};
   if (!type || !communeId || !district) {
     return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Type, communeId et district requis." });
@@ -7014,9 +7038,9 @@ interface SupportUserRateLimit {
 const supportRateLimits = new Map<string, SupportUserRateLimit>();
 
 // POST /api/support/message : Envoi de message citoyen vers l'équipe Support
-app.post("/api/support/message", async (req, res) => {
+export async function handleSupportMessage(req: express.Request, res: express.Response) {
   try {
-    const authUser = await authenticateFirebaseRequest(req);
+    const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
     if (!authUser || !authUser.uid) {
       return res.status(401).json({ error: "Authentification requise." });
     }
@@ -7169,7 +7193,8 @@ app.post("/api/support/message", async (req, res) => {
     console.error("[Support Route Error]:", err?.message || err);
     return res.status(500).json({ error: "Erreur serveur lors de l'envoi du message." });
   }
-});
+}
+app.post("/api/support/message", handleSupportMessage);
 
 // POST /api/admin/support/reply : Réponse d'assistance par le Fondateur
 app.post("/api/admin/support/reply", async (req, res) => {
@@ -7381,6 +7406,7 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
   console.log("[DEBUG] /api/storage/presigned-url called");
   try {
     const authUser = (req as any).authUser;
+    if (rejectIfEmailUnverified(res, authUser)) return;
     const uid = authUser.uid;
     console.log(`[DEBUG] Authenticated via authenticateFirebaseRequest for UID: ${uid}`);
 
@@ -11453,6 +11479,7 @@ const requireAuthForSuggestion = async (req: express.Request, res: express.Respo
 
 app.post("/api/suggestions/notify-founder", requireAuthForSuggestion, async (req, res) => {
   const authUser = (req as any).authUser;
+  if (rejectIfEmailUnverified(res, authUser)) return;
   const uid = authUser.uid;
 
   if (!checkSuggestionNotifyRateLimit(uid)) {
@@ -11687,11 +11714,12 @@ export const handleContactsList = async (req: express.Request, res: express.Resp
 app.get("/api/contacts", handleContactsList);
 
 export const handleContactsSync = async (req: express.Request, res: express.Response) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser || !authUser.uid) {
     res.status(401).json({ error: "Authentification requise." });
     return;
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
 
   if (!adminDb) {
     res.status(503).json({ error: "Service de base de données indisponible." });
@@ -11804,11 +11832,12 @@ export const handleContactsSync = async (req: express.Request, res: express.Resp
 app.post("/api/contacts/sync", handleContactsSync);
 
 export const handleContactDelete = async (req: express.Request, res: express.Response) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser || !authUser.uid) {
     res.status(401).json({ error: "Authentification requise." });
     return;
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
 
   if (!adminDb) {
     res.status(503).json({ error: "Service de base de données indisponible." });
@@ -14657,8 +14686,9 @@ async function startServer() {
 
   app.post("/api/pro/business/create", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { name, sector, rccm, contactEmail } = req.body;
@@ -14787,8 +14817,9 @@ async function startServer() {
 
   app.post("/api/pro/business/delete", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { businessId, confirmName } = req.body;
@@ -14846,8 +14877,9 @@ async function startServer() {
 
   app.post("/api/pro/member/add", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { businessId, name, email, role } = req.body;
@@ -14947,8 +14979,9 @@ async function startServer() {
 
   app.post("/api/pro/vehicle/add", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { businessId, fleetId, name, type, registration } = req.body;
@@ -15057,10 +15090,11 @@ async function startServer() {
   // 1. Soumission / Création d'une demande de vérification
   app.post("/api/verification/request", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
 
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
@@ -15398,10 +15432,11 @@ async function startServer() {
   // 2b. Compléter une demande en attente d'informations (NEEDS_INFO)
   app.post("/api/verification/supplement", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
 
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
@@ -16628,10 +16663,11 @@ async function startServer() {
   // 6. POST /api/security-packs/purchase : authentifié ; achat avec idempotence + transaction + creditAccounts en XOF
   app.post("/api/security-packs/purchase", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -17300,10 +17336,11 @@ async function startServer() {
   // 7. POST /api/watcher-numbers/request : Soumission d'une demande de numéro citoyen
   app.post("/api/watcher-numbers/request", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise pour demander un numéro." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
 
       const { requestedNumber, message } = req.body || {};
       const normalized = normalizeWatcherNumber(String(requestedNumber || ''));
@@ -17944,10 +17981,11 @@ async function startServer() {
   // 13. POST /api/watcher-numbers/purchase : Achat d'un Numéro de Veilleur en JETONS (atomique, idempotent)
   app.post("/api/watcher-numbers/purchase", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -18005,10 +18043,11 @@ async function startServer() {
   // 11b. POST /api/notifications/author-reaction : Notification anonyme à l'auteur (👍 confirmation / 👎 contestation) avec regroupement intelligent
   app.post("/api/notifications/author-reaction", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       const reactorUid = String(authUser.uid).trim();
 
       // Rate limit : 30 requêtes par heure par uid
@@ -18345,10 +18384,11 @@ async function startServer() {
   // 3. User: Achat d'un avatar premium dans la boutique
   app.post("/api/avatars/purchase", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -18622,10 +18662,11 @@ async function startServer() {
   // 3c. User: Équiper ou déséquiper un cosmétique (cadre, aura, accessoire, avatar)
   app.post("/api/avatars/equip", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -19109,10 +19150,11 @@ async function startServer() {
   // 1. Signalement de publication (POST /api/publications/:id/report)
   app.post("/api/publications/:id/report", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -19172,10 +19214,11 @@ async function startServer() {
   // 2. Accusé de réception d'Alerte Officielle (POST /api/alerts/:id/acknowledge)
   app.post("/api/alerts/:id/acknowledge", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -19242,10 +19285,11 @@ async function startServer() {
   // 3. Signalement de doute/contestation sur Alerte Officielle (POST /api/alerts/:id/doubt)
   app.post("/api/alerts/:id/doubt", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }

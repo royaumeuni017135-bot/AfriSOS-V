@@ -2,6 +2,7 @@ import { doc, setDoc, getDoc, collection, getDocs, onSnapshot, query, orderBy, d
 import { auth, db, isFirestore } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { NotificationRepository } from './NotificationRepository';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 export type BugStatus = 'NOUVEAU' | 'EN_ANALYSE' | 'EN_COURS' | 'RESOLU' | 'REJETE';
 export type SuggestionStatus = 'NOUVELLE' | 'ANALYSEE' | 'PLANIFIEE' | 'REALISEE' | 'REJETEE';
@@ -77,6 +78,9 @@ export class UserFeedbackRepository {
     user?: SentinelleUser;
     source?: 'raphael' | 'app';
   }): Promise<UserFeedbackItem> {
+    if (!assertEmailVerifiedForAction(params.user)) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     const trimmedDesc = params.description.trim();
     if (!trimmedDesc) {
       throw new Error('La description du bug est obligatoire.');
@@ -153,6 +157,9 @@ export class UserFeedbackRepository {
     user?: SentinelleUser;
     source?: 'raphael' | 'app';
   }): Promise<UserFeedbackItem> {
+    if (!assertEmailVerifiedForAction(params.user)) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     const trimmedContent = params.content.trim();
     if (!trimmedContent) {
       throw new Error('Le contenu de la suggestion est obligatoire.');

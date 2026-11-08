@@ -45,6 +45,7 @@ import { LocationSearchModal } from '../Publications/LocationSearchModal';
 import { isFounderOrCofounder, getPublicAuthorName, getSafePublicAvatar } from '../../utils/publicIdentity';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { UserAvatar } from '../shared/UserAvatar';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 
 import { PrefillReportDraftParams } from '../../services/copilotActions';
 
@@ -451,6 +452,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     if (isGuest || !firebaseUser) {
       setShowConfirmationModal(false);
       triggerAuthRequiredModal("Pour publier un signalement d'incident, vous devez vous connecter avec votre compte Google.");
+      return;
+    }
+    if (!assertEmailVerifiedForAction(user || firebaseUser)) {
+      setShowConfirmationModal(false);
+      setSubmissionError(UNVERIFIED_EMAIL_ACTION_MESSAGE);
       return;
     }
 

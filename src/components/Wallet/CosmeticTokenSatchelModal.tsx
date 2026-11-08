@@ -7,6 +7,7 @@ import { getAuth } from 'firebase/auth';
 import { collection, doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive } from '../../config/avatarShop';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 
 interface CosmeticTokenSatchelModalProps {
   isOpen: boolean;
@@ -204,6 +205,14 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   const handleBuyPack = async () => {
     if (!selectedPack || isModuleDisabled || loading) return;
     setFeedback(null);
+
+    if (!assertEmailVerifiedForAction()) {
+      setFeedback({
+        type: 'error',
+        message: UNVERIFIED_EMAIL_ACTION_MESSAGE
+      });
+      return;
+    }
 
     if (availableXofBalance < selectedEffectivePrice) {
       setFeedback({

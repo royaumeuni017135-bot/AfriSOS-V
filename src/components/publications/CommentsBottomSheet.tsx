@@ -13,6 +13,7 @@ import { X, Send, MessageSquare, Heart, Trash2, RefreshCw } from 'lucide-react';
 import { UserAvatar } from '../shared/UserAvatar';
 import { FounderNameBadge } from '../shared/FounderNameBadge';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 
 interface CommentsBottomSheetProps {
   isOpen: boolean;
@@ -156,6 +157,11 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
       return;
     }
 
+    if (!assertEmailVerifiedForAction({ user: firebaseUser })) {
+      setSubmitError(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      return;
+    }
+
     const trimmed = currentDraft.trim();
     if (!trimmed) return;
 
@@ -204,6 +210,10 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
 
   const handleDeleteComment = async (commentId: string) => {
     if (!publication || !db || !firebaseUser) return;
+    if (!assertEmailVerifiedForAction({ user: firebaseUser })) {
+      setSubmitError(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      return;
+    }
     try {
       const commentRef = doc(db, 'publications', publication.id, 'comments', commentId);
       await deleteDoc(commentRef);

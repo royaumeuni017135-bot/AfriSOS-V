@@ -4,6 +4,7 @@ import { Alert, AlertAudit, IncidentType, LocationCoordinates, SentinelRole } fr
 import { getAlertRadiusKm } from '../config/businessPlans';
 import { calculateDistanceMeters } from '../services/IntelligenceService';
 import { UserRepository } from './UserRepository';
+import { assertEmailVerifiedForAction } from '../utils/emailVerificationGuard';
 
 const ALERTS_STORAGE_KEY = 'afrisos_alerts_v1';
 const AUDITS_STORAGE_KEY = 'afrisos_audits_v1';
@@ -134,6 +135,14 @@ export class AlertRepository {
 
   static addAudit(audit: Omit<AlertAudit, 'auditId' | 'timestamp'>): AlertAudit {
     const audits = this.getAudits();
+    if (!assertEmailVerifiedForAction()) {
+      return {
+        ...audit,
+        userId: audit.userId || auth?.currentUser?.uid || audit.actorId,
+        auditId: `blocked_${Date.now()}`,
+        timestamp: new Date().toISOString()
+      };
+    }
     const newAudit: AlertAudit = {
       ...audit,
       userId: audit.userId || auth?.currentUser?.uid || audit.actorId,
@@ -154,6 +163,9 @@ export class AlertRepository {
   }
 
   static addAlert(alert: Alert): Alert[] {
+    if (!assertEmailVerifiedForAction()) {
+      return this.getAll();
+    }
     const alerts = this.getAll();
     const updated = [alert, ...alerts];
     this.saveAll(updated);
@@ -206,6 +218,9 @@ export class AlertRepository {
   }
 
   static updateAlert(alertId: string, updates: Partial<Alert>): Alert[] {
+    if (!assertEmailVerifiedForAction()) {
+      return this.getAll();
+    }
     const alerts = this.getAll();
     const nowIso = new Date().toISOString();
     const updated = alerts.map(alert => 
@@ -240,6 +255,9 @@ export class AlertRepository {
 
 
   static deleteAlert(alertId: string): Alert[] {
+    if (!assertEmailVerifiedForAction()) {
+      return this.getAll();
+    }
     const alerts = this.getAll();
     const updated = alerts.filter(a => a.alertId !== alertId);
     this.saveAll(updated);

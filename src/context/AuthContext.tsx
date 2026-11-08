@@ -1318,18 +1318,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const cloneFirebaseUserReference = (u: FirebaseUser): FirebaseUser => {
+    const proto = Object.getPrototypeOf(u);
+    const cloned = Object.assign(proto ? Object.create(proto) : {}, u, {
+      uid: u.uid,
+      email: u.email,
+      emailVerified: Boolean(u.emailVerified),
+      displayName: u.displayName,
+      photoURL: u.photoURL,
+      phoneNumber: u.phoneNumber,
+      isAnonymous: u.isAnonymous,
+      providerData: u.providerData,
+    });
+    return cloned as FirebaseUser;
+  };
+
   const refreshEmailVerification = async (): Promise<boolean> => {
     if (!auth?.currentUser) return false;
     try {
-      await auth.currentUser.reload();
+      if (typeof auth.currentUser.getIdToken === 'function') {
+        await auth.currentUser.getIdToken(true);
+      }
+      if (typeof auth.currentUser.reload === 'function') {
+        await auth.currentUser.reload();
+      }
       const updatedUser = auth.currentUser;
-      setFirebaseUser(updatedUser);
+      setFirebaseUser(cloneFirebaseUserReference(updatedUser));
       return Boolean(updatedUser.emailVerified);
     } catch (err) {
       console.warn('[Auth] Impossible de rafraîchir le statut de vérification e-mail:', err);
       return Boolean(auth.currentUser?.emailVerified);
     }
   };
+
+  useEffect(() => {
+    const onEmailVerified = () => {
+      if (auth?.currentUser) {
+        setFirebaseUser(cloneFirebaseUserReference(auth.currentUser));
+      }
+    };
+    window.addEventListener('afrisos:email-verified', onEmailVerified);
+    return () => window.removeEventListener('afrisos:email-verified', onEmailVerified);
+  }, []);
 
   // Authentification Téléphone (SMS OTP) — Désactivée par défaut
   const normalizeIvorianPhoneNumber = (rawPhone: string): string => {

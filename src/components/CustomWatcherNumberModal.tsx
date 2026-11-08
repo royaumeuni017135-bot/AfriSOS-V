@@ -24,6 +24,7 @@ import {
 import { auth } from '../config/firebase';
 import { useWalletBalance } from '../hooks/useWalletBalance';
 import { CosmeticTokenSatchelModal } from './Wallet/CosmeticTokenSatchelModal';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 interface CustomWatcherNumberModalProps {
   isOpen: boolean;
@@ -273,6 +274,11 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
     setSubmitError(null);
     setSubmitSuccess(null);
 
+    if (!assertEmailVerifiedForAction(currentUser)) {
+      setSubmitError(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      return false;
+    }
+
     const norm = normalizeWatcherNumber(rawTargetNumber);
     if (!norm) {
       setSubmitError('Veuillez saisir un numéro à 6 chiffres valide au format XXX-XXX.');
@@ -354,6 +360,11 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
   // Achat direct en jetons via POST /api/watcher-numbers/purchase
   const handlePurchaseNumber = async (item: WatcherNumberConfig) => {
     if (purchasingLockRef.current || isPurchasing) return;
+
+    if (!assertEmailVerifiedForAction(currentUser)) {
+      setPurchaseError(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      return;
+    }
 
     const norm = normalizeWatcherNumber(item.number);
     if (!norm) {

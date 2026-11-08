@@ -58,6 +58,7 @@ import {
   SystemPaymentMethod
 } from '../types';
 import { AuditLogRepository } from '../repositories/AuditLogRepository';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 export interface CreateSubscriptionRequestParams {
   userId: string;
@@ -81,6 +82,12 @@ export class SubscriptionService {
   static async createSubscriptionRequest(
     params: CreateSubscriptionRequestParams
   ): Promise<{ success: boolean; requestId?: string; error?: string; message?: string }> {
+    if (!assertEmailVerifiedForAction()) {
+      return {
+        success: false,
+        error: UNVERIFIED_EMAIL_ACTION_MESSAGE
+      };
+    }
     try {
       const token = await auth?.currentUser?.getIdToken();
       if (!token) {

@@ -51,6 +51,7 @@ import { filterAlertsForCity } from '../../data/locations';
 import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territoryFormatters';
 import { isFounderAuthor } from '../../utils/publicIdentity';
 import { FounderNameBadge } from '../shared/FounderNameBadge';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 
 interface AlertsViewProps {
   selectedCity: CityPreset;
@@ -270,6 +271,11 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
       if (signInWithGoogle) signInWithGoogle();
       return;
     }
+    if (!assertEmailVerifiedForAction(user)) {
+      setActionSuccessMsg(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      setTimeout(() => setActionSuccessMsg(null), 5000);
+      return;
+    }
 
     try {
       const idToken = await auth?.currentUser?.getIdToken();
@@ -311,6 +317,11 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   const handleRejectAlert = async (alertId: string, flag: 'no_longer_exists' | 'incorrect') => {
     if (!user || user.id === 'guest_user') {
       if (signInWithGoogle) signInWithGoogle();
+      return;
+    }
+    if (!assertEmailVerifiedForAction(user)) {
+      setActionSuccessMsg(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      setTimeout(() => setActionSuccessMsg(null), 5000);
       return;
     }
 

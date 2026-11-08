@@ -1,5 +1,6 @@
 import { auth } from '../config/firebase';
 import { VerificationRequest, VerificationLevel, VerificationChecklist, VerificationStatus } from '../types/verification';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 export class VerificationService {
   /**
@@ -30,6 +31,9 @@ export class VerificationService {
     };
     checklist?: Partial<VerificationChecklist>;
   }): Promise<{ success: boolean; requestId?: string; feeXof?: number; error?: string }> {
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+    }
     try {
       const user = auth.currentUser;
       if (!user) {

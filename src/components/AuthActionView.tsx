@@ -138,7 +138,15 @@ export const AuthActionView: React.FC<AuthActionViewProps> = ({ onGoHome, onOpen
             await applyActionCode(auth, oobCode);
             if (auth.currentUser) {
               try {
-                await auth.currentUser.reload();
+                if (typeof auth.currentUser.getIdToken === 'function') {
+                  await auth.currentUser.getIdToken(true);
+                }
+                if (typeof auth.currentUser.reload === 'function') {
+                  await auth.currentUser.reload();
+                }
+                if (typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent('afrisos:email-verified'));
+                }
               } catch (rErr) {
                 console.warn('[AuthAction] Impossible de rafraîchir le statut emailVerified:', rErr);
               }

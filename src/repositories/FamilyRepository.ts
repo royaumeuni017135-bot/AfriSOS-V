@@ -2,6 +2,7 @@ import { FamilyCircle, FamilyMember, FamilyInvitation, FamilyPermissions, Family
 import { db, isFirestore } from '../config/firebase';
 import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { FAMILY_PLANS } from '../config/familyPlans';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 const FAMILY_STORAGE_KEY = 'afrisos_family_circle_v1';
 
@@ -82,6 +83,9 @@ export class FamilyRepository {
   }
 
   static async createCircle(ownerId: string, name: string, description: string = '', ownerName: string = '', ownerEmail: string = '', ownerPhone: string = ''): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     const randomCode = `AFS-FAM-${Math.floor(100000 + Math.random() * 900000)}`;
     const circleId = `circle_${Date.now()}`;
     const ownerMember: FamilyMember = {
@@ -126,6 +130,9 @@ export class FamilyRepository {
   }
 
   static async inviteMember(circleId: string, invitedEmail: string, invitedBy: string): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     const circle = await this.getCircle(circleId);
     if (!circle) throw new Error('Cercle introuvable');
 
@@ -168,6 +175,9 @@ export class FamilyRepository {
   }
 
   static async acceptInvitation(circleId: string, invitationId: string, user: { uid: string; name: string; email: string; phone?: string }): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     const circle = await this.getCircle(circleId);
     if (!circle) throw new Error('Cercle introuvable');
 
@@ -218,6 +228,9 @@ export class FamilyRepository {
   }
 
   static async refuseInvitation(circleId: string, invitationId: string): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     const circle = await this.getCircle(circleId);
     if (!circle) throw new Error('Cercle introuvable');
 
@@ -242,6 +255,9 @@ export class FamilyRepository {
   }
 
   static async removeMember(circleId: string, memberUserId: string): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     const circle = await this.getCircle(circleId);
     if (!circle) throw new Error('Cercle introuvable');
 
@@ -268,6 +284,9 @@ export class FamilyRepository {
   }
 
   static async updateMemberPermissions(circleId: string, memberUserId: string, permissions: FamilyPermissions): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     const circle = await this.getCircle(circleId);
     if (!circle) throw new Error('Cercle introuvable');
 
@@ -292,6 +311,9 @@ export class FamilyRepository {
   }
 
   static async updateMemberRole(circleId: string, memberUserId: string, role: FamilyRole): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     const circle = await this.getCircle(circleId);
     if (!circle) throw new Error('Cercle introuvable');
 
@@ -326,6 +348,9 @@ export class FamilyRepository {
       transactionId: string;
     }
   ): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     const circle = await this.getCircle(circleId);
     if (!circle) throw new Error('Cercle introuvable');
 

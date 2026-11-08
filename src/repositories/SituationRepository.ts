@@ -2,6 +2,7 @@ import { db, isFirebaseConfigured, auth } from '../config/firebase';
 import { isSupremeFounder } from '../config/founder';
 import { collection, doc, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
 import { Situation, SituationStatus, IncidentType } from '../types';
+import { assertEmailVerifiedForAction } from '../utils/emailVerificationGuard';
 
 enum OperationType {
   CREATE = 'create',
@@ -113,6 +114,9 @@ export class SituationRepository {
    * Saves a single situation into Firestore
    */
   static async saveToFirestore(situation: Situation): Promise<void> {
+    if (!assertEmailVerifiedForAction()) {
+      return;
+    }
     if (!isFirebaseConfigured || !db || !isSupremeFounder()) {
       return;
     }
@@ -171,6 +175,9 @@ export class SituationRepository {
    * Deletes a situation from Firestore
    */
   static async deleteFromFirestore(situationId: string): Promise<void> {
+    if (!assertEmailVerifiedForAction()) {
+      return;
+    }
     if (!isFirebaseConfigured || !db || !isSupremeFounder()) {
       return;
     }

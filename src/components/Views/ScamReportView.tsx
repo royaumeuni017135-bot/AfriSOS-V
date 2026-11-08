@@ -14,6 +14,7 @@ import {
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { auth } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 
 export interface ScamReportViewProps {
   onBack: () => void;
@@ -52,6 +53,11 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
 
     if (!isAuthenticated || !auth.currentUser) {
       triggerAuthRequiredModal?.();
+      return;
+    }
+
+    if (!assertEmailVerifiedForAction()) {
+      setErrorMessage(UNVERIFIED_EMAIL_ACTION_MESSAGE);
       return;
     }
 

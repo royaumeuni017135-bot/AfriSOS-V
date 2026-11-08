@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, RefreshCw, Send, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import {
+  UNVERIFIED_EMAIL_ACTION_MESSAGE,
+  UNVERIFIED_EMAIL_BANNER_MESSAGE,
+  UNVERIFIED_EMAIL_BLOCKED_EVENT,
+  isUserEmailUnverified,
+} from '../utils/emailVerificationGuard';
 
 export const UnverifiedEmailBanner: React.FC = () => {
   const { firebaseUser, isGuest, resendVerificationEmail, refreshEmailVerification } = useAuth();
@@ -8,6 +14,7 @@ export const UnverifiedEmailBanner: React.FC = () => {
   const [isResending, setIsResending] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [blockedActionPrompt, setBlockedActionPrompt] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
@@ -24,8 +31,26 @@ export const UnverifiedEmailBanner: React.FC = () => {
     return () => clearInterval(timer);
   }, [cooldown]);
 
-  // Si l'utilisateur est invité, non connecté, ou que l'e-mail est déjà vérifié (ou compte sans e-mail)
-  if (!firebaseUser || isGuest || !firebaseUser.email || firebaseUser.emailVerified || dismissed) {
+  useEffect(() => {
+    const handleBlockedEvent = (e: Event) => {
+      const customEvent = e as CustomEvent<{ message?: string }>;
+      const msg = customEvent?.detail?.message || UNVERIFIED_EMAIL_ACTION_MESSAGE;
+      setDismissed(false);
+      setBlockedActionPrompt(msg);
+    };
+    window.addEventListener(UNVERIFIED_EMAIL_BLOCKED_EVENT, handleBlockedEvent);
+    return () => window.removeEventListener(UNVERIFIED_EMAIL_BLOCKED_EVENT, handleBlockedEvent);
+  }, []);
+
+  // Si l'utilisateur est invité, non connecté, fondateur, ou que l'e-mail est déjà vérifié (ou compte sans e-mail)
+  if (
+    !firebaseUser ||
+    isGuest ||
+    !firebaseUser.email ||
+    firebaseUser.emailVerified ||
+    !isUserEmailUnverified(firebaseUser) ||
+    dismissed
+  ) {
     return null;
   }
 
@@ -51,6 +76,7 @@ export const UnverifiedEmailBanner: React.FC = () => {
     try {
       const isVerified = await refreshEmailVerification();
       if (isVerified) {
+        setBlockedActionPrompt(null);
         setFeedback({ text: "Adresse e-mail vérifiée avec succès !" });
       } else {
         setFeedback({
@@ -76,7 +102,7 @@ export const UnverifiedEmailBanner: React.FC = () => {
             <Mail className="w-3.5 h-3.5 text-stone-950" />
           </div>
           <span className="leading-snug">
-            Vérifie ton e-mail pour activer toutes les fonctionnalités (portefeuille, invitations, publications).
+            {UNVERIFIED_EMAIL_BANNER_MESSAGE}
           </span>
         </div>
 
@@ -93,7 +119,7 @@ export const UnverifiedEmailBanner: React.FC = () => {
             ) : (
               <Send className="w-3 h-3" />
             )}
-            <span>{cooldown > 0 ? `Renvoyer (${cooldown}s)` : 'Renvoyer'}</span>
+            <span>{cooldown > 0 ? `Renvoyer l'e-mail (${cooldown}s)` : "Renvoyer l'e-mail"}</span>
           </button>
 
           <button
@@ -122,6 +148,37 @@ export const UnverifiedEmailBanner: React.FC = () => {
         </div>
       </div>
 
+      {blockedActionPrompt && (
+        <div
+          data-testid="unverified-email-action-blocked-alert"
+          className="max-w-4xl mx-auto mt-1.5 py-1.5 px-3 rounded-lg text-[11px] font-bold flex flex-wrap items-center justify-between gap-2 bg-red-950/90 text-amber-100 border border-red-800/40"
+        >
+          <div className="flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+            <span>{blockedActionPrompt}</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={cooldown > 0 || isResending}
+              data-testid="blocked-alert-resend-btn"
+              className="px-2 py-0.5 rounded-lg bg-amber-400 text-stone-950 text-[10px] font-black hover:bg-amber-300 disabled:opacity-50 cursor-pointer"
+            >
+              {cooldown > 0 ? `Renvoyer l'e-mail (${cooldown}s)` : "Renvoyer l'e-mail"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setBlockedActionPrompt(null)}
+              className="p-0.5 rounded text-amber-200/70 hover:text-amber-100 cursor-pointer"
+              aria-label="Fermer l'alerte"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {feedback && (
         <div
           className={`max-w-4xl mx-auto mt-1.5 py-1 px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 ${
@@ -141,3 +198,4 @@ export const UnverifiedEmailBanner: React.FC = () => {
     </div>
   );
 };
+

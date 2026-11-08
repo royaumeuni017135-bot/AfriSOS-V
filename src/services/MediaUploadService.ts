@@ -1,5 +1,6 @@
 import { auth } from '../config/firebase';
 import { waitForAuthenticatedUser } from './AuthService';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 export type R2Folder = 
   | 'reports/images' 
@@ -90,6 +91,9 @@ export class MediaUploadService {
     onProgress?: (statusText: string, percent: number) => void
   ): Promise<UploadResult> {
     try {
+      if (!assertEmailVerifiedForAction()) {
+        return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+      }
       if (!file) {
         return { success: false, error: 'Aucun fichier fourni pour le téléversement.' };
       }
