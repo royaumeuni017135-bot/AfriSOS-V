@@ -10726,7 +10726,7 @@ export function __setMockAuthUserForTests(
 }
 
 // Secure token verification helper using Firebase Admin SDK
-async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; token?: string; email_verified?: boolean; supremeFounder?: boolean } | null> {
+async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; picture?: string; token?: string; email_verified?: boolean; supremeFounder?: boolean } | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return null;
@@ -10754,6 +10754,7 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
       return {
         uid: decodedToken.uid,
         email: decodedToken.email,
+        picture: typeof decodedToken.picture === 'string' && decodedToken.picture.trim() !== '' ? decodedToken.picture.trim() : undefined,
         email_verified: decodedToken.email_verified,
         supremeFounder: isFounder,
         token,

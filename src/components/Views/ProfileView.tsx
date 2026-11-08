@@ -508,7 +508,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       firestoreAvatarPrivate: user.avatarPrivate,
       localAvatarPrivate: authContextUser?.id === user.id ? authContextUser.avatarPrivate : user.avatarPrivate,
       localAvatar: authContextUser?.id === user.id ? authContextUser.avatar : user.avatar,
-      googlePhotoUrl: (authContextUser as any)?.googlePhotoUrl || (user as any)?.photoURL,
+      googlePhotoUrl:
+        firebaseUser?.photoURL ||
+        firebaseUser?.providerData?.find((p) => p?.photoURL)?.photoURL ||
+        (authContextUser as any)?.googlePhotoUrl ||
+        (user as any)?.photoURL,
       defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
     });
   const [editAvatar, setEditAvatar] = useState(effectivePrivateAvatar || PRESET_AVATARS[0]);
@@ -995,10 +999,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       const targetPublicAvatar = editPublicAvatar ? editPublicAvatar : DEFAULT_NEUTRAL_PUBLIC_AVATAR;
       const didPublicAvatarChange = publicAvatarChangedInForm && targetPublicAvatar !== currentPublicAvatar;
 
-      const currentPrivateAvatar = effectivePrivateAvatar || '';
       const candidatePrivateAvatar = editAvatar || PRESET_AVATARS[0];
-      const didAvatarChange =
-        avatarChangedInForm || (Boolean(candidatePrivateAvatar) && candidatePrivateAvatar !== currentPrivateAvatar);
+      const didAvatarChange = avatarChangedInForm && Boolean(candidatePrivateAvatar);
 
       await updateUserProfile({
         name: editName.trim(),

@@ -29,6 +29,10 @@ const mockCity: CityPreset = {
   districts: ['Cocody', 'Plateau']
 };
 
+vi.mock('vite', () => ({
+  createServer: vi.fn()
+}));
+
 vi.mock('../context/AuthContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../context/AuthContext')>();
   return {
@@ -181,5 +185,93 @@ describe('Personal Profile Avatar Priority & Sovereignty', () => {
     expect(resolved).toBe(mockRealPhotoGallery);
     expect(founderUser.role).toBe('FOUNDER');
     expect(founderUser.displayRole).toBe('FOUNDER');
+  });
+
+  it('(6) cas « robot par défaut dans avatarPrivate + photo Google » -> ignore le robot par défaut et affiche la photo Google', async () => {
+    const { AFRICAN_DEFAULT_AVATAR } = await import('../context/AuthContext');
+    const serverDefaultUnsplash = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
+
+    // Robot par défaut (DEFAULT_NEUTRAL_PUBLIC_AVATAR) dans Firestore ou local -> ignoré au profit de la photo Google
+    expect(
+      resolvePrivateAvatarPriority({
+        firestoreAvatarPrivate: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+        localAvatarPrivate: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+        googlePhotoUrl: mockGooglePhoto
+      })
+    ).toBe(mockGooglePhoto);
+
+    // SERVER_DEFAULT_UNSPLASH_PHOTO dans avatarPrivate -> ignoré au profit de la photo Google
+    expect(
+      resolvePrivateAvatarPriority({
+        firestoreAvatarPrivate: serverDefaultUnsplash,
+        localAvatarPrivate: serverDefaultUnsplash,
+        googlePhotoUrl: mockGooglePhoto
+      })
+    ).toBe(mockGooglePhoto);
+
+    // AFRICAN_DEFAULT_AVATAR dans avatarPrivate -> ignoré au profit de la photo Google
+    expect(
+      resolvePrivateAvatarPriority({
+        firestoreAvatarPrivate: AFRICAN_DEFAULT_AVATAR,
+        localAvatarPrivate: AFRICAN_DEFAULT_AVATAR,
+        googlePhotoUrl: mockGooglePhoto
+      })
+    ).toBe(mockGooglePhoto);
+  });
+
+  it('(7) cas « robot de la grille AVATARS_3D choisi » dans avatarPrivate -> conservé en priorité 1 devant la photo Google', async () => {
+    const { AVATARS_3D } = await import('../components/Views/ProfileView');
+    const chosen3dRobot = AVATARS_3D.find((a) => a.id === '3d-alpha-bot') || AVATARS_3D[0];
+
+    expect(
+      resolvePrivateAvatarPriority({
+        firestoreAvatarPrivate: chosen3dRobot.url,
+        googlePhotoUrl: mockGooglePhoto
+      })
+    ).toBe(chosen3dRobot.url);
+
+    expect(
+      resolvePrivateAvatarPriority({
+        localAvatarPrivate: chosen3dRobot.url,
+        googlePhotoUrl: mockGooglePhoto
+      })
+    ).toBe(chosen3dRobot.url);
+  });
+
+  it('(8) serveur executeEnsureUserProfile utilise picture du jeton Google à la place de SERVER_DEFAULT_UNSPLASH_PHOTO', async () => {
+    const { executeEnsureUserProfile } = await import('../../server');
+    const savedDocs: Record<string, any> = {};
+    const mockDb = {
+      collection: () => ({
+        doc: (id: string) => ({
+          get: async () => ({ exists: Boolean(savedDocs[id]), data: () => savedDocs[id] }),
+          set: async (data: any) => { savedDocs[id] = { ...data }; },
+          update: async (data: any) => { savedDocs[id] = { ...(savedDocs[id] || {}), ...data }; }
+        })
+      }),
+      runTransaction: async (fn: any) => {
+        const tx = {
+          get: (ref: any) => ref.get(),
+          set: (ref: any, data: any) => ref.set(data),
+          update: (ref: any, data: any) => ref.update(data)
+        };
+        return await fn(tx);
+      }
+    };
+
+    await executeEnsureUserProfile(mockDb, {
+      uid: 'google_user_pic_1',
+      email: 'googlepic@afrisos.ci',
+      picture: mockGooglePhoto
+    });
+    expect(savedDocs['google_user_pic_1'].photoURL).toBe(mockGooglePhoto);
+
+    await executeEnsureUserProfile(mockDb, {
+      uid: 'email_user_no_pic_1',
+      email: 'emailnopic@afrisos.ci'
+    });
+    expect(savedDocs['email_user_no_pic_1'].photoURL).toBe(
+      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'
+    );
   });
 });
