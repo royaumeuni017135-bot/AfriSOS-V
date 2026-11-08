@@ -1,0 +1,281 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Info,
+  Heart,
+  Lock,
+  MapPin,
+  ShieldCheck,
+  Users,
+  AlertTriangle,
+  MessageCircle,
+  Mail,
+  Clock,
+  Globe,
+  ChevronRight
+} from 'lucide-react';
+import {
+  AppContactSettings,
+  subscribeToContactSettings,
+  getWhatsAppLink
+} from '../../services/contactConfigService';
+import { AboutPageSettings, subscribeToAboutSettings } from '../../services/aboutPageService';
+
+interface AboutAfriSOSViewProps {
+  onBack: () => void;
+  onOpenLegal?: () => void;
+}
+
+/**
+ * Page « Qui est derrière AfriSOS » : présentation, engagements et contact.
+ * Les coordonnées viennent de appSettings/contact (modifiable depuis l'espace Fondateur).
+ * Le bloc « fondateur » n'apparaît que si le nom ou le message a été renseigné par le Fondateur.
+ */
+export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOpenLegal }) => {
+  const [contact, setContact] = useState<AppContactSettings | null>(null);
+
+  const [about, setAbout] = useState<AboutPageSettings | null>(null);
+  const [photoBroken, setPhotoBroken] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeToContactSettings((data) => setContact(data));
+    const unsubAbout = subscribeToAboutSettings((data) => setAbout(data));
+    return () => {
+      unsub();
+      unsubAbout();
+    };
+  }, []);
+
+  const founderName = (about?.founderName || '').trim();
+  const founderTitle = (about?.founderTitle || '').trim();
+  const founderMessage = (about?.founderMessage || '').trim();
+  const founderPhotoUrl = (about?.founderPhotoUrl || '').trim();
+  const hasFounderBlock = Boolean(founderName || founderMessage || founderPhotoUrl);
+
+  const whatsappLink = getWhatsAppLink(contact?.whatsapp, contact?.whatsappMessage);
+  const email = (contact?.email || '').trim();
+  const hours = (contact?.supportHours || '').trim();
+  const facebookUrl = (contact?.facebookUrl || '').trim();
+  const tiktokUrl = (contact?.tiktokUrl || '').trim();
+  const hasContact = Boolean(whatsappLink || email || hours || facebookUrl || tiktokUrl);
+
+  const commitments = [
+    {
+      icon: <Lock className="w-4 h-4" />,
+      title: 'Ton identité est protégée',
+      text: "Les autres membres voient seulement ton pseudo. Ton nom, ton e-mail et ton téléphone ne leur sont jamais montrés."
+    },
+    {
+      icon: <MapPin className="w-4 h-4" />,
+      title: 'Tu gardes la main sur ta position',
+      text: "Tu choisis quand la partager : lors d'un SOS, d'un partage en direct ou d'un signalement."
+    },
+    {
+      icon: <ShieldCheck className="w-4 h-4" />,
+      title: 'Nous ne vendons pas tes données',
+      text: "Tes informations personnelles servent à faire fonctionner AfriSOS, pas à être revendues."
+    },
+    {
+      icon: <Users className="w-4 h-4" />,
+      title: 'La communauté et l’équipe veillent',
+      text: "Un signalement peut être confirmé ou contesté par la communauté, et les contenus abusifs peuvent être retirés."
+    }
+  ];
+
+  return (
+    <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
+      {/* Barre du haut */}
+      <div className="afrisos-safe-header sticky top-0 z-20 bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-[12px] py-[10px] flex items-center justify-between gap-[8px]">
+        <button
+          onClick={onBack}
+          className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-[#FAF7F0] dark:bg-[#121620] text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white transition-all cursor-pointer text-[11px] leading-[14px] font-bold border border-[#E5E0D5] dark:border-gray-800 shrink-0"
+        >
+          <ArrowLeft className="w-[14px] h-[14px] shrink-0" />
+          <span>Retour</span>
+        </button>
+        <div className="flex items-center gap-[8px] min-w-0">
+          <Info className="w-[16px] h-[16px] text-[#8A6A12] dark:text-[#D4AF37] shrink-0" />
+          <h1 className="text-[16px] leading-[20px] font-bold font-serif text-[#171513] dark:text-white truncate">
+            Qui est derrière AfriSOS
+          </h1>
+        </div>
+        <div className="w-[40px] shrink-0 hidden sm:block" />
+      </div>
+
+      <div className="max-w-3xl w-full mx-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5">
+        {/* Présentation */}
+        <div className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl p-5 sm:p-8 shadow-xl text-center space-y-3">
+          <img
+            src="/icons/icon-192.png"
+            alt="AfriSOS"
+            width={72}
+            height={72}
+            className="w-[72px] h-[72px] rounded-2xl mx-auto"
+          />
+          <h2 className="text-2xl font-black font-serif text-[#8A6A12] dark:text-[#D4AF37]">AfriSOS</h2>
+          <p className="text-sm leading-relaxed text-[#57524D] dark:text-slate-300">
+            AfriSOS aide les habitants à se protéger et à s'entraider : signaler un danger, alerter ses proches en cas de SOS,
+            partager sa position en sécurité et rester informé de ce qui se passe dans son quartier. Conçue à Abidjan,
+            elle est pensée pour fonctionner même quand le réseau est faible.
+          </p>
+        </div>
+
+        {/* Qui est derrière */}
+        <div className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl p-5 sm:p-7 shadow-md space-y-3">
+          <div className="flex items-center gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
+            <Heart className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+            <h3 className="text-sm font-black uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37]">
+              L'équipe
+            </h3>
+          </div>
+          {hasFounderBlock ? (
+            <div className="space-y-2">
+              {founderPhotoUrl && !photoBroken && (
+                <img
+                  src={founderPhotoUrl}
+                  alt={founderName || 'Fondateur d’AfriSOS'}
+                  loading="lazy"
+                  onError={() => setPhotoBroken(true)}
+                  className="w-24 h-24 rounded-full object-cover border-2 border-[#D4AF37]/50 mx-auto"
+                />
+              )}
+              {founderName && (
+                <p className="text-base font-bold text-[#171513] dark:text-white text-center">
+                  {founderName}
+                  {founderTitle && (
+                    <span className="block text-xs font-semibold text-[#57524D] dark:text-slate-400">{founderTitle}</span>
+                  )}
+                </p>
+              )}
+              {founderMessage && (
+                <p className="text-sm leading-relaxed text-[#57524D] dark:text-slate-300 whitespace-pre-line">
+                  {founderMessage}
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm leading-relaxed text-[#57524D] dark:text-slate-300">
+              AfriSOS est un projet indépendant, porté par son fondateur avec l'aide de la communauté.
+              Écris-nous : nous lisons chaque message.
+            </p>
+          )}
+        </div>
+
+        {/* Engagements */}
+        <div className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl p-5 sm:p-7 shadow-md space-y-3">
+          <div className="flex items-center gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
+            <ShieldCheck className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+            <h3 className="text-sm font-black uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37]">
+              Nos engagements
+            </h3>
+          </div>
+          <ul className="space-y-3">
+            {commitments.map((item) => (
+              <li key={item.title} className="flex items-start gap-3">
+                <span className="w-8 h-8 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#8A6A12] dark:text-[#D4AF37] flex items-center justify-center shrink-0">
+                  {item.icon}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#171513] dark:text-white">{item.title}</p>
+                  <p className="text-xs leading-relaxed text-[#57524D] dark:text-slate-400">{item.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Limite du service */}
+        <div className="rounded-3xl p-4 sm:p-5 bg-amber-500/10 border border-amber-500/30 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <p className="text-xs sm:text-sm leading-relaxed text-[#57524D] dark:text-slate-300">
+            <span className="font-bold text-[#171513] dark:text-white">Important : </span>
+            AfriSOS ne remplace pas la police, les pompiers ou le SAMU. En cas d'urgence vitale,
+            appelle d'abord les secours officiels.
+          </p>
+        </div>
+
+        {/* Contact */}
+        {hasContact && (
+          <div className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl p-5 sm:p-7 shadow-md space-y-3">
+            <div className="flex items-center gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
+              <MessageCircle className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+              <h3 className="text-sm font-black uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37]">
+                Nous contacter
+              </h3>
+            </div>
+            <div className="space-y-2">
+              {whatsappLink && (
+                <a
+                  href={whatsappLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-sm font-bold text-emerald-700 dark:text-emerald-400 min-h-[44px]"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span>Écrire sur WhatsApp</span>
+                </a>
+              )}
+              {email && (
+                <a
+                  href={`mailto:${email}`}
+                  className="flex items-center gap-2.5 p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-sm font-bold text-[#171513] dark:text-white min-h-[44px] break-all"
+                >
+                  <Mail className="w-4 h-4 shrink-0 text-[#8A6A12] dark:text-[#D4AF37]" />
+                  <span>{email}</span>
+                </a>
+              )}
+              {hours && (
+                <p className="flex items-center gap-2.5 px-1 text-xs text-[#57524D] dark:text-slate-400">
+                  <Clock className="w-4 h-4 shrink-0 text-[#8A6A12] dark:text-[#D4AF37]" />
+                  <span>{hours}</span>
+                </p>
+              )}
+              {(facebookUrl || tiktokUrl) && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {facebookUrl && (
+                    <a
+                      href={facebookUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white min-h-[40px]"
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      <span>Facebook</span>
+                    </a>
+                  )}
+                  {tiktokUrl && (
+                    <a
+                      href={tiktokUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white min-h-[40px]"
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      <span>TikTok</span>
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Textes légaux */}
+        {onOpenLegal && (
+          <button
+            type="button"
+            onClick={onOpenLegal}
+            className="w-full p-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 flex items-center justify-between text-left min-h-[52px] cursor-pointer"
+          >
+            <span className="text-sm font-bold text-[#171513] dark:text-white">
+              Politique de confidentialité et conditions d'utilisation
+            </span>
+            <ChevronRight className="w-4 h-4 text-[#57524D] dark:text-slate-400 shrink-0" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default AboutAfriSOSView;
