@@ -18,18 +18,22 @@ vi.mock('../../config/firebase', () => ({
   db: {}
 }));
 
-vi.mock('../../context/AuthContext', () => ({
-  useAuth: () => ({
-    isGuest: false,
-    isAuthenticated: true,
-    user: { id: 'user_1', name: 'Test User', email: 'test@example.com' },
-    updateUserProfile: vi.fn().mockResolvedValue(true),
-    signInWithGoogle: vi.fn(),
-    signInWithApple: vi.fn(),
-    signOutUser: vi.fn(),
-    systemConfig: {}
-  })
-}));
+vi.mock('../../context/AuthContext', async (importOriginal) => {
+  const actual = await importOriginal<any>();
+  return {
+    ...actual,
+    useAuth: () => ({
+      isGuest: false,
+      isAuthenticated: true,
+      user: { id: 'user_1', name: 'Test User', email: 'test@example.com' },
+      updateUserProfile: vi.fn().mockResolvedValue(true),
+      signInWithGoogle: vi.fn(),
+      signInWithApple: vi.fn(),
+      signOutUser: vi.fn(),
+      systemConfig: {}
+    })
+  };
+});
 
 vi.mock('../../context/ModuleRegistryContext', () => ({
   useModuleRegistry: () => ({

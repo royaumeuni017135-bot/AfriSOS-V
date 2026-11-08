@@ -17234,13 +17234,22 @@ async function startServer() {
           const tokensSnap = await adminDb.collection("users").doc(targetUid).collection("push_tokens").get();
           if (!tokensSnap.empty) {
             webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+            const targetContentId = notification.metadata?.targetId || notification.metadata?.publicationId || notification.metadata?.incidentId;
+            const targetUrl = targetContentId
+              ? `/?route=publication&targetId=${encodeURIComponent(targetContentId)}`
+              : (notification.metadata?.url || "/notifications");
             const pushPayload = JSON.stringify({
               title: notification.title,
               body: notification.message,
               icon: "/icons/icon-192.png",
               badge: "/icons/icon-192.png",
               tag: `afrisos_notif_${notifId}`,
-              data: { url: "/notifications", ...notification.metadata }
+              data: {
+                url: targetUrl,
+                route: targetContentId ? "publication" : (notification.metadata?.route || "notifications"),
+                targetId: targetContentId || notification.metadata?.targetId || null,
+                ...notification.metadata
+              }
             });
 
             for (const docSnap of tokensSnap.docs) {
@@ -18168,13 +18177,19 @@ async function startServer() {
           const tokensSnap = await adminDb.collection("users").doc(cleanAuthorId).collection("push_tokens").get();
           if (!tokensSnap.empty) {
             webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+            const targetUrl = cleanTargetId ? `/?route=publication&targetId=${encodeURIComponent(cleanTargetId)}` : "/notifications";
             const pushPayload = JSON.stringify({
               title: notifTitle,
               body: notifMessage,
               icon: "/icons/icon-192.png",
               badge: "/icons/icon-192.png",
               tag: `afrisos_notif_${notifId}`,
-              data: { url: "/notifications", ...notifDoc.metadata }
+              data: {
+                url: targetUrl,
+                route: "publication",
+                targetId: cleanTargetId,
+                ...notifDoc.metadata
+              }
             });
             for (const docSnap of tokensSnap.docs) {
               const sub = docSnap.data();

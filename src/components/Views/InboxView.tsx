@@ -227,21 +227,33 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     const targetPubOrIncidentId =
       notif.metadata?.targetId ||
       notif.metadata?.publicationId ||
+      notif.metadata?.incidentId ||
       notif.incidentId ||
-      notif.metadata?.incidentId;
+      (notif as any).targetId ||
+      (notif as any).publicationId;
     
+    const contentNotifTypes = [
+      'community',
+      'confirmation',
+      'contestation',
+      'comment',
+      'report_published',
+      'resolved',
+      'incident_published',
+      'author_reaction'
+    ];
+
     if (notif.type === 'security' && (titleUpper.includes('SOS') || msgUpper.includes('SOS'))) {
       onNavigate('sos');
     } else if (
+      targetPubOrIncidentId ||
       notif.metadata?.isAuthorReactionNotification ||
-      notif.metadata?.targetId ||
-      notif.metadata?.publicationId ||
-      (notif.type === 'community' && targetPubOrIncidentId)
+      contentNotifTypes.includes(notif.type)
     ) {
       onNavigate('publication', {
         targetId: targetPubOrIncidentId,
         publicationId: targetPubOrIncidentId,
-        incidentId: notif.incidentId || notif.metadata?.incidentId
+        incidentId: targetPubOrIncidentId
       });
     } else if (notif.alertId || notif.type === 'alert' || notif.type === 'alert_update' || notif.type === 'alert_resolved') {
       onNavigate('alerts', { alertId: notif.alertId, incidentId: notif.incidentId });
@@ -707,11 +719,26 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                   key={notif.id}
                   onClick={() => {
                     if (isNotifDisabled) return;
-                    if (
-                      notif.metadata?.isAuthorReactionNotification ||
+                    const targetId =
                       notif.metadata?.targetId ||
                       notif.metadata?.publicationId ||
-                      (notif.type === 'community' && notif.incidentId)
+                      notif.metadata?.incidentId ||
+                      notif.incidentId ||
+                      (notif as any).targetId;
+                    const contentNotifTypes = [
+                      'community',
+                      'confirmation',
+                      'contestation',
+                      'comment',
+                      'report_published',
+                      'resolved',
+                      'incident_published',
+                      'author_reaction'
+                    ];
+                    if (
+                      targetId ||
+                      notif.metadata?.isAuthorReactionNotification ||
+                      contentNotifTypes.includes(notif.type)
                     ) {
                       handleMarkAsRead(notif.id);
                       handleOpenContext(notif);

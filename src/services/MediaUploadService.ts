@@ -512,37 +512,41 @@ export class MediaUploadService {
         video.src = objectUrl;
 
         let hasResolved = false;
+        let timer: any = null;
         const finish = (blob?: Blob) => {
           if (hasResolved) return;
           hasResolved = true;
+          if (timer) clearTimeout(timer);
           URL.revokeObjectURL(objectUrl);
           resolve(blob);
         };
 
         const captureFrame = () => {
           try {
-            const canvas = document.createElement('canvas');
-            let w = video.videoWidth || 640;
-            let h = video.videoHeight || 360;
-            const maxDim = 640;
-            if (w > maxDim || h > maxDim) {
-              if (w > h) {
-                h = Math.round((h * maxDim) / w);
-                w = maxDim;
-              } else {
-                w = Math.round((w * maxDim) / h);
-                h = maxDim;
+            if (video.videoWidth > 0 && video.videoHeight > 0) {
+              const canvas = document.createElement('canvas');
+              let w = video.videoWidth || 640;
+              let h = video.videoHeight || 360;
+              const maxDim = 640;
+              if (w > maxDim || h > maxDim) {
+                if (w > h) {
+                  h = Math.round((h * maxDim) / w);
+                  w = maxDim;
+                } else {
+                  w = Math.round((w * maxDim) / h);
+                  h = maxDim;
+                }
               }
-            }
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-              ctx.drawImage(video, 0, 0, w, h);
-              canvas.toBlob((blob) => {
-                finish(blob || undefined);
-              }, 'image/jpeg', 0.8);
-              return;
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              if (ctx) {
+                ctx.drawImage(video, 0, 0, w, h);
+                canvas.toBlob((blob) => {
+                  finish(blob || undefined);
+                }, 'image/jpeg', 0.8);
+                return;
+              }
             }
           } catch (err) {
             console.warn('[MEDIA] Error drawing poster canvas:', err);
@@ -556,9 +560,9 @@ export class MediaUploadService {
 
         const trySeek = () => {
           try {
-            const duration = video.duration || 1;
-            const seekTime = duration > 0.5 ? 0.5 : 0.1;
-            video.currentTime = seekTime;
+            const duration = video.duration || 2;
+            const targetTime = duration > 0.5 ? 0.5 : (duration > 0.1 ? 0.1 : 0);
+            video.currentTime = targetTime;
           } catch {
             captureFrame();
           }
@@ -570,8 +574,7 @@ export class MediaUploadService {
         };
 
         video.onerror = () => finish(undefined);
-        setTimeout(() => {
-          // Si on n'a pas encore résolu après 3s, tente de capturer l'état actuel ou abandonne
+        timer = setTimeout(() => {
           captureFrame();
         }, 3500);
       } catch {

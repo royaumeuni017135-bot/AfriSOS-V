@@ -22,6 +22,7 @@ import {
   AlertCircle,
   Play,
   Camera,
+  Video,
   Sliders,
   ShieldCheck,
   Pin,
@@ -233,6 +234,8 @@ export function getSituationBadge(pub: CitizenPublication): { label: string; cla
   return null;
 }
 
+
+
 export interface FeedCardProps {
   publication: CitizenPublication;
   currentUser: SentinelleUser;
@@ -347,11 +350,14 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
   // Lecture vidéo locale et ratio adaptatif sans décalage (mémorisé avant le chargement si disponible)
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
   const [imageLoadError, setImageLoadError] = useState(false);
-  useEffect(() => {
-    setImageLoadError(false);
-  }, [pub.id, pub.mediaUrl]);
+
   const mediaContainerRef = useRef<HTMLDivElement | null>(null);
   const initialFirstMedia = (pub.media && pub.media[0]) || (pub.mediaUrl ? { type: pub.mediaType, url: pub.mediaUrl, posterUrl: pub.posterUrl } : null);
+
+  useEffect(() => {
+    setImageLoadError(false);
+  }, [pub.id, pub.mediaUrl, pub.posterUrl]);
+
   const [mediaAspectRatio] = useState<number | null>(() => resolveKnownMediaAspectRatio(initialFirstMedia, pub));
 
   // Garantir qu'une seule vidéo joue à la fois dans tout le fil et relâcher le décodeur matériel hors écran
@@ -1199,7 +1205,6 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                   ) : (
                     <video
                       src={firstMedia.url?.includes('#') ? firstMedia.url : `${firstMedia.url}#t=0.1`}
-                      poster={firstMedia.posterUrl}
                       preload="metadata"
                       playsInline
                       muted
@@ -1209,10 +1214,12 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                           KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
                         }
                       }}
-                      className="w-full max-w-full h-full object-cover bg-zinc-950 pointer-events-none"
+                      className="w-full max-w-full h-full object-cover pointer-events-none"
                       style={{ backgroundColor: '#09090b' }}
                     />
                   )}
+
+                  {/* Bouton de déclenchement de la lecture plein cadre */}
                   <button
                     type="button"
                     onClick={(e) => {
