@@ -488,6 +488,7 @@ function MainAppContent() {
   // Focus synchronisé Publications Citoyennes <-> Carte
   const [focusedMapLocation, setFocusedMapLocation] = useState<CitizenPublicationLocation | null>(null);
   const [focusedPublicationId, setFocusedPublicationId] = useState<string | null>(null);
+  const [autoOpenComments, setAutoOpenComments] = useState<boolean>(false);
   const [publicationsInitialFilter, setPublicationsInitialFilter] = useState<'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED'>('ALL');
 
   const refreshAppData = () => {
@@ -576,8 +577,11 @@ function MainAppContent() {
   };
 
   // Déclenché depuis un marqueur de publication sur la carte (« Voir la publication »)
-  const handleOpenPublicationFromMap = (publicationId: string) => {
+  const handleOpenPublicationFromMap = (publicationId: string, openComments?: boolean) => {
     setFocusedPublicationId(publicationId);
+    if (openComments) {
+      setAutoOpenComments(true);
+    }
     setPublicationsInitialFilter('ALL');
     changeView('publications');
   };
@@ -853,8 +857,12 @@ function MainAppContent() {
           }
         } else if (targetRoute === 'publication' || targetRoute === 'publications') {
           const targetId = urlParams.get('targetId') || urlParams.get('id') || urlParams.get('publicationId') || urlParams.get('incidentId');
+          const openCommentsParam = urlParams.get('openComments') === '1' || urlParams.get('openComments') === 'true';
           if (targetId) {
             setFocusedPublicationId(targetId);
+          }
+          if (openCommentsParam) {
+            setAutoOpenComments(true);
           }
           setPublicationsInitialFilter('ALL');
           setSecondaryView('publications');
@@ -879,9 +887,17 @@ function MainAppContent() {
         if (event.data && event.data.type === 'NOTIFICATION_CLICK') {
           const route = event.data.route;
           const targetId = event.data.targetId || (event.data.data && (event.data.data.targetId || event.data.data.publicationId || event.data.data.incidentId));
+          const openCommentsParam =
+            event.data.openComments === '1' ||
+            event.data.data?.openComments === '1' ||
+            event.data.data?.openComments === true ||
+            (typeof event.data.url === 'string' && event.data.url.includes('openComments=1'));
           if (route === 'publication' || route === 'publications') {
             if (targetId) {
               setFocusedPublicationId(targetId);
+            }
+            if (openCommentsParam) {
+              setAutoOpenComments(true);
             }
             setPublicationsInitialFilter('ALL');
             setSecondaryView('publications');
@@ -2059,7 +2075,11 @@ function MainAppContent() {
                 incidents={incidents}
                 alerts={alerts}
                 focusedPublicationId={focusedPublicationId}
-                onClearFocusedPublicationId={() => setFocusedPublicationId(null)}
+                autoOpenComments={autoOpenComments}
+                onClearFocusedPublicationId={() => {
+                  setFocusedPublicationId(null);
+                  setAutoOpenComments(false);
+                }}
                 initialFilter={publicationsInitialFilter}
                 onBack={navigateBack}
                 onOpenSOS={() => {
@@ -2312,9 +2332,11 @@ function MainAppContent() {
                   setIsSOSOpen(true);
                 } else if (target === 'publication') {
                   const targetId = params?.targetId || params?.publicationId || params?.incidentId;
+                  const shouldOpenComments = Boolean(params?.openComments || params?.openCommentsSheet);
                   if (targetId) {
-                    handleOpenPublicationFromMap(targetId);
+                    handleOpenPublicationFromMap(targetId, shouldOpenComments);
                   } else {
+                    if (shouldOpenComments) setAutoOpenComments(true);
                     setPublicationsInitialFilter('ALL');
                     changeView('publications');
                   }

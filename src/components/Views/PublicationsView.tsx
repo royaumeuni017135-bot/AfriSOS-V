@@ -127,6 +127,7 @@ interface PublicationsViewProps {
   incidents: Incident[];
   alerts: Alert[];
   focusedPublicationId?: string | null;
+  autoOpenComments?: boolean;
   onClearFocusedPublicationId?: () => void;
   initialFilter?: FeedFilter;
   onBack: () => void;
@@ -140,6 +141,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   incidents,
   alerts,
   focusedPublicationId,
+  autoOpenComments,
   onClearFocusedPublicationId,
   initialFilter = 'ALL',
   onBack,
@@ -311,8 +313,18 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         document.querySelector(`[data-incident-id="${targetId}"]`);
 
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
         el.classList.add('ring-4', 'ring-[#D4AF37]', 'ring-offset-2', 'shadow-2xl', 'transition-all', 'duration-500');
+        if (autoOpenComments) {
+          const matchPub =
+            publications.find(p => p.id === targetId || p.incidentId === targetId || p.emergencyEventId === targetId) ||
+            PublicationRepository.getAll().find(p => p.id === targetId || p.incidentId === targetId || p.emergencyEventId === targetId);
+          if (matchPub) {
+            setCommentModalPub(matchPub);
+          }
+        }
         setTimeout(() => {
           el.classList.remove('ring-4', 'ring-[#D4AF37]', 'ring-offset-2', 'shadow-2xl');
           if (onClearFocusedPublicationId) {
@@ -346,7 +358,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     return () => {
       clearInterval(interval);
     };
-  }, [focusedPublicationId, onClearFocusedPublicationId]);
+  }, [focusedPublicationId, autoOpenComments, onClearFocusedPublicationId]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
