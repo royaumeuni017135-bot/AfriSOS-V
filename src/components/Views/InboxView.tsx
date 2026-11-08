@@ -248,12 +248,18 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     } else if (
       targetPubOrIncidentId ||
       notif.metadata?.isAuthorReactionNotification ||
+      notif.metadata?.isAuthorCommentNotification ||
       contentNotifTypes.includes(notif.type)
     ) {
+      const shouldOpenComments =
+        notif.type === 'comment' ||
+        Boolean(notif.metadata?.isAuthorCommentNotification || notif.metadata?.openComments);
       onNavigate('publication', {
         targetId: targetPubOrIncidentId,
         publicationId: targetPubOrIncidentId,
-        incidentId: targetPubOrIncidentId
+        incidentId: targetPubOrIncidentId,
+        openComments: shouldOpenComments,
+        openCommentsSheet: shouldOpenComments
       });
     } else if (notif.alertId || notif.type === 'alert' || notif.type === 'alert_update' || notif.type === 'alert_resolved') {
       onNavigate('alerts', { alertId: notif.alertId, incidentId: notif.incidentId });

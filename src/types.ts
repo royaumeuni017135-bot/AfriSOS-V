@@ -444,7 +444,7 @@ export interface NotificationItem {
   title: string;
   message: string;
   timeAgo: string;
-  type: 'alert' | 'activity' | 'community' | 'system' | 'mission' | 'sentinel' | 'security' | 'wallet' | 'support' | 'alert_update' | 'alert_resolved' | 'SUGGESTION_CREATED' | 'BUG_REPORTED';
+  type: 'alert' | 'activity' | 'community' | 'system' | 'mission' | 'sentinel' | 'security' | 'wallet' | 'support' | 'alert_update' | 'alert_resolved' | 'SUGGESTION_CREATED' | 'BUG_REPORTED' | 'comment';
   read: boolean;
   incidentId?: string;
   iconName?: string;

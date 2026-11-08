@@ -10,6 +10,7 @@ import { SUPER_FOUNDER_EMAIL, isSupremeFounder, isBlacklistedFounderEmail } from
 import { isIncidentExpired, getIncidentExpirationDate } from './IncidentExpirationService';
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
+import { AuthorCommentNotificationService } from './AuthorCommentNotificationService';
 
 export { SUPER_FOUNDER_EMAIL };
 const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
@@ -839,6 +840,37 @@ export class PublicationService {
 
     try {
       await PublicationRepository.addComment(publicationId, newComment);
+
+      // Notification asynchrone à l'auteur de la publication ou du signalement
+      try {
+        const commenterUid = currentUid || author.id;
+        const targetAuthorId = existingPub?.authorId;
+        if (targetAuthorId && targetAuthorId !== commenterUid) {
+          AuthorCommentNotificationService.notifyAuthorOfComment({
+            targetId: publicationId,
+            targetKind: publicationId.startsWith('inc_') ? 'incident' : 'publication',
+            authorId: targetAuthorId,
+            commenterId: commenterUid,
+            altCommenterIds: [currentUid, author.id],
+            commentId: newComment.id,
+            title: existingPub.caption || (existingPub as any).type,
+            type: (existingPub as any).type,
+            skipServerSync: false
+          });
+        } else if (!targetAuthorId) {
+          AuthorCommentNotificationService.notifyAuthorOfComment({
+            targetId: publicationId,
+            targetKind: publicationId.startsWith('inc_') ? 'incident' : 'publication',
+            commenterId: commenterUid,
+            altCommenterIds: [currentUid, author.id],
+            commentId: newComment.id,
+            skipServerSync: false
+          });
+        }
+      } catch (notifErr) {
+        console.warn('[PublicationService] Error notifying author of comment:', notifErr);
+      }
+
       return { success: true, comment: newComment };
     } catch (err: any) {
       console.error('[PublicationService] Error adding comment:', err);

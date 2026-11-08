@@ -147,6 +147,7 @@ if (serviceAccountEnv && serviceAccountEnv.trim()) {
 
 // Rate Limiters (Compteur en mémoire — remis à zéro au redémarrage du serveur)
 const authorReactionRateLimitStore = new Map<string, number[]>();
+const authorCommentRateLimitStore = new Map<string, number[]>();
 const notifyWatchedRateLimitStore = new Map<string, number[]>();
 const watcherNumberPurchaseRateLimitStore = new Map<string, number[]>();
 const serverAuthorReactionWindows = new Map<string, { lastReactionMs: number; count: number; distinctReactorUids: Set<string> }>();
@@ -11566,8 +11567,14 @@ app.post("/api/suggestions/notify-founder", requireAuthForSuggestion, async (req
       notifiedFounderAt: nowIso
     }).catch(() => {});
 
-    // Écrit la notification in-app dans la sous-collection du fondateur
-    await adminDb.collection("users").doc(founderUid).collection("notifications").doc(notifId).set(notifDoc, { merge: true });
+    // Écrit la notification in-app dans la collection dédiée au fondateur (ne pollue pas l'Inbox citoyenne)
+    await adminDb.collection("founder_notifications").doc(notifId).set({
+      ...notifDoc,
+      metadata: {
+        ...notifDoc.metadata,
+        targetRole: "FOUNDER"
+      }
+    }, { merge: true });
 
     // Envoi Push Web VAPID au téléphone du fondateur
     let founderPushed = false;
@@ -11576,13 +11583,19 @@ app.post("/api/suggestions/notify-founder", requireAuthForSuggestion, async (req
         const tokensSnap = await adminDb.collection("users").doc(founderUid).collection("push_tokens").get();
         if (!tokensSnap.empty) {
           webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+          const targetUrl = `/?route=founder_feedback&feedbackId=${encodeURIComponent(cleanFeedbackId)}`;
           const pushPayload = JSON.stringify({
             title: notifTitle,
             body: pushBody,
             icon: "/icons/icon-192.png",
             badge: "/icons/icon-192.png",
             tag: `afrisos_notif_feedback_${cleanFeedbackId}`,
-            data: { url: "/notifications", ...notifDoc.metadata }
+            data: {
+              url: targetUrl,
+              route: "founder_feedback",
+              feedbackId: cleanFeedbackId,
+              ...notifDoc.metadata
+            }
           });
           for (const tokenDoc of tokensSnap.docs) {
             const sub = tokenDoc.data();
@@ -18267,6 +18280,230 @@ async function startServer() {
     } catch (err: any) {
       console.warn("[Author Reaction Notification Warning]:", err);
       return res.status(500).json({ success: false, error: "Erreur notification auteur." });
+    }
+  });
+
+  // 11c. POST /api/notifications/author-comment : Notification anonyme en temps réel à l'auteur lors d'un commentaire
+  app.post("/api/notifications/author-comment", async (req, res) => {
+    try {
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (rejectIfEmailUnverified(res, authUser)) return;
+      const reactorUid = String(authUser.uid).trim();
+
+      // Rate limit : 30 requêtes par heure par uid
+      const nowMs = Date.now();
+      const windowMs = 60 * 60 * 1000;
+      let userLog = authorCommentRateLimitStore.get(reactorUid) || [];
+      userLog = userLog.filter(t => nowMs - t < windowMs);
+      if (userLog.length >= 30) {
+        return res.status(429).json({ success: false, error: "Trop de requêtes. Veuillez patienter une heure." });
+      }
+      userLog.push(nowMs);
+      authorCommentRateLimitStore.set(reactorUid, userLog);
+
+      const { targetId, targetKind, commentId } = req.body || {};
+      const cleanTargetId = typeof targetId === "string" ? targetId.trim() : "";
+      const cleanCommentId = typeof commentId === "string" ? commentId.trim() : "";
+
+      if (!cleanTargetId || !cleanCommentId) {
+        return res.status(400).json({ success: false, error: "Identifiant cible et identifiant de commentaire requis." });
+      }
+
+      if (!adminDb) {
+        return res.json({ success: true, skipped: "no_db" });
+      }
+
+      // 1. Vérifier que le commentaire existe bien dans Firestore et que l'appelant en est l'auteur
+      const commentSnap = await adminDb
+        .collection("publications")
+        .doc(cleanTargetId)
+        .collection("comments")
+        .doc(cleanCommentId)
+        .get();
+
+      if (!commentSnap.exists) {
+        return res.json({ success: true, skipped: "comment_not_found" });
+      }
+
+      const commentData = commentSnap.data();
+      if (!commentData || commentData.authorId !== reactorUid) {
+        return res.json({ success: true, skipped: "comment_author_mismatch" });
+      }
+
+      // 2. Charger le document parent (publications ou incidents)
+      const resolvedKind = targetKind === "incident" || cleanTargetId.startsWith("inc_") ? "incident" : "publication";
+      let parentDoc = await adminDb.collection(resolvedKind === "incident" ? "incidents" : "publications").doc(cleanTargetId).get();
+      if (!parentDoc.exists && resolvedKind === "incident") {
+        parentDoc = await adminDb.collection("publications").doc(cleanTargetId).get();
+      } else if (!parentDoc.exists && resolvedKind === "publication") {
+        parentDoc = await adminDb.collection("incidents").doc(cleanTargetId).get();
+      }
+
+      if (!parentDoc.exists) {
+        return res.json({ success: true, skipped: "parent_not_found" });
+      }
+
+      const parentData = parentDoc.data() || {};
+      const cleanAuthorId = parentData.authorId || parentData.userId || parentData.createdBy;
+
+      // Ignorer si l'auteur du document == appelant (on ne se notifie pas soi-même)
+      if (!cleanAuthorId || cleanAuthorId === reactorUid) {
+        return res.json({ success: true, skipped: "self_comment_or_no_author" });
+      }
+
+      // 3. Vérifier les préférences de notification de l'auteur
+      const authorUserSnap = await adminDb.collection("users").doc(cleanAuthorId).get();
+      const authorUserData = authorUserSnap.data() || {};
+      const userPrefs = authorUserData.preferences || {};
+      const notifPrefs = authorUserData.notificationPreferences || {};
+      const isCommunityMuted =
+        userPrefs.communityNotifications === false ||
+        notifPrefs?.categories?.community === false ||
+        notifPrefs?.categories?.comment === false;
+
+      if (isCommunityMuted) {
+        return res.json({ success: true, skipped: "author_muted_community" });
+      }
+
+      // 4. Source de vérité du regroupement = Firestore users/{authorId}/notifications/{notifId} via runTransaction
+      const safeTargetId = cleanTargetId.replace(/[^a-zA-Z0-9_-]/g, "_");
+      const notifId = `notif_comment_${safeTargetId}`;
+      const notifRef = adminDb.collection("users").doc(cleanAuthorId).collection("notifications").doc(notifId);
+      const groupingWindowMs = 60 * 60 * 1000;
+      const nowIso = new Date(nowMs).toISOString();
+
+      let finalNotifDoc: any = null;
+      let shouldSendPush = true;
+      let isAlreadyProcessed = false;
+
+      await adminDb.runTransaction(async (transaction) => {
+        const existingSnap = await transaction.get(notifRef);
+        const existingData = existingSnap.exists ? existingSnap.data() : null;
+        const existingMs = existingData?.createdAt ? new Date(existingData.createdAt).getTime() : 0;
+        const isExistingInWindow = Boolean(existingData && existingMs > 0 && nowMs - existingMs <= groupingWindowMs);
+
+        const existingCommentIds: string[] = Array.isArray(existingData?.metadata?.commentIds)
+          ? existingData!.metadata.commentIds
+          : (existingData?.metadata?.commentId ? [existingData!.metadata.commentId] : []);
+
+        // Idempotence stricte par commentId : un même commentId ne notifie ni ne compte deux fois
+        if (existingCommentIds.includes(cleanCommentId)) {
+          isAlreadyProcessed = true;
+          shouldSendPush = false;
+          finalNotifDoc = existingData;
+          return;
+        }
+
+        let commentCount = 1;
+        let nextCommentIds = [cleanCommentId];
+
+        if (isExistingInWindow && typeof existingData?.metadata?.commentCount === "number") {
+          commentCount = Math.max(1, existingData.metadata.commentCount) + 1;
+          nextCommentIds = [...existingCommentIds, cleanCommentId];
+        }
+
+        const rawTitle = typeof parentData.title === "string" ? parentData.title.trim() : (parentData.caption || "");
+        const firstPart = rawTitle.split(/[-–—•:\n]/)[0].trim();
+        const contentLabel = firstPart
+          ? (firstPart.length > 36 ? `${firstPart.slice(0, 36).trim()}…` : firstPart)
+          : (resolvedKind === "incident" ? "votre signalement" : "votre publication");
+
+        const kindLabel = resolvedKind === "incident" ? "signalement" : "publication";
+        const notifTitle = commentCount === 1
+          ? "Nouveau commentaire"
+          : `${commentCount} nouveaux commentaires sur votre ${kindLabel}`;
+
+        const notifMessage = commentCount === 1
+          ? `Quelqu'un a commenté votre ${kindLabel} : ${contentLabel}`
+          : `${commentCount} personnes ont commenté votre ${kindLabel} : ${contentLabel}`;
+
+        finalNotifDoc = {
+          id: notifId,
+          title: notifTitle,
+          message: notifMessage,
+          type: "comment",
+          severity: "faible",
+          iconName: "MessageCircle",
+          ...(resolvedKind === "incident" ? { incidentId: cleanTargetId } : {}),
+          read: false,
+          createdAt: isExistingInWindow && existingData?.createdAt ? existingData.createdAt : nowIso,
+          updatedAt: nowIso,
+          metadata: {
+            isAuthorCommentNotification: true,
+            targetId: cleanTargetId,
+            targetKind: resolvedKind,
+            publicationId: cleanTargetId,
+            ...(resolvedKind === "incident" ? { incidentId: cleanTargetId } : {}),
+            commentId: cleanCommentId,
+            commentIds: nextCommentIds,
+            commentCount,
+            openComments: "1",
+            targetAuthorId: cleanAuthorId
+          }
+        };
+
+        transaction.set(notifRef, finalNotifDoc);
+      });
+
+      if (isAlreadyProcessed) {
+        return res.json({
+          success: true,
+          skipped: "already_processed",
+          commentCount: finalNotifDoc?.metadata?.commentCount || 1
+        });
+      }
+
+      // 5. Envoi Push Web VAPID vers les push_tokens de l'auteur
+      if (shouldSendPush && vapidKeys && vapidKeys.publicKey && vapidKeys.privateKey && !isBackgroundJobsDisabled) {
+        try {
+          const tokensSnap = await adminDb.collection("users").doc(cleanAuthorId).collection("push_tokens").get();
+          if (!tokensSnap.empty) {
+            webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+            const targetUrl = `/?route=publication&targetId=${encodeURIComponent(cleanTargetId)}&openComments=1`;
+            const pushPayload = JSON.stringify({
+              title: finalNotifDoc.title,
+              body: finalNotifDoc.message,
+              icon: "/icons/icon-192.png",
+              badge: "/icons/icon-192.png",
+              tag: `afrisos_notif_comment_${safeTargetId}`,
+              data: {
+                url: targetUrl,
+                route: "publication",
+                targetId: cleanTargetId,
+                openComments: "1",
+                ...finalNotifDoc.metadata
+              }
+            });
+
+            for (const docSnap of tokensSnap.docs) {
+              const sub = docSnap.data();
+              if (sub && sub.endpoint && sub.keys) {
+                try {
+                  await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, pushPayload);
+                } catch (pushErr: any) {
+                  if (pushErr.statusCode === 404 || pushErr.statusCode === 410) {
+                    await docSnap.ref.delete().catch(() => {});
+                  }
+                }
+              }
+            }
+          }
+        } catch (pushErr) {
+          console.warn("[Author Comment Push Error]:", pushErr);
+        }
+      }
+
+      return res.json({
+        success: true,
+        notificationId: notifId,
+        commentCount: finalNotifDoc?.metadata?.commentCount || 1
+      });
+    } catch (err: any) {
+      console.warn("[Author Comment Notification Warning]:", err);
+      return res.status(500).json({ success: false, error: "Erreur notification commentaire auteur." });
     }
   });
 

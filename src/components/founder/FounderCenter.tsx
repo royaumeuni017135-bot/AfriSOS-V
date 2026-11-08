@@ -67,6 +67,7 @@ interface FounderCenterProps {
   onBack: () => void;
   initialTab?: FounderTab;
   initialDeploymentTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'audit';
+  targetFeedbackId?: string | null;
   appOnly?: boolean;
   onOpenSecurity?: () => void;
 }
@@ -75,6 +76,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   onBack,
   initialTab = 'overview',
   initialDeploymentTab = 'preview',
+  targetFeedbackId,
   appOnly = false,
   onOpenSecurity
 }) => {
@@ -762,6 +764,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           <FeedbackCenter 
             currentUser={user} 
             triggerQuickAction={triggerQuickAction} 
+            targetFeedbackId={targetFeedbackId}
           />
         </ViewScrollContainer>
 

@@ -488,6 +488,7 @@ function MainAppContent() {
   // Focus synchronisé Publications Citoyennes <-> Carte
   const [focusedMapLocation, setFocusedMapLocation] = useState<CitizenPublicationLocation | null>(null);
   const [focusedPublicationId, setFocusedPublicationId] = useState<string | null>(null);
+  const [autoOpenComments, setAutoOpenComments] = useState<boolean>(false);
   const [publicationsInitialFilter, setPublicationsInitialFilter] = useState<'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED'>('ALL');
 
   const refreshAppData = () => {
@@ -576,8 +577,11 @@ function MainAppContent() {
   };
 
   // Déclenché depuis un marqueur de publication sur la carte (« Voir la publication »)
-  const handleOpenPublicationFromMap = (publicationId: string) => {
+  const handleOpenPublicationFromMap = (publicationId: string, openComments?: boolean) => {
     setFocusedPublicationId(publicationId);
+    if (openComments) {
+      setAutoOpenComments(true);
+    }
     setPublicationsInitialFilter('ALL');
     changeView('publications');
   };
@@ -845,6 +849,16 @@ function MainAppContent() {
         } else if (targetRoute === 'founder_finance' || targetRoute === 'topup_request') {
           setFounderInitialTab('finance');
           setSecondaryView('founder');
+        } else if (targetRoute === 'founder_feedback' || targetRoute === 'founder-feedback') {
+          const fbId = urlParams.get('feedbackId') || urlParams.get('id') || urlParams.get('suggestionId');
+          if (isSuperFounder) {
+            if (fbId) setFounderTargetFeedbackId(fbId);
+            setFounderInitialTab('feedback');
+            setSecondaryView('founder');
+          } else {
+            setSecondaryView('none');
+            setActiveTab('home');
+          }
         } else if (targetRoute === 'announcement') {
           const annId = urlParams.get('id');
           if (annId) {
@@ -853,8 +867,12 @@ function MainAppContent() {
           }
         } else if (targetRoute === 'publication' || targetRoute === 'publications') {
           const targetId = urlParams.get('targetId') || urlParams.get('id') || urlParams.get('publicationId') || urlParams.get('incidentId');
+          const openCommentsParam = urlParams.get('openComments') === '1' || urlParams.get('openComments') === 'true';
           if (targetId) {
             setFocusedPublicationId(targetId);
+          }
+          if (openCommentsParam) {
+            setAutoOpenComments(true);
           }
           setPublicationsInitialFilter('ALL');
           setSecondaryView('publications');
@@ -879,9 +897,17 @@ function MainAppContent() {
         if (event.data && event.data.type === 'NOTIFICATION_CLICK') {
           const route = event.data.route;
           const targetId = event.data.targetId || (event.data.data && (event.data.data.targetId || event.data.data.publicationId || event.data.data.incidentId));
+          const openCommentsParam =
+            event.data.openComments === '1' ||
+            event.data.data?.openComments === '1' ||
+            event.data.data?.openComments === true ||
+            (typeof event.data.url === 'string' && event.data.url.includes('openComments=1'));
           if (route === 'publication' || route === 'publications') {
             if (targetId) {
               setFocusedPublicationId(targetId);
+            }
+            if (openCommentsParam) {
+              setAutoOpenComments(true);
             }
             setPublicationsInitialFilter('ALL');
             setSecondaryView('publications');
@@ -904,6 +930,16 @@ function MainAppContent() {
           } else if (route === 'founder_finance' || route === 'topup_request') {
             setFounderInitialTab('finance');
             setSecondaryView('founder');
+          } else if (route === 'founder_feedback' || route === 'founder-feedback') {
+            const fbId = event.data?.feedbackId || (event.data?.data && (event.data.data.feedbackId || event.data.data.suggestionId));
+            if (isSuperFounder) {
+              if (fbId) setFounderTargetFeedbackId(fbId);
+              setFounderInitialTab('feedback');
+              setSecondaryView('founder');
+            } else {
+              setSecondaryView('none');
+              setActiveTab('home');
+            }
           }
         }
       };
@@ -916,6 +952,7 @@ function MainAppContent() {
   }, []);
 
   const [founderInitialTab, setFounderInitialTab] = useState<FounderTab>('overview');
+  const [founderTargetFeedbackId, setFounderTargetFeedbackId] = useState<string | null>(null);
   const [founderInitialDeploymentTab, setFounderInitialDeploymentTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'audit'>('preview');
 
   const openFounderDashboard = (initialTab: FounderTab = 'overview') => {
@@ -1112,6 +1149,7 @@ function MainAppContent() {
         onBack={closeFounderDashboard}
         initialTab={founderInitialTab}
         initialDeploymentTab={founderInitialDeploymentTab}
+        targetFeedbackId={founderTargetFeedbackId}
         skipAnimation={false}
         appOnly={founderAppOnlyMode}
       />
@@ -1550,6 +1588,7 @@ function MainAppContent() {
               onBack={closeFounderDashboard}
               initialTab={founderInitialTab}
               initialDeploymentTab={founderInitialDeploymentTab}
+              targetFeedbackId={founderTargetFeedbackId}
               skipAnimation={false}
               appOnly={founderAppOnlyMode}
             />
@@ -1769,6 +1808,7 @@ function MainAppContent() {
                 onBack={closeFounderDashboard}
                 initialTab={founderInitialTab}
                 initialDeploymentTab={founderInitialDeploymentTab}
+                targetFeedbackId={founderTargetFeedbackId}
                 skipAnimation={true}
                 appOnly={founderAppOnlyMode}
               />
@@ -2059,7 +2099,11 @@ function MainAppContent() {
                 incidents={incidents}
                 alerts={alerts}
                 focusedPublicationId={focusedPublicationId}
-                onClearFocusedPublicationId={() => setFocusedPublicationId(null)}
+                autoOpenComments={autoOpenComments}
+                onClearFocusedPublicationId={() => {
+                  setFocusedPublicationId(null);
+                  setAutoOpenComments(false);
+                }}
                 initialFilter={publicationsInitialFilter}
                 onBack={navigateBack}
                 onOpenSOS={() => {
@@ -2312,9 +2356,11 @@ function MainAppContent() {
                   setIsSOSOpen(true);
                 } else if (target === 'publication') {
                   const targetId = params?.targetId || params?.publicationId || params?.incidentId;
+                  const shouldOpenComments = Boolean(params?.openComments || params?.openCommentsSheet);
                   if (targetId) {
-                    handleOpenPublicationFromMap(targetId);
+                    handleOpenPublicationFromMap(targetId, shouldOpenComments);
                   } else {
+                    if (shouldOpenComments) setAutoOpenComments(true);
                     setPublicationsInitialFilter('ALL');
                     changeView('publications');
                   }

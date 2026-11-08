@@ -118,8 +118,8 @@ export class NotificationService {
           if (!remoteNotif.id) continue;
           const existingLocal = existingByIdMap.get(remoteNotif.id);
           if (existingLocal) {
-            const remoteCount = remoteNotif.metadata?.reactionCount;
-            const localCount = existingLocal.metadata?.reactionCount;
+            const remoteCount = remoteNotif.metadata?.reactionCount ?? remoteNotif.metadata?.commentCount;
+            const localCount = existingLocal.metadata?.reactionCount ?? existingLocal.metadata?.commentCount;
             const hasChanged =
               (remoteNotif.message && remoteNotif.message !== existingLocal.message) ||
               (typeof remoteCount === 'number' && remoteCount !== localCount);

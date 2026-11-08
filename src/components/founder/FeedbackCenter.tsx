@@ -29,6 +29,7 @@ import { SentinelleUser } from '../../types';
 interface FeedbackCenterProps {
   currentUser?: SentinelleUser;
   triggerQuickAction: (msg: string) => void;
+  targetFeedbackId?: string | null;
 }
 
 const BUG_STATUSES: BugStatus[] = ['NOUVEAU', 'EN_ANALYSE', 'EN_COURS', 'RESOLU', 'REJETE'];
@@ -36,7 +37,8 @@ const SUGGESTION_STATUSES: SuggestionStatus[] = ['NOUVELLE', 'ANALYSEE', 'PLANIF
 
 export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
   currentUser,
-  triggerQuickAction
+  triggerQuickAction,
+  targetFeedbackId
 }) => {
   const [activeTab, setActiveTab] = useState<'bugs' | 'suggestions'>('bugs');
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'RAPHAEL' | 'APP'>('ALL');
@@ -47,6 +49,27 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
   const [selectedItem, setSelectedItem] = useState<UserFeedbackItem | null>(null);
   const [adminNotesInput, setAdminNotesInput] = useState('');
   const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [hasAttemptedTargetFind, setHasAttemptedTargetFind] = useState(false);
+
+  useEffect(() => {
+    if (!targetFeedbackId || hasAttemptedTargetFind) return;
+    const all = [...bugs, ...suggestions];
+    if (all.length === 0) return;
+
+    const matched = all.find(i => i.id === targetFeedbackId);
+    if (matched) {
+      if (matched.type === 'BUG') {
+        setActiveTab('bugs');
+      } else {
+        setActiveTab('suggestions');
+      }
+      setSelectedItem(matched);
+      setHasAttemptedTargetFind(true);
+    } else {
+      triggerQuickAction("Ce retour n'existe plus");
+      setHasAttemptedTargetFind(true);
+    }
+  }, [targetFeedbackId, bugs, suggestions, hasAttemptedTargetFind, triggerQuickAction]);
 
   // Fonction de repli manuel ou chargement initial du cache local
   const loadLocalCache = () => {
@@ -448,6 +471,11 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                     </span>
                   </div>
 
+                  {item.title && (
+                    <h4 className="text-xs font-bold text-[#171513] dark:text-white mb-0.5">
+                      {item.title}
+                    </h4>
+                  )}
                   <p className={`text-xs leading-relaxed ${
                     isSelected
                       ? 'text-[#171513] dark:text-white font-medium'
