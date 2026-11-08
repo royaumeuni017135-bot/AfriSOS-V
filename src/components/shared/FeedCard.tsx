@@ -234,106 +234,7 @@ export function getSituationBadge(pub: CitizenPublication): { label: string; cla
   return null;
 }
 
-// Cache en mémoire pour la session des miniatures vidéo générées côté lecteur
-export const CLIENT_VIDEO_POSTER_CACHE = new Map<string, string>();
-export const FAILED_CLIENT_VIDEO_POSTER_URLS = new Set<string>();
 
-export function generateClientVideoPoster(videoUrl: string): Promise<string | null> {
-  if (!videoUrl || typeof window === 'undefined') return Promise.resolve(null);
-  if (CLIENT_VIDEO_POSTER_CACHE.has(videoUrl)) {
-    return Promise.resolve(CLIENT_VIDEO_POSTER_CACHE.get(videoUrl)!);
-  }
-  if (FAILED_CLIENT_VIDEO_POSTER_URLS.has(videoUrl)) {
-    return Promise.resolve(null);
-  }
-
-  return new Promise((resolve) => {
-    let isDone = false;
-    let timer: any = null;
-    const finish = (result: string | null) => {
-      if (isDone) return;
-      isDone = true;
-      if (timer) clearTimeout(timer);
-      try {
-        video.pause();
-        video.removeAttribute('src');
-        video.load();
-        video.remove();
-      } catch (_) {}
-      if (result) {
-        CLIENT_VIDEO_POSTER_CACHE.set(videoUrl, result);
-      } else {
-        FAILED_CLIENT_VIDEO_POSTER_URLS.add(videoUrl);
-      }
-      resolve(result);
-    };
-
-    // Limite stricte de 5 secondes
-    timer = setTimeout(() => {
-      finish(null);
-    }, 5000);
-
-    const video = document.createElement('video');
-    video.crossOrigin = 'anonymous';
-    video.preload = 'metadata'; // Ne télécharge pas la vidéo entière
-    video.muted = true;
-    video.playsInline = true;
-
-    const tryCapture = () => {
-      try {
-        if (video.videoWidth > 0 && video.videoHeight > 0) {
-          const canvas = document.createElement('canvas');
-          const maxDim = 640;
-          let w = video.videoWidth;
-          let h = video.videoHeight;
-          if (w > maxDim || h > maxDim) {
-            if (w > h) {
-              h = Math.round((h * maxDim) / w);
-              w = maxDim;
-            } else {
-              w = Math.round((w * maxDim) / h);
-              h = maxDim;
-            }
-          }
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(video, 0, 0, w, h);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
-            if (dataUrl && dataUrl.length > 50) {
-              finish(dataUrl);
-              return;
-            }
-          }
-        }
-      } catch {
-        // Erreur CORS ou absence de support canvas
-      }
-      finish(null);
-    };
-
-    video.onloadeddata = () => {
-      try {
-        const seekTarget = (video.duration && video.duration > 0.5) ? 0.5 : 0.1;
-        video.currentTime = seekTarget;
-      } catch {
-        tryCapture();
-      }
-    };
-
-    video.onseeked = () => {
-      tryCapture();
-    };
-
-    video.onerror = () => {
-      finish(null);
-    };
-
-    const srcWithFragment = videoUrl.includes('#') ? videoUrl : `${videoUrl}#t=0.5`;
-    video.src = srcWithFragment;
-  });
-}
 
 export interface FeedCardProps {
   publication: CitizenPublication;
@@ -449,48 +350,13 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
   // Lecture vidéo locale et ratio adaptatif sans décalage (mémorisé avant le chargement si disponible)
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
   const [imageLoadError, setImageLoadError] = useState(false);
-  const [videoPosterError, setVideoPosterError] = useState(false);
-  const [videoFrameLoaded, setVideoFrameLoaded] = useState(false);
 
   const mediaContainerRef = useRef<HTMLDivElement | null>(null);
   const initialFirstMedia = (pub.media && pub.media[0]) || (pub.mediaUrl ? { type: pub.mediaType, url: pub.mediaUrl, posterUrl: pub.posterUrl } : null);
-  const [clientPosterUrl, setClientPosterUrl] = useState<string | null>(() => {
-    const rawUrl = initialFirstMedia?.url;
-    return rawUrl && CLIENT_VIDEO_POSTER_CACHE.has(rawUrl) ? CLIENT_VIDEO_POSTER_CACHE.get(rawUrl)! : null;
-  });
 
   useEffect(() => {
     setImageLoadError(false);
-    setVideoPosterError(false);
-    setVideoFrameLoaded(false);
-    const rawUrl = pub.mediaUrl || (pub.media && pub.media[0]?.url);
-    if (rawUrl && CLIENT_VIDEO_POSTER_CACHE.has(rawUrl)) {
-      setClientPosterUrl(CLIENT_VIDEO_POSTER_CACHE.get(rawUrl)!);
-    } else {
-      setClientPosterUrl(null);
-    }
   }, [pub.id, pub.mediaUrl, pub.posterUrl]);
-
-  // Tentative unique de génération locale de l'aperçu sur le téléphone du lecteur si absent/en erreur
-  useEffect(() => {
-    const rawUrl = pub.mediaUrl || (pub.media && pub.media[0]?.url);
-    const rawType = pub.mediaType || (pub.media && pub.media[0]?.type);
-    const isVideoItem = rawType === 'VIDEO' || (rawUrl && (rawUrl.includes('/videos/') || rawUrl.endsWith('.mp4') || rawUrl.endsWith('.mov')));
-    const hasValidRemotePoster = Boolean(pub.posterUrl && !videoPosterError);
-
-    if (!isVideoItem || !rawUrl || hasValidRemotePoster || clientPosterUrl) return;
-
-    let isMounted = true;
-    generateClientVideoPoster(rawUrl).then((res) => {
-      if (isMounted && res) {
-        setClientPosterUrl(res);
-      }
-    });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [pub.id, pub.mediaUrl, pub.posterUrl, pub.mediaType, videoPosterError, clientPosterUrl]);
 
   const [mediaAspectRatio] = useState<number | null>(() => resolveKnownMediaAspectRatio(initialFirstMedia, pub));
 
@@ -1320,15 +1186,13 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                 />
               ) : (
                 <>
-                  {/* 1. Miniature officielle si valide et non en erreur */}
-                  {firstMedia.posterUrl && !videoPosterError ? (
+                  {firstMedia.posterUrl ? (
                     <img 
                       src={firstMedia.posterUrl} 
                       alt="Aperçu vidéo" 
                       loading="lazy"
                       draggable={false}
                       onContextMenu={(e) => e.preventDefault()}
-                      onError={() => setVideoPosterError(true)}
                       onLoad={(e) => {
                         const img = e.currentTarget;
                         if (img.naturalWidth > 0 && img.naturalHeight > 0 && firstMedia.url) {
@@ -1338,67 +1202,24 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                       style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
                       className="w-full max-w-full h-full object-cover select-none" 
                     />
-                  ) : clientPosterUrl ? (
-                    /* 2. Miniature générée côté lecteur en mémoire session */
-                    <img 
-                      src={clientPosterUrl} 
-                      alt="Aperçu vidéo" 
-                      loading="lazy"
-                      draggable={false}
-                      onContextMenu={(e) => e.preventDefault()}
-                      onError={() => setClientPosterUrl(null)}
-                      style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                      className="w-full max-w-full h-full object-cover select-none" 
-                    />
                   ) : (
-                    <>
-                      {/* 3. Balise vidéo sous-jacente qui tente de charger le frame */}
-                      <video
-                        src={firstMedia.url?.includes('#') ? firstMedia.url : `${firstMedia.url}#t=0.1`}
-                        preload="metadata"
-                        playsInline
-                        muted
-                        onLoadedData={(e) => {
-                          setVideoFrameLoaded(true);
-                          const v = e.currentTarget;
-                          if (v.videoWidth > 0 && v.videoHeight > 0 && firstMedia.url) {
-                            KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
-                          }
-                        }}
-                        onLoadedMetadata={(e) => {
-                          const v = e.currentTarget;
-                          if (v.videoWidth > 0 && v.videoHeight > 0 && firstMedia.url) {
-                            KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
-                          }
-                        }}
-                        className={`w-full max-w-full h-full object-cover pointer-events-none transition-opacity duration-300 ${
-                          videoFrameLoaded ? 'opacity-100' : 'opacity-0'
-                        }`}
-                        style={{ backgroundColor: '#09090b' }}
-                      />
-
-                      {/* 4. Visuel de secours soigné (dégradé or AfriSOS sur fond sombre) */}
-                      {!videoFrameLoaded && (
-                        <div 
-                          data-testid={`feed-video-fallback-${pub.id}`}
-                          className="absolute inset-0 w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-[#1c1917] via-[#0d0d0b] to-[#251e10] border border-[#D4AF37]/25 select-none overflow-hidden"
-                        >
-                          <div className="absolute w-48 h-48 rounded-full bg-[#D4AF37]/10 blur-3xl pointer-events-none" />
-                          <div className="relative flex flex-col items-center gap-3">
-                            <div className="w-14 h-14 rounded-full bg-[#12110e]/95 border-2 border-[#D4AF37] text-white flex items-center justify-center shadow-2xl">
-                              <Play className="w-7 h-7 ml-1 fill-[#D4AF37] text-[#D4AF37]" />
-                            </div>
-                            <span className="px-3 py-1 rounded-full bg-black/75 border border-[#D4AF37]/45 text-[#D4AF37] text-[11px] font-black tracking-wider uppercase flex items-center gap-1.5 shadow-xl">
-                              <Video className="w-3.5 h-3.5 text-[#D4AF37]" />
-                              <span>Vidéo</span>
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                    </>
+                    <video
+                      src={firstMedia.url?.includes('#') ? firstMedia.url : `${firstMedia.url}#t=0.1`}
+                      preload="metadata"
+                      playsInline
+                      muted
+                      onLoadedMetadata={(e) => {
+                        const v = e.currentTarget;
+                        if (v.videoWidth > 0 && v.videoHeight > 0 && firstMedia.url) {
+                          KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
+                        }
+                      }}
+                      className="w-full max-w-full h-full object-cover pointer-events-none"
+                      style={{ backgroundColor: '#09090b' }}
+                    />
                   )}
 
-                  {/* 5. Bouton de déclenchement de la lecture plein cadre */}
+                  {/* Bouton de déclenchement de la lecture plein cadre */}
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1411,11 +1232,9 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                     className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/35 transition-colors cursor-pointer z-10"
                     aria-label="Lire la vidéo"
                   >
-                    {Boolean((firstMedia.posterUrl && !videoPosterError) || clientPosterUrl || videoFrameLoaded) && (
-                      <div className="w-14 h-14 rounded-full bg-[#09090b]/90 border-2 border-[#D4AF37] text-white flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-transform">
-                        <Play className="w-7 h-7 ml-1 fill-[#D4AF37] text-[#D4AF37]" />
-                      </div>
-                    )}
+                    <div className="w-14 h-14 rounded-full bg-[#09090b]/90 border-2 border-[#D4AF37] text-white flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-transform">
+                      <Play className="w-7 h-7 ml-1 fill-[#D4AF37] text-[#D4AF37]" />
+                    </div>
                   </button>
                 </>
               )
@@ -1475,7 +1294,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
             )}
           </div>
         );
-      }, [pub.id, pub.mediaUrl, pub.posterUrl, pub.mediaType, pub.media?.length, pub.photos?.length, isPlayingVideo, density, mediaAspectRatio, imageLoadError, videoPosterError, videoFrameLoaded, clientPosterUrl])}
+      }, [pub.id, pub.mediaUrl, pub.posterUrl, pub.mediaType, pub.media?.length, pub.photos?.length, isPlayingVideo, density, mediaAspectRatio, imageLoadError])}
 
       {/* 5. Plus de bandeau orange ni d'adresse redondante (géré par les pastilles et l'en-tête) */}
 

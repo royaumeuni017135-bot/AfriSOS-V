@@ -501,11 +501,11 @@ export class MediaUploadService {
     });
   }
 
-  private static async extractPosterAtTime(videoFile: File, targetTime: number): Promise<Blob | undefined> {
+  private static async generateVideoPosterBlob(videoFile: File): Promise<Blob | undefined> {
     return new Promise((resolve) => {
       try {
         const video = document.createElement('video');
-        video.preload = 'auto';
+        video.preload = 'metadata';
         video.muted = true;
         video.playsInline = true;
         const objectUrl = URL.createObjectURL(videoFile);
@@ -564,40 +564,23 @@ export class MediaUploadService {
           captureFrame();
         };
 
-        const trySeek = () => {
+        video.onloadedmetadata = () => {
           try {
             const duration = video.duration || 2;
-            const seekTime = duration > targetTime ? targetTime : (duration > 0.1 ? 0.1 : 0);
-            video.currentTime = seekTime;
+            const targetTime = duration > 0.5 ? 0.5 : (duration > 0.1 ? 0.1 : 0);
+            video.currentTime = targetTime;
           } catch {
             captureFrame();
           }
         };
 
-        video.onloadedmetadata = trySeek;
-        video.onloadeddata = () => {
-          if (video.currentTime === 0) trySeek();
-        };
-
         video.onerror = () => finish(undefined);
         timer = setTimeout(() => {
           captureFrame();
-        }, 3000);
+        }, 3500);
       } catch {
         resolve(undefined);
       }
     });
-  }
-
-  private static async generateVideoPosterBlob(videoFile: File): Promise<Blob | undefined> {
-    // 1ère tentative à 0,5 s
-    const firstAttempt = await this.extractPosterAtTime(videoFile, 0.5);
-    if (firstAttempt) {
-      return firstAttempt;
-    }
-
-    // 2ème tentative à 1,0 s avant d'abandonner
-    console.warn('[MEDIA] Tentative de miniature vidéo à 0.5s échouée, nouvel essai à 1.0s...');
-    return await this.extractPosterAtTime(videoFile, 1.0);
   }
 }
