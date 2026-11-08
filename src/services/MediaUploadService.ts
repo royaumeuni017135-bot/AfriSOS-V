@@ -505,7 +505,7 @@ export class MediaUploadService {
     return new Promise((resolve) => {
       try {
         const video = document.createElement('video');
-        video.preload = 'metadata';
+        video.preload = 'auto';
         video.muted = true;
         video.playsInline = true;
         const objectUrl = URL.createObjectURL(videoFile);
@@ -517,12 +517,6 @@ export class MediaUploadService {
           if (hasResolved) return;
           hasResolved = true;
           if (timer) clearTimeout(timer);
-          try {
-            video.pause();
-            video.removeAttribute('src');
-            video.load();
-            video.remove();
-          } catch (_) {}
           URL.revokeObjectURL(objectUrl);
           resolve(blob);
         };
@@ -564,7 +558,7 @@ export class MediaUploadService {
           captureFrame();
         };
 
-        video.onloadedmetadata = () => {
+        const trySeek = () => {
           try {
             const duration = video.duration || 2;
             const targetTime = duration > 0.5 ? 0.5 : (duration > 0.1 ? 0.1 : 0);
@@ -572,6 +566,11 @@ export class MediaUploadService {
           } catch {
             captureFrame();
           }
+        };
+
+        video.onloadedmetadata = trySeek;
+        video.onloadeddata = () => {
+          if (video.currentTime === 0) trySeek();
         };
 
         video.onerror = () => finish(undefined);

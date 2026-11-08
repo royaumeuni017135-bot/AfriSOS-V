@@ -1229,10 +1229,10 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                       }
                       setIsPlayingVideo(true);
                     }}
-                    className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/35 transition-colors cursor-pointer z-10"
+                    className="absolute inset-0 flex items-center justify-center bg-black/35 hover:bg-black/45 transition-colors cursor-pointer z-10"
                     aria-label="Lire la vidéo"
                   >
-                    <div className="w-14 h-14 rounded-full bg-[#09090b]/90 border-2 border-[#D4AF37] text-white flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-transform">
+                    <div className="w-14 h-14 rounded-full bg-[#09090b] border-2 border-[#D4AF37] text-white flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-transform">
                       <Play className="w-7 h-7 ml-1 fill-[#D4AF37] text-[#D4AF37]" />
                     </div>
                   </button>
