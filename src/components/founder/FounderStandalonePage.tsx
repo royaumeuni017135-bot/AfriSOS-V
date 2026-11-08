@@ -31,6 +31,7 @@ interface FounderStandalonePageProps {
   onBack?: () => void;
   initialTab?: FounderTab;
   initialDeploymentTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'audit';
+  targetFeedbackId?: string | null;
   skipAnimation?: boolean;
   appOnly?: boolean;
 }
@@ -49,6 +50,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   onBack,
   initialTab = 'overview',
   initialDeploymentTab = 'preview',
+  targetFeedbackId,
   skipAnimation = false,
   appOnly = false
 }) => {
@@ -795,6 +797,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
         })}
         initialTab={initialTab}
         initialDeploymentTab={initialDeploymentTab}
+        targetFeedbackId={targetFeedbackId}
         appOnly={appOnly}
         onOpenSecurity={() => setIsSecurityModalOpen(true)}
       />

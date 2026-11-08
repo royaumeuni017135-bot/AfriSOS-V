@@ -6,6 +6,7 @@ interface SuperFounderDashboardViewProps {
   onBack: () => void;
   initialTab?: FounderTab;
   initialDeploymentTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'audit';
+  targetFeedbackId?: string | null;
   skipAnimation?: boolean;
   appOnly?: boolean;
 }
@@ -14,6 +15,7 @@ export const SuperFounderDashboardView: React.FC<SuperFounderDashboardViewProps>
   onBack,
   initialTab,
   initialDeploymentTab,
+  targetFeedbackId,
   skipAnimation = false,
   appOnly = false
 }) => {
@@ -22,6 +24,7 @@ export const SuperFounderDashboardView: React.FC<SuperFounderDashboardViewProps>
       onBack={onBack}
       initialTab={initialTab}
       initialDeploymentTab={initialDeploymentTab}
+      targetFeedbackId={targetFeedbackId}
       skipAnimation={skipAnimation}
       appOnly={appOnly}
     />

@@ -11567,8 +11567,14 @@ app.post("/api/suggestions/notify-founder", requireAuthForSuggestion, async (req
       notifiedFounderAt: nowIso
     }).catch(() => {});
 
-    // Écrit la notification in-app dans la sous-collection du fondateur
-    await adminDb.collection("users").doc(founderUid).collection("notifications").doc(notifId).set(notifDoc, { merge: true });
+    // Écrit la notification in-app dans la collection dédiée au fondateur (ne pollue pas l'Inbox citoyenne)
+    await adminDb.collection("founder_notifications").doc(notifId).set({
+      ...notifDoc,
+      metadata: {
+        ...notifDoc.metadata,
+        targetRole: "FOUNDER"
+      }
+    }, { merge: true });
 
     // Envoi Push Web VAPID au téléphone du fondateur
     let founderPushed = false;
@@ -11577,13 +11583,19 @@ app.post("/api/suggestions/notify-founder", requireAuthForSuggestion, async (req
         const tokensSnap = await adminDb.collection("users").doc(founderUid).collection("push_tokens").get();
         if (!tokensSnap.empty) {
           webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+          const targetUrl = `/?route=founder_feedback&feedbackId=${encodeURIComponent(cleanFeedbackId)}`;
           const pushPayload = JSON.stringify({
             title: notifTitle,
             body: pushBody,
             icon: "/icons/icon-192.png",
             badge: "/icons/icon-192.png",
             tag: `afrisos_notif_feedback_${cleanFeedbackId}`,
-            data: { url: "/notifications", ...notifDoc.metadata }
+            data: {
+              url: targetUrl,
+              route: "founder_feedback",
+              feedbackId: cleanFeedbackId,
+              ...notifDoc.metadata
+            }
           });
           for (const tokenDoc of tokensSnap.docs) {
             const sub = tokenDoc.data();

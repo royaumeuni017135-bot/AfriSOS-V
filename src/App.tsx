@@ -849,6 +849,16 @@ function MainAppContent() {
         } else if (targetRoute === 'founder_finance' || targetRoute === 'topup_request') {
           setFounderInitialTab('finance');
           setSecondaryView('founder');
+        } else if (targetRoute === 'founder_feedback' || targetRoute === 'founder-feedback') {
+          const fbId = urlParams.get('feedbackId') || urlParams.get('id') || urlParams.get('suggestionId');
+          if (isSuperFounder) {
+            if (fbId) setFounderTargetFeedbackId(fbId);
+            setFounderInitialTab('feedback');
+            setSecondaryView('founder');
+          } else {
+            setSecondaryView('none');
+            setActiveTab('home');
+          }
         } else if (targetRoute === 'announcement') {
           const annId = urlParams.get('id');
           if (annId) {
@@ -920,6 +930,16 @@ function MainAppContent() {
           } else if (route === 'founder_finance' || route === 'topup_request') {
             setFounderInitialTab('finance');
             setSecondaryView('founder');
+          } else if (route === 'founder_feedback' || route === 'founder-feedback') {
+            const fbId = event.data?.feedbackId || (event.data?.data && (event.data.data.feedbackId || event.data.data.suggestionId));
+            if (isSuperFounder) {
+              if (fbId) setFounderTargetFeedbackId(fbId);
+              setFounderInitialTab('feedback');
+              setSecondaryView('founder');
+            } else {
+              setSecondaryView('none');
+              setActiveTab('home');
+            }
           }
         }
       };
@@ -932,6 +952,7 @@ function MainAppContent() {
   }, []);
 
   const [founderInitialTab, setFounderInitialTab] = useState<FounderTab>('overview');
+  const [founderTargetFeedbackId, setFounderTargetFeedbackId] = useState<string | null>(null);
   const [founderInitialDeploymentTab, setFounderInitialDeploymentTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'audit'>('preview');
 
   const openFounderDashboard = (initialTab: FounderTab = 'overview') => {
@@ -1128,6 +1149,7 @@ function MainAppContent() {
         onBack={closeFounderDashboard}
         initialTab={founderInitialTab}
         initialDeploymentTab={founderInitialDeploymentTab}
+        targetFeedbackId={founderTargetFeedbackId}
         skipAnimation={false}
         appOnly={founderAppOnlyMode}
       />
@@ -1566,6 +1588,7 @@ function MainAppContent() {
               onBack={closeFounderDashboard}
               initialTab={founderInitialTab}
               initialDeploymentTab={founderInitialDeploymentTab}
+              targetFeedbackId={founderTargetFeedbackId}
               skipAnimation={false}
               appOnly={founderAppOnlyMode}
             />
@@ -1785,6 +1808,7 @@ function MainAppContent() {
                 onBack={closeFounderDashboard}
                 initialTab={founderInitialTab}
                 initialDeploymentTab={founderInitialDeploymentTab}
+                targetFeedbackId={founderTargetFeedbackId}
                 skipAnimation={true}
                 appOnly={founderAppOnlyMode}
               />
