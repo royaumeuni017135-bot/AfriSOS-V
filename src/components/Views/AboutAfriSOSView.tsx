@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowLeft,
   Info,
   Heart,
   Lock,
@@ -20,6 +19,7 @@ import {
   getWhatsAppLink
 } from '../../services/contactConfigService';
 import { AboutPageSettings, subscribeToAboutSettings } from '../../services/aboutPageService';
+import { PageHeader } from '../Navigation/PageHeader';
 
 interface AboutAfriSOSViewProps {
   onBack: () => void;
@@ -84,23 +84,14 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
 
   return (
     <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
-      {/* Barre du haut */}
-      <div className="afrisos-safe-header sticky top-0 z-20 bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-[12px] py-[10px] flex items-center justify-between gap-[8px]">
-        <button
-          onClick={onBack}
-          className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-[#FAF7F0] dark:bg-[#121620] text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white transition-all cursor-pointer text-[11px] leading-[14px] font-bold border border-[#E5E0D5] dark:border-gray-800 shrink-0"
-        >
-          <ArrowLeft className="w-[14px] h-[14px] shrink-0" />
-          <span>Retour</span>
-        </button>
-        <div className="flex items-center gap-[8px] min-w-0">
-          <Info className="w-[16px] h-[16px] text-[#8A6A12] dark:text-[#D4AF37] shrink-0" />
-          <h1 className="text-[16px] leading-[20px] font-bold font-serif text-[#171513] dark:text-white truncate">
-            Qui est derrière AfriSOS
-          </h1>
-        </div>
-        <div className="w-[40px] shrink-0 hidden sm:block" />
-      </div>
+      {/* Entête partagé (même composant, même couleur or et même bouton Retour que Paramètres) */}
+      <PageHeader
+        title="Qui est derrière AfriSOS"
+        subtitle="Présentation, engagements et contact"
+        icon={Info}
+        onBack={onBack}
+        className="mx-0 mt-0 rounded-none mb-0"
+      />
 
       <div className="max-w-3xl w-full mx-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5">
         {/* Présentation */}

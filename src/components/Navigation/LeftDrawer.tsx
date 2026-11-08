@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { 
   X, 
   User, 
@@ -71,6 +71,9 @@ const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
     </span>
   );
 };
+
+// Mémoire de la position de défilement du menu latéral (conservée pendant la session)
+let savedDrawerScrollTop = 0;
 
 interface LeftDrawerProps {
   isOpen: boolean;
@@ -266,6 +269,21 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
     };
   }, [isOpen]);
 
+  const drawerScrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Restaure la position de défilement à la réouverture du menu (retour depuis Paramètres, etc.)
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const el = drawerScrollRef.current;
+    if (el && savedDrawerScrollTop > 0) {
+      try {
+        el.scrollTo({ top: savedDrawerScrollTop, behavior: 'instant' as ScrollBehavior });
+      } catch {
+        el.scrollTop = savedDrawerScrollTop;
+      }
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   return (
@@ -315,7 +333,11 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-5 scroll-smooth">
+        <div
+          ref={drawerScrollRef}
+          onScroll={(e) => { savedDrawerScrollTop = e.currentTarget.scrollTop; }}
+          className="flex-1 overflow-y-auto p-4 space-y-5 scroll-smooth"
+        >
           
           {/* A. MINI-CARTE PROFIL (Haut du Drawer) */}
           {(!isGuest && user && user.id !== 'guest_user_id') ? (
