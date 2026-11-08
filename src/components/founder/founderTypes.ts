@@ -31,6 +31,7 @@ export type FounderTab =
   | 'family'
   | 'faq-questions'
   | 'legal-texts'
+  | 'about-page'
   | 'account-trash'
   | 'home-studio';
 

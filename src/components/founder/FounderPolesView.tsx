@@ -166,6 +166,16 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
       statusLabel: 'Légal'
     },
     {
+      id: 'about-page',
+      title: 'Qui est derrière AfriSOS',
+      description: 'Ma photo, mon nom et mon mot affichés sur la page publique « À propos »',
+      icon: Users,
+      cluster: 'governance',
+      badge: 'Public',
+      badgeVariant: 'gold',
+      statusLabel: 'Page publique'
+    },
+    {
       id: 'faq-questions',
       title: 'Questions FAQ & Guide',
       description: 'Questions fréquentes, guides certifiés et assistance citoyens',

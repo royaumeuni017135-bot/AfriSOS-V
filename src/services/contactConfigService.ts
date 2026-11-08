@@ -13,10 +13,6 @@ export interface AppContactSettings {
   availabilityMode?: AvailabilityMode;
   facebookUrl?: string;
   tiktokUrl?: string;
-  // Page « Qui est derrière AfriSOS » (facultatif, affiché seulement si renseigné)
-  aboutFounderName?: string;
-  aboutFounderTitle?: string;
-  aboutFounderMessage?: string;
   updatedAt?: string;
 }
 
@@ -29,10 +25,7 @@ export const DEFAULT_CONTACT_SETTINGS: AppContactSettings = {
   supportHours: '',
   availabilityMode: 'ONLINE',
   facebookUrl: '',
-  tiktokUrl: '',
-  aboutFounderName: '',
-  aboutFounderTitle: '',
-  aboutFounderMessage: ''
+  tiktokUrl: ''
 };
 
 export function getWhatsAppLink(whatsapp?: string, message?: string): string {
@@ -93,16 +86,6 @@ export function validateContactSettings(data: AppContactSettings): { valid: bool
     if (!data.tiktokUrl.trim().startsWith('https://')) {
       errors.push("Le lien TikTok doit impérativement commencer par https://");
     }
-  }
-
-  if (data.aboutFounderName && data.aboutFounderName.length > 80) {
-    errors.push("Le nom affiché sur la page « Qui est derrière AfriSOS » ne doit pas dépasser 80 caractères.");
-  }
-  if (data.aboutFounderTitle && data.aboutFounderTitle.length > 80) {
-    errors.push("Le titre affiché sur la page « Qui est derrière AfriSOS » ne doit pas dépasser 80 caractères.");
-  }
-  if (data.aboutFounderMessage && data.aboutFounderMessage.length > 1200) {
-    errors.push("Le message du fondateur ne doit pas dépasser 1200 caractères.");
   }
 
   return {

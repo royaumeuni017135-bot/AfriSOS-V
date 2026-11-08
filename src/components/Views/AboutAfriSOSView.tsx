@@ -19,6 +19,7 @@ import {
   subscribeToContactSettings,
   getWhatsAppLink
 } from '../../services/contactConfigService';
+import { AboutPageSettings, subscribeToAboutSettings } from '../../services/aboutPageService';
 
 interface AboutAfriSOSViewProps {
   onBack: () => void;
@@ -33,15 +34,23 @@ interface AboutAfriSOSViewProps {
 export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOpenLegal }) => {
   const [contact, setContact] = useState<AppContactSettings | null>(null);
 
+  const [about, setAbout] = useState<AboutPageSettings | null>(null);
+  const [photoBroken, setPhotoBroken] = useState(false);
+
   useEffect(() => {
     const unsub = subscribeToContactSettings((data) => setContact(data));
-    return () => unsub();
+    const unsubAbout = subscribeToAboutSettings((data) => setAbout(data));
+    return () => {
+      unsub();
+      unsubAbout();
+    };
   }, []);
 
-  const founderName = (contact?.aboutFounderName || '').trim();
-  const founderTitle = (contact?.aboutFounderTitle || '').trim();
-  const founderMessage = (contact?.aboutFounderMessage || '').trim();
-  const hasFounderBlock = Boolean(founderName || founderMessage);
+  const founderName = (about?.founderName || '').trim();
+  const founderTitle = (about?.founderTitle || '').trim();
+  const founderMessage = (about?.founderMessage || '').trim();
+  const founderPhotoUrl = (about?.founderPhotoUrl || '').trim();
+  const hasFounderBlock = Boolean(founderName || founderMessage || founderPhotoUrl);
 
   const whatsappLink = getWhatsAppLink(contact?.whatsapp, contact?.whatsappMessage);
   const email = (contact?.email || '').trim();
@@ -121,8 +130,17 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
           </div>
           {hasFounderBlock ? (
             <div className="space-y-2">
+              {founderPhotoUrl && !photoBroken && (
+                <img
+                  src={founderPhotoUrl}
+                  alt={founderName || 'Fondateur d’AfriSOS'}
+                  loading="lazy"
+                  onError={() => setPhotoBroken(true)}
+                  className="w-24 h-24 rounded-full object-cover border-2 border-[#D4AF37]/50 mx-auto"
+                />
+              )}
               {founderName && (
-                <p className="text-base font-bold text-[#171513] dark:text-white">
+                <p className="text-base font-bold text-[#171513] dark:text-white text-center">
                   {founderName}
                   {founderTitle && (
                     <span className="block text-xs font-semibold text-[#57524D] dark:text-slate-400">{founderTitle}</span>

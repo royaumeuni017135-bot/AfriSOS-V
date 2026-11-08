@@ -495,6 +495,17 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     priority: 28
   },
   { 
+    id: 'about-page', 
+    label: '🧑‍💼 Qui est derrière AfriSOS', 
+    icon: Users, 
+    desc: 'Ma photo, mon nom et mon mot sur la page publique',
+    category: 'governance',
+    categoryLabel: 'Gouvernance',
+    colorHex: '#D4AF37',
+    badgeClass: 'text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10',
+    priority: 28
+  },
+  { 
     id: 'languages', 
     label: '🌐 Langues', 
     icon: Globe, 

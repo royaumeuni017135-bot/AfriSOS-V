@@ -47,9 +47,6 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
           availabilityMode: data.availabilityMode || 'ONLINE',
           facebookUrl: data.facebookUrl || '',
           tiktokUrl: data.tiktokUrl || '',
-          aboutFounderName: data.aboutFounderName || '',
-          aboutFounderTitle: data.aboutFounderTitle || '',
-          aboutFounderMessage: data.aboutFounderMessage || '',
           updatedAt: data.updatedAt
         });
       }
@@ -292,57 +289,6 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
                   onChange={(e) => setSettings({ ...settings, supportHours: e.target.value })}
                   placeholder="Ex: Du Lundi au Samedi, 8h00 - 20h00"
                   className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
-                />
-              </div>
-            </div>
-
-            {/* Page « Qui est derrière AfriSOS » (facultatif) */}
-            <div className="space-y-3 p-3.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/30 border border-[#E5E0D5] dark:border-gray-800">
-              <p className="text-[11px] font-black uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37]">
-                Page « Qui est derrière AfriSOS » (facultatif)
-              </p>
-              <p className="text-[11px] text-[#57524D] dark:text-gray-400">
-                Si tu laisses vide, la page affiche un texte simple sans nom. Remplis seulement ce que tu veux rendre public.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
-                    Nom affiché
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={settings.aboutFounderName || ''}
-                    onChange={(e) => setSettings({ ...settings, aboutFounderName: e.target.value })}
-                    placeholder="Ex: Prénom Nom"
-                    className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
-                    Titre
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={settings.aboutFounderTitle || ''}
-                    onChange={(e) => setSettings({ ...settings, aboutFounderTitle: e.target.value })}
-                    placeholder="Ex: Fondateur d'AfriSOS"
-                    className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
-                  Mot du fondateur (1200 caractères max)
-                </label>
-                <textarea
-                  rows={4}
-                  maxLength={1200}
-                  value={settings.aboutFounderMessage || ''}
-                  onChange={(e) => setSettings({ ...settings, aboutFounderMessage: e.target.value })}
-                  placeholder="Pourquoi tu as créé AfriSOS, en quelques phrases."
-                  className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37] resize-y"
                 />
               </div>
             </div>
