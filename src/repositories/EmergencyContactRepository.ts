@@ -1,6 +1,7 @@
 import { EmergencyContact, TrustedContactStatus } from '../types';
 import { UserRepository } from './UserRepository';
 import { auth } from '../config/firebase';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 const CONTACTS_STORAGE_KEY = 'afrisos_emergency_contacts_v1';
 const CONTACTS_QUEUE_KEY = 'afrisos_emergency_contacts_queue_v1';
@@ -140,6 +141,9 @@ export class EmergencyContactRepository {
 
   static add(contact: Omit<EmergencyContact, 'id'>): EmergencyContact[] {
     const contacts = this.getAll();
+    if (!assertEmailVerifiedForAction()) {
+      return contacts;
+    }
     const newContact: EmergencyContact = {
       ...contact,
       id: `cnt_${Date.now()}`,
@@ -167,6 +171,9 @@ export class EmergencyContactRepository {
 
   static remove(id: string): EmergencyContact[] {
     const contacts = this.getAll();
+    if (!assertEmailVerifiedForAction()) {
+      return contacts;
+    }
     const removed = contacts.find((c) => c.id === id);
     const updated = contacts.filter((c) => c.id !== id);
     this.saveAll(updated);
@@ -265,6 +272,9 @@ export class EmergencyContactRepository {
 
   static async syncWithServer(tokenOverride?: string): Promise<EmergencyContact[]> {
     const localContacts = this.getAll();
+    if (!assertEmailVerifiedForAction({ silent: true })) {
+      return localContacts;
+    }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return localContacts;
     }
@@ -349,6 +359,12 @@ export class EmergencyContactRepository {
     alreadyVerified?: boolean;
     error?: string;
   }> {
+    if (!assertEmailVerifiedForAction()) {
+      return {
+        ok: false,
+        error: UNVERIFIED_EMAIL_ACTION_MESSAGE
+      };
+    }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return {
         ok: false,

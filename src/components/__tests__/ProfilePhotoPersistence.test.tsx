@@ -516,4 +516,43 @@ describe('Persistance de la photo de profil citoyen (prédéfinie & galerie)', (
       compressImageElementToMaxBytes(dummyImg, MAX_GALLERY_AVATAR_BYTES, oversizedDataUrl)
     ).toThrow(/150 Ko/);
   });
+
+  it('7. Réparation à la connexion : un compte Google dont avatarPrivate contient le robot par défaut bascule sur la photo Google (y compris via providerData) et retire ce robot de Firestore sans toucher à publicAvatar', async () => {
+    firestoreUsersStore[baseCitizenUser.id] = {
+      ...firestoreUsersStore[baseCitizenUser.id],
+      avatarPrivate: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+      publicAvatar: PUBLIC_ROBOT_AVATARS[1].url
+    };
+    UserRepository.save({
+      ...baseCitizenUser,
+      avatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+      avatarPrivate: DEFAULT_NEUTRAL_PUBLIC_AVATAR,
+      publicAvatar: PUBLIC_ROBOT_AVATARS[1].url
+    });
+
+    render(
+      <AuthProvider>
+        <ModuleRegistryProvider>
+          <ActiveUserProbe />
+        </ModuleRegistryProvider>
+      </AuthProvider>
+    );
+
+    await act(async () => {
+      await authStateCallback?.({
+        ...mockFirebaseUser,
+        photoURL: null,
+        providerData: [{ providerId: 'google.com', photoURL: GOOGLE_PHOTO_URL }]
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('probe-user-avatar').textContent).toBe(GOOGLE_PHOTO_URL);
+      expect(screen.getByTestId('probe-user-avatar-private').textContent).toBe('');
+      expect(screen.getByTestId('probe-user-public-avatar').textContent).toBe(PUBLIC_ROBOT_AVATARS[1].url);
+    });
+
+    expect(firestoreUsersStore[baseCitizenUser.id].avatarPrivate).toBeNull();
+    expect(firestoreUsersStore[baseCitizenUser.id].publicAvatar).toBe(PUBLIC_ROBOT_AVATARS[1].url);
+  });
 });

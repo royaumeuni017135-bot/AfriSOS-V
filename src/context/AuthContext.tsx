@@ -91,6 +91,18 @@ export const AFRICAN_DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1522529
 export const MAX_PRIVATE_AVATAR_BYTES = 150 * 1024; // 150 Ko (153 600 octets)
 const SERVER_DEFAULT_UNSPLASH_PHOTO = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
 
+export function isAutoAssignedDefaultAvatar(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+
+  return (
+    trimmed === DEFAULT_NEUTRAL_PUBLIC_AVATAR ||
+    trimmed === SERVER_DEFAULT_UNSPLASH_PHOTO ||
+    trimmed === AFRICAN_DEFAULT_AVATAR
+  );
+}
+
 export function isRobotOrPlaceholderAvatar(url?: string | null): boolean {
   if (!url || typeof url !== 'string') return false;
   const trimmed = url.trim();
@@ -107,9 +119,9 @@ export function isRobotOrPlaceholderAvatar(url?: string | null): boolean {
 
 /**
  * Résout l'avatar privé de l'utilisateur selon l'ordre de priorité strict :
- * 1. Valeur privée enregistrée par l'utilisateur (avatarPrivate dans Firestore ou local)
+ * 1. Valeur privée enregistrée par l'utilisateur (avatarPrivate dans Firestore ou local, hors défauts attribués automatiquement)
  * 2. Photo réelle locale choisie par l'utilisateur (si non robot / non placeholder par défaut)
- * 3. Photo Google (fUser.photoURL / uData.photoURL)
+ * 3. Photo Google (fUser.photoURL / providerData / uData.photoURL)
  * 4. Défaut neutre (DEFAULT_NEUTRAL_PUBLIC_AVATAR)
  */
 export function resolvePrivateAvatarPriority(params: {
@@ -124,19 +136,24 @@ export function resolvePrivateAvatarPriority(params: {
 
   // 1. Photo privée explicitement choisie par l'utilisateur (avatarPrivate)
   const fsPrivate = typeof params.firestoreAvatarPrivate === 'string' ? params.firestoreAvatarPrivate.trim() : '';
-  if (fsPrivate) {
+  const locPrivate = typeof params.localAvatarPrivate === 'string' ? params.localAvatarPrivate.trim() : '';
+
+  if (
+    fsPrivate &&
+    (!isAutoAssignedDefaultAvatar(fsPrivate) ||
+      (fsPrivate === AFRICAN_DEFAULT_AVATAR && Boolean(locPrivate) && !isAutoAssignedDefaultAvatar(locPrivate)))
+  ) {
     return fsPrivate;
   }
 
-  const locPrivate = typeof params.localAvatarPrivate === 'string' ? params.localAvatarPrivate.trim() : '';
-  if (locPrivate) {
+  if (locPrivate && !isAutoAssignedDefaultAvatar(locPrivate)) {
     return locPrivate;
   }
 
   // 2. Photo Google
   const googlePhoto = typeof params.googlePhotoUrl === 'string' ? params.googlePhotoUrl.trim() : '';
   const fsPhoto = typeof params.firestorePhotoUrl === 'string' ? params.firestorePhotoUrl.trim() : '';
-  const validGooglePhoto = googlePhoto || (fsPhoto && fsPhoto !== SERVER_DEFAULT_UNSPLASH_PHOTO ? fsPhoto : '');
+  const validGooglePhoto = googlePhoto || (fsPhoto && !isAutoAssignedDefaultAvatar(fsPhoto) ? fsPhoto : '');
 
   // Le champ « avatar » seul ne doit JAMAIS l'emporter sur la photo Google s'il contient un avatar robot/illustré/prédéfini/par défaut.
   // Il n'est gardé que s'il s'agit d'une vraie photo choisie par l'utilisateur.
@@ -158,7 +175,7 @@ export function resolvePrivateAvatarPriority(params: {
     return locAvatar;
   }
 
-  if (fsPhoto && fsPhoto !== SERVER_DEFAULT_UNSPLASH_PHOTO) {
+  if (fsPhoto && !isAutoAssignedDefaultAvatar(fsPhoto)) {
     return fsPhoto;
   }
 
@@ -362,15 +379,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isTargetFounderPseudo = isFounderUser;
     const founderFixedPseudo = FOUNDER_FIXED_CITIZEN_PSEUDO; // "Veilleur-000-001"
 
+    const fUserGooglePhoto = fUser.photoURL || fUser.providerData?.find((p) => p?.photoURL)?.photoURL;
+
     if (existing && existing.id === fUser.uid) {
       const finalPseudo = isTargetFounderPseudo 
         ? founderFixedPseudo 
         : (existing.publicPseudo || generateStablePublicPseudo(fUser.uid, undefined, fUser.displayName, fUser.email));
 
+      const cleanExistingPrivate = isFounderUser
+        ? existing.avatarPrivate
+        : (existing.avatarPrivate && !isAutoAssignedDefaultAvatar(existing.avatarPrivate) ? existing.avatarPrivate : undefined);
+
       const effectiveAvatar = resolvePrivateAvatarPriority({
-        localAvatarPrivate: existing.avatarPrivate,
+        localAvatarPrivate: cleanExistingPrivate,
         localAvatar: existing.avatar,
-        googlePhotoUrl: fUser.photoURL,
+        googlePhotoUrl: fUserGooglePhoto,
         defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
       });
 
@@ -382,7 +405,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         email: fUser.email || existing.email,
         name: (existing.name && existing.name !== 'Citoyen AfriSOS' && existing.name !== 'Membre AfriSOS') ? existing.name : (fUser.displayName || existing.name || 'Membre AfriSOS'),
         avatar: effectiveAvatar,
-        avatarPrivate: existing.avatarPrivate || undefined,
+        avatarPrivate: cleanExistingPrivate || undefined,
         publicAvatar: isFounderUser
           ? (existing.publicAvatar || (!effectiveAvatar.startsWith('data:') ? effectiveAvatar : DEFAULT_NEUTRAL_PUBLIC_AVATAR))
           : getSafePublicAvatar(existing, existing.publicAvatar)
@@ -398,7 +421,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ? founderFixedPseudo 
         : generateStablePublicPseudo(fUser.uid, undefined, fUser.displayName, fUser.email);
 
-      const initialAvatar = fUser.photoURL || DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+      const initialAvatar = fUserGooglePhoto || DEFAULT_NEUTRAL_PUBLIC_AVATAR;
 
       memberProfile = UserRepository.sanitizeUser({
         id: fUser.uid,
@@ -469,14 +492,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               restoreOrInitCloudSettings(fUser.uid, uData.preferences);
             }
             const hasExplicitLocation = Boolean(uData.locationExplicitlySet);
+            const hasAutoAssignedFsPrivate = !isFounderUser && Boolean(uData.avatarPrivate) && isAutoAssignedDefaultAvatar(uData.avatarPrivate);
+            const cleanFsPrivate = isFounderUser
+              ? uData.avatarPrivate
+              : (uData.avatarPrivate && !isAutoAssignedDefaultAvatar(uData.avatarPrivate) ? uData.avatarPrivate : undefined);
+            const cleanLocalPrivate = isFounderUser
+              ? memberProfile.avatarPrivate
+              : (memberProfile.avatarPrivate && !isAutoAssignedDefaultAvatar(memberProfile.avatarPrivate) ? memberProfile.avatarPrivate : undefined);
             const resolvedAvatar = resolvePrivateAvatarPriority({
-              firestoreAvatarPrivate: uData.avatarPrivate,
-              localAvatarPrivate: memberProfile.avatarPrivate,
+              firestoreAvatarPrivate: cleanFsPrivate,
+              localAvatarPrivate: cleanLocalPrivate,
               localAvatar: memberProfile.avatar,
-              googlePhotoUrl: fUser.photoURL,
+              googlePhotoUrl: fUserGooglePhoto,
               firestorePhotoUrl: uData.photoURL,
               defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
             });
+            if (hasAutoAssignedFsPrivate) {
+              setDoc(userRef, { avatarPrivate: null }, { merge: true }).catch(() => {});
+            }
             memberProfile = UserRepository.sanitizeUser({
               ...memberProfile,
               name: uData.displayName || memberProfile.name,
@@ -484,7 +517,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               publicPseudo: isTargetFounderPseudo ? founderFixedPseudo : (uData.publicPseudo || memberProfile.publicPseudo),
               bio: uData.bio !== undefined ? uData.bio : memberProfile.bio,
               avatar: resolvedAvatar,
-              avatarPrivate: uData.avatarPrivate || memberProfile.avatarPrivate || undefined,
+              avatarPrivate: cleanFsPrivate || cleanLocalPrivate || undefined,
               publicAvatar: getSafePublicAvatar(uData, uData.publicAvatar || memberProfile.publicAvatar),
               city: hasExplicitLocation ? (uData.city || '') : '',
               district: hasExplicitLocation ? (uData.district || '') : ''
@@ -672,14 +705,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
               const currentSaved = UserRepository.get() || memberProfile;
               const hasExplicitLoc = Boolean(uData?.locationExplicitlySet || (currentSaved as any)?.locationExplicitlySet);
+              const fUserSnapshotGooglePhoto = fUser.photoURL || fUser.providerData?.find((p) => p?.photoURL)?.photoURL;
+              const hasAutoAssignedSnapshotPrivate = !isSupreme && Boolean(uData?.avatarPrivate) && isAutoAssignedDefaultAvatar(uData?.avatarPrivate);
+              const cleanSnapshotFsPrivate = isSupreme
+                ? uData?.avatarPrivate
+                : (uData?.avatarPrivate && !isAutoAssignedDefaultAvatar(uData.avatarPrivate) ? uData.avatarPrivate : undefined);
+              const rawSnapshotLocalPrivate = currentSaved.avatarPrivate || memberProfile.avatarPrivate;
+              const cleanSnapshotLocalPrivate = isSupreme
+                ? rawSnapshotLocalPrivate
+                : (rawSnapshotLocalPrivate && !isAutoAssignedDefaultAvatar(rawSnapshotLocalPrivate) ? rawSnapshotLocalPrivate : undefined);
               const resolvedSnapshotAvatar = resolvePrivateAvatarPriority({
-                firestoreAvatarPrivate: uData?.avatarPrivate,
-                localAvatarPrivate: currentSaved.avatarPrivate || memberProfile.avatarPrivate,
+                firestoreAvatarPrivate: cleanSnapshotFsPrivate,
+                localAvatarPrivate: cleanSnapshotLocalPrivate,
                 localAvatar: currentSaved.avatar || memberProfile.avatar,
-                googlePhotoUrl: fUser.photoURL,
+                googlePhotoUrl: fUserSnapshotGooglePhoto,
                 firestorePhotoUrl: uData?.photoURL,
                 defaultAvatar: DEFAULT_NEUTRAL_PUBLIC_AVATAR
               });
+              if (hasAutoAssignedSnapshotPrivate) {
+                setDoc(userRef, { avatarPrivate: null }, { merge: true }).catch(() => {});
+              }
               const mergedProfile: SentinelleUser = {
                 ...memberProfile,
                 ...currentSaved,
@@ -688,7 +733,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 publicPseudo: uData?.publicPseudo || currentSaved.publicPseudo || memberProfile.publicPseudo,
                 bio: uData?.bio !== undefined ? uData.bio : (currentSaved.bio || memberProfile.bio || ''),
                 avatar: resolvedSnapshotAvatar,
-                avatarPrivate: uData?.avatarPrivate || currentSaved.avatarPrivate || memberProfile.avatarPrivate || undefined,
+                avatarPrivate: cleanSnapshotFsPrivate || cleanSnapshotLocalPrivate || undefined,
                 publicAvatar: getSafePublicAvatar(uData, uData?.publicAvatar || currentSaved.publicAvatar || memberProfile.publicAvatar),
                 city: hasExplicitLoc ? (uData?.city || currentSaved.city || '') : '',
                 district: hasExplicitLoc ? (uData?.district || currentSaved.district || '') : '',
@@ -1159,13 +1204,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, rawPassword);
       
-      // Envoi automatique de l'e-mail de confirmation en français
+      // Envoi automatique de l'e-mail de confirmation en français (via serveur Resend puis repli Firebase)
       try {
-        auth.languageCode = 'fr';
-        await sendEmailVerification(cred.user, {
-          url: 'https://afrisos.online',
-          handleCodeInApp: false
-        });
+        const verificationResult = await requestVerificationEmailViaServerOrFallback(cred.user);
+        if (verificationResult.rateLimited) {
+          setAuthError("Patiente quelques minutes avant de demander un nouvel e-mail.");
+        }
       } catch (verificationErr) {
         console.warn('[Auth] Envoi e-mail de confirmation non bloquant:', verificationErr);
       }
@@ -1251,6 +1295,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   };
 
+  const requestVerificationEmailViaServerOrFallback = async (
+    targetUser: FirebaseUser
+  ): Promise<{ rateLimited: boolean }> => {
+    let shouldFallbackToFirebase = false;
+    try {
+      const idToken = typeof targetUser.getIdToken === 'function' ? await targetUser.getIdToken() : '';
+      const response = await fetch('/api/auth/send-verification-email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {})
+        }
+      });
+
+      if (response.status === 429) {
+        return { rateLimited: true };
+      }
+
+      if (!response.ok) {
+        shouldFallbackToFirebase = true;
+      } else {
+        const payload = await response.json().catch(() => null);
+        if (payload && payload.success === false) {
+          shouldFallbackToFirebase = true;
+        }
+      }
+    } catch {
+      shouldFallbackToFirebase = true;
+    }
+
+    if (shouldFallbackToFirebase && auth) {
+      auth.languageCode = 'fr';
+      await sendEmailVerification(targetUser, {
+        url: 'https://afrisos.online',
+        handleCodeInApp: false
+      });
+    }
+
+    return { rateLimited: false };
+  };
+
   const resendVerificationEmail = async (): Promise<{ success: boolean; message: string }> => {
     if (!auth?.currentUser) {
       throw new Error("Aucun utilisateur connecté.");
@@ -1258,34 +1343,68 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (auth.currentUser.emailVerified) {
       return { success: true, message: "Votre adresse e-mail est déjà vérifiée." };
     }
+    const RATE_LIMIT_MSG = "Patiente quelques minutes avant de demander un nouvel e-mail.";
     try {
-      auth.languageCode = 'fr';
-      await sendEmailVerification(auth.currentUser, {
-        url: 'https://afrisos.online',
-        handleCodeInApp: false
-      });
+      const verificationResult = await requestVerificationEmailViaServerOrFallback(auth.currentUser);
+      if (verificationResult.rateLimited) {
+        setAuthError(RATE_LIMIT_MSG);
+        throw new Error(RATE_LIMIT_MSG);
+      }
       return {
         success: true,
         message: "Un e-mail de confirmation vient de vous être envoyé. Vérifiez votre boîte de réception et vos spams."
       };
     } catch (err: any) {
+      if (err?.message === RATE_LIMIT_MSG) {
+        throw err;
+      }
       const translated = translateAuthError(err);
       throw new Error(translated);
     }
   };
 
+  const cloneFirebaseUserReference = (u: FirebaseUser): FirebaseUser => {
+    const proto = Object.getPrototypeOf(u);
+    const cloned = Object.assign(proto ? Object.create(proto) : {}, u, {
+      uid: u.uid,
+      email: u.email,
+      emailVerified: Boolean(u.emailVerified),
+      displayName: u.displayName,
+      photoURL: u.photoURL,
+      phoneNumber: u.phoneNumber,
+      isAnonymous: u.isAnonymous,
+      providerData: u.providerData,
+    });
+    return cloned as FirebaseUser;
+  };
+
   const refreshEmailVerification = async (): Promise<boolean> => {
     if (!auth?.currentUser) return false;
     try {
-      await auth.currentUser.reload();
+      if (typeof auth.currentUser.getIdToken === 'function') {
+        await auth.currentUser.getIdToken(true);
+      }
+      if (typeof auth.currentUser.reload === 'function') {
+        await auth.currentUser.reload();
+      }
       const updatedUser = auth.currentUser;
-      setFirebaseUser(updatedUser);
+      setFirebaseUser(cloneFirebaseUserReference(updatedUser));
       return Boolean(updatedUser.emailVerified);
     } catch (err) {
       console.warn('[Auth] Impossible de rafraîchir le statut de vérification e-mail:', err);
       return Boolean(auth.currentUser?.emailVerified);
     }
   };
+
+  useEffect(() => {
+    const onEmailVerified = () => {
+      if (auth?.currentUser) {
+        setFirebaseUser(cloneFirebaseUserReference(auth.currentUser));
+      }
+    };
+    window.addEventListener('afrisos:email-verified', onEmailVerified);
+    return () => window.removeEventListener('afrisos:email-verified', onEmailVerified);
+  }, []);
 
   // Authentification Téléphone (SMS OTP) — Désactivée par défaut
   const normalizeIvorianPhoneNumber = (rawPhone: string): string => {

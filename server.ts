@@ -1840,6 +1840,25 @@ export async function consumeFirestoreRateLimit(
   }
 }
 
+export function isServerCallerEmailUnverified(authUser: any): boolean {
+  return Boolean(authUser && authUser.email && authUser.email_verified === false && !authUser.supremeFounder);
+}
+
+export function rejectIfEmailUnverified(res: express.Response, authUser: any, customMessage?: string): boolean {
+  if (isServerCallerEmailUnverified(authUser)) {
+    const msg =
+      customMessage ||
+      "Confirme ton adresse e-mail pour utiliser cette fonction. Ouvre ta boîte Gmail (regarde aussi les spams), puis clique sur « Valider mon adresse ».";
+    res.status(403).json({
+      success: false,
+      error: "EMAIL_NOT_VERIFIED",
+      message: msg
+    });
+    return true;
+  }
+  return false;
+}
+
 export async function handleWalletSpend(req: express.Request, res: express.Response) {
   const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
@@ -2790,13 +2809,14 @@ app.post("/api/wallet/topup-request", handleWalletTopupRequest);
 
 // Route officielle de soumission d'une demande d'abonnement Business manuel
 app.post("/api/subscriptions/request", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     return res.status(401).json({
       success: false,
       error: "Non autorisé: Authentification requise."
     });
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
 
   const modCheck = await assertModuleOperationalForCitizen(req, "monetization_plans", "Plans de Monétisation");
   if (!modCheck.allowed) {
@@ -5072,7 +5092,7 @@ const ALLOWED_URGENCIES = new Set(['LOW', 'NORMAL', 'HIGH', 'CRITICAL']);
 
 // Endpoint de création sécurisée des demandes de service par les citoyens
 app.post("/api/services/request", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     return res.status(401).json({ 
       success: false, 
@@ -5080,6 +5100,7 @@ app.post("/api/services/request", async (req, res) => {
       message: "Authentification requise pour commander un service." 
     });
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
 
   const modCheck = await assertModuleOperationalForCitizen(req, "services", "Services Citoyens");
   if (!modCheck.allowed) {
@@ -5667,11 +5688,12 @@ app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
 // Route déclenchée lors de la création d'un nouvel incident pour notifier les utilisateurs ayant un lieu surveillé à <= 2 km
 app.post("/api/incidents/notify-watched-places", async (req, res) => {
   try {
-    const authUser = await authenticateFirebaseRequest(req);
+    const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
     if (!authUser || !authUser.uid) {
       res.status(401).json({ success: false, error: "Authentification requise." });
       return;
     }
+    if (rejectIfEmailUnverified(res, authUser)) return;
     const uid = authUser.uid;
 
     // Rate limit : 10 requêtes par heure par uid
@@ -5976,10 +5998,11 @@ function checkScamGlobalRateLimit(uid: string): boolean {
 }
 
 app.post("/api/scam/report", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
   const { type, valeur, category, description } = req.body || {};
   if (!type || !valeur) {
     return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Type et valeur requis." });
@@ -6110,10 +6133,11 @@ function checkOutageGlobalRateLimit(uid: string): boolean {
 }
 
 app.post("/api/outage/report", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
   const { type, communeId, district } = req.body || {};
   if (!type || !communeId || !district) {
     return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Type, communeId et district requis." });
@@ -7014,9 +7038,9 @@ interface SupportUserRateLimit {
 const supportRateLimits = new Map<string, SupportUserRateLimit>();
 
 // POST /api/support/message : Envoi de message citoyen vers l'équipe Support
-app.post("/api/support/message", async (req, res) => {
+export async function handleSupportMessage(req: express.Request, res: express.Response) {
   try {
-    const authUser = await authenticateFirebaseRequest(req);
+    const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
     if (!authUser || !authUser.uid) {
       return res.status(401).json({ error: "Authentification requise." });
     }
@@ -7169,7 +7193,8 @@ app.post("/api/support/message", async (req, res) => {
     console.error("[Support Route Error]:", err?.message || err);
     return res.status(500).json({ error: "Erreur serveur lors de l'envoi du message." });
   }
-});
+}
+app.post("/api/support/message", handleSupportMessage);
 
 // POST /api/admin/support/reply : Réponse d'assistance par le Fondateur
 app.post("/api/admin/support/reply", async (req, res) => {
@@ -7381,6 +7406,7 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
   console.log("[DEBUG] /api/storage/presigned-url called");
   try {
     const authUser = (req as any).authUser;
+    if (rejectIfEmailUnverified(res, authUser)) return;
     const uid = authUser.uid;
     console.log(`[DEBUG] Authenticated via authenticateFirebaseRequest for UID: ${uid}`);
 
@@ -10665,24 +10691,42 @@ export function __setMockAdminDbForTests(mockDb: any): void {
 }
 
 export function __setMockAuthUserForTests(
-  mockUser: { uid: string; email?: string; email_verified?: boolean; supremeFounder?: boolean } | null
+  mockUser: {
+    uid: string;
+    email?: string;
+    email_verified?: boolean;
+    supremeFounder?: boolean;
+    generateEmailVerificationLink?: (email: string, actionCodeSettings?: any) => Promise<string>;
+    getUser?: (uid: string) => Promise<{ uid: string; email?: string; emailVerified?: boolean }>;
+  } | null
 ): void {
   if (process.env.VITEST || process.env.NODE_ENV === "test") {
     adminAuth = mockUser
       ? {
           verifyIdToken: async () => ({
             uid: mockUser.uid,
-            email: mockUser.email || "citoyen@afrisos.online",
+            email: mockUser.email !== undefined ? mockUser.email : "citoyen@afrisos.online",
             email_verified: mockUser.email_verified ?? true,
             supremeFounder: mockUser.supremeFounder ?? false
-          })
+          }),
+          getUser: mockUser.getUser
+            ? mockUser.getUser
+            : async (uid: string) => ({
+                uid,
+                email: mockUser.email !== undefined ? mockUser.email : "citoyen@afrisos.online",
+                emailVerified: mockUser.email_verified ?? true
+              }),
+          generateEmailVerificationLink: mockUser.generateEmailVerificationLink
+            ? mockUser.generateEmailVerificationLink
+            : async () =>
+                `https://afri-3e790.firebaseapp.com/__/auth/action?mode=verifyEmail&oobCode=mock_oob_code_123&continueUrl=${encodeURIComponent("https://afrisos.online")}&lang=fr`
         }
       : null;
   }
 }
 
 // Secure token verification helper using Firebase Admin SDK
-async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; token?: string; email_verified?: boolean; supremeFounder?: boolean } | null> {
+async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; picture?: string; token?: string; email_verified?: boolean; supremeFounder?: boolean } | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return null;
@@ -10710,6 +10754,7 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
       return {
         uid: decodedToken.uid,
         email: decodedToken.email,
+        picture: typeof decodedToken.picture === 'string' && decodedToken.picture.trim() !== '' ? decodedToken.picture.trim() : undefined,
         email_verified: decodedToken.email_verified,
         supremeFounder: isFounder,
         token,
@@ -11435,6 +11480,7 @@ const requireAuthForSuggestion = async (req: express.Request, res: express.Respo
 
 app.post("/api/suggestions/notify-founder", requireAuthForSuggestion, async (req, res) => {
   const authUser = (req as any).authUser;
+  if (rejectIfEmailUnverified(res, authUser)) return;
   const uid = authUser.uid;
 
   if (!checkSuggestionNotifyRateLimit(uid)) {
@@ -11669,11 +11715,12 @@ export const handleContactsList = async (req: express.Request, res: express.Resp
 app.get("/api/contacts", handleContactsList);
 
 export const handleContactsSync = async (req: express.Request, res: express.Response) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser || !authUser.uid) {
     res.status(401).json({ error: "Authentification requise." });
     return;
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
 
   if (!adminDb) {
     res.status(503).json({ error: "Service de base de données indisponible." });
@@ -11786,11 +11833,12 @@ export const handleContactsSync = async (req: express.Request, res: express.Resp
 app.post("/api/contacts/sync", handleContactsSync);
 
 export const handleContactDelete = async (req: express.Request, res: express.Response) => {
-  const authUser = await authenticateFirebaseRequest(req);
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser || !authUser.uid) {
     res.status(401).json({ error: "Authentification requise." });
     return;
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
 
   if (!adminDb) {
     res.status(503).json({ error: "Service de base de données indisponible." });
@@ -14639,8 +14687,9 @@ async function startServer() {
 
   app.post("/api/pro/business/create", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { name, sector, rccm, contactEmail } = req.body;
@@ -14769,8 +14818,9 @@ async function startServer() {
 
   app.post("/api/pro/business/delete", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { businessId, confirmName } = req.body;
@@ -14828,8 +14878,9 @@ async function startServer() {
 
   app.post("/api/pro/member/add", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { businessId, name, email, role } = req.body;
@@ -14929,8 +14980,9 @@ async function startServer() {
 
   app.post("/api/pro/vehicle/add", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { businessId, fleetId, name, type, registration } = req.body;
@@ -15039,10 +15091,11 @@ async function startServer() {
   // 1. Soumission / Création d'une demande de vérification
   app.post("/api/verification/request", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
 
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
@@ -15380,10 +15433,11 @@ async function startServer() {
   // 2b. Compléter une demande en attente d'informations (NEEDS_INFO)
   app.post("/api/verification/supplement", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
 
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
@@ -16610,10 +16664,11 @@ async function startServer() {
   // 6. POST /api/security-packs/purchase : authentifié ; achat avec idempotence + transaction + creditAccounts en XOF
   app.post("/api/security-packs/purchase", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -17282,10 +17337,11 @@ async function startServer() {
   // 7. POST /api/watcher-numbers/request : Soumission d'une demande de numéro citoyen
   app.post("/api/watcher-numbers/request", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise pour demander un numéro." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
 
       const { requestedNumber, message } = req.body || {};
       const normalized = normalizeWatcherNumber(String(requestedNumber || ''));
@@ -17926,10 +17982,11 @@ async function startServer() {
   // 13. POST /api/watcher-numbers/purchase : Achat d'un Numéro de Veilleur en JETONS (atomique, idempotent)
   app.post("/api/watcher-numbers/purchase", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -17987,10 +18044,11 @@ async function startServer() {
   // 11b. POST /api/notifications/author-reaction : Notification anonyme à l'auteur (👍 confirmation / 👎 contestation) avec regroupement intelligent
   app.post("/api/notifications/author-reaction", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       const reactorUid = String(authUser.uid).trim();
 
       // Rate limit : 30 requêtes par heure par uid
@@ -18327,10 +18385,11 @@ async function startServer() {
   // 3. User: Achat d'un avatar premium dans la boutique
   app.post("/api/avatars/purchase", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -18598,13 +18657,17 @@ async function startServer() {
     }
   });
 
+  // 11b. POST /api/auth/send-verification-email : Envoi souverain de l'e-mail de validation d'adresse via Resend
+  app.post("/api/auth/send-verification-email", handleSendVerificationEmail);
+
   // 3c. User: Équiper ou déséquiper un cosmétique (cadre, aura, accessoire, avatar)
   app.post("/api/avatars/equip", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -19088,10 +19151,11 @@ async function startServer() {
   // 1. Signalement de publication (POST /api/publications/:id/report)
   app.post("/api/publications/:id/report", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -19151,10 +19215,11 @@ async function startServer() {
   // 2. Accusé de réception d'Alerte Officielle (POST /api/alerts/:id/acknowledge)
   app.post("/api/alerts/:id/acknowledge", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -19221,10 +19286,11 @@ async function startServer() {
   // 3. Signalement de doute/contestation sur Alerte Officielle (POST /api/alerts/:id/doubt)
   app.post("/api/alerts/:id/doubt", async (req, res) => {
     try {
-      const authUser = await authenticateFirebaseRequest(req);
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
@@ -20511,6 +20577,267 @@ export async function executePurchaseWatcherNumber(
       throw err;
     }
   });
+}
+
+function buildAfriSOSVerificationEmailContent(verificationLink: string): { html: string; text: string } {
+  const html = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
+  <title>Bienvenue sur AfriSOS</title>
+</head>
+<body style="margin:0;padding:24px 12px;background-color:#F8FAFC;color:#111827;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:32px 24px;box-sizing:border-box;">
+          <tr>
+            <td align="center" style="padding-bottom:16px;">
+              <img src="https://afrisos.online/icons/icon-192.png" width="72" height="72" alt="AfriSOS" style="display:block;width:72px;height:72px;border-radius:16px;border:0;outline:none;text-decoration:none;margin:0 auto;" />
+              <div style="margin-top:10px;font-size:24px;font-weight:800;letter-spacing:0.04em;color:#111827;">AfriSOS</div>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding-bottom:16px;">
+              <h1 style="margin:0;font-size:22px;line-height:1.35;font-weight:800;color:#111827;">Bienvenue sur AfriSOS</h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-bottom:24px;font-size:16px;line-height:1.6;color:#1F2937;text-align:left;">
+              <p style="margin:0;">Tu viens de créer ton compte AfriSOS, l'application qui veille sur ta sécurité et celle de ta communauté. Confirme ton adresse e-mail pour l'activer.</p>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding-bottom:24px;">
+              <a href="${verificationLink}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#D4AF37;color:#111827;font-size:16px;font-weight:800;line-height:1.2;text-decoration:none;padding:16px 32px;border-radius:12px;border:1px solid #B8941F;">Valider mon adresse</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-bottom:20px;font-size:13px;line-height:1.5;color:#4B5563;word-break:break-all;text-align:left;">
+              <a href="${verificationLink}" target="_blank" rel="noopener noreferrer" style="color:#1D4ED8;text-decoration:underline;word-break:break-all;">${verificationLink}</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-top:16px;border-top:1px solid #E5E7EB;font-size:14px;line-height:1.55;color:#4B5563;text-align:left;">
+              <p style="margin:0 0 12px 0;">Pas reçu ou le lien ne marche pas ? Regarde aussi dans tes spams, puis demande un nouvel e-mail depuis l'application.</p>
+              <p style="margin:0 0 16px 0;">Si tu n'as pas créé de compte AfriSOS, ignore simplement ce message.</p>
+              <p style="margin:0;font-weight:700;color:#111827;">L'équipe AfriSOS</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const text = [
+    "AfriSOS",
+    "",
+    "Bienvenue sur AfriSOS",
+    "",
+    "Tu viens de créer ton compte AfriSOS, l'application qui veille sur ta sécurité et celle de ta communauté. Confirme ton adresse e-mail pour l'activer.",
+    "",
+    "Valider mon adresse :",
+    verificationLink,
+    "",
+    "Pas reçu ou le lien ne marche pas ? Regarde aussi dans tes spams, puis demande un nouvel e-mail depuis l'application.",
+    "",
+    "Si tu n'as pas créé de compte AfriSOS, ignore simplement ce message.",
+    "",
+    "L'équipe AfriSOS"
+  ].join("\n");
+
+  return { html, text };
+}
+
+export async function handleSendVerificationEmail(req: express.Request, res: express.Response) {
+  try {
+    // 1. Authentification par jeton Firebase uniquement
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser || !authUser.uid) {
+      return res.status(401).json({
+        success: false,
+        error: "Authentification requise."
+      });
+    }
+
+    // 2. Récupération de l'adresse e-mail et du statut depuis le compte Firebase (Admin SDK), jamais depuis req.body
+    if (!adminAuth || typeof adminAuth.getUser !== "function") {
+      return res.status(503).json({
+        success: false,
+        error: "Service d'authentification temporairement indisponible."
+      });
+    }
+
+    let accountEmail = "";
+    let isAlreadyVerified = false;
+    try {
+      const userRecord = await adminAuth.getUser(authUser.uid);
+      accountEmail = typeof userRecord?.email === "string" ? userRecord.email.trim() : "";
+      isAlreadyVerified = Boolean(userRecord?.emailVerified);
+    } catch {
+      return res.status(503).json({
+        success: false,
+        error: "Impossible de vérifier les informations du compte."
+      });
+    }
+
+    if (!accountEmail || isAlreadyVerified) {
+      return res.status(200).json({
+        success: true,
+        alreadyVerified: true
+      });
+    }
+
+    // 3. Vérification de la disponibilité de Firestore et limites de débit (fail-closed)
+    if (!adminDb || typeof adminDb.runTransaction !== "function" || typeof adminDb.collection !== "function") {
+      return res.status(503).json({
+        success: false,
+        error: "Service temporairement indisponible. Aucun e-mail envoyé."
+      });
+    }
+
+    const nowMs = typeof (req as any)._testNowMs === "number" ? (req as any)._testNowMs : Date.now();
+    const clientIp = getClientIpAddress(req);
+    const ipHash = crypto.createHash("sha256").update(clientIp).digest("hex").slice(0, 32);
+
+    // Limite par compte : 1 envoi toutes les 60 secondes
+    const cooldown60s = await consumeFirestoreRateLimit(
+      {
+        scope: "auth_verify_email_60s",
+        subject: authUser.uid,
+        max: 1,
+        windowMs: 60 * 1000,
+        nowMs
+      },
+      adminDb
+    );
+    if (!cooldown60s.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: "Patiente quelques minutes avant de demander un nouvel e-mail."
+      });
+    }
+
+    // Limite par compte : 5 envois par heure maximum
+    const hourlyAccount = await consumeFirestoreRateLimit(
+      {
+        scope: "auth_verify_email_hour",
+        subject: authUser.uid,
+        max: 5,
+        windowMs: 60 * 60 * 1000,
+        nowMs
+      },
+      adminDb
+    );
+    if (!hourlyAccount.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: "Patiente quelques minutes avant de demander un nouvel e-mail."
+      });
+    }
+
+    // Limite par adresse IP : 20 envois par heure maximum
+    const hourlyIp = await consumeFirestoreRateLimit(
+      {
+        scope: "auth_verify_email_ip_hour",
+        subject: ipHash,
+        max: 20,
+        windowMs: 60 * 60 * 1000,
+        nowMs
+      },
+      adminDb
+    );
+    if (!hourlyIp.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: "Patiente quelques minutes avant de demander un nouvel e-mail."
+      });
+    }
+
+    // 4 & 6. Vérification de RESEND_API_KEY et génération du lien de validation via Admin SDK
+    const resendApiKey = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
+    if (!resendApiKey) {
+      return res.status(503).json({
+        success: false,
+        error: "Service d'envoi d'e-mail temporairement indisponible."
+      });
+    }
+
+    if (typeof adminAuth.generateEmailVerificationLink !== "function") {
+      return res.status(503).json({
+        success: false,
+        error: "Service d'envoi d'e-mail temporairement indisponible."
+      });
+    }
+
+    let verificationLink = "";
+    try {
+      const generatedLink = await adminAuth.generateEmailVerificationLink(accountEmail, {
+        url: "https://afrisos.online",
+        handleCodeInApp: false
+      });
+      const parsedUrl = new URL(generatedLink);
+      const oobCode = (parsedUrl.searchParams.get("oobCode") || "").trim();
+      if (!oobCode) {
+        return res.status(503).json({
+          success: false,
+          error: "Impossible de générer le lien de validation."
+        });
+      }
+      verificationLink = `https://afrisos.online/auth/action?mode=verifyEmail&oobCode=${encodeURIComponent(oobCode)}&continueUrl=https%3A%2F%2Fafrisos.online&lang=fr`;
+    } catch {
+      // Ne jamais journaliser le lien ni le code oobCode
+      return res.status(503).json({
+        success: false,
+        error: "Impossible de générer le lien de validation."
+      });
+    }
+
+    // 5. Envoi de l'e-mail via POST HTTPS vers https://api.resend.com/emails
+    const { html, text } = buildAfriSOSVerificationEmailContent(verificationLink);
+
+    try {
+      const resendResponse = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          from: "AfriSOS <noreply@afrisos.online>",
+          reply_to: "afrisos.app@gmail.com",
+          to: accountEmail,
+          subject: "Confirme ton adresse e-mail pour AfriSOS",
+          html,
+          text
+        })
+      });
+
+      if (!resendResponse.ok) {
+        return res.status(503).json({
+          success: false,
+          error: "Service d'envoi d'e-mail temporairement indisponible."
+        });
+      }
+
+      return res.status(200).json({ success: true });
+    } catch {
+      return res.status(503).json({
+        success: false,
+        error: "Service d'envoi d'e-mail temporairement indisponible."
+      });
+    }
+  } catch {
+    return res.status(503).json({
+      success: false,
+      error: "Service d'envoi d'e-mail temporairement indisponible."
+    });
+  }
 }
 
 export { WATCHER_TOKEN_RATE_XOF, watcherPriceInTokens };

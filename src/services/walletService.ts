@@ -26,6 +26,7 @@ import {
   onSnapshot
 } from 'firebase/firestore';
 import { SUPER_FOUNDER_EMAIL } from '../config/founder';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 export { SUPER_FOUNDER_EMAIL };
 
@@ -282,6 +283,7 @@ export async function purchaseServiceWithWallet(
   idempotencyKey: string
 ): Promise<{ success: boolean; error?: string; newBalance?: number }> {
   if (!userId) return { success: false, error: 'Utilisateur non authentifié' };
+  if (!assertEmailVerifiedForAction()) return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
 
   try {
     const token = await auth.currentUser?.getIdToken();
@@ -320,6 +322,7 @@ export async function purchaseSentinelPassWithWallet(
   idempotencyKey: string
 ): Promise<{ success: boolean; error?: string; newBalance?: number }> {
   if (!userId) return { success: false, error: 'Utilisateur non authentifié' };
+  if (!assertEmailVerifiedForAction()) return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
 
   try {
     const token = await auth.currentUser?.getIdToken();
@@ -358,6 +361,7 @@ export async function purchaseRaphaelSkillWithWallet(
   idempotencyKey: string
 ): Promise<{ success: boolean; error?: string; newBalance?: number }> {
   if (!userId) return { success: false, error: 'Utilisateur non authentifié' };
+  if (!assertEmailVerifiedForAction()) return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
 
   try {
     const token = await auth.currentUser?.getIdToken();
@@ -398,6 +402,7 @@ export async function purchasePlanWithWallet(
   idempotencyKey: string
 ): Promise<{ success: boolean; error?: string; newBalance?: number }> {
   if (!userId) return { success: false, error: 'Utilisateur non authentifié' };
+  if (!assertEmailVerifiedForAction()) return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
 
   try {
     const token = await auth.currentUser?.getIdToken();
@@ -447,6 +452,7 @@ export async function createTopupRequestInFirestore(
   transferTimestamp?: string,
   proofMediaUrl?: string
 ): Promise<{ success: boolean; error?: string; topupId?: string }> {
+  if (!assertEmailVerifiedForAction()) return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
   if (amount < 500 || amount > 500000) return { success: false, error: 'Le montant doit être compris entre 500 et 500 000 XOF.' };
   if (!operatorReference.trim()) return { success: false, error: 'Référence de transaction requise.' };
   if (!phoneNumber.trim()) return { success: false, error: 'Numéro émetteur requis.' };
@@ -677,6 +683,9 @@ export async function purchaseAvatarOnServer(
   avatarId: string,
   idempotencyKey?: string
 ): Promise<{ success: boolean; newBalance?: number; error?: string; missingTokens?: number; avatarId?: string; avatarName?: string }> {
+  if (!assertEmailVerifiedForAction()) {
+    return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+  }
   try {
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { success: false, error: 'Veuillez vous connecter pour acheter cet avatar.' };

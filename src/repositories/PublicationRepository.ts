@@ -5,6 +5,7 @@ import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, get
 import { isSupremeFounder, isFounderAuthor } from '../config/founder';
 import { UserRepository } from './UserRepository';
 import { AuthorReactionNotificationService } from '../services/AuthorReactionNotificationService';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 import { 
   collection, 
   doc, 
@@ -584,6 +585,12 @@ export class PublicationRepository {
     publication?: CitizenPublication; 
     error?: string; 
   }> {
+    if (!assertEmailVerifiedForAction()) {
+      return {
+        success: false,
+        error: UNVERIFIED_EMAIL_ACTION_MESSAGE
+      };
+    }
     // Garde-fou : vérification des données de publication (média hébergé R2 OU publication texte)
     const isTextOnly = publication.mediaType === 'TEXT' || (!publication.mediaUrl && Boolean(publication.caption || publication.title));
     if (!isTextOnly) {
@@ -781,6 +788,9 @@ export class PublicationRepository {
     if (!publicationId || !userId || typeof userId !== 'string' || userId.trim() === '' || userId === 'guest_user_id') {
       return { success: false, likesCount: 0, likedBy: [], dislikesCount: 0, dislikedBy: [], isLiked: false };
     }
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, likesCount: 0, likedBy: [], dislikesCount: 0, dislikedBy: [], isLiked: false };
+    }
 
     this.pendingVoteIds.add(publicationId);
 
@@ -954,6 +964,9 @@ export class PublicationRepository {
     if (!publicationId || !userId || typeof userId !== 'string' || userId.trim() === '' || userId === 'guest_user_id') {
       return { success: false, dislikesCount: 0, dislikedBy: [], likesCount: 0, likedBy: [], isDisliked: false };
     }
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, dislikesCount: 0, dislikedBy: [], likesCount: 0, likedBy: [], isDisliked: false };
+    }
 
     this.pendingVoteIds.add(publicationId);
 
@@ -1111,6 +1124,9 @@ export class PublicationRepository {
    * Met à jour une publication existante (likes, commentaires, signalements, modération).
    */
   static update(updatedPub: CitizenPublication): void {
+    if (!assertEmailVerifiedForAction()) {
+      return;
+    }
     // Pas de restriction sur l'identifiant de publication
 
     const list = this.getAll();
@@ -1148,6 +1164,9 @@ export class PublicationRepository {
     publicationId: string,
     actor?: any
   ): Promise<{ success: boolean; isPinned?: boolean; error?: string }> {
+    if (!assertEmailVerifiedForAction({ user: actor })) {
+      return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+    }
     const isActorFounder = isSupremeFounder(actor || auth?.currentUser);
     if (!isActorFounder) {
       return { success: false, error: "Action non autorisée. Seul le Fondateur peut épingler une annonce officielle." };
@@ -1217,6 +1236,9 @@ export class PublicationRepository {
     if (!publicationId) {
       return { success: false, error: 'Identifiant de publication manquant.' };
     }
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+    }
 
     if (db) {
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -1275,6 +1297,9 @@ export class PublicationRepository {
    */
   static async addComment(publicationId: string, comment: CitizenPublicationComment): Promise<void> {
     if (!publicationId) throw new Error("ID de publication manquant.");
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
 
     const nowIso = new Date().toISOString();
 

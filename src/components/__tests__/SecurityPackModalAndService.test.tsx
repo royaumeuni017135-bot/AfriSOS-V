@@ -18,6 +18,13 @@ vi.mock('../../config/firebase', () => ({
   db: null
 }));
 
+vi.mock('../../config/founder', () => ({
+  FOUNDER_UID: 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2',
+  SUPER_FOUNDER_EMAIL: 'Jhs.kmj7@gmail.com',
+  isSupremeFounder: () => false,
+  useSupremeFounderClaim: () => false
+}));
+
 vi.mock('../../hooks/useWalletBalance', () => ({
   useWalletBalance: () => ({
     creditAccount: { availableCredits: 500, reservedCredits: 0 },

@@ -9,6 +9,7 @@ import { doc, getFirestore, onSnapshot, collection, query, orderBy, updateDoc } 
 import { AvatarShopItem, DEFAULT_AVATAR_CATALOG, AvatarCategory, AvatarType, AvatarRarity, isAvatarOfferActive, getEffectivePrice, isOfferActive } from '../../config/avatarShop';
 import { UserAvatar } from '../shared/UserAvatar';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 
 interface AvatarShopModalProps {
   isOpen: boolean;
@@ -159,6 +160,10 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   };
 
   const handlePurchase = async (item: AvatarShopItem) => {
+    if (!assertEmailVerifiedForAction()) {
+      setFeedback({ type: 'error', message: UNVERIFIED_EMAIL_ACTION_MESSAGE });
+      return;
+    }
     try {
       setPurchasing(true);
       const auth = getAuth();
@@ -187,6 +192,10 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   };
 
   const handleEquip = async (item: AvatarShopItem) => {
+    if (!assertEmailVerifiedForAction()) {
+      setFeedback({ type: 'error', message: UNVERIFIED_EMAIL_ACTION_MESSAGE });
+      return;
+    }
     try {
       const auth = getAuth();
       const user = auth.currentUser;
@@ -216,6 +225,10 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   };
 
   const handleRemoveCosmetic = async (type: 'FRAME' | 'AURA' | 'ACCESSORY') => {
+    if (!assertEmailVerifiedForAction()) {
+      setFeedback({ type: 'error', message: UNVERIFIED_EMAIL_ACTION_MESSAGE });
+      return;
+    }
     try {
       const auth = getAuth();
       const user = auth.currentUser;

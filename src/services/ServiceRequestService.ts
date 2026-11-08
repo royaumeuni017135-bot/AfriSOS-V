@@ -13,6 +13,7 @@ import {
 import { ServiceRequest, ServiceRequestStatus } from '../types';
 import { NotificationService } from './NotificationService';
 import { AuditLogRepository } from '../repositories/AuditLogRepository';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 const REQUESTS_COLLECTION = 'serviceRequests';
 const LOCAL_STORAGE_KEY = 'afrisos_service_requests_v1';
@@ -51,6 +52,12 @@ export class ServiceRequestService {
     };
     description?: string;
   }): Promise<{ success: boolean; request?: ServiceRequest; error?: string }> {
+    if (!assertEmailVerifiedForAction()) {
+      return {
+        success: false,
+        error: UNVERIFIED_EMAIL_ACTION_MESSAGE
+      };
+    }
     try {
       const token = await auth.currentUser?.getIdToken();
       if (!token) {
@@ -113,6 +120,9 @@ export class ServiceRequestService {
     assignedPartnerId?: string,
     additionalData?: Partial<ServiceRequest>
   ): Promise<boolean> {
+    if (!assertEmailVerifiedForAction()) {
+      return false;
+    }
     const updatedAt = new Date().toISOString();
 
     // 1. Update Local Storage

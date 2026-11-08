@@ -16,6 +16,7 @@ import { SentinelService } from '../services/SentinelService';
 import { NotificationService } from '../services/NotificationService';
 import { PublicationService } from '../services/PublicationService';
 import { AuthorReactionNotificationService } from '../services/AuthorReactionNotificationService';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from './emailVerificationGuard';
 
 export function getPersonalVotes(userId: string): Record<string, 'confirm' | 'contest'> {
   try {
@@ -534,6 +535,9 @@ export interface AddIncidentResult {
 }
 
 export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' | 'updatedAt' | 'confidenceStatus' | 'confirmationsCount' | 'contestationsCount' | 'authorName' | 'authorAvatar' | 'authorLevel'>): AddIncidentResult {
+  if (!assertEmailVerifiedForAction()) {
+    throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+  }
   const currentUser = getStoredUser();
   const currentAuthUid = auth?.currentUser?.uid;
   const effectiveAuthorId = currentAuthUid || newIncidentData.authorId || currentUser?.id || 'sentinel_guest';
@@ -693,6 +697,9 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
 
 export async function voteIncident(incidentId: string, voteType: 'confirm' | 'contest', userId: string): Promise<{ incidents: Incident[]; pointsEarned: number }> {
   const incidents = IncidentRepository.getAll();
+  if (!assertEmailVerifiedForAction()) {
+    return { incidents, pointsEarned: 0 };
+  }
   const targetInc = incidents.find(i => i.id === incidentId);
   if (targetInc && (targetInc.likesDisabled || targetInc.allowLikes === false)) {
     console.warn('[voteIncident] Votes désactivés sur cet incident:', incidentId);
@@ -982,6 +989,9 @@ export { parseTimestampToMs, formatTimeAgo, getNotificationTimeAgo } from './tim
  */
 export async function resolveIncident(incidentId: string, resolvedByUserId?: string): Promise<Incident[]> {
   const incidents = IncidentRepository.getAll();
+  if (!assertEmailVerifiedForAction()) {
+    return incidents;
+  }
   const nowIso = new Date().toISOString();
   let target: Incident | undefined;
 
@@ -1025,6 +1035,9 @@ export async function updateIncidentSituationStatus(
   newStatus: 'en_cours' | 'en_amelioration' | 'termine',
   updatedBy: string
 ): Promise<Incident[]> {
+  if (!assertEmailVerifiedForAction()) {
+    return IncidentRepository.getAll();
+  }
   const isFinished = newStatus === 'termine';
   const nowIso = new Date().toISOString();
   

@@ -1,4 +1,5 @@
 import { auth } from '../config/firebase';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 import {
   SecurityPackConfig,
   SecuritySettingsConfig,
@@ -119,6 +120,14 @@ export async function purchasePack(
   packId: string,
   expectedPriceXof: number
 ): Promise<SecurityPackPurchaseResult> {
+  if (!assertEmailVerifiedForAction()) {
+    return {
+      status: 'ERROR',
+      success: false,
+      error: UNVERIFIED_EMAIL_ACTION_MESSAGE,
+      idempotencyKey: generateIdempotencyKey()
+    };
+  }
   if (
     !pendingPurchaseAttempt ||
     pendingPurchaseAttempt.packId !== packId ||

@@ -48,7 +48,10 @@ vi.mock('../config/firebase', () => ({
 }));
 
 vi.mock('../config/founder', () => ({
-  useSupremeFounderClaim: () => true
+  useSupremeFounderClaim: () => true,
+  FOUNDER_UID: 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2',
+  SUPER_FOUNDER_EMAIL: 'Jhs.kmj7@gmail.com',
+  isSupremeFounder: () => false
 }));
 
 vi.mock('../context/ModuleRegistryContext', () => ({

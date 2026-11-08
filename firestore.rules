@@ -21,6 +21,10 @@ service cloud.firestore {
       );
     }
 
+    function hasUnverifiedEmail() {
+      return isAuthenticated() && ('email' in request.auth.token) && request.auth.token.email != null && request.auth.token.email != '' && request.auth.token.get('email_verified', false) != true && !isFounder();
+    }
+
     function isModuleActive(moduleId) {
       let modPath = /databases/$(database)/documents/systemModules/$(moduleId);
       return !exists(modPath) || (
@@ -225,7 +229,7 @@ service cloud.firestore {
       // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
       // Souveraineté : authorPseudo doit être égal au publicPseudo stocké dans le profil (get())
       // Sécurité F7 : description.size() <= 5000
-      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
+      allow create: if isAuthenticated() && !hasUnverifiedEmail() && request.resource.data.authorId == request.auth.uid && (
         isFounder() || (
           isModuleActive('report_desc') &&
           request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
@@ -245,7 +249,7 @@ service cloud.firestore {
       // - Auteur : modification de son propre incident (hors intelligenceStatus et hors manipulation directe des listes/compteurs de votes)
       // - Utilisateur connecté (communauté) : uniquement ajout/retrait de SON propre uid et variation de ±1 du compteur (isValidIncidentVoteUpdate)
       allow update: if isFounder() || (
-        isAuthenticated() && (
+        isAuthenticated() && !hasUnverifiedEmail() && (
           // Modification par l'auteur (Sécurité F7 : description.size() <= 5000)
           (
             resource.data.authorId == request.auth.uid &&
@@ -259,7 +263,7 @@ service cloud.firestore {
 
       // 3. Suppression réservée à l'auteur ou à un admin
       allow delete: if isFounder() || (
-        isAuthenticated() && resource.data.authorId == request.auth.uid
+        isAuthenticated() && !hasUnverifiedEmail() && resource.data.authorId == request.auth.uid
       );
     }
 
@@ -272,7 +276,7 @@ service cloud.firestore {
       // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
       // Sécurité F5 : vérification du publicPseudo officiel depuis users/{uid} et compteurs obligatoirement à 0
       // Sécurité F7 : caption.size() <= 5000
-      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
+      allow create: if isAuthenticated() && !hasUnverifiedEmail() && request.resource.data.authorId == request.auth.uid && (
         isFounder() || (
           isModuleActive('publications_feed') &&
           request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
@@ -286,7 +290,7 @@ service cloud.firestore {
 
       // 3. Strict deletion: ONLY original author or Founder
       allow delete: if isFounder() || (
-        isAuthenticated() && resource.data.authorId == request.auth.uid
+        isAuthenticated() && !hasUnverifiedEmail() && resource.data.authorId == request.auth.uid
       );
 
       // 4. Update: Author can update their own post, Founder can moderate, 
@@ -294,7 +298,7 @@ service cloud.firestore {
       // Sécurité F5 : sur l'update par l'auteur, interdiction de modifier authorId, likesCount, dislikesCount, likedBy, dislikedBy, commentsCount
       // Sécurité F7 : caption.size() <= 5000
       allow update: if isFounder() || (
-        isAuthenticated() && (
+        isAuthenticated() && !hasUnverifiedEmail() && (
           // Author modifying caption, media, settings, etc.
           (
             resource.data.authorId == request.auth.uid &&
@@ -316,7 +320,7 @@ service cloud.firestore {
         allow read: if true;
         // Citoyen : authorName doit être égal à authorPseudo (aucun nom réel)
         // Sécurité F7 : content.size() <= 2000 sur comments
-        allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && (
+        allow create: if isAuthenticated() && !hasUnverifiedEmail() && request.resource.data.authorId == request.auth.uid && (
           isFounder() || (
             isModuleActive('publications_comments') &&
             request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
@@ -335,11 +339,11 @@ service cloud.firestore {
           )
         );
         allow update: if isFounder() || (
-          isAuthenticated() && resource.data.authorId == request.auth.uid &&
+          isAuthenticated() && !hasUnverifiedEmail() && resource.data.authorId == request.auth.uid &&
           request.resource.data.get('content', '').size() <= 2000
         );
         allow delete: if isFounder() || (
-          isAuthenticated() && resource.data.authorId == request.auth.uid
+          isAuthenticated() && !hasUnverifiedEmail() && resource.data.authorId == request.auth.uid
         );
       }
     }
@@ -356,7 +360,7 @@ service cloud.firestore {
     match /alerts/{alertId} {
       allow get, list: if true;
       allow create: if isFounder() || (
-        isAuthenticated() && 
+        isAuthenticated() && !hasUnverifiedEmail() &&
         isValidAlert(request.resource.data) &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         (
@@ -385,7 +389,7 @@ service cloud.firestore {
     // Alert Audits collection (AfriSOS Alert Governance Audit Trail - Lecture Fondateur uniquement, création userId == auth.uid)
     match /alertAudits/{auditId} {
       allow read: if isFounder();
-      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
+      allow create: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && request.resource.data.userId == request.auth.uid);
       allow update, delete: if isFounder();
     }
 
@@ -467,7 +471,7 @@ service cloud.firestore {
       
       // Modification : le Fondateur peut tout modifier ; le propriétaire peut uniquement passer status à CANCELLED
       allow update: if isFounder() || (
-        isAuthenticated() &&
+        isAuthenticated() && !hasUnverifiedEmail() &&
         resource.data.userId == request.auth.uid &&
         request.resource.data.status == 'CANCELLED' &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
@@ -521,7 +525,7 @@ service cloud.firestore {
       );
       // Sécurité F8 : restriction stricte du nombre de membres au plafond maxMembers
       allow create: if isFounder() || (
-        isAuthenticated() &&
+        isAuthenticated() && !hasUnverifiedEmail() &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.plan == 'FREE' &&
         (!('maxMembers' in request.resource.data) || request.resource.data.maxMembers == 2) &&
@@ -530,7 +534,7 @@ service cloud.firestore {
         (!('status' in request.resource.data) || request.resource.data.status == 'ACTIVE') &&
         request.resource.data.get('memberIds', []).size() <= request.resource.data.get('maxMembers', 2)
       );
-      allow update: if isAuthenticated() && (
+      allow update: if isAuthenticated() && !hasUnverifiedEmail() && (
         isFounder() ||
         (
           resource.data.status != 'BLOCKED' &&
@@ -546,7 +550,7 @@ service cloud.firestore {
           )
         )
       );
-      allow delete: if isAuthenticated() && (isFounder() || (resource.data.ownerId == request.auth.uid && resource.data.status != 'BLOCKED'));
+      allow delete: if isAuthenticated() && !hasUnverifiedEmail() && (isFounder() || (resource.data.ownerId == request.auth.uid && resource.data.status != 'BLOCKED'));
     }
 
     // Family Audit Logs collection (Journal des actions du fondateur)
@@ -610,26 +614,29 @@ service cloud.firestore {
     match /businesses/{bizId} {
       allow read: if isFounder() || (isAuthenticated() && (resource == null || resource.data.ownerUserId == request.auth.uid));
       allow create: if isFounder() || (
-        isAuthenticated() &&
+        isAuthenticated() && !hasUnverifiedEmail() &&
         request.resource.data.ownerUserId == request.auth.uid &&
         (!('status' in request.resource.data) || request.resource.data.status == 'active') &&
         (!('verificationStatus' in request.resource.data) || request.resource.data.verificationStatus == 'none')
       );
       allow update: if isFounder() || (
-        isAuthenticated() &&
+        isAuthenticated() && !hasUnverifiedEmail() &&
         resource.data.ownerUserId == request.auth.uid &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'verificationStatus', 'ownerUserId'])
       );
-      allow delete: if isFounder() || (isAuthenticated() && resource.data.ownerUserId == request.auth.uid);
+      allow delete: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && resource.data.ownerUserId == request.auth.uid);
 
       match /fleets/{fleetId} {
-        allow read, write: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow write: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
       }
       match /vehicles/{vehicleId} {
-        allow read, write: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow write: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
       }
       match /members/{memberId} {
-        allow read, write: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow write: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
       }
     }
 
@@ -795,7 +802,7 @@ service cloud.firestore {
     match /afrisos_feedbacks/{feedbackId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
       allow create: if isFounder() || (
-        isAuthenticated() &&
+        isAuthenticated() && !hasUnverifiedEmail() &&
         request.resource.data.userId == request.auth.uid &&
         (
           request.resource.data.status == 'NOUVEAU' ||

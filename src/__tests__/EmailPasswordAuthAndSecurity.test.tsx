@@ -6,6 +6,14 @@ vi.mock('vite', () => ({
   createServer: vi.fn()
 }));
 
+vi.mock('firebase/auth', async (importOriginal) => {
+  const actual = await importOriginal<any>();
+  return {
+    ...actual,
+    applyActionCode: vi.fn().mockResolvedValue(undefined)
+  };
+});
+
 // Mock module registry for GodsEyeCenter
 vi.mock('../context/ModuleRegistryContext', () => ({
   useModuleRegistry: () => ({
@@ -47,15 +55,40 @@ vi.mock('firebase/firestore', () => ({
 import { OnboardingScreen } from '../components/OnboardingScreen';
 import { AuthRequiredModal } from '../components/AuthRequiredModal';
 import { UnverifiedEmailBanner } from '../components/UnverifiedEmailBanner';
+import { AuthActionView } from '../components/AuthActionView';
 import { GodsEyeCenter } from '../components/founder/GodsEyeCenter';
 import { DEFAULT_SYSTEM_CONFIG } from '../context/AuthContext';
 import { 
   handleWalletTopupRequest, 
   handleWalletSpend, 
   handleContactInvite, 
-  handleSosNotifyContacts
+  handleContactsSync,
+  handleContactDelete,
+  handleSosNotifyContacts,
+  handleSupportMessage,
+  isServerCallerEmailUnverified
 } from '../../server';
 import { PublicationService } from '../services/PublicationService';
+import {
+  isUserEmailUnverified,
+  assertEmailVerifiedForAction,
+  cloneFirebaseUserReference,
+  UNVERIFIED_EMAIL_ACTION_MESSAGE,
+  UNVERIFIED_EMAIL_BANNER_MESSAGE
+} from '../utils/emailVerificationGuard';
+import { SUPER_FOUNDER_EMAIL } from '../config/founder';
+import { addIncident, voteIncident } from '../utils/storage';
+import { MediaUploadService } from '../services/MediaUploadService';
+import { EmergencyContactRepository } from '../repositories/EmergencyContactRepository';
+import { FamilyRepository } from '../repositories/FamilyRepository';
+import { UserFeedbackRepository } from '../repositories/UserFeedbackRepository';
+import { SubscriptionService } from '../services/SubscriptionService';
+import { ServiceRequestService } from '../services/ServiceRequestService';
+import { purchaseAvatarOnServer, createTopupRequestInFirestore } from '../services/walletService';
+import { purchasePack } from '../services/securityPackService';
+import { createBusinessAccountFirestore } from '../services/proBusinessService';
+import { VerificationService } from '../services/verificationService';
+import { UserRepository } from '../repositories/UserRepository';
 
 // Mock AuthContext
 const mockSignInWithGoogle = vi.fn();
@@ -107,6 +140,11 @@ vi.mock('../context/AuthContext', async () => {
 vi.mock('../repositories/PublicationRepository', () => ({
   PublicationRepository: {
     add: vi.fn().mockResolvedValue({ success: true }),
+    toggleLike: vi.fn().mockResolvedValue({ success: true, likesCount: 1, likedBy: ['u_unverified_actions'], isLiked: true, dislikesCount: 0, dislikedBy: [] }),
+    toggleDislike: vi.fn().mockResolvedValue({ success: true, likesCount: 0, likedBy: [], isLiked: false, dislikesCount: 1, dislikedBy: ['u_unverified_actions'] }),
+    addComment: vi.fn().mockResolvedValue({ id: 'c1' }),
+    delete: vi.fn().mockResolvedValue([]),
+    getById: vi.fn().mockReturnValue({ id: 'pub_1', authorId: 'author_verified' }),
     initFirestoreSync: vi.fn()
   }
 }));
@@ -257,7 +295,7 @@ describe('Email + Password Authentication & Security Hardening', () => {
       expect(screen.queryByTestId('unverified-email-banner')).toBeNull();
     });
 
-    it('s’affiche si l’utilisateur a un e-mail non vérifié', () => {
+    it('s’affiche si l’utilisateur a un e-mail non vérifié avec le texte exact et les boutons « Renvoyer l\'e-mail » et « J\'ai vérifié »', () => {
       mockAuthState.isGuest = false;
       mockAuthState.firebaseUser = {
         uid: 'user_unverified_1',
@@ -266,7 +304,9 @@ describe('Email + Password Authentication & Security Hardening', () => {
       };
       render(<UnverifiedEmailBanner />);
       expect(screen.getByTestId('unverified-email-banner')).toBeTruthy();
-      expect(screen.getByText(/Vérifie ton e-mail pour activer toutes les fonctionnalités/i)).toBeTruthy();
+      expect(screen.getByText(UNVERIFIED_EMAIL_BANNER_MESSAGE)).toBeTruthy();
+      expect(screen.getByText(/Renvoyer l'e-mail/i)).toBeTruthy();
+      expect(screen.getByText(/J'ai vérifié/i)).toBeTruthy();
     });
 
     it('le bouton Renvoyer enclenche un compte à rebours anti-spam de 60 secondes', async () => {
@@ -287,7 +327,7 @@ describe('Email + Password Authentication & Security Hardening', () => {
 
       await waitFor(() => {
         expect(mockResendVerificationEmail).toHaveBeenCalled();
-        expect(screen.getByText(/Renvoyer \(60s\)|Renvoyer \(59s\)/i)).toBeTruthy();
+        expect(screen.getByText(/Renvoyer l'e-mail \(60s\)|Renvoyer l'e-mail \(59s\)/i)).toBeTruthy();
       });
     });
 
@@ -460,8 +500,8 @@ describe('Email + Password Authentication & Security Hardening', () => {
         location: { lat: 5.35, lng: -4.01, addressName: 'Cocody' }
       });
 
-      expect(result.success).false;
-      expect(result.error).toContain('confirmer votre adresse e-mail');
+      expect(result.success).toBe(false);
+      expect(result.error).toBe(UNVERIFIED_EMAIL_ACTION_MESSAGE);
     });
   });
 
@@ -486,5 +526,291 @@ describe('Email + Password Authentication & Security Hardening', () => {
       expect(screen.getByPlaceholderText(/8 caractères minimum/i)).toBeTruthy();
     });
   });
+
+  describe('7. Contrôle Central E-mail Non Vérifié, Exemptions & Déblocage Immédiat', () => {
+    it('isUserEmailUnverified et isServerCallerEmailUnverified distinguent non-vérifié, vérifié, Google/Apple, invité/téléphone et Fondateur', async () => {
+      const { auth } = await import('../config/firebase');
+
+      // 1. E-mail non vérifié -> bloqué
+      (auth as any).currentUser = {
+        uid: 'u_unverified',
+        email: 'citoyen@afrisos.ci',
+        emailVerified: false
+      };
+      expect(isUserEmailUnverified()).toBe(true);
+      expect(assertEmailVerifiedForAction()).toBe(false);
+      expect(isServerCallerEmailUnverified({ uid: 'u_unverified', email: 'citoyen@afrisos.ci', email_verified: false })).toBe(true);
+
+      // 2. E-mail vérifié -> autorisé
+      (auth as any).currentUser = {
+        uid: 'u_verified',
+        email: 'citoyen@afrisos.ci',
+        emailVerified: true
+      };
+      expect(isUserEmailUnverified()).toBe(false);
+      expect(assertEmailVerifiedForAction()).toBe(true);
+      expect(isServerCallerEmailUnverified({ uid: 'u_verified', email: 'citoyen@afrisos.ci', email_verified: true })).toBe(false);
+
+      // 3. Compte Google / Apple (emailVerified: true) -> autorisé
+      (auth as any).currentUser = {
+        uid: 'u_google',
+        email: 'user@gmail.com',
+        emailVerified: true,
+        providerData: [{ providerId: 'google.com', email: 'user@gmail.com' }]
+      };
+      expect(isUserEmailUnverified()).toBe(false);
+      expect(assertEmailVerifiedForAction()).toBe(true);
+
+      // 4. Invité / anonyme / téléphone sans e-mail -> jamais bloqué par le contrôle e-mail
+      (auth as any).currentUser = {
+        uid: 'u_phone',
+        phoneNumber: '+2250700000000',
+        email: null,
+        emailVerified: false
+      };
+      expect(isUserEmailUnverified()).toBe(false);
+      expect(assertEmailVerifiedForAction()).toBe(true);
+      expect(isServerCallerEmailUnverified({ uid: 'u_phone', email: '', email_verified: false })).toBe(false);
+
+      // Invité non connecté
+      (auth as any).currentUser = null;
+      expect(isUserEmailUnverified({ id: 'guest_user_id', isAnonymous: true })).toBe(false);
+
+      // 5. Fondateur (supremeFounder) -> jamais bloqué même si emailVerified est false
+      (auth as any).currentUser = {
+        uid: 'u_founder',
+        email: SUPER_FOUNDER_EMAIL,
+        emailVerified: false
+      };
+      expect(isUserEmailUnverified()).toBe(false);
+      expect(assertEmailVerifiedForAction()).toBe(true);
+      expect(
+        isServerCallerEmailUnverified({
+          uid: 'u_founder',
+          email: SUPER_FOUNDER_EMAIL,
+          email_verified: false,
+          supremeFounder: true
+        })
+      ).toBe(false);
+    });
+
+    it('bloque toutes les écritures communautaires et commerciales côté client pour un e-mail non vérifié, puis les autorise dès que emailVerified passe à true', async () => {
+      const { auth } = await import('../config/firebase');
+      (auth as any).currentUser = {
+        uid: 'u_unverified_actions',
+        email: 'nonverifie@afrisos.ci',
+        emailVerified: false
+      };
+
+      expect((await PublicationService.toggleLike('pub_1', 'u_unverified_actions')).success).toBe(false);
+      expect((await PublicationService.toggleDislike('pub_1', 'u_unverified_actions')).success).toBe(false);
+      const commentRes = await PublicationService.addComment('pub_1', { id: 'u_unverified_actions', name: 'Test' }, 'Bonjour');
+      expect(commentRes.success).toBe(false);
+      expect(commentRes.error).toBe(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      const repRes = await PublicationService.reportPublication('pub_1', 'u_unverified_actions', 'Spam');
+      expect(repRes.success).toBe(false);
+      expect(repRes.error).toBe(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      const delRes = await PublicationService.deletePublication('pub_1', 'u_unverified_actions');
+      expect(delRes.success).toBe(false);
+      expect(delRes.error).toBe(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+
+      expect(() =>
+        addIncident({
+          authorId: 'u_unverified_actions',
+          type: 'accident',
+          title: 'Accident test',
+          description: 'Collision test',
+          severity: 'modere',
+          status: 'en_cours',
+          photos: [],
+          location: { lat: 5.35, lng: -4.01, addressName: 'Cocody', city: 'Abidjan', district: 'Cocody' }
+        })
+      ).toThrow(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      expect(await voteIncident('inc_1', 'confirm', 'u_unverified_actions')).toEqual({ incidents: [], pointsEarned: 0 });
+
+      const fakeFile = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });
+      const uploadRes = await MediaUploadService.uploadFile(fakeFile);
+      expect(uploadRes.success).toBe(false);
+      expect(uploadRes.error).toBe(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+
+      expect(EmergencyContactRepository.add({ name: 'Frère', phone: '+2250701020304', relation: 'Famille' })).toEqual([]);
+      expect(EmergencyContactRepository.remove('c_1')).toEqual([]);
+      const invContact = await EmergencyContactRepository.inviteContact({ id: 'c_1', name: 'Frère', phone: '+2250701020304', relation: 'Famille' });
+      expect(invContact).toEqual({ ok: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE });
+
+      await expect(FamilyRepository.createCircle('u_unverified_actions', 'Famille Test')).rejects.toThrow(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      await expect(UserFeedbackRepository.createSuggestion({ category: 'Idée', content: 'Ma suggestion' })).rejects.toThrow(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      const subRes = await SubscriptionService.createSubscriptionRequest({
+        userId: 'u_unverified_actions',
+        planId: 'PRO',
+        billingPeriod: 'monthly',
+        paymentMethod: 'wave',
+        payerPhone: '+22507000000',
+        transactionRef: 'REF123',
+        transferTimestamp: new Date().toISOString(),
+        proofMediaUrl: 'https://afrisos.online/proof.jpg'
+      });
+      expect(subRes.success).toBe(false);
+      expect(subRes.error).toBe(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+
+      const srvRes = await ServiceRequestService.createRequest({
+        serviceId: 'srv_1',
+        category: 'Remorquage',
+        urgency: 'HIGH',
+        location: { lat: 5.35, lng: -4.01, locationAvailable: true }
+      });
+      expect(srvRes.success).toBe(false);
+      expect(srvRes.error).toBe(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+
+      const avRes = await purchaseAvatarOnServer('av_1');
+      expect(avRes.success).toBe(false);
+      expect(avRes.error).toBe(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+
+      const topupRes = await createTopupRequestInFirestore('u_unverified_actions', 1000, 'WAVE', '+2250700', 'REF1', 'Nom', 'Compte', '2026-01-01', 'https://afrisos.online/p.jpg');
+      expect(topupRes.success).toBe(false);
+      expect(topupRes.error).toBe(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+
+      const packRes = await purchasePack('pack_1', 1000);
+      expect(packRes.success).toBe(false);
+      expect(packRes.error).toBe(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+
+      await expect(createBusinessAccountFirestore('Mon Entreprise', 'transport' as any, 'pro@afrisos.ci')).rejects.toThrow(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+
+      const verifRes = await VerificationService.submitRequest({
+        businessId: 'biz_1',
+        level: 'IDENTITY' as any,
+        payment: { method: 'WAVE', payerPhone: '0700', payerName: 'Test', transactionRef: 'TX', transferTimestamp: 'now', proofKey: 'k1' },
+        identity: { legalName: 'Test', idFrontKey: 'f', idBackKey: 'b', selfieKey: 's' }
+      });
+      expect(verifRes.success).toBe(false);
+      expect(verifRes.error).toBe(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+
+      // Dès que l'e-mail est vérifié, la publication et le like passent
+      (auth as any).currentUser = {
+        uid: 'u_unverified_actions',
+        email: 'nonverifie@afrisos.ci',
+        emailVerified: true
+      };
+      const verifiedPub = await PublicationService.createPublication({
+        authorId: 'u_unverified_actions',
+        authorName: 'Citoyen Vérifié',
+        caption: 'Signalement vérifié',
+        mediaType: 'TEXT',
+        location: { lat: 5.35, lng: -4.01, addressName: 'Cocody' }
+      });
+      expect(verifiedPub.success).toBe(true);
+      expect((await PublicationService.toggleLike('pub_1', 'u_unverified_actions')).success).toBe(true);
+    });
+
+    it('Support (handleSupportMessage), SOS et Profil (UserRepository.update) restent autorisés même pour un e-mail non vérifié', async () => {
+      const { auth } = await import('../config/firebase');
+      (auth as any).currentUser = {
+        uid: 'u_profile_unverified',
+        email: 'profil@afrisos.ci',
+        emailVerified: false
+      };
+
+      // Profil
+      UserRepository.save({
+        id: 'u_profile_unverified',
+        name: 'Kouamé Citoyen',
+        city: 'Abidjan',
+        district: 'Cocody',
+        role: 'USER',
+        trustScore: 10,
+        totalReports: 0,
+        totalConfirmations: 0,
+        usefulIncidentsCount: 0,
+        emergencyContacts: []
+      } as any);
+      const updatedProfile = UserRepository.get();
+      expect(updatedProfile?.name).toBe('Kouamé Citoyen');
+      expect(updatedProfile?.city).toBe('Abidjan');
+
+      // Support serveur
+      let supportStatus = 0;
+      let supportBody: any = null;
+      await handleSupportMessage(
+        {
+          _testAuthUser: {
+            uid: 'u_profile_unverified',
+            email: 'profil@afrisos.ci',
+            email_verified: false,
+            supremeFounder: false
+          },
+          headers: { authorization: 'Bearer mock_token' },
+          body: { message: '' }
+        } as any,
+        {
+          status: (code: number) => {
+            supportStatus = code;
+            return { json: (data: any) => { supportBody = data; } };
+          }
+        } as any
+      );
+      expect(supportStatus).toBe(400);
+      expect(supportBody?.error).not.toBe('EMAIL_NOT_VERIFIED');
+      expect(supportBody?.error).toContain('message ne peut pas être vide');
+
+      // Sync & delete contacts serveur bloqués (403 EMAIL_NOT_VERIFIED)
+      let syncStatus = 0;
+      await handleContactsSync(
+        {
+          _testAuthUser: { uid: 'u_profile_unverified', email: 'profil@afrisos.ci', email_verified: false },
+          body: { contacts: [] }
+        } as any,
+        { status: (c: number) => { syncStatus = c; return { json: () => {} }; } } as any
+      );
+      expect(syncStatus).toBe(403);
+
+      let delStatus = 0;
+      await handleContactDelete(
+        {
+          _testAuthUser: { uid: 'u_profile_unverified', email: 'profil@afrisos.ci', email_verified: false },
+          params: { id: 'c_1' }
+        } as any,
+        { status: (c: number) => { delStatus = c; return { json: () => {} }; } } as any
+      );
+      expect(delStatus).toBe(403);
+    });
+
+    it('cloneFirebaseUserReference crée une nouvelle référence d’objet React et AuthActionView appelle getIdToken(true) puis reload()', async () => {
+      const { auth } = await import('../config/firebase');
+      const getIdTokenSpy = vi.fn().mockResolvedValue('fresh_jwt_token');
+      const reloadSpy = vi.fn().mockImplementation(async () => {
+        (auth as any).currentUser.emailVerified = true;
+      });
+
+      const rawUser: any = {
+        uid: 'u_fresh_verify',
+        email: 'fresh@afrisos.ci',
+        emailVerified: false,
+        getIdToken: getIdTokenSpy,
+        reload: reloadSpy
+      };
+      (auth as any).currentUser = rawUser;
+
+      const cloned = cloneFirebaseUserReference(rawUser);
+      expect(cloned).not.toBe(rawUser);
+      expect(cloned?.uid).toBe('u_fresh_verify');
+      expect(typeof cloned?.getIdToken).toBe('function');
+
+      window.history.pushState({}, '', '/auth/action?mode=verifyEmail&oobCode=test_oob_123');
+      const verifiedEventSpy = vi.fn();
+      window.addEventListener('afrisos:email-verified', verifiedEventSpy);
+
+      render(<AuthActionView onGoHome={vi.fn()} />);
+
+      await waitFor(() => {
+        expect(getIdTokenSpy).toHaveBeenCalledWith(true);
+        expect(reloadSpy).toHaveBeenCalled();
+        expect(verifiedEventSpy).toHaveBeenCalled();
+      });
+
+      window.removeEventListener('afrisos:email-verified', verifiedEventSpy);
+      window.history.pushState({}, '', '/');
+    });
+  });
 });
+
 

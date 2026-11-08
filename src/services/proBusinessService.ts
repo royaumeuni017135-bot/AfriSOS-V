@@ -24,6 +24,7 @@ import {
 import { getCachedUserPlan } from '../hooks/useUserPlan';
 import { PLAN_LIMITS } from '../shared/proLimits';
 import { ProSimulationService } from '../utils/proSimulation';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 const BUSINESS_ACCOUNT_KEY = 'afrisos_pro_business_account_v1';
 const FLEETS_KEY = 'afrisos_pro_fleets_v1';
@@ -172,6 +173,9 @@ export async function createBusinessAccountFirestore(
   if (ProSimulationService.isActive()) {
     return ProSimulationService.getMockData(ProSimulationService.getSimulationState()!).businessAccount!;
   }
+  if (!assertEmailVerifiedForAction()) {
+    throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+  }
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error("Authentication required");
 
@@ -217,6 +221,9 @@ export async function createBusinessAccountFirestore(
 
 export async function deleteBusinessFirestore(businessId: string, confirmName: string): Promise<void> {
   if (ProSimulationService.isActive()) return;
+  if (!assertEmailVerifiedForAction()) {
+    throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+  }
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error("Authentication required");
 
@@ -242,6 +249,9 @@ export async function deleteBusinessFirestore(businessId: string, confirmName: s
 }
 
 export async function requestVerificationFirestore(businessId: string, rccmNumber?: string): Promise<BusinessAccount | null> {
+  if (!assertEmailVerifiedForAction()) {
+    throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+  }
   const localAcc = getStoredBusinessAccount();
   if (!localAcc || localAcc.id !== businessId) return null;
 
@@ -354,6 +364,9 @@ export async function addVehicleFirestore(
   registration?: string
 ): Promise<{ success: boolean; vehicle?: Vehicle; errorMsg?: string }> {
   if (ProSimulationService.isActive()) return { success: true };
+  if (!assertEmailVerifiedForAction()) {
+    return { success: false, errorMsg: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+  }
 
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error("Authentication required");
@@ -391,6 +404,7 @@ export async function toggleVehicleStatusFirestore(
   currentStatus: 'ACTIF' | 'INACTIF'
 ): Promise<void> {
   if (ProSimulationService.isActive()) return;
+  if (!assertEmailVerifiedForAction()) return;
   const newStatus: 'ACTIF' | 'INACTIF' = currentStatus === 'ACTIF' ? 'INACTIF' : 'ACTIF';
   const now = new Date().toISOString();
 
@@ -412,6 +426,7 @@ export async function toggleVehicleStatusFirestore(
 
 export async function deleteVehicleFirestore(businessId: string, vehicleId: string): Promise<void> {
   if (ProSimulationService.isActive()) return;
+  if (!assertEmailVerifiedForAction()) return;
   const localVehicles = getStoredVehicles(businessId);
   const updated = localVehicles.filter(v => v.id !== vehicleId);
   saveVehiclesLocally(businessId, updated);
@@ -465,6 +480,9 @@ export async function addBusinessMemberFirestore(
   role: MemberRole
 ): Promise<{ success: boolean; member?: BusinessMember; limitReached?: boolean; errorMsg?: string }> {
   if (ProSimulationService.isActive()) return { success: true };
+  if (!assertEmailVerifiedForAction()) {
+    return { success: false, errorMsg: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+  }
 
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error("Authentication required");
@@ -503,6 +521,7 @@ export async function addBusinessMemberFirestore(
 
 export async function deleteBusinessMemberFirestore(businessId: string, memberId: string): Promise<void> {
   if (ProSimulationService.isActive()) return;
+  if (!assertEmailVerifiedForAction()) return;
   const localMembers = getStoredMembers(businessId);
   const updated = localMembers.filter(m => m.id !== memberId);
   saveMembersLocally(businessId, updated);
@@ -521,6 +540,7 @@ export async function updateBusinessFirestore(
   updates: Partial<BusinessAccount>
 ): Promise<void> {
   if (ProSimulationService.isActive()) return;
+  if (!assertEmailVerifiedForAction()) return;
   const localAcc = getStoredBusinessAccount();
   if (localAcc && localAcc.id === businessId) {
     const updated = { ...localAcc, ...updates, updatedAt: new Date().toISOString() };
@@ -545,6 +565,7 @@ export async function changeMemberRoleFirestore(
   newRole: MemberRole
 ): Promise<void> {
   if (ProSimulationService.isActive()) return;
+  if (!assertEmailVerifiedForAction()) return;
   const localMembers = getStoredMembers(businessId);
   const updated = localMembers.map(m => m.id === memberId ? { ...m, role: newRole } : m);
   saveMembersLocally(businessId, updated);

@@ -9,6 +9,7 @@ import { calculatePublicationExpiresAt } from '../config/expirationConfig';
 import { SUPER_FOUNDER_EMAIL, isSupremeFounder, isBlacklistedFounderEmail } from '../config/founder';
 import { isIncidentExpired, getIncidentExpirationDate } from './IncidentExpirationService';
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 export { SUPER_FOUNDER_EMAIL };
 const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
@@ -357,10 +358,10 @@ export class PublicationService {
     error?: string; 
   }> {
     // 0. Contrôle de vérification d'e-mail : publication bloquée pour les comptes e-mail non vérifiés
-    if (auth?.currentUser?.email && auth.currentUser.emailVerified === false && !this.isFounder(auth.currentUser.email)) {
+    if (!assertEmailVerifiedForAction()) {
       return {
         success: false,
-        error: "Veuillez confirmer votre adresse e-mail pour publier sur le fil citoyen."
+        error: UNVERIFIED_EMAIL_ACTION_MESSAGE
       };
     }
 
@@ -526,6 +527,9 @@ export class PublicationService {
     reporterId: string, 
     reason?: string
   ): Promise<{ success: boolean; error?: string; newStatus?: CitizenPublicationStatus }> {
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+    }
     const all = PublicationRepository.getAll();
     const pub = all.find(p => p.id === publicationId);
     if (!pub) {
@@ -641,6 +645,9 @@ export class PublicationService {
     requestingUserId: string, 
     requestingUserEmail?: string
   ): Promise<{ success: boolean; error?: string }> {
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+    }
     const all = PublicationRepository.getAll();
     const pub = all.find(p => p.id === publicationId);
 
@@ -717,6 +724,9 @@ export class PublicationService {
     dislikedBy: string[];
     isLiked: boolean 
   }> {
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, likesCount: 0, likedBy: [], dislikesCount: 0, dislikedBy: [], isLiked: false };
+    }
     return PublicationRepository.toggleLike(publicationId, userId, _altUserId, desiredLiked);
   }
 
@@ -737,6 +747,9 @@ export class PublicationService {
     likedBy: string[];
     isDisliked: boolean 
   }> {
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, dislikesCount: 0, dislikedBy: [], likesCount: 0, likedBy: [], isDisliked: false };
+    }
     return PublicationRepository.toggleDislike(publicationId, userId, _altUserId, desiredDisliked);
   }
 
@@ -785,6 +798,9 @@ export class PublicationService {
     },
     content: string
   ): Promise<{ success: boolean; comment?: CitizenPublicationComment; error?: string }> {
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+    }
     const trimmed = content.trim();
     if (!trimmed) {
       return { success: false, error: 'Le commentaire ne peut pas être vide.' };

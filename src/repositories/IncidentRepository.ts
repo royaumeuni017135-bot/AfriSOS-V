@@ -8,6 +8,7 @@ import { NotificationRepository } from './NotificationRepository';
 import { sanitizeForFirestore } from './PublicationRepository';
 import { UserRepository } from './UserRepository';
 import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo, isSimplePublicAvatarUrl, getPublicAuthorName } from '../utils/publicIdentity';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
 const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
@@ -326,6 +327,9 @@ export class IncidentRepository {
   }
 
   static add(incident: Incident): Incident[] {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     const currentAuthUid = auth?.currentUser?.uid;
     const effectiveAuthorId = currentAuthUid || incident.authorId || 'sentinel_guest';
     const authorKey = effectiveAuthorId;
@@ -511,6 +515,12 @@ export class IncidentRepository {
 
   static async update(incidentId: string, updates: Partial<Incident>, options?: { strict?: boolean }): Promise<Incident[]> {
     const all = this.getAll();
+    if (!assertEmailVerifiedForAction()) {
+      if (options?.strict) {
+        throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      }
+      return all;
+    }
     const updated = all.map(inc => inc.id === incidentId ? { ...inc, ...updates, updatedAt: new Date().toISOString() } : inc);
     this.saveAll(updated);
 
@@ -548,6 +558,9 @@ export class IncidentRepository {
   static async delete(incidentId: string): Promise<{ success: boolean; error?: string }> {
     if (!incidentId) {
       return { success: false, error: 'Identifiant de signalement manquant.' };
+    }
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
     }
 
     if (db) {
