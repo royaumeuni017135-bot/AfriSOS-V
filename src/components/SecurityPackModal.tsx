@@ -27,6 +27,7 @@ import {
   getPacks,
   getMyPlan,
   purchasePack,
+  startFreeTrial,
   getSecurityPackEffectivePriceXof,
   resetSecurityPackPurchaseAttempt,
   MySecurityPlanResponse
@@ -70,10 +71,32 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
   const [confirmingPack, setConfirmingPack] = useState<SecurityPackConfig | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [insufficientBalanceState, setInsufficientBalanceState] = useState<boolean>(false);
+  const [startingTrial, setStartingTrial] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error' | 'warning';
     message: string;
   } | null>(null);
+
+  const handleStartTrial = async () => {
+    if (startingTrial) return;
+    setStartingTrial(true);
+    setFeedback(null);
+    try {
+      const result = await startFreeTrial();
+      if (result.success) {
+        setFeedback({ type: 'success', message: result.message || 'Essai gratuit activé !' });
+        try {
+          setMyPlan(await getMyPlan());
+        } catch {
+          // La bannière sera rafraîchie à la prochaine ouverture
+        }
+      } else {
+        setFeedback({ type: 'error', message: result.error || "Impossible d'activer l'essai gratuit." });
+      }
+    } finally {
+      setStartingTrial(false);
+    }
+  };
 
   const loadPacksAndPlan = useCallback(async () => {
     setLoadingData(true);
@@ -412,6 +435,28 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* ESSAI GRATUIT (affiché seulement si le Fondateur l'a activé et que l'essai n'a pas été utilisé) */}
+          {myPlan.trial?.available && (
+            <div className="mx-4 mt-3 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/40 flex items-center justify-between gap-3 flex-wrap">
+              <div className="min-w-0 text-xs">
+                <p className="font-black text-emerald-800 dark:text-emerald-300">
+                  🎁 Essai gratuit de {myPlan.trial.days} jour{myPlan.trial.days > 1 ? 's' : ''}
+                </p>
+                <p className="text-[11px] text-gray-600 dark:text-gray-400">
+                  Teste le Pack Sécurité sans payer. Une seule fois, il s'arrête tout seul à la fin.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleStartTrial}
+                disabled={startingTrial}
+                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black min-h-[44px] cursor-pointer disabled:opacity-60"
+              >
+                {startingTrial ? 'Activation…' : "J'essaie gratuitement"}
+              </button>
+            </div>
+          )}
 
           {/* BANNIÈRE DE RETOUR (SUCCÈS / ERREUR / PRIX CHANGÉ / SOLDE INSUFFISANT) */}
           {feedback && (
