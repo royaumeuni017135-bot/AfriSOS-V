@@ -3119,14 +3119,105 @@ app.post("/api/admin/wallet/validate-topup", async (req, res) => {
 
       return { 
         success: true, 
-        message: `Recharge validée : +${finalAmount.toLocaleString("fr-FR")} XOF crédités.` 
+        message: `Recharge validée : +${finalAmount.toLocaleString("fr-FR")} XOF crédités.`,
+        _receipt: { uid, amount: finalAmount, reference: topupData.operatorReference || "" }
       };
     });
 
-    return res.status(200).json(result);
+    const { _receipt, ...topupResponse } = result as any;
+    if (_receipt) {
+      void createReceiptAndSend({
+        userId: _receipt.uid,
+        kind: "TOPUP",
+        title: "Recharge du portefeuille AfriSOS",
+        amountXof: _receipt.amount,
+        reference: _receipt.reference ? String(_receipt.reference) : undefined,
+        dedupeKey: `topup_${requestId}`
+      });
+    }
+    return res.status(200).json(topupResponse);
   } catch (err: any) {
     console.error("[Topup Validation Error]:", err);
     return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// --- Reçus e-mail : liste, réglage envoi automatique, renvoi (Fondateur uniquement) ---
+app.get("/api/admin/receipts", async (req, res) => {
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) {
+    return res.status(403).json({ success: false, error: authUser.error || "Accès strictement réservé au Fondateur AfriSOS." });
+  }
+  if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+  try {
+    const [snap, autoSend] = await Promise.all([
+      adminDb.collection("receipts").orderBy("createdAt", "desc").limit(50).get(),
+      isReceiptAutoSendEnabled()
+    ]);
+    const items: any[] = [];
+    snap.forEach((d) => items.push(d.data()));
+    const emailByUid: Record<string, string> = {};
+    const uids = Array.from(new Set(items.map((i) => String(i.userId || "")).filter(Boolean)));
+    if (adminAuth && uids.length > 0) {
+      try {
+        const found = await adminAuth.getUsers(uids.slice(0, 100).map((uid: string) => ({ uid })));
+        (found?.users || []).forEach((u: any) => { if (u?.uid && u?.email) emailByUid[u.uid] = u.email; });
+      } catch {
+        // e-mails non résolus : on affiche seulement l'identifiant
+      }
+    }
+    return res.json({
+      success: true,
+      autoSend,
+      receipts: items.map((i) => ({ ...i, email: emailByUid[String(i.userId)] || null }))
+    });
+  } catch (err: any) {
+    console.error("[Admin Receipts List Error]:", err);
+    return res.status(500).json({ success: false, error: "Impossible de lire les reçus." });
+  }
+});
+
+app.post("/api/admin/receipts/settings", async (req, res) => {
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) {
+    return res.status(403).json({ success: false, error: authUser.error || "Accès strictement réservé au Fondateur AfriSOS." });
+  }
+  if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+  const { autoSend } = req.body || {};
+  if (typeof autoSend !== "boolean") {
+    return res.status(400).json({ success: false, error: "autoSend doit être vrai ou faux." });
+  }
+  try {
+    await adminDb.collection("appSettings").doc("receipts").set(
+      { autoSend, updatedAt: new Date().toISOString(), updatedBy: authUser.email || authUser.uid || "Fondateur" },
+      { merge: true }
+    );
+    return res.json({ success: true, autoSend, message: autoSend ? "Envoi automatique des reçus activé." : "Envoi automatique des reçus désactivé." });
+  } catch (err: any) {
+    console.error("[Admin Receipts Settings Error]:", err);
+    return res.status(500).json({ success: false, error: "Impossible d'enregistrer le réglage." });
+  }
+});
+
+app.post("/api/admin/receipts/resend", async (req, res) => {
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) {
+    return res.status(403).json({ success: false, error: authUser.error || "Accès strictement réservé au Fondateur AfriSOS." });
+  }
+  if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+  const receiptId = typeof req.body?.receiptId === "string" ? req.body.receiptId.trim() : "";
+  if (!receiptId || !receiptId.startsWith("rcpt_")) {
+    return res.status(400).json({ success: false, error: "Identifiant de reçu invalide." });
+  }
+  try {
+    const result = await deliverReceiptEmail(receiptId);
+    if (!result.ok) {
+      return res.status(502).json({ success: false, status: result.status, error: result.error || "Envoi impossible." });
+    }
+    return res.json({ success: true, status: "SENT", message: "Reçu envoyé par e-mail." });
+  } catch (err: any) {
+    console.error("[Admin Receipts Resend Error]:", err);
+    return res.status(500).json({ success: false, error: "Impossible de renvoyer le reçu." });
   }
 });
 
@@ -16949,6 +17040,17 @@ async function startServer() {
         return evaluated;
       });
 
+      if (!txResult.alreadyProcessed && txResult.writes) {
+        void createReceiptAndSend({
+          userId: uid,
+          kind: "SECURITY_PACK",
+          title: `Achat ${txResult.writes.entitlement.label}`,
+          amountXof: txResult.writes.priceXofPaid,
+          detail: `Valable jusqu'au ${new Date(txResult.writes.entitlement.expiresAt).toLocaleDateString("fr-FR", { timeZone: "Africa/Abidjan" })}`,
+          dedupeKey: `secpack_${uid}_${cleanIdempotencyKey}`
+        });
+      }
+
       return res.status(200).json(txResult.response);
     } catch (err: any) {
       if (err.message === "PRICE_CHANGED") {
@@ -20990,6 +21092,121 @@ export async function executePurchaseWatcherNumber(
       throw err;
     }
   });
+}
+
+// ============================================================================
+// REÇUS PAR E-MAIL (collection `receipts`, écriture serveur uniquement)
+// ============================================================================
+async function isReceiptAutoSendEnabled(): Promise<boolean> {
+  if (!adminDb) return false;
+  try {
+    const snap = await adminDb.collection("appSettings").doc("receipts").get();
+    // Actif par défaut tant que le Fondateur ne l'a pas coupé
+    return snap.exists ? snap.data()?.autoSend !== false : true;
+  } catch {
+    return true;
+  }
+}
+
+async function deliverReceiptEmail(receiptId: string): Promise<{ ok: boolean; status: string; error?: string }> {
+  if (!adminDb || !adminAuth) return { ok: false, status: "FAILED", error: "Service indisponible." };
+  const ref = adminDb.collection("receipts").doc(receiptId);
+  const snap = await ref.get();
+  if (!snap.exists) return { ok: false, status: "FAILED", error: "Reçu introuvable." };
+  const r: any = snap.data();
+  const nowIso = new Date().toISOString();
+  const attempts = Number(r.attempts || 0) + 1;
+
+  const fail = async (status: string, error: string) => {
+    await ref.set({ emailStatus: status, emailError: error.slice(0, 200), attempts, lastAttemptAt: nowIso }, { merge: true });
+    return { ok: false, status, error };
+  };
+
+  const resendApiKey = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
+  if (!resendApiKey) return fail("FAILED", "Service d'envoi d'e-mail non configuré.");
+
+  let email = "";
+  try {
+    const u = await adminAuth.getUser(r.userId);
+    if (u?.email && u.emailVerified) email = String(u.email).trim();
+  } catch {
+    // utilisateur introuvable
+  }
+  if (!email) return fail("SKIPPED", "Pas d'e-mail vérifié sur ce compte.");
+
+  const { buildReceiptEmailContent } = await import("./src/config/receiptEmail");
+  const { subject, html, text } = buildReceiptEmailContent({
+    receiptNumber: r.receiptNumber,
+    kind: r.kind,
+    title: r.title,
+    amountXof: r.amountXof,
+    reference: r.reference || undefined,
+    dateIso: r.createdAt,
+    detail: r.detail || undefined
+  });
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const resp = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      signal: controller.signal,
+      headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: "AfriSOS <noreply@afrisos.online>",
+        reply_to: "afrisos.app@gmail.com",
+        to: email,
+        subject,
+        html,
+        text
+      })
+    }).finally(() => clearTimeout(timer));
+    if (!resp.ok) return fail("FAILED", `Envoi refusé (code ${resp.status}).`);
+  } catch (e: any) {
+    return fail("FAILED", e?.name === "AbortError" ? "Délai dépassé." : "Erreur réseau.");
+  }
+
+  await ref.set({ emailStatus: "SENT", emailSentAt: nowIso, emailError: null, attempts, lastAttemptAt: nowIso }, { merge: true });
+  return { ok: true, status: "SENT" };
+}
+
+/** Crée le reçu puis tente l'envoi. Ne lève JAMAIS d'erreur : un échec de reçu ne doit pas gêner l'achat. */
+async function createReceiptAndSend(params: {
+  userId: string;
+  kind: "TOPUP" | "SECURITY_PACK";
+  title: string;
+  amountXof: number;
+  reference?: string;
+  detail?: string;
+  dedupeKey: string;
+}): Promise<void> {
+  try {
+    if (!adminDb) return;
+    const { buildReceiptNumber } = await import("./src/config/receiptEmail");
+    const safeKey = params.dedupeKey.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+    const receiptId = `rcpt_${safeKey}`;
+    const ref = adminDb.collection("receipts").doc(receiptId);
+    const existing = await ref.get();
+    if (existing.exists) return; // déjà créé (idempotence)
+    const nowIso = new Date().toISOString();
+    const autoSend = await isReceiptAutoSendEnabled();
+    await ref.set({
+      id: receiptId,
+      receiptNumber: buildReceiptNumber(receiptId, nowIso),
+      userId: params.userId,
+      kind: params.kind,
+      title: params.title,
+      amountXof: Math.round(Number(params.amountXof) || 0),
+      reference: params.reference || null,
+      detail: params.detail || null,
+      createdAt: nowIso,
+      emailStatus: autoSend ? "PENDING" : "NOT_SENT",
+      attempts: 0
+    });
+    if (autoSend) await deliverReceiptEmail(receiptId);
+  } catch (err: any) {
+    console.warn("[Receipt] Création/envoi du reçu impossible:", err?.message || err);
+  }
 }
 
 function buildAfriSOSVerificationEmailContent(verificationLink: string): { html: string; text: string } {
