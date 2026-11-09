@@ -155,6 +155,30 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
     loadData();
   }, [activeTab]);
 
+  // Confidentialité : nettoyage unique des e-mails restés dans les profils Sentinelles publics.
+  // Silencieux, sans danger si relancé ; ne s'exécute qu'une fois par appareil.
+  useEffect(() => {
+    const FLAG = 'afrisos_sentinel_private_purge_v1';
+    try {
+      if (localStorage.getItem(FLAG) === 'done') return;
+    } catch {}
+    (async () => {
+      try {
+        const idToken = await auth?.currentUser?.getIdToken();
+        if (!idToken) return;
+        const res = await fetch('/api/founder/sentinel-profiles/purge-private-fields', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}` }
+        });
+        if (res.ok) {
+          try { localStorage.setItem(FLAG, 'done'); } catch {}
+        }
+      } catch {
+        // Réessayé à la prochaine ouverture
+      }
+    })();
+  }, []);
+
   const loadData = async () => {
     const list = SentinelService.getStoredProfiles();
     setProfiles(list);
