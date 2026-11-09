@@ -24,8 +24,7 @@ import {
   where, 
   orderBy, 
   limit, 
-  serverTimestamp 
-} from 'firebase/firestore';
+  serverTimestamp, deleteField } from 'firebase/firestore';
 import { FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
 export { FOUNDER_EMAIL, isSupremeFounder };
 
@@ -498,7 +497,11 @@ export class SentinelService {
     if (isFirestore(db)) {
       try {
         const ref = doc(db, 'sentinelProfiles', userId);
-        await setDoc(ref, profile, { merge: true });
+        // Confidentialité : le profil Sentinelle est lisible publiquement.
+        // On n'y écrit JAMAIS l'e-mail de la personne ni l'e-mail de celui qui l'a validée,
+        // et on retire ceux qui auraient été enregistrés avant.
+        const { userEmail: _privateEmail, verifiedBy: _privateVerifier, ...publicProfile } = profile as any;
+        await setDoc(ref, { ...publicProfile, userEmail: deleteField(), verifiedBy: deleteField() }, { merge: true });
 
         // Update user role document in /users/{uid} as well
         const userRef = doc(db, 'users', userId);

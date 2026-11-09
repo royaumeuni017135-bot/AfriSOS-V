@@ -11216,6 +11216,49 @@ app.post("/api/notifications/test-sos", async (req, res) => {
 });
 
 // 4.6. Test SMS Endpoint for Founder
+// Confidentialité : retire userEmail / verifiedBy des profils Sentinelles (lisibles publiquement).
+// Réservé au Fondateur, à lancer une seule fois. Sans danger si relancé.
+app.post("/api/founder/sentinel-profiles/purge-private-fields", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) {
+      res.status(401).json({ success: false, error: "Authentification requise." });
+      return;
+    }
+    const founderUids = await getFounderUids(authUser);
+    if (!founderUids.has(authUser.uid)) {
+      res.status(403).json({ success: false, error: "Accès refusé. Réservé au Fondateur." });
+      return;
+    }
+    if (!adminDb) {
+      res.status(500).json({ success: false, error: "Base de données indisponible." });
+      return;
+    }
+    const snap = await adminDb.collection("sentinelProfiles").get();
+    let cleaned = 0;
+    let batch = adminDb.batch();
+    let inBatch = 0;
+    for (const d of snap.docs) {
+      const data = d.data() || {};
+      if ("userEmail" in data || "verifiedBy" in data) {
+        batch.update(d.ref, { userEmail: FieldValue.delete(), verifiedBy: FieldValue.delete() });
+        cleaned++;
+        inBatch++;
+        if (inBatch >= 400) {
+          await batch.commit();
+          batch = adminDb.batch();
+          inBatch = 0;
+        }
+      }
+    }
+    if (inBatch > 0) await batch.commit();
+    res.json({ success: true, scanned: snap.size, cleaned });
+  } catch (err: any) {
+    console.error("[SentinelPurge] error:", err?.message || err);
+    res.status(500).json({ success: false, error: "Nettoyage impossible." });
+  }
+});
+
 app.post("/api/sms/test", async (req, res) => {
   try {
     const authUser = await authenticateFirebaseRequest(req);

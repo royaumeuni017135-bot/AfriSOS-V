@@ -225,6 +225,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // États du fil et des données réelles
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
+  const [isLoadingMoreFeed, setIsLoadingMoreFeed] = useState(false);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [activeFilter, setActiveFilter] = useState<FeedFilter>(initialFilter);
 
@@ -1898,7 +1899,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onClick={onOpenPublications}
               className="text-xs font-bold text-[var(--afrisos-gold)] hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
             >
-              <span>Voir tout ({unifiedFeedItems.length})</span>
+              <span>Voir tout</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           )}
@@ -1990,6 +1991,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
               />
             );
           })}
+
+          {/* « Voir plus » : charge 50 publications et signalements plus anciens */}
+          {(PublicationRepository.canLoadMoreFeed?.() || IncidentRepository.canLoadMoreFeed?.()) && (
+            <button
+              type="button"
+              data-testid="feed-load-more"
+              disabled={isLoadingMoreFeed}
+              onClick={() => {
+                setIsLoadingMoreFeed(true);
+                PublicationRepository.loadMoreFeed?.();
+                IncidentRepository.loadMoreFeed?.();
+                window.setTimeout(() => setIsLoadingMoreFeed(false), 2500);
+              }}
+              className="w-full py-3 rounded-2xl border border-[var(--afrisos-gold)] text-[var(--afrisos-gold)] text-xs font-black uppercase tracking-wider disabled:opacity-50 cursor-pointer"
+            >
+              {isLoadingMoreFeed ? 'Chargement…' : 'Voir plus'}
+            </button>
+          )}
         </div>
       </section>
     );

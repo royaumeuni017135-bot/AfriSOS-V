@@ -11,7 +11,10 @@ import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo, 
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
-const INCIDENTS_FEED_LIMIT = 100;
+const INCIDENTS_FEED_PAGE = 50;
+let incidentsFeedLimit = 100;
+let lastIncidentsSnapshotSize = 0;
+let incidentsFeedUnsubscribe: (() => void) | null = null;
 const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
 const LEGACY_STORAGE_KEY_V1 = 'afrisos_incidents_v1';
 const PENDING_SYNC_KEY = 'afrisos_pending_incidents_sync_v1';
@@ -659,14 +662,30 @@ export class IncidentRepository {
     }
   }
 
+  /** Vrai s'il y a probablement d'autres signalements plus anciens à charger (« Voir plus »). */
+  static canLoadMoreFeed(): boolean {
+    return lastIncidentsSnapshotSize >= incidentsFeedLimit;
+  }
+
+  /** « Voir plus » : élargit la fenêtre d'écoute de 50 signalements et se réabonne. */
+  static loadMoreFeed(): void {
+    if (!db) return;
+    incidentsFeedLimit += INCIDENTS_FEED_PAGE;
+    try { incidentsFeedUnsubscribe?.(); } catch {}
+    incidentsFeedUnsubscribe = null;
+    isFirestoreSubscribed = false;
+    this.initFirestoreSync();
+  }
+
   static initFirestoreSync(): void {
     if (!db || isFirestoreSubscribed) return;
     try {
       isFirestoreSubscribed = true;
       this.retryPendingSync();
       // Allègement : seuls les signalements les plus récents sont écoutés (coût Firestore et vitesse)
-      const incidentsCol = query(collection(db, 'incidents'), orderBy('createdAt', 'desc'), limit(INCIDENTS_FEED_LIMIT));
-      onSnapshot(incidentsCol, (snapshot) => {
+      const incidentsCol = query(collection(db, 'incidents'), orderBy('createdAt', 'desc'), limit(incidentsFeedLimit));
+      incidentsFeedUnsubscribe = onSnapshot(incidentsCol, (snapshot) => {
+        lastIncidentsSnapshotSize = snapshot.size;
         const demoActive = this.isDemoMode();
         const deletedIds = getDeletedIncidentIds();
         const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;

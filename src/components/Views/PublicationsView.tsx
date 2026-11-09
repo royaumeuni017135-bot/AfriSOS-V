@@ -158,6 +158,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   
   // États locaux
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
+  const [isLoadingMoreFeed, setIsLoadingMoreFeed] = useState(false);
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'RESOLVED'>('ALL');
   const [savedIds, setSavedIds] = useState<string[]>(() => PublicationService.getSavedPublicationIds(user.id));
@@ -1148,6 +1149,24 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
               </div>
             </section>
           ))
+        )}
+
+        {/* « Voir plus » : charge 50 publications et signalements plus anciens (même réglage que l'accueil) */}
+        {(PublicationRepository.canLoadMoreFeed?.() || IncidentRepository.canLoadMoreFeed?.()) && (
+          <button
+            type="button"
+            data-testid="publications-load-more"
+            disabled={isLoadingMoreFeed}
+            onClick={() => {
+              setIsLoadingMoreFeed(true);
+              PublicationRepository.loadMoreFeed?.();
+              IncidentRepository.loadMoreFeed?.();
+              window.setTimeout(() => setIsLoadingMoreFeed(false), 2500);
+            }}
+            className="w-full py-3 rounded-2xl border border-[var(--afrisos-gold)] text-[var(--afrisos-gold)] text-xs font-black uppercase tracking-wider disabled:opacity-50 cursor-pointer"
+          >
+            {isLoadingMoreFeed ? 'Chargement…' : 'Voir plus'}
+          </button>
         )}
       </div>
       )}
