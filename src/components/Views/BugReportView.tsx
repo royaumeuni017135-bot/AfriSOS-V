@@ -16,6 +16,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { UserFeedbackRepository } from '../../repositories/UserFeedbackRepository';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useAuth } from '../../context/AuthContext';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 
 export interface BugReportViewProps {
   onBack?: () => void;
@@ -115,6 +116,12 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
       triggerAuthRequiredModal("Connectez-vous pour envoyer votre retour.");
       return;
     }
+
+    if (!assertEmailVerifiedForAction()) {
+      setErrorMessage(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      return;
+    }
+
     if (!description.trim()) {
       setErrorMessage('Veuillez décrire le problème rencontré.');
       return;

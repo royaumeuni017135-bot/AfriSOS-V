@@ -428,6 +428,14 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
   const handlePreSubmitCheck = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal("Pour publier un signalement d'incident, vous devez vous connecter avec votre compte Google.");
+      return;
+    }
+    if (!assertEmailVerifiedForAction(user || firebaseUser)) {
+      setSubmissionError(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      return;
+    }
     if (!isFormValid) {
       if (!isCategoryValid) alert('Veuillez sélectionner une catégorie d\'incident.');
       else if (!isDescriptionValid) alert('Veuillez fournir une description d\'au moins 10 caractères.');

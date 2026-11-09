@@ -119,7 +119,7 @@ export function isUserEmailUnverified(candidate?: EmailVerificationCandidate | n
     const hasOnlyOAuthVerifiedProvider = providers.every(
       (p) => p?.providerId === 'google.com' || p?.providerId === 'apple.com'
     );
-    if (hasOnlyOAuthVerifiedProvider && emailVerified !== false) {
+    if (hasOnlyOAuthVerifiedProvider) {
       return false;
     }
   }

@@ -1,0 +1,1089 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  ArrowLeft,
+  UserSearch,
+  PhoneCall,
+  AlertTriangle,
+  Plus,
+  MapPin,
+  Calendar,
+  ShieldAlert,
+  MessageSquare,
+  Flag,
+  Trash2,
+  Camera,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  Loader2,
+  Lock
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
+import { MediaUploadService } from '../../services/MediaUploadService';
+
+export type MissingPersonCategory =
+  | 'ENFANT_MINEUR'
+  | 'PERSONNE_AGEE_VULNERABLE'
+  | 'VICTIME_NON_IDENTIFIEE';
+
+export type MissingPersonGender = 'M' | 'F' | 'OTHER' | 'UNKNOWN';
+export type MissingPersonRelationship = 'FAMILLE' | 'TEMOIN';
+export type MissingPersonStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'FOUND' | 'ARCHIVED';
+
+export interface MissingPersonTipItem {
+  id: string;
+  message: string;
+  seenDistrict?: string;
+  createdAt?: string | null;
+}
+
+export interface MissingPersonPublicItem {
+  id: string;
+  firstNameOrUnknown: string;
+  approxAge: string;
+  gender: MissingPersonGender;
+  category: MissingPersonCategory;
+  description: string;
+  city: string;
+  district: string;
+  lastSeenDate: string;
+  status: MissingPersonStatus;
+  photoKeys: string[];
+  createdAt: string | null;
+  updatedAt: string | null;
+  resolvedAt?: string | null;
+  myDeclaration?: {
+    relationship: MissingPersonRelationship;
+    rejectionReason: string;
+  };
+  tips?: MissingPersonTipItem[];
+}
+
+interface MissingPersonsViewProps {
+  onBack: () => void;
+  defaultCity?: string;
+  onNotify?: (msg: string) => void;
+}
+
+export const CATEGORY_LABELS: Record<MissingPersonCategory, string> = {
+  ENFANT_MINEUR: 'Enfant mineur',
+  PERSONNE_AGEE_VULNERABLE: 'Personne âgée ou vulnérable',
+  VICTIME_NON_IDENTIFIEE: 'Victime non identifiée'
+};
+
+export const GENDER_LABELS: Record<MissingPersonGender, string> = {
+  M: 'Masculin',
+  F: 'Féminin',
+  OTHER: 'Autre',
+  UNKNOWN: 'Non précisé'
+};
+
+export const PrivateMissingPersonPhoto: React.FC<{
+  missingId: string;
+  photoKey: string;
+  alt: string;
+  className?: string;
+  getToken: () => Promise<string | null>;
+}> = ({ missingId, photoKey, alt, className, getToken }) => {
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadSignedUrl() {
+      try {
+        const token = await getToken();
+        if (!token) {
+          if (!cancelled) setFailed(true);
+          return;
+        }
+        const params = new URLSearchParams({ id: missingId, key: photoKey });
+        const res = await fetch(`/api/missing-persons/photo-signed-url?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) {
+          if (!cancelled) setFailed(true);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled && data.signedUrl) {
+          setSignedUrl(data.signedUrl);
+        } else if (!cancelled) {
+          setFailed(true);
+        }
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    }
+    loadSignedUrl();
+    return () => {
+      cancelled = true;
+    };
+  }, [missingId, photoKey, getToken]);
+
+  if (failed) {
+    return (
+      <div className={`flex items-center justify-center bg-white/5 text-gray-500 text-xs ${className || ''}`}>
+        Photo protégée
+      </div>
+    );
+  }
+
+  if (!signedUrl) {
+    return (
+      <div className={`flex items-center justify-center bg-white/5 text-gray-400 ${className || ''}`}>
+        <Loader2 className="w-4 h-4 animate-spin" />
+      </div>
+    );
+  }
+
+  return <img src={signedUrl} alt={alt} className={className} loading="lazy" />;
+};
+
+export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
+  onBack,
+  defaultCity = '',
+  onNotify
+}) => {
+  const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
+  const [activeTab, setActiveTab] = useState<'public' | 'mine' | 'declare'>('public');
+  const [cityFilter, setCityFilter] = useState<string>('');
+  const [items, setItems] = useState<MissingPersonPublicItem[]>([]);
+  const [myItems, setMyItems] = useState<MissingPersonPublicItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+
+  // Formulaire de déclaration
+  const [firstNameOrUnknown, setFirstNameOrUnknown] = useState('');
+  const [approxAge, setApproxAge] = useState('');
+  const [gender, setGender] = useState<MissingPersonGender>('UNKNOWN');
+  const [category, setCategory] = useState<MissingPersonCategory>('ENFANT_MINEUR');
+  const [description, setDescription] = useState('');
+  const [city, setCity] = useState(defaultCity || '');
+  const [district, setDistrict] = useState('');
+  const [lastSeenDate, setLastSeenDate] = useState('');
+  const [relationship, setRelationship] = useState<MissingPersonRelationship>('FAMILLE');
+  const [policeReportNumber, setPoliceReportNumber] = useState('');
+  const [certifiedAccurate, setCertifiedAccurate] = useState(false);
+  const [photoKeys, setPhotoKeys] = useState<string[]>([]);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Modales "J'ai une information" & "Signaler cette fiche"
+  const [tipTarget, setTipTarget] = useState<MissingPersonPublicItem | null>(null);
+  const [tipMessage, setTipMessage] = useState('');
+  const [tipDistrict, setTipDistrict] = useState('');
+  const [sendingTip, setSendingTip] = useState(false);
+
+  const [reportTarget, setReportTarget] = useState<MissingPersonPublicItem | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [sendingReport, setSendingReport] = useState(false);
+
+  const getToken = useCallback(async (): Promise<string | null> => {
+    if (!firebaseUser) return null;
+    try {
+      return await firebaseUser.getIdToken();
+    } catch {
+      return null;
+    }
+  }, [firebaseUser]);
+
+  const fetchFiches = useCallback(async () => {
+    if (isGuest || !firebaseUser) {
+      setItems([]);
+      setMyItems([]);
+      return;
+    }
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const token = await getToken();
+      if (!token) {
+        setErrorMsg('Connexion requise pour consulter les avis de personnes disparues.');
+        setLoading(false);
+        return;
+      }
+      const params = new URLSearchParams({ mine: 'true' });
+      if (cityFilter.trim()) {
+        params.set('city', cityFilter.trim());
+      }
+      const res = await fetch(`/api/missing-persons?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'Impossible de charger les fiches.');
+      } else {
+        setItems(Array.isArray(data.items) ? data.items : []);
+        setMyItems(Array.isArray(data.myItems) ? data.myItems : []);
+      }
+    } catch {
+      setErrorMsg('Erreur réseau lors du chargement des avis de recherche.');
+    } finally {
+      setLoading(false);
+    }
+  }, [isGuest, firebaseUser, cityFilter, getToken]);
+
+  useEffect(() => {
+    fetchFiches();
+  }, [fetchFiches]);
+
+  const handleOpenDeclareTab = () => {
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal('Connecte-toi pour déclarer une personne disparue.');
+      return;
+    }
+    if (!assertEmailVerifiedForAction()) return;
+    setErrorMsg(null);
+    setFeedbackMsg(null);
+    setActiveTab('declare');
+  };
+
+  const handleUploadPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal('Connecte-toi pour ajouter une photo.');
+      return;
+    }
+    if (!assertEmailVerifiedForAction()) return;
+    if (photoKeys.length >= 3) {
+      setErrorMsg('Maximum 3 photos par fiche.');
+      return;
+    }
+
+    setUploadingPhoto(true);
+    setErrorMsg(null);
+    try {
+      const result = await MediaUploadService.uploadFile(file, 'missing-persons');
+      if (result.success && result.objectKey) {
+        setPhotoKeys((prev) => [...prev, result.objectKey!].slice(0, 3));
+      } else {
+        setErrorMsg(result.error || 'Échec du téléversement de la photo.');
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Erreur lors de l\'envoi de la photo.');
+    } finally {
+      setUploadingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleSubmitDeclaration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal('Connecte-toi pour envoyer une déclaration.');
+      return;
+    }
+    if (!assertEmailVerifiedForAction()) return;
+
+    if (!certifiedAccurate) {
+      setErrorMsg('Tu dois cocher la case certifiant que ces informations sont vraies.');
+      return;
+    }
+    if (photoKeys.length < 1 || photoKeys.length > 3) {
+      setErrorMsg('Ajoute entre 1 et 3 photos.');
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/missing-persons', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          firstNameOrUnknown,
+          approxAge,
+          gender,
+          category,
+          description,
+          city,
+          district,
+          lastSeenDate,
+          relationship,
+          policeReportNumber,
+          certifiedAccurate,
+          photoKeys
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'Impossible d\'enregistrer la déclaration.');
+      } else {
+        setFirstNameOrUnknown('');
+        setApproxAge('');
+        setDescription('');
+        setDistrict('');
+        setLastSeenDate('');
+        setPoliceReportNumber('');
+        setCertifiedAccurate(false);
+        setPhotoKeys([]);
+        setFeedbackMsg(data.message || 'Déclaration enregistrée (en attente de vérification).');
+        onNotify?.('Déclaration enregistrée (en attente de validation).');
+        setActiveTab('mine');
+        await fetchFiches();
+      }
+    } catch {
+      setErrorMsg('Erreur réseau lors de l\'envoi de la déclaration.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleWithdrawFiche = async (ficheId: string) => {
+    if (isGuest || !firebaseUser) return;
+    setErrorMsg(null);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/missing-persons/${encodeURIComponent(ficheId)}/withdraw`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'Impossible de retirer cette fiche.');
+      } else {
+        setFeedbackMsg('Ta fiche et ses photos ont été supprimées immédiatement.');
+        onNotify?.('Fiche et photos supprimées.');
+        await fetchFiches();
+      }
+    } catch {
+      setErrorMsg('Erreur réseau lors de la suppression.');
+    }
+  };
+
+  const handleOpenTipModal = (item: MissingPersonPublicItem) => {
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal('Connecte-toi pour transmettre une information.');
+      return;
+    }
+    if (!assertEmailVerifiedForAction()) return;
+    setTipTarget(item);
+    setTipMessage('');
+    setTipDistrict('');
+  };
+
+  const handleSendTip = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tipTarget) return;
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal('Connecte-toi pour transmettre une information.');
+      return;
+    }
+    if (!assertEmailVerifiedForAction()) return;
+
+    setSendingTip(true);
+    setErrorMsg(null);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/missing-persons/${encodeURIComponent(tipTarget.id)}/tip`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          message: tipMessage,
+          seenDistrict: tipDistrict
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'Impossible d\'envoyer cette information.');
+      } else {
+        setTipTarget(null);
+        setFeedbackMsg('Ton information a été transmise en privé au déclarant et au Fondateur.');
+        onNotify?.('Information transmise en privé.');
+      }
+    } catch {
+      setErrorMsg('Erreur réseau lors de l\'envoi.');
+    } finally {
+      setSendingTip(false);
+    }
+  };
+
+  const handleOpenReportModal = (item: MissingPersonPublicItem) => {
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal('Connecte-toi pour signaler une fiche.');
+      return;
+    }
+    if (!assertEmailVerifiedForAction()) return;
+    setReportTarget(item);
+    setReportReason('');
+  };
+
+  const handleSendReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportTarget) return;
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal('Connecte-toi pour signaler une fiche.');
+      return;
+    }
+    if (!assertEmailVerifiedForAction()) return;
+
+    setSendingReport(true);
+    setErrorMsg(null);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/missing-persons/${encodeURIComponent(reportTarget.id)}/report`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ reason: reportReason })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'Impossible d\'envoyer ce signalement.');
+      } else {
+        setReportTarget(null);
+        setFeedbackMsg('Signalement transmis au Fondateur.');
+      }
+    } catch {
+      setErrorMsg('Erreur réseau lors du signalement.');
+    } finally {
+      setSendingReport(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] pb-24">
+      {/* En-tête */}
+      <div className="sticky top-0 z-20 bg-[#0A0A0A]/95 light:bg-[#FAF7F0]/95 backdrop-blur-md border-b border-white/10 light:border-[#E5E0D5] px-4 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onBack}
+            className="p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50"
+            aria-label="Retour"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div>
+            <h1 className="text-sm font-black uppercase tracking-wider flex items-center gap-2">
+              <UserSearch className="w-4 h-4 text-amber-400" />
+              Personnes disparues
+            </h1>
+            <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
+              Entraide citoyenne vérifiée • Sans adresse précise ni GPS
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={handleOpenDeclareTab}
+          className="px-3 py-2 rounded-xl bg-amber-500 text-black font-bold text-xs flex items-center gap-1.5 hover:bg-amber-400 transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+          Déclarer
+        </button>
+      </div>
+
+      <div className="max-w-3xl mx-auto p-4 space-y-4">
+        {/* Bandeau obligatoire Police / Secours */}
+        <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-200 light:text-red-900 space-y-2">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+            <p className="text-xs font-bold leading-relaxed">
+              AfriSOS ne remplace pas la police. En cas de disparition, préviens d&apos;abord les autorités.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <a
+              href="tel:110"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/40 text-[11px] font-mono font-bold text-red-200 light:text-red-900"
+            >
+              <PhoneCall className="w-3 h-3" /> Police : 110 / 170
+            </a>
+            <a
+              href="tel:180"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/40 text-[11px] font-mono font-bold text-red-200 light:text-red-900"
+            >
+              <PhoneCall className="w-3 h-3" /> Pompiers : 180
+            </a>
+            <a
+              href="tel:112"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/40 text-[11px] font-mono font-bold text-red-200 light:text-red-900"
+            >
+              <PhoneCall className="w-3 h-3" /> Urgences : 112
+            </a>
+          </div>
+        </div>
+
+        {/* Compte connecté obligatoire pour lire les fiches */}
+        {(isGuest || !firebaseUser) ? (
+          <div className="p-6 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-center space-y-3">
+            <Lock className="w-8 h-8 text-amber-400 mx-auto" />
+            <h2 className="text-sm font-bold">Compte connecté obligatoire</h2>
+            <p className="text-xs text-gray-400 light:text-[#6B6661] max-w-md mx-auto">
+              Pour protéger la dignité des personnes et éviter toute collecte abusive, la consultation des avis de recherche est réservée aux citoyens connectés.
+            </p>
+            <button
+              onClick={() => triggerAuthRequiredModal('Connecte-toi pour consulter les avis de personnes disparues.')}
+              className="px-4 py-2.5 rounded-xl bg-[#D4AF37] text-black font-bold text-xs"
+            >
+              Se connecter
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Navigation par onglets */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setActiveTab('public')}
+                className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                  activeTab === 'public'
+                    ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                    : 'bg-white/5 light:bg-white border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513]'
+                }`}
+              >
+                Avis vérifiés ({items.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('mine')}
+                className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                  activeTab === 'mine'
+                    ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                    : 'bg-white/5 light:bg-white border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513]'
+                }`}
+              >
+                Mes déclarations ({myItems.length})
+              </button>
+              <button
+                onClick={handleOpenDeclareTab}
+                className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                  activeTab === 'declare'
+                    ? 'bg-amber-500 text-black border-amber-500'
+                    : 'bg-white/5 light:bg-white border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513]'
+                }`}
+              >
+                Nouvelle fiche
+              </button>
+            </div>
+
+            {feedbackMsg && (
+              <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{feedbackMsg}</span>
+              </div>
+            )}
+
+            {errorMsg && (
+              <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {/* ONGLET 1 : LISTE PUBLIQUE DES FICHES APPROUVÉES (filtre par commune uniquement, pas de recherche par nom) */}
+            {activeTab === 'public' && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={cityFilter}
+                      onChange={(e) => setCityFilter(e.target.value)}
+                      placeholder="Filtrer par commune ou ville (ex: Cocody, Yopougon...)"
+                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-xs text-white light:text-[#171513]"
+                    />
+                  </div>
+                </div>
+
+                {loading ? (
+                  <div className="p-8 text-center text-xs text-gray-400 flex items-center justify-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" /> Chargement des avis vérifiés...
+                  </div>
+                ) : items.length === 0 ? (
+                  <div className="p-8 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-center text-xs text-gray-400">
+                    Aucun avis de recherche actif dans cette zone pour le moment.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <span className="inline-block text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 mb-1">
+                              {CATEGORY_LABELS[item.category] || item.category}
+                            </span>
+                            <h3 className="text-base font-black">
+                              {item.firstNameOrUnknown} • {item.approxAge}
+                            </h3>
+                            <p className="text-xs text-gray-400">
+                              Sexe : {GENDER_LABELS[item.gender] || item.gender}
+                            </p>
+                          </div>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            VÉRIFIÉ
+                          </span>
+                        </div>
+
+                        {item.photoKeys && item.photoKeys.length > 0 && (
+                          <div className="grid grid-cols-3 gap-2">
+                            {item.photoKeys.map((key) => (
+                              <PrivateMissingPersonPhoto
+                                key={key}
+                                missingId={item.id}
+                                photoKey={key}
+                                alt={item.firstNameOrUnknown}
+                                className="w-full h-28 object-cover rounded-xl border border-white/10"
+                                getToken={getToken}
+                              />
+                            ))}
+                          </div>
+                        )}
+
+                        <p className="text-xs text-gray-200 light:text-[#171513] leading-relaxed">
+                          {item.description}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-400">
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                            {item.city} — {item.district}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="w-3.5 h-3.5 text-amber-400" />
+                            Vu(e) le : {item.lastSeenDate}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
+                          <button
+                            onClick={() => handleOpenTipModal(item)}
+                            className="flex-1 py-2 px-3 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-[#D4AF37]/25"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            J&apos;ai une information
+                          </button>
+                          <button
+                            onClick={() => handleOpenReportModal(item)}
+                            className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-gray-400 hover:text-red-400 text-xs font-bold flex items-center gap-1"
+                          >
+                            <Flag className="w-3.5 h-3.5" />
+                            Signaler cette fiche
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ONGLET 2 : MES DÉCLARATIONS (avec bouton "Retirer ma fiche") */}
+            {activeTab === 'mine' && (
+              <div className="space-y-3">
+                {myItems.length === 0 ? (
+                  <div className="p-8 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-center text-xs text-gray-400">
+                    Tu n&apos;as aucune déclaration enregistrée.
+                  </div>
+                ) : (
+                  myItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-bold">
+                            {item.firstNameOrUnknown} ({item.approxAge})
+                          </h3>
+                          <p className="text-[11px] text-gray-400">
+                            {item.city} — {item.district} • {CATEGORY_LABELS[item.category] || item.category}
+                          </p>
+                        </div>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded border border-white/20">
+                          {item.status === 'PENDING' && 'EN ATTENTE DE VALIDATION'}
+                          {item.status === 'APPROVED' && 'PUBLIÉE'}
+                          {item.status === 'REJECTED' && 'REFUSÉE'}
+                          {item.status === 'FOUND' && 'RETROUVÉ(E)'}
+                          {item.status === 'ARCHIVED' && 'ARCHIVÉE'}
+                        </span>
+                      </div>
+
+                      {item.status === 'REJECTED' && item.myDeclaration?.rejectionReason && (
+                        <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300 flex items-center gap-2">
+                          <XCircle className="w-4 h-4 shrink-0" />
+                          <span>Motif du refus : {item.myDeclaration.rejectionReason}</span>
+                        </div>
+                      )}
+
+                      {item.status === 'PENDING' && (
+                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-center gap-2">
+                          <Clock className="w-4 h-4 shrink-0" />
+                          <span>
+                            Ta fiche est en attente : elle n&apos;est visible par aucun autre citoyen tant qu&apos;elle n&apos;est pas validée.
+                          </span>
+                        </div>
+                      )}
+
+                      {item.tips && item.tips.length > 0 && (
+                        <div className="space-y-1.5 pt-2 border-t border-white/10">
+                          <p className="text-[11px] font-bold text-[#D4AF37]">
+                            Informations reçues ({item.tips.length}) :
+                          </p>
+                          {item.tips.map((t) => (
+                            <div key={t.id} className="p-2.5 rounded-xl bg-white/5 text-xs space-y-1">
+                              <p>{t.message}</p>
+                              {t.seenDistrict && (
+                                <p className="text-[10px] text-gray-400">Lieu signalé : {t.seenDistrict}</p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="pt-2 flex justify-end">
+                        <button
+                          onClick={() => handleWithdrawFiche(item.id)}
+                          className="px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-bold flex items-center gap-1.5 hover:bg-red-500/25"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Retirer ma fiche
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* ONGLET 3 : FORMULAIRE DE DÉCLARATION */}
+            {activeTab === 'declare' && (
+              <form
+                onSubmit={handleSubmitDeclaration}
+                className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-3"
+              >
+                <h2 className="text-sm font-black uppercase tracking-wider">
+                  Déclarer une personne disparue
+                </h2>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                      Prénom ou « Inconnu(e) » *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      value={firstNameOrUnknown}
+                      onChange={(e) => setFirstNameOrUnknown(e.target.value)}
+                      placeholder="Ex: Koffi ou Inconnu"
+                      className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                      Âge approximatif *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={40}
+                      value={approxAge}
+                      onChange={(e) => setApproxAge(e.target.value)}
+                      placeholder="Ex: 9 ans, env. 75 ans"
+                      className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                      Catégorie obligatoire *
+                    </label>
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value as MissingPersonCategory)}
+                      className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                    >
+                      <option value="ENFANT_MINEUR">Enfant mineur</option>
+                      <option value="PERSONNE_AGEE_VULNERABLE">Personne âgée ou vulnérable</option>
+                      <option value="VICTIME_NON_IDENTIFIEE">Victime non identifiée</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                      Sexe *
+                    </label>
+                    <select
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value as MissingPersonGender)}
+                      className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                    >
+                      <option value="UNKNOWN">Non précisé</option>
+                      <option value="M">Masculin</option>
+                      <option value="F">Féminin</option>
+                      <option value="OTHER">Autre</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                    Description (vêtements portés, signes particuliers) *
+                  </label>
+                  <textarea
+                    required
+                    minLength={10}
+                    maxLength={800}
+                    rows={3}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Décris les vêtements, la taille approximative et les signes distinctifs (sans numéro de téléphone dans ce texte)."
+                    className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                      Commune / Ville *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="Ex: Abidjan - Yopougon"
+                      className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                      Quartier uniquement (sans adresse précise ni GPS) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      value={district}
+                      onChange={(e) => setDistrict(e.target.value)}
+                      placeholder="Ex: Maroc / Niangon"
+                      className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                      Date de dernière apparition *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={lastSeenDate}
+                      onChange={(e) => setLastSeenDate(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                      Ton lien avec la personne *
+                    </label>
+                    <select
+                      value={relationship}
+                      onChange={(e) => setRelationship(e.target.value as MissingPersonRelationship)}
+                      className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                    >
+                      <option value="FAMILLE">Membre de la famille / Proche</option>
+                      <option value="TEMOIN">Témoin / Secours citoyen</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                    Numéro de plainte / main courante (facultatif — visible uniquement par le Fondateur)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={policeReportNumber}
+                    onChange={(e) => setPoliceReportNumber(e.target.value)}
+                    placeholder="Ex: PV n° 2026/0412 - Commissariat du 16e"
+                    className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                  />
+                </div>
+
+                {/* Téléversement de 1 à 3 photos dans le bucket privé */}
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513]">
+                    Photos (1 à 3 obligatoires — stockées en privé jusqu&apos;à validation) *
+                  </label>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleUploadPhoto}
+                    className="hidden"
+                  />
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      disabled={uploadingPhoto || photoKeys.length >= 3}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      {uploadingPhoto ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Camera className="w-4 h-4" />
+                      )}
+                      Ajouter une photo ({photoKeys.length}/3)
+                    </button>
+                    {photoKeys.map((k, idx) => (
+                      <span
+                        key={k}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[11px] text-emerald-300"
+                      >
+                        Photo #{idx + 1} prête
+                        <button
+                          type="button"
+                          onClick={() => setPhotoKeys((prev) => prev.filter((item) => item !== k))}
+                          className="text-red-300 hover:text-red-200 ml-1"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Case obligatoire de certification */}
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={certifiedAccurate}
+                    onChange={(e) => setCertifiedAccurate(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span className="text-xs text-amber-200 light:text-amber-900 font-semibold leading-relaxed">
+                    Je certifie que ces informations sont vraies. Une fausse déclaration peut entraîner la suppression de mon compte.
+                  </span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full py-3 rounded-xl bg-amber-500 text-black font-black text-xs uppercase tracking-wider hover:bg-amber-400 disabled:opacity-50"
+                >
+                  {submitting ? 'Envoi en cours...' : 'Envoyer pour vérification'}
+                </button>
+              </form>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Modale "J'ai une information" */}
+      {tipTarget && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSendTip}
+            className="w-full max-w-md p-5 rounded-2xl bg-[#141414] border border-white/15 space-y-3"
+          >
+            <h3 className="text-sm font-bold text-white">
+              Transmettre une information ({tipTarget.firstNameOrUnknown})
+            </h3>
+            <p className="text-[11px] text-gray-400">
+              Ton message sera transmis en privé au déclarant et au Fondateur. Tes coordonnées personnelles ne sont jamais affichées publiquement.
+            </p>
+            <input
+              type="text"
+              maxLength={100}
+              value={tipDistrict}
+              onChange={(e) => setTipDistrict(e.target.value)}
+              placeholder="Commune / quartier où la personne a été aperçue"
+              className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white"
+            />
+            <textarea
+              required
+              minLength={10}
+              maxLength={600}
+              rows={3}
+              value={tipMessage}
+              onChange={(e) => setTipMessage(e.target.value)}
+              placeholder="Décris précisément ce que tu as vu (heure, tenue, direction...)"
+              className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setTipTarget(null)}
+                className="px-3 py-2 rounded-xl bg-white/5 text-xs text-gray-300"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={sendingTip}
+                className="px-4 py-2 rounded-xl bg-[#D4AF37] text-black font-bold text-xs"
+              >
+                {sendingTip ? 'Envoi...' : 'Envoyer en privé'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modale "Signaler cette fiche" */}
+      {reportTarget && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSendReport}
+            className="w-full max-w-md p-5 rounded-2xl bg-[#141414] border border-white/15 space-y-3"
+          >
+            <h3 className="text-sm font-bold text-white">
+              Signaler cette fiche ({reportTarget.firstNameOrUnknown})
+            </h3>
+            <textarea
+              required
+              minLength={5}
+              maxLength={400}
+              rows={3}
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              placeholder="Indique pourquoi cette fiche te semble abusive ou inexacte..."
+              className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReportTarget(null)}
+                className="px-3 py-2 rounded-xl bg-white/5 text-xs text-gray-300"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={sendingReport}
+                className="px-4 py-2 rounded-xl bg-red-500 text-white font-bold text-xs"
+              >
+                {sendingReport ? 'Envoi...' : 'Signaler'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { ThumbsUp, ThumbsDown } from 'lucide-react';
+import { assertEmailVerifiedForAction } from '../utils/emailVerificationGuard';
 
 export type PublicationReactionType = 'like' | 'dislike';
 
@@ -46,8 +47,8 @@ export interface VoteButtonsProps {
   isVotePending?: boolean;
   triggerAuthRequiredModal: (msg?: string) => void;
   onVoteChange?: (updatedLikesCount: number, updatedLikedBy: string[], updatedDislikesCount?: number, updatedDislikedBy?: string[]) => void;
-  serviceToggleLike: (itemId: string, uid: string) => Promise<void>;
-  serviceToggleDislike?: (itemId: string, uid: string) => Promise<void>;
+  serviceToggleLike: (itemId: string, uid: string) => Promise<any>;
+  serviceToggleDislike?: (itemId: string, uid: string) => Promise<any>;
 }
 
 export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
@@ -111,6 +112,11 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       );
       return;
     }
+
+    if (!assertEmailVerifiedForAction()) {
+      return;
+    }
+
     if (updatingRef.current) return;
     updatingRef.current = true;
 
@@ -150,7 +156,13 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
     }
 
     try {
-      await serviceToggleLike(itemId, userId);
+      const res: any = await serviceToggleLike(itemId, userId);
+      if (res && (res.success === false || (typeof res.pointsEarned === 'number' && res.pointsEarned === 0 && (!res.incidents || res.incidents.length === 0)))) {
+        setOptimisticState(prevSnapshot);
+        if (onVoteChange) {
+          onVoteChange(prevSnapshot.likesCount, prevSnapshot.likedBy, prevSnapshot.dislikesCount, prevSnapshot.dislikedBy);
+        }
+      }
     } catch (err: any) {
       setOptimisticState(prevSnapshot);
       if (onVoteChange) {
@@ -178,6 +190,11 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       );
       return;
     }
+
+    if (!assertEmailVerifiedForAction()) {
+      return;
+    }
+
     if (!serviceToggleDislike) return;
     if (updatingRef.current) return;
     updatingRef.current = true;
@@ -218,7 +235,13 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
     }
 
     try {
-      await serviceToggleDislike(itemId, userId);
+      const res: any = await serviceToggleDislike(itemId, userId);
+      if (res && (res.success === false || (typeof res.pointsEarned === 'number' && res.pointsEarned === 0 && (!res.incidents || res.incidents.length === 0)))) {
+        setOptimisticState(prevSnapshot);
+        if (onVoteChange) {
+          onVoteChange(prevSnapshot.likesCount, prevSnapshot.likedBy, prevSnapshot.dislikesCount, prevSnapshot.dislikedBy);
+        }
+      }
     } catch (err: any) {
       setOptimisticState(prevSnapshot);
       if (onVoteChange) {

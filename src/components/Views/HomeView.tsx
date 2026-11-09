@@ -73,6 +73,7 @@ import {
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { TrendsService, DEFAULT_TRENDS_CONFIG } from '../../services/TrendsService';
+import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 import { FounderAnnouncementService } from '../../services/FounderAnnouncementService';
 import { TrendsConfig, FounderAnnouncement } from '../../types';
 import {
@@ -225,6 +226,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // États du fil et des données réelles
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
+  const [isLoadingMoreFeed, setIsLoadingMoreFeed] = useState(false);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [activeFilter, setActiveFilter] = useState<FeedFilter>(initialFilter);
 
@@ -361,6 +363,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [user.email]);
 
   const handleDeletePublication = async (pubId: string) => {
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      return;
+    }
     const res = await PublicationService.deletePublication(pubId, user.id, user.email);
     if (res.success) {
       showToast('Publication supprimée');
@@ -390,6 +395,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   const handleToggleSavePublication = (pubId: string) => {
+    if (isGuest || !user || user.id === 'guest_user_id') {
+      triggerAuthRequiredModal("Pour enregistrer cette publication dans vos favoris, vous devez vous connecter.");
+      return;
+    }
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      return;
+    }
     const isSaved = PublicationService.toggleSavePublication(pubId, user.id);
     setSavedPubIds(PublicationService.getSavedPublicationIds(user.id));
     showToast(isSaved ? '🔖 Publication enregistrée dans vos favoris' : 'Publication retirée des favoris');
@@ -1033,6 +1045,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const handlePublishSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmittingQuick) return;
+
+    if (isGuest || !firebaseUser) {
+      setIsPublishModalOpen(false);
+      triggerAuthRequiredModal("Pour publier une observation citoyenne, vous devez vous connecter avec votre compte Google.");
+      return;
+    }
+
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      return;
+    }
+
     if (!quickMediaPreview && !quickMediaFile) {
       setQuickError('Une photo ou une vidéo est obligatoire pour publier. Le texte seul est interdit.');
       return;
@@ -1040,12 +1063,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     if (!quickDistrict || quickDistrict.trim() === '') {
       setQuickError("Veuillez renseigner explicitement votre quartier ou position avant de publier.");
-      return;
-    }
-
-    if (isGuest || !firebaseUser) {
-      setIsPublishModalOpen(false);
-      triggerAuthRequiredModal("Pour publier une observation citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
 
@@ -1199,6 +1216,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
       return;
     }
 
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      return;
+    }
+
     if (pendingVotesRef.current.has(pubId)) {
       return; // Ignore les clics rapides répétés
     }
@@ -1206,8 +1227,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const pubToLike = publications.find(p => p.id === pubId);
     if (pubToLike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
       const targetIncId = pubToLike?.incidentId || pubToLike?.emergencyEventId || pubId;
-      onVoteIncident(targetIncId, 'confirm');
-      return;
+      return await onVoteIncident(targetIncId, 'confirm');
     }
     if (!pubToLike) return;
 
@@ -1254,7 +1274,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             dislikesCount: finalDislikesCount
           } : p));
         }
+      } else {
+        setPublications(originalPublications);
       }
+      return res;
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
@@ -1271,6 +1294,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
       return;
     }
 
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      return;
+    }
+
     if (pendingVotesRef.current.has(pubId)) {
       return; // Ignore les clics rapides répétés
     }
@@ -1278,8 +1305,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const pubToDislike = publications.find(p => p.id === pubId);
     if (pubToDislike?.isDerivedFromIncident || pubId.startsWith('inc_') || incidents.some(i => i.id === pubId)) {
       const targetIncId = pubToDislike?.incidentId || pubToDislike?.emergencyEventId || pubId;
-      onVoteIncident(targetIncId, 'contest');
-      return;
+      return await onVoteIncident(targetIncId, 'contest');
     }
     if (!pubToDislike) return;
 
@@ -1326,7 +1352,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             likesCount: finalLikesCount
           } : p));
         }
+      } else {
+        setPublications(originalPublications);
       }
+      return res;
     } catch (err: any) {
       // Annulation unique en cas d'erreur
       setPublications(originalPublications);
@@ -1363,6 +1392,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // Action Signalement d'une publication
   const handleConfirmReport = async () => {
     if (!reportingPubId) return;
+    if (isGuest || !firebaseUser) {
+      setReportingPubId(null);
+      triggerAuthRequiredModal("Pour signaler du contenu ou un abus, vous devez vous connecter.");
+      return;
+    }
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      setReportingPubId(null);
+      return;
+    }
     const res = await PublicationService.reportPublication(reportingPubId, user.id, reportReason);
     setReportingPubId(null);
     if (res.success) {
@@ -1898,7 +1936,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onClick={onOpenPublications}
               className="text-xs font-bold text-[var(--afrisos-gold)] hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
             >
-              <span>Voir tout ({unifiedFeedItems.length})</span>
+              <span>Voir tout</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           )}
@@ -1979,7 +2017,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 onShare={handleSharePublication}
                 onToggleSave={handleToggleSavePublication}
                 onOpenMap={onOpenMap}
-                onOpenReport={(pubId) => setReportingPubId(pubId)}
+                onOpenReport={(pubId) => {
+                  if (isGuest || !firebaseUser) {
+                    triggerAuthRequiredModal("Pour signaler du contenu ou un abus, vous devez vous connecter.");
+                    return;
+                  }
+                  if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+                    return;
+                  }
+                  setReportingPubId(pubId);
+                }}
                 onDelete={handleDeletePublication}
                 onFounderStatusChange={handleFounderStatusChange}
                 onZoomMedia={(url, type) => {
@@ -1990,6 +2037,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
               />
             );
           })}
+
+          {/* « Voir plus » : charge 50 publications et signalements plus anciens */}
+          {(PublicationRepository.canLoadMoreFeed?.() || IncidentRepository.canLoadMoreFeed?.()) && (
+            <button
+              type="button"
+              data-testid="feed-load-more"
+              disabled={isLoadingMoreFeed}
+              onClick={() => {
+                setIsLoadingMoreFeed(true);
+                PublicationRepository.loadMoreFeed?.();
+                IncidentRepository.loadMoreFeed?.();
+                window.setTimeout(() => setIsLoadingMoreFeed(false), 2500);
+              }}
+              className="w-full py-3 rounded-2xl border border-[var(--afrisos-gold)] text-[var(--afrisos-gold)] text-xs font-black uppercase tracking-wider disabled:opacity-50 cursor-pointer"
+            >
+              {isLoadingMoreFeed ? 'Chargement…' : 'Voir plus'}
+            </button>
+          )}
         </div>
       </section>
     );

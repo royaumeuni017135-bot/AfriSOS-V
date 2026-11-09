@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import {
   AboutPageSettings,
+  AboutPhotoStyle,
+  normalizePhotoStyle,
   ABOUT_LIMITS,
   DEFAULT_ABOUT_SETTINGS,
   saveAboutSettings,
@@ -18,6 +20,8 @@ import {
   validateAboutSettings
 } from '../../services/aboutPageService';
 import { MediaUploadService } from '../../services/MediaUploadService';
+import { FounderPhoto } from '../shared/FounderPhoto';
+import { PhotoAdjustModal } from './PhotoAdjustModal';
 
 interface AboutPageManagerProps {
   onNotify?: (msg: string) => void;
@@ -46,6 +50,7 @@ export const AboutPageManager: React.FC<AboutPageManagerProps> = ({ onNotify }) 
         founderTitle: data?.founderTitle || '',
         founderMessage: data?.founderMessage || '',
         founderPhotoUrl: data?.founderPhotoUrl || '',
+        photoStyle: normalizePhotoStyle(data?.photoStyle),
         updatedAt: data?.updatedAt
       };
       setSavedSnapshot(next);
@@ -67,7 +72,11 @@ export const AboutPageManager: React.FC<AboutPageManagerProps> = ({ onNotify }) 
     (settings.founderName || '') !== (savedSnapshot.founderName || '') ||
     (settings.founderTitle || '') !== (savedSnapshot.founderTitle || '') ||
     (settings.founderMessage || '') !== (savedSnapshot.founderMessage || '') ||
-    (settings.founderPhotoUrl || '') !== (savedSnapshot.founderPhotoUrl || '');
+    (settings.founderPhotoUrl || '') !== (savedSnapshot.founderPhotoUrl || '') ||
+    JSON.stringify(normalizePhotoStyle(settings.photoStyle)) !== JSON.stringify(normalizePhotoStyle(savedSnapshot.photoStyle));
+
+  const style: AboutPhotoStyle = normalizePhotoStyle(settings.photoStyle);
+  const [adjustOpen, setAdjustOpen] = useState(false);
 
   const handlePickPhoto = () => {
     fileInputRef.current?.click();
@@ -89,6 +98,7 @@ export const AboutPageManager: React.FC<AboutPageManagerProps> = ({ onNotify }) 
       const res = await MediaUploadService.uploadFile(file, 'announcements/images');
       if (res.success && res.mediaUrl) {
         setSettings((prev) => ({ ...prev, founderPhotoUrl: res.mediaUrl }));
+        setAdjustOpen(true);
         setStatus({
           type: 'success',
           message: "Photo téléversée. Appuie sur « Enregistrer » pour la publier sur la page."
@@ -162,52 +172,62 @@ export const AboutPageManager: React.FC<AboutPageManagerProps> = ({ onNotify }) 
       ) : (
         <form onSubmit={handleSave} className="space-y-5">
           {/* Photo */}
-          <div className="flex items-center gap-4">
-            <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-[#D4AF37]/50 bg-[#FAF7F0] dark:bg-black/40 flex items-center justify-center shrink-0">
-              {photoUrl && !photoBroken ? (
-                <img
-                  src={photoUrl}
-                  alt="Aperçu de ta photo"
-                  className="w-full h-full object-cover"
-                  onError={() => setPhotoBroken(true)}
-                />
-              ) : (
-                <span className="text-3xl font-black font-serif text-[#8A6A12] dark:text-[#D4AF37]">{initial}</span>
-              )}
-            </div>
-            <div className="space-y-2 min-w-0">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleUploadPhoto}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={handlePickPhoto}
-                disabled={uploading}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D4AF37] text-slate-950 text-xs font-bold min-h-[44px] cursor-pointer disabled:opacity-60"
-              >
-                {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
-                <span>{uploading ? 'Téléversement…' : photoUrl ? 'Changer ma photo' : 'Ajouter ma photo'}</span>
-              </button>
-              {photoUrl && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+              <div className="w-full sm:w-auto flex justify-center sm:block">
+                <div className="w-full max-w-[300px]">
+                  {photoUrl && !photoBroken ? (
+                    <FounderPhoto
+                      url={photoUrl}
+                      alt="Aperçu de ta photo"
+                      style={style}
+                      onError={() => setPhotoBroken(true)}
+                    />
+                  ) : (
+                    <div className="w-28 h-28 rounded-full border-2 border-[#D4AF37]/50 bg-[#FAF7F0] dark:bg-black/40 flex items-center justify-center mx-auto">
+                      <span className="text-4xl font-black font-serif text-[#8A6A12] dark:text-[#D4AF37]">{initial}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-2 min-w-0">
+                <input ref={fileInputRef} type="file" accept="image/*" onChange={handleUploadPhoto} className="hidden" />
                 <button
                   type="button"
-                  onClick={handleRemovePhoto}
-                  className="flex items-center gap-1.5 text-[11px] font-bold text-red-600 dark:text-red-400 cursor-pointer min-h-[32px]"
+                  onClick={handlePickPhoto}
+                  disabled={uploading}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D4AF37] text-slate-950 text-xs font-bold min-h-[44px] cursor-pointer disabled:opacity-60"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Retirer la photo</span>
+                  {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+                  <span>{uploading ? 'Téléversement…' : photoUrl ? 'Changer ma photo' : 'Ajouter ma photo'}</span>
                 </button>
-              )}
-              {photoBroken && photoUrl && (
-                <p className="text-[11px] text-red-600 dark:text-red-400">
-                  La photo ne s'affiche pas. Essaie d'en téléverser une autre.
-                </p>
-              )}
+                {photoUrl && !photoBroken && (
+                  <button
+                    type="button"
+                    onClick={() => setAdjustOpen(true)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#D4AF37] text-[#8A6A12] dark:text-[#D4AF37] text-xs font-bold min-h-[44px] cursor-pointer"
+                  >
+                    <span>Régler ma photo (forme, taille, recadrage)</span>
+                  </button>
+                )}
+                {photoUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    className="flex items-center gap-1.5 text-[11px] font-bold text-red-600 dark:text-red-400 cursor-pointer min-h-[32px]"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Retirer la photo</span>
+                  </button>
+                )}
+                {photoBroken && photoUrl && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400">
+                    La photo ne s'affiche pas. Essaie d'en téléverser une autre.
+                  </p>
+                )}
+              </div>
             </div>
+
           </div>
 
           {/* Nom & titre */}
@@ -291,6 +311,19 @@ export const AboutPageManager: React.FC<AboutPageManagerProps> = ({ onNotify }) 
             )}
           </div>
         </form>
+      )}
+      {adjustOpen && photoUrl && (
+        <PhotoAdjustModal
+          url={photoUrl}
+          name={settings.founderName}
+          initialStyle={settings.photoStyle}
+          onApply={(st) => {
+            setSettings((prev) => ({ ...prev, photoStyle: st }));
+            setAdjustOpen(false);
+            setStatus({ type: 'success', message: "Réglages de la photo appliqués. Appuie sur « Enregistrer » pour les publier." });
+          }}
+          onCancel={() => setAdjustOpen(false)}
+        />
       )}
     </div>
   );

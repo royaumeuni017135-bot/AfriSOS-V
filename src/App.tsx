@@ -10,7 +10,7 @@ import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
 import { NavigationConfigService, NavBarPosition } from './services/NavigationConfigService';
 import { DesktopSidebar } from './components/Navigation/DesktopSidebar';
 import { DesktopRightPanel } from './components/Navigation/DesktopRightPanel';
-import { ViewScrollContainer, resetViewScrollPosition } from './components/Navigation/ViewScrollContainer';
+import { ViewScrollContainer, resetViewScrollPosition, requestScrollRestore } from './components/Navigation/ViewScrollContainer';
 import { resetPageScrollPosition } from './components/Navigation/PageContainer';
 import { HomeView } from './components/Views/HomeView';
 import { MapView } from './components/Views/MapView';
@@ -21,37 +21,23 @@ import { ProfileView } from './components/Views/ProfileView';
 import { NotificationsView } from './components/Views/NotificationsView';
 import { CommunicationsView } from './components/Views/CommunicationsView';
 
-import { ExploreView } from './components/Views/ExploreView';
 import { CopilotView } from './components/Views/CopilotView';
 import { SentinelView } from './components/Views/SentinelView';
-import { IntelligenceView } from './components/Views/IntelligenceView';
-import { ProDashboardView } from './components/Views/ProDashboardView';
-import { WalletView } from './components/Views/WalletView';
-import { SuperFounderDashboardView } from './components/Views/SuperFounderDashboardView';
 import { FounderTab } from './components/founder/founderTypes';
-import { PwaDiagnosticView } from './components/Views/PwaDiagnosticView';
 import { SharedPositionView } from './components/Views/SharedPositionView';
-import { ServicesView } from './components/Views/ServicesView';
-import { TripProtectionView } from './components/Views/TripProtectionView';
-import { FamilyDashboardView } from './components/Views/FamilyDashboardView';
 import { SettingsView } from './components/Views/SettingsView';
-import { LegalTextView } from './components/Views/LegalTextView';
-import { AboutAfriSOSView } from './components/Views/AboutAfriSOSView';
 import { LegalConsentBanner } from './components/LegalConsentBanner';
 import { HelpSupportView } from './components/Views/HelpSupportView';
 import { SupportChatView } from './components/Views/SupportChatView';
 import { PublicationsView } from './components/Views/PublicationsView';
 import { MyPublicationsView } from './components/Views/MyPublicationsView';
 import { ExpiredView } from './components/Views/ExpiredView';
-import { SovereignReportView } from './components/founder/SovereignReportView';
 import { AnnouncementDetailView } from './components/Views/AnnouncementDetailView';
-import { UpdatesView } from './components/Views/UpdatesView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BugReportView } from './components/Views/BugReportView';
 import { SuggestionView } from './components/Views/SuggestionView';
 import { ScamReportView } from './components/Views/ScamReportView';
 import { PrefillReportDraftParams } from './services/copilotActions';
-import { FounderStandalonePage } from './components/founder/FounderStandalonePage';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal, TrustedContactConfirmPublicView } from './components/SOSModal';
 import { AuthActionView } from './components/AuthActionView';
@@ -108,6 +94,7 @@ import {
 import { NotificationRepository } from './repositories/NotificationRepository';
 import { applyThemeSynchronously } from './utils/theme';
 import { auth } from './config/firebase';
+import { assertEmailVerifiedForAction } from './utils/emailVerificationGuard';
 
 import { APP_VERSION, BUILD_TIME } from './config/appVersion';
 import { AppVersionService, isNewerVersion } from './services/appVersionService';
@@ -129,6 +116,24 @@ import { HeaderSyncProvider } from './context/HeaderSyncContext';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
 import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
+import { lazyView } from './utils/lazyView';
+
+// Écrans secondaires chargés à la demande (démarrage plus rapide)
+const SuperFounderDashboardView = lazyView(() => import('./components/Views/SuperFounderDashboardView').then((m) => ({ default: m.SuperFounderDashboardView })));
+const SovereignReportView = lazyView(() => import('./components/founder/SovereignReportView').then((m) => ({ default: m.SovereignReportView })));
+const FounderStandalonePage = lazyView(() => import('./components/founder/FounderStandalonePage').then((m) => ({ default: m.FounderStandalonePage })));
+const UpdatesView = lazyView(() => import('./components/Views/UpdatesView').then((m) => ({ default: m.UpdatesView })));
+const LegalTextView = lazyView(() => import('./components/Views/LegalTextView').then((m) => ({ default: m.LegalTextView })));
+const PwaDiagnosticView = lazyView(() => import('./components/Views/PwaDiagnosticView').then((m) => ({ default: m.PwaDiagnosticView })));
+const IntelligenceView = lazyView(() => import('./components/Views/IntelligenceView').then((m) => ({ default: m.IntelligenceView })));
+const ProDashboardView = lazyView(() => import('./components/Views/ProDashboardView').then((m) => ({ default: m.ProDashboardView })));
+const WalletView = lazyView(() => import('./components/Views/WalletView').then((m) => ({ default: m.WalletView })));
+const FamilyDashboardView = lazyView(() => import('./components/Views/FamilyDashboardView').then((m) => ({ default: m.FamilyDashboardView })));
+const TripProtectionView = lazyView(() => import('./components/Views/TripProtectionView').then((m) => ({ default: m.TripProtectionView })));
+const ServicesView = lazyView(() => import('./components/Views/ServicesView').then((m) => ({ default: m.ServicesView })));
+const ExploreView = lazyView(() => import('./components/Views/ExploreView').then((m) => ({ default: m.ExploreView })));
+const AboutAfriSOSView = lazyView(() => import('./components/Views/AboutAfriSOSView').then((m) => ({ default: m.AboutAfriSOSView })));
+const MissingPersonsView = lazyView(() => import('./components/Views/MissingPersonsView').then((m) => ({ default: m.MissingPersonsView })));
 
 function MainAppContent() {
   useKeyboardInset();
@@ -230,6 +235,38 @@ function MainAppContent() {
      PublicationService.isFounder(currentUserEmail, firebaseUser || user))
   );
 
+  // Clic sur une notification de retour Fondateur : les écouteurs de démarrage (sans dépendances)
+  // lisent ces références pour avoir TOUJOURS la valeur à jour, et non celle du premier rendu
+  // (au démarrage le compte n'est pas encore chargé : on attend au lieu de renvoyer à l'accueil).
+  const isSuperFounderRef = React.useRef(isSuperFounder);
+  const isAuthLoadingRef = React.useRef(loading);
+  const pendingFounderFeedbackRef = React.useRef<{ fbId: string | null } | null>(null);
+  isSuperFounderRef.current = isSuperFounder;
+  isAuthLoadingRef.current = loading;
+
+  const routeToFounderFeedback = (fbId: string | null) => {
+    if (isSuperFounderRef.current) {
+      if (fbId) setFounderTargetFeedbackId(fbId);
+      setFounderInitialTab('feedback');
+      setSecondaryView('founder');
+      return;
+    }
+    if (isAuthLoadingRef.current) {
+      // Compte pas encore chargé : on mémorise l'intention, elle sera rejouée dès que c'est prêt
+      pendingFounderFeedbackRef.current = { fbId };
+      return;
+    }
+    setSecondaryView('none');
+    setActiveTab('home');
+  };
+
+  useEffect(() => {
+    const pending = pendingFounderFeedbackRef.current;
+    if (!pending || loading) return;
+    pendingFounderFeedbackRef.current = null;
+    routeToFounderFeedback(pending.fbId);
+  }, [loading, isSuperFounder]);
+
   // Theme & Layout state
   const [theme, setTheme] = useState<ThemeMode>(getStoredTheme());
   const [textSize, setTextSize] = useState<TextSize>(getStoredTextSize());
@@ -254,7 +291,7 @@ function MainAppContent() {
   }, []);
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about'>('none');
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
@@ -289,7 +326,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about';
     fromDrawer?: boolean;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
@@ -440,6 +477,9 @@ function MainAppContent() {
   const openReportNormalModal = (initialDescription?: string) => {
     if (isGuest || !user || user.id === 'guest_user_id') {
       triggerAuthRequiredModal("Pour publier un signalement d'incident, vous devez vous connecter.");
+      return;
+    }
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
       return;
     }
     setReportInitialDescription(initialDescription || '');
@@ -669,13 +709,11 @@ function MainAppContent() {
         setIsReturningFromDetailToHome(true);
       } else {
         setIsReturningFromDetailToHome(false);
+        // Bouton Retour : la page précédente retrouve EXACTEMENT sa position de défilement (et non le haut)
         if (isReturningToHome) {
-          resetViewScrollPosition('home');
+          requestScrollRestore('home');
         } else {
-          resetViewScrollPosition(prevState.secondaryView !== 'none' ? `sec_${prevState.secondaryView}` : prevState.activeTab);
-          if (prevState.secondaryView !== 'none') {
-            resetPageScrollPosition(prevState.secondaryView);
-          }
+          requestScrollRestore(prevState.secondaryView !== 'none' ? `sec_${prevState.secondaryView}` : prevState.activeTab);
         }
       }
     } else {
@@ -694,7 +732,7 @@ function MainAppContent() {
           setIsReturningFromDetailToHome(true);
         } else {
           setIsReturningFromDetailToHome(false);
-          resetViewScrollPosition(activeTab);
+          requestScrollRestore(activeTab);
         }
       } else if (activeTab !== 'home') {
         setIsReturningFromDetailToHome(false);
@@ -732,7 +770,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
-    resetViewScrollPosition('home');
+    // L'accueil garde sa position : au retour depuis la page ouverte par le menu, on le retrouve tel quel
     resetViewScrollPosition(`sec_${view}`);
     resetPageScrollPosition(view);
     window.history.pushState({ view, fromDrawer: true }, '');
@@ -852,14 +890,7 @@ function MainAppContent() {
           setSecondaryView('founder');
         } else if (targetRoute === 'founder_feedback' || targetRoute === 'founder-feedback') {
           const fbId = urlParams.get('feedbackId') || urlParams.get('id') || urlParams.get('suggestionId');
-          if (isSuperFounder) {
-            if (fbId) setFounderTargetFeedbackId(fbId);
-            setFounderInitialTab('feedback');
-            setSecondaryView('founder');
-          } else {
-            setSecondaryView('none');
-            setActiveTab('home');
-          }
+          routeToFounderFeedback(fbId);
         } else if (targetRoute === 'announcement') {
           const annId = urlParams.get('id');
           if (annId) {
@@ -933,14 +964,7 @@ function MainAppContent() {
             setSecondaryView('founder');
           } else if (route === 'founder_feedback' || route === 'founder-feedback') {
             const fbId = event.data?.feedbackId || (event.data?.data && (event.data.data.feedbackId || event.data.data.suggestionId));
-            if (isSuperFounder) {
-              if (fbId) setFounderTargetFeedbackId(fbId);
-              setFounderInitialTab('feedback');
-              setSecondaryView('founder');
-            } else {
-              setSecondaryView('none');
-              setActiveTab('home');
-            }
+            routeToFounderFeedback(fbId || null);
           }
         }
       };
@@ -1164,6 +1188,10 @@ function MainAppContent() {
       return;
     }
 
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      return;
+    }
+
     // MISE À JOUR OPTIMISTE LOCALE ET IMMUABLE (sans clignotement)
     const originalIncidents = [...incidents];
     const votes = getPersonalVotes(firebaseUser.uid);
@@ -1223,9 +1251,14 @@ function MainAppContent() {
 
     try {
       const res = await voteIncident(incidentId, voteType, firebaseUser.uid);
+      if (res && res.pointsEarned === 0 && (!res.incidents || res.incidents.length === 0)) {
+        setIncidents(originalIncidents);
+        return;
+      }
       setIncidents(res.incidents);
       const notifs = getStoredNotifications();
       setUnreadNotifsCount(notifs.filter(n => !n.read).length);
+      return res;
     } catch (err: any) {
       // ANNULATION de la mise à jour optimiste en cas d'échec
       setIncidents(originalIncidents);
@@ -1679,6 +1712,7 @@ function MainAppContent() {
               onOpenTripProtection={() => changeView('trip-protection')}
               onOpenFamily={() => changeView('family')}
               onOpenServices={() => changeView('services')}
+              onOpenMissingPersons={() => changeView('missing-persons')}
               onOpenCopilot={() => changeView('copilot')}
               onOpenSettings={() => changeView('settings')}
               onOpenHelp={() => changeView('help')}
@@ -1985,6 +2019,19 @@ function MainAppContent() {
                 onBack={navigateBack}
                 user={user}
                 onOpenWallet={() => changeView('wallet')}
+              />
+            </ModuleStatusGuard>
+          </ViewScrollContainer>
+        )}
+
+        {/* Secondary View: Personnes disparues (verrouillé HIDDEN par défaut) */}
+        {secondaryView === 'missing-persons' && (
+          <ViewScrollContainer viewKey="sec_missing_persons" isActive={true} scrollable={true} padding={false} className="">
+            <ModuleStatusGuard moduleId="missing_persons" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <MissingPersonsView
+                onBack={navigateBack}
+                defaultCity={selectedCity?.name || ''}
+                onNotify={showToast}
               />
             </ModuleStatusGuard>
           </ViewScrollContainer>
@@ -2516,6 +2563,7 @@ function MainAppContent() {
         onOpenTripProtection={() => openViewFromDrawer('trip-protection')}
         onOpenFamily={() => openViewFromDrawer('family')}
         onOpenServices={() => openViewFromDrawer('services')}
+        onOpenMissingPersons={() => openViewFromDrawer('missing-persons')}
         onOpenCopilot={() => openViewFromDrawer('copilot')}
         onOpenSettings={() => openViewFromDrawer('settings')}
         onOpenHelp={() => openViewFromDrawer('help')}

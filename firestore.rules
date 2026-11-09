@@ -1043,5 +1043,31 @@ service cloud.firestore {
       allow read: if isFounder() || (isAuthenticated() && request.auth.uid == uid);
       allow write: if false;
     }
+
+    // Module Personnes disparues (missingPersons) : écriture serveur uniquement
+    match /missingPersons/{missingId} {
+      // Lecture directe : fiches APPROVED seulement. Le déclarant voit ses propres fiches (même en attente) via l'API serveur.
+      allow get: if isFounder() || (isAuthenticated() && resource.data.status == 'APPROVED');
+      allow list: if isFounder() || (isAuthenticated() && resource.data.status == 'APPROVED');
+      allow create, update, delete: if false;
+
+      // Document privé (notes de modération, motif de refus, n° de plainte) : Fondateur seulement.
+      // Un document Firestore ne peut pas cacher un seul champ : le déclarant lit ses infos autorisées via l'API serveur.
+      match /private/{docId} {
+        allow get: if isFounder();
+        allow list, create, update, delete: if false;
+      }
+
+      match /tips/{tipId} {
+        allow read: if isFounder();
+        allow create, update, delete: if false;
+      }
+
+      match /reports/{reportId} {
+        allow read: if isFounder();
+        allow create, update, delete: if false;
+      }
+    }
   }
 }
+

@@ -50,6 +50,7 @@ import { PublicBadgeService, PublicBadge } from '../../services/PublicBadgeServi
 import { UserAvatar } from './UserAvatar';
 import { FounderNameBadge } from './FounderNameBadge';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 
 // Cache en mémoire des ratios médias déjà connus pour éviter tout décalage de mise en page (CLS) dans le Flux
 const KNOWN_MEDIA_RATIOS = new Map<string, number>();
@@ -419,6 +420,9 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
   const [isSituationPanelOpen, setIsSituationPanelOpen] = useState(false);
 
   const handleUpdateSituation = async (newStatus: 'en_cours' | 'en_amelioration' | 'termine') => {
+    if (!assertEmailVerifiedForAction()) {
+      return;
+    }
     setIsUpdatingStatus(true);
     try {
       const nowIso = new Date().toISOString();
@@ -525,31 +529,27 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
 
   // Actions de Vote unifiées (Publications & Reconnaissance des incidents)
   const handleServiceToggleLike = async (itemId: string, uid: string) => {
-    if (pub.allowLikes === false || pub.likesDisabled) return;
+    if (pub.allowLikes === false || pub.likesDisabled) return { success: false };
     if (onToggleLike) {
-      await onToggleLike(itemId);
-      return;
+      return await onToggleLike(itemId);
     }
     if (isDerivedFromIncident) {
       const targetIncidentId = pub.incidentId || pub.emergencyEventId || itemId;
-      await voteIncident(targetIncidentId, 'confirm', uid);
-      return;
+      return await voteIncident(targetIncidentId, 'confirm', uid);
     }
-    await PublicationService.toggleLike(itemId, uid, currentUser.id);
+    return await PublicationService.toggleLike(itemId, uid, currentUser.id);
   };
 
   const handleServiceToggleDislike = async (itemId: string, uid: string) => {
-    if (pub.allowLikes === false || pub.likesDisabled) return;
+    if (pub.allowLikes === false || pub.likesDisabled) return { success: false };
     if (onToggleDislike) {
-      await onToggleDislike(itemId);
-      return;
+      return await onToggleDislike(itemId);
     }
     if (isDerivedFromIncident) {
       const targetIncidentId = pub.incidentId || pub.emergencyEventId || itemId;
-      await voteIncident(targetIncidentId, 'contest', uid);
-      return;
+      return await voteIncident(targetIncidentId, 'contest', uid);
     }
-    await PublicationService.toggleDislike(itemId, uid, currentUser.id);
+    return await PublicationService.toggleDislike(itemId, uid, currentUser.id);
   };
 
   const handleVoteChange = (
@@ -594,6 +594,9 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
       }
       return;
     }
+    if (!assertEmailVerifiedForAction()) {
+      return;
+    }
     if (onOpenReport) {
       onOpenReport(pub.id);
     }
@@ -602,6 +605,9 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
 
   // Confirmer l'envoi du signalement
   const handleSubmitReport = async () => {
+    if (!assertEmailVerifiedForAction()) {
+      return;
+    }
     setIsReporting(true);
     try {
       const finalReason = reportCustomNote.trim() 

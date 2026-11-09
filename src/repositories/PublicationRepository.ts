@@ -24,7 +24,10 @@ import {
   increment
 } from 'firebase/firestore';
 
-const PUBLICATIONS_FEED_LIMIT = 100;
+const PUBLICATIONS_FEED_PAGE = 50;
+let publicationsFeedLimit = 100;
+let lastPublicationsSnapshotSize = 0;
+let publicationsFeedUnsubscribe: (() => void) | null = null;
 const PUBLICATIONS_STORAGE_KEY = 'afrisos_publications_v1';
 
 type PublicationListener = (publications: CitizenPublication[]) => void;
@@ -399,6 +402,21 @@ export class PublicationRepository {
    * Initialise la synchronisation temps réel avec la collection Firestore globale /publications.
    * Firestore est l'unique source de vérité absolue.
    */
+  /** Vrai s'il y a probablement d'autres publications plus anciennes à charger (« Voir plus »). */
+  static canLoadMoreFeed(): boolean {
+    return lastPublicationsSnapshotSize >= publicationsFeedLimit;
+  }
+
+  /** « Voir plus » : élargit la fenêtre d'écoute de 50 publications et se réabonne. */
+  static loadMoreFeed(): void {
+    if (!db) return;
+    publicationsFeedLimit += PUBLICATIONS_FEED_PAGE;
+    try { publicationsFeedUnsubscribe?.(); } catch {}
+    publicationsFeedUnsubscribe = null;
+    isFirestoreSubscribed = false;
+    this.initFirestoreSync();
+  }
+
   static initFirestoreSync(): void {
     if (!db || isFirestoreSubscribed) return;
 
@@ -407,9 +425,10 @@ export class PublicationRepository {
       console.log('[PUB_AUDIT] LIST_START');
       
       // Allègement : seules les publications les plus récentes sont écoutées (coût Firestore et vitesse)
-      const pubCol = query(collection(db, 'publications'), orderBy('createdAt', 'desc'), limit(PUBLICATIONS_FEED_LIMIT));
+      const pubCol = query(collection(db, 'publications'), orderBy('createdAt', 'desc'), limit(publicationsFeedLimit));
 
-      onSnapshot(pubCol, (snapshot) => {
+      publicationsFeedUnsubscribe = onSnapshot(pubCol, (snapshot) => {
+        lastPublicationsSnapshotSize = snapshot.size;
         
         if (snapshot.empty) {
           // Si Firestore renvoie une collection vide temporairement, ne pas écraser brutalement le cache local existant

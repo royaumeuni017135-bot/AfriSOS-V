@@ -11,7 +11,8 @@ export type R2Folder =
   | 'wallet/proofs'
   | 'subscriptions/proofs'
   | 'announcements/images'
-  | 'announcements/videos';
+  | 'announcements/videos'
+  | 'missing-persons';
 
 export interface UploadResult {
   success: boolean;
@@ -99,9 +100,10 @@ export class MediaUploadService {
       }
 
       const isWalletProof = targetFolder === 'wallet/proofs';
+      const isMissingPersonPhoto = targetFolder === 'missing-persons';
       const initialContentType = this.detectContentType(file);
       const isVideo = initialContentType.startsWith('video/');
-      const maxSize = isWalletProof ? 5 * 1024 * 1024 : (isVideo ? MAX_VIDEO_SIZE : MAX_IMAGE_SIZE);
+      const maxSize = isWalletProof ? 5 * 1024 * 1024 : isMissingPersonPhoto ? 10 * 1024 * 1024 : (isVideo ? MAX_VIDEO_SIZE : MAX_IMAGE_SIZE);
 
       // 1. Validation de la taille initiale
       if (file.size > maxSize) {
@@ -111,17 +113,19 @@ export class MediaUploadService {
             ? "Vidéo trop lourde (max 150 Mo)" 
             : isWalletProof 
               ? "Reçu trop volumineux (maximum 5 Mo)." 
-              : "Photo trop volumineuse (maximum 25 Mo)."
+              : isMissingPersonPhoto
+                ? "Photo trop volumineuse (maximum 10 Mo)."
+                : "Photo trop volumineuse (maximum 25 Mo)."
         };
       }
 
       // 2. Validation du type MIME
-      if (isWalletProof) {
-        const ALLOWED_WALLET_PROOF_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-        if (!ALLOWED_WALLET_PROOF_MIMES.has(initialContentType)) {
+      if (isWalletProof || isMissingPersonPhoto) {
+        const ALLOWED_STRICT_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+        if (!ALLOWED_STRICT_IMAGE_MIMES.has(initialContentType)) {
           return {
             success: false,
-            error: `Format non supporté pour un reçu (${initialContentType || 'inconnu'}). Formats acceptés : JPEG, PNG, WEBP.`
+            error: `Format non supporté (${initialContentType || 'inconnu'}). Formats acceptés : JPEG, PNG, WEBP.`
           };
         }
       } else if (!ALLOWED_MIME_TYPES.has(initialContentType)) {
@@ -330,7 +334,7 @@ export class MediaUploadService {
             }
             onProgress?.('Envoi terminé avec succès !', 100);
             const normalizeUrl = (u?: string) => u ? u.trim().replace(/^https?:\/\/(https?:\/\/)/i, '$1') : u;
-            const finalPublicUrl = normalizeUrl(publicUrl) || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${objectKey}`;
+            const finalPublicUrl = isMissingPersonPhoto ? undefined : (normalizeUrl(publicUrl) || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${objectKey}`);
             
             let finalPosterUrl: string | undefined = undefined;
             

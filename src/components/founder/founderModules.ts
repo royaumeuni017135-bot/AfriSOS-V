@@ -24,6 +24,7 @@ import { HelpCircle,
   Trash2,
   LayoutTemplate,
   Megaphone,
+  UserSearch,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -506,6 +507,17 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     priority: 28
   },
   { 
+    id: 'receipts', 
+    label: '🧾 Reçus e-mail', 
+    icon: FileText, 
+    desc: 'Reçus après achat ou recharge : envoi auto, renvoi',
+    category: 'finance',
+    categoryLabel: 'Wallet / Finance',
+    colorHex: '#D4AF37',
+    badgeClass: 'text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10',
+    priority: 28
+  },
+  { 
     id: 'languages', 
     label: '🌐 Langues', 
     icon: Globe, 
@@ -526,5 +538,16 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     colorHex: '#EF4444',
     badgeClass: 'text-rose-600 dark:text-rose-500 border-rose-500/30 bg-rose-500/10',
     priority: 30
+  },
+  {
+    id: 'missing-persons',
+    label: '🔍 Personnes disparues',
+    icon: UserSearch,
+    desc: 'Modération des avis de recherche, plaintes, informations reçues & archivage',
+    category: 'moderation',
+    categoryLabel: 'Modération / Sécurité',
+    colorHex: '#F59E0B',
+    badgeClass: 'text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/10',
+    priority: 12
   }
 ];

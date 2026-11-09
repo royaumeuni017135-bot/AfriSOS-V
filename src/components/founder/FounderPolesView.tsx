@@ -24,7 +24,8 @@ import {
   Server,
   ArrowLeft,
   Sparkles,
-  HelpCircle
+  HelpCircle,
+  UserSearch
 } from 'lucide-react';
 import { Incident } from '../../types';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -226,6 +227,16 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
       statusLabel: 'Litiges'
     },
     {
+      id: 'missing-persons',
+      title: 'Personnes disparues',
+      description: 'Validation des fiches sensibles, numéros de plainte, informations reçues & purge 30j',
+      icon: UserSearch,
+      cluster: 'security',
+      badge: 'Modération',
+      badgeVariant: 'warning',
+      statusLabel: 'Masqué par défaut'
+    },
+    {
       id: 'alerts',
       title: 'Alertes & Priorités',
       description: 'Distribution des notifications prioritaires et canaux de crise',
@@ -294,6 +305,16 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
       badge: 'Trésorerie',
       badgeVariant: 'emerald',
       statusLabel: 'Monétaire'
+    },
+    {
+      id: 'receipts',
+      title: 'Reçus par e-mail',
+      description: 'Reçus envoyés après achat ou recharge : envoi automatique et renvoi',
+      icon: FileText,
+      cluster: 'ecosystem',
+      badge: 'Reçus',
+      badgeVariant: 'gold',
+      statusLabel: 'Reçus'
     },
     {
       id: 'business',

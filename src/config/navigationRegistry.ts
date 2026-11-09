@@ -20,7 +20,8 @@ import {
   Inbox,
   ShieldAlert,
   Smartphone,
-  Map as MapIcon
+  Map as MapIcon,
+  UserSearch
 } from 'lucide-react';
 
 export interface NavItemConfig {
@@ -117,6 +118,12 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         label: 'Services & Secours',
         icon: PhoneCall,
         moduleId: 'services'
+      },
+      {
+        id: 'missing_persons',
+        label: 'Personnes disparues',
+        icon: UserSearch,
+        moduleId: 'missing_persons'
       },
       {
         id: 'intelligence',
