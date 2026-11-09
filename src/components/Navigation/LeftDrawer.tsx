@@ -31,7 +31,8 @@ import {
   Building2,
   Clock,
   CloudSun,
-  Activity
+  Activity,
+  UserSearch
 } from 'lucide-react';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
@@ -94,6 +95,7 @@ interface LeftDrawerProps {
   onOpenTripProtection?: () => void;
   onOpenFamily?: () => void;
   onOpenServices?: () => void;
+  onOpenMissingPersons?: () => void;
   onOpenMap?: () => void;
   onOpenCopilot?: () => void;
   onOpenSettings: () => void;
@@ -125,6 +127,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenTripProtection,
   onOpenFamily,
   onOpenServices,
+  onOpenMissingPersons,
   onOpenMap,
   onOpenCopilot,
   onOpenSettings,
@@ -246,6 +249,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showExplore = showSectionDiscovery && checkDrawerVisible('explore');
   const showPublications = showSectionDiscovery && checkDrawerVisible('publications');
   const showServices = showSectionDiscovery && checkDrawerVisible('services');
+  const showMissingPersons = showSectionDiscovery && checkDrawerVisible('missing_persons');
 
   const showPro = showSectionMySpace && checkDrawerVisible('pro_dashboard');
   const showWallet = showSectionMySpace && checkDrawerVisible('wallet');
@@ -586,7 +590,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           )}
 
           {/* C. SECTION 2: DÉCOUVERTE & SERVICES */}
-          {showSectionDiscovery && (showExplore || showPublications || showServices || showIntelligence || showInbox || ((isScamHunterActive || effectiveIsSuperFounder) && Boolean(onOpenScamReport))) && (
+          {showSectionDiscovery && (showExplore || showPublications || showServices || showMissingPersons || showIntelligence || showInbox || ((isScamHunterActive || effectiveIsSuperFounder) && Boolean(onOpenScamReport))) && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between px-1">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
@@ -684,6 +688,37 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Numéros d'urgence & secours 24/7
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
+                {/* Personnes disparues */}
+                {showMissingPersons && onOpenMissingPersons && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenMissingPersons();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-black transition-colors shrink-0">
+                        <UserSearch className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
+                            Personnes disparues
+                          </span>
+                          {effectiveIsSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('missing_persons')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                          Avis de recherche citoyens modérés
                         </span>
                       </div>
                     </div>

@@ -34,7 +34,8 @@ export type FounderTab =
   | 'about-page'
   | 'receipts'
   | 'account-trash'
-  | 'home-studio';
+  | 'home-studio'
+  | 'missing-persons';
 
 export interface AuditLog {
   id: string;

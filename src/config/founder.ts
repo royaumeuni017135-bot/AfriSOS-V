@@ -68,9 +68,13 @@ async function evaluateUserClaim(user: FirebaseUser | null, forceRefresh = false
 }
 
 if (typeof window !== 'undefined' && auth) {
-  onIdTokenChanged(auth, (user) => {
-    evaluateUserClaim(user, false);
-  });
+  try {
+    onIdTokenChanged(auth, (user) => {
+      evaluateUserClaim(user, false);
+    });
+  } catch {
+    // Ignore when auth is a lightweight test stub without Firebase Auth internals
+  }
 }
 
 /**

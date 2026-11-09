@@ -1043,5 +1043,37 @@ service cloud.firestore {
       allow read: if isFounder() || (isAuthenticated() && request.auth.uid == uid);
       allow write: if false;
     }
+
+    // Module Personnes disparues (missingPersons) : écriture serveur uniquement
+    match /missingPersons/{missingId} {
+      allow get: if isFounder() || (
+        isAuthenticated() && (
+          resource.data.status == 'APPROVED' ||
+          get(/databases/$(database)/documents/missingPersons/$(missingId)/private/data).data.reporterUid == request.auth.uid
+        )
+      );
+      allow list: if isFounder() || (isAuthenticated() && resource.data.status == 'APPROVED');
+      allow create, update, delete: if false;
+
+      match /private/{docId} {
+        allow get: if isFounder() || (
+          isAuthenticated() &&
+          docId == 'data' &&
+          resource.data.reporterUid == request.auth.uid
+        );
+        allow list, create, update, delete: if false;
+      }
+
+      match /tips/{tipId} {
+        allow read: if isFounder();
+        allow create, update, delete: if false;
+      }
+
+      match /reports/{reportId} {
+        allow read: if isFounder();
+        allow create, update, delete: if false;
+      }
+    }
   }
 }
+

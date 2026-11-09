@@ -39,6 +39,7 @@ interface DesktopSidebarProps {
   onOpenTripProtection?: () => void;
   onOpenFamily?: () => void;
   onOpenServices?: () => void;
+  onOpenMissingPersons?: () => void;
   onOpenMap?: () => void;
   onOpenCopilot?: () => void;
   onOpenSettings: () => void;
@@ -73,6 +74,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onOpenTripProtection,
   onOpenFamily,
   onOpenServices,
+  onOpenMissingPersons,
   onOpenMap,
   onOpenCopilot,
   onOpenSettings,
@@ -155,6 +157,13 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           onOpenServices();
         } else {
           onNavigateSecondary('services');
+        }
+        break;
+      case 'missing_persons':
+        if (onOpenMissingPersons) {
+          onOpenMissingPersons();
+        } else {
+          onNavigateSecondary('missing-persons');
         }
         break;
       case 'intelligence':
@@ -252,6 +261,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         return secondaryView === 'explore';
       case 'services':
         return secondaryView === 'services';
+      case 'missing_persons':
+        return secondaryView === 'missing-persons';
       case 'intelligence':
         return secondaryView === 'intelligence';
       case 'communications':

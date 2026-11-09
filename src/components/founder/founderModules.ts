@@ -24,6 +24,7 @@ import { HelpCircle,
   Trash2,
   LayoutTemplate,
   Megaphone,
+  UserSearch,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -537,5 +538,16 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     colorHex: '#EF4444',
     badgeClass: 'text-rose-600 dark:text-rose-500 border-rose-500/30 bg-rose-500/10',
     priority: 30
+  },
+  {
+    id: 'missing-persons',
+    label: '🔍 Personnes disparues',
+    icon: UserSearch,
+    desc: 'Modération des avis de recherche, plaintes, informations reçues & archivage',
+    category: 'moderation',
+    categoryLabel: 'Modération / Sécurité',
+    colorHex: '#F59E0B',
+    badgeClass: 'text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/10',
+    priority: 12
   }
 ];

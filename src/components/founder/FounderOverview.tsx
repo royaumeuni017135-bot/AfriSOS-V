@@ -31,7 +31,8 @@ import {
   BarChart3,
   Shield,
   Megaphone,
-  HelpCircle
+  HelpCircle,
+  UserSearch
 } from 'lucide-react';
 import { Incident } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -231,6 +232,16 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       icon: HelpCircle,
       cluster: 'governance',
       statusLabel: 'FAQ'
+    },
+    {
+      id: 'missing-persons',
+      title: 'Personnes disparues',
+      description: 'Validation des avis de recherche, numéros de plainte, infos reçues & archivage',
+      icon: UserSearch,
+      cluster: 'security',
+      badge: 'Modération',
+      badgeVariant: 'warning',
+      statusLabel: 'Masqué par défaut'
     },
 
     // ==================== PÔLE 2 : SÉCURITÉ, IA RAPHAËL & URGENCES SOS (5) ====================

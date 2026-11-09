@@ -1551,6 +1551,10 @@ export function getEffectivePrice(
   return base;
 }
 
+function isSupremeFounderUid(uid?: string | null): boolean {
+  return Boolean(uid && uid === FOUNDER_UID);
+}
+
 /**
  * Vérification fail-closed de la disponibilité opérationnelle et de la visibilité citoyenne d'un module (et de son parent éventuel).
  * Si le statut !== 'ACTIVE' ou isCitizenVisible === false, l'accès est refusé sauf pour le Fondateur Suprême.
@@ -1566,9 +1570,17 @@ async function assertModuleOperationalForCitizen(
     defaultStatus?: string;
   }
 ): Promise<{ allowed: boolean; status?: number; error?: string }> {
-  if (!adminDb) {
+  const db = req?._testAdminDb !== undefined ? req._testAdminDb : adminDb;
+  const isFounderCaller = async () => {
+    if (req?._testAuthUser?.uid && isSupremeFounderUid(req._testAuthUser.uid)) {
+      return true;
+    }
     const founderAuth = await verifySupremeFounder(req).catch(() => ({ authorized: false }));
-    if (founderAuth.authorized) return { allowed: true };
+    return Boolean(founderAuth.authorized);
+  };
+
+  if (!db) {
+    if (await isFounderCaller()) return { allowed: true };
     return {
       allowed: false,
       status: 503,
@@ -1578,8 +1590,8 @@ async function assertModuleOperationalForCitizen(
 
   try {
     const docSnaps = await Promise.all([
-      adminDb.collection("systemModules").doc(moduleId).get(),
-      options?.parentId ? adminDb.collection("systemModules").doc(options.parentId).get() : Promise.resolve(null)
+      db.collection("systemModules").doc(moduleId).get(),
+      options?.parentId ? db.collection("systemModules").doc(options.parentId).get() : Promise.resolve(null)
     ]);
 
     const modDoc = docSnaps[0];
@@ -1588,7 +1600,7 @@ async function assertModuleOperationalForCitizen(
     const modData = modDoc.exists ? modDoc.data() : null;
     const defaultStat = options?.defaultStatus || "ACTIVE";
     const modStatus = modData?.status ? String(modData.status).toUpperCase() : defaultStat;
-    const modVisible = modData ? modData.isCitizenVisible !== false : true;
+    const modVisible = modData ? modData.isCitizenVisible !== false : defaultStat === "ACTIVE";
 
     let parentStatus = "ACTIVE";
     let parentVisible = true;
@@ -1599,8 +1611,7 @@ async function assertModuleOperationalForCitizen(
     }
 
     if (modStatus !== "ACTIVE" || !modVisible || parentStatus !== "ACTIVE" || !parentVisible) {
-      const founderAuth = await verifySupremeFounder(req).catch(() => ({ authorized: false }));
-      if (!founderAuth.authorized) {
+      if (!(await isFounderCaller())) {
         const reason = (modStatus !== "ACTIVE" || !modVisible) ? modStatus : parentStatus;
         return {
           allowed: false,
@@ -1613,8 +1624,7 @@ async function assertModuleOperationalForCitizen(
     return { allowed: true };
   } catch (err) {
     console.warn(`[assertModuleOperationalForCitizen] Erreur fail-closed pour ${moduleId}:`, err);
-    const founderAuth = await verifySupremeFounder(req).catch(() => ({ authorized: false }));
-    if (founderAuth.authorized) return { allowed: true };
+    if (await isFounderCaller()) return { allowed: true };
     return {
       allowed: false,
       status: 503,
@@ -4966,6 +4976,7 @@ const ALLOWED_R2_FOLDERS = new Set([
   "subscriptions/proofs",
   "announcements/images",
   "announcements/videos",
+  "missing-persons",
 ]);
 
 const ALLOWED_R2_MIME_TYPES = new Set([
@@ -6208,6 +6219,1130 @@ app.post("/api/scam/report", async (req, res) => {
   } catch (err: any) {
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur lors du signalement." });
   }
+});
+
+// ============================================================================
+// MODULE : PERSONNES DISPARUES (missing_persons) — VERROUILLÉ PAR DÉFAUT (HIDDEN)
+// ============================================================================
+export const MISSING_PERSON_CATEGORIES = new Set([
+  "ENFANT_MINEUR",
+  "PERSONNE_AGEE_VULNERABLE",
+  "VICTIME_NON_IDENTIFIEE",
+]);
+
+export const MISSING_PERSON_GENDERS = new Set(["M", "F", "OTHER", "UNKNOWN"]);
+export const MISSING_PERSON_RELATIONSHIPS = new Set(["FAMILLE", "TEMOIN"]);
+export const MISSING_PERSON_STATUSES = new Set([
+  "PENDING",
+  "APPROVED",
+  "REJECTED",
+  "FOUND",
+  "ARCHIVED",
+]);
+
+export const MISSING_PERSON_PHOTO_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours après RETROUVÉ(E) ou archivage
+export const MISSING_PERSON_INACTIVITY_ARCHIVE_MS = 90 * 24 * 60 * 60 * 1000; // 90 jours sans mise à jour
+
+// Hook injectable pour les tests unitaires de suppression et signature R2 privée
+let customMissingPersonR2Hooks: {
+  deleteObject?: (bucket: string, key: string) => Promise<void>;
+  getSignedReadUrl?: (bucket: string, key: string, expiresInSec: number) => Promise<string>;
+} | null = null;
+
+export function setMissingPersonR2TestHooks(hooks: typeof customMissingPersonR2Hooks) {
+  customMissingPersonR2Hooks = hooks;
+}
+
+export async function deleteMissingPersonPhotosFromR2(photoKeys: string[]): Promise<string[]> {
+  const deleted: string[] = [];
+  if (!Array.isArray(photoKeys) || photoKeys.length === 0) return deleted;
+  const privateBucket =
+    process.env.R2_PRIVATE_BUCKET_NAME ||
+    process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME ||
+    "afrisos-private";
+
+  for (const rawKey of photoKeys) {
+    const key = typeof rawKey === "string" ? rawKey.trim() : "";
+    if (!key || !key.startsWith("missing-persons/")) continue;
+    try {
+      if (customMissingPersonR2Hooks?.deleteObject) {
+        await customMissingPersonR2Hooks.deleteObject(privateBucket, key);
+        deleted.push(key);
+        continue;
+      }
+      const s3 = getR2Client();
+      if (s3) {
+        await s3.send(
+          new DeleteObjectCommand({
+            Bucket: privateBucket,
+            Key: key,
+          })
+        );
+        deleted.push(key);
+      }
+    } catch (err: any) {
+      console.warn("[MISSING_PERSONS] Échec suppression photo R2:", key, err?.message);
+    }
+  }
+  return deleted;
+}
+
+export function sanitizeMissingPersonPublicDoc(id: string, data: Record<string, any>) {
+  // Ne renvoie STRICTEMENT que les champs publics autorisés (jamais reporterUid, relationship, policeReportNumber, moderationNotes, rejectionReason)
+  return {
+    id,
+    firstNameOrUnknown: String(data.firstNameOrUnknown || "Inconnu(e)"),
+    approxAge: String(data.approxAge || ""),
+    gender: String(data.gender || "UNKNOWN"),
+    category: String(data.category || "ENFANT_MINEUR"),
+    description: String(data.description || ""),
+    city: String(data.city || ""),
+    district: String(data.district || ""),
+    lastSeenDate: String(data.lastSeenDate || ""),
+    status: String(data.status || "PENDING"),
+    photoKeys: Array.isArray(data.photoKeys)
+      ? data.photoKeys.filter((k: any) => typeof k === "string" && k.startsWith("missing-persons/"))
+      : [],
+    createdAt: data.createdAt || null,
+    updatedAt: data.updatedAt || null,
+    resolvedAt: data.resolvedAt || null,
+  };
+}
+
+export async function handleListMissingPersons(req: express.Request, res: express.Response) {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) {
+    return res.status(401).json({
+      success: false,
+      error: "UNAUTHORIZED",
+      message: "Tu dois être connecté pour consulter les avis de personnes disparues.",
+    });
+  }
+
+  const modCheck = await assertModuleOperationalForCitizen(
+    req,
+    "missing_persons",
+    "Personnes disparues",
+    { defaultStatus: "HIDDEN" }
+  );
+  if (!modCheck.allowed) {
+    return res.status(modCheck.status || 403).json({
+      success: false,
+      error: "MODULE_INACTIVE",
+      message: modCheck.error || "Module indisponible.",
+    });
+  }
+
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) {
+    return res.status(503).json({
+      success: false,
+      error: "DB_UNAVAILABLE",
+      message: "Base de données indisponible.",
+    });
+  }
+
+  try {
+    const cityFilter = typeof req.query.city === "string" ? req.query.city.trim().toLowerCase() : "";
+    const includeMine = req.query.mine === "true" || req.query.mine === "1";
+
+    const snap = await db.collection("missingPersons").get();
+    const items: any[] = [];
+    const myItems: any[] = [];
+
+    for (const docSnap of snap.docs) {
+      const raw = docSnap.data() || {};
+      const publicDoc = sanitizeMissingPersonPublicDoc(docSnap.id, raw);
+
+      if (publicDoc.status === "APPROVED") {
+        if (!cityFilter || publicDoc.city.toLowerCase().includes(cityFilter)) {
+          items.push(publicDoc);
+        }
+      }
+
+      if (includeMine) {
+        const privSnap = await db
+          .collection("missingPersons")
+          .doc(docSnap.id)
+          .collection("private")
+          .doc("data")
+          .get();
+        const privData = privSnap.exists ? privSnap.data() || {} : {};
+        if (privData.reporterUid === authUser.uid) {
+          // Récupérer les informations (tips) transmises au déclarant sans jamais exposer les coordonnées de l'auteur
+          let tips: any[] = [];
+          try {
+            const tipsSnap = await db
+              .collection("missingPersons")
+              .doc(docSnap.id)
+              .collection("tips")
+              .get();
+            tips = tipsSnap.docs.map((t: any) => {
+              const td = t.data() || {};
+              return {
+                id: t.id,
+                message: String(td.message || ""),
+                seenDistrict: String(td.seenDistrict || ""),
+                createdAt: td.createdAt || null,
+              };
+            });
+          } catch {
+            tips = [];
+          }
+
+          // Le déclarant ne voit que ses propres champs autorisés (jamais moderationNotes ni policeReportNumber dans le flux public/citoyen)
+          myItems.push({
+            ...publicDoc,
+            myDeclaration: {
+              relationship: String(privData.relationship || "FAMILLE"),
+              rejectionReason: String(privData.rejectionReason || ""),
+            },
+            tips,
+          });
+        }
+      }
+    }
+
+    items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    myItems.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+
+    return res.json({
+      success: true,
+      items,
+      ...(includeMine ? { myItems } : {}),
+    });
+  } catch (err: any) {
+    console.error("[MISSING_PERSONS] list error:", err);
+    return res.status(500).json({
+      success: false,
+      error: "SERVER_ERROR",
+      message: "Impossible de charger les fiches de personnes disparues.",
+    });
+  }
+}
+
+export async function handleGetMissingPersonPhotoUrl(req: express.Request, res: express.Response) {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) {
+    return res.status(401).json({
+      success: false,
+      error: "UNAUTHORIZED",
+      message: "Connexion obligatoire pour voir cette photo.",
+    });
+  }
+
+  const modCheck = await assertModuleOperationalForCitizen(
+    req,
+    "missing_persons",
+    "Personnes disparues",
+    { defaultStatus: "HIDDEN" }
+  );
+  if (!modCheck.allowed) {
+    return res.status(modCheck.status || 403).json({
+      success: false,
+      error: "MODULE_INACTIVE",
+      message: modCheck.error || "Module indisponible.",
+    });
+  }
+
+  const missingId = typeof req.query.id === "string" ? req.query.id.trim() : "";
+  const rawKey = typeof req.query.key === "string" ? req.query.key.trim() : "";
+
+  if (!missingId || !rawKey || !rawKey.startsWith("missing-persons/") || rawKey.includes("..")) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_PARAMETERS",
+      message: "Identifiant de fiche ou clé de photo invalide.",
+    });
+  }
+
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) {
+    return res.status(503).json({
+      success: false,
+      error: "DB_UNAVAILABLE",
+      message: "Base de données indisponible.",
+    });
+  }
+
+  try {
+    const docSnap = await db.collection("missingPersons").doc(missingId).get();
+    if (!docSnap.exists) {
+      return res.status(404).json({
+        success: false,
+        error: "NOT_FOUND",
+        message: "Fiche introuvable.",
+      });
+    }
+
+    const docData = docSnap.data() || {};
+    const photoKeys: string[] = Array.isArray(docData.photoKeys) ? docData.photoKeys : [];
+    if (!photoKeys.includes(rawKey)) {
+      return res.status(403).json({
+        success: false,
+        error: "PHOTO_KEY_MISMATCH",
+        message: "Cette photo n'appartient pas à cette fiche.",
+      });
+    }
+
+    const isFounderCaller = isSupremeFounderUid(authUser.uid);
+    const isApproved = docData.status === "APPROVED";
+
+    if (!isApproved && !isFounderCaller) {
+      const privSnap = await db
+        .collection("missingPersons")
+        .doc(missingId)
+        .collection("private")
+        .doc("data")
+        .get();
+      const privData = privSnap.exists ? privSnap.data() || {} : {};
+      const isReporter = privData.reporterUid === authUser.uid;
+      if (!isReporter) {
+        return res.status(403).json({
+          success: false,
+          error: "PHOTO_NOT_AUTHORIZED",
+          message: "Cette photo n'est pas accessible tant que la fiche n'est pas approuvée.",
+        });
+      }
+    }
+
+    const privateBucket =
+      process.env.R2_PRIVATE_BUCKET_NAME ||
+      process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME ||
+      "afrisos-private";
+    const expiresInSec = 300; // Lien signé de courte durée (5 minutes)
+
+    if (customMissingPersonR2Hooks?.getSignedReadUrl) {
+      const signedUrl = await customMissingPersonR2Hooks.getSignedReadUrl(
+        privateBucket,
+        rawKey,
+        expiresInSec
+      );
+      return res.json({ success: true, signedUrl, expiresIn: expiresInSec });
+    }
+
+    const s3 = getR2Client();
+    if (!s3) {
+      return res.status(503).json({
+        success: false,
+        error: "STORAGE_UNAVAILABLE",
+        message: "Stockage privé indisponible.",
+      });
+    }
+
+    const command = new GetObjectCommand({
+      Bucket: privateBucket,
+      Key: rawKey,
+    });
+    const signedUrl = await getSignedUrl(s3, command, { expiresIn: expiresInSec });
+    return res.json({ success: true, signedUrl, expiresIn: expiresInSec });
+  } catch (err: any) {
+    console.error("[MISSING_PERSONS] photo-signed-url error:", err);
+    return res.status(500).json({
+      success: false,
+      error: "SERVER_ERROR",
+      message: "Impossible de générer le lien sécurisé de la photo.",
+    });
+  }
+}
+
+export async function handleCreateMissingPerson(req: express.Request, res: express.Response) {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) {
+    return res.status(401).json({
+      success: false,
+      error: "UNAUTHORIZED",
+      message: "Authentification requise.",
+    });
+  }
+  if (rejectIfEmailUnverified(res, authUser)) return;
+
+  const modCheck = await assertModuleOperationalForCitizen(
+    req,
+    "missing_persons",
+    "Personnes disparues",
+    { defaultStatus: "HIDDEN" }
+  );
+  if (!modCheck.allowed) {
+    return res.status(modCheck.status || 403).json({
+      success: false,
+      error: "MODULE_INACTIVE",
+      message: modCheck.error || "Module indisponible.",
+    });
+  }
+
+  const body = req.body || {};
+
+  // Interdiction stricte d'adresse précise ou de coordonnées GPS
+  if (
+    body.gps !== undefined ||
+    body.lat !== undefined ||
+    body.lng !== undefined ||
+    body.latitude !== undefined ||
+    body.longitude !== undefined ||
+    body.address !== undefined ||
+    body.exactAddress !== undefined ||
+    body.locationCoords !== undefined
+  ) {
+    return res.status(400).json({
+      success: false,
+      error: "NO_GPS_OR_EXACT_ADDRESS",
+      message: "Seuls la commune et le quartier sont autorisés (jamais d'adresse précise ni de GPS).",
+    });
+  }
+
+  const firstNameOrUnknown = String(body.firstNameOrUnknown || "").trim();
+  const approxAge = String(body.approxAge || "").trim();
+  const gender = String(body.gender || "UNKNOWN").trim().toUpperCase();
+  const category = String(body.category || "").trim().toUpperCase();
+  const description = String(body.description || "").trim();
+  const city = String(body.city || "").trim();
+  const district = String(body.district || "").trim();
+  const lastSeenDate = String(body.lastSeenDate || "").trim();
+  const relationship = String(body.relationship || "").trim().toUpperCase();
+  const policeReportNumber = String(body.policeReportNumber || "").trim();
+  const certifiedAccurate = body.certifiedAccurate === true;
+  const rawPhotoKeys = Array.isArray(body.photoKeys) ? body.photoKeys : [];
+
+  if (!firstNameOrUnknown || firstNameOrUnknown.length > 80) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_FIRST_NAME",
+      message: "Indique le prénom de la personne ou « Inconnu(e) » (max 80 caractères).",
+    });
+  }
+  if (!approxAge || approxAge.length > 40) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_AGE",
+      message: "Indique l'âge approximatif (max 40 caractères).",
+    });
+  }
+  if (!MISSING_PERSON_GENDERS.has(gender)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_GENDER",
+      message: "Sexe invalide.",
+    });
+  }
+  if (!MISSING_PERSON_CATEGORIES.has(category)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_CATEGORY",
+      message: "Catégorie obligatoire : enfant mineur, personne âgée ou vulnérable, ou victime non identifiée.",
+    });
+  }
+  if (description.length < 10 || description.length > 800) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_DESCRIPTION",
+      message: "La description (vêtements, signes particuliers) doit contenir entre 10 et 800 caractères.",
+    });
+  }
+  if (city.length < 2 || city.length > 80 || district.length < 2 || district.length > 80) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_LOCATION",
+      message: "Indique la commune/ville et le quartier (entre 2 et 80 caractères).",
+    });
+  }
+  if (!lastSeenDate || lastSeenDate.length > 40) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_LAST_SEEN_DATE",
+      message: "Indique la date à laquelle la personne a été vue pour la dernière fois.",
+    });
+  }
+  if (!MISSING_PERSON_RELATIONSHIPS.has(relationship)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_RELATIONSHIP",
+      message: "Indique ton lien avec la personne (Famille ou Témoin).",
+    });
+  }
+  if (policeReportNumber.length > 100) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_POLICE_REPORT_NUMBER",
+      message: "Le numéro de plainte ou main courante ne doit pas dépasser 100 caractères.",
+    });
+  }
+  if (!certifiedAccurate) {
+    return res.status(400).json({
+      success: false,
+      error: "CERTIFICATION_REQUIRED",
+      message: "Tu dois certifier que ces informations sont vraies.",
+    });
+  }
+  if (rawPhotoKeys.length < 1 || rawPhotoKeys.length > 3) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_PHOTOS_COUNT",
+      message: "Ajoute entre 1 et 3 photos dans le stockage sécurisé.",
+    });
+  }
+
+  const validPhotoKeys: string[] = [];
+  const expectedPrefix = `missing-persons/${authUser.uid}/`;
+  for (const k of rawPhotoKeys) {
+    const keyStr = typeof k === "string" ? k.trim() : "";
+    if (!keyStr.startsWith(expectedPrefix) || keyStr.includes("..")) {
+      return res.status(400).json({
+        success: false,
+        error: "INVALID_PHOTO_KEY",
+        message: "Clé de photo invalide ou non rattachée à ton compte.",
+      });
+    }
+    validPhotoKeys.push(keyStr);
+  }
+
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) {
+    return res.status(503).json({
+      success: false,
+      error: "DB_UNAVAILABLE",
+      message: "Base de données indisponible.",
+    });
+  }
+
+  // Limite anti-abus : 2 déclarations par 24h par UID
+  const rateCheck = await consumeFirestoreRateLimit(
+    {
+      scope: "missing_person_create",
+      subject: authUser.uid,
+      max: 2,
+      windowMs: 24 * 60 * 60 * 1000,
+    },
+    db
+  );
+  if (!rateCheck.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: "RATE_LIMITED",
+      message: "Limite atteinte : maximum 2 déclarations de personnes disparues par 24 heures.",
+    });
+  }
+
+  const nowIso = new Date().toISOString();
+
+  // 1. Document public missingPersons/{id} : UNIQUEMENT les champs publics
+  const publicDocData = {
+    firstNameOrUnknown,
+    approxAge,
+    gender,
+    category,
+    description,
+    city,
+    district,
+    lastSeenDate,
+    status: "PENDING",
+    photoKeys: validPhotoKeys,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    resolvedAt: null,
+  };
+
+  // 2. Document privé missingPersons/{id}/private/data : uid du déclarant, lien de parenté, numéro de plainte, notes de modération, motif de refus
+  const privateDocData = {
+    reporterUid: authUser.uid,
+    relationship,
+    policeReportNumber,
+    moderationNotes: "",
+    rejectionReason: "",
+    certifiedAccurate: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  try {
+    const docRef = await db.collection("missingPersons").add(publicDocData);
+    await db
+      .collection("missingPersons")
+      .doc(docRef.id)
+      .collection("private")
+      .doc("data")
+      .set(privateDocData);
+
+    return res.json({
+      success: true,
+      id: docRef.id,
+      status: "PENDING",
+      message: "Ta déclaration a été enregistrée et sera vérifiée avant toute publication.",
+    });
+  } catch (err: any) {
+    console.error("[MISSING_PERSONS] create error:", err);
+    return res.status(500).json({
+      success: false,
+      error: "SERVER_ERROR",
+      message: "Erreur serveur lors de l'enregistrement de la fiche.",
+    });
+  }
+}
+
+export async function handleSubmitMissingPersonTip(req: express.Request, res: express.Response) {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) {
+    return res.status(401).json({
+      success: false,
+      error: "UNAUTHORIZED",
+      message: "Authentification requise.",
+    });
+  }
+  if (rejectIfEmailUnverified(res, authUser)) return;
+
+  const modCheck = await assertModuleOperationalForCitizen(
+    req,
+    "missing_persons",
+    "Personnes disparues",
+    { defaultStatus: "HIDDEN" }
+  );
+  if (!modCheck.allowed) {
+    return res.status(modCheck.status || 403).json({
+      success: false,
+      error: "MODULE_INACTIVE",
+      message: modCheck.error || "Module indisponible.",
+    });
+  }
+
+  const missingId = String(req.params.id || "").trim();
+  const message = String(req.body?.message || "").trim();
+  const seenDistrict = String(req.body?.seenDistrict || "").trim();
+
+  if (!missingId) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_ID",
+      message: "Identifiant de fiche manquant.",
+    });
+  }
+  if (message.length < 10 || message.length > 600) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_TIP_MESSAGE",
+      message: "Ton information doit contenir entre 10 et 600 caractères.",
+    });
+  }
+  if (seenDistrict.length > 100) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_SEEN_DISTRICT",
+      message: "Le lieu indiqué ne doit pas dépasser 100 caractères.",
+    });
+  }
+
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) {
+    return res.status(503).json({
+      success: false,
+      error: "DB_UNAVAILABLE",
+      message: "Base de données indisponible.",
+    });
+  }
+
+  // Limite anti-abus : 10 informations par 24h par UID
+  const rateCheck = await consumeFirestoreRateLimit(
+    {
+      scope: "missing_person_tip",
+      subject: authUser.uid,
+      max: 10,
+      windowMs: 24 * 60 * 60 * 1000,
+    },
+    db
+  );
+  if (!rateCheck.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: "RATE_LIMITED",
+      message: "Limite atteinte : maximum 10 informations transmises par 24 heures.",
+    });
+  }
+
+  try {
+    const docSnap = await db.collection("missingPersons").doc(missingId).get();
+    if (!docSnap.exists) {
+      return res.status(404).json({
+        success: false,
+        error: "NOT_FOUND",
+        message: "Fiche introuvable.",
+      });
+    }
+    const docData = docSnap.data() || {};
+    if (docData.status !== "APPROVED") {
+      return res.status(400).json({
+        success: false,
+        error: "FICHE_NOT_ACTIVE",
+        message: "Impossible d'envoyer une information sur une fiche qui n'est pas active.",
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const tipRef = await db
+      .collection("missingPersons")
+      .doc(missingId)
+      .collection("tips")
+      .add({
+        senderUid: authUser.uid,
+        message,
+        seenDistrict,
+        createdAt: nowIso,
+      });
+
+    return res.json({
+      success: true,
+      tipId: tipRef.id,
+      message: "Ton information a été transmise en privé au déclarant et à la modération.",
+    });
+  } catch (err: any) {
+    console.error("[MISSING_PERSONS] tip error:", err);
+    return res.status(500).json({
+      success: false,
+      error: "SERVER_ERROR",
+      message: "Impossible d'envoyer cette information.",
+    });
+  }
+}
+
+export async function handleReportMissingPerson(req: express.Request, res: express.Response) {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) {
+    return res.status(401).json({
+      success: false,
+      error: "UNAUTHORIZED",
+      message: "Authentification requise.",
+    });
+  }
+  if (rejectIfEmailUnverified(res, authUser)) return;
+
+  const modCheck = await assertModuleOperationalForCitizen(
+    req,
+    "missing_persons",
+    "Personnes disparues",
+    { defaultStatus: "HIDDEN" }
+  );
+  if (!modCheck.allowed) {
+    return res.status(modCheck.status || 403).json({
+      success: false,
+      error: "MODULE_INACTIVE",
+      message: modCheck.error || "Module indisponible.",
+    });
+  }
+
+  const missingId = String(req.params.id || "").trim();
+  const reason = String(req.body?.reason || "").trim();
+
+  if (!missingId || reason.length < 5 || reason.length > 400) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_REPORT",
+      message: "Précise le motif du signalement (entre 5 et 400 caractères).",
+    });
+  }
+
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) {
+    return res.status(503).json({
+      success: false,
+      error: "DB_UNAVAILABLE",
+      message: "Base de données indisponible.",
+    });
+  }
+
+  try {
+    const docSnap = await db.collection("missingPersons").doc(missingId).get();
+    if (!docSnap.exists) {
+      return res.status(404).json({
+        success: false,
+        error: "NOT_FOUND",
+        message: "Fiche introuvable.",
+      });
+    }
+
+    await db
+      .collection("missingPersons")
+      .doc(missingId)
+      .collection("reports")
+      .add({
+        reporterUid: authUser.uid,
+        reason,
+        createdAt: new Date().toISOString(),
+      });
+
+    return res.json({
+      success: true,
+      message: "Ton signalement a été transmis au Fondateur.",
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: "SERVER_ERROR",
+      message: "Impossible d'enregistrer ce signalement.",
+    });
+  }
+}
+
+export async function handleWithdrawMissingPerson(req: express.Request, res: express.Response) {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) {
+    return res.status(401).json({
+      success: false,
+      error: "UNAUTHORIZED",
+      message: "Authentification requise.",
+    });
+  }
+
+  const missingId = String(req.params.id || "").trim();
+  if (!missingId) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_ID",
+      message: "Identifiant de fiche manquant.",
+    });
+  }
+
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) {
+    return res.status(503).json({
+      success: false,
+      error: "DB_UNAVAILABLE",
+      message: "Base de données indisponible.",
+    });
+  }
+
+  try {
+    const docRef = db.collection("missingPersons").doc(missingId);
+    const docSnap = await docRef.get();
+    if (!docSnap.exists) {
+      return res.status(404).json({
+        success: false,
+        error: "NOT_FOUND",
+        message: "Fiche introuvable.",
+      });
+    }
+
+    const privRef = docRef.collection("private").doc("data");
+    const privSnap = await privRef.get();
+    const privData = privSnap.exists ? privSnap.data() || {} : {};
+    const isFounderCaller = isSupremeFounderUid(authUser.uid);
+
+    if (privData.reporterUid !== authUser.uid && !isFounderCaller) {
+      return res.status(403).json({
+        success: false,
+        error: "FORBIDDEN",
+        message: "Seul le déclarant ou le Fondateur peut retirer cette fiche.",
+      });
+    }
+
+    const pubData = docSnap.data() || {};
+    const photoKeys: string[] = Array.isArray(pubData.photoKeys) ? pubData.photoKeys : [];
+
+    // Suppression immédiate des photos dans le stockage R2 privé
+    const deletedPhotos = await deleteMissingPersonPhotosFromR2(photoKeys);
+
+    await privRef.delete();
+    await docRef.delete();
+
+    await db.collection("adminAuditLogs").add({
+      action: "MISSING_PERSON_WITHDRAWN",
+      targetId: missingId,
+      actorUid: authUser.uid,
+      deletedPhotosCount: deletedPhotos.length,
+      createdAt: new Date().toISOString(),
+    });
+
+    return res.json({
+      success: true,
+      deletedPhotos,
+      message: "Ta fiche et ses photos ont été supprimées immédiatement.",
+    });
+  } catch (err: any) {
+    console.error("[MISSING_PERSONS] withdraw error:", err);
+    return res.status(500).json({
+      success: false,
+      error: "SERVER_ERROR",
+      message: "Impossible de retirer cette fiche.",
+    });
+  }
+}
+
+export async function purgeExpiredMissingPersonPhotos(dbInstance?: any): Promise<{
+  purgedFichesCount: number;
+  deletedPhotoKeys: string[];
+}> {
+  const db = dbInstance !== undefined ? dbInstance : adminDb;
+  if (!db) return { purgedFichesCount: 0, deletedPhotoKeys: [] };
+
+  const now = Date.now();
+  const snap = await db.collection("missingPersons").get();
+  let purgedFichesCount = 0;
+  const deletedPhotoKeys: string[] = [];
+
+  for (const docSnap of snap.docs) {
+    const data = docSnap.data() || {};
+    if (data.status !== "FOUND" && data.status !== "ARCHIVED") continue;
+    const photoKeys: string[] = Array.isArray(data.photoKeys) ? data.photoKeys : [];
+    if (photoKeys.length === 0) continue;
+
+    const refDateStr = data.resolvedAt || data.updatedAt || data.createdAt;
+    const refTime = refDateStr ? new Date(refDateStr).getTime() : 0;
+    if (!refTime || Number.isNaN(refTime)) continue;
+
+    if (now - refTime >= MISSING_PERSON_PHOTO_RETENTION_MS) {
+      const removed = await deleteMissingPersonPhotosFromR2(photoKeys);
+      deletedPhotoKeys.push(...removed);
+      purgedFichesCount++;
+
+      await db.collection("missingPersons").doc(docSnap.id).update({
+        photoKeys: [],
+        photosPurgedAt: new Date(now).toISOString(),
+      });
+
+      await db.collection("adminAuditLogs").add({
+        action: "MISSING_PERSON_PHOTOS_PURGED_30D",
+        targetId: docSnap.id,
+        deletedPhotosCount: removed.length,
+        createdAt: new Date(now).toISOString(),
+      });
+    }
+  }
+
+  return { purgedFichesCount, deletedPhotoKeys };
+}
+
+export async function handleFounderListMissingPersons(req: express.Request, res: express.Response) {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser || !isSupremeFounderUid(authUser.uid)) {
+    return res.status(403).json({
+      success: false,
+      error: "FORBIDDEN",
+      message: "Accès réservé au Fondateur.",
+    });
+  }
+
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) {
+    return res.status(503).json({
+      success: false,
+      error: "DB_UNAVAILABLE",
+      message: "Base de données indisponible.",
+    });
+  }
+
+  try {
+    // Purge automatique des photos dont la fiche est RETROUVÉ(E) ou ARCHIVÉE depuis plus de 30 jours
+    await purgeExpiredMissingPersonPhotos(db);
+
+    const now = Date.now();
+    const snap = await db.collection("missingPersons").get();
+    const items: any[] = [];
+
+    for (const docSnap of snap.docs) {
+      const pubData = sanitizeMissingPersonPublicDoc(docSnap.id, docSnap.data() || {});
+      const privSnap = await db
+        .collection("missingPersons")
+        .doc(docSnap.id)
+        .collection("private")
+        .doc("data")
+        .get();
+      const privData = privSnap.exists ? privSnap.data() || {} : {};
+
+      const tipsSnap = await db
+        .collection("missingPersons")
+        .doc(docSnap.id)
+        .collection("tips")
+        .get();
+      const tips = tipsSnap.docs.map((t: any) => ({ id: t.id, ...(t.data() || {}) }));
+
+      const reportsSnap = await db
+        .collection("missingPersons")
+        .doc(docSnap.id)
+        .collection("reports")
+        .get();
+      const reports = reportsSnap.docs.map((r: any) => ({ id: r.id, ...(r.data() || {}) }));
+
+      const lastUpdateMs = pubData.updatedAt ? new Date(pubData.updatedAt).getTime() : 0;
+      const needsArchivalReview =
+        (pubData.status === "APPROVED" || pubData.status === "PENDING") &&
+        lastUpdateMs > 0 &&
+        now - lastUpdateMs >= MISSING_PERSON_INACTIVITY_ARCHIVE_MS;
+
+      items.push({
+        ...pubData,
+        privateData: {
+          reporterUid: String(privData.reporterUid || ""),
+          relationship: String(privData.relationship || "FAMILLE"),
+          policeReportNumber: String(privData.policeReportNumber || ""),
+          moderationNotes: String(privData.moderationNotes || ""),
+          rejectionReason: String(privData.rejectionReason || ""),
+          certifiedAccurate: Boolean(privData.certifiedAccurate),
+        },
+        tips,
+        reports,
+        needsArchivalReview,
+      });
+    }
+
+    items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+
+    return res.json({
+      success: true,
+      items,
+    });
+  } catch (err: any) {
+    console.error("[MISSING_PERSONS] founder list error:", err);
+    return res.status(500).json({
+      success: false,
+      error: "SERVER_ERROR",
+      message: "Impossible de charger les fiches pour le Fondateur.",
+    });
+  }
+}
+
+export async function handleFounderModerateMissingPerson(req: express.Request, res: express.Response) {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser || !isSupremeFounderUid(authUser.uid)) {
+    return res.status(403).json({
+      success: false,
+      error: "FORBIDDEN",
+      message: "Accès réservé au Fondateur.",
+    });
+  }
+
+  const missingId = String(req.params.id || "").trim();
+  const action = String(req.body?.action || "").trim().toUpperCase();
+  const reason = String(req.body?.reason || "").trim();
+  const moderationNotes =
+    req.body?.moderationNotes !== undefined ? String(req.body.moderationNotes).trim() : undefined;
+
+  if (!missingId || !["APPROVE", "REJECT", "MARK_FOUND", "ARCHIVE", "DELETE"].includes(action)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_ACTION",
+      message: "Action de modération invalide.",
+    });
+  }
+
+  if (action === "REJECT" && reason.length < 3) {
+    return res.status(400).json({
+      success: false,
+      error: "REJECTION_REASON_REQUIRED",
+      message: "Indique un motif de refus (minimum 3 caractères).",
+    });
+  }
+
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) {
+    return res.status(503).json({
+      success: false,
+      error: "DB_UNAVAILABLE",
+      message: "Base de données indisponible.",
+    });
+  }
+
+  try {
+    const docRef = db.collection("missingPersons").doc(missingId);
+    const docSnap = await docRef.get();
+    if (!docSnap.exists) {
+      return res.status(404).json({
+        success: false,
+        error: "NOT_FOUND",
+        message: "Fiche introuvable.",
+      });
+    }
+
+    const pubData = docSnap.data() || {};
+    const privRef = docRef.collection("private").doc("data");
+    const nowIso = new Date().toISOString();
+
+    if (action === "DELETE") {
+      const photoKeys: string[] = Array.isArray(pubData.photoKeys) ? pubData.photoKeys : [];
+      const deletedPhotos = await deleteMissingPersonPhotosFromR2(photoKeys);
+      await privRef.delete();
+      await docRef.delete();
+
+      await db.collection("adminAuditLogs").add({
+        action: "MISSING_PERSON_DELETED_BY_FOUNDER",
+        targetId: missingId,
+        actorUid: authUser.uid,
+        deletedPhotosCount: deletedPhotos.length,
+        createdAt: nowIso,
+      });
+
+      return res.json({
+        success: true,
+        status: "DELETED",
+        message: "Fiche et photos supprimées définitivement.",
+      });
+    }
+
+    const nextStatus =
+      action === "APPROVE"
+        ? "APPROVED"
+        : action === "REJECT"
+          ? "REJECTED"
+          : action === "MARK_FOUND"
+            ? "FOUND"
+            : "ARCHIVED";
+
+    const resolvedAt =
+      nextStatus === "FOUND" || nextStatus === "ARCHIVED" ? nowIso : null;
+
+    await docRef.update({
+      status: nextStatus,
+      updatedAt: nowIso,
+      resolvedAt,
+    });
+
+    const privUpdates: Record<string, any> = {
+      updatedAt: nowIso,
+    };
+    if (action === "REJECT") {
+      privUpdates.rejectionReason = reason;
+    }
+    if (moderationNotes !== undefined) {
+      privUpdates.moderationNotes = moderationNotes.slice(0, 1000);
+    }
+    await privRef.set(privUpdates, { merge: true });
+
+    await db.collection("adminAuditLogs").add({
+      action: `MISSING_PERSON_${action}`,
+      targetId: missingId,
+      actorUid: authUser.uid,
+      status: nextStatus,
+      reason: action === "REJECT" ? reason : "",
+      createdAt: nowIso,
+    });
+
+    return res.json({
+      success: true,
+      status: nextStatus,
+      message: `Statut mis à jour : ${nextStatus}`,
+    });
+  } catch (err: any) {
+    console.error("[MISSING_PERSONS] moderate error:", err);
+    return res.status(500).json({
+      success: false,
+      error: "SERVER_ERROR",
+      message: "Erreur lors de la modération de la fiche.",
+    });
+  }
+}
+
+app.get("/api/missing-persons", handleListMissingPersons);
+app.get("/api/missing-persons/photo-signed-url", handleGetMissingPersonPhotoUrl);
+app.post("/api/missing-persons", handleCreateMissingPerson);
+app.post("/api/missing-persons/:id/tip", handleSubmitMissingPersonTip);
+app.post("/api/missing-persons/:id/report", handleReportMissingPerson);
+app.post("/api/missing-persons/:id/withdraw", handleWithdrawMissingPerson);
+app.get("/api/admin/missing-persons", handleFounderListMissingPersons);
+app.post("/api/admin/missing-persons/:id/moderate", handleFounderModerateMissingPerson);
+app.post("/api/admin/missing-persons/purge-photos", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser || !isSupremeFounderUid(authUser.uid)) {
+    return res.status(403).json({ success: false, error: "FORBIDDEN", message: "Accès réservé au Fondateur." });
+  }
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  const result = await purgeExpiredMissingPersonPhotos(db);
+  return res.json({ success: true, ...result });
 });
 
 const ALLOWED_OUTAGE_TYPES = new Set(['EAU', 'ELECTRICITE', 'RESEAU', 'SODECI', 'CIE', 'COUPURE', 'AUTRE', 'INTERNET', 'TELECOM', 'GAZ']);
@@ -7536,7 +8671,35 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     }
     const declaredSize = Math.floor(parsedFileSize);
 
-    const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs" || folder === "subscriptions/proofs" || (typeof folder === "string" && folder.startsWith("verifications"));
+    const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs" || folder === "subscriptions/proofs" || folder === "missing-persons" || (typeof folder === "string" && folder.startsWith("verifications"));
+
+    if (folder === "missing-persons") {
+      const modCheck = await assertModuleOperationalForCitizen(
+        req,
+        "missing_persons",
+        "Personnes disparues",
+        { defaultStatus: "HIDDEN" }
+      );
+      if (!modCheck.allowed) {
+        return res.status(modCheck.status || 403).json({
+          success: false,
+          error: "MODULE_INACTIVE",
+          message: modCheck.error || "Module indisponible.",
+        });
+      }
+      const ALLOWED_MISSING_PERSON_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
+      if (!ALLOWED_MISSING_PERSON_MIMES.has(cleanContentType)) {
+        return res.status(400).json({
+          error: "Format d'image non supporté pour Personnes disparues. Seuls JPG, PNG et WebP sont autorisés."
+        });
+      }
+      const MAX_MISSING_PERSON_PHOTO_BYTES = 10 * 1024 * 1024; // 10 Mo
+      if (declaredSize > MAX_MISSING_PERSON_PHOTO_BYTES) {
+        return res.status(400).json({
+          error: "Photo trop volumineuse (maximum 10 Mo)."
+        });
+      }
+    }
 
     // Validation stricte de la taille maximale et du type MIME
     if (folder === "wallet/proofs" || folder === "subscriptions/proofs") {

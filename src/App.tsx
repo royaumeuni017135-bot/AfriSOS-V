@@ -133,6 +133,7 @@ const TripProtectionView = lazyView(() => import('./components/Views/TripProtect
 const ServicesView = lazyView(() => import('./components/Views/ServicesView').then((m) => ({ default: m.ServicesView })));
 const ExploreView = lazyView(() => import('./components/Views/ExploreView').then((m) => ({ default: m.ExploreView })));
 const AboutAfriSOSView = lazyView(() => import('./components/Views/AboutAfriSOSView').then((m) => ({ default: m.AboutAfriSOSView })));
+const MissingPersonsView = lazyView(() => import('./components/Views/MissingPersonsView').then((m) => ({ default: m.MissingPersonsView })));
 
 function MainAppContent() {
   useKeyboardInset();
@@ -258,7 +259,7 @@ function MainAppContent() {
   }, []);
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about'>('none');
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
@@ -293,7 +294,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about';
     fromDrawer?: boolean;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
@@ -1695,6 +1696,7 @@ function MainAppContent() {
               onOpenTripProtection={() => changeView('trip-protection')}
               onOpenFamily={() => changeView('family')}
               onOpenServices={() => changeView('services')}
+              onOpenMissingPersons={() => changeView('missing-persons')}
               onOpenCopilot={() => changeView('copilot')}
               onOpenSettings={() => changeView('settings')}
               onOpenHelp={() => changeView('help')}
@@ -2001,6 +2003,19 @@ function MainAppContent() {
                 onBack={navigateBack}
                 user={user}
                 onOpenWallet={() => changeView('wallet')}
+              />
+            </ModuleStatusGuard>
+          </ViewScrollContainer>
+        )}
+
+        {/* Secondary View: Personnes disparues (verrouillé HIDDEN par défaut) */}
+        {secondaryView === 'missing-persons' && (
+          <ViewScrollContainer viewKey="sec_missing_persons" isActive={true} scrollable={true} padding={false} className="">
+            <ModuleStatusGuard moduleId="missing_persons" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <MissingPersonsView
+                onBack={navigateBack}
+                defaultCity={selectedCity?.name || ''}
+                onNotify={showToast}
               />
             </ModuleStatusGuard>
           </ViewScrollContainer>
@@ -2532,6 +2547,7 @@ function MainAppContent() {
         onOpenTripProtection={() => openViewFromDrawer('trip-protection')}
         onOpenFamily={() => openViewFromDrawer('family')}
         onOpenServices={() => openViewFromDrawer('services')}
+        onOpenMissingPersons={() => openViewFromDrawer('missing-persons')}
         onOpenCopilot={() => openViewFromDrawer('copilot')}
         onOpenSettings={() => openViewFromDrawer('settings')}
         onOpenHelp={() => openViewFromDrawer('help')}

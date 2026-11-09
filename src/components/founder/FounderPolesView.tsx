@@ -24,7 +24,8 @@ import {
   Server,
   ArrowLeft,
   Sparkles,
-  HelpCircle
+  HelpCircle,
+  UserSearch
 } from 'lucide-react';
 import { Incident } from '../../types';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -224,6 +225,16 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
       badge: pendingModerationCount > 0 ? `${pendingModerationCount} en attente` : 'À jour',
       badgeVariant: pendingModerationCount > 0 ? 'warning' : 'emerald',
       statusLabel: 'Litiges'
+    },
+    {
+      id: 'missing-persons',
+      title: 'Personnes disparues',
+      description: 'Validation des fiches sensibles, numéros de plainte, informations reçues & purge 30j',
+      icon: UserSearch,
+      cluster: 'security',
+      badge: 'Modération',
+      badgeVariant: 'warning',
+      statusLabel: 'Masqué par défaut'
     },
     {
       id: 'alerts',
