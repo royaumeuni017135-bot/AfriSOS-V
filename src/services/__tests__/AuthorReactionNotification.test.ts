@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   AuthorReactionNotificationService,
   formatSignalementTypeAtQuartier,
   buildAuthorReactionTexts
 } from '../AuthorReactionNotificationService';
 import { NotificationRepository } from '../../repositories/NotificationRepository';
+import { auth } from '../../config/firebase';
 
 describe('AuthorReactionNotificationService — TYPE 2 : Notification à l’auteur (like & dislike)', () => {
   beforeEach(() => {
@@ -63,8 +64,11 @@ describe('AuthorReactionNotificationService — TYPE 2 : Notification à l’aut
     expect(NotificationRepository.getAll()).toHaveLength(0);
   });
 
-  it('Règle 2 : garantit un anonymat total (aucun nom, pseudo ou identifiant du votant)', () => {
+  it('Règle 2 : le votant n’a AUCUNE notification locale et l’appel serveur ne contient jamais son identifiant', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ success: true })));
+    (auth as any).currentUser = { getIdToken: vi.fn().mockResolvedValue('mock_token_123') };
     const secretReactorUid = 'uid_secret_voter_999';
+
     const res = AuthorReactionNotificationService.notifyAuthorOfReaction({
       targetId: 'inc_anon_1',
       targetKind: 'incident',
@@ -72,106 +76,47 @@ describe('AuthorReactionNotificationService — TYPE 2 : Notification à l’aut
       reactorId: secretReactorUid,
       reactionType: 'like',
       type: 'incendie',
-      location: { district: 'Marcory' },
-      skipServerSync: true
+      location: { district: 'Marcory' }
     });
 
     expect(res.notified).toBe(true);
-    expect(res.notification).toBeDefined();
-    const serialized = JSON.stringify(res.notification);
-    expect(serialized).not.toContain(secretReactorUid);
-    expect(res.notification?.message).toBe("✅ Quelqu'un a confirmé votre signalement Incendie à Marcory");
-  });
+    // Chacun ne voit que ses notifications : rien n'est créé chez celui qui réagit
+    expect(NotificationRepository.getAll()).toHaveLength(0);
+    expect(res.notification).toBeUndefined();
 
-  it('Règle 3 : regroupe intelligemment les réactions répétées du même type sur le même contenu dans un court intervalle', () => {
-    const baseTime = 1_700_000_000_000;
-
-    for (let i = 1; i <= 5; i++) {
-      const res = AuthorReactionNotificationService.notifyAuthorOfReaction({
-        targetId: 'inc_group_1',
-        targetKind: 'incident',
-        authorId: 'author_uid_100',
-        reactorId: `distinct_voter_${i}`,
-        reactionType: 'like',
-        type: 'accident',
-        location: { district: 'Cocody' },
-        nowMs: baseTime + i * 15_000, // à 15s d'intervalle
-        skipServerSync: true
-      });
-      expect(res.notified).toBe(true);
-      expect(res.reactionCount).toBe(i);
-    }
-
-    const allNotifs = NotificationRepository.getAll();
-    // Une seule notification regroupée au lieu de 5 notifications séparées
-    expect(allNotifs).toHaveLength(1);
-    expect(allNotifs[0].message).toBe(
-      '✅ 5 personnes ont confirmé votre signalement Accident à Cocody'
-    );
-    expect(allNotifs[0].metadata?.reactionCount).toBe(5);
-    expect(JSON.stringify(allNotifs[0])).not.toContain('distinct_voter_');
-
-    // Un même utilisateur qui reclique dans la fenêtre ne gonfle pas le compteur
-    const duplicateTry = AuthorReactionNotificationService.notifyAuthorOfReaction({
-      targetId: 'inc_group_1',
-      targetKind: 'incident',
-      authorId: 'author_uid_100',
-      reactorId: 'distinct_voter_3',
-      reactionType: 'like',
-      type: 'accident',
-      location: { district: 'Cocody' },
-      nowMs: baseTime + 90_000,
-      skipServerSync: true
+    await vi.waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith('/api/notifications/author-reaction', expect.objectContaining({ method: 'POST' }));
     });
-    expect(duplicateTry.notified).toBe(false);
-    expect(duplicateTry.reason).toBe('duplicate_reactor_in_window');
-    expect(NotificationRepository.getAll()).toHaveLength(1);
-    expect(NotificationRepository.getAll()[0].metadata?.reactionCount).toBe(5);
+    const body = String((fetchSpy.mock.calls[0][1] as any).body);
+    expect(body).not.toContain(secretReactorUid);
+    expect(JSON.parse(body)).toMatchObject({ targetId: 'inc_anon_1', targetKind: 'incident', authorId: 'author_uid_001', reactionType: 'like' });
+
+    fetchSpy.mockRestore();
+    (auth as any).currentUser = null;
   });
 
-  it('Règles 4 & 5 : attache les métadonnées de navigation vers le signalement et utilise un ton informatif non alarmant pour un dislike (👎)', () => {
-    const res1 = AuthorReactionNotificationService.notifyAuthorOfReaction({
+  it('Règle 3 : un dislike (contestation) ne crée aucune notification locale non plus et part au serveur', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ success: true })));
+    (auth as any).currentUser = { getIdToken: vi.fn().mockResolvedValue('mock_token_123') };
+
+    const res = AuthorReactionNotificationService.notifyAuthorOfReaction({
       targetId: 'pub_contest_42',
       targetKind: 'publication',
       authorId: 'author_pub_42',
       reactorId: 'voter_a',
       reactionType: 'dislike',
       type: 'route_bloquee',
-      location: { district: 'Plateau' },
-      skipServerSync: true
+      location: { district: 'Plateau' }
     });
 
-    expect(res1.notified).toBe(true);
-    expect(res1.notification?.message).toBe(
-      "⚠️ Quelqu'un a contesté votre signalement Route bloquée à Plateau — vérifiez les détails"
-    );
-    // Règle 5 : ton informatif (faible, community, Info) et jamais critique/security
-    expect(res1.notification?.severity).toBe('faible');
-    expect(res1.notification?.type).toBe('community');
-    expect(res1.notification?.iconName).toBe('Info');
-    expect(res1.notification?.title).toBe('Information sur votre signalement');
-
-    // Règle 4 : métadonnées permettant d'ouvrir la publication/signalement au clic
-    expect(res1.notification?.metadata?.isAuthorReactionNotification).toBe(true);
-    expect(res1.notification?.metadata?.targetId).toBe('pub_contest_42');
-    expect(res1.notification?.metadata?.publicationId).toBe('pub_contest_42');
-
-    // Regroupement d'un 2e dislike sur le même contenu
-    const res2 = AuthorReactionNotificationService.notifyAuthorOfReaction({
-      targetId: 'pub_contest_42',
-      targetKind: 'publication',
-      authorId: 'author_pub_42',
-      reactorId: 'voter_b',
-      reactionType: 'dislike',
-      type: 'route_bloquee',
-      location: { district: 'Plateau' },
-      skipServerSync: true
+    expect(res.notified).toBe(true);
+    expect(NotificationRepository.getAll()).toHaveLength(0);
+    await vi.waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith('/api/notifications/author-reaction', expect.objectContaining({ method: 'POST' }));
     });
+    expect(JSON.parse(String((fetchSpy.mock.calls[0][1] as any).body)).reactionType).toBe('dislike');
 
-    expect(res2.notified).toBe(true);
-    expect(NotificationRepository.getAll()).toHaveLength(1);
-    expect(res2.notification?.message).toBe(
-      '⚠️ 2 personnes ont contesté votre signalement Route bloquée à Plateau — vérifiez les détails'
-    );
+    fetchSpy.mockRestore();
+    (auth as any).currentUser = null;
   });
 });
