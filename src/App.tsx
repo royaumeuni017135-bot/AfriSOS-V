@@ -10,7 +10,7 @@ import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
 import { NavigationConfigService, NavBarPosition } from './services/NavigationConfigService';
 import { DesktopSidebar } from './components/Navigation/DesktopSidebar';
 import { DesktopRightPanel } from './components/Navigation/DesktopRightPanel';
-import { ViewScrollContainer, resetViewScrollPosition } from './components/Navigation/ViewScrollContainer';
+import { ViewScrollContainer, resetViewScrollPosition, requestScrollRestore } from './components/Navigation/ViewScrollContainer';
 import { resetPageScrollPosition } from './components/Navigation/PageContainer';
 import { HomeView } from './components/Views/HomeView';
 import { MapView } from './components/Views/MapView';
@@ -709,13 +709,11 @@ function MainAppContent() {
         setIsReturningFromDetailToHome(true);
       } else {
         setIsReturningFromDetailToHome(false);
+        // Bouton Retour : la page précédente retrouve EXACTEMENT sa position de défilement (et non le haut)
         if (isReturningToHome) {
-          resetViewScrollPosition('home');
+          requestScrollRestore('home');
         } else {
-          resetViewScrollPosition(prevState.secondaryView !== 'none' ? `sec_${prevState.secondaryView}` : prevState.activeTab);
-          if (prevState.secondaryView !== 'none') {
-            resetPageScrollPosition(prevState.secondaryView);
-          }
+          requestScrollRestore(prevState.secondaryView !== 'none' ? `sec_${prevState.secondaryView}` : prevState.activeTab);
         }
       }
     } else {
@@ -734,7 +732,7 @@ function MainAppContent() {
           setIsReturningFromDetailToHome(true);
         } else {
           setIsReturningFromDetailToHome(false);
-          resetViewScrollPosition(activeTab);
+          requestScrollRestore(activeTab);
         }
       } else if (activeTab !== 'home') {
         setIsReturningFromDetailToHome(false);
@@ -772,7 +770,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
-    resetViewScrollPosition('home');
+    // L'accueil garde sa position : au retour depuis la page ouverte par le menu, on le retrouve tel quel
     resetViewScrollPosition(`sec_${view}`);
     resetPageScrollPosition(view);
     window.history.pushState({ view, fromDrawer: true }, '');
