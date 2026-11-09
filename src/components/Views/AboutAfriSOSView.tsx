@@ -18,7 +18,8 @@ import {
   subscribeToContactSettings,
   getWhatsAppLink
 } from '../../services/contactConfigService';
-import { AboutPageSettings, subscribeToAboutSettings } from '../../services/aboutPageService';
+import { AboutPageSettings, subscribeToAboutSettings, normalizePhotoStyle } from '../../services/aboutPageService';
+import { FounderPhoto } from '../shared/FounderPhoto';
 import { PageHeader } from '../Navigation/PageHeader';
 
 interface AboutAfriSOSViewProps {
@@ -50,6 +51,8 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
   const founderTitle = (about?.founderTitle || '').trim();
   const founderMessage = (about?.founderMessage || '').trim();
   const founderPhotoUrl = (about?.founderPhotoUrl || '').trim();
+  const photoStyle = normalizePhotoStyle(about?.photoStyle);
+  const showPhoto = Boolean(founderPhotoUrl) && !photoBroken;
   const hasFounderBlock = Boolean(founderName || founderMessage || founderPhotoUrl);
 
   const whatsappLink = getWhatsAppLink(contact?.whatsapp, contact?.whatsappMessage);
@@ -120,18 +123,20 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
             </h3>
           </div>
           {hasFounderBlock ? (
-            <div className="space-y-2">
-              {founderPhotoUrl && !photoBroken && (
-                <img
-                  src={founderPhotoUrl}
-                  alt={founderName || 'Fondateur d’AfriSOS'}
-                  loading="lazy"
-                  onError={() => setPhotoBroken(true)}
-                  className="w-24 h-24 rounded-full object-cover border-2 border-[#D4AF37]/50 mx-auto"
-                />
+            <div className={photoStyle.layout === 'side' && showPhoto ? 'sm:flex sm:items-start sm:gap-5 space-y-3 sm:space-y-0' : 'space-y-2'}>
+              {showPhoto && (
+                <div className={photoStyle.layout === 'side' ? 'flex justify-center sm:shrink-0' : 'flex justify-center'} style={photoStyle.size === 'full' && photoStyle.layout === 'side' ? { width: '40%' } : undefined}>
+                  <FounderPhoto
+                    url={founderPhotoUrl}
+                    alt={founderName || 'Fondateur d’AfriSOS'}
+                    style={photoStyle}
+                    onError={() => setPhotoBroken(true)}
+                  />
+                </div>
               )}
+              <div className="space-y-2 min-w-0 flex-1">
               {founderName && (
-                <p className="text-base font-bold text-[#171513] dark:text-white text-center">
+                <p className={`text-base font-bold text-[#171513] dark:text-white ${photoStyle.layout === 'side' && showPhoto ? 'text-center sm:text-left' : 'text-center'}`}>
                   {founderName}
                   {founderTitle && (
                     <span className="block text-xs font-semibold text-[#57524D] dark:text-slate-400">{founderTitle}</span>
@@ -143,6 +148,7 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
                   {founderMessage}
                 </p>
               )}
+              </div>
             </div>
           ) : (
             <p className="text-sm leading-relaxed text-[#57524D] dark:text-slate-300">
