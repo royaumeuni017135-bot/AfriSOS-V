@@ -62,6 +62,7 @@ import { LocationService } from '../../services/LocationService';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
 import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
+import { isSupremeFounder, useSupremeFounderClaim } from '../../config/founder';
 import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -254,7 +255,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     authCreationTime: firebaseUser?.metadata?.creationTime
   });
   const userEmail = (currentUser?.email || firebaseUser?.email || '').toLowerCase().trim();
-  const canTestPush = Boolean(isSuperFounder || PublicationService.isFounder(userEmail));
+  // Outils de test (notification, apparence SOS) : réservés au SEUL Fondateur Suprême
+  // (reconnu par UID ou claim, jamais par e-mail ; ni cofondateurs, ni utilisateurs normaux).
+  const hasSupremeFounderClaim = useSupremeFounderClaim();
+  const canTestPush = Boolean(
+    !isGuest &&
+    (hasSupremeFounderClaim || isSupremeFounder(firebaseUser) || isSupremeFounder(currentUser))
+  );
   const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
