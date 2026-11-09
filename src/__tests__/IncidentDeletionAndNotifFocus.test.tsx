@@ -38,6 +38,12 @@ vi.mock('firebase/firestore', async () => {
   return {
     ...actual,
     collection: vi.fn((_db: any, name: string) => ({ path: name })),
+    // Requête limitée (allègement du fil) : simulée sans changement de comportement
+    query: vi.fn((col: any) => col),
+    orderBy: vi.fn(),
+    limit: vi.fn(),
+    // Un signalement retiré du snapshot est considéré supprimé seulement s'il n'existe plus dans Firestore
+    getDoc: vi.fn(async () => ({ exists: () => false })),
     doc: (...args: any[]) => mockDoc(...(args as [any, string, string])),
     deleteDoc: (...args: any[]) => mockDeleteDoc(...args),
     onSnapshot: vi.fn((_col: any, cb: (snap: any) => void) => {
