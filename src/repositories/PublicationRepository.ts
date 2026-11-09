@@ -488,18 +488,6 @@ export class PublicationRepository {
             comments: rawComments,
             expiresAt: data.isIndefinite ? undefined : (data.validUntil || data.expiresAt || calculatePublicationExpiresAt(data.createdAt || new Date().toISOString()))
           };
-            docId,
-            id: transformed.id,
-            authorId: transformed.authorId,
-            createdAt: transformed.createdAt,
-            status: transformed.status,
-            deliveryStatus: transformed.deliveryStatus,
-            mediaType: transformed.mediaType,
-            mediaUrl: transformed.mediaUrl,
-            imageUrl: transformed.mediaType === 'PHOTO' ? transformed.mediaUrl : undefined,
-            videoUrl: transformed.mediaType === 'VIDEO' ? transformed.mediaUrl : undefined,
-            coordinates: transformed.location
-          });
           firestorePubs.push(transformed);
         });
 
