@@ -47,7 +47,7 @@ export function buildAuthorCommentTexts(
 
   return {
     title: `${safeCount} nouveaux commentaires sur votre ${kindLabel}`,
-    message: `${safeCount} personnes ont commenté votre ${kindLabel} : ${cleanTarget}`
+    message: `${safeCount} nouveaux commentaires sur votre ${kindLabel} : ${cleanTarget}`
   };
 }
 

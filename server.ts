@@ -18554,6 +18554,22 @@ async function startServer() {
           nextCommentIds = [...existingCommentIds, cleanCommentId];
         }
 
+        // Empreinte anonyme du commentateur (HMAC secret, propre à cette notification) :
+        // permet de savoir si c'est la même personne ou des personnes différentes, sans jamais révéler qui.
+        const commenterHash = crypto
+          .createHmac("sha256", String(vapidKeys?.privateKey || process.env.JWT_SECRET || "afrisos-anon-commenters"))
+          .update(`${notifId}:${reactorUid}`)
+          .digest("hex")
+          .slice(0, 16);
+        const previousHashes: string[] =
+          isExistingInWindow && Array.isArray(existingData?.metadata?.commenterHashes)
+            ? existingData!.metadata.commenterHashes
+            : [];
+        const nextCommenterHashes = previousHashes.includes(commenterHash)
+          ? previousHashes
+          : [...previousHashes, commenterHash];
+        const distinctCommenters = nextCommenterHashes.length;
+
         const rawTitle = typeof parentData.title === "string" ? parentData.title.trim() : (parentData.caption || "");
         const firstPart = rawTitle.split(/[-–—•:\n]/)[0].trim();
         const contentLabel = firstPart
@@ -18565,9 +18581,13 @@ async function startServer() {
           ? "Nouveau commentaire"
           : `${commentCount} nouveaux commentaires sur votre ${kindLabel}`;
 
+        // Anonymat total : jamais de nom. Une seule personne → « Quelqu'un a commenté N fois »,
+        // plusieurs personnes → « N nouveaux commentaires » (on ne prétend pas compter des personnes).
         const notifMessage = commentCount === 1
           ? `Quelqu'un a commenté votre ${kindLabel} : ${contentLabel}`
-          : `${commentCount} personnes ont commenté votre ${kindLabel} : ${contentLabel}`;
+          : distinctCommenters === 1
+            ? `Quelqu'un a commenté ${commentCount} fois votre ${kindLabel} : ${contentLabel}`
+            : `${commentCount} nouveaux commentaires sur votre ${kindLabel} : ${contentLabel}`;
 
         finalNotifDoc = {
           id: notifId,
@@ -18588,6 +18608,8 @@ async function startServer() {
             ...(resolvedKind === "incident" ? { incidentId: cleanTargetId } : {}),
             commentId: cleanCommentId,
             commentIds: nextCommentIds,
+            commenterHashes: nextCommenterHashes,
+            distinctCommenters,
             commentCount,
             openComments: "1",
             targetAuthorId: cleanAuthorId
@@ -18623,7 +18645,12 @@ async function startServer() {
                 route: "publication",
                 targetId: cleanTargetId,
                 openComments: "1",
-                ...finalNotifDoc.metadata
+                // On n'expose pas les identifiants de commentaires ni les empreintes dans le push
+                ...Object.fromEntries(
+                  Object.entries(finalNotifDoc.metadata || {}).filter(
+                    ([k]) => !["commentId", "commentIds", "commenterHashes", "authorName"].includes(k)
+                  )
+                )
               }
             });
 
