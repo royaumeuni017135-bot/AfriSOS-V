@@ -20,7 +20,7 @@ describe('AuthorCommentNotificationService — Notification à l’auteur lors d
 
     const multiPub = buildAuthorCommentTexts('publication', 'Alerte météo Abidjan', 3);
     expect(multiPub.title).toBe('3 nouveaux commentaires sur votre publication');
-    expect(multiPub.message).toBe('3 personnes ont commenté votre publication : Alerte météo Abidjan');
+    expect(multiPub.message).toBe('3 nouveaux commentaires sur votre publication : Alerte météo Abidjan');
 
     const singleInc = buildAuthorCommentTexts('incident', 'Accident à Cocody', 1);
     expect(singleInc.title).toBe('Nouveau commentaire');
@@ -28,7 +28,7 @@ describe('AuthorCommentNotificationService — Notification à l’auteur lors d
 
     const multiInc = buildAuthorCommentTexts('incident', 'Accident à Cocody', 4);
     expect(multiInc.title).toBe('4 nouveaux commentaires sur votre signalement');
-    expect(multiInc.message).toBe('4 personnes ont commenté votre signalement : Accident à Cocody');
+    expect(multiInc.message).toBe('4 nouveaux commentaires sur votre signalement : Accident à Cocody');
   });
 
   it('Règle 1 : ne notifie jamais l’auteur de son propre commentaire (auto-commentaire)', () => {
