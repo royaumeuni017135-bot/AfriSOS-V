@@ -3,7 +3,7 @@ import { FOUNDER_TEST_INCIDENTS, INITIAL_INCIDENTS } from '../data/mockData';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
 import { calculateInitialExpiresAt } from '../config/expirationConfig';
 import { db, auth } from '../config/firebase';
-import { collection, doc, setDoc, updateDoc, getDoc, deleteDoc, onSnapshot, getDocs } from 'firebase/firestore';
+import { collection, doc, setDoc, updateDoc, getDoc, deleteDoc, onSnapshot, getDocs, query, orderBy, limit } from 'firebase/firestore';
 import { NotificationRepository } from './NotificationRepository';
 import { sanitizeForFirestore } from './PublicationRepository';
 import { UserRepository } from './UserRepository';
@@ -11,6 +11,7 @@ import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo, 
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
+const INCIDENTS_FEED_LIMIT = 100;
 const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
 const LEGACY_STORAGE_KEY_V1 = 'afrisos_incidents_v1';
 const PENDING_SYNC_KEY = 'afrisos_pending_incidents_sync_v1';
@@ -663,7 +664,8 @@ export class IncidentRepository {
     try {
       isFirestoreSubscribed = true;
       this.retryPendingSync();
-      const incidentsCol = collection(db, 'incidents');
+      // Allègement : seuls les signalements les plus récents sont écoutés (coût Firestore et vitesse)
+      const incidentsCol = query(collection(db, 'incidents'), orderBy('createdAt', 'desc'), limit(INCIDENTS_FEED_LIMIT));
       onSnapshot(incidentsCol, (snapshot) => {
         const demoActive = this.isDemoMode();
         const deletedIds = getDeletedIncidentIds();
@@ -676,7 +678,15 @@ export class IncidentRepository {
             snapshot.docChanges().forEach((change) => {
               if (change.type === 'removed' && change.doc) {
                 const removedId = change.doc.id;
-                recordDeletedIncidentId(removedId);
+                // Avec une fenêtre limitée, « removed » peut aussi signifier « sorti de la fenêtre récente ».
+                // On ne marque comme supprimé que si le document n'existe vraiment plus dans Firestore.
+                if (db) {
+                  getDoc(doc(db, 'incidents', removedId)).then((checkSnap) => {
+                    if (!checkSnap.exists()) {
+                      recordDeletedIncidentId(removedId);
+                    }
+                  }).catch(() => {});
+                }
                 // Retirer de la file d'attente locale PENDING_SYNC_KEY
                 try {
                   if (typeof window !== 'undefined') {

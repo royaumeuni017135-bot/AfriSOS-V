@@ -1,7 +1,5 @@
 import { NotificationItem } from '../types';
-import { NotificationRepository } from '../repositories/NotificationRepository';
 import { auth } from '../config/firebase';
-import { parseTimestampToMs } from '../utils/timeAgo';
 
 export type AuthorReactionType = 'like' | 'dislike';
 
@@ -216,100 +214,12 @@ export class AuthorReactionNotificationService {
     }
 
     const reactionType = normalizeReactionType(input.reactionType);
-    const nowMs = typeof input.nowMs === 'number' ? input.nowMs : Date.now();
-    const groupingWindowMs =
-      typeof input.groupingWindowMs === 'number' && input.groupingWindowMs > 0
-        ? input.groupingWindowMs
-        : DEFAULT_REACTION_GROUPING_WINDOW_MS;
-
-    const safeTargetId = cleanTargetId.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const deterministicNotifId = `notif_reaction_${reactionType}_${safeTargetId}`;
-    const groupingKey = `${reactionType}:${cleanTargetId}`;
-
-    // RÈGLE 3 : Regroupement intelligent des réactions répétées du même type sur le même contenu dans un court intervalle
-    const existingNotif = NotificationRepository.getAll().find(n => n.id === deterministicNotifId);
-    const existingNotifMs = existingNotif ? (parseTimestampToMs(existingNotif.createdAt) ?? 0) : 0;
-    const isExistingWithinWindow = Boolean(
-      existingNotif && existingNotifMs > 0 && nowMs - existingNotifMs <= groupingWindowMs
-    );
-
-    let memEntry = reactionGroupingMemory.get(groupingKey);
-    if (!memEntry || nowMs - memEntry.lastReactionMs > groupingWindowMs || !isExistingWithinWindow) {
-      const initialCount = isExistingWithinWindow && typeof existingNotif?.metadata?.reactionCount === 'number'
-        ? Math.max(1, existingNotif.metadata.reactionCount)
-        : 0;
-      memEntry = {
-        windowStartMs: nowMs,
-        lastReactionMs: nowMs,
-        count: initialCount,
-        distinctReactorKeys: new Set<string>()
-      };
-      reactionGroupingMemory.set(groupingKey, memEntry);
-    }
-
-    // Éviter qu'un même utilisateur qui clique plusieurs fois de suite ne gonfle artificiellement le compteur
-    for (const rId of allReactorIds) {
-      if (memEntry.distinctReactorKeys.has(rId)) {
-        return {
-          notified: false,
-          reason: 'duplicate_reactor_in_window',
-          notification: existingNotif,
-          reactionCount: memEntry.count
-        };
-      }
-    }
-
-    allReactorIds.forEach(rId => memEntry!.distinctReactorKeys.add(rId));
-    memEntry.count += 1;
-    memEntry.lastReactionMs = nowMs;
-
-    const reactionCount = memEntry.count;
-    const typeAtQuartier = formatSignalementTypeAtQuartier({
-      type: input.type,
-      title: input.title,
-      caption: input.caption,
-      location: input.location
-    });
-
-    const { title, message } = buildAuthorReactionTexts(reactionType, typeAtQuartier, reactionCount);
     const targetKind: 'incident' | 'publication' =
       input.targetKind || (cleanTargetId.startsWith('inc_') ? 'incident' : 'publication');
 
-    // RÈGLE 2 : Anonymat strict (aucune identité de la personne qui a réagi dans la notification ni dans metadata)
-    // RÈGLE 4 : Métadonnées cibles pour ouvrir le signalement/publication au clic
-    // RÈGLE 5 : Pour un dislike (👎), ton informatif plutôt qu'alarmant (type: 'community', severity: 'faible', iconName: 'Info')
-    const safeMetadata: Record<string, any> = {
-      isAuthorReactionNotification: true,
-      reactionType,
-      reactionCount,
-      targetId: cleanTargetId,
-      targetKind,
-      publicationId: cleanTargetId,
-      ...(targetKind === 'incident' ? { incidentId: cleanTargetId } : {}),
-      targetAuthorId: cleanAuthorId,
-      typeAtQuartier
-    };
-
-    for (const forbiddenKey of FORBIDDEN_IDENTITY_KEYS) {
-      delete safeMetadata[forbiddenKey];
-    }
-
-    const createdAtIso = new Date(nowMs).toISOString();
-
-    const updatedList = NotificationRepository.upsert({
-      id: deterministicNotifId,
-      title,
-      message,
-      type: 'community',
-      severity: 'faible',
-      iconName: reactionType === 'like' ? 'ThumbsUp' : 'Info',
-      ...(targetKind === 'incident' ? { incidentId: cleanTargetId } : {}),
-      createdAt: createdAtIso,
-      read: false,
-      metadata: safeMetadata
-    });
-
-    const savedNotif = updatedList.find(n => n.id === deterministicNotifId);
+    // IMPORTANT : aucune notification n'est créée sur l'appareil de la personne qui réagit.
+    // Chacun ne voit que SES notifications : c'est le serveur qui écrit la notification dans la boîte de l'auteur
+    // (anonymat, regroupement et anti-doublon compris) et qui lui envoie le push.
 
     // Synchronisation serveur asynchrone (Firestore users/{authorId}/notifications + Web Push VAPID)
     if (!input.skipServerSync && typeof window !== 'undefined' && auth?.currentUser) {
@@ -337,10 +247,6 @@ export class AuthorReactionNotificationService {
         .catch(() => {});
     }
 
-    return {
-      notified: true,
-      notification: savedNotif,
-      reactionCount
-    };
+    return { notified: true };
   }
 }

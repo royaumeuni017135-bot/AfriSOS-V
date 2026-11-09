@@ -15,12 +15,16 @@ import {
   deleteDoc, 
   onSnapshot,
   getDocs,
+  query,
+  orderBy,
+  limit,
   arrayUnion,
   arrayRemove,
   runTransaction,
   increment
 } from 'firebase/firestore';
 
+const PUBLICATIONS_FEED_LIMIT = 100;
 const PUBLICATIONS_STORAGE_KEY = 'afrisos_publications_v1';
 
 type PublicationListener = (publications: CitizenPublication[]) => void;
@@ -402,17 +406,14 @@ export class PublicationRepository {
       isFirestoreSubscribed = true;
       console.log('[PUB_AUDIT] LIST_START');
       
-      const pubCol = collection(db, 'publications');
+      // Allègement : seules les publications les plus récentes sont écoutées (coût Firestore et vitesse)
+      const pubCol = query(collection(db, 'publications'), orderBy('createdAt', 'desc'), limit(PUBLICATIONS_FEED_LIMIT));
 
       onSnapshot(pubCol, (snapshot) => {
-        console.log(`[PUB_FEED_AUDIT] FIRESTORE_SNAPSHOT size=${snapshot.size}`);
-        console.log(`[PUB_FEED_AUDIT] PUBLICATION_COUNT=${snapshot.size}`);
-        console.log('[PUB_LIFECYCLE] SNAPSHOT_RECEIVED', { size: snapshot.size });
         
         if (snapshot.empty) {
           // Si Firestore renvoie une collection vide temporairement, ne pas écraser brutalement le cache local existant
           if (inMemoryPublications && inMemoryPublications.length > 0) {
-            console.log('[PUB_FEED_AUDIT] Snapshot vide mais cache local préservé.');
             return;
           }
           inMemoryPublications = [];
@@ -427,23 +428,15 @@ export class PublicationRepository {
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as CitizenPublication;
           const docId = docSnap.id;
-          console.log(`[PUB_FEED_AUDIT] DOC_ID=${docId}`);
-          console.log('[PUB_LIFECYCLE] SNAPSHOT_DOC', { docId, exists: docSnap.exists(), dataKeys: data ? Object.keys(data) : [] });
 
           if (!data) {
-            console.log(`[PUB_FEED_AUDIT] FILTERED_OUT id=${docId} FILTER_REASON=no_data`);
-            console.log('[PUB_LIFECYCLE] FILTERED', { docId, reason: 'no_data' });
             return;
           }
           // Garde-fou strict : toute publication affichée doit posséder un média R2 hébergé valide (via isValidMedia)
           if (!isValidMedia(data)) {
-            console.log(`[PUB_FEED_AUDIT] FILTERED_OUT id=${docId} FILTER_REASON=no_valid_media`);
-            console.log('[PUB_LIFECYCLE] FILTERED', { docId, reason: 'no_valid_media' });
             return;
           }
           if (seenIds.has(docId)) {
-            console.log(`[PUB_FEED_AUDIT] FILTERED_OUT id=${docId} FILTER_REASON=duplicate_id`);
-            console.log('[PUB_LIFECYCLE] FILTERED', { docId, reason: 'duplicate_id' });
             return;
           }
 
@@ -495,19 +488,6 @@ export class PublicationRepository {
             comments: rawComments,
             expiresAt: data.isIndefinite ? undefined : (data.validUntil || data.expiresAt || calculatePublicationExpiresAt(data.createdAt || new Date().toISOString()))
           };
-          console.log('[PUB_LIFECYCLE] TRANSFORMED', {
-            docId,
-            id: transformed.id,
-            authorId: transformed.authorId,
-            createdAt: transformed.createdAt,
-            status: transformed.status,
-            deliveryStatus: transformed.deliveryStatus,
-            mediaType: transformed.mediaType,
-            mediaUrl: transformed.mediaUrl,
-            imageUrl: transformed.mediaType === 'PHOTO' ? transformed.mediaUrl : undefined,
-            videoUrl: transformed.mediaType === 'VIDEO' ? transformed.mediaUrl : undefined,
-            coordinates: transformed.location
-          });
           firestorePubs.push(transformed);
         });
 
