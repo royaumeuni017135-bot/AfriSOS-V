@@ -11,6 +11,12 @@ import {
 } from 'lucide-react';
 import {
   AboutPageSettings,
+  AboutPhotoStyle,
+  AboutPhotoShape,
+  AboutPhotoSize,
+  AboutPhotoLayout,
+  normalizePhotoStyle,
+  DEFAULT_PHOTO_STYLE,
   ABOUT_LIMITS,
   DEFAULT_ABOUT_SETTINGS,
   saveAboutSettings,
@@ -18,6 +24,7 @@ import {
   validateAboutSettings
 } from '../../services/aboutPageService';
 import { MediaUploadService } from '../../services/MediaUploadService';
+import { FounderPhoto } from '../shared/FounderPhoto';
 
 interface AboutPageManagerProps {
   onNotify?: (msg: string) => void;
@@ -46,6 +53,7 @@ export const AboutPageManager: React.FC<AboutPageManagerProps> = ({ onNotify }) 
         founderTitle: data?.founderTitle || '',
         founderMessage: data?.founderMessage || '',
         founderPhotoUrl: data?.founderPhotoUrl || '',
+        photoStyle: normalizePhotoStyle(data?.photoStyle),
         updatedAt: data?.updatedAt
       };
       setSavedSnapshot(next);
@@ -67,7 +75,38 @@ export const AboutPageManager: React.FC<AboutPageManagerProps> = ({ onNotify }) 
     (settings.founderName || '') !== (savedSnapshot.founderName || '') ||
     (settings.founderTitle || '') !== (savedSnapshot.founderTitle || '') ||
     (settings.founderMessage || '') !== (savedSnapshot.founderMessage || '') ||
-    (settings.founderPhotoUrl || '') !== (savedSnapshot.founderPhotoUrl || '');
+    (settings.founderPhotoUrl || '') !== (savedSnapshot.founderPhotoUrl || '') ||
+    JSON.stringify(normalizePhotoStyle(settings.photoStyle)) !== JSON.stringify(normalizePhotoStyle(savedSnapshot.photoStyle));
+
+  const style: AboutPhotoStyle = normalizePhotoStyle(settings.photoStyle);
+  const patchStyle = (patch: Partial<AboutPhotoStyle>) =>
+    setSettings((prev) => ({ ...prev, photoStyle: normalizePhotoStyle({ ...normalizePhotoStyle(prev.photoStyle), ...patch }) }));
+  const resetCrop = () => patchStyle({ zoom: 1, posX: 50, posY: 50 });
+  const resetAllStyle = () => patchStyle({ ...DEFAULT_PHOTO_STYLE });
+
+  const SHAPE_OPTIONS: Array<{ id: AboutPhotoShape; label: string }> = [
+    { id: 'circle', label: 'Cercle' },
+    { id: 'rounded', label: 'Carré arrondi' },
+    { id: 'square', label: 'Carré' },
+    { id: 'wide', label: 'Large (16/9)' }
+  ];
+  const SIZE_OPTIONS: Array<{ id: AboutPhotoSize; label: string }> = [
+    { id: 'small', label: 'Petit' },
+    { id: 'medium', label: 'Moyen' },
+    { id: 'large', label: 'Grand' },
+    { id: 'xlarge', label: 'Très grand' },
+    { id: 'full', label: 'Pleine largeur' }
+  ];
+  const LAYOUT_OPTIONS: Array<{ id: AboutPhotoLayout; label: string }> = [
+    { id: 'centered', label: 'Photo au-dessus du texte' },
+    { id: 'side', label: 'Photo à côté du texte' }
+  ];
+  const chipCls = (active: boolean) =>
+    `px-3 py-2 rounded-xl border text-xs font-bold min-h-[40px] cursor-pointer ${
+      active
+        ? 'bg-[#D4AF37] border-[#D4AF37] text-slate-950'
+        : 'bg-[#FAF7F0] dark:bg-black/40 border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-300'
+    }`;
 
   const handlePickPhoto = () => {
     fileInputRef.current?.click();
@@ -162,52 +201,122 @@ export const AboutPageManager: React.FC<AboutPageManagerProps> = ({ onNotify }) 
       ) : (
         <form onSubmit={handleSave} className="space-y-5">
           {/* Photo */}
-          <div className="flex items-center gap-4">
-            <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-[#D4AF37]/50 bg-[#FAF7F0] dark:bg-black/40 flex items-center justify-center shrink-0">
-              {photoUrl && !photoBroken ? (
-                <img
-                  src={photoUrl}
-                  alt="Aperçu de ta photo"
-                  className="w-full h-full object-cover"
-                  onError={() => setPhotoBroken(true)}
-                />
-              ) : (
-                <span className="text-3xl font-black font-serif text-[#8A6A12] dark:text-[#D4AF37]">{initial}</span>
-              )}
-            </div>
-            <div className="space-y-2 min-w-0">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleUploadPhoto}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={handlePickPhoto}
-                disabled={uploading}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D4AF37] text-slate-950 text-xs font-bold min-h-[44px] cursor-pointer disabled:opacity-60"
-              >
-                {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
-                <span>{uploading ? 'Téléversement…' : photoUrl ? 'Changer ma photo' : 'Ajouter ma photo'}</span>
-              </button>
-              {photoUrl && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+              <div className="w-full sm:w-auto flex justify-center sm:block">
+                <div className="w-full max-w-[300px]">
+                  {photoUrl && !photoBroken ? (
+                    <FounderPhoto
+                      url={photoUrl}
+                      alt="Aperçu de ta photo"
+                      style={style}
+                      onError={() => setPhotoBroken(true)}
+                      onDragPosition={(x, y) => patchStyle({ posX: x, posY: y })}
+                    />
+                  ) : (
+                    <div className="w-28 h-28 rounded-full border-2 border-[#D4AF37]/50 bg-[#FAF7F0] dark:bg-black/40 flex items-center justify-center mx-auto">
+                      <span className="text-4xl font-black font-serif text-[#8A6A12] dark:text-[#D4AF37]">{initial}</span>
+                    </div>
+                  )}
+                  {photoUrl && !photoBroken && (
+                    <p className="text-[11px] text-[#57524D] dark:text-gray-400 mt-1.5 text-center">
+                      Fais glisser la photo avec le doigt pour la recadrer.
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-2 min-w-0">
+                <input ref={fileInputRef} type="file" accept="image/*" onChange={handleUploadPhoto} className="hidden" />
                 <button
                   type="button"
-                  onClick={handleRemovePhoto}
-                  className="flex items-center gap-1.5 text-[11px] font-bold text-red-600 dark:text-red-400 cursor-pointer min-h-[32px]"
+                  onClick={handlePickPhoto}
+                  disabled={uploading}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D4AF37] text-slate-950 text-xs font-bold min-h-[44px] cursor-pointer disabled:opacity-60"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Retirer la photo</span>
+                  {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+                  <span>{uploading ? 'Téléversement…' : photoUrl ? 'Changer ma photo' : 'Ajouter ma photo'}</span>
                 </button>
-              )}
-              {photoBroken && photoUrl && (
-                <p className="text-[11px] text-red-600 dark:text-red-400">
-                  La photo ne s'affiche pas. Essaie d'en téléverser une autre.
-                </p>
-              )}
+                {photoUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    className="flex items-center gap-1.5 text-[11px] font-bold text-red-600 dark:text-red-400 cursor-pointer min-h-[32px]"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Retirer la photo</span>
+                  </button>
+                )}
+                {photoBroken && photoUrl && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400">
+                    La photo ne s'affiche pas. Essaie d'en téléverser une autre.
+                  </p>
+                )}
+              </div>
             </div>
+
+            {photoUrl && !photoBroken && (
+              <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/30 border border-[#E5E0D5] dark:border-gray-800 space-y-4">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 mb-1.5">Forme</p>
+                  <div className="flex flex-wrap gap-2">
+                    {SHAPE_OPTIONS.map((o) => (
+                      <button key={o.id} type="button" onClick={() => patchStyle({ shape: o.id })} className={chipCls(style.shape === o.id)}>
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 mb-1.5">Taille</p>
+                  <div className="flex flex-wrap gap-2">
+                    {SIZE_OPTIONS.map((o) => (
+                      <button key={o.id} type="button" onClick={() => patchStyle({ size: o.id })} className={chipCls(style.size === o.id)}>
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 mb-1.5">Disposition</p>
+                  <div className="flex flex-wrap gap-2">
+                    {LAYOUT_OPTIONS.map((o) => (
+                      <button key={o.id} type="button" onClick={() => patchStyle({ layout: o.id })} className={chipCls(style.layout === o.id)}>
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300">Recadrage</p>
+                  <label className="block text-xs font-semibold text-[#57524D] dark:text-gray-300">
+                    Zoom ({style.zoom.toFixed(1)}×)
+                    <input type="range" min={1} max={3} step={0.1} value={style.zoom} onChange={(e) => patchStyle({ zoom: Number(e.target.value) })} className="w-full accent-[#D4AF37]" />
+                  </label>
+                  <label className="block text-xs font-semibold text-[#57524D] dark:text-gray-300">
+                    Gauche / droite
+                    <input type="range" min={0} max={100} step={1} value={style.posX} onChange={(e) => patchStyle({ posX: Number(e.target.value) })} className="w-full accent-[#D4AF37]" />
+                  </label>
+                  <label className="block text-xs font-semibold text-[#57524D] dark:text-gray-300">
+                    Haut / bas
+                    <input type="range" min={0} max={100} step={1} value={style.posY} onChange={(e) => patchStyle({ posY: Number(e.target.value) })} className="w-full accent-[#D4AF37]" />
+                  </label>
+                </div>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <label className="flex items-center gap-2 text-xs font-bold text-[#171513] dark:text-white cursor-pointer min-h-[36px]">
+                    <input type="checkbox" checked={style.border} onChange={(e) => patchStyle({ border: e.target.checked })} className="w-4 h-4" />
+                    Liseré doré autour de la photo
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <button type="button" onClick={resetCrop} className="text-[11px] font-bold text-[#8A6A12] dark:text-[#D4AF37] underline cursor-pointer min-h-[32px]">
+                      Remettre le recadrage
+                    </button>
+                    <button type="button" onClick={resetAllStyle} className="text-[11px] font-bold text-[#8A6A12] dark:text-[#D4AF37] underline cursor-pointer min-h-[32px]">
+                      Tout remettre par défaut
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Nom & titre */}

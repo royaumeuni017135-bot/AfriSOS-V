@@ -5,11 +5,67 @@ import { db, isFirestore } from '../config/firebase';
  * Réglages de la page publique « Qui est derrière AfriSOS ».
  * Stockés dans Firestore : appSettings/about (lecture publique, écriture Fondateur uniquement par les règles).
  */
+export type AboutPhotoShape = 'circle' | 'rounded' | 'square' | 'wide';
+export type AboutPhotoSize = 'small' | 'medium' | 'large' | 'xlarge' | 'full';
+export type AboutPhotoLayout = 'centered' | 'side';
+
+/** Présentation de la photo : choisie librement par le Fondateur. */
+export interface AboutPhotoStyle {
+  shape: AboutPhotoShape;   // cercle, carré arrondi, grand carré, large (16/9)
+  size: AboutPhotoSize;     // petit → pleine largeur
+  zoom: number;             // 1 à 3
+  posX: number;             // 0 à 100 (point de la photo mis au centre)
+  posY: number;             // 0 à 100
+  border: boolean;          // liseré doré
+  layout: AboutPhotoLayout; // photo au-dessus du texte, ou à côté
+}
+
+export const DEFAULT_PHOTO_STYLE: AboutPhotoStyle = {
+  shape: 'circle',
+  size: 'medium',
+  zoom: 1,
+  posX: 50,
+  posY: 50,
+  border: true,
+  layout: 'centered'
+};
+
+export const PHOTO_SIZE_PX: Record<AboutPhotoSize, number> = {
+  small: 96,
+  medium: 144,
+  large: 208,
+  xlarge: 288,
+  full: 0
+};
+
+const SHAPES: AboutPhotoShape[] = ['circle', 'rounded', 'square', 'wide'];
+const SIZES: AboutPhotoSize[] = ['small', 'medium', 'large', 'xlarge', 'full'];
+const LAYOUTS: AboutPhotoLayout[] = ['centered', 'side'];
+
+/** Remet une présentation reçue de Firestore dans des valeurs sûres. */
+export function normalizePhotoStyle(raw: Partial<AboutPhotoStyle> | null | undefined): AboutPhotoStyle {
+  const r = raw || {};
+  const num = (v: unknown, min: number, max: number, fallback: number) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  };
+  return {
+    shape: SHAPES.includes(r.shape as AboutPhotoShape) ? (r.shape as AboutPhotoShape) : DEFAULT_PHOTO_STYLE.shape,
+    size: SIZES.includes(r.size as AboutPhotoSize) ? (r.size as AboutPhotoSize) : DEFAULT_PHOTO_STYLE.size,
+    zoom: num(r.zoom, 1, 3, DEFAULT_PHOTO_STYLE.zoom),
+    posX: num(r.posX, 0, 100, DEFAULT_PHOTO_STYLE.posX),
+    posY: num(r.posY, 0, 100, DEFAULT_PHOTO_STYLE.posY),
+    border: typeof r.border === 'boolean' ? r.border : DEFAULT_PHOTO_STYLE.border,
+    layout: LAYOUTS.includes(r.layout as AboutPhotoLayout) ? (r.layout as AboutPhotoLayout) : DEFAULT_PHOTO_STYLE.layout
+  };
+}
+
 export interface AboutPageSettings {
   founderName?: string;
   founderTitle?: string;
   founderMessage?: string;
   founderPhotoUrl?: string;
+  photoStyle?: Partial<AboutPhotoStyle>;
   updatedAt?: string;
 }
 
@@ -56,6 +112,7 @@ export async function saveAboutSettings(settings: AboutPageSettings): Promise<vo
       founderTitle: (settings.founderTitle || '').trim(),
       founderMessage: (settings.founderMessage || '').trim(),
       founderPhotoUrl: (settings.founderPhotoUrl || '').trim(),
+      photoStyle: normalizePhotoStyle(settings.photoStyle),
       updatedAt: new Date().toISOString()
     },
     { merge: true }
