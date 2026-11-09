@@ -94,6 +94,7 @@ import {
 import { NotificationRepository } from './repositories/NotificationRepository';
 import { applyThemeSynchronously } from './utils/theme';
 import { auth } from './config/firebase';
+import { assertEmailVerifiedForAction } from './utils/emailVerificationGuard';
 
 import { APP_VERSION, BUILD_TIME } from './config/appVersion';
 import { AppVersionService, isNewerVersion } from './services/appVersionService';
@@ -443,6 +444,9 @@ function MainAppContent() {
   const openReportNormalModal = (initialDescription?: string) => {
     if (isGuest || !user || user.id === 'guest_user_id') {
       triggerAuthRequiredModal("Pour publier un signalement d'incident, vous devez vous connecter.");
+      return;
+    }
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
       return;
     }
     setReportInitialDescription(initialDescription || '');
@@ -1167,6 +1171,10 @@ function MainAppContent() {
       return;
     }
 
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      return;
+    }
+
     // MISE À JOUR OPTIMISTE LOCALE ET IMMUABLE (sans clignotement)
     const originalIncidents = [...incidents];
     const votes = getPersonalVotes(firebaseUser.uid);
@@ -1226,9 +1234,14 @@ function MainAppContent() {
 
     try {
       const res = await voteIncident(incidentId, voteType, firebaseUser.uid);
+      if (res && res.pointsEarned === 0 && (!res.incidents || res.incidents.length === 0)) {
+        setIncidents(originalIncidents);
+        return;
+      }
       setIncidents(res.incidents);
       const notifs = getStoredNotifications();
       setUnreadNotifsCount(notifs.filter(n => !n.read).length);
+      return res;
     } catch (err: any) {
       // ANNULATION de la mise à jour optimiste en cas d'échec
       setIncidents(originalIncidents);

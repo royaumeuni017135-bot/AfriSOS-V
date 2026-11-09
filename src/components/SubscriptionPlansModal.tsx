@@ -39,6 +39,7 @@ import { MediaUploadService } from '../services/MediaUploadService';
 import { useWalletBalance } from '../hooks/useWalletBalance';
 import { useSubFeature } from '../context/ModuleRegistryContext';
 import { useAuth } from '../context/AuthContext';
+import { assertEmailVerifiedForAction } from '../utils/emailVerificationGuard';
 import { useSentinelPass } from '../hooks/useSentinelPass';
 import { SENTINEL_PASS_CONFIG } from '../config/sentinelPass';
 
@@ -186,6 +187,10 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
       return;
     }
 
+    if (!assertEmailVerifiedForAction({ user: firebaseUser })) {
+      return;
+    }
+
     logAnalyticsEvent('premium_checkout_started', { planId, billingPeriod });
     setCheckoutError(null);
     setTransactionRef('');
@@ -203,6 +208,10 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
     }
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal("Pour acquérir le Pass Sentinelle, veuillez vous connecter avec votre compte Google.");
+      return;
+    }
+
+    if (!assertEmailVerifiedForAction({ user: firebaseUser })) {
       return;
     }
 
@@ -329,6 +338,10 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
 
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal("Pour souscrire à un abonnement AfriSOS, vous devez vous connecter avec votre compte Google.");
+      return;
+    }
+
+    if (!assertEmailVerifiedForAction({ user: firebaseUser })) {
       return;
     }
     if (!isSelectedMethodUsable) {

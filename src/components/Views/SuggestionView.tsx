@@ -13,6 +13,7 @@ import {
 import { PageHeader } from '../Navigation/PageHeader';
 import { UserFeedbackRepository } from '../../repositories/UserFeedbackRepository';
 import { useAuth } from '../../context/AuthContext';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 
 export interface SuggestionViewProps {
   onBack?: () => void;
@@ -41,7 +42,7 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
   initialDescription = '',
   source
 }) => {
-  const { user, isGuest, triggerAuthRequiredModal } = useAuth();
+  const { user, isGuest, triggerAuthRequiredModal, firebaseUser } = useAuth();
   const handleClose = onClose || onBack || (() => {});
 
   const [category, setCategory] = useState<string>(SUGGESTION_CATEGORIES[0]);
@@ -64,6 +65,10 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
     e.preventDefault();
     if (!isUserAuthenticated) {
       triggerAuthRequiredModal("Connectez-vous pour envoyer votre retour.");
+      return;
+    }
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      setErrorMessage(UNVERIFIED_EMAIL_ACTION_MESSAGE);
       return;
     }
     if (!content.trim()) {

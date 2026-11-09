@@ -40,6 +40,7 @@ import {
   SentinelStatus
 } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { ModuleStatusGuard } from '../ModuleStatusGuard';
 import { MediaUploadService } from '../../services/MediaUploadService';
@@ -290,6 +291,9 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       triggerAuthRequiredModal('Connectez-vous avec Google pour déposer votre candidature de Sentinelle.');
       return;
     }
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      return;
+    }
     if (!motivation || !zone) return;
     if (!consentAccepted) {
       showToast('⚠️ Vous devez accepter la certification de vos informations pour postuler.');
@@ -333,6 +337,9 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       triggerAuthRequiredModal('Connectez-vous pour valider des incidents en tant que Sentinelle.');
       return;
     }
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      return;
+    }
     if (isSuspended) {
       showToast('Compte suspendu. Effectuez une demande de réexamen.');
       return;
@@ -368,6 +375,10 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     e.preventDefault();
     if (!selectedIncidentForInfo || !infoText) return;
 
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      return;
+    }
+
     const { xpAwarded } = await SentinelService.recordAction(
       user.id,
       'add_info',
@@ -387,6 +398,9 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       triggerAuthRequiredModal('Connectez-vous pour accepter une mission.');
       return;
     }
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
+      return;
+    }
     const list = [...missions];
     const m = list.find(mi => mi.id === missionId);
     if (m) {
@@ -402,6 +416,9 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const handleCompleteMission = async (missionId: string) => {
     if (isGuest) {
       triggerAuthRequiredModal('Connectez-vous pour participer aux missions.');
+      return;
+    }
+    if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
       return;
     }
     if (isSuspended) return;
