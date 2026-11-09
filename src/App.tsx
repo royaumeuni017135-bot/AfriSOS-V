@@ -235,6 +235,38 @@ function MainAppContent() {
      PublicationService.isFounder(currentUserEmail, firebaseUser || user))
   );
 
+  // Clic sur une notification de retour Fondateur : les écouteurs de démarrage (sans dépendances)
+  // lisent ces références pour avoir TOUJOURS la valeur à jour, et non celle du premier rendu
+  // (au démarrage le compte n'est pas encore chargé : on attend au lieu de renvoyer à l'accueil).
+  const isSuperFounderRef = React.useRef(isSuperFounder);
+  const isAuthLoadingRef = React.useRef(loading);
+  const pendingFounderFeedbackRef = React.useRef<{ fbId: string | null } | null>(null);
+  isSuperFounderRef.current = isSuperFounder;
+  isAuthLoadingRef.current = loading;
+
+  const routeToFounderFeedback = (fbId: string | null) => {
+    if (isSuperFounderRef.current) {
+      if (fbId) setFounderTargetFeedbackId(fbId);
+      setFounderInitialTab('feedback');
+      setSecondaryView('founder');
+      return;
+    }
+    if (isAuthLoadingRef.current) {
+      // Compte pas encore chargé : on mémorise l'intention, elle sera rejouée dès que c'est prêt
+      pendingFounderFeedbackRef.current = { fbId };
+      return;
+    }
+    setSecondaryView('none');
+    setActiveTab('home');
+  };
+
+  useEffect(() => {
+    const pending = pendingFounderFeedbackRef.current;
+    if (!pending || loading) return;
+    pendingFounderFeedbackRef.current = null;
+    routeToFounderFeedback(pending.fbId);
+  }, [loading, isSuperFounder]);
+
   // Theme & Layout state
   const [theme, setTheme] = useState<ThemeMode>(getStoredTheme());
   const [textSize, setTextSize] = useState<TextSize>(getStoredTextSize());
@@ -860,14 +892,7 @@ function MainAppContent() {
           setSecondaryView('founder');
         } else if (targetRoute === 'founder_feedback' || targetRoute === 'founder-feedback') {
           const fbId = urlParams.get('feedbackId') || urlParams.get('id') || urlParams.get('suggestionId');
-          if (isSuperFounder) {
-            if (fbId) setFounderTargetFeedbackId(fbId);
-            setFounderInitialTab('feedback');
-            setSecondaryView('founder');
-          } else {
-            setSecondaryView('none');
-            setActiveTab('home');
-          }
+          routeToFounderFeedback(fbId);
         } else if (targetRoute === 'announcement') {
           const annId = urlParams.get('id');
           if (annId) {
@@ -941,14 +966,7 @@ function MainAppContent() {
             setSecondaryView('founder');
           } else if (route === 'founder_feedback' || route === 'founder-feedback') {
             const fbId = event.data?.feedbackId || (event.data?.data && (event.data.data.feedbackId || event.data.data.suggestionId));
-            if (isSuperFounder) {
-              if (fbId) setFounderTargetFeedbackId(fbId);
-              setFounderInitialTab('feedback');
-              setSecondaryView('founder');
-            } else {
-              setSecondaryView('none');
-              setActiveTab('home');
-            }
+            routeToFounderFeedback(fbId || null);
           }
         }
       };
