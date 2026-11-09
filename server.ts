@@ -6287,6 +6287,20 @@ export async function deleteMissingPersonPhotosFromR2(photoKeys: string[]): Prom
   return deleted;
 }
 
+/** Supprime les sous-collections d'une fiche (Firestore ne le fait pas tout seul quand on supprime le document). */
+async function deleteMissingPersonSubcollections(docRef: any): Promise<void> {
+  for (const name of ["tips", "reports"]) {
+    try {
+      const snap = await docRef.collection(name).get();
+      for (const d of snap.docs) {
+        await docRef.collection(name).doc(d.id).delete();
+      }
+    } catch (err: any) {
+      console.warn(`[MISSING_PERSONS] Échec suppression sous-collection ${name}:`, err?.message);
+    }
+  }
+}
+
 export function sanitizeMissingPersonPublicDoc(id: string, data: Record<string, any>) {
   // Ne renvoie STRICTEMENT que les champs publics autorisés (jamais reporterUid, relationship, policeReportNumber, moderationNotes, rejectionReason)
   return {
@@ -6947,6 +6961,24 @@ export async function handleReportMissingPerson(req: express.Request, res: expre
     });
   }
 
+  // Limite anti-abus : 10 signalements de fiches par 24h par UID
+  const reportRate = await consumeFirestoreRateLimit(
+    {
+      scope: "missing_person_report",
+      subject: authUser.uid,
+      max: 10,
+      windowMs: 24 * 60 * 60 * 1000,
+    },
+    db
+  );
+  if (!reportRate.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: "RATE_LIMITED",
+      message: "Limite atteinte : maximum 10 signalements de fiches par 24 heures.",
+    });
+  }
+
   try {
     const docSnap = await db.collection("missingPersons").doc(missingId).get();
     if (!docSnap.exists) {
@@ -7038,6 +7070,7 @@ export async function handleWithdrawMissingPerson(req: express.Request, res: exp
     // Suppression immédiate des photos dans le stockage R2 privé
     const deletedPhotos = await deleteMissingPersonPhotosFromR2(photoKeys);
 
+    await deleteMissingPersonSubcollections(docRef);
     await privRef.delete();
     await docRef.delete();
 
@@ -7256,6 +7289,7 @@ export async function handleFounderModerateMissingPerson(req: express.Request, r
     if (action === "DELETE") {
       const photoKeys: string[] = Array.isArray(pubData.photoKeys) ? pubData.photoKeys : [];
       const deletedPhotos = await deleteMissingPersonPhotosFromR2(photoKeys);
+      await deleteMissingPersonSubcollections(docRef);
       await privRef.delete();
       await docRef.delete();
 
