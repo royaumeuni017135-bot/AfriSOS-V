@@ -56,6 +56,7 @@ import { FamilyCenter } from './FamilyCenter';
 import { FaqQuestionsManager } from './FaqQuestionsManager';
 import { LegalTextsManager } from './LegalTextsManager';
 import { AboutPageManager } from './AboutPageManager';
+import { ReceiptsManager } from './ReceiptsManager';
 import { LanguageManagerCenter } from './LanguageManagerCenter';
 import { HomeStudioCenter } from './HomeStudioCenter';
 import { PublicationService } from '../../services/PublicationService';
@@ -804,6 +805,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         </ViewScrollContainer>
         <ViewScrollContainer viewKey="founder-about-page" isActive={activeTab === 'about-page'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <AboutPageManager onNotify={(msg) => triggerQuickAction(msg)} />
+        </ViewScrollContainer>
+        <ViewScrollContainer viewKey="founder-receipts" isActive={activeTab === 'receipts'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
+          <ReceiptsManager onNotify={(msg) => triggerQuickAction(msg)} />
         </ViewScrollContainer>
         <ViewScrollContainer viewKey="founder-languages" isActive={activeTab === 'languages'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <LanguageManagerCenter />

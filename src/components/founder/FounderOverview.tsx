@@ -345,6 +345,16 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       statusLabel: 'Monétaire'
     },
     {
+      id: 'receipts',
+      title: 'Reçus par e-mail',
+      description: 'Reçus envoyés après achat ou recharge : envoi automatique et renvoi',
+      icon: FileText,
+      cluster: 'ecosystem',
+      badge: 'Reçus',
+      badgeVariant: 'gold',
+      statusLabel: 'Reçus'
+    },
+    {
       id: 'business',
       title: 'Business & Flottes Pro',
       description: 'Comptes Pro & Ultra, prestataires agréés, artisans et flottes B2B',

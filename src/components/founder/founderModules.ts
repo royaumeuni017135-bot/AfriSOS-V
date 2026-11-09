@@ -506,6 +506,17 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     priority: 28
   },
   { 
+    id: 'receipts', 
+    label: '🧾 Reçus e-mail', 
+    icon: FileText, 
+    desc: 'Reçus après achat ou recharge : envoi auto, renvoi',
+    category: 'finance',
+    categoryLabel: 'Wallet / Finance',
+    colorHex: '#D4AF37',
+    badgeClass: 'text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10',
+    priority: 28
+  },
+  { 
     id: 'languages', 
     label: '🌐 Langues', 
     icon: Globe, 
