@@ -1899,7 +1899,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onClick={onOpenPublications}
               className="text-xs font-bold text-[var(--afrisos-gold)] hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
             >
-              <span>Voir tout ({unifiedFeedItems.length})</span>
+              <span>Voir tout</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           )}
