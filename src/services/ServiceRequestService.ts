@@ -8,7 +8,8 @@ import {
   where, 
   getDocs, 
   onSnapshot, 
-  orderBy 
+  orderBy,
+  limit 
 } from 'firebase/firestore';
 import { ServiceRequest, ServiceRequestStatus } from '../types';
 import { NotificationService } from './NotificationService';
@@ -376,7 +377,7 @@ export class ServiceRequestService {
     }
 
     try {
-      const q = query(collection(db, REQUESTS_COLLECTION), orderBy('createdAt', 'desc'));
+      const q = query(collection(db, REQUESTS_COLLECTION), orderBy('createdAt', 'desc'), limit(500));
       const unsubscribe = onSnapshot(q, (snapshot) => {
         const reqs = snapshot.docs.map(d => ({
           ...d.data(),
