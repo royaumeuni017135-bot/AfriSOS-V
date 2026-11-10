@@ -27,7 +27,7 @@ export const VersionUpdateBanner: React.FC<VersionUpdateBannerProps> = ({
     <div
       role="status"
       data-testid="version-update-banner"
-      className="fixed top-[var(--afrisos-top-chrome-h,53px)] left-0 right-0 z-40 w-full bg-[#E11D2E] border-b border-[#9F1239] text-white px-3 py-2 shadow-lg afrisos-update-banner"
+      className="fixed top-[var(--afrisos-top-chrome-h,53px)] left-0 right-0 z-50 w-full bg-[#E11D2E] border-b border-[#9F1239] text-white px-3 py-2 shadow-lg afrisos-update-banner"
     >
       <style>{`
         @keyframes afrisosUpdateBlink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .25; transform: scale(1.18); } }
@@ -52,8 +52,8 @@ export const VersionUpdateBanner: React.FC<VersionUpdateBannerProps> = ({
           <button
             type="button"
             onClick={onApplyUpdate}
-            className="afrisos-update-cta px-3 py-1.5 rounded-lg bg-white hover:bg-red-50 font-black text-[11px] transition-colors cursor-pointer"
-            style={{ color: '#111111' }}
+            className="afrisos-update-cta px-3 py-1.5 rounded-lg bg-white font-black text-[11px] transition-colors cursor-pointer"
+            style={{ color: '#111111', backgroundColor: '#FFFFFF' }}
           >
             Mettre à jour
           </button>
