@@ -180,6 +180,23 @@ export class FamilyService {
   }
 
   static async updatePermissions(circleId: string, memberUserId: string, permissions: FamilyPermissions): Promise<FamilyCircle> {
+    // Un membre règle ses propres autorisations via le serveur (les règles Firestore ne lui permettent que de quitter le cercle).
+    if (auth.currentUser?.uid === memberUserId) {
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      if (token) {
+        const res = await fetch('/api/family/my-permissions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ circleId, permissions })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.success && data.circle) {
+          FamilyRepository.saveLocalCircle(data.circle);
+          return data.circle;
+        }
+        if (res.status !== 404) throw new Error(data?.error || 'Erreur lors de la mise à jour des autorisations.');
+      }
+    }
     return await FamilyRepository.updateMemberPermissions(circleId, memberUserId, permissions);
   }
 

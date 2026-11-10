@@ -2983,7 +2983,47 @@ export async function handleFamilySosBroadcast(req: express.Request, res: expres
   }
 }
 
+/** POST /api/family/my-permissions : un membre règle SES propres autorisations de partage (position, alertes). */
+export async function handleFamilyUpdateMyPermissions(req: express.Request, res: express.Response) {
+  try {
+    const entry = await familyEntry(req, res, { rateScope: "family_my_permissions", rateMax: 60 });
+    if (!entry) return;
+    const { authUser, db } = entry;
+    const circleId = cleanFamilyText(req.body?.circleId, 128);
+    const p = req.body?.permissions;
+    if (!circleId || !p || typeof p !== "object") {
+      return res.status(400).json({ success: false, error: "Requête invalide." });
+    }
+    const keys = ["locationOnSos", "locationOnActiveRoute", "emergencyAlerts", "routeAlerts"] as const;
+    for (const k of keys) {
+      if (typeof p[k] !== "boolean") return res.status(400).json({ success: false, error: "Autorisations invalides." });
+    }
+    const permissions = { locationOnSos: p.locationOnSos, locationOnActiveRoute: p.locationOnActiveRoute, emergencyAlerts: p.emergencyAlerts, routeAlerts: p.routeAlerts };
+    const circleRef = db.collection("familyCircles").doc(circleId);
+    const result = await db.runTransaction(async (tx: any) => {
+      const snap = await tx.get(circleRef);
+      if (!snap.exists) return { status: 404, body: { success: false, error: "Cercle familial introuvable." } };
+      const c: any = snap.data();
+      if (!(c.memberIds || []).includes(authUser.uid)) {
+        return { status: 403, body: { success: false, error: "Tu n'es pas membre de ce cercle." } };
+      }
+      if (c.status === "BLOCKED") {
+        return { status: 403, body: { success: false, error: "Ce cercle familial est suspendu." } };
+      }
+      const nowIso = familyIsoNow();
+      const members = (c.members || []).map((m: any) => (m.userId === authUser.uid ? { ...m, permissions } : m));
+      tx.update(circleRef, { members, updatedAt: nowIso });
+      return { status: 200, body: { success: true, circle: { ...c, members, updatedAt: nowIso, id: circleId } } };
+    });
+    return res.status(result.status).json(result.body);
+  } catch (err: any) {
+    console.error("[Family My Permissions Error]:", err);
+    return res.status(500).json({ success: false, error: "Erreur lors de la mise à jour des autorisations." });
+  }
+}
+
 app.post("/api/admin/family/trial-settings", handleFamilyAdminTrialSettings);
+app.post("/api/family/my-permissions", handleFamilyUpdateMyPermissions);
 app.get("/api/family/trial-info", handleFamilyGetTrialInfo);
 app.post("/api/family/trial/start", handleFamilyTrialStart);
 app.post("/api/family/invite", handleFamilyInviteMember);

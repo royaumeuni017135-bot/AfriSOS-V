@@ -544,19 +544,21 @@ service cloud.firestore {
               !request.resource.data.diff(resource.data).affectedKeys().hasAny([
                 'ownerId', 'plan', 'active', 'isTrial', 'startDate', 'expiryDate',
                 'billingPeriod', 'maxMembers', 'transactionId', 'status',
-                'blockedAt', 'blockedBy', 'blockedReason', 'founderMessage'
-              ])
+                'blockedAt', 'blockedBy', 'blockedReason', 'founderMessage',
+                'invitations', 'invitedEmails', 'code'
+              ]) &&
+              // Ajout de membres et invitations : serveur uniquement (le propriétaire ne peut que retirer ou régler)
+              request.resource.data.get('memberIds', []).hasOnly(resource.data.get('memberIds', []))
             ) ||
             (
+              // Un simple membre peut seulement QUITTER le cercle (se retirer lui-même, rien d'autre)
               request.auth.uid in resource.data.memberIds &&
+              resource.data.ownerId != request.auth.uid &&
               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberIds', 'activityLog', 'updatedAt']) &&
-              (
-                request.resource.data.get('memberIds', []) == resource.data.get('memberIds', []) ||
-                (
-                  !(request.auth.uid in request.resource.data.get('memberIds', [])) &&
-                  request.resource.data.get('memberIds', []).size() == resource.data.get('memberIds', []).size() - 1
-                )
-              )
+              !(request.auth.uid in request.resource.data.get('memberIds', [])) &&
+              request.resource.data.get('memberIds', []).size() == resource.data.get('memberIds', []).size() - 1 &&
+              request.resource.data.get('memberIds', []).hasOnly(resource.data.get('memberIds', [])) &&
+              request.resource.data.get('members', []).size() == resource.data.get('members', []).size() - 1
             )
           )
         )
