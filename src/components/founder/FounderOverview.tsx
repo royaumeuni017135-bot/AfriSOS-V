@@ -234,6 +234,16 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       statusLabel: 'FAQ'
     },
     {
+      id: 'community-trust',
+      title: 'Communauté de confiance',
+      description: 'Parrainage, bien arrivé, voisinage, transparence : suivi et interrupteurs',
+      icon: UserSearch,
+      cluster: 'security',
+      badge: 'Nouveau',
+      badgeVariant: 'warning',
+      statusLabel: 'Masqué par défaut'
+    },
+    {
       id: 'missing-persons',
       title: 'Personnes disparues',
       description: 'Validation des avis de recherche, numéros de plainte, infos reçues & archivage',

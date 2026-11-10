@@ -21976,6 +21976,300 @@ async function startServer() {
   }
 
   // A. Citoyen: Demande de suppression de compte (corbeille 30j)
+  // ==========================================================================
+  // COMMUNAUTÉ DE CONFIANCE : parrainage, voisinage, transparence
+  // (modules masqués par défaut, pilotés par le Centre de Déploiement du Fondateur)
+  // ==========================================================================
+  const communityLastPost = new Map<string, number>();
+  const cleanText = (v: any, max: number): string =>
+    String(v ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  const randomCode = (len: number): string => {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let out = "";
+    for (let i = 0; i < len; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+    return out;
+  };
+  const publicPseudo = (u: any): string =>
+    cleanText(u?.pseudo || u?.name || u?.displayName || "Voisin", 30) || "Voisin";
+
+  // --- Parrainage ---
+  app.post("/api/referral/my-code", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const ownerRef = adminDb.collection("referralOwners").doc(authUser.uid);
+      const ownerSnap = await ownerRef.get();
+      let code = ownerSnap.exists ? String(ownerSnap.data()?.code || "") : "";
+      if (!code) {
+        for (let i = 0; i < 5 && !code; i++) {
+          const candidate = `AFRI-${randomCode(6)}`;
+          const codeRef = adminDb.collection("referralCodes").doc(candidate);
+          const ok = await adminDb.runTransaction(async (tx) => {
+            const s = await tx.get(codeRef);
+            if (s.exists) return false;
+            tx.set(codeRef, { ownerUid: authUser.uid, count: 0, createdAt: new Date().toISOString() });
+            tx.set(ownerRef, { code: candidate, createdAt: new Date().toISOString() });
+            return true;
+          });
+          if (ok) code = candidate;
+        }
+      }
+      if (!code) return res.status(500).json({ success: false, error: "Code indisponible." });
+      const codeSnap = await adminDb.collection("referralCodes").doc(code).get();
+      return res.status(200).json({ success: true, code, count: Number(codeSnap.data()?.count || 0) });
+    } catch (err: any) {
+      console.error("[Referral my-code]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/referral/redeem", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const code = cleanText(req.body?.code, 20).toUpperCase();
+      if (!/^AFRI-[A-Z0-9]{6}$/.test(code)) return res.status(400).json({ success: false, error: "Code invalide." });
+      const codeRef = adminDb.collection("referralCodes").doc(code);
+      const redemptionRef = adminDb.collection("referralRedemptions").doc(authUser.uid);
+      const result = await adminDb.runTransaction(async (tx) => {
+        const [codeSnap, redSnap] = await Promise.all([tx.get(codeRef), tx.get(redemptionRef)]);
+        if (!codeSnap.exists) return "INVALID";
+        if (redSnap.exists) return "ALREADY";
+        if (codeSnap.data()?.ownerUid === authUser.uid) return "SELF";
+        tx.set(redemptionRef, {
+          referrerUid: codeSnap.data()?.ownerUid,
+          code,
+          redeemedAt: new Date().toISOString(),
+          rewardStatus: "PENDING"
+        });
+        tx.update(codeRef, { count: Number(codeSnap.data()?.count || 0) + 1 });
+        return "OK";
+      });
+      if (result === "INVALID") return res.status(404).json({ success: false, error: "Ce code n'existe pas." });
+      if (result === "ALREADY") return res.status(409).json({ success: false, error: "Tu as déjà utilisé un code de parrainage." });
+      if (result === "SELF") return res.status(400).json({ success: false, error: "Tu ne peux pas utiliser ton propre code." });
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error("[Referral redeem]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // --- Voisinage : groupes privés (accès par code, tout passe par le serveur) ---
+  const getGroupAsMember = async (groupId: string, uid: string) => {
+    const snap = await adminDb!.collection("neighborhoodGroups").doc(groupId).get();
+    if (!snap.exists) return null;
+    const data: any = snap.data();
+    if (!Array.isArray(data.memberIds) || !data.memberIds.includes(uid)) return null;
+    return { ref: snap.ref, data };
+  };
+
+  app.get("/api/neighborhood/groups", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const snap = await adminDb.collection("neighborhoodGroups").where("memberIds", "array-contains", authUser.uid).limit(20).get();
+      return res.status(200).json({
+        success: true,
+        groups: snap.docs.map((d) => {
+          const g: any = d.data();
+          return {
+            id: d.id,
+            name: g.name,
+            city: g.city,
+            memberCount: (g.memberIds || []).length,
+            joinCode: g.ownerUid === authUser.uid ? g.joinCode : undefined,
+            isOwner: g.ownerUid === authUser.uid
+          };
+        })
+      });
+    } catch (err: any) {
+      console.error("[Neighborhood list]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/neighborhood/groups", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const name = cleanText(req.body?.name, 40);
+      const city = cleanText(req.body?.city, 40);
+      if (name.length < 3) return res.status(400).json({ success: false, error: "Donne un nom d'au moins 3 lettres." });
+      const mine = await adminDb.collection("neighborhoodGroups").where("memberIds", "array-contains", authUser.uid).limit(20).get();
+      if (mine.size >= 5) return res.status(400).json({ success: false, error: "Tu es déjà dans 5 groupes (maximum)." });
+      const ref = adminDb.collection("neighborhoodGroups").doc();
+      const joinCode = randomCode(6);
+      await ref.set({
+        name, city, ownerUid: authUser.uid, memberIds: [authUser.uid], joinCode,
+        createdAt: new Date().toISOString()
+      });
+      return res.status(200).json({ success: true, id: ref.id, joinCode });
+    } catch (err: any) {
+      console.error("[Neighborhood create]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/neighborhood/join", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const code = cleanText(req.body?.code, 10).toUpperCase();
+      if (!/^[A-Z0-9]{6}$/.test(code)) return res.status(400).json({ success: false, error: "Code invalide." });
+      const mine = await adminDb.collection("neighborhoodGroups").where("memberIds", "array-contains", authUser.uid).limit(20).get();
+      if (mine.size >= 5) return res.status(400).json({ success: false, error: "Tu es déjà dans 5 groupes (maximum)." });
+      const found = await adminDb.collection("neighborhoodGroups").where("joinCode", "==", code).limit(1).get();
+      if (found.empty) return res.status(404).json({ success: false, error: "Aucun groupe avec ce code." });
+      const doc = found.docs[0];
+      const members: string[] = (doc.data() as any).memberIds || [];
+      if (members.includes(authUser.uid)) return res.status(200).json({ success: true, id: doc.id });
+      if (members.length >= 100) return res.status(400).json({ success: false, error: "Ce groupe est complet (100 membres)." });
+      await doc.ref.update({ memberIds: [...members, authUser.uid] });
+      return res.status(200).json({ success: true, id: doc.id });
+    } catch (err: any) {
+      console.error("[Neighborhood join]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/neighborhood/:id/leave", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const g = await getGroupAsMember(String(req.params.id), authUser.uid);
+      if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
+      await g.ref.update({ memberIds: g.data.memberIds.filter((m: string) => m !== authUser.uid) });
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error("[Neighborhood leave]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.get("/api/neighborhood/:id/messages", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const g = await getGroupAsMember(String(req.params.id), authUser.uid);
+      if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
+      const snap = await g.ref.collection("messages").orderBy("createdAt", "desc").limit(50).get();
+      const messages = snap.docs.map((d) => {
+        const m: any = d.data();
+        return { id: d.id, pseudo: m.pseudo, text: m.text, createdAt: m.createdAt, mine: m.authorUid === authUser.uid };
+      }).reverse();
+      return res.status(200).json({ success: true, messages });
+    } catch (err: any) {
+      console.error("[Neighborhood messages]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/neighborhood/:id/messages", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const text = cleanText(req.body?.text, 500);
+      if (!text) return res.status(400).json({ success: false, error: "Message vide." });
+      const last = communityLastPost.get(authUser.uid) || 0;
+      if (Date.now() - last < 2000) return res.status(429).json({ success: false, error: "Doucement, attends 2 secondes." });
+      communityLastPost.set(authUser.uid, Date.now());
+      const g = await getGroupAsMember(String(req.params.id), authUser.uid);
+      if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
+      const userSnap = await adminDb.collection("users").doc(authUser.uid).get();
+      await g.ref.collection("messages").add({
+        authorUid: authUser.uid,
+        pseudo: publicPseudo(userSnap.data()),
+        text,
+        createdAt: new Date().toISOString()
+      });
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error("[Neighborhood post]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // --- Transparence & problèmes résolus (données agrégées, aucun auteur exposé) ---
+  let transparencyCache: { at: number; data: any } | null = null;
+  app.get("/api/transparency/summary", async (_req, res) => {
+    try {
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (transparencyCache && Date.now() - transparencyCache.at < 10 * 60 * 1000) {
+        return res.status(200).json(transparencyCache.data);
+      }
+      const incidents = adminDb.collection("incidents");
+      const [totalSnap, resolvedSnap, pubSnap, resolvedDocs] = await Promise.all([
+        incidents.count().get(),
+        incidents.where("status", "==", "RESOLVED").count().get(),
+        adminDb.collection("publications").count().get(),
+        incidents.where("status", "==", "RESOLVED").limit(60).get()
+      ]);
+      const resolved = resolvedDocs.docs
+        .map((d) => {
+          const i: any = d.data();
+          return {
+            id: d.id,
+            title: cleanText(i.title, 80),
+            type: cleanText(i.type, 30),
+            zone: cleanText(i.location?.address || i.location?.city || i.city || "", 60),
+            resolvedAt: String(i.statusUpdatedAt || i.updatedAt || i.createdAt || "")
+          };
+        })
+        .filter((i) => i.title)
+        .sort((a, b) => (a.resolvedAt < b.resolvedAt ? 1 : -1))
+        .slice(0, 20);
+      const data = {
+        success: true,
+        generatedAt: new Date().toISOString(),
+        totals: {
+          incidents: totalSnap.data().count,
+          resolved: resolvedSnap.data().count,
+          publications: pubSnap.data().count
+        },
+        resolved
+      };
+      transparencyCache = { at: Date.now(), data };
+      return res.status(200).json(data);
+    } catch (err: any) {
+      console.error("[Transparency]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // --- Fondateur : statistiques de la communauté ---
+  app.get("/api/founder/community-stats", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const founderUids = await getFounderUids(authUser);
+      if (!founderUids.has(authUser.uid)) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const [red, pending, groups] = await Promise.all([
+        adminDb.collection("referralRedemptions").count().get(),
+        adminDb.collection("referralRedemptions").where("rewardStatus", "==", "PENDING").count().get(),
+        adminDb.collection("neighborhoodGroups").count().get()
+      ]);
+      return res.status(200).json({
+        success: true,
+        referrals: red.data().count,
+        referralsRewardPending: pending.data().count,
+        neighborhoodGroups: groups.data().count
+      });
+    } catch (err: any) {
+      console.error("[Founder community stats]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
   // Export des données personnelles de l'utilisateur connecté (profil, publications, incidents)
   app.post("/api/account/export", async (req, res) => {
     try {

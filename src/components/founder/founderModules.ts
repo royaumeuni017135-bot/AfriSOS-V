@@ -549,5 +549,16 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     colorHex: '#F59E0B',
     badgeClass: 'text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/10',
     priority: 12
+  },
+  {
+    id: 'community-trust',
+    label: '🤝 Communauté de confiance',
+    icon: UserSearch,
+    desc: 'Parrainage, bien arrivé, groupes de voisinage, transparence & problèmes résolus',
+    category: 'moderation',
+    categoryLabel: 'Modération / Sécurité',
+    colorHex: '#10B981',
+    badgeClass: 'text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
+    priority: 13
   }
 ];

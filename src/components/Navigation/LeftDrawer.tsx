@@ -96,6 +96,7 @@ interface LeftDrawerProps {
   onOpenFamily?: () => void;
   onOpenServices?: () => void;
   onOpenMissingPersons?: () => void;
+  onOpenCommunityTrust?: () => void;
   onOpenMap?: () => void;
   onOpenCopilot?: () => void;
   onOpenSettings: () => void;
@@ -128,6 +129,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenFamily,
   onOpenServices,
   onOpenMissingPersons,
+  onOpenCommunityTrust,
   onOpenMap,
   onOpenCopilot,
   onOpenSettings,
@@ -250,6 +252,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showPublications = showSectionDiscovery && checkDrawerVisible('publications');
   const showServices = showSectionDiscovery && checkDrawerVisible('services');
   const showMissingPersons = showSectionDiscovery && checkDrawerVisible('missing_persons');
+  const showCommunityTrust = showSectionDiscovery && checkDrawerVisible('community_trust');
 
   const showPro = showSectionMySpace && checkDrawerVisible('pro_dashboard');
   const showWallet = showSectionMySpace && checkDrawerVisible('wallet');
@@ -719,6 +722,36 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Avis de recherche citoyens modérés
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
+                {showCommunityTrust && onOpenCommunityTrust && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenCommunityTrust();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-colors shrink-0">
+                        <ShieldCheck className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
+                            Communauté de confiance
+                          </span>
+                          {effectiveIsSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('community_trust')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                          Parrainage, voisinage, transparence
                         </span>
                       </div>
                     </div>
