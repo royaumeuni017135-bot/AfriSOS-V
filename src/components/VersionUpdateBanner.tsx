@@ -52,7 +52,8 @@ export const VersionUpdateBanner: React.FC<VersionUpdateBannerProps> = ({
           <button
             type="button"
             onClick={onApplyUpdate}
-            className="afrisos-update-cta px-3 py-1.5 rounded-lg bg-white text-[#B91C1C] hover:bg-red-50 font-black text-[11px] transition-colors cursor-pointer"
+            className="afrisos-update-cta px-3 py-1.5 rounded-lg bg-white hover:bg-red-50 font-black text-[11px] transition-colors cursor-pointer"
+            style={{ color: '#111111' }}
           >
             Mettre à jour
           </button>

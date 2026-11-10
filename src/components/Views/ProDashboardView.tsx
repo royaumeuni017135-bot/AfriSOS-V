@@ -454,11 +454,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 bg-white dark:bg-[#0A0D14] text-[#171513] dark:text-white animate-in fade-in duration-200">
       
       {/* (a) En-tête commun PageHeader : titre en or + petit bouton retour flèche seule */}
-      <div className="relative mb-4">
+      <div className="contents">
         <PageHeader
           title="Espace Pro"
           onBack={onBack}
-          className="!mb-0"
+          className="!mb-2"
           rightAction={
             businessAccount && activeTab !== 'reglages' ? (
               <button
@@ -477,7 +477,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           page="pro"
           isActive={founderTestModeEnabled}
           onToggle={handleToggleFounderTestMode}
-          className="absolute right-2 bottom-1.5 z-20"
+          className="mt-2"
         />
       </div>
 
