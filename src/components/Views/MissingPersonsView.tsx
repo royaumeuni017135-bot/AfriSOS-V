@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { PageHeader } from '../Navigation/PageHeader';
 import {
-  ArrowLeft,
   UserSearch,
   PhoneCall,
   AlertTriangle,
@@ -457,35 +457,23 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] pb-24">
-      {/* En-tête */}
-      <div className="sticky top-0 z-20 bg-[#0A0A0A]/95 light:bg-[#FAF7F0]/95 backdrop-blur-md border-b border-white/10 light:border-[#E5E0D5] px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      {/* En-tête (identique aux autres pages) */}
+      <PageHeader
+        title="Personnes disparues"
+        subtitle="Entraide citoyenne vérifiée • Sans adresse précise ni GPS"
+        icon={UserSearch}
+        onBack={onBack}
+        className="mx-0"
+        rightAction={
           <button
-            onClick={onBack}
-            className="p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50"
-            aria-label="Retour"
+            onClick={handleOpenDeclareTab}
+            className="px-3 py-2 rounded-xl bg-amber-500 text-black font-bold text-xs flex items-center gap-1.5 hover:bg-amber-400 transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <Plus className="w-4 h-4" />
+            Déclarer
           </button>
-          <div>
-            <h1 className="text-sm font-black uppercase tracking-wider flex items-center gap-2">
-              <UserSearch className="w-4 h-4 text-amber-400" />
-              Personnes disparues
-            </h1>
-            <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
-              Entraide citoyenne vérifiée • Sans adresse précise ni GPS
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={handleOpenDeclareTab}
-          className="px-3 py-2 rounded-xl bg-amber-500 text-black font-bold text-xs flex items-center gap-1.5 hover:bg-amber-400 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Déclarer
-        </button>
-      </div>
+        }
+      />
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
         {/* Bandeau obligatoire Police / Secours */}

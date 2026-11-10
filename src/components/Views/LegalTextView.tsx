@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, ArrowLeft, ShieldCheck } from 'lucide-react';
+import { PageHeader } from '../Navigation/PageHeader';
+import { FileText, ShieldCheck } from 'lucide-react';
 import { getLegalDocument, LegalDocument, DEFAULT_PRIVACY_CONTENT, DEFAULT_TERMS_CONTENT } from '../../services/legalDocumentsService';
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 import { LegalTextRenderer } from '../common/LegalTextRenderer';
@@ -74,21 +75,12 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
 
   return (
     <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
-      {/* Top Bar */}
-      <div className="afrisos-safe-header sticky top-0 z-20 bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-[12px] py-[10px] flex items-center justify-between gap-[8px]">
-        <button
-          onClick={onBack}
-          className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-[#FAF7F0] dark:bg-[#121620] text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white transition-all cursor-pointer text-[11px] leading-[14px] font-bold border border-[#E5E0D5] dark:border-gray-800 shrink-0"
-        >
-          <ArrowLeft className="w-[14px] h-[14px] shrink-0" />
-          <span>Retour</span>
-        </button>
-        <div className="flex items-center gap-[8px] min-w-0">
-          <FileText className="w-[16px] h-[16px] text-[#8A6A12] dark:text-[#D4AF37] shrink-0" />
-          <h1 className="text-[16px] leading-[20px] font-bold font-serif text-[#171513] dark:text-white truncate">Textes Légaux & Réglementaires</h1>
-        </div>
-        <div className="w-[40px] shrink-0 hidden sm:block" />
-      </div>
+      <PageHeader
+        title="Textes Légaux & Réglementaires"
+        icon={FileText}
+        onBack={onBack}
+        className="mx-0"
+      />
 
       {/* Tabs */}
       <div className="max-w-4xl w-full mx-auto p-3.5 sm:p-6 space-y-4 sm:space-y-6">

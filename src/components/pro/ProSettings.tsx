@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
+import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { 
   Building2, Crown, Users, ShieldCheck, Download, 
-  Edit3, Save, AlertTriangle, ArrowLeft,
+  Edit3, Save, AlertTriangle,
   ShieldAlert, Clock, CheckCircle2, LayoutGrid, LogOut, Trash2, X
 } from 'lucide-react';
 import { BusinessAccount, BusinessMember, MemberRole } from '../../types';
@@ -162,14 +163,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
     <div className="space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200">
       {/* Settings Navigation Bar */}
       <div className="flex items-center justify-between gap-[8px] pb-[8px] border-b border-gray-100 dark:border-gray-800">
-        <button
-          onClick={onBack}
-          className="relative before:absolute before:-inset-[7px] before:content-[''] inline-flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-gray-100 dark:bg-white/5 text-[#171513] dark:text-white text-[11px] leading-[14px] font-bold hover:bg-gray-200 dark:hover:bg-white/10 transition-all cursor-pointer shrink-0"
-          aria-label="Retour au tableau de bord"
-        >
-          <ArrowLeft className="w-[14px] h-[14px] shrink-0" />
-          <span>Retour</span>
-        </button>
+        <AndroidBackButton onClick={onBack} label="Retour au tableau de bord" />
         <h2 className="text-[14px] leading-[18px] font-bold text-[#171513] dark:text-white truncate">Paramètres de l'équipe</h2>
       </div>
 
