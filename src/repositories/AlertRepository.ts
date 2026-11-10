@@ -1,5 +1,5 @@
 import { db, isFirebaseConfigured, auth } from '../config/firebase';
-import { collection, doc, getDocs, setDoc, deleteDoc, onSnapshot, query, limit, Unsubscribe } from 'firebase/firestore';
+import { collection, doc, getDocs, setDoc, deleteDoc, onSnapshot, Unsubscribe } from 'firebase/firestore';
 import { Alert, AlertAudit, IncidentType, LocationCoordinates, SentinelRole } from '../types';
 import { getAlertRadiusKm } from '../config/businessPlans';
 import { calculateDistanceMeters } from '../services/IntelligenceService';
@@ -281,7 +281,7 @@ export class AlertRepository {
 
     try {
       const colRef = collection(db, this.ALERTS_COLLECTION);
-      return onSnapshot(query(colRef, limit(300)), (snapshot) => {
+      return onSnapshot(colRef, (snapshot) => {
         const liveAlerts: Alert[] = [];
         snapshot.forEach((d) => {
           const data = d.data() as any;

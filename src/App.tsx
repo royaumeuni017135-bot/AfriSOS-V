@@ -10,7 +10,7 @@ import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
 import { NavigationConfigService, NavBarPosition } from './services/NavigationConfigService';
 import { DesktopSidebar } from './components/Navigation/DesktopSidebar';
 import { DesktopRightPanel } from './components/Navigation/DesktopRightPanel';
-import { ViewScrollContainer, resetViewScrollPosition, requestScrollRestore } from './components/Navigation/ViewScrollContainer';
+import { ViewScrollContainer, resetViewScrollPosition } from './components/Navigation/ViewScrollContainer';
 import { resetPageScrollPosition } from './components/Navigation/PageContainer';
 import { HomeView } from './components/Views/HomeView';
 import { MapView } from './components/Views/MapView';
@@ -234,38 +234,6 @@ function MainAppContent() {
     (isSovereignFounder ||
      PublicationService.isFounder(currentUserEmail, firebaseUser || user))
   );
-
-  // Clic sur une notification de retour Fondateur : les écouteurs de démarrage (sans dépendances)
-  // lisent ces références pour avoir TOUJOURS la valeur à jour, et non celle du premier rendu
-  // (au démarrage le compte n'est pas encore chargé : on attend au lieu de renvoyer à l'accueil).
-  const isSuperFounderRef = React.useRef(isSuperFounder);
-  const isAuthLoadingRef = React.useRef(loading);
-  const pendingFounderFeedbackRef = React.useRef<{ fbId: string | null } | null>(null);
-  isSuperFounderRef.current = isSuperFounder;
-  isAuthLoadingRef.current = loading;
-
-  const routeToFounderFeedback = (fbId: string | null) => {
-    if (isSuperFounderRef.current) {
-      if (fbId) setFounderTargetFeedbackId(fbId);
-      setFounderInitialTab('feedback');
-      setSecondaryView('founder');
-      return;
-    }
-    if (isAuthLoadingRef.current) {
-      // Compte pas encore chargé : on mémorise l'intention, elle sera rejouée dès que c'est prêt
-      pendingFounderFeedbackRef.current = { fbId };
-      return;
-    }
-    setSecondaryView('none');
-    setActiveTab('home');
-  };
-
-  useEffect(() => {
-    const pending = pendingFounderFeedbackRef.current;
-    if (!pending || loading) return;
-    pendingFounderFeedbackRef.current = null;
-    routeToFounderFeedback(pending.fbId);
-  }, [loading, isSuperFounder]);
 
   // Theme & Layout state
   const [theme, setTheme] = useState<ThemeMode>(getStoredTheme());
@@ -617,30 +585,6 @@ function MainAppContent() {
     changeTab('map');
   };
 
-  // Vérifie qu'une publication/un incident existe encore (en cas d'erreur réseau, on laisse ouvrir)
-  const publicationStillExists = async (id: string): Promise<boolean> => {
-    try {
-      const { db } = await import('./config/firebase');
-      if (!db) return true;
-      const { doc, getDoc } = await import('firebase/firestore');
-      const pub = await getDoc(doc(db, 'publications', id));
-      if (pub.exists()) return true;
-      const inc = await getDoc(doc(db, 'incidents', id));
-      return inc.exists();
-    } catch {
-      return true;
-    }
-  };
-
-  // Ouverture depuis une notification : on vérifie d'abord que le contenu existe encore
-  const openPublicationFromNotification = async (publicationId: string, openComments?: boolean) => {
-    if (!(await publicationStillExists(publicationId))) {
-      showToast("Ce contenu n'existe plus ou a été supprimé");
-      return;
-    }
-    handleOpenPublicationFromMap(publicationId, openComments);
-  };
-
   // Déclenché depuis un marqueur de publication sur la carte (« Voir la publication »)
   const handleOpenPublicationFromMap = (publicationId: string, openComments?: boolean) => {
     setFocusedPublicationId(publicationId);
@@ -733,11 +677,13 @@ function MainAppContent() {
         setIsReturningFromDetailToHome(true);
       } else {
         setIsReturningFromDetailToHome(false);
-        // Bouton Retour : la page précédente retrouve EXACTEMENT sa position de défilement (et non le haut)
         if (isReturningToHome) {
-          requestScrollRestore('home');
+          resetViewScrollPosition('home');
         } else {
-          requestScrollRestore(prevState.secondaryView !== 'none' ? `sec_${prevState.secondaryView}` : prevState.activeTab);
+          resetViewScrollPosition(prevState.secondaryView !== 'none' ? `sec_${prevState.secondaryView}` : prevState.activeTab);
+          if (prevState.secondaryView !== 'none') {
+            resetPageScrollPosition(prevState.secondaryView);
+          }
         }
       }
     } else {
@@ -756,7 +702,7 @@ function MainAppContent() {
           setIsReturningFromDetailToHome(true);
         } else {
           setIsReturningFromDetailToHome(false);
-          requestScrollRestore(activeTab);
+          resetViewScrollPosition(activeTab);
         }
       } else if (activeTab !== 'home') {
         setIsReturningFromDetailToHome(false);
@@ -794,7 +740,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
-    // L'accueil garde sa position : au retour depuis la page ouverte par le menu, on le retrouve tel quel
+    resetViewScrollPosition('home');
     resetViewScrollPosition(`sec_${view}`);
     resetPageScrollPosition(view);
     window.history.pushState({ view, fromDrawer: true }, '');
@@ -914,7 +860,14 @@ function MainAppContent() {
           setSecondaryView('founder');
         } else if (targetRoute === 'founder_feedback' || targetRoute === 'founder-feedback') {
           const fbId = urlParams.get('feedbackId') || urlParams.get('id') || urlParams.get('suggestionId');
-          routeToFounderFeedback(fbId);
+          if (isSuperFounder) {
+            if (fbId) setFounderTargetFeedbackId(fbId);
+            setFounderInitialTab('feedback');
+            setSecondaryView('founder');
+          } else {
+            setSecondaryView('none');
+            setActiveTab('home');
+          }
         } else if (targetRoute === 'announcement') {
           const annId = urlParams.get('id');
           if (annId) {
@@ -988,7 +941,14 @@ function MainAppContent() {
             setSecondaryView('founder');
           } else if (route === 'founder_feedback' || route === 'founder-feedback') {
             const fbId = event.data?.feedbackId || (event.data?.data && (event.data.data.feedbackId || event.data.data.suggestionId));
-            routeToFounderFeedback(fbId || null);
+            if (isSuperFounder) {
+              if (fbId) setFounderTargetFeedbackId(fbId);
+              setFounderInitialTab('feedback');
+              setSecondaryView('founder');
+            } else {
+              setSecondaryView('none');
+              setActiveTab('home');
+            }
           }
         }
       };
@@ -2440,7 +2400,7 @@ function MainAppContent() {
                   const targetId = params?.targetId || params?.publicationId || params?.incidentId;
                   const shouldOpenComments = Boolean(params?.openComments || params?.openCommentsSheet);
                   if (targetId) {
-                    void openPublicationFromNotification(targetId, shouldOpenComments);
+                    handleOpenPublicationFromMap(targetId, shouldOpenComments);
                   } else {
                     if (shouldOpenComments) setAutoOpenComments(true);
                     setPublicationsInitialFilter('ALL');

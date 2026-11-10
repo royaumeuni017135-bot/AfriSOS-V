@@ -8,7 +8,7 @@ import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { formatTimeAgo } from '../../utils/storage';
 import { getPublicAuthorName, isFounderAuthor, getSafePublicAvatar } from '../../utils/publicIdentity';
 import { db } from '../../config/firebase';
-import { collection, onSnapshot, query, limit, doc, deleteDoc, getDoc, updateDoc } from 'firebase/firestore';
+import { collection, onSnapshot, query, doc, deleteDoc, getDoc, updateDoc } from 'firebase/firestore';
 import { X, Send, MessageSquare, Heart, Trash2, RefreshCw } from 'lucide-react';
 import { UserAvatar } from '../shared/UserAvatar';
 import { FounderNameBadge } from '../shared/FounderNameBadge';
@@ -58,7 +58,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
 
     try {
       const commentsRef = collection(db, 'publications', publication.id, 'comments');
-      const commentsQuery = query(commentsRef, limit(300)); // Pas d'orderBy ici pour ne pas exclure les docs sans createdAt
+      const commentsQuery = query(commentsRef); // Pas d'orderBy ici pour ne pas exclure les docs sans createdAt
 
       const unsubscribeSubcollection = onSnapshot(commentsQuery, (snapshot) => {
         const fetchedComments: CitizenPublicationComment[] = [];

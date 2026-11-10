@@ -23,7 +23,6 @@ import {
   query, 
   where, 
   orderBy,
-  limit,
   onSnapshot
 } from 'firebase/firestore';
 import { SUPER_FOUNDER_EMAIL } from '../config/founder';
@@ -523,8 +522,7 @@ export function subscribeToTopupRequests(userId: string, callback: (requests: Cr
 export function subscribeToAllTopupRequests(callback: (requests: CreditTopupRequest[]) => void) {
   const q = query(
     collection(db, 'creditTopups'),
-    orderBy('createdAt', 'desc'),
-    limit(500)
+    orderBy('createdAt', 'desc')
   );
 
   return onSnapshot(q, (snap) => {
@@ -543,8 +541,7 @@ export function subscribeToAllTopupRequests(callback: (requests: CreditTopupRequ
 export function subscribeToGlobalLedger(callback: (entries: CreditLedgerEntry[]) => void) {
   const q = query(
     collection(db, 'creditLedger'),
-    orderBy('createdAt', 'desc'),
-    limit(500)
+    orderBy('createdAt', 'desc')
   );
 
   return onSnapshot(q, (snap) => {
