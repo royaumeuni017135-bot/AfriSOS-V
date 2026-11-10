@@ -31,6 +31,7 @@ import {
   hashOtp 
 } from "./server/ussd/menuEngine";
 import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
+import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
 
 // Load environment variables
 dotenv.config();
@@ -16705,10 +16706,12 @@ async function startServer() {
 
   async function getBusinessAccess(
     businessId: string,
-    uid: string
+    uid: string,
+    dbOverride?: any
   ): Promise<{ biz: FirebaseFirestore.DocumentData; role: string | null } | null> {
-    if (!adminDb || !businessId) return null;
-    const bizRef = adminDb.collection("businesses").doc(businessId);
+    const db = dbOverride || adminDb;
+    if (!db || !businessId) return null;
+    const bizRef = db.collection("businesses").doc(businessId);
     const bizSnap = await bizRef.get();
     if (!bizSnap.exists) {
       return null;
@@ -16729,11 +16732,13 @@ async function startServer() {
 
   async function getOwnerPlan(
     ownerUid: string,
-    transaction?: FirebaseFirestore.Transaction
+    transaction?: FirebaseFirestore.Transaction,
+    dbOverride?: any
   ): Promise<string> {
-    if (!adminDb || !ownerUid) return "FREE";
+    const db = dbOverride || adminDb;
+    if (!db || !ownerUid) return "FREE";
     try {
-      const docRef = adminDb.collection("subscriptions").doc(ownerUid);
+      const docRef = db.collection("subscriptions").doc(ownerUid);
       const subSnap = transaction ? await transaction.get(docRef) : await docRef.get();
       if (!subSnap.exists) return "FREE";
       const data = subSnap.data()!;
@@ -16756,7 +16761,12 @@ async function startServer() {
       const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
       if (rejectIfEmailUnverified(res, authUser)) return;
-      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
+      const db = (req as any)._testDb || adminDb;
+      if (!db) return res.status(500).json({ error: "Base de données non disponible" });
+      if (!(req as any)._skipModuleCheck) {
+        const modCheck = await assertModuleOperationalForCitizen(req, "pro_dashboard", "Espace Flotte Pro", { defaultStatus: "HIDDEN" });
+        if (!modCheck.allowed) return res.status(modCheck.status || 403).json({ error: modCheck.error });
+      }
 
       const { name, sector, rccm, contactEmail } = req.body;
 
@@ -16799,14 +16809,15 @@ async function startServer() {
       }
 
       const uid = authUser.uid;
-      const bizRef = adminDb.collection("businesses").doc();
+      const bizRef = db.collection("businesses").doc();
       const bizId = bizRef.id;
       const now = new Date().toISOString();
+      const inviteCode = generateProInviteCode(bizId);
 
-      await adminDb.runTransaction(async (transaction) => {
+      await db.runTransaction(async (transaction: any) => {
         // Single business per account check in transaction
         const existingOwnerSnap = await transaction.get(
-          adminDb!.collection("businesses").where("ownerUserId", "==", uid).limit(1)
+          db.collection("businesses").where("ownerUserId", "==", uid).limit(1)
         );
         if (!existingOwnerSnap.empty) {
           throw new Error("ALREADY_HAS_BUSINESS");
@@ -16814,7 +16825,7 @@ async function startServer() {
 
         // Unique nameKey & nameReserved check in transaction
         const existingNameSnap = await transaction.get(
-          adminDb!.collection("businesses").where("nameKey", "==", nameKey).limit(1)
+          db.collection("businesses").where("nameKey", "==", nameKey).limit(1)
         );
         if (!existingNameSnap.empty) {
           const matchedBiz = existingNameSnap.docs[0].data() || {};
@@ -16837,9 +16848,11 @@ async function startServer() {
           contactEmail: trimmedEmail,
           verificationStatus: "none",
           status: "active",
+          inviteCode,
           createdAt: now,
           updatedAt: now,
-          memberUids: [uid]
+          memberUids: [uid],
+          managerUids: [uid]
         });
 
         transaction.set(memberRef, {
@@ -16850,6 +16863,7 @@ async function startServer() {
           email: trimmedEmail,
           role: "OWNER",
           status: "active",
+          onDuty: false,
           joinedAt: now,
           createdAt: now
         });
@@ -16887,14 +16901,19 @@ async function startServer() {
       const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
       if (rejectIfEmailUnverified(res, authUser)) return;
-      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
+      const db = (req as any)._testDb || adminDb;
+      if (!db) return res.status(500).json({ error: "Base de données non disponible" });
+      if (!(req as any)._skipModuleCheck) {
+        const modCheck = await assertModuleOperationalForCitizen(req, "pro_dashboard", "Espace Flotte Pro", { defaultStatus: "HIDDEN" });
+        if (!modCheck.allowed) return res.status(modCheck.status || 403).json({ error: modCheck.error });
+      }
 
       const { businessId, confirmName } = req.body;
       if (!businessId || typeof businessId !== "string" || !confirmName || typeof confirmName !== "string") {
         return res.status(400).json({ error: "Données manquantes ou invalides." });
       }
 
-      const access = await getBusinessAccess(businessId, authUser.uid);
+      const access = await getBusinessAccess(businessId, authUser.uid, db);
       if (!access) {
         return res.status(404).json({ error: "Équipe non trouvée." });
       }
@@ -16908,16 +16927,16 @@ async function startServer() {
         return res.status(400).json({ error: "Le nom de confirmation est incorrect." });
       }
 
-      const bizRef = adminDb.collection("businesses").doc(businessId);
+      const bizRef = db.collection("businesses").doc(businessId);
 
       // Cascade deletion in batches of maximum 400 documents
-      const subCollections = ["members", "fleets", "vehicles", "invites"];
+      const subCollections = ["members", "fleets", "vehicles", "invites", "alerts", "livePositions"];
       for (const coll of subCollections) {
         const snap = await bizRef.collection(coll).get();
         for (let i = 0; i < snap.docs.length; i += 400) {
           const chunk = snap.docs.slice(i, i + 400);
-          const batch = adminDb.batch();
-          chunk.forEach((d) => batch.delete(d.ref));
+          const batch = db.batch();
+          chunk.forEach((d: any) => batch.delete(d.ref));
           await batch.commit();
         }
       }
@@ -16925,7 +16944,7 @@ async function startServer() {
       await bizRef.delete();
 
       // Audit Log with owner user ID
-      await adminDb.collection("adminAuditLogs").add({
+      await db.collection("adminAuditLogs").add({
         actor: authUser.email || authUser.uid,
         action: "DELETE_BUSINESS",
         businessId,
@@ -16947,7 +16966,12 @@ async function startServer() {
       const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
       if (rejectIfEmailUnverified(res, authUser)) return;
-      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
+      const db = (req as any)._testDb || adminDb;
+      if (!db) return res.status(500).json({ error: "Base de données non disponible" });
+      if (!(req as any)._skipModuleCheck) {
+        const modCheck = await assertModuleOperationalForCitizen(req, "pro_dashboard", "Espace Flotte Pro", { defaultStatus: "HIDDEN" });
+        if (!modCheck.allowed) return res.status(modCheck.status || 403).json({ error: modCheck.error });
+      }
 
       const { businessId, name, email, role } = req.body;
       if (!businessId || typeof businessId !== "string") {
@@ -16973,7 +16997,7 @@ async function startServer() {
       }
 
       // Access verification
-      const access = await getBusinessAccess(businessId, authUser.uid);
+      const access = await getBusinessAccess(businessId, authUser.uid, db);
       if (!access) {
         return res.status(404).json({ error: "Équipe non trouvée." });
       }
@@ -16987,11 +17011,11 @@ async function startServer() {
       }
 
       // Read owner plan and limits
-      const ownerPlan = await getOwnerPlan(access.biz.ownerUserId);
+      const ownerPlan = await getOwnerPlan(access.biz.ownerUserId, undefined, db);
       const limits = getPlanLimits(ownerPlan);
       const maxMembers = limits.maxMembers;
 
-      const bizRef = adminDb.collection("businesses").doc(businessId);
+      const bizRef = db.collection("businesses").doc(businessId);
       const memRef = bizRef.collection("members").doc();
       const now = new Date().toISOString();
 
@@ -17003,23 +17027,24 @@ async function startServer() {
         email: trimmedEmail,
         role,
         status: "invited",
+        onDuty: false,
         createdAt: now
       };
 
-      await adminDb.runTransaction(async (transaction) => {
+      await db.runTransaction(async (transaction: any) => {
         const membersSnap = await transaction.get(bizRef.collection("members"));
 
         // Refuse email already present in team
         const emailLower = trimmedEmail.toLowerCase();
         const emailExists = membersSnap.docs.some(
-          (d) => (d.data().email || "").trim().toLowerCase() === emailLower
+          (d: any) => (d.data().email || "").trim().toLowerCase() === emailLower
         );
         if (emailExists) {
           throw new Error("EMAIL_ALREADY_EXISTS");
         }
 
         // Count active and invited members
-        const activeOrInvitedCount = membersSnap.docs.filter((d) => {
+        const activeOrInvitedCount = membersSnap.docs.filter((d: any) => {
           const s = d.data().status;
           return s === "active" || s === "invited";
         }).length;
@@ -17049,7 +17074,12 @@ async function startServer() {
       const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
       if (rejectIfEmailUnverified(res, authUser)) return;
-      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
+      const db = (req as any)._testDb || adminDb;
+      if (!db) return res.status(500).json({ error: "Base de données non disponible" });
+      if (!(req as any)._skipModuleCheck) {
+        const modCheck = await assertModuleOperationalForCitizen(req, "pro_dashboard", "Espace Flotte Pro", { defaultStatus: "HIDDEN" });
+        if (!modCheck.allowed) return res.status(modCheck.status || 403).json({ error: modCheck.error });
+      }
 
       const { businessId, fleetId, name, type, registration } = req.body;
       if (!businessId || typeof businessId !== "string") {
@@ -17086,7 +17116,7 @@ async function startServer() {
       }
 
       // Access verification (OWNER, ADMIN, or FIELD_ORGANIZER)
-      const access = await getBusinessAccess(businessId, authUser.uid);
+      const access = await getBusinessAccess(businessId, authUser.uid, db);
       if (!access) {
         return res.status(404).json({ error: "Équipe non trouvée." });
       }
@@ -17096,7 +17126,7 @@ async function startServer() {
         return res.status(403).json({ error: "Action réservée aux gestionnaires de l'équipe." });
       }
 
-      const bizRef = adminDb.collection("businesses").doc(businessId);
+      const bizRef = db.collection("businesses").doc(businessId);
       const fleetRef = bizRef.collection("fleets").doc(fleetId);
       const vehRef = bizRef.collection("vehicles").doc();
       const now = new Date().toISOString();
@@ -17109,11 +17139,13 @@ async function startServer() {
         type,
         registration: trimmedRegistration,
         status: "ACTIF",
+        assignedDriverId: null,
+        assignedDriverName: null,
         createdAt: now,
         updatedAt: now
       };
 
-      await adminDb.runTransaction(async (transaction) => {
+      await db.runTransaction(async (transaction: any) => {
         // 1. Verify that fleet belongs to this business
         const fleetSnap = await transaction.get(fleetRef);
         if (!fleetSnap.exists) {
@@ -17121,7 +17153,7 @@ async function startServer() {
         }
 
         // 2. Read owner plan and limits inside transaction
-        const ownerPlan = await getOwnerPlan(access.biz.ownerUserId, transaction);
+        const ownerPlan = await getOwnerPlan(access.biz.ownerUserId, transaction, db);
         const limits = getPlanLimits(ownerPlan);
         const maxVehicles = limits.maxVehicles;
 
@@ -17148,6 +17180,15 @@ async function startServer() {
       console.error("[Pro API] Error adding vehicle:", err);
       res.status(500).json({ error: "Erreur lors de l'ajout du véhicule." });
     }
+  });
+
+  // Enregistrement des routes étendues de l'Espace Flotte Pro (server/pro/fleetRoutes.ts)
+  registerProFleetRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticateFirebaseRequest,
+    rejectIfEmailUnverified,
+    assertModuleOperationalForCitizen,
+    verifyFounderAuth
   });
 
   // =========================================================================

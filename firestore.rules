@@ -623,33 +623,56 @@ service cloud.firestore {
     }
 
 
-    // Espace Pro & Entreprises
+    // Espace Pro & Entreprises (écritures serveur uniquement ; lecture réservée aux membres de l'équipe)
     match /businesses/{bizId} {
-      allow read: if isFounder() || (isAuthenticated() && (resource == null || resource.data.ownerUserId == request.auth.uid));
-      allow create: if isFounder() || (
-        isAuthenticated() && !hasUnverifiedEmail() &&
-        request.resource.data.ownerUserId == request.auth.uid &&
-        (!('status' in request.resource.data) || request.resource.data.status == 'active') &&
-        (!('verificationStatus' in request.resource.data) || request.resource.data.verificationStatus == 'none')
+      function isBusinessMember() {
+        return isAuthenticated() &&
+          exists(/databases/$(database)/documents/businesses/$(bizId)) && (
+            get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid ||
+            request.auth.uid in get(/databases/$(database)/documents/businesses/$(bizId)).data.get('memberUids', [])
+          );
+      }
+
+      function isBusinessManager() {
+        return isAuthenticated() && (
+          (exists(/databases/$(database)/documents/businesses/$(bizId)) && (
+            get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid ||
+            request.auth.uid in get(/databases/$(database)/documents/businesses/$(bizId)).data.get('managerUids', [])
+          )) ||
+          (exists(/databases/$(database)/documents/businesses/$(bizId)/members/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/businesses/$(bizId)/members/$(request.auth.uid)).data.role in ['OWNER', 'ADMIN', 'FIELD_ORGANIZER'])
+        );
+      }
+
+      allow read: if isFounder() || (
+        isAuthenticated() && (
+          resource == null ||
+          resource.data.ownerUserId == request.auth.uid ||
+          request.auth.uid in resource.data.get('memberUids', [])
+        )
       );
-      allow update: if isFounder() || (
-        isAuthenticated() && !hasUnverifiedEmail() &&
-        resource.data.ownerUserId == request.auth.uid &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'verificationStatus', 'ownerUserId'])
-      );
-      allow delete: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && resource.data.ownerUserId == request.auth.uid);
+      allow write: if false;
 
       match /fleets/{fleetId} {
-        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
-        allow write: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read: if isFounder() || isBusinessMember();
+        allow write: if false;
       }
       match /vehicles/{vehicleId} {
-        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
-        allow write: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read: if isFounder() || isBusinessMember();
+        allow write: if false;
       }
       match /members/{memberId} {
-        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
-        allow write: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read: if isFounder() || isBusinessMember();
+        allow write: if false;
+      }
+      match /alerts/{alertId} {
+        allow read: if isFounder() || isBusinessMember();
+        allow write: if false;
+      }
+      // Positions en direct des agents en service : lisibles uniquement par le Patron, les Chefs/Admins, ou l'agent lui-même
+      match /livePositions/{posUid} {
+        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == posUid) || isBusinessManager();
+        allow write: if false;
       }
     }
 

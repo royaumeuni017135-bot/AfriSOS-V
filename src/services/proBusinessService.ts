@@ -1,12 +1,6 @@
 import { 
-  doc, 
-  getDoc, 
-  setDoc, 
-  updateDoc, 
   collection, 
   getDocs, 
-  addDoc, 
-  deleteDoc,
   query,
   where
 } from 'firebase/firestore';
@@ -19,9 +13,10 @@ import {
   SectorType, 
   VehicleType, 
   MemberRole,
-  SubscriptionPlanId 
+  SubscriptionPlanId,
+  FleetLivePosition,
+  FleetAlert
 } from '../types';
-import { getCachedUserPlan } from '../hooks/useUserPlan';
 import { PLAN_LIMITS } from '../shared/proLimits';
 import { ProSimulationService } from '../utils/proSimulation';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
@@ -35,6 +30,12 @@ const MEMBERS_KEY = 'afrisos_pro_members_v1';
 export function getCurrentUserId(): string | null {
   if (ProSimulationService.isActive()) return 'usr_demo_owner';
   return auth?.currentUser?.uid || null;
+}
+
+async function getBearerToken(): Promise<string> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Authentification requise.');
+  return token;
 }
 
 // ==========================================
@@ -132,8 +133,79 @@ export function saveMembersLocally(businessId: string, members: BusinessMember[]
 }
 
 // ==========================================
-// FIRESTORE ASYNC SERVICES (PERSISTENT PHASE 1)
+// WORKSPACE COMPLET (SERVEUR + REPLI FIRESTORE LECTURE SEULE)
 // ==========================================
+
+export interface ProWorkspaceData {
+  business: BusinessAccount | null;
+  myRole: MemberRole | null;
+  fleets: Fleet[];
+  vehicles: Vehicle[];
+  members: BusinessMember[];
+  alerts: FleetAlert[];
+  livePositions: FleetLivePosition[];
+}
+
+export async function fetchProWorkspaceFirestore(businessId?: string): Promise<ProWorkspaceData> {
+  if (ProSimulationService.isActive()) {
+    const sim = ProSimulationService.getData();
+    return {
+      business: sim?.businessAccount || null,
+      myRole: sim?.isInvitedMemberView ? 'MEMBER' : 'OWNER',
+      fleets: sim?.fleets || [],
+      vehicles: sim?.vehicles || [],
+      members: sim?.members || [],
+      alerts: [],
+      livePositions: []
+    };
+  }
+
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (token) {
+      const qs = businessId ? `?businessId=${encodeURIComponent(businessId)}` : '';
+      const response = await fetch(`/api/pro/workspace${qs}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data?.success) {
+          if (data.business) {
+            saveBusinessAccountLocally(data.business);
+            saveFleetsLocally(data.business.id, data.fleets || []);
+            saveVehiclesLocally(data.business.id, data.vehicles || []);
+            saveMembersLocally(data.business.id, data.members || []);
+          }
+          return {
+            business: data.business || null,
+            myRole: data.myRole || null,
+            fleets: data.fleets || [],
+            vehicles: data.vehicles || [],
+            members: data.members || [],
+            alerts: data.alerts || [],
+            livePositions: data.livePositions || []
+          };
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[proBusinessService] Workspace API fetch failed, falling back to Firestore read:', err);
+  }
+
+  const business = await fetchBusinessAccountFirestore();
+  if (!business) {
+    return { business: null, myRole: null, fleets: [], vehicles: [], members: [], alerts: [], livePositions: [] };
+  }
+  const [fleets, vehicles, members] = await Promise.all([
+    fetchFleetsFirestore(business.id),
+    fetchVehiclesFirestore(business.id),
+    fetchMembersFirestore(business.id)
+  ]);
+  const uid = getCurrentUserId();
+  const me = members.find(m => m.userId === uid || m.id === uid);
+  const myRole: MemberRole = business.ownerUserId === uid ? 'OWNER' : (me?.role || 'MEMBER');
+  return { business, myRole, fleets, vehicles, members, alerts: [], livePositions: [] };
+}
 
 export async function fetchBusinessAccountFirestore(): Promise<BusinessAccount | null> {
   const uid = getCurrentUserId();
@@ -144,14 +216,26 @@ export async function fetchBusinessAccountFirestore(): Promise<BusinessAccount |
   }
 
   try {
-    const q = query(collection(db, 'businesses'), where('ownerUserId', '==', uid));
-    const querySnap = await getDocs(q);
+    const qOwner = query(collection(db, 'businesses'), where('ownerUserId', '==', uid));
+    const ownerSnap = await getDocs(qOwner);
 
-    if (!querySnap.empty) {
-      const docData = querySnap.docs[0].data() as BusinessAccount;
+    if (!ownerSnap.empty) {
+      const docData = ownerSnap.docs[0].data() as BusinessAccount;
       const account: BusinessAccount = {
         ...docData,
-        id: querySnap.docs[0].id
+        id: ownerSnap.docs[0].id
+      };
+      saveBusinessAccountLocally(account);
+      return account;
+    }
+
+    const qMember = query(collection(db, 'businesses'), where('memberUids', 'array-contains', uid));
+    const memberSnap = await getDocs(qMember);
+    if (!memberSnap.empty) {
+      const docData = memberSnap.docs[0].data() as BusinessAccount;
+      const account: BusinessAccount = {
+        ...docData,
+        id: memberSnap.docs[0].id
       };
       saveBusinessAccountLocally(account);
       return account;
@@ -176,8 +260,7 @@ export async function createBusinessAccountFirestore(
   if (!assertEmailVerifiedForAction()) {
     throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
   }
-  const token = await auth.currentUser?.getIdToken();
-  if (!token) throw new Error("Authentication required");
+  const token = await getBearerToken();
 
   const response = await fetch('/api/pro/business/create', {
     method: 'POST',
@@ -191,14 +274,13 @@ export async function createBusinessAccountFirestore(
   if (!response.ok) {
     const errData = await response.json().catch(() => ({}));
     if (response.status === 409) {
-      throw new Error("ALREADY_HAS_BUSINESS");
+      throw new Error('ALREADY_HAS_BUSINESS');
     }
-    throw new Error(errData.error || "Failed to create business");
+    throw new Error(errData.error || 'Failed to create business');
   }
 
   const { businessId } = await response.json();
-  
-  // Create a minimal local version until we re-fetch everything
+
   const now = new Date().toISOString();
   const newAccount: BusinessAccount = {
     id: businessId,
@@ -211,6 +293,8 @@ export async function createBusinessAccountFirestore(
     status: 'active',
     verificationStatus: 'none',
     isSandbox: Boolean(isSandbox),
+    memberUids: [auth.currentUser!.uid],
+    managerUids: [auth.currentUser!.uid],
     createdAt: now,
     updatedAt: now,
   };
@@ -224,8 +308,7 @@ export async function deleteBusinessFirestore(businessId: string, confirmName: s
   if (!assertEmailVerifiedForAction()) {
     throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
   }
-  const token = await auth.currentUser?.getIdToken();
-  if (!token) throw new Error("Authentication required");
+  const token = await getBearerToken();
 
   const response = await fetch('/api/pro/business/delete', {
     method: 'POST',
@@ -238,10 +321,9 @@ export async function deleteBusinessFirestore(businessId: string, confirmName: s
 
   if (!response.ok) {
     const errData = await response.json().catch(() => ({}));
-    throw new Error(errData.error || "Failed to delete business");
+    throw new Error(errData.error || 'Failed to delete business');
   }
 
-  // Clear local storage
   localStorage.removeItem(BUSINESS_ACCOUNT_KEY);
   localStorage.removeItem(FLEETS_KEY);
   localStorage.removeItem(VEHICLES_KEY);
@@ -253,8 +335,10 @@ export async function requestVerificationFirestore(businessId: string, rccmNumbe
     throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
   }
   const localAcc = getStoredBusinessAccount();
+  if (rccmNumber?.trim()) {
+    await updateBusinessFirestore(businessId, { rccm: rccmNumber.trim() });
+  }
   if (!localAcc || localAcc.id !== businessId) return null;
-
   const now = new Date().toISOString();
   const updated: BusinessAccount = {
     ...localAcc,
@@ -262,20 +346,7 @@ export async function requestVerificationFirestore(businessId: string, rccmNumbe
     rccm: rccmNumber?.trim() || localAcc.rccm,
     updatedAt: now,
   };
-
   saveBusinessAccountLocally(updated);
-
-  if (db && getCurrentUserId()) {
-    try {
-      await updateDoc(doc(db, 'businesses', businessId), {
-        rccm: updated.rccm || '',
-        updatedAt: now,
-      });
-    } catch (err) {
-      console.warn('[proBusinessService] Failed to update verification status in Firestore:', err);
-    }
-  }
-
   return updated;
 }
 
@@ -297,25 +368,27 @@ export async function getAllBusinessesFirestore(): Promise<BusinessAccount[]> {
 }
 
 export async function setBusinessVerificationStatus(
-  businessId: string, 
+  businessId: string,
   status: 'none' | 'pending' | 'verified' | 'rejected'
 ): Promise<void> {
-  const now = new Date().toISOString();
-  if (db) {
-    try {
-      await updateDoc(doc(db, 'businesses', businessId), {
-        verificationStatus: status,
-        updatedAt: now,
-      });
-    } catch (err) {
-      console.warn('[proBusinessService] Failed to update business verification status:', err);
-    }
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return;
+    await fetch('/api/pro/admin/verification-status', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ businessId, status })
+    });
+  } catch (err) {
+    console.warn('[proBusinessService] Failed to update business verification status:', err);
   }
 }
 
 // ==========================================
 // FLEETS MANAGEMENT
-
 // ==========================================
 
 export async function fetchFleetsFirestore(businessId: string): Promise<Fleet[]> {
@@ -368,10 +441,8 @@ export async function addVehicleFirestore(
     return { success: false, errorMsg: UNVERIFIED_EMAIL_ACTION_MESSAGE };
   }
 
-  const token = await auth.currentUser?.getIdToken();
-  if (!token) throw new Error("Authentication required");
-
   try {
+    const token = await getBearerToken();
     const response = await fetch('/api/pro/vehicle/add', {
       method: 'POST',
       headers: {
@@ -383,18 +454,16 @@ export async function addVehicleFirestore(
 
     if (!response.ok) {
       const errData = await response.json().catch(() => ({}));
-      return { success: false, errorMsg: errData.error || "Failed to add vehicle" };
+      return { success: false, errorMsg: errData.error || 'Impossible d\'ajouter le véhicule.' };
     }
 
     const { vehicle } = await response.json();
-    
-    // Sync local storage
-    const existing = await fetchVehiclesFirestore(businessId);
-    saveVehiclesLocally(businessId, [...existing, vehicle]);
+    const existing = getStoredVehicles(businessId);
+    saveVehiclesLocally(businessId, [...existing.filter(v => v.id !== vehicle.id), vehicle]);
 
     return { success: true, vehicle };
   } catch (err: any) {
-    return { success: false, errorMsg: err.message || "Network error" };
+    return { success: false, errorMsg: err.message || 'Erreur réseau' };
   }
 }
 
@@ -406,38 +475,83 @@ export async function toggleVehicleStatusFirestore(
   if (ProSimulationService.isActive()) return;
   if (!assertEmailVerifiedForAction()) return;
   const newStatus: 'ACTIF' | 'INACTIF' = currentStatus === 'ACTIF' ? 'INACTIF' : 'ACTIF';
+  const token = await getBearerToken();
+
+  const res = await fetch('/api/pro/vehicle/status', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({ businessId, vehicleId, status: newStatus })
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || 'Impossible de modifier le statut du véhicule.');
+  }
+
   const now = new Date().toISOString();
-
   const localVehicles = getStoredVehicles(businessId);
-  const updated: Vehicle[] = localVehicles.map(v => v.id === vehicleId ? { ...v, status: newStatus, updatedAt: now } : v);
-  saveVehiclesLocally(businessId, updated);
+  saveVehiclesLocally(
+    businessId,
+    localVehicles.map(v => (v.id === vehicleId ? { ...v, status: newStatus, updatedAt: now } : v))
+  );
+}
 
-  if (db && getCurrentUserId()) {
-    try {
-      await updateDoc(doc(db, 'businesses', businessId, 'vehicles', vehicleId), {
-        status: newStatus,
-        updatedAt: now,
-      });
-    } catch (err) {
-      console.warn('[proBusinessService] Error toggling vehicle status in Firestore:', err);
+export async function assignVehicleDriverFirestore(
+  businessId: string,
+  vehicleId: string,
+  driverMemberId: string | null
+): Promise<{ success: boolean; assignedDriverId?: string | null; assignedDriverName?: string | null; errorMsg?: string }> {
+  if (ProSimulationService.isActive()) return { success: true, assignedDriverId: driverMemberId };
+  if (!assertEmailVerifiedForAction()) {
+    return { success: false, errorMsg: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+  }
+
+  try {
+    const token = await getBearerToken();
+    const res = await fetch('/api/pro/vehicle/assign', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ businessId, vehicleId, driverMemberId })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      return { success: false, errorMsg: data.error || 'Impossible d\'attribuer le véhicule.' };
     }
+    return {
+      success: true,
+      assignedDriverId: data.assignedDriverId,
+      assignedDriverName: data.assignedDriverName
+    };
+  } catch (err: any) {
+    return { success: false, errorMsg: err.message || 'Erreur réseau' };
   }
 }
 
 export async function deleteVehicleFirestore(businessId: string, vehicleId: string): Promise<void> {
   if (ProSimulationService.isActive()) return;
   if (!assertEmailVerifiedForAction()) return;
-  const localVehicles = getStoredVehicles(businessId);
-  const updated = localVehicles.filter(v => v.id !== vehicleId);
-  saveVehiclesLocally(businessId, updated);
+  const token = await getBearerToken();
 
-  if (db && getCurrentUserId()) {
-    try {
-      await deleteDoc(doc(db, 'businesses', businessId, 'vehicles', vehicleId));
-    } catch (err) {
-      console.warn('[proBusinessService] Error deleting vehicle in Firestore:', err);
-    }
+  const res = await fetch('/api/pro/vehicle/delete', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({ businessId, vehicleId })
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || 'Impossible de supprimer le véhicule.');
   }
+
+  const localVehicles = getStoredVehicles(businessId);
+  saveVehiclesLocally(businessId, localVehicles.filter(v => v.id !== vehicleId));
 }
 
 // ==========================================
@@ -445,15 +559,15 @@ export async function deleteVehicleFirestore(businessId: string, vehicleId: stri
 // ==========================================
 
 export function getMaxMembersLimit(planId: SubscriptionPlanId): number {
-  return PLAN_LIMITS[planId]?.maxMembers || 0;
+  return PLAN_LIMITS[planId]?.maxMembers || PLAN_LIMITS.FREE.maxMembers;
 }
 
 export function getMaxFleetsLimit(planId: SubscriptionPlanId): number {
-  return PLAN_LIMITS[planId]?.maxFleets || 1;
+  return PLAN_LIMITS[planId]?.maxFleets || PLAN_LIMITS.FREE.maxFleets;
 }
 
 export function getMaxVehiclesLimit(planId: SubscriptionPlanId): number {
-  return PLAN_LIMITS[planId]?.maxVehicles || 3;
+  return PLAN_LIMITS[planId]?.maxVehicles || PLAN_LIMITS.FREE.maxVehicles;
 }
 
 export async function fetchMembersFirestore(businessId: string): Promise<BusinessMember[]> {
@@ -484,10 +598,8 @@ export async function addBusinessMemberFirestore(
     return { success: false, errorMsg: UNVERIFIED_EMAIL_ACTION_MESSAGE };
   }
 
-  const token = await auth.currentUser?.getIdToken();
-  if (!token) throw new Error("Authentication required");
-
   try {
+    const token = await getBearerToken();
     const response = await fetch('/api/pro/member/add', {
       method: 'POST',
       headers: {
@@ -499,103 +611,152 @@ export async function addBusinessMemberFirestore(
 
     if (!response.ok) {
       const errData = await response.json().catch(() => ({}));
-      const isLimit = response.status === 403 && errData.error?.includes('Limite atteinte');
-      return { 
-        success: false, 
+      const isLimit = response.status === 403 && errData.error?.includes('Limite');
+      return {
+        success: false,
         limitReached: isLimit,
-        errorMsg: errData.error || "Failed to add member" 
+        errorMsg: errData.error || 'Impossible d\'ajouter le membre.'
       };
     }
 
     const { member } = await response.json();
-
-    // Sync local storage
-    const currentMembers = await fetchMembersFirestore(businessId);
-    saveMembersLocally(businessId, [...currentMembers, member]);
+    const currentMembers = getStoredMembers(businessId);
+    saveMembersLocally(businessId, [...currentMembers.filter(m => m.id !== member.id), member]);
 
     return { success: true, member };
   } catch (err: any) {
-    return { success: false, errorMsg: err.message || "Network error" };
+    return { success: false, errorMsg: err.message || 'Erreur réseau' };
+  }
+}
+
+export async function joinBusinessTeamFirestore(
+  inviteCode: string,
+  name?: string,
+  businessId?: string
+): Promise<{ success: boolean; businessId?: string; role?: MemberRole; errorMsg?: string }> {
+  if (!assertEmailVerifiedForAction()) {
+    return { success: false, errorMsg: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+  }
+  try {
+    const token = await getBearerToken();
+    const res = await fetch('/api/pro/member/join', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ inviteCode, name, businessId })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      return { success: false, errorMsg: data.error || 'Impossible de rejoindre cette équipe.' };
+    }
+    return { success: true, businessId: data.businessId, role: data.role };
+  } catch (err: any) {
+    return { success: false, errorMsg: err.message || 'Erreur réseau' };
   }
 }
 
 export async function deleteBusinessMemberFirestore(businessId: string, memberId: string): Promise<void> {
   if (ProSimulationService.isActive()) return;
   if (!assertEmailVerifiedForAction()) return;
-  const localMembers = getStoredMembers(businessId);
-  const updated = localMembers.filter(m => m.id !== memberId);
-  saveMembersLocally(businessId, updated);
+  const token = await getBearerToken();
 
-  if (db && getCurrentUserId()) {
-    try {
-      await deleteDoc(doc(db, 'businesses', businessId, 'members', memberId));
-    } catch (err) {
-      console.warn('[proBusinessService] Error deleting member in Firestore:', err);
-    }
+  const res = await fetch('/api/pro/member/remove', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({ businessId, memberId })
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || 'Impossible de retirer ce membre.');
   }
+
+  const localMembers = getStoredMembers(businessId);
+  saveMembersLocally(businessId, localMembers.filter(m => m.id !== memberId));
 }
 
 export async function updateBusinessFirestore(
-  businessId: string, 
+  businessId: string,
   updates: Partial<BusinessAccount>
 ): Promise<void> {
   if (ProSimulationService.isActive()) return;
   if (!assertEmailVerifiedForAction()) return;
-  const localAcc = getStoredBusinessAccount();
-  if (localAcc && localAcc.id === businessId) {
-    const updated = { ...localAcc, ...updates, updatedAt: new Date().toISOString() };
-    saveBusinessAccountLocally(updated);
+  const token = await getBearerToken();
+
+  const res = await fetch('/api/pro/business/update', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({
+      businessId,
+      companyName: updates.companyName,
+      sector: updates.sector,
+      description: updates.description,
+      rccm: updates.rccm
+    })
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || 'Erreur lors de la mise à jour des informations.');
   }
 
-  if (db && getCurrentUserId()) {
-    try {
-      await updateDoc(doc(db, 'businesses', businessId), {
-        ...updates,
-        updatedAt: new Date().toISOString(),
-      });
-    } catch (err) {
-      console.warn('[proBusinessService] Failed to update business in Firestore:', err);
-    }
+  const localAcc = getStoredBusinessAccount();
+  if (localAcc && localAcc.id === businessId) {
+    saveBusinessAccountLocally({ ...localAcc, ...updates, updatedAt: new Date().toISOString() });
   }
 }
 
 export async function changeMemberRoleFirestore(
-  businessId: string, 
-  memberId: string, 
+  businessId: string,
+  memberId: string,
   newRole: MemberRole
 ): Promise<void> {
   if (ProSimulationService.isActive()) return;
   if (!assertEmailVerifiedForAction()) return;
-  const localMembers = getStoredMembers(businessId);
-  const updated = localMembers.map(m => m.id === memberId ? { ...m, role: newRole } : m);
-  saveMembersLocally(businessId, updated);
+  const token = await getBearerToken();
 
-  if (db && getCurrentUserId()) {
-    try {
-      await updateDoc(doc(db, 'businesses', businessId, 'members', memberId), {
-        role: newRole,
-      });
-    } catch (err) {
-      console.warn('[proBusinessService] Failed to update member role in Firestore:', err);
-    }
+  const res = await fetch('/api/pro/member/role', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({ businessId, memberId, role: newRole })
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || 'Erreur lors du changement de rôle.');
   }
+
+  const localMembers = getStoredMembers(businessId);
+  saveMembersLocally(
+    businessId,
+    localMembers.map(m => (m.id === memberId ? { ...m, role: newRole } : m))
+  );
 }
 
 export async function leaveBusinessFirestore(businessId: string): Promise<void> {
   if (ProSimulationService.isActive()) return;
-  const uid = getCurrentUserId();
-  if (!uid) return;
+  if (!assertEmailVerifiedForAction()) return;
+  const token = await getBearerToken();
 
-  if (db) {
-    try {
-      const q = query(collection(db, 'businesses', businessId, 'members'), where('userId', '==', uid));
-      const snap = await getDocs(q);
-      if (!snap.empty) {
-        await deleteDoc(snap.docs[0].ref);
-      }
-    } catch (err) {
-      console.warn('[proBusinessService] Failed to leave business in Firestore:', err);
-    }
+  const res = await fetch('/api/pro/member/leave', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({ businessId })
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || 'Impossible de quitter l\'équipe.');
   }
 
   localStorage.removeItem(BUSINESS_ACCOUNT_KEY);
@@ -604,28 +765,178 @@ export async function leaveBusinessFirestore(businessId: string): Promise<void> 
   localStorage.removeItem(MEMBERS_KEY);
 }
 
+// ==========================================
+// EN SERVICE / HORS SERVICE & ALERTES FLOTTE
+// ==========================================
+
+export async function toggleMemberDutyStatusFirestore(
+  businessId: string,
+  onDuty: boolean,
+  location?: { lat: number; lng: number; accuracy?: number; addressName?: string }
+): Promise<{ success: boolean; onDuty?: boolean; livePosition?: FleetLivePosition | null; errorMsg?: string }> {
+  if (ProSimulationService.isActive()) {
+    return { success: true, onDuty, livePosition: null };
+  }
+  if (!assertEmailVerifiedForAction()) {
+    return { success: false, errorMsg: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+  }
+
+  try {
+    const token = await getBearerToken();
+    const res = await fetch('/api/pro/duty/toggle', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        businessId,
+        onDuty,
+        location: onDuty ? location : undefined
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      return { success: false, errorMsg: data.error || 'Impossible de modifier votre statut de service.' };
+    }
+    return {
+      success: true,
+      onDuty: data.onDuty,
+      livePosition: data.livePosition || null
+    };
+  } catch (err: any) {
+    return { success: false, errorMsg: err.message || 'Erreur réseau' };
+  }
+}
+
+export async function getLivePositionsFirestore(businessId: string): Promise<FleetLivePosition[]> {
+  if (ProSimulationService.isActive()) return [];
+  try {
+    const token = await getBearerToken();
+    const res = await fetch(`/api/pro/live-positions?businessId=${encodeURIComponent(businessId)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success && Array.isArray(data.positions)) {
+      return data.positions;
+    }
+  } catch (err) {
+    console.warn('[proBusinessService] Failed to fetch livePositions:', err);
+  }
+  return [];
+}
+
+export async function triggerFleetAlertFirestore(
+  businessId: string,
+  payload: {
+    type: 'SOS' | 'ACCIDENT' | 'PANNE' | 'DANGER';
+    message?: string;
+    location?: { lat: number; lng: number; addressName?: string };
+  }
+): Promise<{ success: boolean; alert?: FleetAlert; errorMsg?: string }> {
+  if (ProSimulationService.isActive()) return { success: true };
+  if (!assertEmailVerifiedForAction()) {
+    return { success: false, errorMsg: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+  }
+
+  try {
+    const token = await getBearerToken();
+    const res = await fetch('/api/pro/alerts/trigger', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ businessId, ...payload })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      return { success: false, errorMsg: data.error || 'Impossible de déclencher l\'alerte.' };
+    }
+    return { success: true, alert: data.alert };
+  } catch (err: any) {
+    return { success: false, errorMsg: err.message || 'Erreur réseau' };
+  }
+}
+
+export async function acknowledgeFleetAlertFirestore(
+  businessId: string,
+  alertId: string
+): Promise<{ success: boolean; alert?: FleetAlert; errorMsg?: string }> {
+  if (!assertEmailVerifiedForAction()) {
+    return { success: false, errorMsg: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+  }
+  try {
+    const token = await getBearerToken();
+    const res = await fetch('/api/pro/alerts/acknowledge', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ businessId, alertId })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      return { success: false, errorMsg: data.error || 'Impossible de prendre en charge l\'alerte.' };
+    }
+    return { success: true, alert: data.alert };
+  } catch (err: any) {
+    return { success: false, errorMsg: err.message || 'Erreur réseau' };
+  }
+}
+
+export async function closeFleetAlertFirestore(
+  businessId: string,
+  alertId: string,
+  closingNote: string
+): Promise<{ success: boolean; alert?: FleetAlert; errorMsg?: string }> {
+  if (!assertEmailVerifiedForAction()) {
+    return { success: false, errorMsg: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+  }
+  try {
+    const token = await getBearerToken();
+    const res = await fetch('/api/pro/alerts/close', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ businessId, alertId, closingNote })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      return { success: false, errorMsg: data.error || 'Impossible de clôturer l\'alerte.' };
+    }
+    return { success: true, alert: data.alert };
+  } catch (err: any) {
+    return { success: false, errorMsg: err.message || 'Erreur réseau' };
+  }
+}
+
 export function exportProDataToCSV(
   companyName: string,
   members: BusinessMember[],
   vehicles: Vehicle[],
-  fleets: Fleet[]
+  fleets: Fleet[],
+  alerts: FleetAlert[] = []
 ): void {
-  const sanitize = (text: string = '') => `"${text.replace(/"/g, '""')}"`;
-  
+  const sanitize = (text: string = '') => `"${String(text || '').replace(/"/g, '""')}"`;
+
   let csv = '=== ENTREPRISE ===\n';
   csv += `Nom,${sanitize(companyName)}\n\n`;
 
   csv += '=== MEMBRES ===\n';
-  csv += 'ID,Nom,Email,Role,Status\n';
+  csv += 'ID,Nom,Email,Role,Statut,EnService,VehiculeAttribue\n';
   members.forEach(m => {
-    csv += `${sanitize(m.id)},${sanitize(m.name)},${sanitize(m.email)},${sanitize(m.role)},${sanitize(m.status)}\n`;
+    csv += `${sanitize(m.id)},${sanitize(m.name)},${sanitize(m.email)},${sanitize(m.role)},${sanitize(m.status)},${m.onDuty ? 'OUI' : 'NON'},${sanitize(m.assignedVehicleName || '')}\n`;
   });
   csv += '\n';
 
   csv += '=== VEHICULES ===\n';
-  csv += 'ID,Nom,Type,Immatriculation,Status\n';
+  csv += 'ID,Nom,Type,Immatriculation,Statut,ChauffeurAttribue\n';
   vehicles.forEach(v => {
-    csv += `${sanitize(v.id)},${sanitize(v.name)},${sanitize(v.type)},${sanitize(v.registration || '')},${sanitize(v.status)}\n`;
+    csv += `${sanitize(v.id)},${sanitize(v.name)},${sanitize(v.type)},${sanitize(v.registration || '')},${sanitize(v.status)},${sanitize(v.assignedDriverName || '')}\n`;
   });
   csv += '\n';
 
@@ -634,6 +945,14 @@ export function exportProDataToCSV(
   fleets.forEach(f => {
     csv += `${sanitize(f.id)},${sanitize(f.name)},${f.vehiclesCount ?? 0}\n`;
   });
+
+  if (alerts.length > 0) {
+    csv += '\n=== ALERTES FLOTTE ===\n';
+    csv += 'ID,Type,Agent,Vehicule,Statut,PriseEnChargePar,ClotureePar,NoteCloture,Date\n';
+    alerts.forEach(a => {
+      csv += `${sanitize(a.id)},${sanitize(a.type)},${sanitize(a.triggeredByName)},${sanitize(a.vehicleName || '')},${sanitize(a.status)},${sanitize(a.acknowledgedByName || '')},${sanitize(a.closedByName || '')},${sanitize(a.closingNote || '')},${sanitize(a.createdAt)}\n`;
+    });
+  }
 
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -645,4 +964,5 @@ export function exportProDataToCSV(
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+
 

@@ -1,20 +1,26 @@
 import React, { useState } from 'react';
-import { Car, Plus, Power, ChevronDown, ChevronUp } from 'lucide-react';
-import { Vehicle } from '../../types';
+import { Car, Plus, Power, ChevronDown, ChevronUp, UserCheck } from 'lucide-react';
+import { Vehicle, BusinessMember } from '../../types';
 import { ProButton, ProTrashButton } from './ProButton';
 
 interface ProFleetProps {
   vehicles: Vehicle[];
+  members?: BusinessMember[];
+  canManage?: boolean;
   onAddVehicle: () => void;
   onToggleStatus: (vehicleId: string, currentStatus: 'ACTIF' | 'INACTIF') => void;
+  onAssignDriver?: (vehicleId: string, driverMemberId: string | null) => void;
   onDeleteVehicle: (vehicle: Vehicle) => void;
   isSubmitting?: boolean;
 }
 
 export const ProFleet: React.FC<ProFleetProps> = ({
   vehicles,
+  members = [],
+  canManage = true,
   onAddVehicle,
   onToggleStatus,
+  onAssignDriver,
   onDeleteVehicle,
   isSubmitting = false
 }) => {
@@ -50,16 +56,18 @@ export const ProFleet: React.FC<ProFleetProps> = ({
           </div>
         </button>
 
-        <ProButton
-          onClick={onAddVehicle}
-          disabled={isSubmitting}
-          aria-label="Ajouter un véhicule"
-          variant="primary"
-          leftIcon={<Plus className="w-4 h-4" />}
-          className="h-9 min-h-[44px] text-xs px-3 shrink-0"
-        >
-          <span>Ajouter</span>
-        </ProButton>
+        {canManage && (
+          <ProButton
+            onClick={onAddVehicle}
+            disabled={isSubmitting}
+            aria-label="Ajouter un véhicule"
+            variant="primary"
+            leftIcon={<Plus className="w-4 h-4" />}
+            className="h-9 min-h-[44px] text-xs px-3 shrink-0"
+          >
+            <span>Ajouter</span>
+          </ProButton>
+        )}
       </div>
 
       {isOpen && (
@@ -76,58 +84,95 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                   Ajoutez vos camions, taxis, citernes ou véhicules d'équipe pour le suivi d'activité.
                 </p>
               </div>
-              <ProButton
-                onClick={onAddVehicle}
-                variant="primary"
-                leftIcon={<Plus className="w-4 h-4" />}
-                className="w-full max-w-xs mx-auto min-h-[44px]"
-              >
-                <span>Ajouter un véhicule</span>
-              </ProButton>
+              {canManage && (
+                <ProButton
+                  onClick={onAddVehicle}
+                  variant="primary"
+                  leftIcon={<Plus className="w-4 h-4" />}
+                  className="w-full max-w-xs mx-auto min-h-[44px]"
+                >
+                  <span>Ajouter un véhicule</span>
+                </ProButton>
+              )}
             </div>
           ) : (
             /* Vehicle List */
-            <div className="space-y-3 max-h-72 overflow-y-auto">
+            <div className="space-y-3 max-h-80 overflow-y-auto">
               {vehicles.map((v) => (
                 <div
                   key={v.id}
-                  className="p-3.5 rounded-2xl bg-gray-50 dark:bg-[#121620] border border-gray-100 dark:border-gray-800 flex items-center justify-between gap-3"
+                  className="p-3.5 rounded-2xl bg-gray-50 dark:bg-[#121620] border border-gray-100 dark:border-gray-800 space-y-2.5"
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-[#171513] dark:text-white truncate">
-                        {v.name}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                          v.status === 'ACTIF'
-                            ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
-                            : 'bg-gray-200 dark:bg-gray-800 text-[#57524D] dark:text-[#A1A1AA]'
-                        }`}
-                      >
-                        {v.status}
-                      </span>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white truncate">
+                          {v.name}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                            v.status === 'ACTIF'
+                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
+                              : 'bg-gray-200 dark:bg-gray-800 text-[#57524D] dark:text-[#A1A1AA]'
+                          }`}
+                        >
+                          {v.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono mt-0.5 truncate">
+                        Immatriculation : <strong className="text-[#8A6A12] dark:text-[#D4AF37] font-bold">{v.registration || '—'}</strong>
+                      </p>
                     </div>
-                    <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono mt-0.5 truncate">
-                      Immatriculation : <strong className="text-[#8A6A12] dark:text-[#D4AF37] font-bold">{v.registration || '—'}</strong>
-                    </p>
+
+                    {/* Actions 44px min */}
+                    {canManage && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          onClick={() => onToggleStatus(v.id, v.status)}
+                          title={v.status === 'ACTIF' ? 'Désactiver le véhicule' : 'Activer le véhicule'}
+                          aria-label={v.status === 'ACTIF' ? 'Désactiver le véhicule' : 'Activer le véhicule'}
+                          className={`min-h-[44px] min-w-[44px] w-11 h-11 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+                            v.status === 'ACTIF'
+                              ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-200'
+                              : 'bg-gray-200 dark:bg-gray-800 text-[#57524D] dark:text-[#A1A1AA] border-gray-300 dark:border-gray-700'
+                          }`}
+                        >
+                          <Power className="w-4 h-4" />
+                        </button>
+                        <ProTrashButton onClick={() => onDeleteVehicle(v)} />
+                      </div>
+                    )}
                   </div>
 
-                  {/* Actions 44px min */}
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={() => onToggleStatus(v.id, v.status)}
-                      title={v.status === 'ACTIF' ? 'Désactiver le véhicule' : 'Activer le véhicule'}
-                      aria-label={v.status === 'ACTIF' ? 'Désactiver le véhicule' : 'Activer le véhicule'}
-                      className={`min-h-[44px] min-w-[44px] w-11 h-11 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
-                        v.status === 'ACTIF'
-                          ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-200'
-                          : 'bg-gray-200 dark:bg-gray-800 text-[#57524D] dark:text-[#A1A1AA] border-gray-300 dark:border-gray-700'
-                      }`}
-                    >
-                      <Power className="w-4 h-4" />
-                    </button>
-                    <ProTrashButton onClick={() => onDeleteVehicle(v)} />
+                  {/* Driver assignment row */}
+                  <div className="pt-2 border-t border-gray-200/70 dark:border-gray-800 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
+                      <UserCheck className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />
+                      <span>Chauffeur :</span>
+                      <strong className="text-[#171513] dark:text-white">
+                        {v.assignedDriverName || 'Non assigné'}
+                      </strong>
+                    </div>
+
+                    {canManage && onAssignDriver && members.length > 0 && (
+                      <select
+                        aria-label={`Assigner un chauffeur à ${v.name}`}
+                        value={
+                          members.find(
+                            (m) => m.id === v.assignedDriverId || m.userId === v.assignedDriverId
+                          )?.id || ''
+                        }
+                        onChange={(e) => onAssignDriver(v.id, e.target.value || null)}
+                        className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-[#0A0D14] border border-gray-200 dark:border-gray-700 text-[11px] outline-none cursor-pointer"
+                      >
+                        <option value="">— Aucun chauffeur —</option>
+                        {members.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 </div>
               ))}

@@ -9,6 +9,7 @@ import { BusinessAccount, BusinessMember, MemberRole } from '../../types';
 import { 
   updateBusinessFirestore, 
   changeMemberRoleFirestore, 
+  deleteBusinessMemberFirestore,
   deleteBusinessFirestore, 
   leaveBusinessFirestore,
   getMaxMembersLimit,
@@ -342,8 +343,20 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
                     <option value="FIELD_ORGANIZER">Organisateur de terrain</option>
                     <option value="MEMBER">Membre</option>
                   </select>
-                  <ProTrashButton onClick={() => {
-                    if (window.confirm(`Retirer ${m.name} ?`)) onRefresh();
+                  <ProTrashButton onClick={async () => {
+                    if (window.confirm(`Retirer ${m.name} ?`)) {
+                      setIsUpdating(true);
+                      try {
+                        if (!isSimulated) {
+                          await deleteBusinessMemberFirestore(business.id, m.id);
+                        }
+                        onRefresh();
+                      } catch {
+                        setError("Erreur lors du retrait du membre.");
+                      } finally {
+                        setIsUpdating(false);
+                      }
+                    }
                   }} />
                 </div>
               )}
@@ -351,8 +364,20 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
               {isAdmin && !isOwner && m.role !== 'OWNER' && m.role !== 'ADMIN' && (
                 <ProButton 
                   variant="dangerOutline" 
-                  onClick={() => {
-                    if (window.confirm(`Retirer ${m.name} ?`)) onRefresh();
+                  onClick={async () => {
+                    if (window.confirm(`Retirer ${m.name} ?`)) {
+                      setIsUpdating(true);
+                      try {
+                        if (!isSimulated) {
+                          await deleteBusinessMemberFirestore(business.id, m.id);
+                        }
+                        onRefresh();
+                      } catch {
+                        setError("Erreur lors du retrait du membre.");
+                      } finally {
+                        setIsUpdating(false);
+                      }
+                    }
                   }} 
                   className="w-full min-h-[44px]"
                 >
