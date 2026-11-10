@@ -275,14 +275,16 @@ export const CommunityTrustView: React.FC<Props> = ({ onBack, onNotify }) => {
   const current = SECTIONS.find((s) => s.id === section);
 
   return (
-    <div className="min-h-[100dvh] bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
+    <div className="h-full w-full flex flex-col overflow-hidden bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200">
       <PageHeader
         title={current ? current.title : 'Communauté de confiance'}
         subtitle={current ? current.text : 'Parrainage, voisinage, transparence'}
         icon={Users}
         onBack={current ? () => setSection(null) : onBack}
+        className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-10"
       />
-      <div className="max-w-3xl w-full mx-auto p-3.5 sm:p-6 space-y-3">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden">
+      <div className="max-w-3xl w-full mx-auto p-3.5 sm:p-6 pb-24 space-y-3">
         {current ? (
           body()
         ) : available.length === 0 ? (
@@ -301,6 +303,7 @@ export const CommunityTrustView: React.FC<Props> = ({ onBack, onNotify }) => {
         {isSuperFounder && !current && (
           <p className="text-[11px] text-center text-[#57524D] dark:text-slate-400">Mode Fondateur : tu vois tous les services, même masqués.</p>
         )}
+      </div>
       </div>
     </div>
   );
