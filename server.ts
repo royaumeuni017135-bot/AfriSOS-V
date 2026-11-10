@@ -22248,7 +22248,7 @@ async function startServer() {
 
   // --- Transparence & problèmes résolus (données agrégées, aucun auteur exposé) ---
   let transparencyCache: { at: number; data: any } | null = null;
-  app.get("/api/transparency/summary", async (_req, res) => {
+  app.get("/api/transparency/summary", async (req, res) => {
     try {
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
       if (!(await gateCommunity(req, res, "transparency_report", "Transparence"))) return;
