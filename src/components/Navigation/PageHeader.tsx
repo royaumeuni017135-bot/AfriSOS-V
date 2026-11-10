@@ -27,7 +27,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 
   return (
     <header 
-      className={`sticky z-20 ${spacingClasses} bg-[var(--card)] border-b-2 border-[var(--gold)]/30 light:border-[var(--card-border)] shadow-lg shadow-black/5 dark:shadow-black/40 transition-colors before:content-[''] before:absolute before:inset-x-0 before:-top-[32px] before:h-[32px] before:bg-[var(--card)] before:pointer-events-none ${className}`}
+      className={`sticky z-40 ${spacingClasses} bg-[var(--card)] border-b-2 border-[var(--gold)]/30 light:border-[var(--card-border)] shadow-lg shadow-black/5 dark:shadow-black/40 transition-colors before:content-[''] before:absolute before:inset-x-0 before:-top-[32px] before:h-[32px] before:bg-[var(--card)] before:pointer-events-none ${className}`}
     >
       <div className="flex items-center justify-between gap-[8px]">
         <div className="flex items-center gap-[8px] flex-1 min-w-0">
