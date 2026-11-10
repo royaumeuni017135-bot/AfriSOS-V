@@ -420,7 +420,7 @@ service cloud.firestore {
     // Sentinel Actions Log collection
     match /sentinelActions/{actionId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update, delete: if isFounder();
     }
 
@@ -433,7 +433,7 @@ service cloud.firestore {
     // Sentinel Appeals collection
     match /sentinelAppeals/{appealId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update, delete: if isFounder();
     }
 
@@ -856,7 +856,7 @@ service cloud.firestore {
     // Nouvelles collections pour les compétences (walkSessions & rideRecords)
     match /walkSessions/{sessionId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update: if isAuthenticated() && resource.data.userId == request.auth.uid &&
                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'expiresAt', 'createdAt']);
@@ -865,7 +865,7 @@ service cloud.firestore {
 
     match /rideRecords/{recordId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update: if isAuthenticated() && resource.data.userId == request.auth.uid &&
                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'expiresAt', 'createdAt']);
