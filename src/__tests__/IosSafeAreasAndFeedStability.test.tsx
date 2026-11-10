@@ -48,7 +48,7 @@ describe('iOS Safe Areas (@supports isolation), 44px Touch Targets, 100dvh & And
     expect(header).not.toBeNull();
     expect(header!.className).toContain('afrisos-safe-header');
     expect(header!.className).toContain('afrisos-page-header-bleed');
-    expect(header!.className).toContain('-mx-[16px] -mt-[16px] px-[12px] py-[10px] mb-[24px] rounded-b-[24px]');
+    expect(header!.className).toContain('-mx-[16px] -mt-[16px] px-[12px] py-[10px] mb-[24px] rounded-none');
     expect(header!.className).not.toContain('-mx-3');
     expect(header!.className).not.toContain('pt-[calc(');
 
