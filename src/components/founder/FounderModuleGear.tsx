@@ -15,6 +15,10 @@ export const FOUNDER_TAB_MODULES: Partial<Record<FounderTab, { ids: string[]; no
     ids: ['about'],
     note: "Page « Qui est derrière AfriSOS ? », ouverte depuis Paramètres. En Maintenance ou Bientôt, le citoyen voit un écran d'attente ; en Masqué ou Désactivé, le bouton disparaît des Paramètres."
   },
+  'community-trust': {
+    ids: ['community_trust', 'referral', 'arrival_confirm', 'neighborhood_groups', 'transparency_report'],
+    note: "Communauté de confiance : le module parent puis chaque service. Tout est masqué par défaut."
+  },
   'missing-persons': {
     ids: ['missing_persons'],
     note: "Module Personnes disparues. Tant qu'il est Masqué, aucun citoyen ne le voit et le serveur refuse ses routes."

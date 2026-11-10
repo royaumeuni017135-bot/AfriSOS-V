@@ -227,6 +227,16 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
       statusLabel: 'Litiges'
     },
     {
+      id: 'community-trust',
+      title: 'Communauté de confiance',
+      description: 'Parrainage, bien arrivé, voisinage, transparence : suivi et interrupteurs',
+      icon: UserSearch,
+      cluster: 'security',
+      badge: 'Nouveau',
+      badgeVariant: 'warning',
+      statusLabel: 'Masqué par défaut'
+    },
+    {
       id: 'missing-persons',
       title: 'Personnes disparues',
       description: 'Validation des fiches sensibles, numéros de plainte, informations reçues & purge 30j',

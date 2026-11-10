@@ -60,6 +60,7 @@ import { FounderModuleGear } from './FounderModuleGear';
 import { ReceiptsManager } from './ReceiptsManager';
 import { LanguageManagerCenter } from './LanguageManagerCenter';
 import { MissingPersonsManager } from './MissingPersonsManager';
+import { CommunityTrustCenter } from './CommunityTrustCenter';
 import { HomeStudioCenter } from './HomeStudioCenter';
 import { PublicationService } from '../../services/PublicationService';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
@@ -819,6 +820,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         </ViewScrollContainer>
         <ViewScrollContainer viewKey="founder-missing-persons" isActive={activeTab === 'missing-persons'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <MissingPersonsManager onNotify={(msg) => triggerQuickAction(msg)} />
+        </ViewScrollContainer>
+        <ViewScrollContainer viewKey="founder-community-trust" isActive={activeTab === 'community-trust'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
+          <CommunityTrustCenter />
         </ViewScrollContainer>
 
         </div>
