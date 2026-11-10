@@ -447,6 +447,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [exportMsg, setExportMsg] = useState<string | null>(null);
 
   const handleRequestAccountDeletion = async () => {
     if (deleteConfirmText.trim().toUpperCase() !== 'SUPPRIMER') return;
@@ -2302,6 +2303,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <LogOut className="w-4 h-4 text-white" />
               <span>Se déconnecter de la session</span>
             </button>
+
+            <button
+              type="button"
+              data-testid="profile-export-data-btn"
+              onClick={async () => {
+                setExportMsg('Préparation…');
+                try {
+                  const { downloadMyData } = await import('../../services/accountExportService');
+                  await downloadMyData();
+                  setExportMsg('Fichier téléchargé.');
+                } catch (e: any) {
+                  setExportMsg(e?.message || 'Export impossible pour le moment.');
+                }
+              }}
+              className="w-full py-3 px-4 rounded-2xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] font-extrabold text-xs flex items-center justify-center gap-2 min-h-[44px] cursor-pointer"
+            >
+              <span>Exporter mes données</span>
+            </button>
+            {exportMsg && <p className="text-[11px] text-center text-gray-600 dark:text-gray-300">{exportMsg}</p>}
 
             <button
               type="button"

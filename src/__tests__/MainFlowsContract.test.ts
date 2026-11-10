@@ -94,3 +94,11 @@ describe('Écoutes Firestore bornées', () => {
     expect(read(f)).toContain(token);
   });
 });
+
+describe('Export des données personnelles', () => {
+  it('route serveur authentifiée et bouton présents', () => {
+    expect(server).toContain('"/api/account/export"');
+    expect(read('src/components/Views/AboutAfriSOSView.tsx')).toContain('export-my-data-btn');
+    expect(read('src/components/Views/ProfileView.tsx')).toContain('profile-export-data-btn');
+  });
+});

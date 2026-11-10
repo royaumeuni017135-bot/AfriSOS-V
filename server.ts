@@ -21976,6 +21976,46 @@ async function startServer() {
   }
 
   // A. Citoyen: Demande de suppression de compte (corbeille 30j)
+  // Export des données personnelles de l'utilisateur connecté (profil, publications, incidents)
+  app.post("/api/account/export", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+      const uid = authUser.uid;
+      const SENSITIVE = /token|secret|password|hash|fingerprint|apikey/i;
+      const clean = (v: any): any => {
+        if (v && typeof v.toDate === "function") return v.toDate().toISOString();
+        if (Array.isArray(v)) return v.map(clean);
+        if (v && typeof v === "object") {
+          const out: any = {};
+          for (const [k, val] of Object.entries(v)) {
+            if (!SENSITIVE.test(k)) out[k] = clean(val);
+          }
+          return out;
+        }
+        return v;
+      };
+      const userSnap = await adminDb.collection("users").doc(uid).get();
+      const pubSnap = await adminDb.collection("publications").where("authorId", "==", uid).limit(1000).get();
+      const incSnap = await adminDb.collection("incidents").where("authorId", "==", uid).limit(1000).get();
+      return res.status(200).json({
+        success: true,
+        exportedAt: new Date().toISOString(),
+        profile: clean(userSnap.data() || {}),
+        publications: pubSnap.docs.map((d) => ({ id: d.id, ...clean(d.data()) })),
+        incidents: incSnap.docs.map((d) => ({ id: d.id, ...clean(d.data()) }))
+      });
+    } catch (err: any) {
+      console.error("[Account Export Error]:", err);
+      return res.status(500).json({ success: false, error: "Export impossible pour le moment." });
+    }
+  });
+
   app.post("/api/account/delete-request", async (req, res) => {
     try {
       const authUser = await authenticateFirebaseRequest(req);

@@ -21,6 +21,8 @@ import {
 import { AboutPageSettings, subscribeToAboutSettings, normalizePhotoStyle, PHOTO_SIZE_PX } from '../../services/aboutPageService';
 import { FounderPhoto } from '../shared/FounderPhoto';
 import { PageHeader } from '../Navigation/PageHeader';
+import { getAuth } from 'firebase/auth';
+import { downloadMyData } from '../../services/accountExportService';
 
 interface AboutAfriSOSViewProps {
   onBack: () => void;
@@ -36,6 +38,17 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
   const [contact, setContact] = useState<AppContactSettings | null>(null);
 
   const [about, setAbout] = useState<AboutPageSettings | null>(null);
+  const [exportState, setExportState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const canExport = Boolean(getAuth().currentUser);
+  const handleExport = async () => {
+    setExportState('loading');
+    try {
+      await downloadMyData();
+      setExportState('done');
+    } catch {
+      setExportState('error');
+    }
+  };
   const [photoBroken, setPhotoBroken] = useState(false);
 
   useEffect(() => {
@@ -78,6 +91,11 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
       icon: <ShieldCheck className="w-4 h-4" />,
       title: 'Nous ne vendons pas tes données',
       text: "Tes informations personnelles servent à faire fonctionner AfriSOS, pas à être revendues."
+    },
+    {
+      icon: <Lock className="w-4 h-4" />,
+      title: 'Tes données t’appartiennent',
+      text: "Tu peux télécharger tes données ou supprimer ton compte quand tu veux, depuis ton Profil."
     },
     {
       icon: <Users className="w-4 h-4" />,
@@ -183,6 +201,21 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
               </li>
             ))}
           </ul>
+          {canExport && (
+            <div className="pt-1">
+              <button
+                type="button"
+                data-testid="export-my-data-btn"
+                onClick={handleExport}
+                disabled={exportState === 'loading'}
+                className="w-full py-2.5 px-3 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                {exportState === 'loading' ? 'Préparation…' : 'Exporter mes données'}
+              </button>
+              {exportState === 'done' && <p className="text-[11px] text-green-700 dark:text-green-400 mt-1.5">Fichier téléchargé.</p>}
+              {exportState === 'error' && <p className="text-[11px] text-red-600 mt-1.5">Export impossible pour le moment. Réessaie plus tard.</p>}
+            </div>
+          )}
         </div>
 
         {/* Limite du service */}
