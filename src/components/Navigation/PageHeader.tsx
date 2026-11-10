@@ -23,7 +23,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   const isFlush = className.includes('mx-0') || className.includes('!m-0');
   const spacingClasses = isFlush
     ? 'afrisos-safe-header px-[12px] py-[10px] top-0'
-    : 'afrisos-safe-header afrisos-page-header-bleed -mx-[16px] -mt-[16px] px-[12px] py-[10px] mb-[24px] rounded-b-[24px] -top-[16px]';
+    : 'afrisos-safe-header afrisos-page-header-bleed -mx-[16px] -mt-[16px] px-[12px] py-[10px] mb-[24px] rounded-none -top-[16px]';
 
   return (
     <header 
