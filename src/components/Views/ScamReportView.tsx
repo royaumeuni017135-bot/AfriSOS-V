@@ -11,7 +11,7 @@ import {
   Loader2,
   Lock
 } from 'lucide-react';
-import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 import { auth } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
@@ -105,21 +105,13 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
 
   return (
     <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#FAF7F0] dark:bg-[#06080D] text-[#171513] dark:text-white flex flex-col">
-      {/* Top Bar */}
-      <div className="afrisos-safe-header sticky top-0 z-30 bg-white/90 dark:bg-[#0A0D14]/90 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-[12px] py-[10px] flex items-center justify-between gap-[8px]">
-        <div className="flex items-center gap-[8px] flex-1 min-w-0">
-          <AndroidBackButton onClick={onBack} />
-          <div className="flex-1 min-w-0">
-            <h1 className="text-[18px] leading-[22px] font-black font-serif tracking-tight flex items-center gap-[8px] truncate">
-              <ShieldAlert className="w-[16px] h-[16px] text-amber-500 shrink-0" />
-              <span className="truncate">Chasseur d'arnaques</span>
-            </h1>
-            <p className="text-[10px] leading-[14px] line-clamp-1 text-[#57524D] dark:text-gray-400">
-              Signalement souverain & vérification communautaire
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="Chasseur d'arnaques"
+        subtitle="Signalement souverain & vérification communautaire"
+        icon={ShieldAlert}
+        onBack={onBack}
+        className="mx-0"
+      />
 
       <div className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6 space-y-6 afrisos-keyboard-scroll-pad">
         {successReportId ? (
