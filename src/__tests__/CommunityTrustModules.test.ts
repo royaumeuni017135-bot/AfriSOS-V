@@ -47,3 +47,11 @@ describe('Routes serveur de la communauté', () => {
     expect(block).not.toContain('authorName');
   });
 });
+
+describe('Interrupteur appliqué côté serveur', () => {
+  it('les 9 routes citoyennes passent par gateCommunity (masqué = refusé)', () => {
+    const server = read('server.ts');
+    expect(server.match(/gateCommunity\(req, res,/g)?.length).toBe(9);
+    expect(server).toContain('defaultStatus: "HIDDEN"');
+  });
+});

@@ -21980,6 +21980,20 @@ async function startServer() {
   // COMMUNAUTÉ DE CONFIANCE : parrainage, voisinage, transparence
   // (modules masqués par défaut, pilotés par le Centre de Déploiement du Fondateur)
   // ==========================================================================
+  // Interrupteur côté serveur : un module masqué/désactivé/en maintenance refuse tous les appels (sauf Fondateur)
+  const gateCommunity = async (req: express.Request, res: express.Response, moduleId: string, label: string): Promise<boolean> => {
+    const check = await assertModuleOperationalForCitizen(req, moduleId, label, {
+      parentId: "community_trust",
+      parentDisplayName: "Communauté de confiance",
+      defaultStatus: "HIDDEN"
+    });
+    if (!check.allowed) {
+      res.status(check.status || 403).json({ success: false, error: check.error || "Service indisponible.", code: "MODULE_INACTIVE" });
+      return false;
+    }
+    return true;
+  };
+
   const communityLastPost = new Map<string, number>();
   const cleanText = (v: any, max: number): string =>
     String(v ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
@@ -21998,6 +22012,7 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "referral", "Parrainage"))) return;
       const ownerRef = adminDb.collection("referralOwners").doc(authUser.uid);
       const ownerSnap = await ownerRef.get();
       let code = ownerSnap.exists ? String(ownerSnap.data()?.code || "") : "";
@@ -22029,6 +22044,7 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "referral", "Parrainage"))) return;
       const code = cleanText(req.body?.code, 20).toUpperCase();
       if (!/^AFRI-[A-Z0-9]{6}$/.test(code)) return res.status(400).json({ success: false, error: "Code invalide." });
       const codeRef = adminDb.collection("referralCodes").doc(code);
@@ -22071,6 +22087,7 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
       const snap = await adminDb.collection("neighborhoodGroups").where("memberIds", "array-contains", authUser.uid).limit(20).get();
       return res.status(200).json({
         success: true,
@@ -22097,6 +22114,7 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
       const name = cleanText(req.body?.name, 40);
       const city = cleanText(req.body?.city, 40);
       if (name.length < 3) return res.status(400).json({ success: false, error: "Donne un nom d'au moins 3 lettres." });
@@ -22120,6 +22138,7 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
       const code = cleanText(req.body?.code, 10).toUpperCase();
       if (!/^[A-Z0-9]{6}$/.test(code)) return res.status(400).json({ success: false, error: "Code invalide." });
       const mine = await adminDb.collection("neighborhoodGroups").where("memberIds", "array-contains", authUser.uid).limit(20).get();
@@ -22143,6 +22162,7 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
       const g = await getGroupAsMember(String(req.params.id), authUser.uid);
       if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
       await g.ref.update({ memberIds: g.data.memberIds.filter((m: string) => m !== authUser.uid) });
@@ -22158,6 +22178,7 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
       const g = await getGroupAsMember(String(req.params.id), authUser.uid);
       if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
       const snap = await g.ref.collection("messages").orderBy("createdAt", "desc").limit(50).get();
@@ -22177,6 +22198,7 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
       const text = cleanText(req.body?.text, 500);
       if (!text) return res.status(400).json({ success: false, error: "Message vide." });
       const last = communityLastPost.get(authUser.uid) || 0;
@@ -22203,6 +22225,7 @@ async function startServer() {
   app.get("/api/transparency/summary", async (_req, res) => {
     try {
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "transparency_report", "Transparence"))) return;
       if (transparencyCache && Date.now() - transparencyCache.at < 10 * 60 * 1000) {
         return res.status(200).json(transparencyCache.data);
       }
