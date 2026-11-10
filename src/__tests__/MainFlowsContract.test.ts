@@ -102,3 +102,17 @@ describe('Export des données personnelles', () => {
     expect(read('src/components/Views/ProfileView.tsx')).toContain('profile-export-data-btn');
   });
 });
+
+describe('Bandeau de mise à jour et engrenage Fondateur', () => {
+  it('bandeau rouge clignotant avec vibration', () => {
+    const src = read('src/components/VersionUpdateBanner.tsx');
+    expect(src).toContain('#E11D2E');
+    expect(src).toContain('afrisosUpdateBlink');
+    expect(src).toContain('navigator.vibrate');
+  });
+  it('plus de bandeau « Mode Inspection », un engrenage flottant à la place', () => {
+    const src = read('src/components/ModuleStatusGuard.tsx');
+    expect(src).not.toContain('Mode Inspection Fondateur');
+    expect(src).toContain('founder-module-gear');
+  });
+});
