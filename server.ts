@@ -3253,6 +3253,7 @@ app.post("/api/admin/wallet/manual-credit", async (req, res) => {
 
   const cleanUid = targetUserId.trim();
   const cleanReason = reason.trim();
+  let manualCreditLedgerId = "";
 
   try {
     const result = await adminDb.runTransaction(async (transaction) => {
@@ -3277,6 +3278,7 @@ app.post("/api/admin/wallet/manual-credit", async (req, res) => {
       );
 
       const ledgerId = `cld_man_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      manualCreditLedgerId = ledgerId;
       transaction.set(adminDb.collection("creditLedger").doc(ledgerId), {
         id: ledgerId,
         userId: cleanUid,
@@ -3307,6 +3309,17 @@ app.post("/api/admin/wallet/manual-credit", async (req, res) => {
         message: `Crédit manuel de ${parsedAmount.toLocaleString("fr-FR")} XOF effectué avec succès.`
       };
     });
+
+    if (manualCreditLedgerId) {
+      void createReceiptAndSend({
+        userId: cleanUid,
+        kind: "MANUAL_CREDIT",
+        title: "Crédit offert sur ton portefeuille AfriSOS",
+        amountXof: parsedAmount,
+        detail: cleanReason.slice(0, 120),
+        dedupeKey: `manual_${manualCreditLedgerId}`
+      });
+    }
 
     return res.status(200).json(result);
   } catch (err: any) {
@@ -20866,6 +20879,17 @@ async function startServer() {
         };
       });
 
+      if (!txResult.alreadyProcessed) {
+        void createReceiptAndSend({
+          userId: uid,
+          kind: "TOKEN_PACK",
+          title: "Achat de jetons cosmétiques",
+          amountXof: Number((txResult.response as any)?.priceXofPaid) || 0,
+          detail: `${Number((txResult.response as any)?.tokenAmount) || 0} jetons ajoutés à ta sacoche`,
+          dedupeKey: `tokenbuy_${uid}_${cleanIdempotencyKey}`
+        });
+      }
+
       return res.status(200).json(txResult.response);
     } catch (err: any) {
       if (err.message === "PRICE_OR_TOKENS_CHANGED") {
@@ -21195,6 +21219,7 @@ async function startServer() {
   if (!isBackgroundJobsDisabled) {
     purgeExpiredAccounts();
     setInterval(purgeExpiredAccounts, 60 * 60 * 1000);
+    setInterval(() => { void retryFailedReceipts(); }, 10 * 60 * 1000);
   } else {
     console.log("[Purge Automatique Comptes] Désactivée via DISABLE_BACKGROUND_JOBS=true.");
   }
@@ -22413,7 +22438,7 @@ async function deliverReceiptEmail(receiptId: string): Promise<{ ok: boolean; st
 /** Crée le reçu puis tente l'envoi. Ne lève JAMAIS d'erreur : un échec de reçu ne doit pas gêner l'achat. */
 async function createReceiptAndSend(params: {
   userId: string;
-  kind: "TOPUP" | "SECURITY_PACK";
+  kind: "TOPUP" | "SECURITY_PACK" | "TOKEN_PACK" | "MANUAL_CREDIT";
   title: string;
   amountXof: number;
   reference?: string;
@@ -22446,6 +22471,26 @@ async function createReceiptAndSend(params: {
     if (autoSend) await deliverReceiptEmail(receiptId);
   } catch (err: any) {
     console.warn("[Receipt] Création/envoi du reçu impossible:", err?.message || err);
+  }
+}
+
+/** Relance automatique des reçus dont l'envoi a échoué (max 5 essais, espacés de 10 min × nombre d'essais). */
+async function retryFailedReceipts(): Promise<void> {
+  try {
+    if (!adminDb) return;
+    if (!(await isReceiptAutoSendEnabled())) return;
+    const snap = await adminDb.collection("receipts").where("emailStatus", "in", ["FAILED", "PENDING"]).limit(20).get();
+    const now = Date.now();
+    for (const d of snap.docs) {
+      const r: any = d.data();
+      const attempts = Number(r.attempts || 0);
+      if (attempts >= 5) continue;
+      const last = Date.parse(r.lastAttemptAt || r.createdAt || "") || 0;
+      if (now - last < 10 * 60 * 1000 * Math.max(1, attempts)) continue;
+      await deliverReceiptEmail(d.id);
+    }
+  } catch (err: any) {
+    console.warn("[Receipt] Relance automatique impossible:", err?.message || err);
   }
 }
 
