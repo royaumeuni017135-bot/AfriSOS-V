@@ -252,6 +252,15 @@ function getInlineScriptHashes(): string[] {
 
 const app = express();
 
+// Sécurité : en production, les raccourcis réservés aux tests ne peuvent jamais être utilisés (défense en profondeur).
+if (process.env.NODE_ENV === "production") {
+  const TEST_ONLY_REQUEST_KEYS = ["_testAuthUser", "_testDb", "_testAdminDb", "_skipModuleCheck", "trustTestAuthUser", "badgeTestAuthUser"];
+  app.use((req, _res, next) => {
+    for (const k of TEST_ONLY_REQUEST_KEYS) delete (req as any)[k];
+    next();
+  });
+}
+
 let cspReportCount = 0;
 let cspReportMinute = new Date().getMinutes();
 
@@ -8288,6 +8297,16 @@ app.post("/api/proof/create", requireAuthForUpload, uploadRateLimiter, async (re
   if (!fileBase64 && !fileKey) {
     return res.status(400).json({ success: false, error: "MISSING_FILE", message: "Fichier requis (fileBase64 ou fileKey)." });
   }
+  // Sécurité : un fichier déjà envoyé doit appartenir à l'utilisateur (proofs/{uid}/...) ; taille limitée à ~10 Mo.
+  if (!fileBase64 && fileKey) {
+    const fk = String(fileKey);
+    if (!fk.startsWith(`proofs/${authUser.uid}/`) || fk.includes("..")) {
+      return res.status(403).json({ success: false, error: "FORBIDDEN_FILE", message: "Ce fichier ne vous appartient pas." });
+    }
+  }
+  if (fileBase64 && (typeof fileBase64 !== "string" || fileBase64.length > 14_000_000)) {
+    return res.status(413).json({ success: false, error: "FILE_TOO_LARGE", message: "Fichier trop volumineux (10 Mo maximum)." });
+  }
 
   let finalSha256 = "";
   let finalKey = fileKey || "";
@@ -9392,10 +9411,8 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     const authUser = (req as any).authUser;
     if (rejectIfEmailUnverified(res, authUser)) return;
     const uid = authUser.uid;
-    console.log(`[DEBUG] Authenticated via authenticateFirebaseRequest for UID: ${uid}`);
 
     const { fileName, contentType, folder, fileSize } = req.body || {};
-    console.log(`[DEBUG] Request body:`, { fileName, contentType, folder, fileSize });
 
     if (!fileName || typeof fileName !== "string" || !fileName.trim()) {
       return res.status(400).json({ error: "Le paramètre 'fileName' est requis." });
@@ -9537,8 +9554,6 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     const uniqueId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     const objectKey = `${folder}/${uid}/${Date.now()}-${uniqueId}-${sanitizedFileName}`;
 
-    console.log(`[DEBUG] R2 PATH GENERATED: ${objectKey}`);
-    console.log(`[DEBUG] AUTH UID USED: ${uid}`);
 
     const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME;
     if (isPrivateFolder && (!privateBucket || !privateBucket.trim())) {
@@ -9552,7 +9567,6 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     const targetBucket = isPrivateFolder ? privateBucket! : publicBucket;
     const publicDomain = process.env.VITE_CLOUDFLARE_R2_PUBLIC_DOMAIN || process.env.CLOUDFLARE_R2_PUBLIC_DOMAIN;
     
-    console.log(`[DEBUG] Generating presigned URL for key: ${objectKey} in bucket: ${targetBucket}`);
 
     const command = new PutObjectCommand({
       Bucket: targetBucket,
@@ -13362,7 +13376,7 @@ interface SmsProvider {
 
 class EmptySmsProvider implements SmsProvider {
   async send(to: string, text: string, meta?: any): Promise<SmsResult> {
-    console.log(`[EmptySmsProvider] Mock SMS request to ${to}: "${text}"`);
+    console.log(`[EmptySmsProvider] SMS simulé vers ${String(to).replace(/.(?=.{2})/g, "*")} (contenu non journalisé)`);
     return { id: `empty_sms_${Date.now()}_${Math.random().toString(36).substring(7)}`, status: 'envoyé' };
   }
 }
@@ -13379,7 +13393,7 @@ class HttpSmsProvider implements SmsProvider {
   }
 
   async send(to: string, text: string, meta?: any): Promise<SmsResult> {
-    console.log(`[HttpSmsProvider] Envoi de SMS à ${to} via ${this.apiUrl}...`);
+    console.log(`[HttpSmsProvider] Envoi de SMS vers ${String(to).replace(/.(?=.{2})/g, "*")}...`);
     try {
       const response = await fetch(this.apiUrl, {
         method: "POST",
@@ -17520,6 +17534,14 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
+      // Sécurité : seuls le propriétaire et les administrateurs de CETTE entreprise (ou le Fondateur) peuvent lire le dossier.
+      if (!isSupremeFounderUid(authUser.uid)) {
+        const access = await getBusinessAccess(businessId, authUser.uid);
+        if (!access || (access.role !== "OWNER" && access.role !== "ADMIN")) {
+          return res.status(403).json({ success: false, error: "Accès refusé à ce dossier." });
+        }
+      }
+
       const snap = await adminDb.collection("verificationRequests")
         .where("businessId", "==", businessId)
         .get();
@@ -17938,6 +17960,10 @@ async function startServer() {
       const key = String(req.query.key || "").trim();
       if (!key) {
         return res.status(400).json({ success: false, error: "Clé 'key' requise." });
+      }
+      // Sécurité : uniquement les pièces de vérification, jamais un autre fichier du bucket privé.
+      if (!key.startsWith("verifications/") || key.includes("..")) {
+        return res.status(400).json({ success: false, error: "Clé invalide." });
       }
 
       const s3 = getR2Client();
@@ -22594,7 +22620,7 @@ async function startServer() {
       const rawHeader = req.headers["x-founder-secret"] as string | undefined;
       const bodySecret = req.body?.founderSecret as string | undefined;
       const providedSecret = bodySecret || (b64Header ? Buffer.from(b64Header, "base64").toString("utf8") : rawHeader);
-      const expectedSecret = process.env.ENGINE_ENCRYPTION_SECRET || process.env.SMS_SHARED_SECRET;
+      const expectedSecret = process.env.ENGINE_ENCRYPTION_SECRET; // le secret SMS (partagé avec un prestataire) n'est plus accepté ici
 
       if (providedSecret && expectedSecret) {
         try {

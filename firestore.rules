@@ -777,7 +777,7 @@ service cloud.firestore {
 
     // Notifications System (In-App & Push Alerts)
     match /notifications/{notifId} {
-      allow read: if isFounder() || (isAuthenticated() && (resource.data.userId == request.auth.uid || resource.data.userId == "FOUNDER_BROADCAST"));
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
       allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
       allow update: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid && request.resource.data.userId == resource.data.userId);
       allow delete: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
