@@ -7,7 +7,7 @@ interface ReceiptItem {
   receiptNumber: string;
   userId: string;
   email?: string | null;
-  kind: 'TOPUP' | 'SECURITY_PACK' | 'TOKEN_PACK' | 'MANUAL_CREDIT';
+  kind: 'TOPUP' | 'SECURITY_PACK' | 'TOKEN_PACK' | 'MANUAL_CREDIT' | 'FAMILY_PLAN';
   title: string;
   amountXof: number;
   createdAt: string;
