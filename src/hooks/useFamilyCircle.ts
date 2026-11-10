@@ -1,10 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
-import { FamilyCircle, FamilyPermissions, FamilyRole } from '../types';
-import { FamilyService } from '../services/FamilyService';
+import { FamilyCircle, FamilyInvitation, FamilyPermissions, FamilyRole } from '../types';
+import { FamilyService, FamilyTrialInfo } from '../services/FamilyService';
 import { FamilyRepository } from '../repositories/FamilyRepository';
 
 export function useFamilyCircle(currentUser: { uid?: string; id?: string; name: string; email: string; phone?: string } | null) {
   const [circle, setCircle] = useState<FamilyCircle | null>(null);
+  const [pendingInvitations, setPendingInvitations] = useState<FamilyInvitation[]>([]);
+  const [trialInfo, setTrialInfo] = useState<FamilyTrialInfo>({
+    trialEnabled: false,
+    trialDays: 7,
+    trialCampaignId: '',
+    alreadyUsed: false
+  });
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -13,6 +20,7 @@ export function useFamilyCircle(currentUser: { uid?: string; id?: string; name: 
   const loadCircle = useCallback(async () => {
     if (!userId) {
       setCircle(null);
+      setPendingInvitations([]);
       setLoading(false);
       return;
     }
@@ -25,8 +33,14 @@ export function useFamilyCircle(currentUser: { uid?: string; id?: string; name: 
     }
     setError(null);
     try {
-      const data = await FamilyService.getUserCircle(userId);
+      const [data, invites, trial] = await Promise.all([
+        FamilyService.getUserCircle(userId),
+        FamilyService.getMyPendingInvitations(),
+        FamilyService.getTrialInfo()
+      ]);
       setCircle(data);
+      setPendingInvitations(invites);
+      setTrialInfo(trial);
     } catch (e: any) {
       if (!cached) {
         setError(e.message || 'Erreur lors du chargement du cercle familial');
@@ -41,7 +55,7 @@ export function useFamilyCircle(currentUser: { uid?: string; id?: string; name: 
   }, [loadCircle]);
 
   const createCircle = async (name: string, description: string = '') => {
-    if (!userId) throw new Error('Utilisateur non connecté');
+    if (!userId || !currentUser) throw new Error('Utilisateur non connecté');
     try {
       setError(null);
       const newCircle = await FamilyService.createCircle(userId, name, description, {
@@ -71,10 +85,29 @@ export function useFamilyCircle(currentUser: { uid?: string; id?: string; name: 
   };
 
   const acceptInvitation = async (circleId: string, invitationId: string) => {
-    if (!userId) throw new Error('Utilisateur non connecté');
+    if (!userId || !currentUser) throw new Error('Utilisateur non connecté');
     try {
       setError(null);
       const updated = await FamilyService.acceptInvitation(circleId, invitationId, {
+        uid: userId,
+        name: currentUser.name,
+        email: currentUser.email,
+        phone: currentUser.phone
+      });
+      setCircle(updated);
+      setPendingInvitations(prev => prev.filter(i => i.id !== invitationId));
+      return updated;
+    } catch (e: any) {
+      setError(e.message);
+      throw e;
+    }
+  };
+
+  const joinByCode = async (code: string) => {
+    if (!userId || !currentUser) throw new Error('Utilisateur non connecté');
+    try {
+      setError(null);
+      const updated = await FamilyService.joinCircleByCode(code, {
         uid: userId,
         name: currentUser.name,
         email: currentUser.email,
@@ -152,7 +185,11 @@ export function useFamilyCircle(currentUser: { uid?: string; id?: string; name: 
     }
   };
 
-  const purchasePlanWithWallet = async (plan: 'FREE' | 'PLUS' | 'PRO' | 'MAX', period: 'monthly' | 'yearly', idempotencyKey: string) => {
+  const purchasePlanWithWallet = async (
+    plan: 'FREE' | 'PLUS' | 'PRO' | 'MAX',
+    period: 'monthly' | 'yearly',
+    idempotencyKey: string
+  ) => {
     if (!circle || !userId) throw new Error('Aucun cercle ou utilisateur actif');
     try {
       setError(null);
@@ -169,19 +206,58 @@ export function useFamilyCircle(currentUser: { uid?: string; id?: string; name: 
     }
   };
 
+  const startFreeTrial = async () => {
+    if (!circle || !userId) throw new Error('Aucun cercle actif');
+    try {
+      setError(null);
+      const res = await FamilyService.startFreeTrial(circle.id);
+      if (!res.success) {
+        throw new Error(res.error || "Impossible d'activer l'essai gratuit.");
+      }
+      if (res.updatedCircle) {
+        setCircle(res.updatedCircle);
+      }
+      setTrialInfo(prev => ({ ...prev, alreadyUsed: true }));
+      return res;
+    } catch (e: any) {
+      setError(e.message);
+      throw e;
+    }
+  };
+
+  const broadcastSos = async (
+    action: 'TRIGGER' | 'RESOLVE',
+    payload?: {
+      sosId?: string;
+      emergencyType?: string;
+      location?: { lat?: number; lng?: number; addressName?: string };
+      batteryLevel?: number | null;
+    }
+  ) => {
+    if (!circle) return null;
+    const updated = await FamilyService.broadcastSos(circle.id, action, payload);
+    if (updated) setCircle(updated);
+    return updated;
+  };
+
   return {
     circle,
+    pendingInvitations,
+    trialInfo,
     loading,
     error,
     refreshCircle: loadCircle,
     createCircle,
     inviteMember,
     acceptInvitation,
+    joinByCode,
     removeMember,
     updatePermissions,
     updateRole,
     updatePlan,
     purchasePlanWithWallet,
+    startFreeTrial,
+    broadcastSos,
     leaveCircle
   };
 }

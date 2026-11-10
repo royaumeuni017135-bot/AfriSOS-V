@@ -16,6 +16,22 @@ export interface FamilyPlanInfo {
   badgeColor?: string;
 }
 
+export const FAMILY_TRIAL_MIN_DAYS = 1;
+export const FAMILY_TRIAL_MAX_DAYS = 30;
+export const FAMILY_TRIAL_DEFAULT_DAYS = 7;
+export const FAMILY_TRIAL_PLAN_ID: 'PLUS' = 'PLUS';
+
+export function isFamilySubscriptionExpired(
+  circle: { plan?: string; expiryDate?: string | null } | null | undefined,
+  nowMs: number = Date.now()
+): boolean {
+  if (!circle || !circle.plan || circle.plan === 'FREE') return false;
+  if (!circle.expiryDate) return false;
+  const expMs = new Date(circle.expiryDate).getTime();
+  if (!Number.isFinite(expMs)) return false;
+  return expMs <= nowMs;
+}
+
 export const DEFAULT_FAMILY_PLANS: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo> = {
   FREE: {
     id: 'FREE',
@@ -26,10 +42,10 @@ export const DEFAULT_FAMILY_PLANS: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', Famil
     currency: 'FCFA',
     maxMembers: 2,
     features: [
-      'Jusqu’à 2 membres protégés',
-      'SOS d’urgence basique avec partage de position',
-      'Alertes de sécurité de base',
-      'Protection de trajet standard'
+      'Jusqu’à 2 membres dans le cercle',
+      'Alerte SOS partagée avec la famille',
+      'Dernière position d’urgence lors d’un SOS',
+      'Journal d’activité du cercle'
     ],
     badge: '🆓 Pour commencer',
     badgeColor: 'bg-gray-800 text-gray-300 border-gray-700'
@@ -43,11 +59,10 @@ export const DEFAULT_FAMILY_PLANS: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', Famil
     currency: 'FCFA',
     maxMembers: 5,
     features: [
-      'Jusqu’à 5 membres protégés',
-      'SOS familial intelligent avec diffusion prioritaire',
-      'Protection de trajet familiale avancée',
-      'Alertes familiales enrichies & notifications push',
-      'Analyse de risques par Intelligence Service'
+      'Jusqu’à 5 membres dans le cercle',
+      'Alerte SOS partagée avec toute la famille',
+      'Dernière position d’urgence lors d’un SOS',
+      'Journal d’activité du cercle'
     ],
     isRecommended: true,
     badge: '⭐ Recommandé',
@@ -62,11 +77,10 @@ export const DEFAULT_FAMILY_PLANS: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', Famil
     currency: 'FCFA',
     maxMembers: 10,
     features: [
-      'Jusqu’à 10 membres protégés',
-      'Tous les avantages Family Plus',
-      'Outils Guardian avancés (en développement)',
-      'Historique de sécurité du cercle (en développement)',
-      'Support prioritaire 24h/24 & 7j/7'
+      'Jusqu’à 10 membres dans le cercle',
+      'Alerte SOS partagée avec toute la famille',
+      'Dernière position d’urgence lors d’un SOS',
+      'Journal d’activité du cercle'
     ],
     badge: '👑 Famille Nombreuse',
     badgeColor: 'bg-purple-500/20 text-purple-300 border-purple-500/40'
@@ -74,19 +88,18 @@ export const DEFAULT_FAMILY_PLANS: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', Famil
   MAX: {
     id: 'MAX',
     name: 'Family Max',
-    tagline: 'Protection maximale',
+    tagline: 'Capacité maximale',
     priceMonthlyXof: 5000,
     priceYearlyXof: 50000,
     currency: 'FCFA',
     maxMembers: 15,
     features: [
-      'Jusqu’à 15 membres protégés',
-      'Toutes les fonctionnalités avancées au maximum',
-      'Support VIP AfriSOS avec ligne directe',
-      'Possibilité d’extensions de capacité future',
-      'Accès exclusif aux innovations futures'
+      'Jusqu’à 15 membres dans le cercle',
+      'Alerte SOS partagée avec toute la famille',
+      'Dernière position d’urgence lors d’un SOS',
+      'Journal d’activité du cercle'
     ],
-    badge: '💎 Protection Maximale',
+    badge: '💎 Capacité Maximale',
     badgeColor: 'bg-sky-500/20 text-sky-300 border-sky-500/40'
   }
 };

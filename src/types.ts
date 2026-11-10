@@ -1251,6 +1251,15 @@ export interface FamilyPermissions {
   routeAlerts: boolean;
 }
 
+export interface FamilyActivityLogEntry {
+  id: string;
+  type: 'sos' | 'trip' | 'system';
+  text: string;
+  createdAt: string;
+  actorId?: string;
+  actorName?: string;
+}
+
 export interface FamilyMember {
   id: string;
   userId: string;
@@ -1267,8 +1276,15 @@ export interface FamilyMember {
     lat: number;
     lng: number;
     addressName?: string;
+    batteryLevel?: number | null;
     updatedAt: string;
   };
+  activeSos?: {
+    id: string;
+    emergencyType: string;
+    addressName?: string;
+    startedAt: string;
+  } | null;
 }
 
 export interface FamilyInvitation {
@@ -1289,14 +1305,17 @@ export interface FamilyCircle {
   name: string;
   description?: string;
   plan: 'FREE' | 'PLUS' | 'PRO' | 'MAX';
+  maxMembers?: number;
   createdAt: string;
   updatedAt: string;
   members: FamilyMember[];
   invitations: FamilyInvitation[];
   memberIds: string[]; // For Firestore querying and rules
+  activityLog?: FamilyActivityLogEntry[];
   active?: boolean;
+  isTrial?: boolean;
   startDate?: string;
-  expiryDate?: string;
+  expiryDate?: string | null;
   billingPeriod?: 'monthly' | 'yearly';
   transactionId?: string;
   status?: 'ACTIVE' | 'BLOCKED';

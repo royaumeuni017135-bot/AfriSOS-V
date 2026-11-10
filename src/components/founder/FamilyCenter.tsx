@@ -61,12 +61,97 @@ export const FamilyCenter: React.FC = () => {
   const [savingPlans, setSavingPlans] = useState(false);
   const [confirmSavePlansModalOpen, setConfirmSavePlansModalOpen] = useState(false);
 
+  // Free Trial State (familySettings/main)
+  const [trialEnabled, setTrialEnabled] = useState(false);
+  const [trialDays, setTrialDays] = useState(7);
+  const [trialCampaignId, setTrialCampaignId] = useState('');
+  const [savingTrial, setSavingTrial] = useState(false);
+
   useEffect(() => {
     const unsub = subscribeFamilyPlans((updatedPlans) => {
       setFamilyPlans(updatedPlans);
     });
     return () => unsub();
   }, []);
+
+  useEffect(() => {
+    if (!isFirestore(db)) return;
+    try {
+      const ref = doc(db, 'familySettings', 'main');
+      const unsub = onSnapshot(
+        ref,
+        (snap) => {
+          if (snap.exists()) {
+            const d: any = snap.data();
+            setTrialEnabled(d?.trialEnabled === true);
+            setTrialDays(Number(d?.trialDays) || 7);
+            setTrialCampaignId(String(d?.trialCampaignId || ''));
+          }
+        },
+        () => {}
+      );
+      return () => unsub();
+    } catch {
+      return;
+    }
+  }, []);
+
+  const handleSaveTrial = async (newCampaign: boolean = false) => {
+    setSavingTrial(true);
+    try {
+      const token = await firebaseUser?.getIdToken().catch(() => null);
+      if (token) {
+        const res = await fetch('/api/admin/family/trial-settings', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            trialEnabled,
+            trialDays: Number(trialDays),
+            newCampaign
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Erreur lors de l'enregistrement de l'essai gratuit.");
+        }
+        if (data.settings?.trialCampaignId) {
+          setTrialCampaignId(data.settings.trialCampaignId);
+        }
+      } else if (isFirestore(db)) {
+        const nextCamp = newCampaign || !trialCampaignId ? `fam_camp_${Date.now()}` : trialCampaignId;
+        await setDoc(
+          doc(db, 'familySettings', 'main'),
+          {
+            trialEnabled,
+            trialDays: Number(trialDays) || 7,
+            trialCampaignId: nextCamp,
+            updatedAt: new Date().toISOString(),
+            updatedBy: founderEmail
+          },
+          { merge: true }
+        );
+        setTrialCampaignId(nextCamp);
+      }
+      await logFounderAction(
+        'familySettings',
+        'Essai Gratuit Family',
+        'CHANGE_PLAN',
+        `Essai gratuit Family ${trialEnabled ? 'activé' : 'désactivé'} (${trialDays}j)${newCampaign ? ' — Nouvelle campagne' : ''}`
+      );
+      showFeedback(
+        newCampaign
+          ? '🎁 Nouvelle campagne d’essai gratuit Family lancée pour tous les citoyens !'
+          : '✅ Réglages de l’essai gratuit Family enregistrés.'
+      );
+    } catch (err: any) {
+      showFeedback(`Erreur : ${err.message}`, 'error');
+    } finally {
+      setSavingTrial(false);
+    }
+  };
 
   const handleUpdatePlanField = (
     planKey: 'FREE' | 'PLUS' | 'PRO' | 'MAX',
@@ -203,115 +288,10 @@ export const FamilyCenter: React.FC = () => {
     }
   }, []);
 
-  // Default Demo Circles for Founder Overview if Firestore is empty
-  const defaultDemoCircles: FamilyCircle[] = useMemo(() => [
-    {
-      id: 'circle_demo_keita',
-      code: 'AFS-FAM-748291',
-      ownerId: 'usr_sekou_keita',
-      name: 'Famille Keita',
-      description: 'Cercle familial de protection — Cocody Angré',
-      plan: 'PRO',
-      createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
-      updatedAt: new Date().toISOString(),
-      status: 'ACTIVE',
-      members: [
-        {
-          id: 'mem_1',
-          userId: 'usr_sekou_keita',
-          circleId: 'circle_demo_keita',
-          name: 'Sékou Keita',
-          email: 'sekou.keita_at_afrisos.org',
-          phone: '+225 07 01 02 03 04',
-          role: 'OWNER',
-          status: 'ACTIVE',
-          permissions: { locationOnSos: true, locationOnActiveRoute: true, emergencyAlerts: true, routeAlerts: true },
-          joinedAt: new Date(Date.now() - 30 * 86400000).toISOString()
-        },
-        {
-          id: 'mem_2',
-          userId: 'usr_fatou_keita',
-          circleId: 'circle_demo_keita',
-          name: 'Fatou Keita',
-          email: 'fatou.keita_at_afrisos.org',
-          phone: '+225 07 05 06 07 08',
-          role: 'ADMIN',
-          status: 'ACTIVE',
-          permissions: { locationOnSos: true, locationOnActiveRoute: true, emergencyAlerts: true, routeAlerts: true },
-          joinedAt: new Date(Date.now() - 28 * 86400000).toISOString()
-        },
-        {
-          id: 'mem_3',
-          userId: 'usr_ibrahim_keita',
-          circleId: 'circle_demo_keita',
-          name: 'Ibrahim Keita',
-          email: 'ibrahim.k_at_afrisos.org',
-          phone: '+225 05 11 22 33 44',
-          role: 'MEMBER',
-          status: 'ACTIVE',
-          permissions: { locationOnSos: true, locationOnActiveRoute: false, emergencyAlerts: true, routeAlerts: true },
-          joinedAt: new Date(Date.now() - 15 * 86400000).toISOString()
-        }
-      ],
-      invitations: [
-        {
-          id: 'inv_1',
-          circleId: 'circle_demo_keita',
-          circleName: 'Famille Keita',
-          invitedEmail: 'ami.keita_at_afrisos.org',
-          invitedBy: 'Sékou Keita',
-          status: 'PENDING',
-          createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
-          expiresAt: new Date(Date.now() + 5 * 86400000).toISOString()
-        }
-      ],
-      memberIds: ['usr_sekou_keita', 'usr_fatou_keita', 'usr_ibrahim_keita']
-    },
-    {
-      id: 'circle_demo_kouassi',
-      code: 'AFS-FAM-102938',
-      ownerId: 'usr_kouassi_jean',
-      name: 'Famille Kouassi',
-      description: 'Groupe d\'assistance familiale — Yopougon',
-      plan: 'PLUS',
-      createdAt: new Date(Date.now() - 14 * 86400000).toISOString(),
-      updatedAt: new Date().toISOString(),
-      status: 'ACTIVE',
-      members: [
-        {
-          id: 'mem_k1',
-          userId: 'usr_kouassi_jean',
-          circleId: 'circle_demo_kouassi',
-          name: 'Jean Kouassi',
-          email: 'jean.kouassi_at_afrisos.org',
-          phone: '+225 01 22 33 44 55',
-          role: 'OWNER',
-          status: 'ACTIVE',
-          permissions: { locationOnSos: true, locationOnActiveRoute: true, emergencyAlerts: true, routeAlerts: true },
-          joinedAt: new Date(Date.now() - 14 * 86400000).toISOString()
-        },
-        {
-          id: 'mem_k2',
-          userId: 'usr_aya_kouassi',
-          circleId: 'circle_demo_kouassi',
-          name: 'Aya Kouassi',
-          email: 'aya.kouassi_at_afrisos.org',
-          phone: '+225 07 12 34 56 78',
-          role: 'MEMBER',
-          status: 'ACTIVE',
-          permissions: { locationOnSos: true, locationOnActiveRoute: true, emergencyAlerts: true, routeAlerts: true },
-          joinedAt: new Date(Date.now() - 10 * 86400000).toISOString()
-        }
-      ],
-      invitations: [],
-      memberIds: ['usr_kouassi_jean', 'usr_aya_kouassi']
-    }
-  ], []);
-
-  // Real-time Firestore query for familyCircles
+  // Real-time Firestore query for familyCircles (sans faux cercles de démonstration)
   useEffect(() => {
     if (!isFirestore(db)) {
-      setCircles(defaultDemoCircles);
+      setCircles([]);
       setLoading(false);
       return;
     }
@@ -323,27 +303,21 @@ export const FamilyCenter: React.FC = () => {
         snapshot.forEach((docSnap) => {
           fetchedCircles.push({ id: docSnap.id, ...docSnap.data() } as FamilyCircle);
         });
-
-        if (fetchedCircles.length === 0) {
-          // Merge demo circles if no circles in Firestore
-          setCircles(defaultDemoCircles);
-        } else {
-          setCircles(fetchedCircles);
-        }
+        setCircles(fetchedCircles);
         setLoading(false);
       }, (err) => {
-        console.warn('[FamilyCenter] Firestore subscription failed, fallback to demo circles:', err);
-        setCircles(defaultDemoCircles);
+        console.warn('[FamilyCenter] Firestore subscription failed:', err);
+        setCircles([]);
         setLoading(false);
       });
 
       return () => unsubscribe();
     } catch (err) {
       console.warn('[FamilyCenter] Error attaching snapshot listener:', err);
-      setCircles(defaultDemoCircles);
+      setCircles([]);
       setLoading(false);
     }
-  }, [defaultDemoCircles]);
+  }, []);
 
   // Filtered Circles list
   const filteredCircles = useMemo(() => {
@@ -473,18 +447,31 @@ export const FamilyCenter: React.FC = () => {
     if (!planModalTarget) return;
     const circleId = planModalTarget.id;
     const oldPlan = planModalTarget.plan;
+    const newMaxMembers = familyPlans[selectedNewPlan]?.maxMembers ?? FAMILY_PLANS[selectedNewPlan]?.maxMembers ?? 2;
 
     try {
       if (isFirestore(db)) {
-        await updateDoc(doc(db, 'familyCircles', circleId), {
+        const updatePayload: any = {
           plan: selectedNewPlan,
+          maxMembers: newMaxMembers,
           updatedAt: new Date().toISOString()
-        });
+        };
+        if (selectedNewPlan === 'FREE') {
+          updatePayload.active = false;
+          updatePayload.isTrial = false;
+          updatePayload.expiryDate = null;
+        }
+        await updateDoc(doc(db, 'familyCircles', circleId), updatePayload);
       }
 
       setCircles(prev => prev.map(c => {
         if (c.id === circleId) {
-          return { ...c, plan: selectedNewPlan };
+          return {
+            ...c,
+            plan: selectedNewPlan,
+            maxMembers: newMaxMembers,
+            ...(selectedNewPlan === 'FREE' ? { active: false, isTrial: false, expiryDate: null } : {})
+          };
         }
         return c;
       }));
@@ -493,10 +480,10 @@ export const FamilyCenter: React.FC = () => {
         circleId,
         planModalTarget.name,
         'CHANGE_PLAN',
-        `Plan modifié : ${oldPlan} ➔ ${selectedNewPlan}`
+        `Plan modifié : ${oldPlan} ➔ ${selectedNewPlan} (${newMaxMembers} membres max)`
       );
 
-      showFeedback(`👑 Plan du cercle "${planModalTarget.name}" passé à ${selectedNewPlan}.`);
+      showFeedback(`👑 Plan du cercle "${planModalTarget.name}" passé à ${selectedNewPlan} (${newMaxMembers} membres max).`);
     } catch (err: any) {
       showFeedback(`Erreur lors du changement de plan : ${err.message}`, 'error');
     } finally {
@@ -869,6 +856,176 @@ export const FamilyCenter: React.FC = () => {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* VIEW TAB: GRILLE TARIFAIRE & ESSAI GRATUIT */}
+      {activeTab === 'plans' && (
+        <div className="space-y-6">
+          {/* Carte Essai gratuit du Cercle Familial */}
+          <div className="bg-white dark:bg-[#0C0F17] border border-emerald-500/30 rounded-3xl p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <h3 className="text-base font-bold text-[#171513] dark:text-white font-serif flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-emerald-500" />
+                  <span>🎁 Essai gratuit du Cercle Familial (Family Plus — 5 membres)</span>
+                </h3>
+                <p className="text-xs font-mono text-[#6B6661] dark:text-gray-400 mt-1">
+                  Chaque propriétaire de cercle ne peut l'utiliser qu'une seule fois par campagne. À la fin du délai, le cercle repasse tout seul en Family Free (2 membres).
+                </p>
+              </div>
+              <span
+                className={`px-3 py-1 rounded-full border font-mono font-bold text-xs ${
+                  trialEnabled
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                    : 'bg-gray-500/10 text-gray-600 dark:text-gray-400 border-gray-500/30'
+                }`}
+              >
+                {trialEnabled ? 'ESSAI ACTIF' : 'ESSAI DÉSACTIVÉ'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <label className="flex items-center gap-2.5 min-h-[44px] font-mono text-xs font-bold text-[#171513] dark:text-white cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trialEnabled}
+                  onChange={(e) => setTrialEnabled(e.target.checked)}
+                  className="w-4 h-4"
+                />
+                <span>Ouvrir l'essai gratuit aux citoyens</span>
+              </label>
+
+              <div>
+                <label className="block text-[10px] font-mono font-bold text-[#6B6661] dark:text-gray-300 mb-1">
+                  Durée de l'essai en jours (1 à 30)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={trialDays}
+                  onChange={(e) => setTrialDays(Number(e.target.value))}
+                  className="w-full px-3 py-2.5 min-h-[44px] rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-[#171513] dark:text-white font-mono font-black text-xs"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleSaveTrial(false)}
+                disabled={savingTrial}
+                className="min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-black text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{savingTrial ? 'Enregistrement...' : "Enregistrer l'essai"}</span>
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-[#E5E0D5] dark:border-gray-800">
+              <span className="text-[11px] font-mono text-[#6B6661] dark:text-gray-400">
+                Campagne active : <strong>{trialCampaignId || 'aucune'}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => handleSaveTrial(true)}
+                disabled={savingTrial}
+                className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400 underline cursor-pointer min-h-[36px] disabled:opacity-50"
+              >
+                Nouvelle campagne (réactiver l'essai pour tous)
+              </button>
+            </div>
+          </div>
+
+          {/* Grille Tarifaire des 4 plans */}
+          <div className="bg-white dark:bg-[#0C0F17] border border-[#E5E0D5] dark:border-gray-800 rounded-3xl p-5 space-y-5 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-[#171513] dark:text-white font-serif flex items-center gap-2">
+                  <Crown className="w-5 h-5 text-amber-500" />
+                  <span>Grille Tarifaire & Quotas des Abonnements Family</span>
+                </h3>
+                <p className="text-xs font-mono text-[#6B6661] dark:text-gray-400 mt-0.5">
+                  Ces tarifs (`pricing_config/family_plans`) sont appliqués en direct côté citoyen et lors du paiement serveur.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExecuteSaveFamilyPlans}
+                disabled={savingPlans}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-pink-600 text-white font-mono text-xs font-black shadow-md cursor-pointer disabled:opacity-50"
+              >
+                {savingPlans ? 'Enregistrement...' : 'Enregistrer la Grille Tarifaire'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {(['FREE', 'PLUS', 'PRO', 'MAX'] as const).map((planKey) => {
+                const plan = familyPlans[planKey] || FAMILY_PLANS[planKey];
+                return (
+                  <div
+                    key={planKey}
+                    className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 space-y-3 font-mono text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-serif font-black text-sm text-[#171513] dark:text-white">
+                        {plan.name} ({planKey})
+                      </span>
+                      <label className="flex items-center gap-1.5 text-[11px] text-amber-600 dark:text-amber-400 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(plan.isRecommended)}
+                          onChange={(e) => handleUpdatePlanField(planKey, 'isRecommended', e.target.checked)}
+                        />
+                        <span>Recommandé</span>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[10px] text-[#6B6661] dark:text-gray-400 mb-1">Mensuel (FCFA)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={planKey === 'FREE'}
+                          value={plan.priceMonthlyXof}
+                          onChange={(e) => handleUpdatePlanField(planKey, 'priceMonthlyXof', Number(e.target.value))}
+                          className="w-full p-2 rounded-lg bg-white dark:bg-black border border-[#E5E0D5] dark:border-gray-700 text-[#171513] dark:text-white font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-[#6B6661] dark:text-gray-400 mb-1">Annuel (FCFA)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={planKey === 'FREE'}
+                          value={plan.priceYearlyXof}
+                          onChange={(e) => handleUpdatePlanField(planKey, 'priceYearlyXof', Number(e.target.value))}
+                          className="w-full p-2 rounded-lg bg-white dark:bg-black border border-[#E5E0D5] dark:border-gray-700 text-[#171513] dark:text-white font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-[#6B6661] dark:text-gray-400 mb-1">Membres Max</label>
+                        <input
+                          type="number"
+                          min={2}
+                          max={50}
+                          value={plan.maxMembers}
+                          onChange={(e) => handleUpdatePlanField(planKey, 'maxMembers', Number(e.target.value))}
+                          className="w-full p-2 rounded-lg bg-white dark:bg-black border border-[#E5E0D5] dark:border-gray-700 text-[#171513] dark:text-white font-bold"
+                        />
+                      </div>
+                    </div>
+
+                    <ul className="list-disc list-inside text-[11px] text-[#57524D] dark:text-gray-300 space-y-0.5 pt-1">
+                      {(plan.features || []).map((f, idx) => (
+                        <li key={idx}>{f}</li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 

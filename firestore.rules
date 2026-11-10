@@ -420,7 +420,7 @@ service cloud.firestore {
     // Sentinel Actions Log collection
     match /sentinelActions/{actionId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update, delete: if isFounder();
     }
 
@@ -433,7 +433,7 @@ service cloud.firestore {
     // Sentinel Appeals collection
     match /sentinelAppeals/{appealId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update, delete: if isFounder();
     }
 
@@ -541,11 +541,22 @@ service cloud.firestore {
           request.resource.data.get('memberIds', []).size() <= resource.data.get('maxMembers', 2) && (
             (
               resource.data.ownerId == request.auth.uid &&
-              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId', 'status', 'blockedAt', 'blockedBy', 'blockedReason'])
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                'ownerId', 'plan', 'active', 'isTrial', 'startDate', 'expiryDate',
+                'billingPeriod', 'maxMembers', 'transactionId', 'status',
+                'blockedAt', 'blockedBy', 'blockedReason', 'founderMessage'
+              ])
             ) ||
             (
               request.auth.uid in resource.data.memberIds &&
-              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId', 'status', 'blockedAt', 'blockedBy', 'blockedReason'])
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberIds', 'activityLog', 'updatedAt']) &&
+              (
+                request.resource.data.get('memberIds', []) == resource.data.get('memberIds', []) ||
+                (
+                  !(request.auth.uid in request.resource.data.get('memberIds', [])) &&
+                  request.resource.data.get('memberIds', []).size() == resource.data.get('memberIds', []).size() - 1
+                )
+              )
             )
           )
         )
@@ -856,7 +867,7 @@ service cloud.firestore {
     // Nouvelles collections pour les compétences (walkSessions & rideRecords)
     match /walkSessions/{sessionId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update: if isAuthenticated() && resource.data.userId == request.auth.uid &&
                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'expiresAt', 'createdAt']);
@@ -865,7 +876,7 @@ service cloud.firestore {
 
     match /rideRecords/{recordId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update: if isAuthenticated() && resource.data.userId == request.auth.uid &&
                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'expiresAt', 'createdAt']);
@@ -1010,6 +1021,11 @@ service cloud.firestore {
       allow write: if isSupremeFounder();
     }
 
+    match /familySettings/{docId} {
+      allow read: if true;
+      allow write: if isSupremeFounder();
+    }
+
     // Droits d'abonnement Pack Sécurité (users/{uid}/entitlements/{docId}) : écriture serveur uniquement
     match /users/{uid}/entitlements/{docId} {
       allow read: if isFounder() || (isAuthenticated() && request.auth.uid == uid);
@@ -1046,21 +1062,15 @@ service cloud.firestore {
 
     // Module Personnes disparues (missingPersons) : écriture serveur uniquement
     match /missingPersons/{missingId} {
-      allow get: if isFounder() || (
-        isAuthenticated() && (
-          resource.data.status == 'APPROVED' ||
-          get(/databases/$(database)/documents/missingPersons/$(missingId)/private/data).data.reporterUid == request.auth.uid
-        )
-      );
+      // Lecture directe : fiches APPROVED seulement. Le déclarant voit ses propres fiches (même en attente) via l'API serveur.
+      allow get: if isFounder() || (isAuthenticated() && resource.data.status == 'APPROVED');
       allow list: if isFounder() || (isAuthenticated() && resource.data.status == 'APPROVED');
       allow create, update, delete: if false;
 
+      // Document privé (notes de modération, motif de refus, n° de plainte) : Fondateur seulement.
+      // Un document Firestore ne peut pas cacher un seul champ : le déclarant lit ses infos autorisées via l'API serveur.
       match /private/{docId} {
-        allow get: if isFounder() || (
-          isAuthenticated() &&
-          docId == 'data' &&
-          resource.data.reporterUid == request.auth.uid
-        );
+        allow get: if isFounder();
         allow list, create, update, delete: if false;
       }
 
