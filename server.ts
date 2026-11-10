@@ -17188,7 +17188,8 @@ async function startServer() {
     authenticateFirebaseRequest,
     rejectIfEmailUnverified,
     assertModuleOperationalForCitizen,
-    verifyFounderAuth
+    verifyFounderAuth,
+    consumeFirestoreRateLimit
   });
 
   // =========================================================================

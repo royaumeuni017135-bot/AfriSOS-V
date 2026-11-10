@@ -527,7 +527,7 @@ describe('Cercle Familial (AfriSOS Family) — Achat, Expiration, Essai gratuit,
 
     const resInfo = makeRes();
     await handleFamilyGetTrialInfo(
-      { _testDb: db, _testAuthUser: citizenUser } as any,
+      { _testDb: db, _testAuthUser: citizenUser, _skipModuleCheck: true } as any,
       resInfo
     );
     expect(resInfo.body.alreadyUsed).toBe(false);
@@ -604,7 +604,7 @@ describe('Cercle Familial (AfriSOS Family) — Achat, Expiration, Essai gratuit,
     // 2. Awa consulte ses invitations en attente
     const resMyInv = makeRes();
     await handleFamilyGetMyInvitations(
-      { _testDb: db, _testAuthUser: inviteeUser } as any,
+      { _testDb: db, _testAuthUser: inviteeUser, _skipModuleCheck: true } as any,
       resMyInv
     );
     expect(resMyInv.statusCode).toBe(200);

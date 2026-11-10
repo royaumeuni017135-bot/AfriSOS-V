@@ -18,6 +18,8 @@ export interface ProFleetRoutesDeps {
     options?: { defaultStatus?: "ACTIVE" | "COMING_SOON" | "MAINTENANCE" | "INACTIVE" | "HIDDEN" }
   ) => Promise<{ allowed: boolean; status?: number; error?: string }>;
   verifyFounderAuth: (req: express.Request) => Promise<{ authorized: boolean; uid?: string; email?: string; error?: string }>;
+  /** Limitation anti-abus (optionnelle : absente = pas de limite, utile pour les tests). */
+  consumeFirestoreRateLimit?: (options: any, db?: any) => Promise<{ allowed: boolean }>;
 }
 
 function cleanText(val: unknown, maxLen: number): string {
@@ -203,6 +205,21 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
     return { authUser, db };
   }
 
+  /** Anti-abus : renvoie false (et répond 429) si l'utilisateur dépasse la limite. */
+  async function proRateLimit(res: express.Response, db: any, uid: string, scope: string, max: number, windowMs: number): Promise<boolean> {
+    if (!deps.consumeFirestoreRateLimit) return true;
+    try {
+      const rl = await deps.consumeFirestoreRateLimit({ scope, subject: uid, max, windowMs }, db);
+      if (!rl.allowed) {
+        res.status(429).json({ success: false, error: "Trop de tentatives. Réessaie un peu plus tard." });
+        return false;
+      }
+    } catch {
+      // Un incident de limitation ne doit pas bloquer l'espace Pro.
+    }
+    return true;
+  }
+
   // 1. GET /api/pro/workspace : charge l'entreprise de l'utilisateur (patron ou employé), véhicules, membres, alertes et positions autorisées
   app.get("/api/pro/workspace", async (req, res) => {
     try {
@@ -367,6 +384,7 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       if (!gate) return;
       const { authUser, db } = gate;
       const uid = authUser.uid;
+      if (!(await proRateLimit(res, db, uid, "pro_member_join", 10, 60 * 60 * 1000))) return;
       const userEmail = String(authUser.email || "").trim().toLowerCase();
       const rawCode = cleanText(req.body?.inviteCode || req.body?.code, 32).toUpperCase();
       const requestedBizId = cleanText(req.body?.businessId, 128);
@@ -766,6 +784,7 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       if (!gate) return;
       const { authUser, db } = gate;
       const uid = authUser.uid;
+      if (!(await proRateLimit(res, db, uid, "pro_duty_toggle", 120, 60 * 60 * 1000))) return;
       const { businessId, onDuty, location } = req.body || {};
       if (!businessId || typeof onDuty !== "boolean") {
         return res.status(400).json({ success: false, error: "Paramètres invalides (businessId et onDuty requis)." });
@@ -903,6 +922,7 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       if (!gate) return;
       const { authUser, db } = gate;
       const uid = authUser.uid;
+      if (!(await proRateLimit(res, db, uid, "pro_alert_trigger", 20, 60 * 60 * 1000))) return;
       const { businessId, type, message, location } = req.body || {};
       if (!businessId) {
         return res.status(400).json({ success: false, error: "Identifiant d'équipe requis." });
