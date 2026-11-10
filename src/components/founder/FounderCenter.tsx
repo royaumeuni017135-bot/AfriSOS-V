@@ -56,6 +56,7 @@ import { FamilyCenter } from './FamilyCenter';
 import { FaqQuestionsManager } from './FaqQuestionsManager';
 import { LegalTextsManager } from './LegalTextsManager';
 import { AboutPageManager } from './AboutPageManager';
+import { FounderModuleGear } from './FounderModuleGear';
 import { ReceiptsManager } from './ReceiptsManager';
 import { LanguageManagerCenter } from './LanguageManagerCenter';
 import { MissingPersonsManager } from './MissingPersonsManager';
@@ -822,6 +823,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
         </div>
       </div>
+
+      {/* Engrenage : raccourcis maintenance / masquage, synchronisés avec le centre de déploiement */}
+      <FounderModuleGear tab={activeTab} />
 
       {/* Security Modal (Passcode change & Biometrics) */}
       {!onOpenSecurity && (
