@@ -617,6 +617,30 @@ function MainAppContent() {
     changeTab('map');
   };
 
+  // Vérifie qu'une publication/un incident existe encore (en cas d'erreur réseau, on laisse ouvrir)
+  const publicationStillExists = async (id: string): Promise<boolean> => {
+    try {
+      const { db } = await import('./config/firebase');
+      if (!db) return true;
+      const { doc, getDoc } = await import('firebase/firestore');
+      const pub = await getDoc(doc(db, 'publications', id));
+      if (pub.exists()) return true;
+      const inc = await getDoc(doc(db, 'incidents', id));
+      return inc.exists();
+    } catch {
+      return true;
+    }
+  };
+
+  // Ouverture depuis une notification : on vérifie d'abord que le contenu existe encore
+  const openPublicationFromNotification = async (publicationId: string, openComments?: boolean) => {
+    if (!(await publicationStillExists(publicationId))) {
+      showToast("Ce contenu n'existe plus ou a été supprimé");
+      return;
+    }
+    handleOpenPublicationFromMap(publicationId, openComments);
+  };
+
   // Déclenché depuis un marqueur de publication sur la carte (« Voir la publication »)
   const handleOpenPublicationFromMap = (publicationId: string, openComments?: boolean) => {
     setFocusedPublicationId(publicationId);
@@ -2416,7 +2440,7 @@ function MainAppContent() {
                   const targetId = params?.targetId || params?.publicationId || params?.incidentId;
                   const shouldOpenComments = Boolean(params?.openComments || params?.openCommentsSheet);
                   if (targetId) {
-                    handleOpenPublicationFromMap(targetId, shouldOpenComments);
+                    void openPublicationFromNotification(targetId, shouldOpenComments);
                   } else {
                     if (shouldOpenComments) setAutoOpenComments(true);
                     setPublicationsInitialFilter('ALL');

@@ -86,12 +86,35 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
     dislikedBy: string[];
   } | null>(null);
 
-  // Dès que les props parentes reflètent le nouvel état et qu'aucun clic n'est en vol, nettoyer l'état optimiste
-  React.useEffect(() => {
-    if (!updatingRef.current) {
+  // Valeurs les plus récentes des props (lues aussi à la fin d'une requête, hors cycle de rendu)
+  const latestPropsRef = useRef({ propIsLiked, propIsDisliked });
+  latestPropsRef.current = { propIsLiked, propIsDisliked };
+
+  // Anti-clignotement : l'état optimiste n'est retiré QUE lorsque les données reçues confirment le vote
+  // (même état « aimé / contesté » que celui affiché). Tant que des données plus anciennes circulent
+  // (écoute Firestore pas encore à jour), on garde l'affichage du vote : plus de retour en arrière visible.
+  const clearOptimisticIfConfirmed = React.useCallback((state: { isLiked: boolean; isDisliked: boolean } | null) => {
+    if (!state) return;
+    const { propIsLiked: liked, propIsDisliked: disliked } = latestPropsRef.current;
+    if (liked === state.isLiked && disliked === state.isDisliked) {
       setOptimisticState(null);
     }
-  }, [likesCount, dislikesCount, propIsLiked, propIsDisliked]);
+  }, []);
+
+  React.useEffect(() => {
+    if (!updatingRef.current) {
+      clearOptimisticIfConfirmed(optimisticState);
+    }
+  }, [likesCount, dislikesCount, propIsLiked, propIsDisliked, optimisticState, clearOptimisticIfConfirmed]);
+
+  // Filet de sécurité : si aucune confirmation n'arrive (hors-ligne, refus silencieux), on revient aux vraies données
+  React.useEffect(() => {
+    if (!optimisticState) return;
+    const timer = setTimeout(() => {
+      if (!updatingRef.current) setOptimisticState(null);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [optimisticState]);
 
   const effectiveLikesCount = optimisticState ? optimisticState.likesCount : likesCount;
   const effectiveDislikesCount = optimisticState ? optimisticState.dislikesCount : dislikesCount;
@@ -174,7 +197,12 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       }
     } finally {
       updatingRef.current = false;
-      if (!isIncidentItem) setOptimisticState(null);
+      // On ne retire plus l'état optimiste « à l'aveugle » : seulement une fois le vote confirmé par les données
+      setOptimisticState((current) => {
+        if (!current) return current;
+        const { propIsLiked: liked, propIsDisliked: disliked } = latestPropsRef.current;
+        return liked === current.isLiked && disliked === current.isDisliked ? null : current;
+      });
     }
   };
 
@@ -253,7 +281,12 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
       }
     } finally {
       updatingRef.current = false;
-      if (!isIncidentItem) setOptimisticState(null);
+      // On ne retire plus l'état optimiste « à l'aveugle » : seulement une fois le vote confirmé par les données
+      setOptimisticState((current) => {
+        if (!current) return current;
+        const { propIsLiked: liked, propIsDisliked: disliked } = latestPropsRef.current;
+        return liked === current.isLiked && disliked === current.isDisliked ? null : current;
+      });
     }
   };
 
