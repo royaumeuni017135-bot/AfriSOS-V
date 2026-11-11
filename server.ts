@@ -6129,7 +6129,8 @@ async function runIncidentExpirationCron() {
   }
   try {
     console.log("[Incident Expiration Cron] Lancement de la vérification automatique des expirations d'incidents...");
-    const snapshot = await adminDb.collection("incidents").get();
+    const cronCutoffIso = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
+    const snapshot = await adminDb.collection("incidents").where("createdAt", ">=", cronCutoffIso).get();
 
     if (snapshot.empty) {
       console.log("[Incident Expiration Cron] Aucun incident en base Firestore.");
@@ -11013,7 +11014,8 @@ QUESTION :
         } else if (fc.name === "getTimeRiskProfile") {
           const district = (fc.args?.district || userCity || '').toLowerCase().trim();
           const hourOfDay = Number(fc.args?.hourOfDay ?? new Date().getHours());
-          const incidentsSnap = adminDb ? await adminDb.collection("incidents").get() : { forEach: () => {} };
+          const riskCutoffIso = new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString();
+          const incidentsSnap = adminDb ? await adminDb.collection("incidents").where("createdAt", ">=", riskCutoffIso).limit(2000).get() : { forEach: () => {} };
           let districtIncidents = 0;
           incidentsSnap.forEach((doc: any) => {
             const data = doc.data();
@@ -11183,7 +11185,8 @@ QUESTION :
           const district = (fc.args?.district || '').trim().toLowerCase();
           let activeFloodIncidents: any[] = [];
           if (adminDb) {
-            const snap = await adminDb.collection("incidents").get();
+            const floodCutoffIso = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+            const snap = await adminDb.collection("incidents").where("createdAt", ">=", floodCutoffIso).limit(1000).get();
             const now = Date.now();
             snap.forEach(d => {
               const data = d.data();
@@ -11210,9 +11213,9 @@ QUESTION :
           let count = 0;
           const reports: any[] = [];
           if (adminDb) {
-            const snap = await adminDb.collection("outageReports").get();
             const now = Date.now();
             const threeHoursAgo = now - 3 * 3600 * 1000;
+            const snap = await adminDb.collection("outageReports").where("createdAt", ">=", new Date(threeHoursAgo).toISOString()).limit(1000).get();
             snap.forEach(d => {
               const data = d.data();
               const createdAtTime = data.createdAt ? new Date(data.createdAt).getTime() : 0;
