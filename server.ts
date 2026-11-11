@@ -22519,15 +22519,31 @@ async function startServer() {
       const presence = new Map<string, any>();
       presSnap.docs.forEach(d => presence.set(d.id, d.data()));
       const ids = new Set<string>([...presence.keys(), ...(recentSnap ? recentSnap.docs.map(d => d.id) : [])]);
-      const userDocs = await Promise.all(Array.from(ids).slice(0, 80).map(id => adminDb!.collection("users").doc(id).get().catch(() => null)));
-      const rows = userDocs.filter(d => d && d.exists).map(d => {
-        const u: any = d!.data() || {};
-        const pr = presence.get(d!.id) || {};
+      const idList = Array.from(ids).slice(0, 80);
+      const userDocs = await Promise.all(idList.map(id => adminDb!.collection("users").doc(id).get().catch(() => null)));
+      // Comptes absents de Firebase Auth (supprimés puis recréés, orphelins…)
+      const missingInAuth = new Set<string>();
+      try {
+        if (adminAuth && idList.length > 0) {
+          const authRes = await adminAuth.getUsers(idList.map(uid => ({ uid })));
+          authRes.notFound.forEach((n: any) => { if (n?.uid) missingInAuth.add(n.uid); });
+        }
+      } catch { /* si la vérification échoue, on ne classe personne comme supprimé par ce critère */ }
+      const rows: any[] = [];
+      const removed: any[] = [];
+      idList.forEach((id, i) => {
+        const d = userDocs[i];
+        const pr = presence.get(id) || {};
         const lastSeenAt = pr.lastSeenAt || null;
+        if (!d || !d.exists) {
+          removed.push({ uid: id, name: "Compte inexistant", email: "", phone: "", role: "", createdAt: null, lastLoginAt: pr.lastLoginAt || null, lastSeenAt, online: false, reason: "Fiche utilisateur introuvable" });
+          return;
+        }
+        const u: any = d.data() || {};
         const phone = String(u.phone || u.phoneNumber || u.phoneMasked || "").slice(0, 30);
-        return {
-          uid: d!.id,
-          name: String(u.fullName || u.displayName || [u.firstName, u.lastName].filter(Boolean).join(" ") || "Sans nom").slice(0, 80),
+        const row: any = {
+          uid: id,
+          name: String(u.fullName || u.displayName || u.name || u.pseudo || [u.firstName, u.lastName].filter(Boolean).join(" ") || "Sans nom").slice(0, 80),
           email: String(u.email || "").slice(0, 120),
           phone,
           role: String(u.role || "USER"),
@@ -22536,6 +22552,10 @@ async function startServer() {
           lastSeenAt,
           online: lastSeenAt ? now - new Date(lastSeenAt).getTime() < ONLINE_MS : false
         };
+        const isGone = u.isDeleted === true || String(u.accountStatus || "").toUpperCase() === "PENDING_DELETION" || String(u.accountStatus || "").toUpperCase() === "DELETED";
+        if (isGone) { row.online = false; row.reason = "Suppression demandée"; removed.push(row); }
+        else if (missingInAuth.has(id)) { row.online = false; row.reason = "Absent du système de connexion"; removed.push(row); }
+        else rows.push(row);
       });
       const byDate = (k: string) => (a: any, b: any) => String(b[k] || "").localeCompare(String(a[k] || ""));
       return res.json({
@@ -22544,7 +22564,8 @@ async function startServer() {
         generatedAt: new Date(now).toISOString(),
         online: rows.filter(r => r.online).sort(byDate("lastSeenAt")),
         recentSignups: [...rows].filter(r => r.createdAt).sort(byDate("createdAt")).slice(0, 30),
-        lastLogins: rows.filter(r => r.lastLoginAt || r.lastSeenAt).sort(byDate("lastSeenAt")).slice(0, 40)
+        lastLogins: rows.filter(r => r.lastLoginAt || r.lastSeenAt).sort(byDate("lastSeenAt")).slice(0, 40),
+        removed: removed.sort(byDate("lastSeenAt")).slice(0, 40)
       });
     } catch (e: any) {
       return res.status(500).json({ success: false, error: "Erreur de lecture des connexions." });

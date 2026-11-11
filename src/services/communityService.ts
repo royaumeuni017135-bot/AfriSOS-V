@@ -27,11 +27,11 @@ export const CommunityService = {
 
 export interface LiveConnectionRow {
   uid: string; name: string; email: string; phone: string; role: string;
-  createdAt: string | null; lastLoginAt: string | null; lastSeenAt: string | null; online: boolean;
+  createdAt: string | null; lastLoginAt: string | null; lastSeenAt: string | null; online: boolean; reason?: string;
 }
 export interface LiveConnectionsData {
   tracking: boolean; generatedAt: string;
-  online: LiveConnectionRow[]; recentSignups: LiveConnectionRow[]; lastLogins: LiveConnectionRow[];
+  online: LiveConnectionRow[]; recentSignups: LiveConnectionRow[]; lastLogins: LiveConnectionRow[]; removed: LiveConnectionRow[];
 }
 export const PresenceService = {
   ping: (start = false) => api<{ tracking: boolean }>('POST', '/api/presence/ping', { start }),
