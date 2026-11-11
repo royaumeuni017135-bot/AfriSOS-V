@@ -17524,6 +17524,10 @@ async function startServer() {
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (!(req as any)._skipModuleCheck) {
+        const vGate = await assertModuleOperationalForCitizen(req, "pro_verification", "Vérification Pro", { defaultStatus: "HIDDEN" });
+        if (!vGate.allowed) return res.status(vGate.status || 403).json({ success: false, error: vGate.error });
+      }
 
       const businessId = String(req.query.businessId || "").trim();
       if (!businessId) {
@@ -17568,6 +17572,10 @@ async function startServer() {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
       if (rejectIfEmailUnverified(res, authUser)) return;
+      if (!(req as any)._skipModuleCheck) {
+        const vGate = await assertModuleOperationalForCitizen(req, "pro_verification", "Vérification Pro", { defaultStatus: "HIDDEN" });
+        if (!vGate.allowed) return res.status(vGate.status || 403).json({ success: false, error: vGate.error });
+      }
 
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
