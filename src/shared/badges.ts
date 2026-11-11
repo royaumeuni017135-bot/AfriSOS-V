@@ -602,6 +602,246 @@ export const ALL_BADGES: BadgeDefinition[] = [
       actionText: 'Prendre la tête du classement mensuel régional (bientôt disponible)'
     },
     defaultCongrats: 'Honneur au Héros du Mois ! Vous êtes en tête du classement régional de sécurité.'
+  },
+  {
+    id: 'b33',
+    name: 'Œil de Lynx',
+    description: 'Premier regard : a confirmé un signalement d\'un voisin.',
+    icon: '👀',
+    category: 'community',
+    tier: 'bronze',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'confirmations',
+      target: 1,
+      unit: 'confirmation',
+      actionText: 'Confirmer 1 signalement d\'un autre citoyen'
+    },
+    defaultCongrats: 'Première confirmation ! Votre regard compte pour la vérité du terrain.'
+  },
+  {
+    id: 'b34',
+    name: 'Témoin Fiable',
+    description: 'A confirmé 10 signalements du réseau.',
+    icon: '🔎',
+    category: 'community',
+    tier: 'bronze',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'confirmations',
+      target: 10,
+      unit: 'confirmations',
+      actionText: 'Confirmer 10 signalements'
+    },
+    defaultCongrats: '10 confirmations ! Vous êtes un témoin sur qui le quartier peut compter.'
+  },
+  {
+    id: 'b35',
+    name: 'Vérificateur Expert',
+    description: 'A confirmé 50 signalements du réseau.',
+    icon: '✅',
+    category: 'community',
+    tier: 'silver',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'confirmations',
+      target: 50,
+      unit: 'confirmations',
+      actionText: 'Confirmer 50 signalements'
+    },
+    defaultCongrats: '50 confirmations ! Votre rigueur protège la communauté.'
+  },
+  {
+    id: 'b36',
+    name: 'Sentinelle de Fer',
+    description: 'A franchi le cap des 100 signalements validés.',
+    icon: '⚔️',
+    category: 'reporter',
+    tier: 'gold',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'reports',
+      target: 100,
+      unit: 'signalements',
+      actionText: 'Publier 100 signalements validés'
+    },
+    defaultCongrats: '100 signalements ! Une constance de fer au service de tous.'
+  },
+  {
+    id: 'b37',
+    name: 'Trois Fois Vigilant',
+    description: 'A publié 3 signalements validés.',
+    icon: '🔔',
+    category: 'reporter',
+    tier: 'bronze',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'reports',
+      target: 3,
+      unit: 'signalements',
+      actionText: 'Publier 3 signalements validés'
+    },
+    defaultCongrats: '3 signalements ! Vous prenez le pli de la vigilance.'
+  },
+  {
+    id: 'b38',
+    name: 'Plume Citoyenne',
+    description: 'A partagé 3 publications avec la communauté.',
+    icon: '✍️',
+    category: 'publications',
+    tier: 'bronze',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'publications',
+      target: 3,
+      unit: 'publications',
+      actionText: 'Publier 3 publications'
+    },
+    defaultCongrats: '3 publications ! Votre voix commence à porter.'
+  },
+  {
+    id: 'b39',
+    name: 'Chroniqueur du Quartier',
+    description: 'A partagé 25 publications avec la communauté.',
+    icon: '📰',
+    category: 'publications',
+    tier: 'silver',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'publications',
+      target: 25,
+      unit: 'publications',
+      actionText: 'Publier 25 publications'
+    },
+    defaultCongrats: '25 publications ! Vous êtes la mémoire vivante de votre quartier.'
+  },
+  {
+    id: 'b40',
+    name: 'Grande Voix',
+    description: 'A partagé 50 publications avec la communauté.',
+    icon: '📣',
+    category: 'publications',
+    tier: 'gold',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'publications',
+      target: 50,
+      unit: 'publications',
+      actionText: 'Publier 50 publications'
+    },
+    defaultCongrats: '50 publications ! Une grande voix pour toute la communauté.'
+  },
+  {
+    id: 'b41',
+    name: 'Nouveau Veilleur',
+    description: 'Présent sur AfriSOS depuis 3 jours.',
+    icon: '🌱',
+    category: 'seniority',
+    tier: 'bronze',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'seniority',
+      target: 3,
+      unit: 'jours',
+      actionText: 'Rester actif 3 jours'
+    },
+    defaultCongrats: '3 jours déjà ! Bienvenue dans la veille citoyenne.'
+  },
+  {
+    id: 'b42',
+    name: 'Fidèle au Poste',
+    description: 'Présent sur AfriSOS depuis 60 jours.',
+    icon: '📅',
+    category: 'seniority',
+    tier: 'silver',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'seniority',
+      target: 60,
+      unit: 'jours',
+      actionText: 'Rester actif 60 jours'
+    },
+    defaultCongrats: '60 jours de présence ! Votre fidélité renforce le réseau.'
+  },
+  {
+    id: 'b43',
+    name: 'Sage du Réseau',
+    description: 'Présent sur AfriSOS depuis 180 jours.',
+    icon: '🌳',
+    category: 'seniority',
+    tier: 'gold',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'seniority',
+      target: 180,
+      unit: 'jours',
+      actionText: 'Rester actif 180 jours'
+    },
+    defaultCongrats: '6 mois de présence ! Vous êtes un pilier du réseau.'
+  },
+  {
+    id: 'b44',
+    name: 'Pilier d\'une Année',
+    description: 'Présent sur AfriSOS depuis 365 jours.',
+    icon: '🏛️',
+    category: 'seniority',
+    tier: 'gold',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'seniority',
+      target: 365,
+      unit: 'jours',
+      actionText: 'Rester actif 365 jours'
+    },
+    defaultCongrats: 'Un an de vigilance ! Merci pour votre fidélité exemplaire.'
+  },
+  {
+    id: 'b45',
+    name: 'Cap des 250',
+    description: 'A cumulé 250 points d\'expérience.',
+    icon: '🔥',
+    category: 'xp',
+    tier: 'bronze',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'points',
+      target: 250,
+      unit: 'XP',
+      actionText: 'Cumuler 250 XP'
+    },
+    defaultCongrats: '250 XP ! Votre engagement prend de l\'élan.'
+  },
+  {
+    id: 'b46',
+    name: 'Colonne Vertébrale',
+    description: 'A cumulé 2500 points d\'expérience.',
+    icon: '💪',
+    category: 'xp',
+    tier: 'silver',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'points',
+      target: 2500,
+      unit: 'XP',
+      actionText: 'Cumuler 2500 XP'
+    },
+    defaultCongrats: '2500 XP ! Vous êtes la colonne vertébrale de la communauté.'
+  },
+  {
+    id: 'b47',
+    name: 'Immortel AfriSOS',
+    description: 'A cumulé 10000 points d\'expérience.',
+    icon: '🌟',
+    category: 'xp',
+    tier: 'gold',
+    isServerMeasurable: true,
+    requirement: {
+      type: 'points',
+      target: 10000,
+      unit: 'XP',
+      actionText: 'Cumuler 10000 XP'
+    },
+    defaultCongrats: '10000 XP ! Votre légende est écrite dans AfriSOS.'
   }
 ];
 

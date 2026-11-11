@@ -563,6 +563,33 @@ export interface ServerSkillNode {
 
 export const SERVER_PHYSICAL_SAFETY_SKILL_IDS = PHYSICAL_SAFETY_SKILL_IDS;
 
+/**
+ * Outils Gemini débloqués par les compétences de Raphaël (clé = nom de l'outil = impactDetail de la compétence).
+ * Un outil n'est proposé au modèle QUE si le citoyen a débloqué la compétence correspondante (ou s'il est Fondateur).
+ */
+const SKILL_TOOL_DECLARATIONS: Record<string, FunctionDeclaration> = {
+  getActiveRoute: { name: "getActiveRoute", description: "Itinéraire actif de l'utilisateur et dangers détectés sur le trajet.", parameters: { type: Type.OBJECT, properties: {} } },
+  getTimeRiskProfile: { name: "getTimeRiskProfile", description: "Profil de risque d'un quartier selon l'heure (statistiques d'incidents récentes).", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING }, hourOfDay: { type: Type.NUMBER } } } },
+  getProviderHistory: { name: "getProviderHistory", description: "Historique et fiabilité d'un prestataire de services (dépanneur, mécanicien...).", parameters: { type: Type.OBJECT, properties: { providerId: { type: Type.STRING }, serviceType: { type: Type.STRING } } } },
+  checkScamSignal: { name: "checkScamSignal", description: "Vérifie un numéro, lien ou compte signalé comme arnaque.", parameters: { type: Type.OBJECT, properties: { type: { type: Type.STRING }, valeur: { type: Type.STRING } }, required: ["type", "valeur"] } },
+  analyzeSuspiciousMessage: { name: "analyzeSuspiciousMessage", description: "Analyse un SMS ou message suspect (faux message mobile money, hameçonnage).", parameters: { type: Type.OBJECT, properties: { messageText: { type: Type.STRING } }, required: ["messageText"] } },
+  getFloodRisk: { name: "getFloodRisk", description: "Risque d'inondation ou d'éboulement actif dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  getOutageStatus: { name: "getOutageStatus", description: "Coupures d'eau ou d'électricité signalées récemment dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  estimateCeremonyBudget: { name: "estimateCeremonyBudget", description: "Estimation indicative du budget d'une cérémonie (mariage, baptême, funérailles).", parameters: { type: Type.OBJECT, properties: { region: { type: Type.STRING }, type: { type: Type.STRING } } } },
+  getVendorTrust: { name: "getVendorTrust", description: "Indice de confiance communautaire d'un commerçant ou vendeur.", parameters: { type: Type.OBJECT, properties: { name: { type: Type.STRING } }, required: ["name"] } },
+  getMyProofs: { name: "getMyProofs", description: "Liste les preuves horodatées enregistrées par l'utilisateur.", parameters: { type: Type.OBJECT, properties: {} } },
+  buildIncidentReport: { name: "buildIncidentReport", description: "Prépare un rapport d'incident structuré à partir d'une description et de preuves.", parameters: { type: Type.OBJECT, properties: { description: { type: Type.STRING }, proofIds: { type: Type.ARRAY, items: { type: Type.STRING } } }, required: ["description"] } },
+  getProcedureSteps: { name: "getProcedureSteps", description: "Étapes d'une démarche administrative courante (carte d'identité, casier, etc.).", parameters: { type: Type.OBJECT, properties: { procedure: { type: Type.STRING } }, required: ["procedure"] } },
+  getPharmaciesGarde: { name: "getPharmaciesGarde", description: "Pharmacies de garde dans une commune.", parameters: { type: Type.OBJECT, properties: { commune: { type: Type.STRING } } } },
+  getNeighborhoodStory: { name: "getNeighborhoodStory", description: "Histoire et ambiance d'un quartier (Griot de quartier).", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  compareMobileMoneyFees: { name: "compareMobileMoneyFees", description: "Compare les frais de transfert entre opérateurs Mobile Money pour un montant.", parameters: { type: Type.OBJECT, properties: { amount: { type: Type.NUMBER }, type: { type: Type.STRING } }, required: ["amount"] } },
+  estimateTransportCost: { name: "estimateTransportCost", description: "Estime le coût d'un trajet (taxi, wôrô-wôrô, gbaka) entre deux lieux.", parameters: { type: Type.OBJECT, properties: { from: { type: Type.STRING }, to: { type: Type.STRING } }, required: ["from", "to"] } },
+  startWalkSession: { name: "startWalkSession", description: "Démarre un suivi de marche vers une destination. À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { destination: { type: Type.STRING }, etaMinutes: { type: Type.NUMBER } }, required: ["destination"] } },
+  saveRideRecord: { name: "saveRideRecord", description: "Enregistre la plaque et le véhicule d'une course (Témoin de trajet). À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { plate: { type: Type.STRING }, vehicleType: { type: Type.STRING }, position: { type: Type.STRING } } } },
+  startSchoolTrip: { name: "startSchoolTrip", description: "Lance un suivi d'escorte scolaire pour un proche. À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { memberId: { type: Type.STRING }, expectedArrival: { type: Type.STRING } } } },
+  triggerNearestSentinelAlert: { name: "triggerNearestSentinelAlert", description: "Alerte la sentinelle la plus proche. À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING }, incidentType: { type: Type.STRING } } } }
+};
+
 export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
   // ==================== NOYAU CENTRAL (RANG 0) ====================
   {
@@ -10406,6 +10433,41 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       ? (globalSkills || []).filter((sk: any) => isUserFounder || (!sk.partnershipRequired && citizenSkills[sk.id] === true))
       : [];
 
+    // Compétences RÉELLEMENT actives : outils (gemini_tool), consignes (prompt_directive) et savoirs (knowledge_entry)
+    const unlockedSkillNodes: ServerSkillNode[] = [];
+    if (isSkillsModuleAvailable) {
+      const seenSkillIds = new Set<string>();
+      for (const sk of (globalSkills || []) as any[]) {
+        if (!sk?.id || seenSkillIds.has(sk.id) || sk.enabled === false) continue;
+        const ref = SERVER_INITIAL_SKILL_TREE.find(n => n.id === sk.id);
+        const merged = { ...(ref || {}), ...sk } as ServerSkillNode;
+        if (!merged.impactType && ref?.impactType) merged.impactType = ref.impactType;
+        if (!merged.impactDetail && ref?.impactDetail) merged.impactDetail = ref.impactDetail;
+        if (!hasCitizenSkill(merged.id)) continue;
+        seenSkillIds.add(merged.id);
+        unlockedSkillNodes.push(merged);
+      }
+    }
+    const skillToolDeclarations: FunctionDeclaration[] = [];
+    {
+      const seenTools = new Set<string>(toolsDeclarations.map(t => t.name as string));
+      for (const node of unlockedSkillNodes) {
+        if (node.impactType !== 'gemini_tool' || !node.impactDetail) continue;
+        const decl = SKILL_TOOL_DECLARATIONS[node.impactDetail];
+        if (decl && !seenTools.has(node.impactDetail)) {
+          seenTools.add(node.impactDetail);
+          skillToolDeclarations.push(decl);
+        }
+      }
+    }
+    const skillDirectiveLines = unlockedSkillNodes
+      .filter(n => (n.impactType === 'prompt_directive' || n.impactType === 'knowledge_entry') && n.impactDetail)
+      .slice(0, 10)
+      .map(n => `- ${n.name} : ${String(n.impactDetail).slice(0, 220)}`);
+    const skillToolLines = unlockedSkillNodes
+      .filter(n => n.impactType === 'gemini_tool' && n.impactDetail && SKILL_TOOL_DECLARATIONS[n.impactDetail])
+      .map(n => `- ${n.name} (outil ${n.impactDetail}) : ${String(n.description || '').slice(0, 120)}`);
+
     // Filtrage des FAQ : uniquement les entrées valides et non liées à des modules verrouillés/masqués
     const filteredFaqItems = (allFaqItems || []).filter(faq => {
       if (isUserFounder) return true;
@@ -10430,7 +10492,13 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       officialDataBlock += `- Capacités Raphaël actives : ${availableRaphaelFeatures.slice(0, 6).map(f => f.title).join(', ')}\n`;
     }
     if (availableSkillsForPrompt.length > 0) {
-      officialDataBlock += `- Compétences débloquées : ${availableSkillsForPrompt.slice(0, 8).map((s: any) => s.title || s.id).join(', ')}\n`;
+      officialDataBlock += `- Compétences débloquées : ${availableSkillsForPrompt.slice(0, 12).map((s: any) => s.name || s.title || s.id).join(', ')}\n`;
+    }
+    if (skillToolLines.length > 0) {
+      officialDataBlock += `\nCOMPÉTENCES-OUTILS ACTIVES (utilise-les spontanément dès qu'elles répondent à la question, sans demander la permission) :\n${skillToolLines.join('\n')}\n`;
+    }
+    if (skillDirectiveLines.length > 0) {
+      officialDataBlock += `\nCOMPÉTENCES-CONSIGNES ACTIVES (applique-les dans tes réponses) :\n${skillDirectiveLines.join('\n')}\n`;
     }
     if (officialContact) {
       const waLink = getWhatsAppLink(officialContact.whatsapp, officialContact.whatsappMessage);
@@ -10610,6 +10678,12 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       prompt.toLowerCase().match(/(météo|meteo|pluie|température|temperature|rumeur|arnaque|escroc|faux|numéro suspect|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|koumassi|port-bouët|attécoubé|bingerville|anyama|songon|en cours|actuellement)/i)
     );
     const enabledToolsDeclarations: FunctionDeclaration[] = needsToolsQuery ? [...toolsDeclarations] : [];
+    // Outils des compétences débloquées : disponibles pour toute vraie question (hors "comment faire" et bavardage très court)
+    if (skillToolDeclarations.length > 0 && !isHowToUsageQuestion && prompt.trim().length > 12) {
+      for (const decl of skillToolDeclarations) {
+        if (!enabledToolsDeclarations.some(t => t.name === decl.name)) enabledToolsDeclarations.push(decl);
+      }
+    }
 
     // Outil unique performAppAction (Lot A) déclaré uniquement si l'intention d'action est détectée
     if (userHasActionIntent) {
