@@ -22233,7 +22233,7 @@ async function startServer() {
       const g = await getGroupAsMember(String(req.params.id), authUser.uid);
       if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
       const snap = await g.ref.collection("messages").orderBy("createdAt", "desc").limit(50).get();
-      const messages = snap.docs.map((d) => {
+      const messages = snap.docs.filter((d) => (d.data() as any).hidden !== true).map((d) => {
         const m: any = d.data();
         return { id: d.id, pseudo: m.pseudo, text: m.text, createdAt: m.createdAt, mine: m.authorUid === authUser.uid };
       }).reverse();
@@ -22267,6 +22267,66 @@ async function startServer() {
       return res.status(200).json({ success: true });
     } catch (err: any) {
       console.error("[Neighborhood post]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // Signalement d'un message (par un membre) : 3 signalements distincts masquent le message
+  app.post("/api/neighborhood/:id/messages/:msgId/report", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
+      const g = await getGroupAsMember(String(req.params.id), authUser.uid);
+      if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
+      const msgRef = g.ref.collection("messages").doc(String(req.params.msgId));
+      const reason = cleanText(req.body?.reason, 120);
+      const result = await adminDb.runTransaction(async (tx) => {
+        const snap = await tx.get(msgRef);
+        if (!snap.exists) return "MISSING";
+        const m: any = snap.data();
+        if (m.authorUid === authUser.uid) return "OWN";
+        const reporters: string[] = Array.isArray(m.reportedBy) ? m.reportedBy : [];
+        if (reporters.includes(authUser.uid)) return "DUP";
+        const next = [...reporters, authUser.uid];
+        tx.update(msgRef, { reportedBy: next, hidden: next.length >= 3 || m.hidden === true });
+        tx.set(adminDb!.collection("neighborhoodReports").doc(), {
+          groupId: g.ref.id, messageId: msgRef.id, reporterUid: authUser.uid, reason,
+          createdAt: new Date().toISOString(), status: "PENDING"
+        });
+        return "OK";
+      });
+      if (result === "MISSING") return res.status(404).json({ success: false, error: "Message introuvable." });
+      if (result === "OWN") return res.status(400).json({ success: false, error: "Tu ne peux pas signaler ton propre message." });
+      if (result === "DUP") return res.status(409).json({ success: false, error: "Tu as déjà signalé ce message." });
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error("[Neighborhood report]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // Suppression d'un message par le créateur du groupe (ou l'auteur du message)
+  app.delete("/api/neighborhood/:id/messages/:msgId", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
+      const g = await getGroupAsMember(String(req.params.id), authUser.uid);
+      if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
+      const msgRef = g.ref.collection("messages").doc(String(req.params.msgId));
+      const snap = await msgRef.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "Message introuvable." });
+      const m: any = snap.data();
+      if (g.data.ownerUid !== authUser.uid && m.authorUid !== authUser.uid) {
+        return res.status(403).json({ success: false, error: "Action réservée au créateur du groupe." });
+      }
+      await msgRef.delete();
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error("[Neighborhood delete message]", err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
     }
   });
@@ -22332,11 +22392,13 @@ async function startServer() {
         adminDb.collection("referralRedemptions").where("rewardStatus", "==", "PENDING").count().get(),
         adminDb.collection("neighborhoodGroups").count().get()
       ]);
+      const reportsSnap = await adminDb.collection("neighborhoodReports").where("status", "==", "PENDING").count().get();
       return res.status(200).json({
         success: true,
         referrals: red.data().count,
         referralsRewardPending: pending.data().count,
-        neighborhoodGroups: groups.data().count
+        neighborhoodGroups: groups.data().count,
+        neighborhoodReportsPending: reportsSnap.data().count
       });
     } catch (err: any) {
       console.error("[Founder community stats]", err);
