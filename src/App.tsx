@@ -74,6 +74,7 @@ import { AlertRepository } from './repositories/AlertRepository';
 import { Alert } from './types';
 import { PublicationRepository } from './repositories/PublicationRepository';
 import { PublicationService } from './services/PublicationService';
+import { PresenceService } from './services/communityService';
 import { FOUNDER_EMAIL, isSupremeFounder } from './services/SentinelService';
 import { useSupremeFounderClaim } from './config/founder';
 import { 
@@ -322,6 +323,35 @@ function MainAppContent() {
   useEffect(() => {
     if (!firebaseUser?.uid) return;
     EmergencyContactRepository.syncWithServer().catch(() => {});
+  }, [firebaseUser?.uid]);
+
+  // Suivi d'activité pour la fenêtre « Connexions en direct » du Fondateur (le serveur l'ignore tant que le module est désactivé)
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const send = async (start: boolean) => {
+      if (stopped || (typeof document !== 'undefined' && document.visibilityState === 'hidden' && !start)) return;
+      try {
+        const r = await PresenceService.ping(start);
+        if (!r.tracking) {
+          stopped = true;
+          if (timer) clearInterval(timer);
+        }
+      } catch {}
+    };
+    let isStart = true;
+    try {
+      isStart = sessionStorage.getItem('afrisos_presence_started') !== uid;
+      if (isStart) sessionStorage.setItem('afrisos_presence_started', uid);
+    } catch {}
+    send(isStart);
+    timer = setInterval(() => send(false), 180000);
+    return () => {
+      stopped = true;
+      if (timer) clearInterval(timer);
+    };
   }, [firebaseUser?.uid]);
 
   // Navigation stack to keep track of previous views (Android Back Navigation)

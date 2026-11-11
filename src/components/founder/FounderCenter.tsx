@@ -61,6 +61,7 @@ import { ReceiptsManager } from './ReceiptsManager';
 import { LanguageManagerCenter } from './LanguageManagerCenter';
 import { MissingPersonsManager } from './MissingPersonsManager';
 import { CommunityTrustCenter } from './CommunityTrustCenter';
+import { FounderLiveConnections } from './FounderLiveConnections';
 import { HomeStudioCenter } from './HomeStudioCenter';
 import { PublicationService } from '../../services/PublicationService';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
@@ -457,6 +458,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             sentinelsList={sentinelsList}
           />
         </ViewScrollContainer>
+        {activeTab === 'overview' && <FounderLiveConnections />}
 
         <ViewScrollContainer viewKey="founder-command" isActive={activeTab === 'command'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <LiveCommandCenter 
