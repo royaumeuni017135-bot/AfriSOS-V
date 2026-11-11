@@ -210,6 +210,16 @@ service cloud.firestore {
       }
     }
 
+    // Numéros de veille : lecture Fondateur seulement, écriture via le serveur uniquement
+    match /watcherNumbers/{numberId} {
+      allow read: if isFounder();
+      allow write: if false;
+    }
+    match /watcherNumberSettings/{settingId} {
+      allow read: if isFounder();
+      allow write: if false;
+    }
+
     // Account Trash collection (Corbeille des comptes en cours de suppression)
     match /accountTrash/{trashUid} {
       allow read: if isFounder();
