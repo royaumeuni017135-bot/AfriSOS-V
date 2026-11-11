@@ -2702,5 +2702,29 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     dependencies: [],
     updatedAt: new Date().toISOString(),
     updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  {
+    id: 'campaigns',
+    name: 'Campagnes de récompense (Fondateur)',
+    shortDescription: 'Campagnes automatiques de récompense en jetons.',
+    description: 'Interrupteur des campagnes de récompense. Désactivé par défaut : tant qu il n est pas actif, aucune campagne ne tourne et aucune récompense n est versée. Les campagnes se créent dans le Centre Fondateur.',
+    category: 'services',
+    status: 'HIDDEN',
+    isCitizenVisible: false,
+    comingSoonMessage: 'Indisponible.',
+    maintenanceMessage: 'Indisponible.',
+    route: 'founder',
+    componentName: 'CampaignsCenter',
+    allowGuest: false,
+    allowUser: false,
+    allowedRoles: ['FOUNDER'],
+    showInNav: false,
+    showInDrawer: false,
+    showInExplore: false,
+    showInProfile: false,
+    showInHome: false,
+    dependencies: [],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
   }
 ];

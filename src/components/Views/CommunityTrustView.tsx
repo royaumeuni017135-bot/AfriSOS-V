@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Users, Gift, CheckCircle2, ShieldCheck, Copy, Send, LogOut, Plus, ArrowLeft } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { CommunityService } from '../../services/communityService';
+import { CommunityService, CampaignService, CurrentCampaign } from '../../services/communityService';
 import { EmergencyContactRepository } from '../../repositories/EmergencyContactRepository';
 
 interface Props {
@@ -37,8 +37,10 @@ const ReferralSection: React.FC<{ notify?: (m: string) => void }> = ({ notify })
   const [error, setError] = useState('');
   const [entered, setEntered] = useState('');
   const [busy, setBusy] = useState(false);
+  const [campaign, setCampaign] = useState<CurrentCampaign | null>(null);
   useEffect(() => {
     CommunityService.myReferral().then(setInfo).catch((e) => setError(e.message));
+    CampaignService.current().then((r) => setCampaign(r.campaign)).catch(() => {});
   }, []);
   const redeem = async () => {
     setBusy(true);
@@ -73,6 +75,35 @@ const ReferralSection: React.FC<{ notify?: (m: string) => void }> = ({ notify })
           <p className="text-xs text-[#57524D] dark:text-slate-400">{error || 'Chargement…'}</p>
         )}
       </div>
+      {campaign && (
+        <div className={card}>
+          <p className="text-sm font-bold text-[#171513] dark:text-white">🎁 {campaign.name}</p>
+          <p className="text-xs text-[#57524D] dark:text-slate-400">{campaign.description}</p>
+          {campaign.started ? (
+            <>
+              <p className="text-xs text-[#8A6A12] dark:text-[#D4AF37]">{campaign.myCount} filleul(s) actif(s) · fin le {new Date(campaign.endsAt).toLocaleDateString('fr-FR')}</p>
+              <div className="space-y-1.5">
+                {campaign.tiers.map((t, i) => {
+                  const done = campaign.reached.includes(i);
+                  const pct = Math.min(100, Math.round((campaign.myCount / t.target) * 100));
+                  return (
+                    <div key={i} className="space-y-0.5">
+                      <div className="flex justify-between text-[11px] text-[#57524D] dark:text-slate-300">
+                        <span>{done ? '✅' : '🎯'} {t.target} filleuls actifs</span>
+                        <span>+{t.tokens} jetons</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden"><div className="h-1.5 rounded-full bg-[#D4AF37]" style={{ width: `${pct}%` }} /></div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] text-[#57524D] dark:text-slate-400">Un filleul est « actif » quand il a vérifié son email et fait une première action. Les récompenses arrivent automatiquement.</p>
+            </>
+          ) : (
+            <p className="text-xs text-[#8A6A12] dark:text-[#D4AF37]">Début le {new Date(campaign.startsAt).toLocaleDateString('fr-FR')}. Prépare-toi à inviter tes proches !</p>
+          )}
+        </div>
+      )}
       <div className={card}>
         <p className="text-sm font-bold text-[#171513] dark:text-white">Tu as un code ?</p>
         <div className="flex gap-2">

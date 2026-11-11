@@ -10289,7 +10289,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     Object.entries(effectiveModulesMap).forEach(([mKey, mData]: [string, any]) => {
       if (isModuleOperationalForUser(mKey)) {
         availableModuleIds.add(mKey);
-        if (!mKey.startsWith('drawer_') && !mData?.isSubFeature && mKey !== 'founder_live_connections') {
+        if (!mKey.startsWith('drawer_') && !mData?.isSubFeature && mKey !== 'founder_live_connections' && mKey !== 'campaigns') {
           availableModuleNames.push(mData?.name || mKey);
         }
       } else {
@@ -22333,6 +22333,316 @@ async function startServer() {
     }
   });
 
+  // =====================================================================
+  // COMMUNICATIONS (annonces dans « Communication & Alertes ») + CAMPAGNES AUTOMATIQUES
+  // =====================================================================
+  const moduleActiveCache = new Map<string, { on: boolean; at: number }>();
+  const isModuleStatusActive = async (moduleId: string): Promise<boolean> => {
+    const hit = moduleActiveCache.get(moduleId);
+    if (hit && Date.now() - hit.at < 60_000) return hit.on;
+    let on = false;
+    try {
+      if (adminDb) {
+        const d = await adminDb.collection("systemModules").doc(moduleId).get();
+        on = d.exists && String(d.data()?.status || "").toUpperCase() === "ACTIVE";
+      }
+    } catch { on = false; }
+    moduleActiveCache.set(moduleId, { on, at: Date.now() });
+    return on;
+  };
+
+  const COMM_CATEGORIES = ["alert", "news", "service", "safety"];
+  const publishCommunication = async (input: { title: string; message: string; category?: string; publishAt?: string; campaignId?: string; uid?: string }) => {
+    const nowIso = new Date().toISOString();
+    const doc = {
+      category: COMM_CATEGORIES.includes(String(input.category)) ? input.category : "news",
+      title: cleanText(input.title, 120),
+      message: cleanText(input.message, 1000),
+      publishAt: input.publishAt || nowIso,
+      createdAt: nowIso,
+      ...(input.campaignId ? { campaignId: input.campaignId } : {})
+    };
+    const col = input.uid
+      ? adminDb!.collection("users").doc(input.uid).collection("communications")
+      : adminDb!.collection("communications");
+    const ref = await col.add(doc);
+    commCache.at = 0;
+    return ref.id;
+  };
+
+  const commCache: { at: number; items: any[] } = { at: 0, items: [] };
+  const loadGlobalComms = async () => {
+    if (Date.now() - commCache.at < 30_000) return commCache.items;
+    const snap = await adminDb!.collection("communications").where("publishAt", "<=", new Date().toISOString()).orderBy("publishAt", "desc").limit(30).get();
+    commCache.items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any), personal: false }));
+    commCache.at = Date.now();
+    return commCache.items;
+  };
+
+  app.get("/api/communications", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const [global, personalSnap, stateSnap] = await Promise.all([
+        loadGlobalComms(),
+        adminDb.collection("users").doc(authUser.uid).collection("communications").orderBy("publishAt", "desc").limit(15).get().catch(() => null),
+        adminDb.collection("users").doc(authUser.uid).collection("communicationState").doc("main").get().catch(() => null)
+      ]);
+      const personal = personalSnap ? personalSnap.docs.map(d => ({ id: d.id, ...(d.data() as any), personal: true })) : [];
+      const items = [...global, ...personal].sort((a: any, b: any) => String(b.publishAt).localeCompare(String(a.publishAt))).slice(0, 40);
+      const lastSeenAt: string = (stateSnap && stateSnap.exists && stateSnap.data()?.lastSeenAt) || new Date(Date.now() - 7 * 86400000).toISOString();
+      const unread = items.filter((i: any) => String(i.publishAt) > lastSeenAt).length;
+      return res.json({ success: true, items, unread, lastSeenAt });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur de lecture." });
+    }
+  });
+
+  app.post("/api/communications/seen", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      await adminDb.collection("users").doc(authUser.uid).collection("communicationState").doc("main").set({ lastSeenAt: new Date().toISOString() }, { merge: true });
+      return res.json({ success: true });
+    } catch {
+      return res.status(500).json({ success: false, error: "Erreur d'enregistrement." });
+    }
+  });
+
+  app.get("/api/founder/communications", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const snap = await adminDb.collection("communications").orderBy("publishAt", "desc").limit(20).get();
+    return res.json({ success: true, items: snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })) });
+  });
+
+  app.post("/api/founder/communications", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const title = cleanText(req.body?.title, 120);
+    const message = cleanText(req.body?.message, 1000);
+    if (!title || !message) return res.status(400).json({ success: false, error: "Titre et message requis." });
+    let publishAt: string | undefined;
+    if (req.body?.publishAt) {
+      const t = Date.parse(String(req.body.publishAt));
+      if (!Number.isFinite(t)) return res.status(400).json({ success: false, error: "Date invalide." });
+      publishAt = new Date(t).toISOString();
+    }
+    const id = await publishCommunication({ title, message, category: req.body?.category, publishAt });
+    return res.json({ success: true, id });
+  });
+
+  app.delete("/api/founder/communications/:id", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    await adminDb.collection("communications").doc(cleanText(req.params.id, 128)).delete();
+    commCache.at = 0;
+    return res.json({ success: true });
+  });
+
+  // ---------------- Campagnes de récompense (automatiques) ----------------
+  const sanitizeCampaign = (b: any) => {
+    const name = cleanText(b?.name, 80);
+    const description = cleanText(b?.description, 400);
+    const startMs = Date.parse(String(b?.startsAt));
+    const endMs = Date.parse(String(b?.endsAt));
+    if (!name) return { error: "Donne un nom à la campagne." };
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return { error: "Dates invalides : la fin doit suivre le début." };
+    const tiersIn = Array.isArray(b?.tiers) ? b.tiers.slice(0, 6) : [];
+    const tiers = tiersIn
+      .map((t: any) => ({ target: Math.floor(Number(t?.target)), tokens: Math.floor(Number(t?.tokens)) }))
+      .filter((t: any) => t.target >= 1 && t.target <= 1000 && t.tokens >= 1 && t.tokens <= 1000)
+      .sort((a: any, b2: any) => a.target - b2.target);
+    if (tiers.length === 0) return { error: "Ajoute au moins un palier valide." };
+    const tokenBudget = Math.floor(Number(b?.tokenBudget));
+    if (!Number.isFinite(tokenBudget) || tokenBudget < 1 || tokenBudget > 1000000) return { error: "Le plafond de jetons doit être entre 1 et 1 000 000." };
+    const preAnnounceDays = Math.max(0, Math.min(30, Math.floor(Number(b?.preAnnounceDays) || 0)));
+    return { value: { name, description, startsAt: new Date(startMs).toISOString(), endsAt: new Date(endMs).toISOString(), tiers, tokenBudget, preAnnounceDays } };
+  };
+
+  app.get("/api/founder/campaigns", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const snap = await adminDb.collection("campaigns").orderBy("createdAt", "desc").limit(20).get();
+    return res.json({ success: true, moduleActive: await isModuleStatusActive("campaigns"), items: snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })) });
+  });
+
+  app.post("/api/founder/campaigns", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const parsed: any = sanitizeCampaign(req.body);
+    if (parsed.error) return res.status(400).json({ success: false, error: parsed.error });
+    const nowIso = new Date().toISOString();
+    const ref = adminDb.collection("campaigns").doc();
+    await ref.set({ ...parsed.value, id: ref.id, objective: "ACTIVE_REFERRALS", status: "DRAFT", tokensGranted: 0, preAnnounced: false, startAnnounced: false, createdAt: nowIso, createdBy: f.email || "" });
+    return res.json({ success: true, id: ref.id });
+  });
+
+  app.post("/api/founder/campaigns/:id/status", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const status = String(req.body?.status || "");
+    if (!["DRAFT", "LAUNCHED", "PAUSED", "ENDED"].includes(status)) return res.status(400).json({ success: false, error: "Statut invalide." });
+    const ref = adminDb.collection("campaigns").doc(cleanText(req.params.id, 128));
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ success: false, error: "Campagne introuvable." });
+    await ref.set({ status, updatedAt: new Date().toISOString() }, { merge: true });
+    if (status === "LAUNCHED") void runCampaignTick();
+    return res.json({ success: true });
+  });
+
+  app.delete("/api/founder/campaigns/:id", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const ref = adminDb.collection("campaigns").doc(cleanText(req.params.id, 128));
+    const snap = await ref.get();
+    if (snap.exists && snap.data()?.status === "LAUNCHED") return res.status(409).json({ success: false, error: "Mets d'abord la campagne en pause." });
+    if (snap.exists && Number(snap.data()?.tokensGranted || 0) > 0) return res.status(409).json({ success: false, error: "Des récompenses ont déjà été versées : termine la campagne au lieu de la supprimer." });
+    await ref.delete();
+    return res.json({ success: true });
+  });
+
+  const grantCampaignTier = async (cid: string, uid: string, tierIdx: number, tokens: number, campaignName: string): Promise<"OK" | "DONE" | "BUDGET"> => {
+    const nowIso = new Date().toISOString();
+    const rewardRef = adminDb!.collection("campaignRewards").doc(`${cid}_${uid}_${tierIdx}`);
+    const campRef = adminDb!.collection("campaigns").doc(cid);
+    const mainRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("main");
+    const curRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("current");
+    const out = await adminDb!.runTransaction(async (tx) => {
+      const [rs, cs, ms, cus] = await Promise.all([tx.get(rewardRef), tx.get(campRef), tx.get(mainRef), tx.get(curRef)]);
+      if (rs.exists) return "DONE";
+      const granted = Number(cs.data()?.tokensGranted || 0);
+      const budget = Number(cs.data()?.tokenBudget || 0);
+      if (granted + tokens > budget) return "BUDGET";
+      const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cus.exists ? cus.data()?.balance : 0)) || 0);
+      const nb = bal + tokens;
+      tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+      tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+      const lref = adminDb!.collection("tokenLedger").doc();
+      tx.set(lref, { id: lref.id, uid, type: "campaign_reward", amount: tokens, balanceAfter: nb, note: `Campagne ${campaignName} (palier ${tierIdx + 1})`, createdAt: nowIso });
+      tx.set(rewardRef, { campaignId: cid, uid, tierIdx, tokens, createdAt: nowIso });
+      tx.update(campRef, { tokensGranted: granted + tokens });
+      return "OK";
+    });
+    if (out === "OK") {
+      await publishCommunication({ uid, category: "news", campaignId: cid, title: "🎉 Palier atteint !", message: `Bravo ! Tu as atteint le palier ${tierIdx + 1} de la campagne « ${campaignName} » : +${tokens} jeton(s) ajouté(s) à ta sacoche.` }).catch(() => {});
+    }
+    return out as any;
+  };
+
+  const processCampaignRewards = async (cid: string, c: any) => {
+    const reds = await adminDb!.collection("referralRedemptions").where("redeemedAt", ">=", c.startsAt).limit(400).get();
+    const counts = new Map<string, number>();
+    let checks = 0;
+    for (const d of reds.docs) {
+      const r: any = d.data();
+      if (!r.referrerUid) continue;
+      const eligKey = `elig_${cid}`;
+      let eligible = r[eligKey] === true;
+      if (!eligible && checks < 40) {
+        checks++;
+        const [authRec, pubs, incs] = await Promise.all([
+          adminAuth ? adminAuth.getUser(d.id).catch(() => null) : Promise.resolve(null),
+          adminDb!.collection("publications").where("authorId", "==", d.id).limit(1).get().catch(() => null),
+          adminDb!.collection("incidents").where("authorId", "==", d.id).limit(1).get().catch(() => null)
+        ]);
+        if (authRec?.emailVerified && ((pubs && !pubs.empty) || (incs && !incs.empty))) {
+          eligible = true;
+          await d.ref.set({ [eligKey]: true }, { merge: true });
+        }
+      }
+      if (eligible) counts.set(String(r.referrerUid), (counts.get(String(r.referrerUid)) || 0) + 1);
+    }
+    for (const [uid, n] of counts) {
+      for (let i = 0; i < c.tiers.length; i++) {
+        if (n >= c.tiers[i].target) {
+          const out = await grantCampaignTier(cid, uid, i, c.tiers[i].tokens, c.name);
+          if (out === "BUDGET") {
+            await adminDb!.collection("campaigns").doc(cid).set({ status: "ENDED", endedReason: "BUDGET", updatedAt: new Date().toISOString() }, { merge: true });
+            await publishCommunication({ campaignId: cid, category: "news", title: `Campagne « ${c.name} » terminée`, message: "Le total de récompenses prévu a été atteint. Merci à tous les participants !" }).catch(() => {});
+            return;
+          }
+        }
+      }
+    }
+  };
+
+  let campaignTickRunning = false;
+  const runCampaignTick = async () => {
+    if (campaignTickRunning || !adminDb) return;
+    campaignTickRunning = true;
+    try {
+      if (!(await isModuleStatusActive("campaigns"))) return;
+      const snap = await adminDb.collection("campaigns").where("status", "==", "LAUNCHED").limit(10).get();
+      const now = Date.now();
+      for (const d of snap.docs) {
+        const c: any = d.data();
+        const startMs = Date.parse(c.startsAt);
+        const endMs = Date.parse(c.endsAt);
+        const preMs = startMs - Number(c.preAnnounceDays || 0) * 86400000;
+        if (now >= endMs) {
+          await d.ref.set({ status: "ENDED", endedReason: "DATE", updatedAt: new Date().toISOString() }, { merge: true });
+          await publishCommunication({ campaignId: d.id, category: "news", title: `Campagne « ${c.name} » terminée`, message: "Merci à tous les participants !" }).catch(() => {});
+          continue;
+        }
+        if (!c.preAnnounced && Number(c.preAnnounceDays || 0) > 0 && now >= preMs && now < startMs) {
+          await d.ref.set({ preAnnounced: true }, { merge: true });
+          await publishCommunication({ campaignId: d.id, category: "news", title: `🎁 Bientôt : ${c.name}`, message: `${c.description || "Une nouvelle campagne arrive."} Début le ${new Date(startMs).toLocaleDateString("fr-FR")}. Prépare-toi à inviter tes proches !` }).catch(() => {});
+        }
+        if (now >= startMs) {
+          if (!c.startAnnounced) {
+            await d.ref.set({ startAnnounced: true, preAnnounced: true }, { merge: true });
+            await publishCommunication({ campaignId: d.id, category: "news", title: `🚀 C'est parti : ${c.name}`, message: `${c.description || ""} Fin le ${new Date(endMs).toLocaleDateString("fr-FR")}. Invite tes proches depuis la page Parrainage : les récompenses arrivent automatiquement.`.trim() }).catch(() => {});
+          }
+          await processCampaignRewards(d.id, c);
+        }
+      }
+    } catch (e) {
+      console.error("[Campaign tick]", e);
+    } finally {
+      campaignTickRunning = false;
+    }
+  };
+
+  app.get("/api/campaigns/current", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb || !(await isModuleStatusActive("campaigns"))) return res.json({ success: true, campaign: null });
+      const snap = await adminDb.collection("campaigns").where("status", "==", "LAUNCHED").limit(5).get();
+      const now = Date.now();
+      const docSnap = snap.docs.find(d => {
+        const c: any = d.data();
+        return now < Date.parse(c.endsAt) && now >= Date.parse(c.startsAt) - Number(c.preAnnounceDays || 0) * 86400000;
+      });
+      if (!docSnap) return res.json({ success: true, campaign: null });
+      const c: any = docSnap.data();
+      const started = now >= Date.parse(c.startsAt);
+      let myCount = 0;
+      let reached: number[] = [];
+      if (started) {
+        const [cnt, ...rw] = await Promise.all([
+          adminDb.collection("referralRedemptions").where("referrerUid", "==", authUser.uid).where(`elig_${docSnap.id}`, "==", true).count().get().catch(() => null),
+          ...c.tiers.map((_: any, i: number) => adminDb!.collection("campaignRewards").doc(`${docSnap.id}_${authUser.uid}_${i}`).get())
+        ]);
+        myCount = cnt ? cnt.data().count : 0;
+        reached = rw.map((s: any, i: number) => (s.exists ? i : -1)).filter((i: number) => i >= 0);
+      }
+      return res.json({ success: true, campaign: { id: docSnap.id, name: c.name, description: c.description, startsAt: c.startsAt, endsAt: c.endsAt, started, tiers: c.tiers, myCount, reached } });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur de lecture." });
+    }
+  });
+
   // --- Voisinage : groupes privés (accès par code, tout passe par le serveur) ---
   const getGroupAsMember = async (groupId: string, uid: string) => {
     const snap = await adminDb!.collection("neighborhoodGroups").doc(groupId).get();
@@ -23209,6 +23519,10 @@ async function startServer() {
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`AfriSOS Server running on http://0.0.0.0:${PORT}`);
+    // Campagnes de récompense : vérification toutes les 5 minutes (ignorée tant que le module « campaigns » n'est pas actif)
+    if (process.env.NODE_ENV !== "test") {
+      setInterval(() => { void runCampaignTick(); }, 5 * 60 * 1000);
+    }
   });
 }
 

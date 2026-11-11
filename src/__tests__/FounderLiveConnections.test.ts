@@ -61,3 +61,25 @@ describe('Parrainage : bonus piloté par le Fondateur', () => {
     expect(read('src/components/Views/ProfileView.tsx')).toContain("checkVisible('community_trust') && checkVisible('referral')");
   });
 });
+
+describe('Campagnes automatiques + annonces dans Communication & Alertes', () => {
+  const s = read('server.ts');
+  it('le module campagnes est masqué par défaut et le moteur l’ignore tant qu’il n’est pas actif', () => {
+    const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'campaigns');
+    expect(m?.status).toBe('HIDDEN');
+    expect(s).toContain('if (!(await isModuleStatusActive("campaigns"))) return;');
+  });
+  it('chaque palier n’est versé qu’une fois et respecte le plafond', () => {
+    expect(s).toContain('campaignRewards');
+    expect(s).toContain('granted + tokens > budget');
+    expect(s).toContain('if (rs.exists) return "DONE";');
+  });
+  it('les routes de gestion sont réservées au Fondateur', () => {
+    const block = s.slice(s.indexOf('/api/founder/communications'), s.indexOf('grantCampaignTier'));
+    expect((block.match(/verifyFounderAuth/g) || []).length).toBeGreaterThanOrEqual(7);
+  });
+  it('les annonces vont dans Communication & Alertes, pas dans les notifications', () => {
+    expect(read('src/components/Views/CommunicationsView.tsx')).toContain('CommunicationsService.list()');
+    expect(read('src/components/Navigation/LeftDrawer.tsx')).toContain('commUnread');
+  });
+});

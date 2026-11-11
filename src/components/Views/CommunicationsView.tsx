@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
+import { CommunicationsService } from '../../services/communityService';
 
 interface CommunicationsViewProps {
   onBack: () => void;
@@ -28,15 +29,40 @@ interface CommunicationItem {
   read: boolean;
 }
 
+export const COMMUNICATIONS_SEEN_EVENT = 'afrisos:communications-seen';
+
 export const CommunicationsView: React.FC<CommunicationsViewProps> = ({ 
   onBack, 
   onOpenSupportChat,
   onOpenBugReport,
   onOpenSuggestion
 }) => {
-  // Sources réelles - Pour le moment vide conformément aux instructions (pas de fake data)
-  const [communications] = useState<CommunicationItem[]>([]);
+  // Annonces réelles diffusées par le Fondateur (et par les campagnes). Les non-lues sont mises en évidence, puis marquées comme vues.
+  const [communications, setCommunications] = useState<CommunicationItem[]>([]);
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    CommunicationsService.list()
+      .then((r) => {
+        if (cancelled) return;
+        setCommunications(r.items.map((i) => ({
+          id: i.id,
+          category: i.category,
+          title: i.title,
+          message: i.message,
+          timestamp: i.publishAt,
+          read: String(i.publishAt) <= String(r.lastSeenAt)
+        })));
+        if (r.unread > 0) {
+          CommunicationsService.markSeen()
+            .then(() => { try { window.dispatchEvent(new Event(COMMUNICATIONS_SEEN_EVENT)); } catch {} })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   React.useEffect(() => {
     const unsub = subscribeToContactSettings((data) => {
@@ -104,10 +130,11 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
                         : 'bg-[#111114] light:bg-[#FFFFFF] border-[#D4AF37]/50 shadow-sm ring-1 ring-[#D4AF37]/20'
                     }`}
                   >
-                    <h3 className="text-xs font-black leading-tight mb-1 text-white light:text-[#171513]">{item.title}</h3>
+                    <h3 className="text-xs font-black leading-tight mb-1 text-white light:text-[#171513]">{!item.read && <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#D4AF37] mr-1.5 align-middle" />}{item.title}</h3>
                     <p className="text-[11px] text-gray-400 light:text-[#57524D] leading-relaxed">
                       {item.message}
                     </p>
+                    <p className="text-[9px] text-gray-500 mt-1.5">{new Date(item.timestamp).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>
                   </div>
                 ))}
               </div>
