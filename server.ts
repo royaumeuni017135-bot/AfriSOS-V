@@ -563,6 +563,41 @@ export interface ServerSkillNode {
 
 export const SERVER_PHYSICAL_SAFETY_SKILL_IDS = PHYSICAL_SAFETY_SKILL_IDS;
 
+/** Consignes réelles pour les compétences qui n'avaient aucun effet défini (activées seulement si la compétence est débloquée). */
+const SKILL_DIRECTIVE_OVERRIDES: Record<string, string> = {
+  itinerary_oracle: "Avant un déplacement, anticipe les congestions et dangers : utilise tes outils (incidents proches, itinéraire actif) puis propose l'heure et le trajet les plus sûrs. Reste factuel, sans promesse.",
+  neighborhood_report: "Sur demande, produis un bilan de quartier court (tranquillité, salubrité) à partir des incidents actifs : points forts, points d'attention, un conseil.",
+  council_of_elders: "En cas de différend de réputation entre citoyens, donne un avis consultatif neutre et pondéré. Ne tranche jamais, ne sanctionne pas, renvoie vers le support pour toute décision.",
+  web_grounding: "Pour la météo et les communiqués officiels, recoupe avec tes outils (météo, alertes) et indique si une information n'a pas pu être vérifiée."
+};
+
+/**
+ * Outils Gemini débloqués par les compétences de Raphaël (clé = nom de l'outil = impactDetail de la compétence).
+ * Un outil n'est proposé au modèle QUE si le citoyen a débloqué la compétence correspondante (ou s'il est Fondateur).
+ */
+const SKILL_TOOL_DECLARATIONS: Record<string, FunctionDeclaration> = {
+  getActiveRoute: { name: "getActiveRoute", description: "Itinéraire actif de l'utilisateur et dangers détectés sur le trajet.", parameters: { type: Type.OBJECT, properties: {} } },
+  getTimeRiskProfile: { name: "getTimeRiskProfile", description: "Profil de risque d'un quartier selon l'heure (statistiques d'incidents récentes).", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING }, hourOfDay: { type: Type.NUMBER } } } },
+  getProviderHistory: { name: "getProviderHistory", description: "Historique et fiabilité d'un prestataire de services (dépanneur, mécanicien...).", parameters: { type: Type.OBJECT, properties: { providerId: { type: Type.STRING }, serviceType: { type: Type.STRING } } } },
+  checkScamSignal: { name: "checkScamSignal", description: "Vérifie un numéro, lien ou compte signalé comme arnaque.", parameters: { type: Type.OBJECT, properties: { type: { type: Type.STRING }, valeur: { type: Type.STRING } }, required: ["type", "valeur"] } },
+  analyzeSuspiciousMessage: { name: "analyzeSuspiciousMessage", description: "Analyse un SMS ou message suspect (faux message mobile money, hameçonnage).", parameters: { type: Type.OBJECT, properties: { messageText: { type: Type.STRING } }, required: ["messageText"] } },
+  getFloodRisk: { name: "getFloodRisk", description: "Risque d'inondation ou d'éboulement actif dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  getOutageStatus: { name: "getOutageStatus", description: "Coupures d'eau ou d'électricité signalées récemment dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  estimateCeremonyBudget: { name: "estimateCeremonyBudget", description: "Estimation indicative du budget d'une cérémonie (mariage, baptême, funérailles).", parameters: { type: Type.OBJECT, properties: { region: { type: Type.STRING }, type: { type: Type.STRING } } } },
+  getVendorTrust: { name: "getVendorTrust", description: "Indice de confiance communautaire d'un commerçant ou vendeur.", parameters: { type: Type.OBJECT, properties: { name: { type: Type.STRING } }, required: ["name"] } },
+  getMyProofs: { name: "getMyProofs", description: "Liste les preuves horodatées enregistrées par l'utilisateur.", parameters: { type: Type.OBJECT, properties: {} } },
+  buildIncidentReport: { name: "buildIncidentReport", description: "Prépare un rapport d'incident structuré à partir d'une description et de preuves.", parameters: { type: Type.OBJECT, properties: { description: { type: Type.STRING }, proofIds: { type: Type.ARRAY, items: { type: Type.STRING } } }, required: ["description"] } },
+  getProcedureSteps: { name: "getProcedureSteps", description: "Étapes d'une démarche administrative courante (carte d'identité, casier, etc.).", parameters: { type: Type.OBJECT, properties: { procedure: { type: Type.STRING } }, required: ["procedure"] } },
+  getPharmaciesGarde: { name: "getPharmaciesGarde", description: "Pharmacies de garde dans une commune.", parameters: { type: Type.OBJECT, properties: { commune: { type: Type.STRING } } } },
+  getNeighborhoodStory: { name: "getNeighborhoodStory", description: "Histoire et ambiance d'un quartier (Griot de quartier).", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  compareMobileMoneyFees: { name: "compareMobileMoneyFees", description: "Compare les frais de transfert entre opérateurs Mobile Money pour un montant.", parameters: { type: Type.OBJECT, properties: { amount: { type: Type.NUMBER }, type: { type: Type.STRING } }, required: ["amount"] } },
+  estimateTransportCost: { name: "estimateTransportCost", description: "Estime le coût d'un trajet (taxi, wôrô-wôrô, gbaka) entre deux lieux.", parameters: { type: Type.OBJECT, properties: { from: { type: Type.STRING }, to: { type: Type.STRING } }, required: ["from", "to"] } },
+  startWalkSession: { name: "startWalkSession", description: "Démarre un suivi de marche vers une destination. À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { destination: { type: Type.STRING }, etaMinutes: { type: Type.NUMBER } }, required: ["destination"] } },
+  saveRideRecord: { name: "saveRideRecord", description: "Enregistre la plaque et le véhicule d'une course (Témoin de trajet). À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { plate: { type: Type.STRING }, vehicleType: { type: Type.STRING }, position: { type: Type.STRING } } } },
+  startSchoolTrip: { name: "startSchoolTrip", description: "Lance un suivi d'escorte scolaire pour un proche. À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { memberId: { type: Type.STRING }, expectedArrival: { type: Type.STRING } } } },
+  triggerNearestSentinelAlert: { name: "triggerNearestSentinelAlert", description: "Alerte la sentinelle la plus proche. À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING }, incidentType: { type: Type.STRING } } } }
+};
+
 export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
   // ==================== NOYAU CENTRAL (RANG 0) ====================
   {
@@ -10406,6 +10441,45 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       ? (globalSkills || []).filter((sk: any) => isUserFounder || (!sk.partnershipRequired && citizenSkills[sk.id] === true))
       : [];
 
+    // Compétences RÉELLEMENT actives : outils (gemini_tool), consignes (prompt_directive) et savoirs (knowledge_entry)
+    const unlockedSkillNodes: ServerSkillNode[] = [];
+    if (isSkillsModuleAvailable) {
+      const seenSkillIds = new Set<string>();
+      for (const sk of (globalSkills || []) as any[]) {
+        if (!sk?.id || seenSkillIds.has(sk.id) || (sk.enabled === false && !isUserFounder)) continue;
+        const ref = SERVER_INITIAL_SKILL_TREE.find(n => n.id === sk.id);
+        const merged = { ...(ref || {}), ...sk } as ServerSkillNode;
+        if (!merged.impactType && ref?.impactType) merged.impactType = ref.impactType;
+        if (!merged.impactDetail && ref?.impactDetail) merged.impactDetail = ref.impactDetail;
+        if ((!merged.impactType || merged.impactType === 'none') && SKILL_DIRECTIVE_OVERRIDES[merged.id]) {
+          merged.impactType = 'prompt_directive';
+          merged.impactDetail = SKILL_DIRECTIVE_OVERRIDES[merged.id];
+        }
+        if (!hasCitizenSkill(merged.id)) continue;
+        seenSkillIds.add(merged.id);
+        unlockedSkillNodes.push(merged);
+      }
+    }
+    const skillToolDeclarations: FunctionDeclaration[] = [];
+    {
+      const seenTools = new Set<string>(toolsDeclarations.map(t => t.name as string));
+      for (const node of unlockedSkillNodes) {
+        if (node.impactType !== 'gemini_tool' || !node.impactDetail) continue;
+        const decl = SKILL_TOOL_DECLARATIONS[node.impactDetail];
+        if (decl && !seenTools.has(node.impactDetail)) {
+          seenTools.add(node.impactDetail);
+          skillToolDeclarations.push(decl);
+        }
+      }
+    }
+    const skillDirectiveLines = unlockedSkillNodes
+      .filter(n => (n.impactType === 'prompt_directive' || n.impactType === 'knowledge_entry') && n.impactDetail)
+      .slice(0, 10)
+      .map(n => `- ${n.name} : ${String(n.impactDetail).slice(0, 220)}`);
+    const skillToolLines = unlockedSkillNodes
+      .filter(n => n.impactType === 'gemini_tool' && n.impactDetail && SKILL_TOOL_DECLARATIONS[n.impactDetail])
+      .map(n => `- ${n.name} (outil ${n.impactDetail}) : ${String(n.description || '').slice(0, 120)}`);
+
     // Filtrage des FAQ : uniquement les entrées valides et non liées à des modules verrouillés/masqués
     const filteredFaqItems = (allFaqItems || []).filter(faq => {
       if (isUserFounder) return true;
@@ -10431,14 +10505,12 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     }
     if (availableSkillsForPrompt.length > 0) {
       officialDataBlock += `- Compétences débloquées : ${availableSkillsForPrompt.slice(0, 12).map((s: any) => s.name || s.title || s.id).join(', ')}\n`;
-      const skillHints = availableSkillsForPrompt
-        .filter((s: any) => s.description)
-        .slice(0, 12)
-        .map((s: any) => `  • ${s.name || s.id} : ${String(s.description).slice(0, 160)}`)
-        .join('\n');
-      if (skillHints) {
-        officialDataBlock += `- Détail des compétences que tu maîtrises (utilise-les activement quand la question s'y prête, sans inventer de données) :\n${skillHints}\n`;
-      }
+    }
+    if (skillToolLines.length > 0) {
+      officialDataBlock += `\nCOMPÉTENCES-OUTILS ACTIVES (utilise-les spontanément dès qu'elles répondent à la question, sans demander la permission) :\n${skillToolLines.join('\n')}\n`;
+    }
+    if (skillDirectiveLines.length > 0) {
+      officialDataBlock += `\nCOMPÉTENCES-CONSIGNES ACTIVES (applique-les dans tes réponses) :\n${skillDirectiveLines.join('\n')}\n`;
     }
     if (officialContact) {
       const waLink = getWhatsAppLink(officialContact.whatsapp, officialContact.whatsappMessage);
@@ -10618,46 +10690,11 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       prompt.toLowerCase().match(/(météo|meteo|pluie|température|temperature|rumeur|arnaque|escroc|faux|numéro suspect|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|koumassi|port-bouët|attécoubé|bingerville|anyama|songon|en cours|actuellement)/i)
     );
     const enabledToolsDeclarations: FunctionDeclaration[] = needsToolsQuery ? [...toolsDeclarations] : [];
-
-    // --- COMPÉTENCES DÉBLOQUÉES : elles ajoutent de vrais outils à Raphaël (lecture seule) ---
-    // Un outil lié à une compétence n'est proposé à Gemini que si le citoyen a débloqué cette compétence
-    // (ou s'il est Fondateur) ET si sa question s'y prête. Les outils d'action (alerte, trajet, enregistrement)
-    // ne sont volontairement pas ouverts automatiquement.
-    const S = (description: string) => ({ type: Type.STRING, description });
-    const SKILL_TOOL_DEFS: Array<{ skillId: string; keywords: RegExp; decl: FunctionDeclaration }> = [
-      { skillId: 'neighborhood_twin', keywords: /(heure|soir|nuit|tard|matin|dangereu|risque.*(à|a) \d)/i,
-        decl: { name: "getTimeRiskProfile", description: "Niveau de risque d'un quartier selon l'heure de la journée.", parameters: { type: Type.OBJECT, properties: { district: S("Quartier ou commune"), hourOfDay: { type: Type.NUMBER, description: "Heure 0-23" } }, required: ["district"] } } },
-      { skillId: 'provider_check', keywords: /(prestataire|dépanneur|depanneur|plombier|électricien|electricien|serrurier|mécanicien|mecanicien|artisan)/i,
-        decl: { name: "getProviderHistory", description: "Historique de prestations terminées pour un type de service.", parameters: { type: Type.OBJECT, properties: { providerId: S("Identifiant du prestataire, si connu"), serviceType: S("Type de service") } } } },
-      { skillId: 'fake_sms_detector', keywords: /(sms|message|lien|mail|whatsapp).*(suspect|faux|arnaque|piège|piege|douteux)|(suspect|faux|arnaque|douteux).*(sms|message|lien)/i,
-        decl: { name: "analyzeSuspiciousMessage", description: "Analyse un SMS ou message suspect (arnaque, hameçonnage).", parameters: { type: Type.OBJECT, properties: { messageText: S("Texte du message à analyser") }, required: ["messageText"] } } },
-      { skillId: 'flood_alert', keywords: /(inond|crue|pluie|eau monte|débord|debord|caniveau)/i,
-        decl: { name: "getFloodRisk", description: "Risque d'inondation signalé dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: S("Quartier ou commune") } } } },
-      { skillId: 'outage_radar', keywords: /(coupure|courant|électricité|electricite|cie\b|sodeci|eau potable|panne)/i,
-        decl: { name: "getOutageStatus", description: "Coupures d'électricité ou d'eau signalées récemment dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: S("Quartier ou commune") } } } },
-      { skillId: 'ceremony_budget', keywords: /(mariage|funérailles|funerailles|baptême|bapteme|cérémonie|ceremonie|dot|budget.*(fête|fete))/i,
-        decl: { name: "estimateCeremonyBudget", description: "Estimation indicative du budget d'une cérémonie.", parameters: { type: Type.OBJECT, properties: { region: S("Région ou ville"), type: S("Type de cérémonie") } } } },
-      { skillId: 'trusted_market', keywords: /(vendeur|boutique|marché|marche|fiable|confiance|commerçant|commercant|site de vente)/i,
-        decl: { name: "getVendorTrust", description: "Niveau de confiance d'un vendeur ou d'une boutique d'après les signalements.", parameters: { type: Type.OBJECT, properties: { name: S("Nom du vendeur ou de la boutique") }, required: ["name"] } } },
-      { skillId: 'timestamp_proof', keywords: /(preuve|horodat|mes preuves|dossier de preuves)/i,
-        decl: { name: "getMyProofs", description: "Liste les preuves horodatées du citoyen.", parameters: { type: Type.OBJECT, properties: {} } } },
-      { skillId: 'admin_procedures', keywords: /(démarche|demarche|carte d'identité|cni|passeport|acte de naissance|casier|certificat|papier|procédure|procedure)/i,
-        decl: { name: "getProcedureSteps", description: "Étapes d'une démarche administrative.", parameters: { type: Type.OBJECT, properties: { procedure: S("Nom de la démarche") }, required: ["procedure"] } } },
-      { skillId: 'pharmacies_garde', keywords: /(pharmacie|de garde)/i,
-        decl: { name: "getPharmaciesGarde", description: "Pharmacies de garde vérifiées d'une commune (données enregistrées par l'équipe AfriSOS).", parameters: { type: Type.OBJECT, properties: { commune: S("Commune") }, required: ["commune"] } } },
-      { skillId: 'griot_quartier', keywords: /(histoire|raconte|griot|origine|quartier.*(histoire|ancien))/i,
-        decl: { name: "getNeighborhoodStory", description: "Histoire et mémoire d'un quartier.", parameters: { type: Type.OBJECT, properties: { district: S("Quartier") } } } },
-      { skillId: 'mobile_money_compare', keywords: /(mobile money|orange money|mtn|moov|wave|frais.*(envoi|transfert|retrait)|transfert d'argent)/i,
-        decl: { name: "compareMobileMoneyFees", description: "Compare les frais de transfert ou retrait entre opérateurs Mobile Money.", parameters: { type: Type.OBJECT, properties: { amount: { type: Type.NUMBER, description: "Montant en FCFA" }, type: S("Type d'opération : transfert ou retrait") }, required: ["amount"] } } },
-      { skillId: 'transport_calc', keywords: /(taxi|gbaka|woro|wôrô|tarif|combien.*(coûte|coute|prix).*(trajet|course)|prix.*(course|trajet)|transport)/i,
-        decl: { name: "estimateTransportCost", description: "Estimation du coût d'un trajet entre deux lieux.", parameters: { type: Type.OBJECT, properties: { from: S("Départ"), to: S("Arrivée") }, required: ["from", "to"] } } }
-    ];
-    const unlockedSkillToolNames: string[] = [];
-    for (const def of SKILL_TOOL_DEFS) {
-      if (!hasCitizenSkill(def.skillId)) continue;
-      if (!def.keywords.test(prompt)) continue;
-      enabledToolsDeclarations.push(def.decl);
-      unlockedSkillToolNames.push(def.decl.name as string);
+    // Outils des compétences débloquées : disponibles pour toute vraie question (hors "comment faire" et bavardage très court)
+    if (skillToolDeclarations.length > 0 && !isHowToUsageQuestion && prompt.trim().length > 12) {
+      for (const decl of skillToolDeclarations) {
+        if (!enabledToolsDeclarations.some(t => t.name === decl.name)) enabledToolsDeclarations.push(decl);
+      }
     }
 
     // Outil unique performAppAction (Lot A) déclaré uniquement si l'intention d'action est détectée
@@ -22492,6 +22529,55 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Account Export Error]:", err);
       return res.status(500).json({ success: false, error: "Export impossible pour le moment." });
+    }
+  });
+
+
+  // ===== Données de référence de Raphaël (réservé au Fondateur Suprême) =====
+  const REFERENCE_DATA_DOC_IDS = new Set(["pharmaciesGarde", "adminProcedures", "mobileMoneyFees", "transportFares", "ceremonyBudgets", "griotStories"]);
+
+  app.get("/api/founder/reference-data/:docId", async (req, res) => {
+    try {
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      const docId = String(req.params.docId || "");
+      if (!REFERENCE_DATA_DOC_IDS.has(docId)) return res.status(400).json({ success: false, error: "Document inconnu." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      const snap = await adminDb.collection("referenceData").doc(docId).get();
+      if (!snap.exists) return res.json({ success: true, exists: false });
+      const d = snap.data() || {};
+      return res.json({ success: true, exists: true, data: d.data ?? {}, source: d.source || "", updatedAt: d.updatedAt || null });
+    } catch (err: any) {
+      console.error("[ReferenceData GET]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Lecture impossible." });
+    }
+  });
+
+  app.put("/api/founder/reference-data/:docId", async (req, res) => {
+    try {
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      const docId = String(req.params.docId || "");
+      if (!REFERENCE_DATA_DOC_IDS.has(docId)) return res.status(400).json({ success: false, error: "Document inconnu." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      const data = req.body?.data;
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        return res.status(400).json({ success: false, error: "Les données doivent être un objet." });
+      }
+      if (JSON.stringify(data).length > 200000) {
+        return res.status(413).json({ success: false, error: "Données trop volumineuses (max 200 Ko)." });
+      }
+      const source = typeof req.body?.source === "string" ? req.body.source.trim().slice(0, 300) : "";
+      await adminDb.collection("referenceData").doc(docId).set({
+        data,
+        source,
+        updatedAt: new Date().toISOString(),
+        updatedBy: founderCheck.uid || "founder"
+      });
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[ReferenceData PUT]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Enregistrement impossible." });
     }
   });
 

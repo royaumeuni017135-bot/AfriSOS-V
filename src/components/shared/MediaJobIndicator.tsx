@@ -113,7 +113,7 @@ export const MediaJobIndicator: React.FC = () => {
         <div className="w-full max-w-full md:max-w-2xl px-4 relative flex items-center justify-start pointer-events-none">
           <button
             type="button"
-            onClick={() => setShowPopup(true)}
+            onClick={() => { if (hasFailed) setShowPopup(true); }}
             style={{
               pointerEvents: 'auto',
               position: 'relative',
@@ -129,7 +129,7 @@ export const MediaJobIndicator: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            cursor: 'pointer',
+            cursor: hasFailed ? 'pointer' : 'default',
             padding: 0,
             transition: 'transform 0.15s ease, background-color 0.2s ease',
             outline: 'none'
@@ -179,8 +179,8 @@ export const MediaJobIndicator: React.FC = () => {
         </div>
       </div>
 
-      {/* Fenêtre pop-up au toucher */}
-      {showPopup && (
+      {/* Fenêtre pop-up : uniquement en cas d'échec (Réessayer / Supprimer). Plus de fenêtre pendant l'envoi ni au succès. */}
+      {showPopup && hasFailed && (
         <div
           style={{
             position: 'fixed',

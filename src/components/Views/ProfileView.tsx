@@ -376,11 +376,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // App navigation state
   const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
-  // Détail d'un badge (fenêtre centrée au clic)
-  const [badgeDetail, setBadgeDetail] = useState<null | {
-    icon: string; name: string; description: string; tierLabel?: string; categoryLabel?: string;
-    unlocked: boolean; unlockedAt?: string; percent?: number; progressLabel?: string; actionText?: string; note?: string;
-  }>(null);
+  const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
   const [realLeaderboard, setRealLeaderboard] = useState<any[]>([]);
 
@@ -2552,110 +2548,99 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     </span>
                   </div>
 
-                  {/* Grille de badges de la catégorie */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {sortedItems.map(({ badgeDef, userBadge, progress, isUnlocked }) => {
+                  {/* Grille compacte : une petite tuile par badge, le détail s'ouvre au clic (fenêtre au milieu) */}
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    {sortedItems.map(({ badgeDef, isUnlocked }) => {
                       const tierStyle = badgeDef.tier ? TIER_STYLES[badgeDef.tier] : TIER_STYLES.bronze;
-
                       return (
-                        <div
+                        <button
                           key={badgeDef.id}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => setBadgeDetail({
-                            icon: badgeDef.icon, name: badgeDef.name, description: badgeDef.description,
-                            tierLabel: badgeDef.tier ? tierStyle.label : undefined,
-                            categoryLabel: `${icon} ${title}`,
-                            unlocked: isUnlocked,
-                            unlockedAt: userBadge?.unlockedAt,
-                            percent: progress.percent, progressLabel: progress.progressLabel,
-                            actionText: progress.actionText,
-                            note: progress.isServerMeasurable ? undefined : (progress.unsupportedReason || "Critère en cours d'intégration")
-                          })}
-                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
-                          className={`cursor-pointer active:scale-[0.99] p-4 rounded-3xl border flex flex-col justify-between gap-3 transition-all ${
+                          type="button"
+                          onClick={() => setSelectedBadgeId(badgeDef.id)}
+                          aria-label={`Détails du badge ${badgeDef.name}`}
+                          className={`relative flex flex-col items-center justify-start gap-1.5 p-2.5 rounded-2xl border text-center transition-all active:scale-95 cursor-pointer min-h-[96px] ${
                             isUnlocked
                               ? 'bg-white dark:bg-gradient-to-b dark:from-[#171717] dark:to-[#0C0C0C] border-[#D4AF37]/40 shadow-sm'
-                              : 'bg-gray-50 dark:bg-[#0A0A0A] border-gray-200 dark:border-gray-850/80 opacity-80'
+                              : 'bg-gray-50 dark:bg-[#0A0A0A] border-gray-200 dark:border-gray-800'
                           }`}
                         >
-                          <div className="flex items-start gap-3">
-                            <span className={`text-3xl p-3 rounded-2xl border shrink-0 ${
-                              isUnlocked
-                                ? 'bg-gradient-to-b from-amber-50 to-white dark:from-black/60 dark:to-black/30 border-[#D4AF37]/40 shadow-sm'
-                                : 'bg-gray-100 dark:bg-black/40 border-gray-200 dark:border-gray-800 grayscale opacity-60'
-                            }`}>
-                              {badgeDef.icon}
+                          <span className={`text-2xl leading-none ${isUnlocked ? '' : 'grayscale opacity-50'}`}>{badgeDef.icon}</span>
+                          <span className={`text-[10px] font-bold leading-tight line-clamp-2 ${isUnlocked ? 'text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'}`}>
+                            {badgeDef.name}
+                          </span>
+                          {badgeDef.tier && (
+                            <span className={`text-[8px] font-bold px-1.5 rounded-md border ${tierStyle.bgClass} ${tierStyle.textClass} ${tierStyle.borderClass}`}>
+                              {tierStyle.label}
                             </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-1 flex-wrap">
-                                <h4 className={`text-xs font-black truncate ${isUnlocked ? 'text-gray-900 dark:text-white' : 'text-gray-600 dark:text-gray-300'}`}>
-                                  {badgeDef.name}
-                                </h4>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {badgeDef.tier && (
-                                    <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-md border ${tierStyle.bgClass} ${tierStyle.textClass} ${tierStyle.borderClass}`}>
-                                      {tierStyle.label}
-                                    </span>
-                                  )}
-                                  {isUnlocked ? (
-                                    <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-                                      ✓ Débloqué
-                                    </span>
-                                  ) : (
-                                    <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-500">
-                                      Verrouillé
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                              <p className="text-[10px] text-gray-500 dark:text-gray-400 line-clamp-2 mt-1 leading-relaxed">
-                                {badgeDef.description}
-                              </p>
-                            </div>
-                          </div>
-
-                          {/* Zone de progression / statut */}
-                          {isUnlocked ? (
-                            <div className="pt-2 border-t border-gray-100 dark:border-gray-850/60 flex items-center justify-between text-[10px] text-gray-400">
-                              <span>Attribué officiellement</span>
-                              <span className="font-mono">
-                                {userBadge?.unlockedAt ? (userBadge.unlockedAt.includes('T') ? new Date(userBadge.unlockedAt).toLocaleDateString('fr-FR') : userBadge.unlockedAt) : 'Actif'}
-                              </span>
-                            </div>
-                          ) : (
-                            <div className="pt-2 border-t border-gray-100 dark:border-gray-850/60 space-y-1.5">
-                              {progress.isServerMeasurable ? (
-                                <>
-                                  <div className="flex items-center justify-between text-[10px]">
-                                    <span className="text-gray-500 dark:text-gray-400">Progression :</span>
-                                    <span className="font-mono font-bold text-[#D4AF37]">{progress.progressLabel} ({progress.percent}%)</span>
-                                  </div>
-                                  <div className="w-full bg-gray-200 dark:bg-gray-800 rounded-full h-1.5 overflow-hidden">
-                                    <div
-                                      className="bg-gradient-to-r from-amber-500 to-[#D4AF37] h-1.5 rounded-full transition-all duration-300"
-                                      style={{ width: `${progress.percent}%` }}
-                                    />
-                                  </div>
-                                  <p className="text-[9px] text-gray-500 dark:text-gray-400 italic">
-                                    À faire : {progress.actionText}
-                                  </p>
-                                </>
-                              ) : (
-                                <div className="p-2 rounded-xl bg-amber-500/5 border border-amber-500/20 text-[10px] text-amber-800 dark:text-amber-300/90 leading-tight">
-                                  <span className="font-bold">Reporté : </span>
-                                  <span>{progress.unsupportedReason || "Critère en cours d'intégration"}</span>
-                                </div>
-                              )}
-                            </div>
                           )}
-                        </div>
+                          <span className={`absolute top-1 right-1.5 text-[9px] font-black ${isUnlocked ? 'text-emerald-500' : 'text-gray-400'}`}>
+                            {isUnlocked ? '✓' : '🔒'}
+                          </span>
+                        </button>
                       );
                     })}
                   </div>
                 </div>
               );
             })}
+
+            {/* Détail d'un badge : petite fenêtre au milieu de l'écran */}
+            {(() => {
+              const sel = canonicalItems.find(i => i.badgeDef.id === selectedBadgeId);
+              if (!sel) return null;
+              const { badgeDef, userBadge, progress, isUnlocked } = sel;
+              const tierStyle = badgeDef.tier ? TIER_STYLES[badgeDef.tier] : TIER_STYLES.bronze;
+              return (
+                <div
+                  className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-sm p-5 animate-in fade-in"
+                  onClick={() => setSelectedBadgeId(null)}
+                  role="dialog"
+                  aria-modal="true"
+                >
+                  <div
+                    className="w-full max-w-xs rounded-3xl bg-white dark:bg-[#0E0E0E] border border-[#D4AF37]/40 shadow-2xl p-6 text-center space-y-3"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className={`text-5xl ${isUnlocked ? '' : 'grayscale opacity-60'}`}>{badgeDef.icon}</div>
+                    <h3 className="text-base font-black font-serif text-gray-900 dark:text-white">{badgeDef.name}</h3>
+                    <div className="flex items-center justify-center gap-2 flex-wrap">
+                      {badgeDef.tier && (
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${tierStyle.bgClass} ${tierStyle.textClass} ${tierStyle.borderClass}`}>{tierStyle.label}</span>
+                      )}
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${isUnlocked ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/25' : 'bg-gray-200 dark:bg-gray-800 text-gray-500 border-gray-300 dark:border-gray-700'}`}>
+                        {isUnlocked ? '✓ Débloqué' : '🔒 Verrouillé'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">{badgeDef.description}</p>
+                    {isUnlocked ? (
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                        Attribué le {userBadge?.unlockedAt ? (userBadge.unlockedAt.includes('T') ? new Date(userBadge.unlockedAt).toLocaleDateString('fr-FR') : userBadge.unlockedAt) : 'jour de son obtention'}
+                      </p>
+                    ) : progress.isServerMeasurable ? (
+                      <div className="space-y-1.5 text-left">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-gray-500 dark:text-gray-400">Progression</span>
+                          <span className="font-mono font-bold text-[#D4AF37]">{progress.progressLabel} ({progress.percent}%)</span>
+                        </div>
+                        <div className="w-full bg-gray-200 dark:bg-gray-800 rounded-full h-2 overflow-hidden">
+                          <div className="bg-gradient-to-r from-amber-500 to-[#D4AF37] h-2 rounded-full" style={{ width: `${progress.percent}%` }} />
+                        </div>
+                        <p className="text-[11px] text-gray-600 dark:text-gray-300 italic">À faire : {progress.actionText}</p>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-amber-700 dark:text-amber-300">{progress.unsupportedReason || "Critère en cours d'intégration"}</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBadgeId(null)}
+                      className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs cursor-pointer min-h-[44px]"
+                    >
+                      Fermer
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Badges personnalisés supplémentaires (ex: welcome) */}
             {extraBadges.length > 0 && (
@@ -2676,14 +2661,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {extraBadges.map((badge) => (
                     <div
                       key={badge.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setBadgeDetail({
-                        icon: badge.icon, name: badge.name, description: badge.description,
-                        categoryLabel: '✨ Distinctions Spéciales', unlocked: Boolean(badge.unlocked), unlockedAt: badge.unlockedAt
-                      })}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
-                      className="cursor-pointer p-4 rounded-3xl border bg-white dark:bg-gradient-to-b dark:from-[#171717] dark:to-[#0C0C0C] border-[#D4AF37]/40 shadow-sm flex flex-col justify-between gap-3"
+                      className="p-4 rounded-3xl border bg-white dark:bg-gradient-to-b dark:from-[#171717] dark:to-[#0C0C0C] border-[#D4AF37]/40 shadow-sm flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-start gap-3">
                         <span className="text-3xl p-3 rounded-2xl border shrink-0 bg-gradient-to-b from-amber-50 to-white dark:from-black/60 dark:to-black/30 border-[#D4AF37]/40 shadow-sm">
@@ -2709,65 +2687,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       </div>
                     </div>
                   ))}
-                </div>
-              </div>
-            )}
-
-            {badgeDetail && (
-              <div
-                className="fixed inset-0 z-[300] flex items-center justify-center p-5 bg-black/70 backdrop-blur-sm"
-                onClick={() => setBadgeDetail(null)}
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Détails du badge ${badgeDetail.name}`}
-              >
-                <div
-                  className="w-full max-w-sm rounded-3xl border border-[#D4AF37]/40 bg-white dark:bg-[#111] p-6 shadow-2xl space-y-4 text-center"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className={`mx-auto w-20 h-20 rounded-3xl flex items-center justify-center text-5xl border ${badgeDetail.unlocked ? 'border-[#D4AF37]/50 bg-amber-50 dark:bg-black/50' : 'border-gray-300 dark:border-gray-700 grayscale opacity-60'}`}>
-                    {badgeDetail.icon}
-                  </div>
-                  <div>
-                    <h3 className="text-base font-black text-gray-900 dark:text-white">{badgeDetail.name}</h3>
-                    <div className="mt-1 flex items-center justify-center gap-1.5 flex-wrap">
-                      {badgeDetail.tierLabel && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border border-[#D4AF37]/40 text-[#D4AF37]">{badgeDetail.tierLabel}</span>
-                      )}
-                      {badgeDetail.categoryLabel && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">{badgeDetail.categoryLabel}</span>
-                      )}
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${badgeDetail.unlocked ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'}`}>
-                        {badgeDetail.unlocked ? '✓ Débloqué' : 'Verrouillé'}
-                      </span>
-                    </div>
-                  </div>
-                  <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">{badgeDetail.description}</p>
-                  {badgeDetail.unlocked ? (
-                    <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                      Obtenu le {badgeDetail.unlockedAt ? (badgeDetail.unlockedAt.includes('T') ? new Date(badgeDetail.unlockedAt).toLocaleDateString('fr-FR') : badgeDetail.unlockedAt) : '—'}
-                    </p>
-                  ) : badgeDetail.note ? (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-300">{badgeDetail.note}</p>
-                  ) : (
-                    <div className="space-y-1.5 text-left">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-gray-500">Progression</span>
-                        <span className="font-mono font-bold text-[#D4AF37]">{badgeDetail.progressLabel} ({badgeDetail.percent}%)</span>
-                      </div>
-                      <div className="w-full bg-gray-200 dark:bg-gray-800 rounded-full h-2 overflow-hidden">
-                        <div className="bg-gradient-to-r from-amber-500 to-[#D4AF37] h-2 rounded-full" style={{ width: `${badgeDetail.percent || 0}%` }} />
-                      </div>
-                      {badgeDetail.actionText && <p className="text-[11px] italic text-gray-500 dark:text-gray-400">À faire : {badgeDetail.actionText}</p>}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setBadgeDetail(null)}
-                    className="w-full py-2.5 rounded-2xl bg-[#D4AF37] text-black text-xs font-black"
-                  >
-                    Fermer
-                  </button>
                 </div>
               </div>
             )}

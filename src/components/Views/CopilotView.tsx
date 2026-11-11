@@ -152,30 +152,6 @@ const getEvolutionStageDescription = (stage?: string) => {
 
 const COPILOT_STORAGE_KEY = 'afrisos_copilot_messages_v2';
 
-// Classement des voix françaises : on privilégie les voix neuronales/naturelles, puis fr-FR, puis le reste.
-const frenchVoiceScore = (v: SpeechSynthesisVoice): number => {
-  const n = v.name.toLowerCase();
-  const l = (v.lang || '').toLowerCase().replace('_', '-');
-  let score = 0;
-  if (/natural|neural|online|premium|enhanced|studio/.test(n)) score += 50;
-  if (/google/.test(n)) score += 30;
-  if (/henri|denise|eloise|vivienne|remy|thomas|amelie|audrey|marie|hortense|paul/.test(n)) score += 15;
-  if (l === 'fr-fr') score += 10;
-  else if (l.startsWith('fr')) score += 4;
-  if (/compact|espeak/.test(n)) score -= 30;
-  if (v.localService === false) score += 5;
-  return score;
-};
-const pickBestFrenchVoice = (list: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined =>
-  [...list].filter(v => (v.lang || '').toLowerCase().startsWith('fr')).sort((a, b) => frenchVoiceScore(b) - frenchVoiceScore(a))[0];
-const VOICE_PRESETS: Array<{ id: string; label: string; rate: number; pitch: number }> = [
-  { id: 'natural', label: 'Naturel', rate: 1.0, pitch: 1.0 },
-  { id: 'calm', label: 'Posé', rate: 0.85, pitch: 0.9 },
-  { id: 'lively', label: 'Dynamique', rate: 1.2, pitch: 1.15 },
-  { id: 'deep', label: 'Grave', rate: 0.95, pitch: 0.6 },
-  { id: 'bright', label: 'Clair', rate: 1.05, pitch: 1.5 },
-];
-
 export const CopilotView: React.FC<CopilotViewProps> = ({
   incidents,
   selectedCity,
@@ -568,7 +544,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const [voiceVolume, setVoiceVolume] = useState<number>(() => {
     try {
       const v = parseFloat(localStorage.getItem('afrisos_copilot_voice_volume') || '1');
-      return Number.isFinite(v) ? v : 1;
+      return Number.isFinite(v) ? Math.max(0.2, Math.min(1, v)) : 1;
     } catch {
       return 1;
     }
@@ -750,12 +726,23 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         }
       }
       
-      const sortedVoices = Array.from(dedupMap.values()).sort((a, b) => frenchVoiceScore(b) - frenchVoiceScore(a));
+      const voiceQuality = (v: SpeechSynthesisVoice) => {
+        const n = v.name.toLowerCase();
+        let score = 0;
+        if (n.includes('neural') || n.includes('natural')) score += 50;
+        if (n.includes('online')) score += 20;
+        if (n.includes('premium') || n.includes('enhanced') || n.includes('siri')) score += 40;
+        if (n.includes('google')) score += 30;
+        if (v.lang.toLowerCase() === 'fr-fr') score += 5;
+        if (v.localService === false) score += 5;
+        return score;
+      };
+      const sortedVoices = Array.from(dedupMap.values()).sort((a, b) => voiceQuality(b) - voiceQuality(a));
       setVoices(sortedVoices);
 
       // Si aucune voix n'a encore été sélectionnée par l'utilisateur, pré-sélectionner la meilleure voix naturelle francophone disponible
       if (!selectedVoiceName && sortedVoices.length > 0) {
-        const bestDefault = pickBestFrenchVoice(sortedVoices) || sortedVoices[0];
+        const bestDefault = sortedVoices[0];
         if (bestDefault) {
           setSelectedVoiceName(bestDefault.name);
         }
@@ -780,9 +767,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       const testText = cleanTextForSpeech("Bonjour, je suis Raphaël AI, votre assistant d'intelligence territoriale.");
       const testUtterance = new SpeechSynthesisUtterance(testText);
       testUtterance.lang = 'fr-FR';
-      testUtterance.rate = Math.max(0.5, Math.min(2.0, playbackSpeed || 1.0));
-      testUtterance.pitch = Math.max(0.3, Math.min(2.0, voicePitch || 1.0));
-      testUtterance.volume = Math.max(0.2, Math.min(1, voiceVolume));
+      testUtterance.rate = Math.max(0.6, Math.min(1.8, playbackSpeed || 1.0));
+      testUtterance.pitch = Math.max(0.4, Math.min(1.8, voicePitch || 1.0));
+      testUtterance.volume = voiceVolume;
 
       const allVoices = window.speechSynthesis.getVoices();
       const voice = allVoices.find(v => v.name === voiceName);
@@ -855,9 +842,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       utterance.lang = 'fr-FR';
 
       // Application exacte des paramètres de vitesse (rate) et de tonalité (pitch) stockés dans la configuration locale
-      utterance.rate = Math.max(0.5, Math.min(2.0, playbackSpeed || 1.0));
-      utterance.pitch = Math.max(0.3, Math.min(2.0, voicePitch || 1.0));
-      utterance.volume = Math.max(0.2, Math.min(1, voiceVolume));
+      utterance.rate = Math.max(0.6, Math.min(1.8, playbackSpeed || 1.0));
+      utterance.pitch = Math.max(0.4, Math.min(1.8, voicePitch || 1.0));
+      utterance.volume = voiceVolume;
 
       const voices = window.speechSynthesis.getVoices();
       let chosenVoice: SpeechSynthesisVoice | undefined = undefined;
@@ -867,7 +854,20 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       }
 
       if (!chosenVoice) {
-        chosenVoice = pickBestFrenchVoice(voices);
+        chosenVoice = voices.find(v => v.lang && v.lang.startsWith('fr') && (
+          v.name.includes('Natural') || 
+          v.name.includes('Google') || 
+          v.name.includes('Neural') || 
+          v.name.includes('Henri') || 
+          v.name.includes('Thomas') || 
+          v.name.includes('Amelie') || 
+          v.name.includes('Audrey') ||
+          v.name.includes('French')
+        ));
+      }
+
+      if (!chosenVoice) {
+        chosenVoice = voices.find(v => v.lang && v.lang.startsWith('fr'));
       }
 
       if (chosenVoice) {
@@ -2305,72 +2305,82 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     <option value="">Sélection automatique (Défaut)</option>
                     {voices.map((v) => (
                       <option key={v.name} value={v.name}>
-                        {v.name} ({v.lang})
+                        {/neural|natural|premium|enhanced|google|siri/i.test(v.name) ? '★ ' : ''}{v.name} ({v.lang})
                       </option>
                     ))}
                   </select>
                 </div>
 
+                <div className="space-y-2">
+                  <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
+                    Style de voix (réglage rapide) :
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { label: '🧘 Posée', speed: 0.85, pitch: 0.9 },
+                      { label: '🙂 Naturelle', speed: 1.0, pitch: 1.0 },
+                      { label: '⚡ Dynamique', speed: 1.3, pitch: 1.1 },
+                      { label: '🎙️ Grave', speed: 0.95, pitch: 0.6 },
+                      { label: '🌸 Douce', speed: 0.9, pitch: 1.35 },
+                      { label: '🚨 Alerte', speed: 1.5, pitch: 1.0 }
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setPlaybackSpeed(preset.speed);
+                          setVoicePitch(preset.pitch);
+                          try {
+                            localStorage.setItem('afrisos_copilot_playback_speed', String(preset.speed));
+                            localStorage.setItem('afrisos_copilot_voice_pitch', String(preset.pitch));
+                          } catch {}
+                        }}
+                        className={`py-2 rounded-xl border text-[10px] font-bold cursor-pointer transition-all active:scale-95 ${
+                          Math.abs(playbackSpeed - preset.speed) < 0.03 && Math.abs(voicePitch - preset.pitch) < 0.03
+                            ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                            : 'bg-black/30 light:bg-gray-100 text-gray-300 light:text-gray-700 border-gray-700 light:border-gray-300'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">Volume de la voix :</label>
+                    <span className="text-[10px] font-mono font-bold text-[#D4AF37]">{Math.round(voiceVolume * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.2"
+                    max="1"
+                    step="0.05"
+                    value={voiceVolume}
+                    onChange={(e) => {
+                      const vol = parseFloat(e.target.value);
+                      setVoiceVolume(vol);
+                      try { localStorage.setItem('afrisos_copilot_voice_volume', vol.toString()); } catch {}
+                    }}
+                    className="w-full accent-[#D4AF37] h-1.5 bg-gray-700 rounded-lg cursor-pointer"
+                  />
+                </div>
+
                 {raphaelConfig.playbackSpeedControlEnabled && (
                   <>
-                    <div className="space-y-2">
-                      <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">Style de voix :</label>
-                      <div className="flex flex-wrap gap-1.5">
-                        {VOICE_PRESETS.map(pr => {
-                          const active = Math.abs(playbackSpeed - pr.rate) < 0.02 && Math.abs(voicePitch - pr.pitch) < 0.02;
-                          return (
-                            <button
-                              key={pr.id}
-                              type="button"
-                              onClick={() => {
-                                setPlaybackSpeed(pr.rate);
-                                setVoicePitch(pr.pitch);
-                                try {
-                                  localStorage.setItem('afrisos_copilot_playback_speed', String(pr.rate));
-                                  localStorage.setItem('afrisos_copilot_voice_pitch', String(pr.pitch));
-                                } catch {}
-                              }}
-                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${active ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-gray-600 text-gray-300 light:text-gray-700'}`}
-                            >
-                              {pr.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="space-y-2 pt-1">
-                      <div className="flex items-center justify-between">
-                        <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">Volume :</label>
-                        <span className="text-[10px] font-mono font-bold text-[#D4AF37]">{Math.round(voiceVolume * 100)}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min="0.2"
-                        max="1"
-                        step="0.05"
-                        value={voiceVolume}
-                        onChange={(e) => {
-                          const v = parseFloat(e.target.value);
-                          setVoiceVolume(v);
-                          try { localStorage.setItem('afrisos_copilot_voice_volume', String(v)); } catch {}
-                        }}
-                        className="w-full accent-[#D4AF37] h-1.5 bg-gray-700 rounded-lg cursor-pointer"
-                      />
-                    </div>
-
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
                           Vitesse de lecture (Rate) :
                         </label>
-                        <span className="text-[10px] font-mono font-bold text-[#D4AF37]">{playbackSpeed.toFixed(1)}x</span>
+                        <span className="text-[10px] font-mono font-bold text-[#D4AF37]">{playbackSpeed.toFixed(2)}x</span>
                       </div>
                       <input 
                         type="range"
-                        min="0.5"
-                        max="2.0"
-                        step="0.1"
+                        min="0.6"
+                        max="1.8"
+                        step="0.05"
                         value={playbackSpeed}
                         onChange={(e) => {
                           const speed = parseFloat(e.target.value);
@@ -2382,9 +2392,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                         className="w-full accent-[#D4AF37] h-1.5 bg-gray-700 rounded-lg cursor-pointer"
                       />
                       <div className="flex justify-between text-[8px] text-gray-500 font-mono">
-                        <span>Lent (0.5x)</span>
+                        <span>Lent (0.6x)</span>
                         <span>Normal (1.0x)</span>
-                        <span>Rapide (2.0x)</span>
+                        <span>Rapide (1.8x)</span>
                       </div>
                     </div>
 
@@ -2393,12 +2403,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                         <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
                           Tonalité de la voix (Pitch) :
                         </label>
-                        <span className="text-[10px] font-mono font-bold text-[#D4AF37]">{voicePitch.toFixed(1)}</span>
+                        <span className="text-[10px] font-mono font-bold text-[#D4AF37]">{voicePitch.toFixed(2)}</span>
                       </div>
                       <input 
                         type="range"
-                        min="0.3"
-                        max="2.0"
+                        min="0.4"
+                        max="1.8"
                         step="0.05"
                         value={voicePitch}
                         onChange={(e) => {
@@ -2411,9 +2421,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                         className="w-full accent-[#D4AF37] h-1.5 bg-gray-700 rounded-lg cursor-pointer"
                       />
                       <div className="flex justify-between text-[8px] text-gray-500 font-mono">
-                        <span>Très grave (0.3)</span>
+                        <span>Grave (0.4)</span>
                         <span>Naturel (1.0)</span>
-                        <span>Très aigu (2.0)</span>
+                        <span>Aigu (1.8)</span>
                       </div>
                     </div>
                   </>

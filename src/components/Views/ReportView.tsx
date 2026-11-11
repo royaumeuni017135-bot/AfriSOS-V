@@ -470,6 +470,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
     submissionLockRef.current = true;
     setIsSubmitting(true);
+    // Le suivi de l'envoi (pourcentage) est assuré par l'indicateur sous l'en-tête : on ferme la fenêtre du milieu tout de suite.
+    setShowConfirmationModal(false);
 
     const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || "Incident"} · ${district}`;
     const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
