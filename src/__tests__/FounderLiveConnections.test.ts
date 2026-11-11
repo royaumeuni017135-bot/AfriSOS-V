@@ -29,3 +29,12 @@ describe('Connexions en direct : invisible pour Raphaël et les citoyens', () =>
     expect(read('server.ts')).toContain("mKey !== 'founder_live_connections'");
   });
 });
+
+describe('Connexions en direct : comptes supprimés séparés', () => {
+  it('une 4e liste isole les comptes supprimés ou inexistants', () => {
+    const s = read('server.ts');
+    expect(s).toContain('removed: removed.sort');
+    expect(s).toContain('PENDING_DELETION');
+    expect(read('src/components/founder/FounderLiveConnections.tsx')).toContain('Supprimés / inexistants');
+  });
+});

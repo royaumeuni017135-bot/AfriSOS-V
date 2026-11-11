@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { PresenceService, LiveConnectionRow, LiveConnectionsData } from '../../services/communityService';
 
-type Tab = 'online' | 'signups' | 'logins';
+type Tab = 'online' | 'signups' | 'logins' | 'removed';
 
 const fmt = (iso?: string | null): string => {
   if (!iso) return '—';
@@ -33,7 +33,7 @@ export const FounderLiveConnections: React.FC = () => {
     return () => clearInterval(t);
   }, [open, load]);
 
-  const rows = !data ? [] : tab === 'online' ? data.online : tab === 'signups' ? data.recentSignups : data.lastLogins;
+  const rows = !data ? [] : tab === 'online' ? data.online : tab === 'signups' ? data.recentSignups : tab === 'logins' ? data.lastLogins : (data.removed || []);
 
   return (
     <>
@@ -68,7 +68,7 @@ export const FounderLiveConnections: React.FC = () => {
               <div className="p-4 space-y-2 overflow-y-auto text-xs text-gray-800 dark:text-gray-200">
                 <button type="button" onClick={() => setSelected(null)} className="text-[11px] font-bold text-[#D4AF37]">← Retour</button>
                 <h4 className="text-base font-black">{selected.name}</h4>
-                <p>{selected.online ? '🟢 En ligne maintenant' : '⚪ Hors ligne'}</p>
+                <p>{selected.reason ? `🚫 ${selected.reason}` : selected.online ? '🟢 En ligne maintenant' : '⚪ Hors ligne'}</p>
                 <p><b>Téléphone :</b> {selected.phone || '—'}</p>
                 <p><b>Email :</b> {selected.email || '—'}</p>
                 <p><b>Rôle :</b> {selected.role}</p>
@@ -79,8 +79,8 @@ export const FounderLiveConnections: React.FC = () => {
               </div>
             ) : (
               <>
-                <div className="flex gap-1.5 px-4 py-3">
-                  {([['online', `En ligne${data ? ` (${data.online.length})` : ''}`], ['signups', 'Inscrits récents'], ['logins', 'Dernières connexions']] as Array<[Tab, string]>).map(([k, label]) => (
+                <div className="flex flex-wrap gap-1.5 px-4 py-3">
+                  {([['online', `En ligne${data ? ` (${data.online.length})` : ''}`], ['signups', 'Inscrits récents'], ['logins', 'Dernières connexions'], ['removed', `Supprimés / inexistants${data ? ` (${(data.removed || []).length})` : ''}`]] as Array<[Tab, string]>).map(([k, label]) => (
                     <button key={k} type="button" onClick={() => setTab(k)} className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${tab === k ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300'}`}>{label}</button>
                   ))}
                 </div>
@@ -94,7 +94,7 @@ export const FounderLiveConnections: React.FC = () => {
                         <span className="text-[10px] font-mono text-gray-500 shrink-0">{r.phone || ''}</span>
                       </div>
                       <p className="text-[10px] text-gray-500 mt-0.5">
-                        {tab === 'signups' ? `Inscrit : ${fmt(r.createdAt)}` : tab === 'online' ? `Actif : ${fmt(r.lastSeenAt)}` : `Dernière activité : ${fmt(r.lastSeenAt)}`}
+                        {tab === 'removed' ? `${r.reason || 'Compte inexistant'} · dernière activité : ${fmt(r.lastSeenAt)}` : tab === 'signups' ? `Inscrit : ${fmt(r.createdAt)}` : tab === 'online' ? `Actif : ${fmt(r.lastSeenAt)}` : `Dernière activité : ${fmt(r.lastSeenAt)}`}
                       </p>
                     </button>
                   ))}
