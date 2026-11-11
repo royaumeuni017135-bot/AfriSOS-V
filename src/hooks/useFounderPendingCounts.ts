@@ -181,9 +181,11 @@ export function useFounderPendingCounts(): {
 
     // 3. Modération des publications (Signalements FLAGGED)
     try {
-      const qMod = query(collection(db, 'publications'), where('status', '==', 'FLAGGED'));
+      // Une publication signalée au moins une fois (le serveur ne pose jamais le statut FLAGGED)
+      const qMod = query(collection(db, 'publications'), where('reportCount', '>', 0));
       unsubs.push(onSnapshot(qMod, (snap) => {
-        const docs = mapDocs(snap, 'publications where status == FLAGGED');
+        const kept = { docs: snap.docs.filter((d: any) => !['HIDDEN', 'DELETED', 'REMOVED'].includes(String(d.data()?.status || ''))) };
+        const docs = mapDocs(kept, 'publications signalées (reportCount > 0)');
         setRawDocs(prev => ({ ...prev, moderation: docs }));
       }, (err) => console.warn('[PendingCounts] Moderation listener notice:', err.message)));
     } catch (e) {

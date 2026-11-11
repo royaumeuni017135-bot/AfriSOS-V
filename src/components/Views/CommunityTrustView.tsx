@@ -65,6 +65,9 @@ const ReferralSection: React.FC<{ notify?: (m: string) => void }> = ({ notify })
               </button>
             </div>
             <p className="text-xs text-[#57524D] dark:text-slate-400">{info.count} proche(s) ont utilisé ton code.</p>
+            {info.reward && (info.reward.tokensReferrer > 0 || info.reward.tokensReferee > 0) && (
+              <p className="text-xs text-[#8A6A12] dark:text-[#D4AF37]">Bonus : tu reçois {info.reward.tokensReferrer} jeton(s) et ton proche {info.reward.tokensReferee} jeton(s), une fois son email vérifié et sa première action faite.</p>
+            )}
           </>
         ) : (
           <p className="text-xs text-[#57524D] dark:text-slate-400">{error || 'Chargement…'}</p>

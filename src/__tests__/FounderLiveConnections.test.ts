@@ -38,3 +38,26 @@ describe('Connexions en direct : comptes supprimés séparés', () => {
     expect(read('src/components/founder/FounderLiveConnections.tsx')).toContain('Supprimés / inexistants');
   });
 });
+
+describe('Signalements de publications visibles par le Fondateur', () => {
+  it('la liste « Signalées » ne dépend plus d’un statut FLAGGED que le serveur ne pose jamais', () => {
+    const m = read('src/components/founder/ModerationCenter.tsx');
+    const h = read('src/hooks/useFounderPendingCounts.ts');
+    expect(m).toContain("where('reportCount', '>', 0)");
+    expect(h).toContain("where('reportCount', '>', 0)");
+  });
+});
+
+describe('Parrainage : bonus piloté par le Fondateur', () => {
+  const s = read('server.ts');
+  it('les routes de bonus sont réservées au Fondateur et refusent un bonus à 0', () => {
+    const block = s.slice(s.indexOf('/api/founder/referral/settings'), s.indexOf('Voisinage : groupes privés'));
+    expect((block.match(/verifyFounderAuth/g) || []).length).toBeGreaterThanOrEqual(4);
+    expect(block).toContain("Définis d'abord le bonus");
+    expect(block).toContain('Conditions non remplies');
+    expect(block).toContain('rewardStatus: "GRANTED"');
+  });
+  it('le bouton Parrainage du profil dépend des modules activés par le Fondateur', () => {
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("checkVisible('community_trust') && checkVisible('referral')");
+  });
+});

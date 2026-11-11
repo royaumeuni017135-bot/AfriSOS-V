@@ -22169,7 +22169,8 @@ async function startServer() {
       }
       if (!code) return res.status(500).json({ success: false, error: "Code indisponible." });
       const codeSnap = await adminDb.collection("referralCodes").doc(code).get();
-      return res.status(200).json({ success: true, code, count: Number(codeSnap.data()?.count || 0) });
+      const rewardCfg = await readReferralSettings().catch(() => ({ tokensReferrer: 0, tokensReferee: 0 }));
+      return res.status(200).json({ success: true, code, count: Number(codeSnap.data()?.count || 0), reward: rewardCfg });
     } catch (err: any) {
       console.error("[Referral my-code]", err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
@@ -22207,6 +22208,128 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Referral redeem]", err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // --- Parrainage : bonus piloté par le Fondateur (jetons, accordés après validation) ---
+  const REFERRAL_SETTINGS_REF = () => adminDb!.collection("systemSettings").doc("referralRewards");
+  const readReferralSettings = async () => {
+    const snap = await REFERRAL_SETTINGS_REF().get();
+    const d: any = snap.exists ? snap.data() : {};
+    const clamp = (n: any) => Math.max(0, Math.min(1000, Math.floor(Number(n) || 0)));
+    return { tokensReferrer: clamp(d.tokensReferrer), tokensReferee: clamp(d.tokensReferee) };
+  };
+
+  app.get("/api/founder/referral/settings", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    return res.json({ success: true, ...(await readReferralSettings()) });
+  });
+
+  app.post("/api/founder/referral/settings", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const clamp = (n: any) => Math.max(0, Math.min(1000, Math.floor(Number(n) || 0)));
+    const tokensReferrer = clamp(req.body?.tokensReferrer);
+    const tokensReferee = clamp(req.body?.tokensReferee);
+    await REFERRAL_SETTINGS_REF().set({ tokensReferrer, tokensReferee, updatedAt: new Date().toISOString(), updatedBy: f.email || "" }, { merge: true });
+    return res.json({ success: true, tokensReferrer, tokensReferee });
+  });
+
+  app.get("/api/founder/referral/pending", async (req, res) => {
+    try {
+      const f = await verifyFounderAuth(req);
+      if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const snap = await adminDb.collection("referralRedemptions").where("rewardStatus", "==", "PENDING").limit(30).get();
+      const items = await Promise.all(snap.docs.map(async (d) => {
+        const r: any = d.data();
+        const refereeUid = d.id;
+        const [refereeDoc, referrerDoc, authRec, pubs, incs] = await Promise.all([
+          adminDb!.collection("users").doc(refereeUid).get().catch(() => null),
+          adminDb!.collection("users").doc(String(r.referrerUid || "x")).get().catch(() => null),
+          adminAuth ? adminAuth.getUser(refereeUid).catch(() => null) : Promise.resolve(null),
+          adminDb!.collection("publications").where("authorId", "==", refereeUid).limit(1).get().catch(() => null),
+          adminDb!.collection("incidents").where("authorId", "==", refereeUid).limit(1).get().catch(() => null)
+        ]);
+        const nameOf = (x: any) => { const u: any = x && x.exists ? x.data() : {}; return String(u.fullName || u.displayName || u.name || u.pseudo || "Sans nom").slice(0, 60); };
+        const emailVerified = Boolean(authRec?.emailVerified);
+        const hasAction = Boolean((pubs && !pubs.empty) || (incs && !incs.empty));
+        return {
+          refereeUid,
+          refereeName: nameOf(refereeDoc),
+          referrerUid: r.referrerUid || "",
+          referrerName: nameOf(referrerDoc),
+          code: r.code || "",
+          redeemedAt: r.redeemedAt || null,
+          emailVerified,
+          hasAction,
+          eligible: emailVerified && hasAction
+        };
+      }));
+      return res.json({ success: true, settings: await readReferralSettings(), items });
+    } catch (e: any) {
+      console.error("[Referral pending]", e);
+      return res.status(500).json({ success: false, error: "Erreur de lecture." });
+    }
+  });
+
+  app.post("/api/founder/referral/reward", async (req, res) => {
+    try {
+      const f = await verifyFounderAuth(req);
+      if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const refereeUid = cleanText(req.body?.refereeUid, 128);
+      if (!refereeUid) return res.status(400).json({ success: false, error: "Filleul manquant." });
+      const settings = await readReferralSettings();
+      if (settings.tokensReferrer + settings.tokensReferee <= 0) {
+        return res.status(400).json({ success: false, error: "Définis d'abord le bonus (jetons) avant d'accorder une récompense." });
+      }
+      const redRef = adminDb.collection("referralRedemptions").doc(refereeUid);
+      const authRec = adminAuth ? await adminAuth.getUser(refereeUid).catch(() => null) : null;
+      const [pubs, incs] = await Promise.all([
+        adminDb.collection("publications").where("authorId", "==", refereeUid).limit(1).get().catch(() => null),
+        adminDb.collection("incidents").where("authorId", "==", refereeUid).limit(1).get().catch(() => null)
+      ]);
+      const hasAction = Boolean((pubs && !pubs.empty) || (incs && !incs.empty));
+      if (!authRec?.emailVerified || !hasAction) {
+        return res.status(400).json({ success: false, error: "Conditions non remplies : email vérifié et une première action du filleul sont requis." });
+      }
+      const nowIso = new Date().toISOString();
+      const out = await adminDb.runTransaction(async (tx) => {
+        const redSnap = await tx.get(redRef);
+        if (!redSnap.exists) return "MISSING";
+        const red: any = redSnap.data();
+        if (red.rewardStatus !== "PENDING") return "DONE";
+        const grants: Array<{ uid: string; tokens: number; role: string }> = [
+          { uid: String(red.referrerUid), tokens: settings.tokensReferrer, role: "parrain" },
+          { uid: refereeUid, tokens: settings.tokensReferee, role: "filleul" }
+        ].filter(g => g.uid && g.tokens > 0);
+        const reads = await Promise.all(grants.map(async (g) => {
+          const m = adminDb!.collection("users").doc(g.uid).collection("tokenWallet").doc("main");
+          const c = adminDb!.collection("users").doc(g.uid).collection("tokenWallet").doc("current");
+          const [ms, cs] = await Promise.all([tx.get(m), tx.get(c)]);
+          const bal = ms.exists ? Number(ms.data()?.balance ?? 0) : (cs.exists ? Number(cs.data()?.balance ?? 0) : 0);
+          return { g, m, c, bal: Math.floor(Number.isFinite(bal) ? bal : 0) };
+        }));
+        for (const x of reads) {
+          const nb = x.bal + x.g.tokens;
+          tx.set(x.m, { balance: nb, updatedAt: nowIso }, { merge: true });
+          tx.set(x.c, { balance: nb, updatedAt: nowIso }, { merge: true });
+          const lref = adminDb!.collection("tokenLedger").doc();
+          tx.set(lref, { id: lref.id, uid: x.g.uid, type: "referral_reward", amount: x.g.tokens, balanceAfter: nb, note: `Parrainage (${x.g.role})`, createdAt: nowIso });
+        }
+        tx.update(redRef, { rewardStatus: "GRANTED", rewardedAt: nowIso, rewardedBy: f.email || "", rewardTokens: { referrer: settings.tokensReferrer, referee: settings.tokensReferee } });
+        return "OK";
+      });
+      if (out === "MISSING") return res.status(404).json({ success: false, error: "Parrainage introuvable." });
+      if (out === "DONE") return res.status(409).json({ success: false, error: "Récompense déjà accordée." });
+      return res.json({ success: true });
+    } catch (e: any) {
+      console.error("[Referral reward]", e);
+      return res.status(500).json({ success: false, error: "Erreur lors de l'attribution." });
     }
   });
 

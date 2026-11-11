@@ -2526,6 +2526,7 @@ function MainAppContent() {
                 onOpenMyPublications={() => {
                   changeView('my-publications');
                 }}
+                onOpenCommunityTrust={() => openViewFromDrawer('community-trust')}
                 onBack={navigateBack}
                 openEditMode={openProfileEditRequested}
                 onEditModeHandled={() => setOpenProfileEditRequested(false)}

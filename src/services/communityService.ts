@@ -11,7 +11,7 @@ async function api<T = any>(method: 'GET' | 'POST' | 'DELETE', path: string, bod
 }
 
 export const CommunityService = {
-  myReferral: () => api<{ code: string; count: number }>('POST', '/api/referral/my-code'),
+  myReferral: () => api<{ code: string; count: number; reward?: { tokensReferrer: number; tokensReferee: number } }>('POST', '/api/referral/my-code'),
   redeemReferral: (code: string) => api('POST', '/api/referral/redeem', { code }),
   groups: () => api<{ groups: Array<{ id: string; name: string; city: string; memberCount: number; joinCode?: string; isOwner: boolean }> }>('GET', '/api/neighborhood/groups'),
   createGroup: (name: string, city: string) => api<{ id: string; joinCode: string }>('POST', '/api/neighborhood/groups', { name, city }),
@@ -22,6 +22,10 @@ export const CommunityService = {
   deleteMessage: (id: string, msgId: string) => api('DELETE', `/api/neighborhood/${id}/messages/${msgId}`),
   postMessage: (id: string, text: string) => api('POST', `/api/neighborhood/${id}/messages`, { text }),
   transparency: () => api<{ generatedAt: string; totals: { incidents: number; resolved: number; publications: number }; resolved: Array<{ id: string; title: string; type: string; zone: string; resolvedAt: string }> }>('GET', '/api/transparency/summary'),
+  referralSettings: () => api<{ tokensReferrer: number; tokensReferee: number }>('GET', '/api/founder/referral/settings'),
+  saveReferralSettings: (tokensReferrer: number, tokensReferee: number) => api<{ tokensReferrer: number; tokensReferee: number }>('POST', '/api/founder/referral/settings', { tokensReferrer, tokensReferee }),
+  referralPending: () => api<{ settings: { tokensReferrer: number; tokensReferee: number }; items: Array<{ refereeUid: string; refereeName: string; referrerName: string; code: string; redeemedAt: string | null; emailVerified: boolean; hasAction: boolean; eligible: boolean }> }>('GET', '/api/founder/referral/pending'),
+  rewardReferral: (refereeUid: string) => api<{ success: boolean }>('POST', '/api/founder/referral/reward', { refereeUid }),
   founderStats: () => api<{ referrals: number; referralsRewardPending: number; neighborhoodGroups: number; neighborhoodReportsPending: number }>('GET', '/api/founder/community-stats')
 };
 
