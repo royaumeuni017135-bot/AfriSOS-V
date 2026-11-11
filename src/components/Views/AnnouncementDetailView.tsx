@@ -89,7 +89,7 @@ export const AnnouncementDetailView: React.FC<AnnouncementDetailViewProps> = ({
   if (isLoading) {
     return (
       <div className="w-full pb-24 space-y-4 animate-fadeIn">
-        <PageHeader title="Annonce du Fondateur" onBack={onBack} />
+        <PageHeader title="Annonce du Fondateur" subtitle="Message officiel du Fondateur" onBack={onBack} />
         <div className="p-8 text-center text-xs font-mono text-gray-400 space-y-3">
           <div className="w-8 h-8 rounded-full border-2 border-[var(--gold)] border-t-transparent animate-spin mx-auto" />
           <p>Chargement de la directive souveraine...</p>
@@ -101,7 +101,7 @@ export const AnnouncementDetailView: React.FC<AnnouncementDetailViewProps> = ({
   if (!announcement) {
     return (
       <div className="w-full pb-24 space-y-4 animate-fadeIn">
-        <PageHeader title="Annonce Introuvable" onBack={onBack} />
+        <PageHeader title="Annonce Introuvable" subtitle="Cette annonce n'est plus disponible" onBack={onBack} />
         <div className="p-8 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800 text-center space-y-4 max-w-lg mx-auto">
           <AlertOctagon className="w-12 h-12 text-amber-500 mx-auto" />
           <div>
