@@ -97,6 +97,7 @@ import {
   recordUserMemoryExtraction,
   ValidatedCopilotAppAction
 } from "./src/services/copilotActions";
+import { buildRaphaelAppKnowledgeBlock } from "./src/services/raphaelKnowledge";
 export type { RaphaelMemory };
 function getServerVersion(): string {
   try {
@@ -10484,7 +10485,9 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         `- RÈGLE DE PSEUDO STRICTE : Ne lui donne AUCUN prénom ni nom. N'invente JAMAIS un prénom (n'utilise et n'invente JAMAIS "Koffi", "l'ami", ou un autre prénom). Tutoie-le simplement et chaleureusement sans le nommer.\n`;
 
     const concisenessDirective = `\n\nCONSIGNES SYSTÈME STRICTES :\n` +
-      `- Réponds de façon vive, naturelle, directe et chaleureuse en 2 à 4 phrases concises.\n` +
+      `- Réponds de façon vive, naturelle, directe et chaleureuse. Conversation légère : 1 à 3 phrases. Question sur l'application ("comment faire", "où trouver", "à quoi sert") ou demande d'analyse : réponse complète et utile en 3 à 6 phrases ou étapes courtes, sans blabla.\n` +
+      `- TU CONNAIS L'APPLICATION : appuie-toi sur le GUIDE DE L'APPLICATION ci-dessous. N'invente JAMAIS une fonction qui n'y figure pas ; si une fonction n'est pas listée, dis simplement qu'elle n'est pas disponible pour le moment et propose une alternative proche.\n` +
+      `- SOIS AUTONOME : n'attends pas qu'on te le demande. Utilise directement tes outils (incidents proches, risque, météo, quartier, rumeur, arnaque) dès que la question s'y prête, puis conclus par une recommandation concrète. Si une action de l'application peut aider (ouvrir une page, préparer un signalement), propose-la avec performAppAction au lieu de seulement expliquer. Ne pose une question de clarification que si c'est vraiment indispensable.\n` +
       `- Si le message du citoyen est amical, humoristique, affectueux ou une conversation du quotidien (ex: "Je viens te déclarer ma flamme", "Raconte-moi une blague", "Il fait chaud", "Salut"), réponds avec un ton chaleureux, complice, naturel et très court (1 à 3 phrases). N'ajoute AUCUNE consigne de sécurité ni numéro d'urgence pour ces échanges quotidiens.\n` +
       temporalDirective +
       identityDirective +
@@ -10494,6 +10497,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       '\n\nTu es Raphaël, copilote intelligent et protecteur de sécurité territoriale d\'AfriSOS.\n' +
       concisenessDirective +
       officialDataBlock +
+      buildRaphaelAppKnowledgeBlock((mId: string) => isModuleOperationalForUser(mId)) +
       memoryBlock +
       realTimeIncidentsBlock;
 
@@ -10675,7 +10679,7 @@ QUESTION :
             config: {
               systemInstruction,
               temperature: 0.6,
-              maxOutputTokens: isComplexDiagnostic ? 800 : 350,
+              maxOutputTokens: isComplexDiagnostic ? 1000 : 600,
               ...(thinkingConfig ? { thinkingConfig } : {}),
               ...(enabledToolsDeclarations.length > 0
                 ? { tools: [{ functionDeclarations: enabledToolsDeclarations }] }
