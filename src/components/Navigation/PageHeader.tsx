@@ -40,7 +40,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
                   <Icon className="w-[14px] h-[14px] text-[var(--gold)]" />
                 </div>
               )}
-              <h1 className="text-[18px] leading-[22px] font-serif font-black tracking-tight text-[var(--gold)] truncate">
+              <h1 className="text-[18px] leading-[22px] font-serif font-black tracking-tight text-[var(--gold)] truncate pr-[6px]">
                 {title}
               </h1>
             </div>
