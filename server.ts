@@ -10289,7 +10289,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     Object.entries(effectiveModulesMap).forEach(([mKey, mData]: [string, any]) => {
       if (isModuleOperationalForUser(mKey)) {
         availableModuleIds.add(mKey);
-        if (!mKey.startsWith('drawer_') && !mData?.isSubFeature) {
+        if (!mKey.startsWith('drawer_') && !mData?.isSubFeature && mKey !== 'founder_live_connections') {
           availableModuleNames.push(mData?.name || mKey);
         }
       } else {

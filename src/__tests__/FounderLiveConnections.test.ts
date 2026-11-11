@@ -23,3 +23,9 @@ describe('Connexions en direct (Fondateur)', () => {
     expect(read('src/components/founder/FounderCenter.tsx')).toContain("activeTab === 'overview' && <FounderLiveConnections />");
   });
 });
+
+describe('Connexions en direct : invisible pour Raphaël et les citoyens', () => {
+  it('le module est exclu de la liste des modules donnée à Raphaël', () => {
+    expect(read('server.ts')).toContain("mKey !== 'founder_live_connections'");
+  });
+});
