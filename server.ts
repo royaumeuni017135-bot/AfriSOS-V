@@ -10446,7 +10446,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     if (isSkillsModuleAvailable) {
       const seenSkillIds = new Set<string>();
       for (const sk of (globalSkills || []) as any[]) {
-        if (!sk?.id || seenSkillIds.has(sk.id) || sk.enabled === false) continue;
+        if (!sk?.id || seenSkillIds.has(sk.id) || (sk.enabled === false && !isUserFounder)) continue;
         const ref = SERVER_INITIAL_SKILL_TREE.find(n => n.id === sk.id);
         const merged = { ...(ref || {}), ...sk } as ServerSkillNode;
         if (!merged.impactType && ref?.impactType) merged.impactType = ref.impactType;
@@ -22529,6 +22529,55 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Account Export Error]:", err);
       return res.status(500).json({ success: false, error: "Export impossible pour le moment." });
+    }
+  });
+
+
+  // ===== Données de référence de Raphaël (réservé au Fondateur Suprême) =====
+  const REFERENCE_DATA_DOC_IDS = new Set(["pharmaciesGarde", "adminProcedures", "mobileMoneyFees", "transportFares", "ceremonyBudgets", "griotStories"]);
+
+  app.get("/api/founder/reference-data/:docId", async (req, res) => {
+    try {
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      const docId = String(req.params.docId || "");
+      if (!REFERENCE_DATA_DOC_IDS.has(docId)) return res.status(400).json({ success: false, error: "Document inconnu." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      const snap = await adminDb.collection("referenceData").doc(docId).get();
+      if (!snap.exists) return res.json({ success: true, exists: false });
+      const d = snap.data() || {};
+      return res.json({ success: true, exists: true, data: d.data ?? {}, source: d.source || "", updatedAt: d.updatedAt || null });
+    } catch (err: any) {
+      console.error("[ReferenceData GET]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Lecture impossible." });
+    }
+  });
+
+  app.put("/api/founder/reference-data/:docId", async (req, res) => {
+    try {
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      const docId = String(req.params.docId || "");
+      if (!REFERENCE_DATA_DOC_IDS.has(docId)) return res.status(400).json({ success: false, error: "Document inconnu." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      const data = req.body?.data;
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        return res.status(400).json({ success: false, error: "Les données doivent être un objet." });
+      }
+      if (JSON.stringify(data).length > 200000) {
+        return res.status(413).json({ success: false, error: "Données trop volumineuses (max 200 Ko)." });
+      }
+      const source = typeof req.body?.source === "string" ? req.body.source.trim().slice(0, 300) : "";
+      await adminDb.collection("referenceData").doc(docId).set({
+        data,
+        source,
+        updatedAt: new Date().toISOString(),
+        updatedBy: founderCheck.uid || "founder"
+      });
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[ReferenceData PUT]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Enregistrement impossible." });
     }
   });
 
