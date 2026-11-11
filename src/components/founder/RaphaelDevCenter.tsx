@@ -36,6 +36,7 @@ import {
 import { RaphaelSkillNode, RaphaelEvolutionStage, PHYSICAL_SAFETY_SKILL_IDS } from '../../types/raphaelProgress';
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
 import { auth } from '../../config/firebase';
+import { ReferenceDataManager } from './ReferenceDataManager';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 const BRANCHES = [
@@ -393,6 +394,7 @@ export const RaphaelDevCenter: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300 font-sans pb-12">
+      <ReferenceDataManager />
       
       {/* NOTIFICATION BANNER */}
       {notification && (
