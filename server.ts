@@ -8585,6 +8585,15 @@ app.post("/api/phone/link/request", async (req, res) => {
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
+  try {
+    const phoneRl = await consumeFirestoreRateLimit({ scope: "phone_link_request_user", subject: authUser.uid, max: 6, windowMs: 60 * 60 * 1000 } as any);
+    if (!phoneRl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes. Réessaie plus tard." });
+    }
+  } catch {
+    return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
+  }
 
   const { phone } = req.body;
   if (!phone) {
@@ -13972,6 +13981,7 @@ export const handleContactInvite = async (req: express.Request, res: express.Res
     res.status(401).json({ error: "Authentification requise." });
     return;
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
 
   // Contrôle d'adresse e-mail vérifiée : invitation de contacts bloquée si non vérifiée
   if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
