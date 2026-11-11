@@ -106,6 +106,7 @@ interface ProfileViewProps {
   onOpenWallet?: () => void;
   onOpenFamily?: () => void;
   onOpenMyPublications?: () => void;
+  onOpenCommunityTrust?: () => void;
   onBack?: () => void;
   openEditMode?: boolean;
   onEditModeHandled?: () => void;
@@ -302,6 +303,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenWallet, 
   onOpenFamily,
   onOpenMyPublications,
+  onOpenCommunityTrust,
   onBack,
   openEditMode,
   onEditModeHandled
@@ -326,6 +328,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const showMonetization = checkVisible('monetization');
   const showProgression = checkVisible('profile_progression');
   const showMyPublications = checkVisible('profile_my_publications') && checkVisible('publications');
+  const showReferralShortcut = checkVisible('community_trust') && checkVisible('referral');
   const showFavorites = checkVisible('profile_favorites');
   const showAccountSettings = checkVisible('profile_account_settings');
   const showCustomWatcherNumbers = checkVisible('custom_watcher_numbers');
@@ -2384,6 +2387,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span className="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider font-semibold block">Utiles</span>
             </div>
           </div>
+
+          {/* Point d'accès direct vers le Parrainage (visible seulement si le Fondateur l'a activé) */}
+          {showReferralShortcut && onOpenCommunityTrust && (
+            <button
+              type="button"
+              onClick={onOpenCommunityTrust}
+              className="w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/30 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-98 min-h-[48px]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">🎁</div>
+                <div className="text-left min-w-0">
+                  <span className="text-xs font-bold text-gray-900 dark:text-white truncate block">Parrainage</span>
+                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Invite un proche avec ton code personnel</p>
+                </div>
+              </div>
+              <span className="text-gray-400 text-sm shrink-0">›</span>
+            </button>
+          )}
 
           {/* Point d'accès direct vers Mes Publications */}
           {showMyPublications && onOpenMyPublications && (
