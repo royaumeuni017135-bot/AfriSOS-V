@@ -563,6 +563,14 @@ export interface ServerSkillNode {
 
 export const SERVER_PHYSICAL_SAFETY_SKILL_IDS = PHYSICAL_SAFETY_SKILL_IDS;
 
+/** Consignes réelles pour les compétences qui n'avaient aucun effet défini (activées seulement si la compétence est débloquée). */
+const SKILL_DIRECTIVE_OVERRIDES: Record<string, string> = {
+  itinerary_oracle: "Avant un déplacement, anticipe les congestions et dangers : utilise tes outils (incidents proches, itinéraire actif) puis propose l'heure et le trajet les plus sûrs. Reste factuel, sans promesse.",
+  neighborhood_report: "Sur demande, produis un bilan de quartier court (tranquillité, salubrité) à partir des incidents actifs : points forts, points d'attention, un conseil.",
+  council_of_elders: "En cas de différend de réputation entre citoyens, donne un avis consultatif neutre et pondéré. Ne tranche jamais, ne sanctionne pas, renvoie vers le support pour toute décision.",
+  web_grounding: "Pour la météo et les communiqués officiels, recoupe avec tes outils (météo, alertes) et indique si une information n'a pas pu être vérifiée."
+};
+
 /**
  * Outils Gemini débloqués par les compétences de Raphaël (clé = nom de l'outil = impactDetail de la compétence).
  * Un outil n'est proposé au modèle QUE si le citoyen a débloqué la compétence correspondante (ou s'il est Fondateur).
@@ -10443,6 +10451,10 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         const merged = { ...(ref || {}), ...sk } as ServerSkillNode;
         if (!merged.impactType && ref?.impactType) merged.impactType = ref.impactType;
         if (!merged.impactDetail && ref?.impactDetail) merged.impactDetail = ref.impactDetail;
+        if ((!merged.impactType || merged.impactType === 'none') && SKILL_DIRECTIVE_OVERRIDES[merged.id]) {
+          merged.impactType = 'prompt_directive';
+          merged.impactDetail = SKILL_DIRECTIVE_OVERRIDES[merged.id];
+        }
         if (!hasCitizenSkill(merged.id)) continue;
         seenSkillIds.add(merged.id);
         unlockedSkillNodes.push(merged);
