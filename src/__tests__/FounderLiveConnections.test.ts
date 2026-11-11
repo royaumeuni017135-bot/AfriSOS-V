@@ -1,0 +1,25 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
+
+const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
+
+describe('Connexions en direct (Fondateur)', () => {
+  it('le module est masqué par défaut', () => {
+    const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'founder_live_connections');
+    expect(m).toBeTruthy();
+    expect(m!.status).toBe('HIDDEN');
+    expect(m!.isCitizenVisible).toBe(false);
+  });
+  it('la liste est réservée au Fondateur et le suivi dépend de l’interrupteur', () => {
+    const s = read('server.ts');
+    const block = s.slice(s.indexOf('/api/founder/connections'), s.indexOf('statistiques de la communauté'));
+    expect(block).toContain('getFounderUids');
+    expect(block).toContain('Réservé au Fondateur');
+    expect(s).toContain('isLiveConnectionsOn');
+  });
+  it('le bouton flottant n’est affiché que sur la Vue Souveraine', () => {
+    expect(read('src/components/founder/FounderCenter.tsx')).toContain("activeTab === 'overview' && <FounderLiveConnections />");
+  });
+});

@@ -24,3 +24,16 @@ export const CommunityService = {
   transparency: () => api<{ generatedAt: string; totals: { incidents: number; resolved: number; publications: number }; resolved: Array<{ id: string; title: string; type: string; zone: string; resolvedAt: string }> }>('GET', '/api/transparency/summary'),
   founderStats: () => api<{ referrals: number; referralsRewardPending: number; neighborhoodGroups: number; neighborhoodReportsPending: number }>('GET', '/api/founder/community-stats')
 };
+
+export interface LiveConnectionRow {
+  uid: string; name: string; email: string; phone: string; role: string;
+  createdAt: string | null; lastLoginAt: string | null; lastSeenAt: string | null; online: boolean;
+}
+export interface LiveConnectionsData {
+  tracking: boolean; generatedAt: string;
+  online: LiveConnectionRow[]; recentSignups: LiveConnectionRow[]; lastLogins: LiveConnectionRow[];
+}
+export const PresenceService = {
+  ping: (start = false) => api<{ tracking: boolean }>('POST', '/api/presence/ping', { start }),
+  founderConnections: () => api<LiveConnectionsData>('GET', '/api/founder/connections')
+};

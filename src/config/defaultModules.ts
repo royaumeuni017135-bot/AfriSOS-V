@@ -2679,4 +2679,28 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     updatedAt: new Date().toISOString(),
     updatedBy: 'SYSTEM_BOOTSTRAP'
   },
+  {
+    id: 'founder_live_connections',
+    name: 'Connexions en direct (Fondateur)',
+    shortDescription: 'Qui est en ligne, inscriptions récentes, dernières connexions.',
+    description: 'Fenêtre flottante réservée au Fondateur dans la Vue Souveraine. Tant que ce module est inactif, aucune activité n est enregistrée. Désactivé par défaut : à activer depuis le Centre de Déploiement.',
+    category: 'services',
+    status: 'HIDDEN',
+    isCitizenVisible: false,
+    comingSoonMessage: 'Indisponible.',
+    maintenanceMessage: 'Indisponible.',
+    route: 'founder',
+    componentName: 'FounderLiveConnections',
+    allowGuest: false,
+    allowUser: false,
+    allowedRoles: ['FOUNDER'],
+    showInNav: false,
+    showInDrawer: false,
+    showInExplore: false,
+    showInProfile: false,
+    showInHome: false,
+    dependencies: [],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  }
 ];

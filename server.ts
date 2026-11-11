@@ -22465,6 +22465,92 @@ async function startServer() {
     }
   });
 
+  // --- Fondateur : connexions en direct (activité enregistrée seulement si le module est ACTIVE) ---
+  let liveConnCache: { on: boolean; at: number } = { on: false, at: 0 };
+  const isLiveConnectionsOn = async (): Promise<boolean> => {
+    if (Date.now() - liveConnCache.at < 60_000) return liveConnCache.on;
+    let on = false;
+    try {
+      if (adminDb) {
+        const d = await adminDb.collection("systemModules").doc("founder_live_connections").get();
+        on = d.exists && String(d.data()?.status || "").toUpperCase() === "ACTIVE";
+      }
+    } catch { on = false; }
+    liveConnCache = { on, at: Date.now() };
+    return on;
+  };
+  const presenceLastWrite = new Map<string, number>();
+
+  app.post("/api/presence/ping", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!(await isLiveConnectionsOn()) || !adminDb) return res.json({ success: true, tracking: false });
+      const now = Date.now();
+      const isStart = req.body?.start === true;
+      const last = presenceLastWrite.get(authUser.uid) || 0;
+      if (!isStart && now - last < 90_000) return res.json({ success: true, tracking: true });
+      presenceLastWrite.set(authUser.uid, now);
+      if (presenceLastWrite.size > 5000) presenceLastWrite.clear();
+      const iso = new Date(now).toISOString();
+      const patch: Record<string, any> = { uid: authUser.uid, lastSeenAt: iso };
+      if (isStart) patch.lastLoginAt = iso;
+      await adminDb.collection("presence").doc(authUser.uid).set(patch, { merge: true });
+      return res.json({ success: true, tracking: true });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur de suivi." });
+    }
+  });
+
+  app.get("/api/founder/connections", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const founderUids = await getFounderUids(authUser);
+      if (!founderUids.has(authUser.uid)) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const tracking = await isLiveConnectionsOn();
+      const ONLINE_MS = 4 * 60_000;
+      const now = Date.now();
+      const [presSnap, recentSnap] = await Promise.all([
+        adminDb.collection("presence").orderBy("lastSeenAt", "desc").limit(60).get(),
+        adminDb.collection("users").orderBy("createdAt", "desc").limit(30).get().catch(() => null)
+      ]);
+      const presence = new Map<string, any>();
+      presSnap.docs.forEach(d => presence.set(d.id, d.data()));
+      const ids = new Set<string>([...presence.keys(), ...(recentSnap ? recentSnap.docs.map(d => d.id) : [])]);
+      const userDocs = await Promise.all(Array.from(ids).slice(0, 80).map(id => adminDb!.collection("users").doc(id).get().catch(() => null)));
+      const rows = userDocs.filter(d => d && d.exists).map(d => {
+        const u: any = d!.data() || {};
+        const pr = presence.get(d!.id) || {};
+        const lastSeenAt = pr.lastSeenAt || null;
+        const phone = String(u.phone || u.phoneNumber || u.phoneMasked || "").slice(0, 30);
+        return {
+          uid: d!.id,
+          name: String(u.fullName || u.displayName || [u.firstName, u.lastName].filter(Boolean).join(" ") || "Sans nom").slice(0, 80),
+          email: String(u.email || "").slice(0, 120),
+          phone,
+          role: String(u.role || "USER"),
+          createdAt: (u.createdAt && typeof u.createdAt.toDate === 'function') ? u.createdAt.toDate().toISOString() : (u.createdAt || null),
+          lastLoginAt: pr.lastLoginAt || null,
+          lastSeenAt,
+          online: lastSeenAt ? now - new Date(lastSeenAt).getTime() < ONLINE_MS : false
+        };
+      });
+      const byDate = (k: string) => (a: any, b: any) => String(b[k] || "").localeCompare(String(a[k] || ""));
+      return res.json({
+        success: true,
+        tracking,
+        generatedAt: new Date(now).toISOString(),
+        online: rows.filter(r => r.online).sort(byDate("lastSeenAt")),
+        recentSignups: [...rows].filter(r => r.createdAt).sort(byDate("createdAt")).slice(0, 30),
+        lastLogins: rows.filter(r => r.lastLoginAt || r.lastSeenAt).sort(byDate("lastSeenAt")).slice(0, 40)
+      });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur de lecture des connexions." });
+    }
+  });
+
   // --- Fondateur : statistiques de la communauté ---
   app.get("/api/founder/community-stats", async (req, res) => {
     try {
