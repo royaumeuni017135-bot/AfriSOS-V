@@ -23,11 +23,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   const isFlush = className.includes('mx-0') || className.includes('!m-0');
   const spacingClasses = isFlush
     ? 'afrisos-safe-header px-[12px] py-[10px] top-0'
-    : 'afrisos-safe-header afrisos-page-header-bleed -mx-[16px] -mt-[16px] px-[12px] py-[10px] mb-[24px] rounded-b-[24px] -top-[16px]';
+    : 'afrisos-safe-header afrisos-page-header-bleed -mx-[16px] -mt-[16px] px-[12px] py-[10px] mb-[24px] rounded-none -top-[16px]';
 
   return (
     <header 
-      className={`sticky z-20 ${spacingClasses} bg-[var(--card)] border-b-2 border-[var(--gold)]/30 light:border-[var(--card-border)] shadow-lg shadow-black/5 dark:shadow-black/40 transition-colors before:content-[''] before:absolute before:inset-x-0 before:-top-[32px] before:h-[32px] before:bg-[var(--card)] before:pointer-events-none ${className}`}
+      className={`sticky z-40 ${spacingClasses} bg-[var(--card)] border-b-2 border-[var(--gold)]/30 light:border-[var(--card-border)] shadow-lg shadow-black/5 dark:shadow-black/40 transition-colors before:content-[''] before:absolute before:inset-x-0 before:-top-[32px] before:h-[32px] before:bg-[var(--card)] before:pointer-events-none ${className}`}
     >
       <div className="flex items-center justify-between gap-[8px]">
         <div className="flex items-center gap-[8px] flex-1 min-w-0">
@@ -40,7 +40,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
                   <Icon className="w-[14px] h-[14px] text-[var(--gold)]" />
                 </div>
               )}
-              <h1 className="text-[18px] leading-[22px] font-serif font-black tracking-tight text-[var(--gold)] truncate">
+              <h1 className="text-[18px] leading-[22px] font-serif font-black tracking-tight text-[var(--gold)] truncate pr-[6px]">
                 {title}
               </h1>
             </div>

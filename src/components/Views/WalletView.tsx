@@ -158,7 +158,6 @@ import {
   PaymentMethodId 
 } from '../../services/businessService';
 import { MediaUploadService } from '../../services/MediaUploadService';
-import { PageContainer } from '../Navigation/PageContainer';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -567,7 +566,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const pendingRecharges = topupRequests.filter(r => r.status === 'PENDING');
 
   return (
-    <PageContainer restoreScrollKey="wallet" safeAreaBottom={true} className="max-w-none px-2 sm:px-4 py-2">
+    <div id="page-container-wallet" className="w-full flex flex-col pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)]">
       {/* ------------------- EN-TÊTE COMMUN PARTAGÉ ------------------- */}
       <PageHeader
         title="Wallet"
@@ -1445,6 +1444,6 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </div>
         )}
       </div>
-    </PageContainer>
+    </div>
   );
 };

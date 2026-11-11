@@ -74,6 +74,7 @@ import { AlertRepository } from './repositories/AlertRepository';
 import { Alert } from './types';
 import { PublicationRepository } from './repositories/PublicationRepository';
 import { PublicationService } from './services/PublicationService';
+import { PresenceService } from './services/communityService';
 import { FOUNDER_EMAIL, isSupremeFounder } from './services/SentinelService';
 import { useSupremeFounderClaim } from './config/founder';
 import { 
@@ -133,6 +134,7 @@ const TripProtectionView = lazyView(() => import('./components/Views/TripProtect
 const ServicesView = lazyView(() => import('./components/Views/ServicesView').then((m) => ({ default: m.ServicesView })));
 const ExploreView = lazyView(() => import('./components/Views/ExploreView').then((m) => ({ default: m.ExploreView })));
 const AboutAfriSOSView = lazyView(() => import('./components/Views/AboutAfriSOSView').then((m) => ({ default: m.AboutAfriSOSView })));
+const CommunityTrustView = lazyView(() => import('./components/Views/CommunityTrustView').then((m) => ({ default: m.CommunityTrustView })));
 const MissingPersonsView = lazyView(() => import('./components/Views/MissingPersonsView').then((m) => ({ default: m.MissingPersonsView })));
 
 function MainAppContent() {
@@ -291,7 +293,7 @@ function MainAppContent() {
   }, []);
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'community-trust' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about'>('none');
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
@@ -323,10 +325,39 @@ function MainAppContent() {
     EmergencyContactRepository.syncWithServer().catch(() => {});
   }, [firebaseUser?.uid]);
 
+  // Suivi d'activité pour la fenêtre « Connexions en direct » du Fondateur (le serveur l'ignore tant que le module est désactivé)
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const send = async (start: boolean) => {
+      if (stopped || (typeof document !== 'undefined' && document.visibilityState === 'hidden' && !start)) return;
+      try {
+        const r = await PresenceService.ping(start);
+        if (!r.tracking) {
+          stopped = true;
+          if (timer) clearInterval(timer);
+        }
+      } catch {}
+    };
+    let isStart = true;
+    try {
+      isStart = sessionStorage.getItem('afrisos_presence_started') !== uid;
+      if (isStart) sessionStorage.setItem('afrisos_presence_started', uid);
+    } catch {}
+    send(isStart);
+    timer = setInterval(() => send(false), 180000);
+    return () => {
+      stopped = true;
+      if (timer) clearInterval(timer);
+    };
+  }, [firebaseUser?.uid]);
+
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'community-trust' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about';
     fromDrawer?: boolean;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
@@ -615,6 +646,30 @@ function MainAppContent() {
     setFocusedMapLocation(location || null);
     setFocusedPublicationId(publicationId || null);
     changeTab('map');
+  };
+
+  // Vérifie qu'une publication/un incident existe encore (en cas d'erreur réseau, on laisse ouvrir)
+  const publicationStillExists = async (id: string): Promise<boolean> => {
+    try {
+      const { db } = await import('./config/firebase');
+      if (!db) return true;
+      const { doc, getDoc } = await import('firebase/firestore');
+      const pub = await getDoc(doc(db, 'publications', id));
+      if (pub.exists()) return true;
+      const inc = await getDoc(doc(db, 'incidents', id));
+      return inc.exists();
+    } catch {
+      return true;
+    }
+  };
+
+  // Ouverture depuis une notification : on vérifie d'abord que le contenu existe encore
+  const openPublicationFromNotification = async (publicationId: string, openComments?: boolean) => {
+    if (!(await publicationStillExists(publicationId))) {
+      showToast("Ce contenu n'existe plus ou a été supprimé");
+      return;
+    }
+    handleOpenPublicationFromMap(publicationId, openComments);
   };
 
   // Déclenché depuis un marqueur de publication sur la carte (« Voir la publication »)
@@ -2037,6 +2092,14 @@ function MainAppContent() {
           </ViewScrollContainer>
         )}
 
+        {secondaryView === 'community-trust' && (
+          <ViewScrollContainer viewKey="sec_community_trust" isActive={true} scrollable={false} padding={false} className="">
+            <ModuleStatusGuard moduleId="community_trust" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <CommunityTrustView onBack={navigateBack} onNotify={showToast} />
+            </ModuleStatusGuard>
+          </ViewScrollContainer>
+        )}
+
         {/* Secondary View: Trip Protection */}
         {secondaryView === 'trip-protection' && (
           <ViewScrollContainer viewKey="sec_trip_protection" isActive={true} scrollable={false} padding={false} className="">
@@ -2416,7 +2479,7 @@ function MainAppContent() {
                   const targetId = params?.targetId || params?.publicationId || params?.incidentId;
                   const shouldOpenComments = Boolean(params?.openComments || params?.openCommentsSheet);
                   if (targetId) {
-                    handleOpenPublicationFromMap(targetId, shouldOpenComments);
+                    void openPublicationFromNotification(targetId, shouldOpenComments);
                   } else {
                     if (shouldOpenComments) setAutoOpenComments(true);
                     setPublicationsInitialFilter('ALL');
@@ -2564,6 +2627,7 @@ function MainAppContent() {
         onOpenFamily={() => openViewFromDrawer('family')}
         onOpenServices={() => openViewFromDrawer('services')}
         onOpenMissingPersons={() => openViewFromDrawer('missing-persons')}
+        onOpenCommunityTrust={() => openViewFromDrawer('community-trust')}
         onOpenCopilot={() => openViewFromDrawer('copilot')}
         onOpenSettings={() => openViewFromDrawer('settings')}
         onOpenHelp={() => openViewFromDrawer('help')}

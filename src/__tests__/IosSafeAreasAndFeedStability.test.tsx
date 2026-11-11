@@ -48,15 +48,14 @@ describe('iOS Safe Areas (@supports isolation), 44px Touch Targets, 100dvh & And
     expect(header).not.toBeNull();
     expect(header!.className).toContain('afrisos-safe-header');
     expect(header!.className).toContain('afrisos-page-header-bleed');
-    expect(header!.className).toContain('-mx-[16px] -mt-[16px] px-[12px] py-[10px] mb-[24px] rounded-b-[24px]');
+    expect(header!.className).toContain('-mx-[16px] -mt-[16px] px-[12px] py-[10px] mb-[24px] rounded-none');
     expect(header!.className).not.toContain('-mx-3');
     expect(header!.className).not.toContain('pt-[calc(');
 
     const backBtn = screen.getByRole('button', { name: 'Retour' });
-    expect(backBtn.className).toContain('h-[30px]');
-    expect(backBtn.className).toContain('px-[10px]');
-    expect(backBtn.className).toContain('py-[4px]');
-    expect(backBtn.className).toContain('text-[11px]');
+    // Bouton compact : flèche seule (le libellé « Retour » reste en aria-label)
+    expect(backBtn.className).toContain('h-[32px]');
+    expect(backBtn.className).toContain('w-[32px]');
     expect(backBtn.className).toContain('relative');
     expect(backBtn.className).toContain('before:absolute');
     expect(backBtn.className).toContain('before:-inset-[7px]');
@@ -82,11 +81,11 @@ describe('iOS Safe Areas (@supports isolation), 44px Touch Targets, 100dvh & And
     expect(pageHeaderSrc).toContain('flex-1 min-w-0');
     expect(pageHeaderSrc).toContain('shrink-0');
 
-    // AndroidBackButton must have 30px height + 7px inset on all sides => 30 + 14 = 44px touch target, and no rem units
+    // AndroidBackButton must have 32px height + 7px inset on all sides => 32 + 14 = 46px touch target, and no rem units
     expect(backBtnSrc).not.toMatch(/\brem\b/);
-    expect(backBtnSrc).toContain('h-[30px]');
+    expect(backBtnSrc).toContain('h-[32px]');
     expect(backBtnSrc).toContain('before:-inset-[7px]');
-    const visualHeight = 30;
+    const visualHeight = 32;
     const beforeInsetEachSide = 7;
     expect(visualHeight + beforeInsetEachSide * 2).toBeGreaterThanOrEqual(44);
   });

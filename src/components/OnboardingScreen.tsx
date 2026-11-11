@@ -4,8 +4,6 @@ import { useAuth } from '../context/AuthContext';
 import { AfriSOSLogo } from './branding/AfriSOSLogo';
 import { acceptLegalConsent } from '../services/legalDocumentsService';
 
-const LEGAL_ACCEPTED_KEY = 'afrisos_legal_accepted_v1';
-
 interface OnboardingScreenProps {
   onOpenLegalTexts?: (tab?: 'privacy' | 'terms') => void;
 }
@@ -16,6 +14,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
     signInWithGoogle, 
     signInWithApple, 
     signInOrSignUpWithEmail,
+    signInWithEmail,
     signUpWithEmail,
     sendPasswordReset,
     sendPhoneOtp,
@@ -46,10 +45,10 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
   const [isSendingPhoneOtp, setIsSendingPhoneOtp] = useState(false);
   const [isConfirmingPhoneOtp, setIsConfirmingPhoneOtp] = useState(false);
 
-  const [rememberedAcceptance] = useState<boolean>(() => {
-    try { return localStorage.getItem(LEGAL_ACCEPTED_KEY) === 'true'; } catch { return false; }
-  });
-  const [acceptedTerms, setAcceptedTerms] = useState<boolean>(rememberedAcceptance);
+  // Case de consentement : uniquement pour l'inscription par e-mail (jamais mémorisée, jamais à la reconnexion)
+  const [emailMode, setEmailMode] = useState<'signup' | 'login'>('signup');
+  const [acceptedTerms, setAcceptedTerms] = useState<boolean>(false);
+  const showConsentCheckbox = authView === 'email' && emailMode === 'signup';
   const [validationError, setValidationError] = useState<string | null>(null);
 
   if (!showOnboarding) return null;
@@ -69,8 +68,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
   };
 
   const handleGoogleSignIn = async () => {
-    if (!checkConsent()) return;
-    if (isGoogleDisabled) return;
+        if (isGoogleDisabled) return;
     setIsSigningInGoogle(true);
     try {
       await signInWithGoogle();
@@ -87,8 +85,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
   };
 
   const handleAppleSignIn = async () => {
-    if (!checkConsent()) return;
-    if (isAppleDisabled) return;
+        if (isAppleDisabled) return;
     setIsSigningInApple(true);
     try {
       await signInWithApple();
@@ -105,13 +102,12 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
   };
 
   const handleGuest = async () => {
-    if (!checkConsent()) return;
-    continueAsGuest();
+        continueAsGuest();
   };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!checkConsent()) return;
+    if (emailMode === 'signup' && !checkConsent()) return;
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
@@ -133,8 +129,10 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
     setIsSubmittingEmail(true);
 
     try {
-      const res = await signInOrSignUpWithEmail(trimmedEmail, password);
-      if (res && res.user) {
+      const res = emailMode === 'login'
+        ? { user: await signInWithEmail(trimmedEmail, password) }
+        : await signInOrSignUpWithEmail(trimmedEmail, password);
+      if (res && res.user && emailMode === 'signup') {
         try {
           await acceptLegalConsent(res.user);
         } catch (err) {
@@ -143,7 +141,10 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
       }
     } catch (err: any) {
       const msg = err?.message || '';
-      if (msg.includes("Identifiants") || msg.includes("Aucun compte")) {
+      if (emailMode === 'login' && msg.includes("Aucun compte")) {
+        setEmailMode('signup');
+        setEmailNotice("Aucun compte avec cet e-mail : crée ton compte (case à cocher ci-dessous).");
+      } else if (msg.includes("Identifiants") || msg.includes("Aucun compte")) {
         setShowCreateAccountFallback(true);
       }
     } finally {
@@ -193,8 +194,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
   // Phone OTP Handlers
   const handleSendPhoneOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!checkConsent()) return;
-    setValidationError(null);
+        setValidationError(null);
     setIsSendingPhoneOtp(true);
     try {
       const confirmation = await sendPhoneOtp(phone.trim(), 'recaptcha-phone-container');
@@ -269,7 +269,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
         )}
 
         {/* Mandatory Legal Acceptance Checkbox (Reused once) */}
-        {!rememberedAcceptance ? (
+        {showConsentCheckbox ? (
           <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 text-left space-y-1.5">
             <div className="flex items-start space-x-2.5">
               <input
@@ -278,10 +278,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
                 checked={acceptedTerms}
                 onChange={(e) => {
                   setAcceptedTerms(e.target.checked);
-                  if (e.target.checked) {
-                    setValidationError(null);
-                    try { localStorage.setItem(LEGAL_ACCEPTED_KEY, 'true'); } catch {}
-                  }
+                  if (e.target.checked) setValidationError(null);
                 }}
                 className="mt-0.5 w-4 h-4 rounded text-[#D4AF37] focus:ring-[#D4AF37] cursor-pointer"
               />
@@ -468,7 +465,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider text-[#A98720] dark:text-[#D4AF37] flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5" />
-                <span>Connexion / Inscription</span>
+                <span>{emailMode === 'signup' ? 'Inscription' : 'Connexion'}</span>
               </span>
               <button
                 type="button"
@@ -482,6 +479,20 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
                 <ArrowLeft className="w-[14px] h-[14px] shrink-0" />
                 <span>Retour</span>
               </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800">
+              {(['signup', 'login'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  data-testid={`email-mode-${m}`}
+                  onClick={() => { setEmailMode(m); setValidationError(null); setShowCreateAccountFallback(false); }}
+                  className={`py-1.5 rounded-lg text-[11px] font-black cursor-pointer ${emailMode === m ? 'bg-[#D4AF37] text-black' : 'text-[#6B6661] dark:text-gray-400'}`}
+                >
+                  {m === 'signup' ? "Créer un compte" : 'Se connecter'}
+                </button>
+              ))}
             </div>
 
             {/* Champ E-mail */}

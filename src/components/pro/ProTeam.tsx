@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Users, UserPlus, Crown, Sparkles, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Users, UserPlus, Crown, Sparkles, AlertCircle, ChevronDown, ChevronUp, Copy, Check, Car } from 'lucide-react';
 import { BusinessMember, SubscriptionPlanId } from '../../types';
 import { ProButton, ProTrashButton } from './ProButton';
 
@@ -7,6 +7,8 @@ interface ProTeamProps {
   members: BusinessMember[];
   maxMembers: number;
   currentPlanId: SubscriptionPlanId;
+  inviteCode?: string;
+  canManage?: boolean;
   onInviteMember: () => void;
   onDeleteMember: (member: BusinessMember) => void;
   onOpenPlans: () => void;
@@ -16,14 +18,25 @@ interface ProTeamProps {
 export const ProTeam: React.FC<ProTeamProps> = ({
   members,
   maxMembers,
-  currentPlanId,
+  inviteCode,
+  canManage = true,
   onInviteMember,
   onDeleteMember,
   onOpenPlans,
   isSubmitting = false
 }) => {
   const [isOpen, setIsOpen] = useState(true);
+  const [copiedCode, setCopiedCode] = useState(false);
   const isLimitReached = members.length >= maxMembers;
+
+  const handleCopyInviteCode = () => {
+    if (!inviteCode) return;
+    try {
+      navigator.clipboard?.writeText(inviteCode);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {}
+  };
 
   const renderRoleBadge = (role: string) => {
     switch (role) {
@@ -42,14 +55,14 @@ export const ProTeam: React.FC<ProTeamProps> = ({
       case 'FIELD_ORGANIZER':
         return (
           <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-500/30">
-            Organisateur terrain
+            Chef de terrain
           </span>
         );
       case 'MEMBER':
       default:
         return (
           <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-500/30">
-            Membre
+            Chauffeur / Agent
           </span>
         );
     }
@@ -80,24 +93,48 @@ export const ProTeam: React.FC<ProTeamProps> = ({
               )}
             </div>
             <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono">
-              {members.length} / {maxMembers >= 100 ? 'Illimités' : `${maxMembers} max`}
+              {members.length} / {maxMembers} max
             </p>
           </div>
         </button>
 
-        <ProButton
-          onClick={onInviteMember}
-          disabled={isSubmitting}
-          variant="primary"
-          leftIcon={<UserPlus className="w-4 h-4" />}
-          className="h-9 min-h-[44px] text-xs px-3 shrink-0"
-        >
-          <span>Inviter</span>
-        </ProButton>
+        {canManage && (
+          <ProButton
+            onClick={onInviteMember}
+            disabled={isSubmitting}
+            variant="primary"
+            leftIcon={<UserPlus className="w-4 h-4" />}
+            className="h-9 min-h-[44px] text-xs px-3 shrink-0"
+          >
+            <span>Inviter</span>
+          </ProButton>
+        )}
       </div>
 
       {isOpen && (
         <>
+          {/* Team Invite Code Box */}
+          {inviteCode && (
+            <div className="p-3 rounded-2xl bg-[#0F141F] text-white border border-[#D4AF37]/40 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="block text-[10px] uppercase font-bold text-[#D4AF37]">
+                  Code d'invitation équipe
+                </span>
+                <span className="font-mono text-xs font-black tracking-wider text-white">
+                  {inviteCode}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyInviteCode}
+                className="min-h-[38px] px-3 rounded-xl bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 text-[#D4AF37] border border-[#D4AF37]/40 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedCode ? 'Copié' : 'Copier'}</span>
+              </button>
+            </div>
+          )}
+
           {/* Limit Reached Banner */}
           {isLimitReached && (
             <div className="p-4 rounded-2xl bg-amber-100 dark:bg-amber-950/40 border border-amber-500/40 text-[#92400E] dark:text-[#FCD34D] text-xs space-y-2">
@@ -120,7 +157,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
           )}
 
           {/* Members List */}
-          <div className="space-y-2.5 max-h-72 overflow-y-auto">
+          <div className="space-y-2.5 max-h-80 overflow-y-auto">
             {members.map((m) => (
               <div
                 key={m.id}
@@ -132,13 +169,27 @@ export const ProTeam: React.FC<ProTeamProps> = ({
                       {m.name}
                     </span>
                     {renderRoleBadge(m.role)}
+                    <span
+                      className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold ${
+                        m.onDuty
+                          ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
+                          : 'bg-gray-200 dark:bg-gray-800 text-[#57524D] dark:text-[#A1A1AA]'
+                      }`}
+                    >
+                      {m.onDuty ? 'EN SERVICE' : 'HORS SERVICE'}
+                    </span>
                   </div>
                   <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono mt-0.5 truncate">
                     {m.email}
                   </p>
+                  {m.assignedVehicleName && (
+                    <p className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37] font-mono mt-1 flex items-center gap-1">
+                      <Car className="w-3 h-3" /> Véhicule : <strong>{m.assignedVehicleName}</strong>
+                    </p>
+                  )}
                 </div>
 
-                {m.role !== 'OWNER' && (
+                {canManage && m.role !== 'OWNER' && (
                   <ProTrashButton onClick={() => onDeleteMember(m)} />
                 )}
               </div>

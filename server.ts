@@ -31,6 +31,7 @@ import {
   hashOtp 
 } from "./server/ussd/menuEngine";
 import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
+import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
 
 // Load environment variables
 dotenv.config();
@@ -96,6 +97,7 @@ import {
   recordUserMemoryExtraction,
   ValidatedCopilotAppAction
 } from "./src/services/copilotActions";
+import { buildRaphaelAppKnowledgeBlock } from "./src/services/raphaelKnowledge";
 export type { RaphaelMemory };
 function getServerVersion(): string {
   try {
@@ -250,6 +252,15 @@ function getInlineScriptHashes(): string[] {
 }
 
 const app = express();
+
+// Sécurité : en production, les raccourcis réservés aux tests ne peuvent jamais être utilisés (défense en profondeur).
+if (process.env.NODE_ENV === "production") {
+  const TEST_ONLY_REQUEST_KEYS = ["_testAuthUser", "_testDb", "_testAdminDb", "_skipModuleCheck", "trustTestAuthUser", "badgeTestAuthUser"];
+  app.use((req, _res, next) => {
+    for (const k of TEST_ONLY_REQUEST_KEYS) delete (req as any)[k];
+    next();
+  });
+}
 
 let cspReportCount = 0;
 let cspReportMinute = new Date().getMinutes();
@@ -551,6 +562,41 @@ export interface ServerSkillNode {
 }
 
 export const SERVER_PHYSICAL_SAFETY_SKILL_IDS = PHYSICAL_SAFETY_SKILL_IDS;
+
+/** Consignes réelles pour les compétences qui n'avaient aucun effet défini (activées seulement si la compétence est débloquée). */
+const SKILL_DIRECTIVE_OVERRIDES: Record<string, string> = {
+  itinerary_oracle: "Avant un déplacement, anticipe les congestions et dangers : utilise tes outils (incidents proches, itinéraire actif) puis propose l'heure et le trajet les plus sûrs. Reste factuel, sans promesse.",
+  neighborhood_report: "Sur demande, produis un bilan de quartier court (tranquillité, salubrité) à partir des incidents actifs : points forts, points d'attention, un conseil.",
+  council_of_elders: "En cas de différend de réputation entre citoyens, donne un avis consultatif neutre et pondéré. Ne tranche jamais, ne sanctionne pas, renvoie vers le support pour toute décision.",
+  web_grounding: "Pour la météo et les communiqués officiels, recoupe avec tes outils (météo, alertes) et indique si une information n'a pas pu être vérifiée."
+};
+
+/**
+ * Outils Gemini débloqués par les compétences de Raphaël (clé = nom de l'outil = impactDetail de la compétence).
+ * Un outil n'est proposé au modèle QUE si le citoyen a débloqué la compétence correspondante (ou s'il est Fondateur).
+ */
+const SKILL_TOOL_DECLARATIONS: Record<string, FunctionDeclaration> = {
+  getActiveRoute: { name: "getActiveRoute", description: "Itinéraire actif de l'utilisateur et dangers détectés sur le trajet.", parameters: { type: Type.OBJECT, properties: {} } },
+  getTimeRiskProfile: { name: "getTimeRiskProfile", description: "Profil de risque d'un quartier selon l'heure (statistiques d'incidents récentes).", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING }, hourOfDay: { type: Type.NUMBER } } } },
+  getProviderHistory: { name: "getProviderHistory", description: "Historique et fiabilité d'un prestataire de services (dépanneur, mécanicien...).", parameters: { type: Type.OBJECT, properties: { providerId: { type: Type.STRING }, serviceType: { type: Type.STRING } } } },
+  checkScamSignal: { name: "checkScamSignal", description: "Vérifie un numéro, lien ou compte signalé comme arnaque.", parameters: { type: Type.OBJECT, properties: { type: { type: Type.STRING }, valeur: { type: Type.STRING } }, required: ["type", "valeur"] } },
+  analyzeSuspiciousMessage: { name: "analyzeSuspiciousMessage", description: "Analyse un SMS ou message suspect (faux message mobile money, hameçonnage).", parameters: { type: Type.OBJECT, properties: { messageText: { type: Type.STRING } }, required: ["messageText"] } },
+  getFloodRisk: { name: "getFloodRisk", description: "Risque d'inondation ou d'éboulement actif dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  getOutageStatus: { name: "getOutageStatus", description: "Coupures d'eau ou d'électricité signalées récemment dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  estimateCeremonyBudget: { name: "estimateCeremonyBudget", description: "Estimation indicative du budget d'une cérémonie (mariage, baptême, funérailles).", parameters: { type: Type.OBJECT, properties: { region: { type: Type.STRING }, type: { type: Type.STRING } } } },
+  getVendorTrust: { name: "getVendorTrust", description: "Indice de confiance communautaire d'un commerçant ou vendeur.", parameters: { type: Type.OBJECT, properties: { name: { type: Type.STRING } }, required: ["name"] } },
+  getMyProofs: { name: "getMyProofs", description: "Liste les preuves horodatées enregistrées par l'utilisateur.", parameters: { type: Type.OBJECT, properties: {} } },
+  buildIncidentReport: { name: "buildIncidentReport", description: "Prépare un rapport d'incident structuré à partir d'une description et de preuves.", parameters: { type: Type.OBJECT, properties: { description: { type: Type.STRING }, proofIds: { type: Type.ARRAY, items: { type: Type.STRING } } }, required: ["description"] } },
+  getProcedureSteps: { name: "getProcedureSteps", description: "Étapes d'une démarche administrative courante (carte d'identité, casier, etc.).", parameters: { type: Type.OBJECT, properties: { procedure: { type: Type.STRING } }, required: ["procedure"] } },
+  getPharmaciesGarde: { name: "getPharmaciesGarde", description: "Pharmacies de garde dans une commune.", parameters: { type: Type.OBJECT, properties: { commune: { type: Type.STRING } } } },
+  getNeighborhoodStory: { name: "getNeighborhoodStory", description: "Histoire et ambiance d'un quartier (Griot de quartier).", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  compareMobileMoneyFees: { name: "compareMobileMoneyFees", description: "Compare les frais de transfert entre opérateurs Mobile Money pour un montant.", parameters: { type: Type.OBJECT, properties: { amount: { type: Type.NUMBER }, type: { type: Type.STRING } }, required: ["amount"] } },
+  estimateTransportCost: { name: "estimateTransportCost", description: "Estime le coût d'un trajet (taxi, wôrô-wôrô, gbaka) entre deux lieux.", parameters: { type: Type.OBJECT, properties: { from: { type: Type.STRING }, to: { type: Type.STRING } }, required: ["from", "to"] } },
+  startWalkSession: { name: "startWalkSession", description: "Démarre un suivi de marche vers une destination. À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { destination: { type: Type.STRING }, etaMinutes: { type: Type.NUMBER } }, required: ["destination"] } },
+  saveRideRecord: { name: "saveRideRecord", description: "Enregistre la plaque et le véhicule d'une course (Témoin de trajet). À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { plate: { type: Type.STRING }, vehicleType: { type: Type.STRING }, position: { type: Type.STRING } } } },
+  startSchoolTrip: { name: "startSchoolTrip", description: "Lance un suivi d'escorte scolaire pour un proche. À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { memberId: { type: Type.STRING }, expectedArrival: { type: Type.STRING } } } },
+  triggerNearestSentinelAlert: { name: "triggerNearestSentinelAlert", description: "Alerte la sentinelle la plus proche. À utiliser SEULEMENT si l'utilisateur le demande clairement.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING }, incidentType: { type: Type.STRING } } } }
+};
 
 export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
   // ==================== NOYAU CENTRAL (RANG 0) ====================
@@ -1974,9 +2020,13 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       const accountSnap = await transaction.get(accountRef);
 
       let circleSnap = null;
+      let familyPricingSnap: any = null;
+      let familyMaxMembers: number | null = null;
+      let familyPlanName = "";
       if (type === "FAMILY_PLAN") {
         if (!targetId) throw new Error("ID du cercle familial manquant.");
         circleSnap = await transaction.get(circleRef!);
+        familyPricingSnap = await transaction.get(db.collection("pricing_config").doc("family_plans"));
       }
 
       let subSnap = null;
@@ -1997,9 +2047,14 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
 
       if (type === "FAMILY_PLAN") {
         const planKey = itemId as keyof typeof SERVER_FAMILY_PLANS;
-        const planInfo = SERVER_FAMILY_PLANS[planKey];
-        if (!planInfo) throw new Error("Plan familial inconnu.");
+        if (planKey === "FREE" || !Object.prototype.hasOwnProperty.call(SERVER_FAMILY_PLANS, planKey)) {
+          throw new Error("Plan familial inconnu.");
+        }
+        // Prix et plafonds : réglages du Fondateur (pricing_config/family_plans) avec repli sur les valeurs par défaut du serveur.
+        const planInfo = resolveFamilyPlan(planKey, familyPricingSnap && familyPricingSnap.exists ? familyPricingSnap.data() : null);
         price = billingPeriod === "yearly" ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
+        familyMaxMembers = planInfo.maxMembers;
+        familyPlanName = planInfo.name;
         description = `Abonnement Family ${planKey} (${billingPeriod})`;
       } else if (type === "SHOP_SERVICE") {
         const serviceInfo = SERVER_SHOP_SERVICES[itemId as keyof typeof SERVER_SHOP_SERVICES];
@@ -2149,13 +2204,30 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       if (type === "FAMILY_PLAN") {
         if (!circleSnap || !circleSnap.exists) throw new Error("Cercle familial introuvable.");
         const circleData = circleSnap.data();
-        if (circleData?.ownerId !== uid && !(circleData?.memberIds || []).includes(uid)) {
-          throw new Error("Accès refusé : vous n'êtes pas membre de ce cercle familial.");
+        if (circleData?.ownerId !== uid) {
+          throw new Error("Seul le propriétaire du cercle peut acheter ou modifier l'abonnement familial.");
+        }
+        if (circleData?.status === "BLOCKED") {
+          throw new Error("Ce cercle familial est suspendu : l'achat est impossible.");
+        }
+        const currentMembers = Array.isArray(circleData?.memberIds) ? circleData.memberIds.length : 0;
+        if (familyMaxMembers !== null && currentMembers > familyMaxMembers) {
+          throw new Error(`Cette formule accepte ${familyMaxMembers} membres, mais ton cercle en compte ${currentMembers}. Choisis une formule plus grande.`);
         }
       }
 
       const now = new Date();
-      const expiryDate = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000).toISOString();
+      let expiryDate = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000).toISOString();
+      let familyStartDate = now.toISOString();
+      if (type === "FAMILY_PLAN" && circleSnap && circleSnap.exists) {
+        // Renouvellement du même plan payant encore actif : les jours s'ajoutent à la date de fin existante.
+        const cd: any = circleSnap.data();
+        const curExpMs = cd?.expiryDate ? Date.parse(cd.expiryDate) : NaN;
+        if (cd?.plan === itemId && cd?.isTrial !== true && Number.isFinite(curExpMs) && curExpMs > now.getTime()) {
+          expiryDate = new Date(curExpMs + durationDays * 24 * 60 * 60 * 1000).toISOString();
+          familyStartDate = cd.startDate || familyStartDate;
+        }
+      }
       const expiresAt = expiryDate;
 
       const ledgerId = `cld_spend_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -2213,8 +2285,10 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       if (type === "FAMILY_PLAN") {
         transaction.update(circleRef!, {
           plan: itemId,
+          maxMembers: familyMaxMembers,
           active: true,
-          startDate: now.toISOString(),
+          isTrial: false,
+          startDate: familyStartDate,
           expiryDate,
           billingPeriod,
           transactionId: ledgerId,
@@ -2306,8 +2380,30 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         userId: uid
       });
 
-      return { success: true, newBalance: newAvailable, expiryDate, finalPrice: price, billingPeriod };
+      return {
+        success: true,
+        newBalance: newAvailable,
+        expiryDate,
+        finalPrice: price,
+        billingPeriod,
+        ...(type === "FAMILY_PLAN" ? { maxMembers: familyMaxMembers, familyPlanName } : {})
+      };
     });
+
+    if (type === "FAMILY_PLAN") {
+      const planLabel = (result as any).familyPlanName || `Family ${itemId}`;
+      const receiptPromise = createReceiptAndSend({
+        db,
+        userId: uid,
+        kind: "FAMILY_PLAN",
+        title: `Achat ${planLabel}, ${result.billingPeriod === "yearly" ? "annuel" : "mensuel"}`,
+        amountXof: result.finalPrice,
+        detail: `Valable jusqu'au ${new Date(result.expiryDate).toLocaleDateString("fr-FR", { timeZone: "Africa/Abidjan" })}`,
+        dedupeKey: `family_${uid}_${idempotencyKey}`
+      });
+      // En production le reçu part en arrière-plan (ne retarde jamais l'achat) ; les tests l'attendent.
+      if ((req as any)._testDb) await receiptPromise;
+    }
 
     return res.status(200).json(result);
   } catch (err: any) {
@@ -2322,6 +2418,665 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
 }
 
 app.post("/api/wallet/spend", handleWalletSpend);
+
+// ============================================================================
+// CERCLE FAMILIAL : routes serveur (module « family », masqué par défaut)
+// Le serveur décide de tout : plafond de membres, essai gratuit, expiration, invitations.
+// ============================================================================
+const FAMILY_TRIAL_MIN_DAYS = 1;
+const FAMILY_TRIAL_MAX_DAYS = 30;
+const FAMILY_TRIAL_DEFAULT_DAYS = 7;
+const FAMILY_TRIAL_PLAN_ID = "PLUS" as const;
+const FAMILY_INVITATION_TTL_DAYS = 7;
+const FAMILY_MAX_ACTIVITY_LOG = 50;
+const FAMILY_CODE_REGEX = /^AFS-FAM-[A-Z0-9]{4,12}$/;
+const FAMILY_EMAIL_REGEX = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+
+function familyIsoNow(): string {
+  return new Date().toISOString();
+}
+
+function cleanFamilyText(value: unknown, max: number): string {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f<>]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
+/** Tarifs et plafonds : réglages du Fondateur (pricing_config/family_plans) avec repli sur les valeurs par défaut du serveur. */
+function resolveFamilyPlan(
+  planKey: keyof typeof SERVER_FAMILY_PLANS,
+  config: any
+): { id: string; name: string; priceMonthlyXof: number; priceYearlyXof: number; maxMembers: number } {
+  const base: any = SERVER_FAMILY_PLANS[planKey];
+  const ov: any = config && config.plans && typeof config.plans === "object" ? config.plans[planKey] : null;
+  const money = (v: any, fallback: number) =>
+    typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 10_000_000 ? Math.round(v) : fallback;
+  const members = (v: any, fallback: number) =>
+    typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 100 ? v : fallback;
+  return {
+    id: String(planKey),
+    name: ov && typeof ov.name === "string" && ov.name.trim() ? cleanFamilyText(ov.name, 40) : base.name,
+    priceMonthlyXof: money(ov?.priceMonthlyXof, base.priceMonthlyXof),
+    priceYearlyXof: money(ov?.priceYearlyXof, base.priceYearlyXof),
+    maxMembers: members(ov?.maxMembers, base.maxMembers)
+  };
+}
+
+function isFamilyPlanExpired(circle: any, nowMs: number = Date.now()): boolean {
+  if (!circle || !circle.plan || circle.plan === "FREE" || !circle.expiryDate) return false;
+  const exp = Date.parse(circle.expiryDate);
+  return Number.isFinite(exp) && exp <= nowMs;
+}
+
+/** Si l'abonnement est terminé : le cercle repasse en Gratuit (2 membres). Personne n'est supprimé. */
+async function syncFamilyCircleExpiry(circleRef: any, circle: any): Promise<any> {
+  if (!isFamilyPlanExpired(circle)) return circle;
+  const patch = { plan: "FREE", maxMembers: 2, active: false, isTrial: false, updatedAt: familyIsoNow() };
+  await circleRef.update(patch);
+  return { ...circle, ...patch };
+}
+
+async function familyEntry(
+  req: any,
+  res: express.Response,
+  options?: { rateScope?: string; rateMax?: number; rateWindowMs?: number }
+): Promise<{ authUser: any; db: any } | null> {
+  const authUser = req._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser || !authUser.uid) {
+    res.status(401).json({ success: false, error: "Authentification requise." });
+    return null;
+  }
+  if (rejectIfEmailUnverified(res, authUser)) return null;
+  const db = req._testDb || adminDb;
+  if (!db) {
+    res.status(503).json({ success: false, error: "Base de données non disponible." });
+    return null;
+  }
+  if (!req._skipModuleCheck) {
+    const gate = await assertModuleOperationalForCitizen(req, "family", "Cercle familial", { defaultStatus: "HIDDEN" });
+    if (!gate.allowed) {
+      res.status(gate.status || 403).json({ success: false, error: gate.error });
+      return null;
+    }
+  }
+  if (options?.rateScope) {
+    const rl = await consumeFirestoreRateLimit(
+      {
+        scope: options.rateScope,
+        subject: authUser.uid,
+        max: options.rateMax ?? 30,
+        windowMs: options.rateWindowMs ?? 60 * 60 * 1000
+      } as any,
+      db
+    );
+    if (!rl.allowed) {
+      res.status(429).json({ success: false, error: "Trop de tentatives. Réessaie un peu plus tard." });
+      return null;
+    }
+  }
+  return { authUser, db };
+}
+
+function familyAddLog(circle: any, entry: { type: "sos" | "trip" | "system"; text: string; actorId?: string; actorName?: string }) {
+  const log = Array.isArray(circle.activityLog) ? circle.activityLog : [];
+  const item = {
+    id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    type: entry.type,
+    text: cleanFamilyText(entry.text, 200),
+    createdAt: familyIsoNow(),
+    actorId: entry.actorId || "",
+    actorName: entry.actorName || ""
+  };
+  return [item, ...log].slice(0, FAMILY_MAX_ACTIVITY_LOG);
+}
+
+function familyInvitedEmails(invitations: any[]): string[] {
+  const now = Date.now();
+  return Array.from(
+    new Set(
+      (invitations || [])
+        .filter((i: any) => i && i.status === "PENDING" && Date.parse(i.expiresAt || "") > now)
+        .map((i: any) => String(i.invitedEmail || "").toLowerCase())
+        .filter(Boolean)
+    )
+  );
+}
+
+/** POST /api/admin/family/trial-settings : Fondateur uniquement. */
+export async function handleFamilyAdminTrialSettings(req: express.Request, res: express.Response) {
+  try {
+    const anyReq: any = req;
+    let founderUid: string | null = null;
+    if (anyReq._testAuthUser) {
+      if (isSupremeFounderUid(anyReq._testAuthUser.uid)) founderUid = anyReq._testAuthUser.uid;
+    } else {
+      const auth = await verifySupremeFounder(req);
+      if (auth.authorized) founderUid = auth.uid || "SUPREME_FOUNDER";
+    }
+    if (!founderUid) {
+      return res.status(403).json({ success: false, error: "Accès refusé : seul le Fondateur Suprême est autorisé." });
+    }
+    const db = anyReq._testDb || adminDb;
+    if (!db) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+
+    const { trialEnabled, trialDays, newCampaign } = req.body || {};
+    const days = Number(trialDays);
+    if (typeof trialEnabled !== "boolean") {
+      return res.status(400).json({ success: false, error: "trialEnabled doit être vrai ou faux." });
+    }
+    if (!Number.isInteger(days) || days < FAMILY_TRIAL_MIN_DAYS || days > FAMILY_TRIAL_MAX_DAYS) {
+      return res.status(400).json({
+        success: false,
+        error: `La durée de l'essai doit être un entier entre ${FAMILY_TRIAL_MIN_DAYS} et ${FAMILY_TRIAL_MAX_DAYS} jours.`
+      });
+    }
+
+    const nowIso = familyIsoNow();
+    const currentSnap = await db.collection("familySettings").doc("main").get();
+    const current: any = currentSnap.exists ? currentSnap.data() : {};
+    let campaignId = typeof current?.trialCampaignId === "string" ? current.trialCampaignId : "";
+    if (newCampaign === true || !campaignId) campaignId = `fam_camp_${Date.now()}`;
+
+    const settings = {
+      trialEnabled,
+      trialDays: days,
+      trialCampaignId: campaignId,
+      trialPlanId: FAMILY_TRIAL_PLAN_ID,
+      updatedAt: nowIso,
+      updatedBy: founderUid
+    };
+    await db.collection("familySettings").doc("main").set(settings, { merge: true });
+
+    const auditRef = db.collection("adminAuditLogs").doc();
+    await auditRef.set({
+      id: auditRef.id,
+      action: "UPDATE_FAMILY_TRIAL",
+      targetId: "main",
+      details: `Essai gratuit Cercle familial ${trialEnabled ? "activé" : "désactivé"} : ${days} jour(s)${newCampaign === true ? " (nouvelle campagne)" : ""}`,
+      performedBy: founderUid,
+      performedByUid: founderUid,
+      timestamp: nowIso
+    });
+
+    return res.status(200).json({ success: true, settings, message: "Réglages de l'essai gratuit enregistrés." });
+  } catch (err: any) {
+    console.error("[Family Trial Settings Error]:", err);
+    return res.status(500).json({ success: false, error: "Erreur lors de la mise à jour de l'essai gratuit." });
+  }
+}
+
+/** GET /api/family/trial-info */
+export async function handleFamilyGetTrialInfo(req: express.Request, res: express.Response) {
+  try {
+    const entry = await familyEntry(req, res);
+    if (!entry) return;
+    const { authUser, db } = entry;
+    const [settingsSnap, trialSnap] = await Promise.all([
+      db.collection("familySettings").doc("main").get(),
+      db.collection("users").doc(authUser.uid).collection("entitlements").doc("familyTrial").get()
+    ]);
+    const s: any = settingsSnap.exists ? settingsSnap.data() : {};
+    const campaignId = typeof s?.trialCampaignId === "string" ? s.trialCampaignId : "";
+    const days = Number(s?.trialDays);
+    return res.status(200).json({
+      success: true,
+      trialEnabled: s?.trialEnabled === true,
+      trialDays: Number.isInteger(days) && days >= FAMILY_TRIAL_MIN_DAYS && days <= FAMILY_TRIAL_MAX_DAYS ? days : FAMILY_TRIAL_DEFAULT_DAYS,
+      trialCampaignId: campaignId,
+      alreadyUsed: trialSnap.exists && String(trialSnap.data()?.campaignId || "") === campaignId
+    });
+  } catch (err: any) {
+    console.error("[Family Trial Info Error]:", err);
+    return res.status(500).json({ success: false, error: "Erreur lors de la lecture de l'essai gratuit." });
+  }
+}
+
+/** POST /api/family/trial/start : une seule fois par utilisateur et par campagne. */
+export async function handleFamilyTrialStart(req: express.Request, res: express.Response) {
+  try {
+    const entry = await familyEntry(req, res, { rateScope: "family_trial_start", rateMax: 10 });
+    if (!entry) return;
+    const { authUser, db } = entry;
+    const circleId = cleanFamilyText(req.body?.circleId, 128);
+    if (!circleId) return res.status(400).json({ success: false, error: "Identifiant du cercle manquant." });
+
+    const uid = authUser.uid;
+    const settingsRef = db.collection("familySettings").doc("main");
+    const trialRef = db.collection("users").doc(uid).collection("entitlements").doc("familyTrial");
+    const circleRef = db.collection("familyCircles").doc(circleId);
+    const pricingRef = db.collection("pricing_config").doc("family_plans");
+
+    const result = await db.runTransaction(async (tx: any) => {
+      const settingsSnap = await tx.get(settingsRef);
+      const trialSnap = await tx.get(trialRef);
+      const circleSnap = await tx.get(circleRef);
+      const pricingSnap = await tx.get(pricingRef);
+
+      const s: any = settingsSnap.exists ? settingsSnap.data() : {};
+      if (s?.trialEnabled !== true) {
+        return { status: 403, body: { success: false, error: "L'essai gratuit n'est pas disponible actuellement." } };
+      }
+      const days = Number(s?.trialDays);
+      if (!Number.isInteger(days) || days < FAMILY_TRIAL_MIN_DAYS || days > FAMILY_TRIAL_MAX_DAYS) {
+        return { status: 500, body: { success: false, error: "Configuration de l'essai invalide." } };
+      }
+      const campaignId = typeof s?.trialCampaignId === "string" ? s.trialCampaignId : "";
+      if (trialSnap.exists && String(trialSnap.data()?.campaignId || "") === campaignId) {
+        return { status: 409, body: { success: false, error: "Tu as déjà utilisé ton essai gratuit." } };
+      }
+      if (!circleSnap.exists) {
+        return { status: 404, body: { success: false, error: "Cercle familial introuvable." } };
+      }
+      const c: any = circleSnap.data();
+      if (c.ownerId !== uid) {
+        return { status: 403, body: { success: false, error: "Seul le propriétaire du cercle peut démarrer l'essai." } };
+      }
+      if (c.status === "BLOCKED") {
+        return { status: 403, body: { success: false, error: "Ce cercle familial est suspendu." } };
+      }
+      if (c.plan && c.plan !== "FREE" && !isFamilyPlanExpired(c)) {
+        return { status: 409, body: { success: false, error: "Ton cercle a déjà un abonnement actif." } };
+      }
+      const plan = resolveFamilyPlan(FAMILY_TRIAL_PLAN_ID, pricingSnap.exists ? pricingSnap.data() : null);
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const expiryDate = new Date(nowMs + days * 24 * 60 * 60 * 1000).toISOString();
+      tx.update(circleRef, {
+        plan: FAMILY_TRIAL_PLAN_ID,
+        maxMembers: plan.maxMembers,
+        active: true,
+        isTrial: true,
+        startDate: nowIso,
+        expiryDate,
+        updatedAt: nowIso
+      });
+      tx.set(trialRef, { campaignId, startedAt: nowIso, expiresAt: expiryDate, days, circleId });
+      return {
+        status: 200,
+        body: {
+          success: true,
+          plan: FAMILY_TRIAL_PLAN_ID,
+          maxMembers: plan.maxMembers,
+          expiryDate,
+          message: `Essai gratuit activé jusqu'au ${new Date(expiryDate).toLocaleDateString("fr-FR", { timeZone: "Africa/Abidjan" })}.`
+        }
+      };
+    });
+
+    return res.status(result.status).json(result.body);
+  } catch (err: any) {
+    console.error("[Family Trial Start Error]:", err);
+    return res.status(500).json({ success: false, error: "Erreur lors de l'activation de l'essai gratuit." });
+  }
+}
+
+/** POST /api/family/invite : le propriétaire (ou un administrateur du cercle) invite une adresse e-mail. */
+export async function handleFamilyInviteMember(req: express.Request, res: express.Response) {
+  try {
+    const entry = await familyEntry(req, res, { rateScope: "family_invite", rateMax: 20 });
+    if (!entry) return;
+    const { authUser, db } = entry;
+    const circleId = cleanFamilyText(req.body?.circleId, 128);
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!circleId) return res.status(400).json({ success: false, error: "Identifiant du cercle manquant." });
+    if (email.length > 254 || !FAMILY_EMAIL_REGEX.test(email)) {
+      return res.status(400).json({ success: false, error: "Adresse e-mail invalide." });
+    }
+
+    const circleRef = db.collection("familyCircles").doc(circleId);
+    const result = await db.runTransaction(async (tx: any) => {
+      const snap = await tx.get(circleRef);
+      if (!snap.exists) return { status: 404, body: { success: false, error: "Cercle familial introuvable." } };
+      let c: any = snap.data();
+      const me = (c.members || []).find((m: any) => m.userId === authUser.uid && m.status === "ACTIVE");
+      const canInvite = c.ownerId === authUser.uid || (me && me.role === "ADMIN");
+      if (!canInvite) {
+        return { status: 403, body: { success: false, error: "Seuls le propriétaire et les administrateurs peuvent inviter." } };
+      }
+      if (c.status === "BLOCKED") {
+        return { status: 403, body: { success: false, error: "Ce cercle familial est suspendu." } };
+      }
+      if (isFamilyPlanExpired(c)) {
+        const patch = { plan: "FREE", maxMembers: 2, active: false, isTrial: false, updatedAt: familyIsoNow() };
+        tx.update(circleRef, patch);
+        c = { ...c, ...patch };
+      }
+      const maxMembers = Number.isInteger(c.maxMembers) && c.maxMembers >= 1 ? c.maxMembers : 2;
+      const memberCount = Array.isArray(c.memberIds) ? c.memberIds.length : 0;
+      const pending = (c.invitations || []).filter(
+        (i: any) => i && i.status === "PENDING" && Date.parse(i.expiresAt || "") > Date.now()
+      );
+      if (memberCount + pending.length >= maxMembers) {
+        return {
+          status: 403,
+          body: {
+            success: false,
+            error: `Le cercle est complet (${maxMembers} membres maximum avec la formule actuelle). Renouvelle ou améliore l'abonnement pour inviter d'autres proches.`
+          }
+        };
+      }
+      if ((c.members || []).some((m: any) => String(m.email || "").toLowerCase() === email)) {
+        return { status: 409, body: { success: false, error: "Cette personne est déjà membre du cercle." } };
+      }
+      if (pending.some((i: any) => String(i.invitedEmail || "").toLowerCase() === email)) {
+        return { status: 409, body: { success: false, error: "Une invitation est déjà en attente pour cette adresse." } };
+      }
+      const nowIso = familyIsoNow();
+      const invitation = {
+        id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        circleId,
+        circleName: cleanFamilyText(c.name, 80),
+        invitedEmail: email,
+        invitedBy: authUser.uid,
+        status: "PENDING",
+        createdAt: nowIso,
+        expiresAt: new Date(Date.now() + FAMILY_INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString()
+      };
+      const invitations = [...(c.invitations || []).filter((i: any) => i && i.status === "PENDING"), invitation].slice(-30);
+      const patch = { invitations, invitedEmails: familyInvitedEmails(invitations), updatedAt: nowIso };
+      tx.update(circleRef, patch);
+      return { status: 200, body: { success: true, invitation, circle: { ...c, ...patch, id: circleId } } };
+    });
+    return res.status(result.status).json(result.body);
+  } catch (err: any) {
+    console.error("[Family Invite Error]:", err);
+    return res.status(500).json({ success: false, error: "Erreur lors de l'envoi de l'invitation." });
+  }
+}
+
+/** GET /api/family/my-invitations : invitations en attente adressées à l'e-mail vérifié de l'utilisateur. */
+export async function handleFamilyGetMyInvitations(req: express.Request, res: express.Response) {
+  try {
+    const entry = await familyEntry(req, res, { rateScope: "family_my_invitations", rateMax: 60 });
+    if (!entry) return;
+    const { authUser, db } = entry;
+    const email = String(authUser.email || "").trim().toLowerCase();
+    if (!email) return res.status(200).json({ success: true, invitations: [] });
+    const snap = await db.collection("familyCircles").where("invitedEmails", "array-contains", email).limit(20).get();
+    const now = Date.now();
+    const invitations: any[] = [];
+    snap.docs.forEach((d: any) => {
+      const c: any = d.data();
+      if (c.status === "BLOCKED") return;
+      (c.invitations || []).forEach((i: any) => {
+        if (
+          i &&
+          i.status === "PENDING" &&
+          String(i.invitedEmail || "").toLowerCase() === email &&
+          Date.parse(i.expiresAt || "") > now
+        ) {
+          invitations.push({
+            id: i.id,
+            circleId: d.id,
+            circleName: cleanFamilyText(c.name, 80),
+            invitedEmail: email,
+            invitedBy: i.invitedBy,
+            status: "PENDING",
+            createdAt: i.createdAt,
+            expiresAt: i.expiresAt
+          });
+        }
+      });
+    });
+    return res.status(200).json({ success: true, invitations });
+  } catch (err: any) {
+    console.error("[Family My Invitations Error]:", err);
+    return res.status(500).json({ success: false, error: "Erreur lors de la lecture des invitations." });
+  }
+}
+
+/** POST /api/family/join : accepter une invitation (circleId + invitationId) ou rejoindre avec le code du cercle. */
+export async function handleFamilyJoinCircle(req: express.Request, res: express.Response) {
+  try {
+    const entry = await familyEntry(req, res, { rateScope: "family_join", rateMax: 10 });
+    if (!entry) return;
+    const { authUser, db } = entry;
+    const uid = authUser.uid;
+    const email = String(authUser.email || "").trim().toLowerCase();
+    const invitationId = cleanFamilyText(req.body?.invitationId, 128);
+    const code = String(req.body?.code || "").trim().toUpperCase();
+    let circleId = cleanFamilyText(req.body?.circleId, 128);
+
+    if (!invitationId && code) {
+      if (!FAMILY_CODE_REGEX.test(code)) {
+        return res.status(400).json({ success: false, error: "Code de cercle invalide." });
+      }
+      const found = await db.collection("familyCircles").where("code", "==", code).limit(1).get();
+      if (found.empty) {
+        return res.status(404).json({ success: false, error: "Code de cercle introuvable." });
+      }
+      circleId = found.docs[0].id;
+    }
+    if (!circleId) return res.status(400).json({ success: false, error: "Cercle ou code manquant." });
+    if (invitationId && !email) {
+      return res.status(403).json({ success: false, error: "Une adresse e-mail vérifiée est nécessaire." });
+    }
+
+    const circleRef = db.collection("familyCircles").doc(circleId);
+    const result = await db.runTransaction(async (tx: any) => {
+      const snap = await tx.get(circleRef);
+      if (!snap.exists) return { status: 404, body: { success: false, error: "Cercle familial introuvable." } };
+      let c: any = snap.data();
+      if (c.status === "BLOCKED") {
+        return { status: 403, body: { success: false, error: "Ce cercle familial est suspendu." } };
+      }
+      if ((c.memberIds || []).includes(uid)) {
+        return { status: 200, body: { success: true, circle: { ...c, id: circleId } } };
+      }
+      if (isFamilyPlanExpired(c)) {
+        const patch = { plan: "FREE", maxMembers: 2, active: false, isTrial: false, updatedAt: familyIsoNow() };
+        tx.update(circleRef, patch);
+        c = { ...c, ...patch };
+      }
+      const maxMembers = Number.isInteger(c.maxMembers) && c.maxMembers >= 1 ? c.maxMembers : 2;
+      if ((c.memberIds || []).length >= maxMembers) {
+        return { status: 403, body: { success: false, error: "Ce cercle est complet." } };
+      }
+      let invitations: any[] = Array.isArray(c.invitations) ? c.invitations : [];
+      if (invitationId) {
+        const inv = invitations.find((i: any) => i && i.id === invitationId);
+        if (
+          !inv ||
+          inv.status !== "PENDING" ||
+          String(inv.invitedEmail || "").toLowerCase() !== email ||
+          !(Date.parse(inv.expiresAt || "") > Date.now())
+        ) {
+          return { status: 403, body: { success: false, error: "Invitation introuvable, expirée ou destinée à un autre compte." } };
+        }
+        invitations = invitations.map((i: any) => (i.id === invitationId ? { ...i, status: "ACCEPTED" } : i));
+      }
+      const nowIso = familyIsoNow();
+      const displayName = cleanFamilyText(req.body?.name, 60) || (email ? email.split("@")[0] : "Membre");
+      const member = {
+        id: `mem_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        userId: uid,
+        circleId,
+        name: displayName,
+        email,
+        phone: cleanFamilyText(req.body?.phone, 20),
+        role: "MEMBER",
+        status: "ACTIVE",
+        permissions: { locationOnSos: true, locationOnActiveRoute: true, emergencyAlerts: true, routeAlerts: true },
+        joinedAt: nowIso
+      };
+      const members = [...(c.members || []), member];
+      const memberIds = [...(c.memberIds || []), uid];
+      const activityLog = familyAddLog(c, { type: "system", text: `${displayName} a rejoint le cercle.`, actorId: uid, actorName: displayName });
+      const patch = {
+        members,
+        memberIds,
+        invitations,
+        invitedEmails: familyInvitedEmails(invitations),
+        activityLog,
+        updatedAt: nowIso
+      };
+      tx.update(circleRef, patch);
+      return { status: 200, body: { success: true, circle: { ...c, ...patch, id: circleId } } };
+    });
+    return res.status(result.status).json(result.body);
+  } catch (err: any) {
+    console.error("[Family Join Error]:", err);
+    return res.status(500).json({ success: false, error: "Erreur lors de l'adhésion au cercle." });
+  }
+}
+
+/** POST /api/family/downgrade-free : le propriétaire repasse son cercle en Gratuit. Personne n'est supprimé. */
+export async function handleFamilyDowngradeFree(req: express.Request, res: express.Response) {
+  try {
+    const entry = await familyEntry(req, res, { rateScope: "family_downgrade", rateMax: 10 });
+    if (!entry) return;
+    const { authUser, db } = entry;
+    const circleId = cleanFamilyText(req.body?.circleId, 128);
+    if (!circleId) return res.status(400).json({ success: false, error: "Identifiant du cercle manquant." });
+    const circleRef = db.collection("familyCircles").doc(circleId);
+    const snap = await circleRef.get();
+    if (!snap.exists) return res.status(404).json({ success: false, error: "Cercle familial introuvable." });
+    const c: any = snap.data();
+    if (c.ownerId !== authUser.uid) {
+      return res.status(403).json({ success: false, error: "Seul le propriétaire du cercle peut changer la formule." });
+    }
+    if (c.plan && c.plan !== "FREE" && c.isTrial !== true && !isFamilyPlanExpired(c)) {
+      return res.status(409).json({
+        success: false,
+        error: "Ton abonnement payant est encore actif : il ne peut pas être coupé ici (il se terminera à sa date de fin)."
+      });
+    }
+    const patch = { plan: "FREE", maxMembers: 2, active: false, isTrial: false, updatedAt: familyIsoNow() };
+    await circleRef.update(patch);
+    return res.status(200).json({ success: true, circle: { ...c, ...patch, id: circleId } });
+  } catch (err: any) {
+    console.error("[Family Downgrade Error]:", err);
+    return res.status(500).json({ success: false, error: "Erreur lors du changement de formule." });
+  }
+}
+
+/** POST /api/family/sos-broadcast : partage (ou clôture) du SOS d'un membre avec son cercle. Jamais bloqué par l'abonnement. */
+export async function handleFamilySosBroadcast(req: express.Request, res: express.Response) {
+  try {
+    const entry = await familyEntry(req, res, { rateScope: "family_sos_broadcast", rateMax: 30 });
+    if (!entry) return;
+    const { authUser, db } = entry;
+    const uid = authUser.uid;
+    const circleId = cleanFamilyText(req.body?.circleId, 128);
+    const action = req.body?.action;
+    if (!circleId || (action !== "TRIGGER" && action !== "RESOLVE")) {
+      return res.status(400).json({ success: false, error: "Requête invalide." });
+    }
+
+    let lat: number | null = null;
+    let lng: number | null = null;
+    const loc = req.body?.location;
+    if (loc && typeof loc === "object") {
+      const la = Number(loc.lat);
+      const ln = Number(loc.lng);
+      if (Number.isFinite(la) && Number.isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180) {
+        lat = la;
+        lng = ln;
+      }
+    }
+    let battery: number | null = null;
+    const rawBattery = req.body?.batteryLevel;
+    if (typeof rawBattery === "number" && Number.isFinite(rawBattery) && rawBattery >= 0) {
+      battery = rawBattery <= 1 ? Math.round(rawBattery * 100) : Math.min(100, Math.round(rawBattery));
+    }
+    const addressName = cleanFamilyText(loc?.addressName, 120);
+    const emergencyType = cleanFamilyText(req.body?.emergencyType, 30) || "SOS";
+    const sosId = cleanFamilyText(req.body?.sosId, 64) || `sos_${Date.now()}`;
+
+    const circleRef = db.collection("familyCircles").doc(circleId);
+    const result = await db.runTransaction(async (tx: any) => {
+      const snap = await tx.get(circleRef);
+      if (!snap.exists) return { status: 404, body: { success: false, error: "Cercle familial introuvable." } };
+      const c: any = snap.data();
+      if (!(c.memberIds || []).includes(uid)) {
+        return { status: 403, body: { success: false, error: "Tu n'es pas membre de ce cercle." } };
+      }
+      if (c.status === "BLOCKED") {
+        return { status: 403, body: { success: false, error: "Ce cercle familial est suspendu." } };
+      }
+      const nowIso = familyIsoNow();
+      let actorName = "Un membre";
+      const members = (c.members || []).map((m: any) => {
+        if (m.userId !== uid) return m;
+        actorName = m.name || actorName;
+        if (action === "RESOLVE") return { ...m, activeSos: null };
+        const next: any = {
+          ...m,
+          activeSos: { id: sosId, emergencyType, addressName, startedAt: nowIso }
+        };
+        // Respect du choix du membre : pas de position partagée s'il l'a désactivée.
+        if (lat !== null && lng !== null && m.permissions?.locationOnSos !== false) {
+          next.lastKnownLocation = { lat, lng, addressName, batteryLevel: battery, updatedAt: nowIso };
+        }
+        return next;
+      });
+      const activityLog = familyAddLog(c, {
+        type: "sos",
+        text: action === "TRIGGER" ? `${actorName} a déclenché un SOS (${emergencyType}).` : `${actorName} a clôturé son SOS.`,
+        actorId: uid,
+        actorName
+      });
+      const patch = { members, activityLog, updatedAt: nowIso };
+      tx.update(circleRef, patch);
+      return { status: 200, body: { success: true, circle: { ...c, ...patch, id: circleId } } };
+    });
+    return res.status(result.status).json(result.body);
+  } catch (err: any) {
+    console.error("[Family SOS Broadcast Error]:", err);
+    return res.status(500).json({ success: false, error: "Erreur lors du partage du SOS." });
+  }
+}
+
+/** POST /api/family/my-permissions : un membre règle SES propres autorisations de partage (position, alertes). */
+export async function handleFamilyUpdateMyPermissions(req: express.Request, res: express.Response) {
+  try {
+    const entry = await familyEntry(req, res, { rateScope: "family_my_permissions", rateMax: 60 });
+    if (!entry) return;
+    const { authUser, db } = entry;
+    const circleId = cleanFamilyText(req.body?.circleId, 128);
+    const p = req.body?.permissions;
+    if (!circleId || !p || typeof p !== "object") {
+      return res.status(400).json({ success: false, error: "Requête invalide." });
+    }
+    const keys = ["locationOnSos", "locationOnActiveRoute", "emergencyAlerts", "routeAlerts"] as const;
+    for (const k of keys) {
+      if (typeof p[k] !== "boolean") return res.status(400).json({ success: false, error: "Autorisations invalides." });
+    }
+    const permissions = { locationOnSos: p.locationOnSos, locationOnActiveRoute: p.locationOnActiveRoute, emergencyAlerts: p.emergencyAlerts, routeAlerts: p.routeAlerts };
+    const circleRef = db.collection("familyCircles").doc(circleId);
+    const result = await db.runTransaction(async (tx: any) => {
+      const snap = await tx.get(circleRef);
+      if (!snap.exists) return { status: 404, body: { success: false, error: "Cercle familial introuvable." } };
+      const c: any = snap.data();
+      if (!(c.memberIds || []).includes(authUser.uid)) {
+        return { status: 403, body: { success: false, error: "Tu n'es pas membre de ce cercle." } };
+      }
+      if (c.status === "BLOCKED") {
+        return { status: 403, body: { success: false, error: "Ce cercle familial est suspendu." } };
+      }
+      const nowIso = familyIsoNow();
+      const members = (c.members || []).map((m: any) => (m.userId === authUser.uid ? { ...m, permissions } : m));
+      tx.update(circleRef, { members, updatedAt: nowIso });
+      return { status: 200, body: { success: true, circle: { ...c, members, updatedAt: nowIso, id: circleId } } };
+    });
+    return res.status(result.status).json(result.body);
+  } catch (err: any) {
+    console.error("[Family My Permissions Error]:", err);
+    return res.status(500).json({ success: false, error: "Erreur lors de la mise à jour des autorisations." });
+  }
+}
+
+app.post("/api/admin/family/trial-settings", handleFamilyAdminTrialSettings);
+app.post("/api/family/my-permissions", handleFamilyUpdateMyPermissions);
+app.get("/api/family/trial-info", handleFamilyGetTrialInfo);
+app.post("/api/family/trial/start", handleFamilyTrialStart);
+app.post("/api/family/invite", handleFamilyInviteMember);
+app.get("/api/family/my-invitations", handleFamilyGetMyInvitations);
+app.post("/api/family/join", handleFamilyJoinCircle);
+app.post("/api/family/downgrade-free", handleFamilyDowngradeFree);
+app.post("/api/family/sos-broadcast", handleFamilySosBroadcast);
 
 app.post("/api/admin/promo-codes", async (req, res) => {
   const authUser = await verifyFounderAuth(req);
@@ -3253,6 +4008,7 @@ app.post("/api/admin/wallet/manual-credit", async (req, res) => {
 
   const cleanUid = targetUserId.trim();
   const cleanReason = reason.trim();
+  let manualCreditLedgerId = "";
 
   try {
     const result = await adminDb.runTransaction(async (transaction) => {
@@ -3277,6 +4033,7 @@ app.post("/api/admin/wallet/manual-credit", async (req, res) => {
       );
 
       const ledgerId = `cld_man_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      manualCreditLedgerId = ledgerId;
       transaction.set(adminDb.collection("creditLedger").doc(ledgerId), {
         id: ledgerId,
         userId: cleanUid,
@@ -3307,6 +4064,17 @@ app.post("/api/admin/wallet/manual-credit", async (req, res) => {
         message: `Crédit manuel de ${parsedAmount.toLocaleString("fr-FR")} XOF effectué avec succès.`
       };
     });
+
+    if (manualCreditLedgerId) {
+      void createReceiptAndSend({
+        userId: cleanUid,
+        kind: "MANUAL_CREDIT",
+        title: "Crédit offert sur ton portefeuille AfriSOS",
+        amountXof: parsedAmount,
+        detail: cleanReason.slice(0, 120),
+        dedupeKey: `manual_${manualCreditLedgerId}`
+      });
+    }
 
     return res.status(200).json(result);
   } catch (err: any) {
@@ -5397,7 +6165,8 @@ async function runIncidentExpirationCron() {
   }
   try {
     console.log("[Incident Expiration Cron] Lancement de la vérification automatique des expirations d'incidents...");
-    const snapshot = await adminDb.collection("incidents").get();
+    const cronCutoffIso = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
+    const snapshot = await adminDb.collection("incidents").where("createdAt", ">=", cronCutoffIso).get();
 
     if (snapshot.empty) {
       console.log("[Incident Expiration Cron] Aucun incident en base Firestore.");
@@ -7565,6 +8334,16 @@ app.post("/api/proof/create", requireAuthForUpload, uploadRateLimiter, async (re
   if (!fileBase64 && !fileKey) {
     return res.status(400).json({ success: false, error: "MISSING_FILE", message: "Fichier requis (fileBase64 ou fileKey)." });
   }
+  // Sécurité : un fichier déjà envoyé doit appartenir à l'utilisateur (proofs/{uid}/...) ; taille limitée à ~10 Mo.
+  if (!fileBase64 && fileKey) {
+    const fk = String(fileKey);
+    if (!fk.startsWith(`proofs/${authUser.uid}/`) || fk.includes("..")) {
+      return res.status(403).json({ success: false, error: "FORBIDDEN_FILE", message: "Ce fichier ne vous appartient pas." });
+    }
+  }
+  if (fileBase64 && (typeof fileBase64 !== "string" || fileBase64.length > 14_000_000)) {
+    return res.status(413).json({ success: false, error: "FILE_TOO_LARGE", message: "Fichier trop volumineux (10 Mo maximum)." });
+  }
 
   let finalSha256 = "";
   let finalKey = fileKey || "";
@@ -7842,6 +8621,15 @@ app.post("/api/phone/link/request", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+  if (rejectIfEmailUnverified(res, authUser)) return;
+  try {
+    const phoneRl = await consumeFirestoreRateLimit({ scope: "phone_link_request_user", subject: authUser.uid, max: 6, windowMs: 60 * 60 * 1000 } as any);
+    if (!phoneRl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes. Réessaie plus tard." });
+    }
+  } catch {
+    return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
   }
 
   const { phone } = req.body;
@@ -8669,10 +9457,8 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     const authUser = (req as any).authUser;
     if (rejectIfEmailUnverified(res, authUser)) return;
     const uid = authUser.uid;
-    console.log(`[DEBUG] Authenticated via authenticateFirebaseRequest for UID: ${uid}`);
 
     const { fileName, contentType, folder, fileSize } = req.body || {};
-    console.log(`[DEBUG] Request body:`, { fileName, contentType, folder, fileSize });
 
     if (!fileName || typeof fileName !== "string" || !fileName.trim()) {
       return res.status(400).json({ error: "Le paramètre 'fileName' est requis." });
@@ -8814,8 +9600,6 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     const uniqueId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     const objectKey = `${folder}/${uid}/${Date.now()}-${uniqueId}-${sanitizedFileName}`;
 
-    console.log(`[DEBUG] R2 PATH GENERATED: ${objectKey}`);
-    console.log(`[DEBUG] AUTH UID USED: ${uid}`);
 
     const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME;
     if (isPrivateFolder && (!privateBucket || !privateBucket.trim())) {
@@ -8829,7 +9613,6 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     const targetBucket = isPrivateFolder ? privateBucket! : publicBucket;
     const publicDomain = process.env.VITE_CLOUDFLARE_R2_PUBLIC_DOMAIN || process.env.CLOUDFLARE_R2_PUBLIC_DOMAIN;
     
-    console.log(`[DEBUG] Generating presigned URL for key: ${objectKey} in bucket: ${targetBucket}`);
 
     const command = new PutObjectCommand({
       Bucket: targetBucket,
@@ -9506,7 +10289,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     Object.entries(effectiveModulesMap).forEach(([mKey, mData]: [string, any]) => {
       if (isModuleOperationalForUser(mKey)) {
         availableModuleIds.add(mKey);
-        if (!mKey.startsWith('drawer_') && !mData?.isSubFeature) {
+        if (!mKey.startsWith('drawer_') && !mData?.isSubFeature && mKey !== 'founder_live_connections') {
           availableModuleNames.push(mData?.name || mKey);
         }
       } else {
@@ -9658,6 +10441,45 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       ? (globalSkills || []).filter((sk: any) => isUserFounder || (!sk.partnershipRequired && citizenSkills[sk.id] === true))
       : [];
 
+    // Compétences RÉELLEMENT actives : outils (gemini_tool), consignes (prompt_directive) et savoirs (knowledge_entry)
+    const unlockedSkillNodes: ServerSkillNode[] = [];
+    if (isSkillsModuleAvailable) {
+      const seenSkillIds = new Set<string>();
+      for (const sk of (globalSkills || []) as any[]) {
+        if (!sk?.id || seenSkillIds.has(sk.id) || (sk.enabled === false && !isUserFounder)) continue;
+        const ref = SERVER_INITIAL_SKILL_TREE.find(n => n.id === sk.id);
+        const merged = { ...(ref || {}), ...sk } as ServerSkillNode;
+        if (!merged.impactType && ref?.impactType) merged.impactType = ref.impactType;
+        if (!merged.impactDetail && ref?.impactDetail) merged.impactDetail = ref.impactDetail;
+        if ((!merged.impactType || merged.impactType === 'none') && SKILL_DIRECTIVE_OVERRIDES[merged.id]) {
+          merged.impactType = 'prompt_directive';
+          merged.impactDetail = SKILL_DIRECTIVE_OVERRIDES[merged.id];
+        }
+        if (!hasCitizenSkill(merged.id)) continue;
+        seenSkillIds.add(merged.id);
+        unlockedSkillNodes.push(merged);
+      }
+    }
+    const skillToolDeclarations: FunctionDeclaration[] = [];
+    {
+      const seenTools = new Set<string>(toolsDeclarations.map(t => t.name as string));
+      for (const node of unlockedSkillNodes) {
+        if (node.impactType !== 'gemini_tool' || !node.impactDetail) continue;
+        const decl = SKILL_TOOL_DECLARATIONS[node.impactDetail];
+        if (decl && !seenTools.has(node.impactDetail)) {
+          seenTools.add(node.impactDetail);
+          skillToolDeclarations.push(decl);
+        }
+      }
+    }
+    const skillDirectiveLines = unlockedSkillNodes
+      .filter(n => (n.impactType === 'prompt_directive' || n.impactType === 'knowledge_entry') && n.impactDetail)
+      .slice(0, 10)
+      .map(n => `- ${n.name} : ${String(n.impactDetail).slice(0, 220)}`);
+    const skillToolLines = unlockedSkillNodes
+      .filter(n => n.impactType === 'gemini_tool' && n.impactDetail && SKILL_TOOL_DECLARATIONS[n.impactDetail])
+      .map(n => `- ${n.name} (outil ${n.impactDetail}) : ${String(n.description || '').slice(0, 120)}`);
+
     // Filtrage des FAQ : uniquement les entrées valides et non liées à des modules verrouillés/masqués
     const filteredFaqItems = (allFaqItems || []).filter(faq => {
       if (isUserFounder) return true;
@@ -9682,7 +10504,13 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       officialDataBlock += `- Capacités Raphaël actives : ${availableRaphaelFeatures.slice(0, 6).map(f => f.title).join(', ')}\n`;
     }
     if (availableSkillsForPrompt.length > 0) {
-      officialDataBlock += `- Compétences débloquées : ${availableSkillsForPrompt.slice(0, 8).map((s: any) => s.title || s.id).join(', ')}\n`;
+      officialDataBlock += `- Compétences débloquées : ${availableSkillsForPrompt.slice(0, 12).map((s: any) => s.name || s.title || s.id).join(', ')}\n`;
+    }
+    if (skillToolLines.length > 0) {
+      officialDataBlock += `\nCOMPÉTENCES-OUTILS ACTIVES (utilise-les spontanément dès qu'elles répondent à la question, sans demander la permission) :\n${skillToolLines.join('\n')}\n`;
+    }
+    if (skillDirectiveLines.length > 0) {
+      officialDataBlock += `\nCOMPÉTENCES-CONSIGNES ACTIVES (applique-les dans tes réponses) :\n${skillDirectiveLines.join('\n')}\n`;
     }
     if (officialContact) {
       const waLink = getWhatsAppLink(officialContact.whatsapp, officialContact.whatsappMessage);
@@ -9737,7 +10565,9 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         `- RÈGLE DE PSEUDO STRICTE : Ne lui donne AUCUN prénom ni nom. N'invente JAMAIS un prénom (n'utilise et n'invente JAMAIS "Koffi", "l'ami", ou un autre prénom). Tutoie-le simplement et chaleureusement sans le nommer.\n`;
 
     const concisenessDirective = `\n\nCONSIGNES SYSTÈME STRICTES :\n` +
-      `- Réponds de façon vive, naturelle, directe et chaleureuse en 2 à 4 phrases concises.\n` +
+      `- Réponds de façon vive, naturelle, directe et chaleureuse. Conversation légère : 1 à 3 phrases. Question sur l'application ("comment faire", "où trouver", "à quoi sert") ou demande d'analyse : réponse complète et utile en 3 à 6 phrases ou étapes courtes, sans blabla.\n` +
+      `- TU CONNAIS L'APPLICATION : appuie-toi sur le GUIDE DE L'APPLICATION ci-dessous. N'invente JAMAIS une fonction qui n'y figure pas ; si une fonction n'est pas listée, dis simplement qu'elle n'est pas disponible pour le moment et propose une alternative proche.\n` +
+      `- SOIS AUTONOME : n'attends pas qu'on te le demande. Utilise directement tes outils (incidents proches, risque, météo, quartier, rumeur, arnaque) dès que la question s'y prête, puis conclus par une recommandation concrète. Si une action de l'application peut aider (ouvrir une page, préparer un signalement), propose-la avec performAppAction au lieu de seulement expliquer. Ne pose une question de clarification que si c'est vraiment indispensable.\n` +
       `- Si le message du citoyen est amical, humoristique, affectueux ou une conversation du quotidien (ex: "Je viens te déclarer ma flamme", "Raconte-moi une blague", "Il fait chaud", "Salut"), réponds avec un ton chaleureux, complice, naturel et très court (1 à 3 phrases). N'ajoute AUCUNE consigne de sécurité ni numéro d'urgence pour ces échanges quotidiens.\n` +
       temporalDirective +
       identityDirective +
@@ -9747,6 +10577,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       '\n\nTu es Raphaël, copilote intelligent et protecteur de sécurité territoriale d\'AfriSOS.\n' +
       concisenessDirective +
       officialDataBlock +
+      buildRaphaelAppKnowledgeBlock((mId: string) => isModuleOperationalForUser(mId)) +
       memoryBlock +
       realTimeIncidentsBlock;
 
@@ -9859,6 +10690,12 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       prompt.toLowerCase().match(/(météo|meteo|pluie|température|temperature|rumeur|arnaque|escroc|faux|numéro suspect|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|koumassi|port-bouët|attécoubé|bingerville|anyama|songon|en cours|actuellement)/i)
     );
     const enabledToolsDeclarations: FunctionDeclaration[] = needsToolsQuery ? [...toolsDeclarations] : [];
+    // Outils des compétences débloquées : disponibles pour toute vraie question (hors "comment faire" et bavardage très court)
+    if (skillToolDeclarations.length > 0 && !isHowToUsageQuestion && prompt.trim().length > 12) {
+      for (const decl of skillToolDeclarations) {
+        if (!enabledToolsDeclarations.some(t => t.name === decl.name)) enabledToolsDeclarations.push(decl);
+      }
+    }
 
     // Outil unique performAppAction (Lot A) déclaré uniquement si l'intention d'action est détectée
     if (userHasActionIntent) {
@@ -9928,7 +10765,7 @@ QUESTION :
             config: {
               systemInstruction,
               temperature: 0.6,
-              maxOutputTokens: isComplexDiagnostic ? 800 : 350,
+              maxOutputTokens: isComplexDiagnostic ? 1000 : 600,
               ...(thinkingConfig ? { thinkingConfig } : {}),
               ...(enabledToolsDeclarations.length > 0
                 ? { tools: [{ functionDeclarations: enabledToolsDeclarations }] }
@@ -10267,7 +11104,8 @@ QUESTION :
         } else if (fc.name === "getTimeRiskProfile") {
           const district = (fc.args?.district || userCity || '').toLowerCase().trim();
           const hourOfDay = Number(fc.args?.hourOfDay ?? new Date().getHours());
-          const incidentsSnap = adminDb ? await adminDb.collection("incidents").get() : { forEach: () => {} };
+          const riskCutoffIso = new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString();
+          const incidentsSnap = adminDb ? await adminDb.collection("incidents").where("createdAt", ">=", riskCutoffIso).limit(2000).get() : { forEach: () => {} };
           let districtIncidents = 0;
           incidentsSnap.forEach((doc: any) => {
             const data = doc.data();
@@ -10437,7 +11275,8 @@ QUESTION :
           const district = (fc.args?.district || '').trim().toLowerCase();
           let activeFloodIncidents: any[] = [];
           if (adminDb) {
-            const snap = await adminDb.collection("incidents").get();
+            const floodCutoffIso = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+            const snap = await adminDb.collection("incidents").where("createdAt", ">=", floodCutoffIso).limit(1000).get();
             const now = Date.now();
             snap.forEach(d => {
               const data = d.data();
@@ -10464,9 +11303,9 @@ QUESTION :
           let count = 0;
           const reports: any[] = [];
           if (adminDb) {
-            const snap = await adminDb.collection("outageReports").get();
             const now = Date.now();
             const threeHoursAgo = now - 3 * 3600 * 1000;
+            const snap = await adminDb.collection("outageReports").where("createdAt", ">=", new Date(threeHoursAgo).toISOString()).limit(1000).get();
             snap.forEach(d => {
               const data = d.data();
               const createdAtTime = data.createdAt ? new Date(data.createdAt).getTime() : 0;
@@ -12639,7 +13478,7 @@ interface SmsProvider {
 
 class EmptySmsProvider implements SmsProvider {
   async send(to: string, text: string, meta?: any): Promise<SmsResult> {
-    console.log(`[EmptySmsProvider] Mock SMS request to ${to}: "${text}"`);
+    console.log(`[EmptySmsProvider] SMS simulé vers ${String(to).replace(/.(?=.{2})/g, "*")} (contenu non journalisé)`);
     return { id: `empty_sms_${Date.now()}_${Math.random().toString(36).substring(7)}`, status: 'envoyé' };
   }
 }
@@ -12656,7 +13495,7 @@ class HttpSmsProvider implements SmsProvider {
   }
 
   async send(to: string, text: string, meta?: any): Promise<SmsResult> {
-    console.log(`[HttpSmsProvider] Envoi de SMS à ${to} via ${this.apiUrl}...`);
+    console.log(`[HttpSmsProvider] Envoi de SMS vers ${String(to).replace(/.(?=.{2})/g, "*")}...`);
     try {
       const response = await fetch(this.apiUrl, {
         method: "POST",
@@ -13235,6 +14074,7 @@ export const handleContactInvite = async (req: express.Request, res: express.Res
     res.status(401).json({ error: "Authentification requise." });
     return;
   }
+  if (rejectIfEmailUnverified(res, authUser)) return;
 
   // Contrôle d'adresse e-mail vérifiée : invitation de contacts bloquée si non vérifiée
   if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
@@ -15983,10 +16823,12 @@ async function startServer() {
 
   async function getBusinessAccess(
     businessId: string,
-    uid: string
+    uid: string,
+    dbOverride?: any
   ): Promise<{ biz: FirebaseFirestore.DocumentData; role: string | null } | null> {
-    if (!adminDb || !businessId) return null;
-    const bizRef = adminDb.collection("businesses").doc(businessId);
+    const db = dbOverride || adminDb;
+    if (!db || !businessId) return null;
+    const bizRef = db.collection("businesses").doc(businessId);
     const bizSnap = await bizRef.get();
     if (!bizSnap.exists) {
       return null;
@@ -16007,11 +16849,13 @@ async function startServer() {
 
   async function getOwnerPlan(
     ownerUid: string,
-    transaction?: FirebaseFirestore.Transaction
+    transaction?: FirebaseFirestore.Transaction,
+    dbOverride?: any
   ): Promise<string> {
-    if (!adminDb || !ownerUid) return "FREE";
+    const db = dbOverride || adminDb;
+    if (!db || !ownerUid) return "FREE";
     try {
-      const docRef = adminDb.collection("subscriptions").doc(ownerUid);
+      const docRef = db.collection("subscriptions").doc(ownerUid);
       const subSnap = transaction ? await transaction.get(docRef) : await docRef.get();
       if (!subSnap.exists) return "FREE";
       const data = subSnap.data()!;
@@ -16034,7 +16878,12 @@ async function startServer() {
       const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
       if (rejectIfEmailUnverified(res, authUser)) return;
-      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
+      const db = (req as any)._testDb || adminDb;
+      if (!db) return res.status(500).json({ error: "Base de données non disponible" });
+      if (!(req as any)._skipModuleCheck) {
+        const modCheck = await assertModuleOperationalForCitizen(req, "pro_dashboard", "Espace Flotte Pro", { defaultStatus: "HIDDEN" });
+        if (!modCheck.allowed) return res.status(modCheck.status || 403).json({ error: modCheck.error });
+      }
 
       const { name, sector, rccm, contactEmail } = req.body;
 
@@ -16077,14 +16926,15 @@ async function startServer() {
       }
 
       const uid = authUser.uid;
-      const bizRef = adminDb.collection("businesses").doc();
+      const bizRef = db.collection("businesses").doc();
       const bizId = bizRef.id;
       const now = new Date().toISOString();
+      const inviteCode = generateProInviteCode(bizId);
 
-      await adminDb.runTransaction(async (transaction) => {
+      await db.runTransaction(async (transaction: any) => {
         // Single business per account check in transaction
         const existingOwnerSnap = await transaction.get(
-          adminDb!.collection("businesses").where("ownerUserId", "==", uid).limit(1)
+          db.collection("businesses").where("ownerUserId", "==", uid).limit(1)
         );
         if (!existingOwnerSnap.empty) {
           throw new Error("ALREADY_HAS_BUSINESS");
@@ -16092,7 +16942,7 @@ async function startServer() {
 
         // Unique nameKey & nameReserved check in transaction
         const existingNameSnap = await transaction.get(
-          adminDb!.collection("businesses").where("nameKey", "==", nameKey).limit(1)
+          db.collection("businesses").where("nameKey", "==", nameKey).limit(1)
         );
         if (!existingNameSnap.empty) {
           const matchedBiz = existingNameSnap.docs[0].data() || {};
@@ -16115,9 +16965,11 @@ async function startServer() {
           contactEmail: trimmedEmail,
           verificationStatus: "none",
           status: "active",
+          inviteCode,
           createdAt: now,
           updatedAt: now,
-          memberUids: [uid]
+          memberUids: [uid],
+          managerUids: [uid]
         });
 
         transaction.set(memberRef, {
@@ -16128,6 +16980,7 @@ async function startServer() {
           email: trimmedEmail,
           role: "OWNER",
           status: "active",
+          onDuty: false,
           joinedAt: now,
           createdAt: now
         });
@@ -16165,14 +17018,19 @@ async function startServer() {
       const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
       if (rejectIfEmailUnverified(res, authUser)) return;
-      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
+      const db = (req as any)._testDb || adminDb;
+      if (!db) return res.status(500).json({ error: "Base de données non disponible" });
+      if (!(req as any)._skipModuleCheck) {
+        const modCheck = await assertModuleOperationalForCitizen(req, "pro_dashboard", "Espace Flotte Pro", { defaultStatus: "HIDDEN" });
+        if (!modCheck.allowed) return res.status(modCheck.status || 403).json({ error: modCheck.error });
+      }
 
       const { businessId, confirmName } = req.body;
       if (!businessId || typeof businessId !== "string" || !confirmName || typeof confirmName !== "string") {
         return res.status(400).json({ error: "Données manquantes ou invalides." });
       }
 
-      const access = await getBusinessAccess(businessId, authUser.uid);
+      const access = await getBusinessAccess(businessId, authUser.uid, db);
       if (!access) {
         return res.status(404).json({ error: "Équipe non trouvée." });
       }
@@ -16186,16 +17044,16 @@ async function startServer() {
         return res.status(400).json({ error: "Le nom de confirmation est incorrect." });
       }
 
-      const bizRef = adminDb.collection("businesses").doc(businessId);
+      const bizRef = db.collection("businesses").doc(businessId);
 
       // Cascade deletion in batches of maximum 400 documents
-      const subCollections = ["members", "fleets", "vehicles", "invites"];
+      const subCollections = ["members", "fleets", "vehicles", "invites", "alerts", "livePositions"];
       for (const coll of subCollections) {
         const snap = await bizRef.collection(coll).get();
         for (let i = 0; i < snap.docs.length; i += 400) {
           const chunk = snap.docs.slice(i, i + 400);
-          const batch = adminDb.batch();
-          chunk.forEach((d) => batch.delete(d.ref));
+          const batch = db.batch();
+          chunk.forEach((d: any) => batch.delete(d.ref));
           await batch.commit();
         }
       }
@@ -16203,7 +17061,7 @@ async function startServer() {
       await bizRef.delete();
 
       // Audit Log with owner user ID
-      await adminDb.collection("adminAuditLogs").add({
+      await db.collection("adminAuditLogs").add({
         actor: authUser.email || authUser.uid,
         action: "DELETE_BUSINESS",
         businessId,
@@ -16225,7 +17083,12 @@ async function startServer() {
       const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
       if (rejectIfEmailUnverified(res, authUser)) return;
-      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
+      const db = (req as any)._testDb || adminDb;
+      if (!db) return res.status(500).json({ error: "Base de données non disponible" });
+      if (!(req as any)._skipModuleCheck) {
+        const modCheck = await assertModuleOperationalForCitizen(req, "pro_dashboard", "Espace Flotte Pro", { defaultStatus: "HIDDEN" });
+        if (!modCheck.allowed) return res.status(modCheck.status || 403).json({ error: modCheck.error });
+      }
 
       const { businessId, name, email, role } = req.body;
       if (!businessId || typeof businessId !== "string") {
@@ -16251,7 +17114,7 @@ async function startServer() {
       }
 
       // Access verification
-      const access = await getBusinessAccess(businessId, authUser.uid);
+      const access = await getBusinessAccess(businessId, authUser.uid, db);
       if (!access) {
         return res.status(404).json({ error: "Équipe non trouvée." });
       }
@@ -16265,11 +17128,11 @@ async function startServer() {
       }
 
       // Read owner plan and limits
-      const ownerPlan = await getOwnerPlan(access.biz.ownerUserId);
+      const ownerPlan = await getOwnerPlan(access.biz.ownerUserId, undefined, db);
       const limits = getPlanLimits(ownerPlan);
       const maxMembers = limits.maxMembers;
 
-      const bizRef = adminDb.collection("businesses").doc(businessId);
+      const bizRef = db.collection("businesses").doc(businessId);
       const memRef = bizRef.collection("members").doc();
       const now = new Date().toISOString();
 
@@ -16281,23 +17144,24 @@ async function startServer() {
         email: trimmedEmail,
         role,
         status: "invited",
+        onDuty: false,
         createdAt: now
       };
 
-      await adminDb.runTransaction(async (transaction) => {
+      await db.runTransaction(async (transaction: any) => {
         const membersSnap = await transaction.get(bizRef.collection("members"));
 
         // Refuse email already present in team
         const emailLower = trimmedEmail.toLowerCase();
         const emailExists = membersSnap.docs.some(
-          (d) => (d.data().email || "").trim().toLowerCase() === emailLower
+          (d: any) => (d.data().email || "").trim().toLowerCase() === emailLower
         );
         if (emailExists) {
           throw new Error("EMAIL_ALREADY_EXISTS");
         }
 
         // Count active and invited members
-        const activeOrInvitedCount = membersSnap.docs.filter((d) => {
+        const activeOrInvitedCount = membersSnap.docs.filter((d: any) => {
           const s = d.data().status;
           return s === "active" || s === "invited";
         }).length;
@@ -16327,7 +17191,12 @@ async function startServer() {
       const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
       if (rejectIfEmailUnverified(res, authUser)) return;
-      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
+      const db = (req as any)._testDb || adminDb;
+      if (!db) return res.status(500).json({ error: "Base de données non disponible" });
+      if (!(req as any)._skipModuleCheck) {
+        const modCheck = await assertModuleOperationalForCitizen(req, "pro_dashboard", "Espace Flotte Pro", { defaultStatus: "HIDDEN" });
+        if (!modCheck.allowed) return res.status(modCheck.status || 403).json({ error: modCheck.error });
+      }
 
       const { businessId, fleetId, name, type, registration } = req.body;
       if (!businessId || typeof businessId !== "string") {
@@ -16364,7 +17233,7 @@ async function startServer() {
       }
 
       // Access verification (OWNER, ADMIN, or FIELD_ORGANIZER)
-      const access = await getBusinessAccess(businessId, authUser.uid);
+      const access = await getBusinessAccess(businessId, authUser.uid, db);
       if (!access) {
         return res.status(404).json({ error: "Équipe non trouvée." });
       }
@@ -16374,7 +17243,7 @@ async function startServer() {
         return res.status(403).json({ error: "Action réservée aux gestionnaires de l'équipe." });
       }
 
-      const bizRef = adminDb.collection("businesses").doc(businessId);
+      const bizRef = db.collection("businesses").doc(businessId);
       const fleetRef = bizRef.collection("fleets").doc(fleetId);
       const vehRef = bizRef.collection("vehicles").doc();
       const now = new Date().toISOString();
@@ -16387,11 +17256,13 @@ async function startServer() {
         type,
         registration: trimmedRegistration,
         status: "ACTIF",
+        assignedDriverId: null,
+        assignedDriverName: null,
         createdAt: now,
         updatedAt: now
       };
 
-      await adminDb.runTransaction(async (transaction) => {
+      await db.runTransaction(async (transaction: any) => {
         // 1. Verify that fleet belongs to this business
         const fleetSnap = await transaction.get(fleetRef);
         if (!fleetSnap.exists) {
@@ -16399,7 +17270,7 @@ async function startServer() {
         }
 
         // 2. Read owner plan and limits inside transaction
-        const ownerPlan = await getOwnerPlan(access.biz.ownerUserId, transaction);
+        const ownerPlan = await getOwnerPlan(access.biz.ownerUserId, transaction, db);
         const limits = getPlanLimits(ownerPlan);
         const maxVehicles = limits.maxVehicles;
 
@@ -16426,6 +17297,16 @@ async function startServer() {
       console.error("[Pro API] Error adding vehicle:", err);
       res.status(500).json({ error: "Erreur lors de l'ajout du véhicule." });
     }
+  });
+
+  // Enregistrement des routes étendues de l'Espace Flotte Pro (server/pro/fleetRoutes.ts)
+  registerProFleetRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticateFirebaseRequest,
+    rejectIfEmailUnverified,
+    assertModuleOperationalForCitizen,
+    verifyFounderAuth,
+    consumeFirestoreRateLimit
   });
 
   // =========================================================================
@@ -16746,6 +17627,10 @@ async function startServer() {
       if (!authUser || !authUser.uid) {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
+      if (!(req as any)._skipModuleCheck) {
+        const vGate = await assertModuleOperationalForCitizen(req, "pro_verification", "Vérification Pro", { defaultStatus: "HIDDEN" });
+        if (!vGate.allowed) return res.status(vGate.status || 403).json({ success: false, error: vGate.error });
+      }
 
       const businessId = String(req.query.businessId || "").trim();
       if (!businessId) {
@@ -16754,6 +17639,14 @@ async function startServer() {
 
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      // Sécurité : seuls le propriétaire et les administrateurs de CETTE entreprise (ou le Fondateur) peuvent lire le dossier.
+      if (!isSupremeFounderUid(authUser.uid)) {
+        const access = await getBusinessAccess(businessId, authUser.uid);
+        if (!access || (access.role !== "OWNER" && access.role !== "ADMIN")) {
+          return res.status(403).json({ success: false, error: "Accès refusé à ce dossier." });
+        }
       }
 
       const snap = await adminDb.collection("verificationRequests")
@@ -16782,6 +17675,10 @@ async function startServer() {
         return res.status(401).json({ success: false, error: "Authentification requise." });
       }
       if (rejectIfEmailUnverified(res, authUser)) return;
+      if (!(req as any)._skipModuleCheck) {
+        const vGate = await assertModuleOperationalForCitizen(req, "pro_verification", "Vérification Pro", { defaultStatus: "HIDDEN" });
+        if (!vGate.allowed) return res.status(vGate.status || 403).json({ success: false, error: vGate.error });
+      }
 
       if (!adminDb) {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
@@ -17174,6 +18071,10 @@ async function startServer() {
       const key = String(req.query.key || "").trim();
       if (!key) {
         return res.status(400).json({ success: false, error: "Clé 'key' requise." });
+      }
+      // Sécurité : uniquement les pièces de vérification, jamais un autre fichier du bucket privé.
+      if (!key.startsWith("verifications/") || key.includes("..")) {
+        return res.status(400).json({ success: false, error: "Clé invalide." });
       }
 
       const s3 = getR2Client();
@@ -20866,6 +21767,17 @@ async function startServer() {
         };
       });
 
+      if (!txResult.alreadyProcessed) {
+        void createReceiptAndSend({
+          userId: uid,
+          kind: "TOKEN_PACK",
+          title: "Achat de jetons cosmétiques",
+          amountXof: Number((txResult.response as any)?.priceXofPaid) || 0,
+          detail: `${Number((txResult.response as any)?.tokenAmount) || 0} jetons ajoutés à ta sacoche`,
+          dedupeKey: `tokenbuy_${uid}_${cleanIdempotencyKey}`
+        });
+      }
+
       return res.status(200).json(txResult.response);
     } catch (err: any) {
       if (err.message === "PRICE_OR_TOKENS_CHANGED") {
@@ -21195,11 +22107,587 @@ async function startServer() {
   if (!isBackgroundJobsDisabled) {
     purgeExpiredAccounts();
     setInterval(purgeExpiredAccounts, 60 * 60 * 1000);
+    setInterval(() => { void retryFailedReceipts(); }, 10 * 60 * 1000);
   } else {
     console.log("[Purge Automatique Comptes] Désactivée via DISABLE_BACKGROUND_JOBS=true.");
   }
 
   // A. Citoyen: Demande de suppression de compte (corbeille 30j)
+  // ==========================================================================
+  // COMMUNAUTÉ DE CONFIANCE : parrainage, voisinage, transparence
+  // (modules masqués par défaut, pilotés par le Centre de Déploiement du Fondateur)
+  // ==========================================================================
+  // Interrupteur côté serveur : un module masqué/désactivé/en maintenance refuse tous les appels (sauf Fondateur)
+  const gateCommunity = async (req: express.Request, res: express.Response, moduleId: string, label: string): Promise<boolean> => {
+    const check = await assertModuleOperationalForCitizen(req, moduleId, label, {
+      parentId: "community_trust",
+      parentDisplayName: "Communauté de confiance",
+      defaultStatus: "HIDDEN"
+    });
+    if (!check.allowed) {
+      res.status(check.status || 403).json({ success: false, error: check.error || "Service indisponible.", code: "MODULE_INACTIVE" });
+      return false;
+    }
+    return true;
+  };
+
+  const communityLastPost = new Map<string, number>();
+  const cleanText = (v: any, max: number): string =>
+    String(v ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  const randomCode = (len: number): string => {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let out = "";
+    for (let i = 0; i < len; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+    return out;
+  };
+  const publicPseudo = (u: any): string =>
+    cleanText(u?.pseudo || u?.name || u?.displayName || "Voisin", 30) || "Voisin";
+
+  // --- Parrainage ---
+  app.post("/api/referral/my-code", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "referral", "Parrainage"))) return;
+      const ownerRef = adminDb.collection("referralOwners").doc(authUser.uid);
+      const ownerSnap = await ownerRef.get();
+      let code = ownerSnap.exists ? String(ownerSnap.data()?.code || "") : "";
+      if (!code) {
+        for (let i = 0; i < 5 && !code; i++) {
+          const candidate = `AFRI-${randomCode(6)}`;
+          const codeRef = adminDb.collection("referralCodes").doc(candidate);
+          const ok = await adminDb.runTransaction(async (tx) => {
+            const s = await tx.get(codeRef);
+            if (s.exists) return false;
+            tx.set(codeRef, { ownerUid: authUser.uid, count: 0, createdAt: new Date().toISOString() });
+            tx.set(ownerRef, { code: candidate, createdAt: new Date().toISOString() });
+            return true;
+          });
+          if (ok) code = candidate;
+        }
+      }
+      if (!code) return res.status(500).json({ success: false, error: "Code indisponible." });
+      const codeSnap = await adminDb.collection("referralCodes").doc(code).get();
+      return res.status(200).json({ success: true, code, count: Number(codeSnap.data()?.count || 0) });
+    } catch (err: any) {
+      console.error("[Referral my-code]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/referral/redeem", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "referral", "Parrainage"))) return;
+      const code = cleanText(req.body?.code, 20).toUpperCase();
+      if (!/^AFRI-[A-Z0-9]{6}$/.test(code)) return res.status(400).json({ success: false, error: "Code invalide." });
+      const codeRef = adminDb.collection("referralCodes").doc(code);
+      const redemptionRef = adminDb.collection("referralRedemptions").doc(authUser.uid);
+      const result = await adminDb.runTransaction(async (tx) => {
+        const [codeSnap, redSnap] = await Promise.all([tx.get(codeRef), tx.get(redemptionRef)]);
+        if (!codeSnap.exists) return "INVALID";
+        if (redSnap.exists) return "ALREADY";
+        if (codeSnap.data()?.ownerUid === authUser.uid) return "SELF";
+        tx.set(redemptionRef, {
+          referrerUid: codeSnap.data()?.ownerUid,
+          code,
+          redeemedAt: new Date().toISOString(),
+          rewardStatus: "PENDING"
+        });
+        tx.update(codeRef, { count: Number(codeSnap.data()?.count || 0) + 1 });
+        return "OK";
+      });
+      if (result === "INVALID") return res.status(404).json({ success: false, error: "Ce code n'existe pas." });
+      if (result === "ALREADY") return res.status(409).json({ success: false, error: "Tu as déjà utilisé un code de parrainage." });
+      if (result === "SELF") return res.status(400).json({ success: false, error: "Tu ne peux pas utiliser ton propre code." });
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error("[Referral redeem]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // --- Voisinage : groupes privés (accès par code, tout passe par le serveur) ---
+  const getGroupAsMember = async (groupId: string, uid: string) => {
+    const snap = await adminDb!.collection("neighborhoodGroups").doc(groupId).get();
+    if (!snap.exists) return null;
+    const data: any = snap.data();
+    if (!Array.isArray(data.memberIds) || !data.memberIds.includes(uid)) return null;
+    return { ref: snap.ref, data };
+  };
+
+  app.get("/api/neighborhood/groups", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
+      const snap = await adminDb.collection("neighborhoodGroups").where("memberIds", "array-contains", authUser.uid).limit(20).get();
+      return res.status(200).json({
+        success: true,
+        groups: snap.docs.map((d) => {
+          const g: any = d.data();
+          return {
+            id: d.id,
+            name: g.name,
+            city: g.city,
+            memberCount: (g.memberIds || []).length,
+            joinCode: g.ownerUid === authUser.uid ? g.joinCode : undefined,
+            isOwner: g.ownerUid === authUser.uid
+          };
+        })
+      });
+    } catch (err: any) {
+      console.error("[Neighborhood list]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/neighborhood/groups", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
+      const name = cleanText(req.body?.name, 40);
+      const city = cleanText(req.body?.city, 40);
+      if (name.length < 3) return res.status(400).json({ success: false, error: "Donne un nom d'au moins 3 lettres." });
+      const mine = await adminDb.collection("neighborhoodGroups").where("memberIds", "array-contains", authUser.uid).limit(20).get();
+      if (mine.size >= 5) return res.status(400).json({ success: false, error: "Tu es déjà dans 5 groupes (maximum)." });
+      const ref = adminDb.collection("neighborhoodGroups").doc();
+      const joinCode = randomCode(6);
+      await ref.set({
+        name, city, ownerUid: authUser.uid, memberIds: [authUser.uid], joinCode,
+        createdAt: new Date().toISOString()
+      });
+      return res.status(200).json({ success: true, id: ref.id, joinCode });
+    } catch (err: any) {
+      console.error("[Neighborhood create]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/neighborhood/join", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
+      const code = cleanText(req.body?.code, 10).toUpperCase();
+      if (!/^[A-Z0-9]{6}$/.test(code)) return res.status(400).json({ success: false, error: "Code invalide." });
+      const mine = await adminDb.collection("neighborhoodGroups").where("memberIds", "array-contains", authUser.uid).limit(20).get();
+      if (mine.size >= 5) return res.status(400).json({ success: false, error: "Tu es déjà dans 5 groupes (maximum)." });
+      const found = await adminDb.collection("neighborhoodGroups").where("joinCode", "==", code).limit(1).get();
+      if (found.empty) return res.status(404).json({ success: false, error: "Aucun groupe avec ce code." });
+      const doc = found.docs[0];
+      const members: string[] = (doc.data() as any).memberIds || [];
+      if (members.includes(authUser.uid)) return res.status(200).json({ success: true, id: doc.id });
+      if (members.length >= 100) return res.status(400).json({ success: false, error: "Ce groupe est complet (100 membres)." });
+      await doc.ref.update({ memberIds: [...members, authUser.uid] });
+      return res.status(200).json({ success: true, id: doc.id });
+    } catch (err: any) {
+      console.error("[Neighborhood join]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/neighborhood/:id/leave", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
+      const g = await getGroupAsMember(String(req.params.id), authUser.uid);
+      if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
+      await g.ref.update({ memberIds: g.data.memberIds.filter((m: string) => m !== authUser.uid) });
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error("[Neighborhood leave]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.get("/api/neighborhood/:id/messages", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
+      const g = await getGroupAsMember(String(req.params.id), authUser.uid);
+      if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
+      const snap = await g.ref.collection("messages").orderBy("createdAt", "desc").limit(50).get();
+      const messages = snap.docs.filter((d) => (d.data() as any).hidden !== true).map((d) => {
+        const m: any = d.data();
+        return { id: d.id, pseudo: m.pseudo, text: m.text, createdAt: m.createdAt, mine: m.authorUid === authUser.uid };
+      }).reverse();
+      return res.status(200).json({ success: true, messages });
+    } catch (err: any) {
+      console.error("[Neighborhood messages]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/neighborhood/:id/messages", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
+      const text = cleanText(req.body?.text, 500);
+      if (!text) return res.status(400).json({ success: false, error: "Message vide." });
+      const last = communityLastPost.get(authUser.uid) || 0;
+      if (Date.now() - last < 2000) return res.status(429).json({ success: false, error: "Doucement, attends 2 secondes." });
+      communityLastPost.set(authUser.uid, Date.now());
+      const g = await getGroupAsMember(String(req.params.id), authUser.uid);
+      if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
+      const userSnap = await adminDb.collection("users").doc(authUser.uid).get();
+      await g.ref.collection("messages").add({
+        authorUid: authUser.uid,
+        pseudo: publicPseudo(userSnap.data()),
+        text,
+        createdAt: new Date().toISOString()
+      });
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error("[Neighborhood post]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // Signalement d'un message (par un membre) : 3 signalements distincts masquent le message
+  app.post("/api/neighborhood/:id/messages/:msgId/report", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
+      const g = await getGroupAsMember(String(req.params.id), authUser.uid);
+      if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
+      const msgRef = g.ref.collection("messages").doc(String(req.params.msgId));
+      const reason = cleanText(req.body?.reason, 120);
+      const result = await adminDb.runTransaction(async (tx) => {
+        const snap = await tx.get(msgRef);
+        if (!snap.exists) return "MISSING";
+        const m: any = snap.data();
+        if (m.authorUid === authUser.uid) return "OWN";
+        const reporters: string[] = Array.isArray(m.reportedBy) ? m.reportedBy : [];
+        if (reporters.includes(authUser.uid)) return "DUP";
+        const next = [...reporters, authUser.uid];
+        tx.update(msgRef, { reportedBy: next, hidden: next.length >= 3 || m.hidden === true });
+        tx.set(adminDb!.collection("neighborhoodReports").doc(), {
+          groupId: g.ref.id, messageId: msgRef.id, reporterUid: authUser.uid, reason,
+          createdAt: new Date().toISOString(), status: "PENDING"
+        });
+        return "OK";
+      });
+      if (result === "MISSING") return res.status(404).json({ success: false, error: "Message introuvable." });
+      if (result === "OWN") return res.status(400).json({ success: false, error: "Tu ne peux pas signaler ton propre message." });
+      if (result === "DUP") return res.status(409).json({ success: false, error: "Tu as déjà signalé ce message." });
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error("[Neighborhood report]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // Suppression d'un message par le créateur du groupe (ou l'auteur du message)
+  app.delete("/api/neighborhood/:id/messages/:msgId", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
+      const g = await getGroupAsMember(String(req.params.id), authUser.uid);
+      if (!g) return res.status(404).json({ success: false, error: "Groupe introuvable." });
+      const msgRef = g.ref.collection("messages").doc(String(req.params.msgId));
+      const snap = await msgRef.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "Message introuvable." });
+      const m: any = snap.data();
+      if (g.data.ownerUid !== authUser.uid && m.authorUid !== authUser.uid) {
+        return res.status(403).json({ success: false, error: "Action réservée au créateur du groupe." });
+      }
+      await msgRef.delete();
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error("[Neighborhood delete message]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // --- Transparence & problèmes résolus (données agrégées, aucun auteur exposé) ---
+  let transparencyCache: { at: number; data: any } | null = null;
+  app.get("/api/transparency/summary", async (req, res) => {
+    try {
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateCommunity(req, res, "transparency_report", "Transparence"))) return;
+      if (transparencyCache && Date.now() - transparencyCache.at < 10 * 60 * 1000) {
+        return res.status(200).json(transparencyCache.data);
+      }
+      const incidents = adminDb.collection("incidents");
+      const [totalSnap, resolvedSnap, pubSnap, resolvedDocs] = await Promise.all([
+        incidents.count().get(),
+        incidents.where("status", "==", "RESOLVED").count().get(),
+        adminDb.collection("publications").count().get(),
+        incidents.where("status", "==", "RESOLVED").limit(60).get()
+      ]);
+      const resolved = resolvedDocs.docs
+        .map((d) => {
+          const i: any = d.data();
+          return {
+            id: d.id,
+            title: cleanText(i.title, 80),
+            type: cleanText(i.type, 30),
+            zone: cleanText(i.location?.address || i.location?.city || i.city || "", 60),
+            resolvedAt: String(i.statusUpdatedAt || i.updatedAt || i.createdAt || "")
+          };
+        })
+        .filter((i) => i.title)
+        .sort((a, b) => (a.resolvedAt < b.resolvedAt ? 1 : -1))
+        .slice(0, 20);
+      const data = {
+        success: true,
+        generatedAt: new Date().toISOString(),
+        totals: {
+          incidents: totalSnap.data().count,
+          resolved: resolvedSnap.data().count,
+          publications: pubSnap.data().count
+        },
+        resolved
+      };
+      transparencyCache = { at: Date.now(), data };
+      return res.status(200).json(data);
+    } catch (err: any) {
+      console.error("[Transparency]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // --- Fondateur : connexions en direct (activité enregistrée seulement si le module est ACTIVE) ---
+  let liveConnCache: { on: boolean; at: number } = { on: false, at: 0 };
+  const isLiveConnectionsOn = async (): Promise<boolean> => {
+    if (Date.now() - liveConnCache.at < 60_000) return liveConnCache.on;
+    let on = false;
+    try {
+      if (adminDb) {
+        const d = await adminDb.collection("systemModules").doc("founder_live_connections").get();
+        on = d.exists && String(d.data()?.status || "").toUpperCase() === "ACTIVE";
+      }
+    } catch { on = false; }
+    liveConnCache = { on, at: Date.now() };
+    return on;
+  };
+  const presenceLastWrite = new Map<string, number>();
+
+  app.post("/api/presence/ping", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!(await isLiveConnectionsOn()) || !adminDb) return res.json({ success: true, tracking: false });
+      const now = Date.now();
+      const isStart = req.body?.start === true;
+      const last = presenceLastWrite.get(authUser.uid) || 0;
+      if (!isStart && now - last < 90_000) return res.json({ success: true, tracking: true });
+      presenceLastWrite.set(authUser.uid, now);
+      if (presenceLastWrite.size > 5000) presenceLastWrite.clear();
+      const iso = new Date(now).toISOString();
+      const patch: Record<string, any> = { uid: authUser.uid, lastSeenAt: iso };
+      if (isStart) patch.lastLoginAt = iso;
+      await adminDb.collection("presence").doc(authUser.uid).set(patch, { merge: true });
+      return res.json({ success: true, tracking: true });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur de suivi." });
+    }
+  });
+
+  app.get("/api/founder/connections", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const founderUids = await getFounderUids(authUser);
+      if (!founderUids.has(authUser.uid)) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const tracking = await isLiveConnectionsOn();
+      const ONLINE_MS = 4 * 60_000;
+      const now = Date.now();
+      const [presSnap, recentSnap] = await Promise.all([
+        adminDb.collection("presence").orderBy("lastSeenAt", "desc").limit(60).get(),
+        adminDb.collection("users").orderBy("createdAt", "desc").limit(30).get().catch(() => null)
+      ]);
+      const presence = new Map<string, any>();
+      presSnap.docs.forEach(d => presence.set(d.id, d.data()));
+      const ids = new Set<string>([...presence.keys(), ...(recentSnap ? recentSnap.docs.map(d => d.id) : [])]);
+      const idList = Array.from(ids).slice(0, 80);
+      const userDocs = await Promise.all(idList.map(id => adminDb!.collection("users").doc(id).get().catch(() => null)));
+      // Comptes absents de Firebase Auth (supprimés puis recréés, orphelins…)
+      const missingInAuth = new Set<string>();
+      try {
+        if (adminAuth && idList.length > 0) {
+          const authRes = await adminAuth.getUsers(idList.map(uid => ({ uid })));
+          authRes.notFound.forEach((n: any) => { if (n?.uid) missingInAuth.add(n.uid); });
+        }
+      } catch { /* si la vérification échoue, on ne classe personne comme supprimé par ce critère */ }
+      const rows: any[] = [];
+      const removed: any[] = [];
+      idList.forEach((id, i) => {
+        const d = userDocs[i];
+        const pr = presence.get(id) || {};
+        const lastSeenAt = pr.lastSeenAt || null;
+        if (!d || !d.exists) {
+          removed.push({ uid: id, name: "Compte inexistant", email: "", phone: "", role: "", createdAt: null, lastLoginAt: pr.lastLoginAt || null, lastSeenAt, online: false, reason: "Fiche utilisateur introuvable" });
+          return;
+        }
+        const u: any = d.data() || {};
+        const phone = String(u.phone || u.phoneNumber || u.phoneMasked || "").slice(0, 30);
+        const row: any = {
+          uid: id,
+          name: String(u.fullName || u.displayName || u.name || u.pseudo || [u.firstName, u.lastName].filter(Boolean).join(" ") || "Sans nom").slice(0, 80),
+          email: String(u.email || "").slice(0, 120),
+          phone,
+          role: String(u.role || "USER"),
+          createdAt: (u.createdAt && typeof u.createdAt.toDate === 'function') ? u.createdAt.toDate().toISOString() : (u.createdAt || null),
+          lastLoginAt: pr.lastLoginAt || null,
+          lastSeenAt,
+          online: lastSeenAt ? now - new Date(lastSeenAt).getTime() < ONLINE_MS : false
+        };
+        const isGone = u.isDeleted === true || String(u.accountStatus || "").toUpperCase() === "PENDING_DELETION" || String(u.accountStatus || "").toUpperCase() === "DELETED";
+        if (isGone) { row.online = false; row.reason = "Suppression demandée"; removed.push(row); }
+        else if (missingInAuth.has(id)) { row.online = false; row.reason = "Absent du système de connexion"; removed.push(row); }
+        else rows.push(row);
+      });
+      const byDate = (k: string) => (a: any, b: any) => String(b[k] || "").localeCompare(String(a[k] || ""));
+      return res.json({
+        success: true,
+        tracking,
+        generatedAt: new Date(now).toISOString(),
+        online: rows.filter(r => r.online).sort(byDate("lastSeenAt")),
+        recentSignups: [...rows].filter(r => r.createdAt).sort(byDate("createdAt")).slice(0, 30),
+        lastLogins: rows.filter(r => r.lastLoginAt || r.lastSeenAt).sort(byDate("lastSeenAt")).slice(0, 40),
+        removed: removed.sort(byDate("lastSeenAt")).slice(0, 40)
+      });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur de lecture des connexions." });
+    }
+  });
+
+  // --- Fondateur : statistiques de la communauté ---
+  app.get("/api/founder/community-stats", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const founderUids = await getFounderUids(authUser);
+      if (!founderUids.has(authUser.uid)) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const [red, pending, groups] = await Promise.all([
+        adminDb.collection("referralRedemptions").count().get(),
+        adminDb.collection("referralRedemptions").where("rewardStatus", "==", "PENDING").count().get(),
+        adminDb.collection("neighborhoodGroups").count().get()
+      ]);
+      const reportsSnap = await adminDb.collection("neighborhoodReports").where("status", "==", "PENDING").count().get();
+      return res.status(200).json({
+        success: true,
+        referrals: red.data().count,
+        referralsRewardPending: pending.data().count,
+        neighborhoodGroups: groups.data().count,
+        neighborhoodReportsPending: reportsSnap.data().count
+      });
+    } catch (err: any) {
+      console.error("[Founder community stats]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // Export des données personnelles de l'utilisateur connecté (profil, publications, incidents)
+  app.post("/api/account/export", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+      const uid = authUser.uid;
+      const SENSITIVE = /token|secret|password|hash|fingerprint|apikey/i;
+      const clean = (v: any): any => {
+        if (v && typeof v.toDate === "function") return v.toDate().toISOString();
+        if (Array.isArray(v)) return v.map(clean);
+        if (v && typeof v === "object") {
+          const out: any = {};
+          for (const [k, val] of Object.entries(v)) {
+            if (!SENSITIVE.test(k)) out[k] = clean(val);
+          }
+          return out;
+        }
+        return v;
+      };
+      const userSnap = await adminDb.collection("users").doc(uid).get();
+      const pubSnap = await adminDb.collection("publications").where("authorId", "==", uid).limit(1000).get();
+      const incSnap = await adminDb.collection("incidents").where("authorId", "==", uid).limit(1000).get();
+      return res.status(200).json({
+        success: true,
+        exportedAt: new Date().toISOString(),
+        profile: clean(userSnap.data() || {}),
+        publications: pubSnap.docs.map((d) => ({ id: d.id, ...clean(d.data()) })),
+        incidents: incSnap.docs.map((d) => ({ id: d.id, ...clean(d.data()) }))
+      });
+    } catch (err: any) {
+      console.error("[Account Export Error]:", err);
+      return res.status(500).json({ success: false, error: "Export impossible pour le moment." });
+    }
+  });
+
+
+  // ===== Données de référence de Raphaël (réservé au Fondateur Suprême) =====
+  const REFERENCE_DATA_DOC_IDS = new Set(["pharmaciesGarde", "adminProcedures", "mobileMoneyFees", "transportFares", "ceremonyBudgets", "griotStories"]);
+
+  app.get("/api/founder/reference-data/:docId", async (req, res) => {
+    try {
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      const docId = String(req.params.docId || "");
+      if (!REFERENCE_DATA_DOC_IDS.has(docId)) return res.status(400).json({ success: false, error: "Document inconnu." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      const snap = await adminDb.collection("referenceData").doc(docId).get();
+      if (!snap.exists) return res.json({ success: true, exists: false });
+      const d = snap.data() || {};
+      return res.json({ success: true, exists: true, data: d.data ?? {}, source: d.source || "", updatedAt: d.updatedAt || null });
+    } catch (err: any) {
+      console.error("[ReferenceData GET]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Lecture impossible." });
+    }
+  });
+
+  app.put("/api/founder/reference-data/:docId", async (req, res) => {
+    try {
+      const founderCheck = await verifySupremeFounder(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Accès réservé au Fondateur Suprême." });
+      const docId = String(req.params.docId || "");
+      if (!REFERENCE_DATA_DOC_IDS.has(docId)) return res.status(400).json({ success: false, error: "Document inconnu." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      const data = req.body?.data;
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        return res.status(400).json({ success: false, error: "Les données doivent être un objet." });
+      }
+      if (JSON.stringify(data).length > 200000) {
+        return res.status(413).json({ success: false, error: "Données trop volumineuses (max 200 Ko)." });
+      }
+      const source = typeof req.body?.source === "string" ? req.body.source.trim().slice(0, 300) : "";
+      await adminDb.collection("referenceData").doc(docId).set({
+        data,
+        source,
+        updatedAt: new Date().toISOString(),
+        updatedBy: founderCheck.uid || "founder"
+      });
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[ReferenceData PUT]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Enregistrement impossible." });
+    }
+  });
+
   app.post("/api/account/delete-request", async (req, res) => {
     try {
       const authUser = await authenticateFirebaseRequest(req);
@@ -21461,7 +22949,7 @@ async function startServer() {
       const rawHeader = req.headers["x-founder-secret"] as string | undefined;
       const bodySecret = req.body?.founderSecret as string | undefined;
       const providedSecret = bodySecret || (b64Header ? Buffer.from(b64Header, "base64").toString("utf8") : rawHeader);
-      const expectedSecret = process.env.ENGINE_ENCRYPTION_SECRET || process.env.SMS_SHARED_SECRET;
+      const expectedSecret = process.env.ENGINE_ENCRYPTION_SECRET; // le secret SMS (partagé avec un prestataire) n'est plus accepté ici
 
       if (providedSecret && expectedSecret) {
         try {
@@ -22413,23 +23901,26 @@ async function deliverReceiptEmail(receiptId: string): Promise<{ ok: boolean; st
 /** Crée le reçu puis tente l'envoi. Ne lève JAMAIS d'erreur : un échec de reçu ne doit pas gêner l'achat. */
 async function createReceiptAndSend(params: {
   userId: string;
-  kind: "TOPUP" | "SECURITY_PACK";
+  kind: "TOPUP" | "SECURITY_PACK" | "TOKEN_PACK" | "MANUAL_CREDIT" | "FAMILY_PLAN";
   title: string;
   amountXof: number;
   reference?: string;
   detail?: string;
   dedupeKey: string;
+  /** Base à utiliser (tests uniquement). Par défaut : la base Admin. */
+  db?: any;
 }): Promise<void> {
   try {
-    if (!adminDb) return;
+    const receiptDb = params.db || adminDb;
+    if (!receiptDb) return;
     const { buildReceiptNumber } = await import("./src/config/receiptEmail");
     const safeKey = params.dedupeKey.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
     const receiptId = `rcpt_${safeKey}`;
-    const ref = adminDb.collection("receipts").doc(receiptId);
+    const ref = receiptDb.collection("receipts").doc(receiptId);
     const existing = await ref.get();
     if (existing.exists) return; // déjà créé (idempotence)
     const nowIso = new Date().toISOString();
-    const autoSend = await isReceiptAutoSendEnabled();
+    const autoSend = params.db && params.db !== adminDb ? false : await isReceiptAutoSendEnabled();
     await ref.set({
       id: receiptId,
       receiptNumber: buildReceiptNumber(receiptId, nowIso),
@@ -22446,6 +23937,26 @@ async function createReceiptAndSend(params: {
     if (autoSend) await deliverReceiptEmail(receiptId);
   } catch (err: any) {
     console.warn("[Receipt] Création/envoi du reçu impossible:", err?.message || err);
+  }
+}
+
+/** Relance automatique des reçus dont l'envoi a échoué (max 5 essais, espacés de 10 min × nombre d'essais). */
+async function retryFailedReceipts(): Promise<void> {
+  try {
+    if (!adminDb) return;
+    if (!(await isReceiptAutoSendEnabled())) return;
+    const snap = await adminDb.collection("receipts").where("emailStatus", "in", ["FAILED", "PENDING"]).limit(20).get();
+    const now = Date.now();
+    for (const d of snap.docs) {
+      const r: any = d.data();
+      const attempts = Number(r.attempts || 0);
+      if (attempts >= 5) continue;
+      const last = Date.parse(r.lastAttemptAt || r.createdAt || "") || 0;
+      if (now - last < 10 * 60 * 1000 * Math.max(1, attempts)) continue;
+      await deliverReceiptEmail(d.id);
+    }
+  } catch (err: any) {
+    console.warn("[Receipt] Relance automatique impossible:", err?.message || err);
   }
 }
 

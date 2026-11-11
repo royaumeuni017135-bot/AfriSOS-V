@@ -210,6 +210,16 @@ service cloud.firestore {
       }
     }
 
+    // Numéros de veille : lecture Fondateur seulement, écriture via le serveur uniquement
+    match /watcherNumbers/{numberId} {
+      allow read: if isFounder();
+      allow write: if false;
+    }
+    match /watcherNumberSettings/{settingId} {
+      allow read: if isFounder();
+      allow write: if false;
+    }
+
     // Account Trash collection (Corbeille des comptes en cours de suppression)
     match /accountTrash/{trashUid} {
       allow read: if isFounder();
@@ -420,7 +430,7 @@ service cloud.firestore {
     // Sentinel Actions Log collection
     match /sentinelActions/{actionId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update, delete: if isFounder();
     }
 
@@ -433,7 +443,7 @@ service cloud.firestore {
     // Sentinel Appeals collection
     match /sentinelAppeals/{appealId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update, delete: if isFounder();
     }
 
@@ -541,11 +551,24 @@ service cloud.firestore {
           request.resource.data.get('memberIds', []).size() <= resource.data.get('maxMembers', 2) && (
             (
               resource.data.ownerId == request.auth.uid &&
-              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId', 'status', 'blockedAt', 'blockedBy', 'blockedReason'])
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                'ownerId', 'plan', 'active', 'isTrial', 'startDate', 'expiryDate',
+                'billingPeriod', 'maxMembers', 'transactionId', 'status',
+                'blockedAt', 'blockedBy', 'blockedReason', 'founderMessage',
+                'invitations', 'invitedEmails', 'code'
+              ]) &&
+              // Ajout de membres et invitations : serveur uniquement (le propriétaire ne peut que retirer ou régler)
+              request.resource.data.get('memberIds', []).hasOnly(resource.data.get('memberIds', []))
             ) ||
             (
+              // Un simple membre peut seulement QUITTER le cercle (se retirer lui-même, rien d'autre)
               request.auth.uid in resource.data.memberIds &&
-              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId', 'status', 'blockedAt', 'blockedBy', 'blockedReason'])
+              resource.data.ownerId != request.auth.uid &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberIds', 'activityLog', 'updatedAt']) &&
+              !(request.auth.uid in request.resource.data.get('memberIds', [])) &&
+              request.resource.data.get('memberIds', []).size() == resource.data.get('memberIds', []).size() - 1 &&
+              request.resource.data.get('memberIds', []).hasOnly(resource.data.get('memberIds', [])) &&
+              request.resource.data.get('members', []).size() == resource.data.get('members', []).size() - 1
             )
           )
         )
@@ -610,33 +633,56 @@ service cloud.firestore {
     }
 
 
-    // Espace Pro & Entreprises
+    // Espace Pro & Entreprises (écritures serveur uniquement ; lecture réservée aux membres de l'équipe)
     match /businesses/{bizId} {
-      allow read: if isFounder() || (isAuthenticated() && (resource == null || resource.data.ownerUserId == request.auth.uid));
-      allow create: if isFounder() || (
-        isAuthenticated() && !hasUnverifiedEmail() &&
-        request.resource.data.ownerUserId == request.auth.uid &&
-        (!('status' in request.resource.data) || request.resource.data.status == 'active') &&
-        (!('verificationStatus' in request.resource.data) || request.resource.data.verificationStatus == 'none')
+      function isBusinessMember() {
+        return isAuthenticated() &&
+          exists(/databases/$(database)/documents/businesses/$(bizId)) && (
+            get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid ||
+            request.auth.uid in get(/databases/$(database)/documents/businesses/$(bizId)).data.get('memberUids', [])
+          );
+      }
+
+      function isBusinessManager() {
+        return isAuthenticated() && (
+          (exists(/databases/$(database)/documents/businesses/$(bizId)) && (
+            get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid ||
+            request.auth.uid in get(/databases/$(database)/documents/businesses/$(bizId)).data.get('managerUids', [])
+          )) ||
+          (exists(/databases/$(database)/documents/businesses/$(bizId)/members/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/businesses/$(bizId)/members/$(request.auth.uid)).data.role in ['OWNER', 'ADMIN', 'FIELD_ORGANIZER'])
+        );
+      }
+
+      allow read: if isFounder() || (
+        isAuthenticated() && (
+          resource == null ||
+          resource.data.ownerUserId == request.auth.uid ||
+          request.auth.uid in resource.data.get('memberUids', [])
+        )
       );
-      allow update: if isFounder() || (
-        isAuthenticated() && !hasUnverifiedEmail() &&
-        resource.data.ownerUserId == request.auth.uid &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'verificationStatus', 'ownerUserId'])
-      );
-      allow delete: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && resource.data.ownerUserId == request.auth.uid);
+      allow write: if false;
 
       match /fleets/{fleetId} {
-        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
-        allow write: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read: if isFounder() || isBusinessMember();
+        allow write: if false;
       }
       match /vehicles/{vehicleId} {
-        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
-        allow write: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read: if isFounder() || isBusinessMember();
+        allow write: if false;
       }
       match /members/{memberId} {
-        allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
-        allow write: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && exists(/databases/$(database)/documents/businesses/$(bizId)) && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerUserId == request.auth.uid);
+        allow read: if isFounder() || isBusinessMember();
+        allow write: if false;
+      }
+      match /alerts/{alertId} {
+        allow read: if isFounder() || isBusinessMember();
+        allow write: if false;
+      }
+      // Positions en direct des agents en service : lisibles uniquement par le Patron, les Chefs/Admins, ou l'agent lui-même
+      match /livePositions/{posUid} {
+        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == posUid) || isBusinessManager();
+        allow write: if false;
       }
     }
 
@@ -741,7 +787,7 @@ service cloud.firestore {
 
     // Notifications System (In-App & Push Alerts)
     match /notifications/{notifId} {
-      allow read: if isFounder() || (isAuthenticated() && (resource.data.userId == request.auth.uid || resource.data.userId == "FOUNDER_BROADCAST"));
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
       allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
       allow update: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid && request.resource.data.userId == resource.data.userId);
       allow delete: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
@@ -856,7 +902,7 @@ service cloud.firestore {
     // Nouvelles collections pour les compétences (walkSessions & rideRecords)
     match /walkSessions/{sessionId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update: if isAuthenticated() && resource.data.userId == request.auth.uid &&
                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'expiresAt', 'createdAt']);
@@ -865,7 +911,7 @@ service cloud.firestore {
 
     match /rideRecords/{recordId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
       allow update: if isAuthenticated() && resource.data.userId == request.auth.uid &&
                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'expiresAt', 'createdAt']);
@@ -1006,6 +1052,11 @@ service cloud.firestore {
     }
 
     match /securitySettings/{docId} {
+      allow read: if true;
+      allow write: if isSupremeFounder();
+    }
+
+    match /familySettings/{docId} {
       allow read: if true;
       allow write: if isSupremeFounder();
     }

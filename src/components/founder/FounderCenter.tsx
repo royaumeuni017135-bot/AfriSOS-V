@@ -56,9 +56,12 @@ import { FamilyCenter } from './FamilyCenter';
 import { FaqQuestionsManager } from './FaqQuestionsManager';
 import { LegalTextsManager } from './LegalTextsManager';
 import { AboutPageManager } from './AboutPageManager';
+import { FounderModuleGear } from './FounderModuleGear';
 import { ReceiptsManager } from './ReceiptsManager';
 import { LanguageManagerCenter } from './LanguageManagerCenter';
 import { MissingPersonsManager } from './MissingPersonsManager';
+import { CommunityTrustCenter } from './CommunityTrustCenter';
+import { FounderLiveConnections } from './FounderLiveConnections';
 import { HomeStudioCenter } from './HomeStudioCenter';
 import { PublicationService } from '../../services/PublicationService';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
@@ -455,6 +458,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             sentinelsList={sentinelsList}
           />
         </ViewScrollContainer>
+        {activeTab === 'overview' && <FounderLiveConnections />}
 
         <ViewScrollContainer viewKey="founder-command" isActive={activeTab === 'command'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <LiveCommandCenter 
@@ -819,9 +823,15 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         <ViewScrollContainer viewKey="founder-missing-persons" isActive={activeTab === 'missing-persons'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <MissingPersonsManager onNotify={(msg) => triggerQuickAction(msg)} />
         </ViewScrollContainer>
+        <ViewScrollContainer viewKey="founder-community-trust" isActive={activeTab === 'community-trust'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
+          <CommunityTrustCenter />
+        </ViewScrollContainer>
 
         </div>
       </div>
+
+      {/* Engrenage : raccourcis maintenance / masquage, synchronisés avec le centre de déploiement */}
+      <FounderModuleGear tab={activeTab} />
 
       {/* Security Modal (Passcode change & Biometrics) */}
       {!onOpenSecurity && (

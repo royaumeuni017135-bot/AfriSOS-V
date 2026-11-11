@@ -9,7 +9,8 @@ import {
   AlertTriangle,
   Crown,
   CheckCircle2,
-  Sliders
+  Sliders,
+  Settings
 } from 'lucide-react';
 import { useModuleRegistry } from '../context/ModuleRegistryContext';
 import { ModuleStatus } from '../types/moduleRegistry';
@@ -31,6 +32,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
   const mod = getModule(moduleId);
   const { allowed, status, reason } = canAccessModule(moduleId);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [gearOpen, setGearOpen] = useState(false);
 
   const isStrictBlockedSentinel = (moduleId === 'sentinel' || mod?.parentId === 'sentinel') && status !== 'ACTIVE' && !isSuperFounder;
 
@@ -76,42 +78,42 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
 
     return (
       <div className="w-full flex flex-col flex-1">
-        {/* Founder Real-State Indicator Banner & Quick Control */}
-        <div className={`sticky top-0 z-30 px-3.5 py-2 border-b backdrop-blur-md flex flex-wrap items-center justify-between gap-2 text-xs shadow-lg ${statusBg}`}>
-          <div className="flex items-center gap-2 min-w-0">
-            <Crown className="w-4 h-4 text-[#D4AF37] shrink-0" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-black text-[11px] tracking-wide uppercase text-[#D4AF37]">Mode Inspection Fondateur</span>
-                <span className={`text-[9px] font-mono font-black px-1.5 py-0.2 rounded border uppercase ${badgeColor}`}>
-                  Citoyens : {statusLabel}
-                </span>
-              </div>
-              <p className="text-[10px] opacity-90 truncate max-w-md">
-                {mod?.name || moduleId} — Vous visualisez ce module en accès souverain.
-              </p>
+        {/* Engrenage flottant Fondateur : remplace l'ancien bandeau « Mode Inspection » */}
+        <div
+          className="fixed right-3 z-40 flex flex-col items-end gap-2"
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 84px)' }}
+        >
+          {gearOpen && (
+            <div className={`w-64 rounded-2xl border p-3 shadow-2xl backdrop-blur-md space-y-2 text-xs ${statusBg}`}>
+              <p className="font-black text-[11px] uppercase tracking-wide text-[#D4AF37] truncate">{mod?.name || moduleId}</p>
+              <span className={`inline-block text-[9px] font-mono font-black px-1.5 py-0.5 rounded border uppercase ${badgeColor}`}>
+                Citoyens : {statusLabel}
+              </span>
+              <select
+                value={status}
+                disabled={isUpdating}
+                onChange={(e) => handleQuickStatusChange(e.target.value as ModuleStatus)}
+                aria-label="Modifier le statut du module"
+                className="w-full bg-black/60 border border-white/20 text-white font-mono text-[11px] font-bold rounded-lg px-2 py-1.5 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+              >
+                <option value="ACTIVE" className="bg-black text-green-400">ACTIF (Citoyens)</option>
+                <option value="INACTIVE" className="bg-black text-red-400">DÉSACTIVÉ</option>
+                <option value="MAINTENANCE" className="bg-black text-amber-400">MAINTENANCE</option>
+                <option value="COMING_SOON" className="bg-black text-[#D4AF37]">BIENTÔT DISPONIBLE</option>
+                <option value="HIDDEN" className="bg-black text-gray-400">MASQUÉ</option>
+                <option value="ERROR" className="bg-black text-rose-500">ERREUR TECHNIQUE</option>
+              </select>
             </div>
-          </div>
-
-          {/* Quick status selector for Founder */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <label className="text-[9px] font-mono text-gray-300 font-bold hidden sm:inline-block">
-              Modifier statut :
-            </label>
-            <select
-              value={status}
-              disabled={isUpdating}
-              onChange={(e) => handleQuickStatusChange(e.target.value as ModuleStatus)}
-              className="bg-black/60 border border-white/20 text-white font-mono text-[10px] font-bold rounded-lg px-2 py-1 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
-            >
-              <option value="ACTIVE" className="bg-black text-green-400">ACTIF (Citoyens)</option>
-              <option value="INACTIVE" className="bg-black text-red-400">DÉSACTIVÉ</option>
-              <option value="MAINTENANCE" className="bg-black text-amber-400">MAINTENANCE</option>
-              <option value="COMING_SOON" className="bg-black text-[#D4AF37]">BIENTÔT DISPONIBLE</option>
-              <option value="HIDDEN" className="bg-black text-gray-400">MASQUÉ</option>
-              <option value="ERROR" className="bg-black text-rose-500">ERREUR TECHNIQUE</option>
-            </select>
-          </div>
+          )}
+          <button
+            type="button"
+            data-testid="founder-module-gear"
+            onClick={() => setGearOpen((v) => !v)}
+            aria-label="Réglages du module (Fondateur)"
+            className="w-9 h-9 rounded-full bg-black/70 border border-[#D4AF37]/70 text-[#D4AF37] shadow-lg flex items-center justify-center cursor-pointer active:scale-95 opacity-80 hover:opacity-100"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Live module rendering */}

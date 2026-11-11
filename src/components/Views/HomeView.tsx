@@ -1070,11 +1070,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setQuickError(null);
 
     try {
-      if (quickMediaType === 'VIDEO' && quickMediaFile) {
+      if (quickMediaFile) {
+        // Vidéo ET photo passent par la file d'envoi : la fenêtre se ferme tout de suite, le petit cercle sous l'en-tête affiche la progression
+        const isQuickVideo = quickMediaType === 'VIDEO';
         const authorId = firebaseUser?.uid || auth?.currentUser?.uid || user.id;
         const authorPseudo = user.publicPseudo || generateStablePublicPseudo(authorId, user.role, user.name, user.email);
         const effectiveAvatar = getSafePublicAvatar(user, user.publicAvatar);
-        const storageKey = `vid_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+        const storageKey = `${isQuickVideo ? 'vid' : 'photo'}_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
         const filesMap = new Map<string, File>();
         filesMap.set(storageKey, quickMediaFile);
 
@@ -1105,12 +1107,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
             allowComments: quickAllowComments,
             likesDisabled: !quickAllowLikes,
             commentsDisabled: !quickAllowComments,
-            videos: [{
+            videos: isQuickVideo ? [{
               id: `vid_${Date.now()}`,
               storageKey,
               name: quickMediaFile.name,
               size: quickMediaFile.size
-            }]
+            }] : [],
+            ...(isQuickVideo ? {} : {
+              photosToUpload: [{
+                id: `photo_${Date.now()}`,
+                storageKey,
+                name: quickMediaFile.name,
+                size: quickMediaFile.size
+              }]
+            })
           }, filesMap);
 
           let enqueueTimer: any;
@@ -1135,7 +1145,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           return;
         } catch (enqueueErr: any) {
           console.error('[HomeView] Erreur MediaJobQueue.enqueue:', enqueueErr);
-          setQuickError("La vidéo n'a pas pu être préparée pour l'envoi. Essaie une vidéo plus courte ou réessaie.");
+          setQuickError(isQuickVideo ? "La vidéo n'a pas pu être préparée pour l'envoi. Essaie une vidéo plus courte ou réessaie." : "La photo n'a pas pu être préparée pour l'envoi. Réessaie.");
           // NE ferme PAS le formulaire, garde les médias choisis
           return;
         }

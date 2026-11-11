@@ -1,4 +1,4 @@
-export type ReceiptKind = 'TOPUP' | 'SECURITY_PACK';
+export type ReceiptKind = 'TOPUP' | 'SECURITY_PACK' | 'TOKEN_PACK' | 'MANUAL_CREDIT' | 'FAMILY_PLAN';
 
 export interface ReceiptData {
   receiptNumber: string;

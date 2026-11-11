@@ -38,7 +38,7 @@ import {
 } from 'lucide-react';
 import { useFamilyCircle } from '../../hooks/useFamilyCircle';
 import { FamilySettingsModal } from '../Family/FamilySettingsModal';
-import { FAMILY_PLANS } from '../../config/familyPlans';
+import { FAMILY_PLANS, subscribeFamilyPlans, FamilyPlanInfo } from '../../config/familyPlans';
 import { useWalletBalance } from '../../hooks/useWalletBalance';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
@@ -50,6 +50,7 @@ import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/Founder
 import { FOUNDER_EMAIL } from '../../config/founder';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
+import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 
 
 interface FamilyDashboardViewProps {
@@ -73,18 +74,32 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
   const {
     circle: realCircle,
+    pendingInvitations,
+    trialInfo,
     loading,
     error,
     createCircle,
     inviteMember,
     acceptInvitation,
+    joinByCode,
     removeMember,
     updatePermissions,
     updatePlan,
     purchasePlanWithWallet,
+    startFreeTrial,
+    broadcastSos,
     updateRole,
     leaveCircle
   } = useFamilyCircle(currentUser);
+
+  const [familyPlansMap, setFamilyPlansMap] = useState<Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo>>(() => ({ ...FAMILY_PLANS }));
+
+  useEffect(() => {
+    const unsub = subscribeFamilyPlans((plans) => {
+      setFamilyPlansMap({ ...plans });
+    });
+    return () => unsub();
+  }, []);
 
   // Sub-feature hooks
   const membersSub = useSubFeature('family_members');
@@ -103,6 +118,10 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   const [newCircleName, setNewCircleName] = useState('');
   const [newCircleDesc, setNewCircleDesc] = useState('');
   const [creating, setCreating] = useState(false);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [joiningByCode, setJoiningByCode] = useState(false);
+  const [acceptingInvId, setAcceptingInvId] = useState<string | null>(null);
+  const [startingTrial, setStartingTrial] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviting, setInviting] = useState(false);
   
@@ -115,24 +134,6 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   // Real data state
   const [realMyActiveSOS, setRealMyActiveSOS] = useState<SOSAlertData | null>(null);
   const [myActiveTrip, setMyActiveTrip] = useState<ProtectedTrip | null>(null);
-  
-  // Simulated data for circle (to make the app incredibly interactive and real)
-  const [realSimulatedAlerts, setRealSimulatedAlerts] = useState<Array<{ id: string; text: string; time: string; type: 'sos' | 'trip' | 'system' }>>([
-    { id: '1', text: "Bienvenue dans l'espace sécurisé AfriSOS Family !", time: "10 min", type: 'system' }
-  ]);
-
-  const [realSimulatedInvitations, setRealSimulatedInvitations] = useState<FamilyInvitation[]>([
-    {
-      id: 'inv_demo_sekou',
-      circleId: 'circle_demo_sekou',
-      circleName: 'Famille Keita',
-      invitedEmail: currentUser.email?.toLowerCase().trim() || 'demo_at_afrisos.com',
-      invitedBy: 'Sékou Keita',
-      status: 'PENDING',
-      createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString()
-    }
-  ]);
 
   const userId = currentUser.uid || currentUser.id || '';
   const { balance: walletBalance } = useWalletBalance(userId);
@@ -358,8 +359,13 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
     return () => clearInterval(interval);
   }, []);
 
+  const effectivePendingInvitations = (isTestMode && familyTestMode.active)
+    ? simulatedInvitations
+    : pendingInvitations;
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!assertEmailVerifiedForAction()) return;
     const cleanName = newCircleName.trim();
     const cleanDesc = newCircleDesc.trim();
     if (!cleanName || cleanName.length < 2) {
@@ -383,6 +389,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!assertEmailVerifiedForAction()) return;
     if (!inviteEmail.trim()) return;
     setInviting(true);
     setPanelErrorMessage(null);
@@ -390,10 +397,6 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       await inviteMember(inviteEmail.toLowerCase().trim());
       setInviteEmail('');
       setSuccessMessage(`Invitation envoyée avec succès à ${inviteEmail} !`);
-      setRealSimulatedAlerts(prev => [
-        { id: `alert_${Date.now()}`, text: `Invitation envoyée à ${inviteEmail}`, time: "À l'instant", type: 'system' },
-        ...prev
-      ]);
       setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err: any) {
       setPanelErrorMessage(err.message || "Erreur d'invitation");
@@ -402,61 +405,46 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
     }
   };
 
-  const handleAcceptDemoInvitation = async (inv: FamilyInvitation) => {
+  const handleAcceptInvitation = async (inv: FamilyInvitation) => {
+    if (!assertEmailVerifiedForAction()) return;
+    if (isTestMode && familyTestMode.active) {
+      handleAdvanceFamilyTestStep(4);
+      return;
+    }
+    setPanelErrorMessage(null);
+    setAcceptingInvId(inv.id);
+    try {
+      await acceptInvitation(inv.circleId, inv.id);
+      setSuccessMessage(`Félicitations ! Vous avez rejoint le cercle : ${inv.circleName}`);
+      setTimeout(() => setSuccessMessage(null), 4000);
+    } catch (err: any) {
+      setPanelErrorMessage(err.message || "Erreur lors de l'acceptation de l'invitation");
+    } finally {
+      setAcceptingInvId(null);
+    }
+  };
+
+  const handleJoinByCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assertEmailVerifiedForAction()) return;
+    const cleanCode = joinCodeInput.trim().toUpperCase();
+    if (!cleanCode) return;
+    setJoiningByCode(true);
     setPanelErrorMessage(null);
     try {
-      // Setup demo circle in FamilyService / Repository by simulating acceptance
-      const demoCircle = {
-        id: inv.circleId,
-        name: inv.circleName,
-        ownerId: 'owner_demo_sekou',
-        plan: 'FREE' as const,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        memberIds: ['owner_demo_sekou', userId],
-        members: [
-          {
-            id: 'mem_demo_sekou',
-            userId: 'owner_demo_sekou',
-            circleId: inv.circleId,
-            name: inv.invitedBy,
-            email: 'sekou.keita_at_afrisos.com',
-            phone: '+225 07 08 09 10 11',
-            role: 'OWNER' as const,
-            status: 'ACTIVE' as const,
-            permissions: { locationOnSos: true, locationOnActiveRoute: true, emergencyAlerts: true, routeAlerts: true },
-            joinedAt: new Date().toISOString()
-          },
-          {
-            id: `mem_user_${Date.now()}`,
-            userId: userId,
-            circleId: inv.circleId,
-            name: currentUser.name || 'Invité AfriSOS',
-            email: currentUser.email,
-            phone: currentUser.phone || '',
-            role: 'MEMBER' as const,
-            status: 'ACTIVE' as const,
-            permissions: { locationOnSos: true, locationOnActiveRoute: true, emergencyAlerts: true, routeAlerts: true },
-            joinedAt: new Date().toISOString()
-          }
-        ],
-        invitations: []
-      };
-      
-      // Save directly to localStorage
-      localStorage.setItem('afrisos_family_circle_v1', JSON.stringify(demoCircle));
-      setRealSimulatedInvitations([]);
-      setSuccessMessage(`Félicitations ! Vous avez rejoint le cercle : ${inv.circleName}`);
-      setTimeout(() => {
-        setSuccessMessage(null);
-        window.location.reload(); // Reload to let hook capture the update
-      }, 1500);
+      await joinByCode(cleanCode);
+      setJoinCodeInput('');
+      setSuccessMessage('Vous avez rejoint le cercle familial avec succès !');
+      setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err: any) {
-      setPanelErrorMessage(err.message || 'Erreur lors de l\'acceptation');
+      setPanelErrorMessage(err.message || 'Code de cercle invalide ou expiré.');
+    } finally {
+      setJoiningByCode(false);
     }
   };
 
   const handleTogglePermission = async (memberId: string, field: keyof FamilyPermissions) => {
+    if (!assertEmailVerifiedForAction()) return;
     if (!circle) return;
     const member = circle.members.find(m => m.userId === memberId);
     if (!member) return;
@@ -471,11 +459,12 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       setSuccessMessage('Permissions mises à jour !');
       setTimeout(() => setSuccessMessage(null), 2500);
     } catch (err: any) {
-      alert(err.message);
+      setPanelErrorMessage(err.message);
     }
   };
 
   const handleUpdateRole = async (memberId: string, currentRole: 'ADMIN' | 'MEMBER') => {
+    if (!assertEmailVerifiedForAction()) return;
     if (!circle) return;
     const nextRole = currentRole === 'ADMIN' ? 'MEMBER' as const : 'ADMIN' as const;
     try {
@@ -483,32 +472,33 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       setSuccessMessage(`Rôle de l'utilisateur changé en ${nextRole} !`);
       setTimeout(() => setSuccessMessage(null), 2500);
     } catch (err: any) {
-      alert(err.message);
+      setPanelErrorMessage(err.message);
     }
   };
 
   const handleKickMember = async (memberId: string) => {
+    if (!assertEmailVerifiedForAction()) return;
     if (!confirm('Voulez-vous vraiment retirer ce membre du cercle ?')) return;
     try {
       await removeMember(memberId);
       setSuccessMessage('Membre retiré du cercle avec succès.');
       setTimeout(() => setSuccessMessage(null), 3000);
     } catch (err: any) {
-      alert(err.message);
+      setPanelErrorMessage(err.message);
     }
   };
 
   const handleLeaveCircle = async () => {
+    if (!assertEmailVerifiedForAction()) return;
     if (!confirm('Voulez-vous vraiment quitter ce cercle familial ?')) return;
     try {
       await leaveCircle();
       setSuccessMessage('Vous avez quitté le cercle familial.');
       setTimeout(() => {
         setSuccessMessage(null);
-        window.location.reload();
       }, 1500);
     } catch (err: any) {
-      alert(err.message);
+      setPanelErrorMessage(err.message);
     }
   };
 
@@ -527,11 +517,11 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
           districts: ['Cocody', 'Plateau', 'Marcory']
         },
         locationData: {
-          lat: 5.3489 + (Math.random() * 0.01 - 0.005),
-          lng: -4.0271 + (Math.random() * 0.01 - 0.005),
+          lat: 5.3489,
+          lng: -4.0271,
           accuracy: 12,
           locationAvailable: true,
-          addressName: 'Abidjan, Cocody Boulevard de France'
+          addressName: 'Position d\'urgence partagée'
         },
         deviceStatus: {
           batteryLevel: 0.88,
@@ -544,14 +534,25 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
       const sos = await SOSRepository.triggerSOS(payload);
       setRealMyActiveSOS(sos);
-      setSuccessMessage('🔴 ALERTE SOS FAMILIALE DÉCLENCHÉE ! Les secours et vos proches ont été notifiés.');
-      setRealSimulatedAlerts(prev => [
-        { id: `alert_${Date.now()}`, text: `🚨 SOS déclenché par vous (Type: ${type})`, time: "À l'instant", type: 'sos' },
-        ...prev
-      ]);
+      if (realCircle && !(isTestMode && familyTestMode.active)) {
+        try {
+          await broadcastSos('TRIGGER', {
+            emergencyType: type,
+            location: {
+              lat: sos.location.lat,
+              lng: sos.location.lng,
+              addressName: sos.location.addressName
+            },
+            batteryLevel: sos.batteryLevel
+          });
+        } catch {
+          // Do not block local SOS if network broadcast fails
+        }
+      }
+      setSuccessMessage('🔴 ALERTE SOS FAMILIALE DÉCLENCHÉE ! Vos proches ont été notifiés.');
       setTimeout(() => setSuccessMessage(null), 5000);
     } catch (err: any) {
-      alert(err.message);
+      setPanelErrorMessage(err.message);
     }
   };
 
@@ -560,24 +561,45 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
     try {
       await SOSRepository.resolveSOS(realMyActiveSOS.id, 'SOS familial clôturé en sécurité par l\'utilisateur.');
       setRealMyActiveSOS(null);
+      if (realCircle && !(isTestMode && familyTestMode.active)) {
+        try {
+          await broadcastSos('RESOLVE');
+        } catch {
+          // Non-blocking
+        }
+      }
       setSuccessMessage('L\'alerte SOS a été résolue et clôturée en sécurité.');
-      setRealSimulatedAlerts(prev => [
-        { id: `alert_${Date.now()}`, text: "🟢 SOS résolu en sécurité", time: "À l'instant", type: 'system' },
-        ...prev
-      ]);
       setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err: any) {
-      alert(err.message);
+      setPanelErrorMessage(err.message);
+    }
+  };
+
+  const handleStartTrial = async () => {
+    if (!assertEmailVerifiedForAction()) return;
+    if (!circle) return;
+    setStartingTrial(true);
+    setSuccessMessage(null);
+    setPanelErrorMessage(null);
+    try {
+      await startFreeTrial();
+      setSuccessMessage(`🎁 Essai gratuit Family Plus (${trialInfo.trialDays} jours) activé avec succès !`);
+      setTimeout(() => setSuccessMessage(null), 5000);
+    } catch (err: any) {
+      setPanelErrorMessage(err.message || "Impossible d'activer l'essai gratuit.");
+    } finally {
+      setStartingTrial(false);
     }
   };
 
   const handleUpgrade = async (planId: 'FREE' | 'PLUS' | 'PRO' | 'MAX') => {
+    if (!assertEmailVerifiedForAction()) return;
     if (!circle) return;
     setUpdatingPlan(planId);
     setSuccessMessage(null);
     setPanelErrorMessage(null);
     try {
-      const targetPlanInfo = FAMILY_PLANS[planId];
+      const targetPlanInfo = familyPlansMap[planId] || FAMILY_PLANS[planId];
       if (circle.members.length > targetPlanInfo.maxMembers) {
         throw new Error(
           `Impossible de passer à l'abonnement ${targetPlanInfo.name} car vous avez actuellement ${circle.members.length} membres actifs. La limite pour ce plan est de ${targetPlanInfo.maxMembers} membres.`
@@ -596,11 +618,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         const idempotencyKey = `idem_fam_${circle.id}_${planId}_${billingCycle}_${Date.now()}`;
         await purchasePlanWithWallet(planId, billingCycle, idempotencyKey);
 
-        setSuccessMessage(`Abonnement ${targetPlanInfo.name} activé et réglé avec succès depuis votre Wallet !`);
-        setRealSimulatedAlerts(prev => [
-          { id: `alert_${Date.now()}`, text: `Abonnement mis à niveau vers ${targetPlanInfo.name}`, time: "À l'instant", type: 'system' },
-          ...prev
-        ]);
+        setSuccessMessage(`Abonnement ${targetPlanInfo.name} activé et réglé avec succès depuis votre Wallet ! Un reçu vous a été envoyé.`);
       }
       setTimeout(() => setSuccessMessage(null), 5000);
     } catch (err: any) {
@@ -620,7 +638,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   }
 
   const isOwner = circle?.ownerId === userId;
-  const currentPlanInfo = circle ? FAMILY_PLANS[circle.plan] : null;
+  const currentPlanInfo = circle ? (familyPlansMap[circle.plan] || FAMILY_PLANS[circle.plan]) : null;
+  const effectiveMaxMembers = circle ? (circle.maxMembers ?? currentPlanInfo?.maxMembers ?? 2) : 2;
 
   return (
     <div className="w-full max-w-xl mx-auto pb-36 space-y-4 select-none text-gray-100 light:text-[#171513] animate-in fade-in duration-200">
@@ -788,29 +807,56 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
               </div>
             </div>
 
-            {/* Simulated Pending Invitations (Increases Interactive Testing Value) */}
-            {simulatedInvitations.length > 0 && (
+            {/* Pending Invitations Received */}
+            {effectivePendingInvitations.length > 0 && (
               <div className="p-4 rounded-3xl bg-amber-500/5 light:bg-amber-50/50 border border-amber-500/20 light:border-amber-300 space-y-3">
                 <div className="flex items-center gap-2">
                   <Mail className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
-                  <h3 className="text-xs font-black uppercase text-[#D4AF37] light:text-[#A98720] tracking-wider">Invitation reçue</h3>
+                  <h3 className="text-xs font-black uppercase text-[#D4AF37] light:text-[#A98720] tracking-wider">Invitations reçues</h3>
                 </div>
-                {simulatedInvitations.map((inv) => (
+                {effectivePendingInvitations.map((inv) => (
                   <div key={inv.id} className="p-3 rounded-2xl bg-black/40 light:bg-white border border-white/5 light:border-[#E5E0D5] flex items-center justify-between gap-3 shadow-xs">
                     <div>
                       <p className="text-xs font-bold text-[#171513] dark:text-white">{inv.circleName}</p>
                       <p className="text-[10px] text-gray-400 light:text-[#6B6661]">Invité par : {inv.invitedBy}</p>
                     </div>
                     <button
-                      onClick={() => handleAcceptDemoInvitation(inv)}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-stone-900 font-extrabold text-[10px] transition-all"
+                      onClick={() => handleAcceptInvitation(inv)}
+                      disabled={acceptingInvId === inv.id}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-stone-900 font-extrabold text-[10px] transition-all disabled:opacity-50"
                     >
-                      Accepter
+                      {acceptingInvId === inv.id ? '...' : 'Accepter'}
                     </button>
                   </div>
                 ))}
               </div>
             )}
+
+            {/* Join Circle by Code Form */}
+            <div className="p-5 rounded-3xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-gray-900 light:border-[#E5E0D5] shadow-lg space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5 font-mono">
+                  <UserCheck className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Rejoindre avec un code</span>
+                </h3>
+              </div>
+              <form onSubmit={handleJoinByCode} className="flex gap-2">
+                <input
+                  type="text"
+                  value={joinCodeInput}
+                  onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                  placeholder="ex: AFS-FAM-1234"
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-600 light:placeholder-gray-400 text-xs font-mono focus:outline-none focus:border-[#D4AF37]"
+                />
+                <button
+                  type="submit"
+                  disabled={joiningByCode || !joinCodeInput.trim()}
+                  className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-stone-900 font-extrabold text-xs transition-all disabled:opacity-50 shrink-0"
+                >
+                  {joiningByCode ? '...' : 'Rejoindre'}
+                </button>
+              </form>
+            </div>
 
             {/* Create Circle Form */}
             <div className="p-5 rounded-3xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-gray-900 light:border-[#E5E0D5] shadow-lg space-y-4">
@@ -998,13 +1044,13 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 <div className="p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-900 light:border-[#E5E0D5]">
                   <span className="text-xs text-gray-500 light:text-[#6B6661] font-bold block leading-none">Membres</span>
                   <span className="text-md font-mono font-black text-[#171513] dark:text-white mt-1 block">
-                    {circle.members.length} / {currentPlanInfo?.maxMembers}
+                    {circle.members.length} / {effectiveMaxMembers}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-900 light:border-[#E5E0D5]">
                   <span className="text-xs text-gray-500 light:text-[#6B6661] font-bold block leading-none">Abonnement</span>
                   <span className="text-[10px] uppercase font-black text-amber-400 light:text-[#A98720] mt-1.5 block truncate">
-                    {currentPlanInfo?.name}
+                    {currentPlanInfo?.name} {circle.isTrial ? '(Essai)' : ''}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-900 light:border-[#E5E0D5]">
@@ -1202,6 +1248,24 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white light:hover:text-black"><X className="w-4 h-4" /></button>
                 </div>
 
+                {circle.members.some(m => m.activeSos && m.userId !== userId) && (
+                  <div className="space-y-2">
+                    {circle.members.filter(m => m.activeSos && m.userId !== userId).map((m) => (
+                      <div key={m.id} className="p-3 rounded-2xl bg-red-950/40 light:bg-red-50 border border-red-500/40 text-xs space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="font-black text-red-400">🚨 SOS EN COURS : {m.name}</span>
+                          {m.activeSos?.startedAt && (
+                            <span className="text-[10px] font-mono text-gray-400">{formatTimeAgo(m.activeSos.startedAt)}</span>
+                          )}
+                        </div>
+                        <p className="text-gray-300 light:text-[#171513]">
+                          <strong>Type :</strong> {m.activeSos?.emergencyType} — <strong>Position :</strong> {m.activeSos?.addressName || 'Position partagée'}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {myActiveSOS ? (
                   <div className="p-4 rounded-2xl bg-red-950/40 light:bg-red-50 border border-red-500/30 space-y-3">
                     <div className="flex items-center justify-between">
@@ -1224,7 +1288,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 ) : (
                   <div className="space-y-4">
                     <p className="text-xs text-gray-400 light:text-[#57524D] leading-relaxed">
-                      Sélectionnez le type d'alerte pour diffuser instantanément une notification rouge sonore à tous les membres de votre cercle familial.
+                      Sélectionnez le type d'alerte pour diffuser instantanément une notification d'urgence à tous les membres de votre cercle familial.
                     </p>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -1254,7 +1318,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <MapPin className="w-4 h-4 text-[#D4AF37]" />
-                    <h3 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Localisation des Membres</h3>
+                    <h3 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Position d'urgence des Membres</h3>
                   </div>
                   <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white light:hover:text-black"><X className="w-4 h-4" /></button>
                 </div>
@@ -1268,13 +1332,11 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   <div className="space-y-2.5">
                   {circle.members.map((member) => {
                     const isSelf = member.userId === userId;
-                    // Mock live location based on Abidjan neighborhoods
-                    const neighborhood = isSelf 
-                      ? "Abidjan, Cocody Boulevard de France" 
-                      : member.userId === 'owner_demo_sekou' 
-                      ? "Plateau, Avenue Noguès" 
-                      : "Marcory, Zone 4";
-                    const battery = isSelf ? "88% ⚡" : "74%";
+                    const loc = member.lastKnownLocation;
+                    const addressLabel = loc?.addressName || (isSelf && myActiveSOS ? myActiveSOS.location.addressName : null);
+                    const batteryVal = typeof loc?.batteryLevel === 'number'
+                      ? `${Math.round(loc.batteryLevel <= 1 ? loc.batteryLevel * 100 : loc.batteryLevel)}%`
+                      : (isSelf && myActiveSOS?.batteryAvailable ? `${Math.round(myActiveSOS.batteryLevel <= 1 ? myActiveSOS.batteryLevel * 100 : myActiveSOS.batteryLevel)}%` : null);
                     
                     return (
                       <div key={member.id} className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] flex items-center justify-between gap-3">
@@ -1288,10 +1350,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                             </span>
                             
                             {member.permissions.locationOnSos || member.permissions.locationOnActiveRoute ? (
-                              <span className="text-[10px] text-gray-400 light:text-[#57524D] block truncate flex items-center gap-1 mt-0.5">
-                                <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
-                                {neighborhood}
-                              </span>
+                              addressLabel ? (
+                                <span className="text-[10px] text-gray-400 light:text-[#57524D] block truncate flex items-center gap-1 mt-0.5">
+                                  <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                                  {addressLabel}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-gray-500 light:text-[#8C867E] block truncate mt-0.5">
+                                  Aucune position d'urgence récente
+                                </span>
+                              )
                             ) : (
                               <span className="text-[10px] text-gray-500 light:text-[#8C867E] block truncate flex items-center gap-1 mt-0.5">
                                 <Lock className="w-3 h-3 text-gray-600 light:text-gray-400 shrink-0" />
@@ -1301,12 +1369,18 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                           </div>
                         </div>
 
-                        {(member.permissions.locationOnSos || member.permissions.locationOnActiveRoute) && (
+                        {(member.permissions.locationOnSos || member.permissions.locationOnActiveRoute) && (batteryVal || loc?.updatedAt) && (
                           <div className="text-right shrink-0">
-                            <span className="text-[9px] font-mono font-bold bg-white/5 light:bg-black/5 text-gray-400 light:text-[#57524D] px-1.5 py-0.5 rounded border border-white/5 light:border-black/5">
-                              🔋 {battery}
-                            </span>
-                            <span className="text-[9px] text-[#D4AF37] light:text-[#A98720] block mt-1 font-mono font-bold">À l'arrêt</span>
+                            {batteryVal && (
+                              <span className="text-[9px] font-mono font-bold bg-white/5 light:bg-black/5 text-gray-400 light:text-[#57524D] px-1.5 py-0.5 rounded border border-white/5 light:border-black/5">
+                                🔋 {batteryVal}
+                              </span>
+                            )}
+                            {loc?.updatedAt && (
+                              <span className="text-[9px] text-[#D4AF37] light:text-[#A98720] block mt-1 font-mono font-bold">
+                                {formatTimeAgo(loc.updatedAt)}
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1381,20 +1455,42 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 </div>
 
                 <div className="space-y-2">
-                  {simulatedAlerts.map((alert) => (
-                    <div key={alert.id} className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs flex justify-between items-start gap-2">
-                      <div className="flex items-start gap-2.5">
-                        <span className="text-sm mt-0.5">
-                          {alert.type === 'sos' ? '🚨' : alert.type === 'trip' ? '🛡️' : '🔔'}
-                        </span>
-                        <div>
-                          <p className="text-[#171513] dark:text-white font-medium">{alert.text}</p>
-                          <p className="text-[10px] text-gray-500 light:text-[#6B6661] mt-0.5">Notification familiale</p>
+                  {(isTestMode && familyTestMode.active
+                    ? simulatedAlerts
+                    : (circle.activityLog || []).map((entry) => ({
+                        id: entry.id,
+                        text: entry.text,
+                        time: formatTimeAgo(entry.createdAt),
+                        type: entry.type
+                      }))
+                  ).length === 0 ? (
+                    <p className="text-xs text-gray-400 light:text-[#6B6661] italic">
+                      Aucun événement enregistré dans le journal du cercle pour le moment.
+                    </p>
+                  ) : (
+                    (isTestMode && familyTestMode.active
+                      ? simulatedAlerts
+                      : (circle.activityLog || []).map((entry) => ({
+                          id: entry.id,
+                          text: entry.text,
+                          time: formatTimeAgo(entry.createdAt),
+                          type: entry.type
+                        }))
+                    ).map((alert) => (
+                      <div key={alert.id} className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs flex justify-between items-start gap-2">
+                        <div className="flex items-start gap-2.5">
+                          <span className="text-sm mt-0.5">
+                            {alert.type === 'sos' ? '🚨' : alert.type === 'trip' ? '🛡️' : '🔔'}
+                          </span>
+                          <div>
+                            <p className="text-[#171513] dark:text-white font-medium">{alert.text}</p>
+                            <p className="text-[10px] text-gray-500 light:text-[#6B6661] mt-0.5">Journal du cercle</p>
+                          </div>
                         </div>
+                        <span className="text-[9px] text-gray-500 light:text-[#8C867E] shrink-0">{alert.time}</span>
                       </div>
-                      <span className="text-[9px] text-gray-500 light:text-[#8C867E] shrink-0">{alert.time}</span>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
             )}
@@ -1602,6 +1698,43 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   </div>
                 </div>
 
+                {/* Active subscription expiration info */}
+                {circle.plan !== 'FREE' && circle.expiryDate && (
+                  <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 light:text-amber-800 text-xs flex items-center justify-between gap-2">
+                    <span className="font-bold">
+                      {circle.isTrial ? '🎁 Essai gratuit actif' : `Abonnement ${currentPlanInfo?.name} actif`}
+                    </span>
+                    <span className="font-mono text-[10px]">
+                      Expire le {new Date(circle.expiryDate).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </span>
+                  </div>
+                )}
+
+                {/* Free Trial Banner (if enabled by Founder and not yet used by this user) */}
+                {isOwner && circle.plan === 'FREE' && trialInfo.trialEnabled && !trialInfo.alreadyUsed && (
+                  <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-transparent border border-[#D4AF37]/50 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-[#D4AF37] uppercase flex items-center gap-1.5">
+                        <Gift className="w-4 h-4" />
+                        <span>Essai Gratuit Disponible</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#D4AF37] text-stone-950">
+                        {trialInfo.trialDays} JOURS OFFERTS
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-gray-300 light:text-[#4A4642]">
+                      Testez gratuitement la formule <strong>Family Plus (jusqu'à 5 membres)</strong> pendant {trialInfo.trialDays} jours, sans aucun débit sur votre Wallet.
+                    </p>
+                    <button
+                      onClick={handleStartTrial}
+                      disabled={startingTrial}
+                      className="w-full py-2 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-stone-950 font-black text-xs uppercase tracking-wider transition-all disabled:opacity-50"
+                    >
+                      {startingTrial ? 'Activation...' : `Activer mes ${trialInfo.trialDays} jours gratuits`}
+                    </button>
+                  </div>
+                )}
+
                 {/* Wallet Balance Info Widget */}
                 <div className="p-3.5 rounded-2xl bg-black/50 light:bg-[#FAF7F0] border border-amber-500/20 light:border-amber-300 flex justify-between items-center gap-2">
                   <div className="flex items-center gap-2">
@@ -1627,8 +1760,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
                 {/* Plans List Stack (No Horizontal Scroll) */}
                 <div className="space-y-4">
-                  {(Object.keys(FAMILY_PLANS) as Array<'FREE' | 'PLUS' | 'PRO' | 'MAX'>).map((planKey) => {
-                    const planInfo = FAMILY_PLANS[planKey];
+                  {(Object.keys(familyPlansMap) as Array<'FREE' | 'PLUS' | 'PRO' | 'MAX'>).map((planKey) => {
+                    const planInfo = familyPlansMap[planKey] || FAMILY_PLANS[planKey];
                     const isCurrent = circle.plan === planKey;
                     const price = billingCycle === 'monthly' ? planInfo.priceMonthlyXof : planInfo.priceYearlyXof;
                     const isSufficient = planKey === 'FREE' || walletBalance >= price;
@@ -1662,7 +1795,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                         <div className="text-[10px] text-gray-400 light:text-[#57524D] space-y-1">
                           <p className="font-bold text-[#171513] dark:text-white">Limite : {planInfo.maxMembers} membres maximum</p>
                           <ul className="list-disc list-inside space-y-0.5">
-                            {planInfo.features.slice(0, 3).map((f, i) => (
+                            {planInfo.features.slice(0, 4).map((f, i) => (
                               <li key={i} className="truncate">{f}</li>
                             ))}
                           </ul>
@@ -1697,6 +1830,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                                 ? 'En cours...'
                                 : !isSufficient
                                 ? 'Solde insuffisant'
+                                : planKey === 'FREE'
+                                ? 'Revenir au plan Gratuit'
                                 : `Payer ${price.toLocaleString()} FCFA`}
                             </button>
                           )}

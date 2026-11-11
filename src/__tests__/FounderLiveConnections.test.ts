@@ -1,0 +1,40 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
+
+const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
+
+describe('Connexions en direct (Fondateur)', () => {
+  it('le module est masqué par défaut', () => {
+    const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'founder_live_connections');
+    expect(m).toBeTruthy();
+    expect(m!.status).toBe('HIDDEN');
+    expect(m!.isCitizenVisible).toBe(false);
+  });
+  it('la liste est réservée au Fondateur et le suivi dépend de l’interrupteur', () => {
+    const s = read('server.ts');
+    const block = s.slice(s.indexOf('/api/founder/connections'), s.indexOf('statistiques de la communauté'));
+    expect(block).toContain('getFounderUids');
+    expect(block).toContain('Réservé au Fondateur');
+    expect(s).toContain('isLiveConnectionsOn');
+  });
+  it('le bouton flottant n’est affiché que sur la Vue Souveraine', () => {
+    expect(read('src/components/founder/FounderCenter.tsx')).toContain("activeTab === 'overview' && <FounderLiveConnections />");
+  });
+});
+
+describe('Connexions en direct : invisible pour Raphaël et les citoyens', () => {
+  it('le module est exclu de la liste des modules donnée à Raphaël', () => {
+    expect(read('server.ts')).toContain("mKey !== 'founder_live_connections'");
+  });
+});
+
+describe('Connexions en direct : comptes supprimés séparés', () => {
+  it('une 4e liste isole les comptes supprimés ou inexistants', () => {
+    const s = read('server.ts');
+    expect(s).toContain('removed: removed.sort');
+    expect(s).toContain('PENDING_DELETION');
+    expect(read('src/components/founder/FounderLiveConnections.tsx')).toContain('Supprimés / inexistants');
+  });
+});

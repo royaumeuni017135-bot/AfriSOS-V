@@ -1,8 +1,15 @@
-import { FamilyCircle, FamilyPermissions, FamilyRole } from '../types';
+import { FamilyCircle, FamilyInvitation, FamilyPermissions, FamilyRole } from '../types';
 import { FamilyRepository } from '../repositories/FamilyRepository';
-import { FAMILY_PLANS } from '../config/familyPlans';
 import { NotificationService } from './NotificationService';
 import { auth } from '../config/firebase';
+import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
+
+export interface FamilyTrialInfo {
+  trialEnabled: boolean;
+  trialDays: number;
+  trialCampaignId: string;
+  alreadyUsed: boolean;
+}
 
 export class FamilyService {
   static async getUserCircle(userId: string): Promise<FamilyCircle | null> {
@@ -10,11 +17,19 @@ export class FamilyService {
     return await FamilyRepository.getCircleByUser(userId);
   }
 
-  static async createCircle(userId: string, name: string, description: string = '', user: { name: string; email: string; phone?: string }): Promise<FamilyCircle> {
+  static async createCircle(
+    userId: string,
+    name: string,
+    description: string = '',
+    user: { name: string; email: string; phone?: string }
+  ): Promise<FamilyCircle> {
     if (!userId) throw new Error('Utilisateur non authentifié');
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     if (!name || name.trim().length < 2) throw new Error('Le nom de famille doit contenir au moins 2 caractères.');
     const circle = await FamilyRepository.createCircle(userId, name, description, user.name, user.email, user.phone);
-    
+
     NotificationService.dispatchNotification({
       title: `👨‍👩‍👧‍👦 Cercle créé : ${circle.name}`,
       message: `Votre cercle familial "${circle.name}" a été créé avec succès.`,
@@ -26,21 +41,134 @@ export class FamilyService {
   }
 
   static async inviteMember(circleId: string, email: string, currentUserId: string): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
     if (!email || !email.includes('@')) throw new Error('Adresse email invalide');
+    const token = await auth.currentUser?.getIdToken().catch(() => null);
+    if (token) {
+      const res = await fetch('/api/family/invite', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ circleId, email: email.toLowerCase().trim() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Erreur lors de l'envoi de l'invitation.");
+      }
+      if (data.circle) {
+        FamilyRepository.saveLocalCircle(data.circle);
+        return data.circle;
+      }
+    }
     return await FamilyRepository.inviteMember(circleId, email, currentUserId);
   }
 
-  static async acceptInvitation(circleId: string, invitationId: string, user: { uid: string; name: string; email: string; phone?: string }): Promise<FamilyCircle> {
+  static async getMyPendingInvitations(): Promise<FamilyInvitation[]> {
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      if (!token) return [];
+      const res = await fetch('/api/family/my-invitations', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data?.invitations) ? data.invitations : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static async acceptInvitation(
+    circleId: string,
+    invitationId: string,
+    user: { uid: string; name: string; email: string; phone?: string }
+  ): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
+    const token = await auth.currentUser?.getIdToken().catch(() => null);
+    if (token) {
+      const res = await fetch('/api/family/join', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          circleId,
+          invitationId,
+          name: user.name,
+          phone: user.phone || ''
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Impossible d'accepter cette invitation.");
+      }
+      if (data.circle) {
+        FamilyRepository.saveLocalCircle(data.circle);
+        NotificationService.dispatchNotification({
+          title: `🤝 Cercle Rejoint : ${data.circle.name}`,
+          message: `Vous êtes maintenant membre du cercle familial "${data.circle.name}".`,
+          type: 'community',
+          severity: 'faible'
+        });
+        return data.circle;
+      }
+    }
+
     const circle = await FamilyRepository.acceptInvitation(circleId, invitationId, user);
-    
     NotificationService.dispatchNotification({
       title: `🤝 Cercle Rejoint : ${circle.name}`,
       message: `Vous êtes maintenant membre du cercle familial "${circle.name}".`,
       type: 'community',
       severity: 'faible'
     });
-
     return circle;
+  }
+
+  static async joinCircleByCode(
+    code: string,
+    user: { uid: string; name: string; email: string; phone?: string }
+  ): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
+    const cleanCode = (code || '').trim().toUpperCase();
+    if (!cleanCode) throw new Error('Veuillez saisir le code du cercle familial.');
+
+    const token = await auth.currentUser?.getIdToken().catch(() => null);
+    if (!token) throw new Error('Authentification requise pour rejoindre un cercle.');
+
+    const res = await fetch('/api/family/join', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        code: cleanCode,
+        name: user.name,
+        phone: user.phone || ''
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.circle) {
+      throw new Error(data.error || 'Code de cercle introuvable ou cercle complet.');
+    }
+
+    FamilyRepository.saveLocalCircle(data.circle);
+    NotificationService.dispatchNotification({
+      title: `🤝 Cercle Rejoint : ${data.circle.name}`,
+      message: `Vous êtes maintenant membre du cercle familial "${data.circle.name}".`,
+      type: 'community',
+      severity: 'faible'
+    });
+    return data.circle;
   }
 
   static async refuseInvitation(circleId: string, invitationId: string): Promise<FamilyCircle> {
@@ -52,6 +180,23 @@ export class FamilyService {
   }
 
   static async updatePermissions(circleId: string, memberUserId: string, permissions: FamilyPermissions): Promise<FamilyCircle> {
+    // Un membre règle ses propres autorisations via le serveur (les règles Firestore ne lui permettent que de quitter le cercle).
+    if (auth.currentUser?.uid === memberUserId) {
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      if (token) {
+        const res = await fetch('/api/family/my-permissions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ circleId, permissions })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.success && data.circle) {
+          FamilyRepository.saveLocalCircle(data.circle);
+          return data.circle;
+        }
+        if (res.status !== 404) throw new Error(data?.error || 'Erreur lors de la mise à jour des autorisations.');
+      }
+    }
     return await FamilyRepository.updateMemberPermissions(circleId, memberUserId, permissions);
   }
 
@@ -70,6 +215,9 @@ export class FamilyService {
     if (!userId) {
       return { success: false, error: 'Utilisateur non authentifié' };
     }
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+    }
 
     if (plan === 'FREE') {
       return { success: false, error: 'Le plan gratuit ne nécessite pas de paiement par Wallet.' };
@@ -87,7 +235,7 @@ export class FamilyService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({
           type: 'FAMILY_PLAN',
@@ -101,7 +249,7 @@ export class FamilyService {
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        return { success: false, error: data.error || "Échec de la transaction sécurisée sur le serveur." };
+        return { success: false, error: data.error || 'Échec de la transaction sécurisée sur le serveur.' };
       }
 
       const updatedCircle = await FamilyRepository.getCircle(circleId);
@@ -112,36 +260,120 @@ export class FamilyService {
     }
   }
 
-  static async updatePlan(circleId: string, plan: 'FREE' | 'PLUS' | 'PRO' | 'MAX', period: 'monthly' | 'yearly' = 'monthly'): Promise<FamilyCircle> {
-    const updated = await FamilyRepository.updateCirclePlan(circleId, plan);
-    
-    // Log payment if upgrading to paid plan
-    if (plan !== 'FREE') {
-      try {
-        const planInfo = FAMILY_PLANS[plan];
-        const price = period === 'monthly' ? planInfo.priceMonthlyXof : planInfo.priceYearlyXof;
-        
-        const payment = {
-          id: `pay_family_${Date.now()}`,
-          userId: 'current_user',
-          planId: plan,
-          amountXof: price,
-          currency: 'FCFA',
-          status: 'completed',
-          paymentMethod: 'WAVE',
-          createdAt: new Date().toISOString(),
-          referenceId: `REF-FAM-${Math.floor(100000 + Math.random() * 900000)}`,
-        };
+  static async getTrialInfo(): Promise<FamilyTrialInfo> {
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      const res = await fetch('/api/family/trial-info', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (!res.ok) return { trialEnabled: false, trialDays: 7, trialCampaignId: '', alreadyUsed: false };
+      const data = await res.json();
+      return {
+        trialEnabled: data.trialEnabled === true,
+        trialDays: Number(data.trialDays) || 7,
+        trialCampaignId: String(data.trialCampaignId || ''),
+        alreadyUsed: data.alreadyUsed === true
+      };
+    } catch {
+      return { trialEnabled: false, trialDays: 7, trialCampaignId: '', alreadyUsed: false };
+    }
+  }
 
-        const existingRaw = localStorage.getItem('afrisos_payments_v1');
-        const payments = existingRaw ? JSON.parse(existingRaw) : [];
-        localStorage.setItem('afrisos_payments_v1', JSON.stringify([payment, ...payments]));
-      } catch (e) {
-        console.error('[FamilyService] Failed to record payment:', e);
+  static async startFreeTrial(circleId: string): Promise<{ success: boolean; error?: string; message?: string; updatedCircle?: FamilyCircle }> {
+    if (!assertEmailVerifiedForAction()) {
+      return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+    }
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) return { success: false, error: 'Authentification requise.' };
+
+      const res = await fetch('/api/family/trial/start', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ circleId })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.error || "Impossible d'activer l'essai gratuit." };
+      }
+      const updatedCircle = await FamilyRepository.getCircle(circleId);
+      return {
+        success: true,
+        message: data.message,
+        updatedCircle: updatedCircle || undefined
+      };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Erreur lors de l'activation de l'essai gratuit." };
+    }
+  }
+
+  static async broadcastSos(
+    circleId: string,
+    action: 'TRIGGER' | 'RESOLVE',
+    payload?: {
+      sosId?: string;
+      emergencyType?: string;
+      location?: { lat?: number; lng?: number; addressName?: string };
+      batteryLevel?: number | null;
+    }
+  ): Promise<FamilyCircle | null> {
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      if (!token) return null;
+      const res = await fetch('/api/family/sos-broadcast', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          circleId,
+          action,
+          ...payload
+        })
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data?.circle) {
+        FamilyRepository.saveLocalCircle(data.circle);
+        return data.circle;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  static async updatePlan(circleId: string, plan: 'FREE' | 'PLUS' | 'PRO' | 'MAX'): Promise<FamilyCircle> {
+    if (!assertEmailVerifiedForAction()) {
+      throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+    }
+    if (plan !== 'FREE') {
+      throw new Error('Les plans payants doivent être réglés via le Wallet sécurisé.');
+    }
+    const token = await auth.currentUser?.getIdToken().catch(() => null);
+    if (token) {
+      const res = await fetch('/api/family/downgrade-free', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ circleId })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Impossible de passer au plan Gratuit.');
+      }
+      if (data.circle) {
+        FamilyRepository.saveLocalCircle(data.circle);
+        return data.circle;
       }
     }
-    
-    return updated;
+    return await FamilyRepository.updateCirclePlan(circleId, 'FREE');
   }
 
   static async leaveCircle(circleId: string, userId: string): Promise<void> {
@@ -154,7 +386,6 @@ export class FamilyService {
     let proCount = 0;
     let maxCount = 0;
 
-    // Load active circle (if any) from cache
     try {
       const rawCircle = localStorage.getItem('afrisos_family_circle_v1');
       if (rawCircle) {
@@ -168,24 +399,6 @@ export class FamilyService {
       console.error('[FamilyService] Failed to parse local circle for metrics:', e);
     }
 
-    // Load payments to calculate family revenues
-    let totalRevenues = 0;
-    let activeSubscriptions = 0;
-    try {
-      const rawPayments = localStorage.getItem('afrisos_payments_v1');
-      if (rawPayments) {
-        const payments = JSON.parse(rawPayments);
-        payments.forEach((p: any) => {
-          if (['PLUS', 'PRO', 'MAX'].includes(p.planId) || p.id?.includes('family')) {
-            totalRevenues += p.amountXof || 0;
-            activeSubscriptions++;
-          }
-        });
-      }
-    } catch (e) {
-      console.error('[FamilyService] Failed to parse payments for metrics:', e);
-    }
-
     const totalCircles = freeCount + plusCount + proCount + maxCount;
     const conversionsRate = totalCircles > 0 ? ((plusCount + proCount + maxCount) / totalCircles) * 100 : 0;
 
@@ -194,8 +407,8 @@ export class FamilyService {
       plusCount,
       proCount,
       maxCount,
-      totalRevenues,
-      activeSubscriptions,
+      totalRevenues: 0,
+      activeSubscriptions: plusCount + proCount + maxCount,
       expiredSubscriptions: 0,
       conversionsRate,
       planDistribution: {
