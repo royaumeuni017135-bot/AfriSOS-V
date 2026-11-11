@@ -4,7 +4,7 @@ import { CommunityService } from '../../services/communityService';
 
 /** Centre Fondateur : suivi de la « Communauté de confiance » (les interrupteurs sont dans l'engrenage et le Centre de Déploiement). */
 export const CommunityTrustCenter: React.FC = () => {
-  const [stats, setStats] = useState<{ referrals: number; referralsRewardPending: number; neighborhoodGroups: number } | null>(null);
+  const [stats, setStats] = useState<{ referrals: number; referralsRewardPending: number; neighborhoodGroups: number; neighborhoodReportsPending: number } | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const load = () => {
@@ -39,6 +39,7 @@ export const CommunityTrustCenter: React.FC = () => {
         {tile(Gift, 'Parrainages enregistrés', stats?.referrals)}
         {tile(Gift, 'Récompenses à accorder', stats?.referralsRewardPending)}
         {tile(Users, 'Groupes de voisinage', stats?.neighborhoodGroups)}
+        {tile(ShieldCheck, 'Messages signalés (à examiner)', stats?.neighborhoodReportsPending)}
       </div>
       <div className="rounded-2xl border border-[#E5E0D5] dark:border-gray-800 p-4 text-xs text-[#57524D] dark:text-slate-400 flex gap-2">
         <ShieldCheck className="w-4 h-4 shrink-0 text-[#8A6A12] dark:text-[#D4AF37]" />

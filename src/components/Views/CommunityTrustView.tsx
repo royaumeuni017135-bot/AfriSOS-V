@@ -111,7 +111,7 @@ const ArrivalSection: React.FC = () => {
   );
 };
 
-const GroupChat: React.FC<{ id: string; name: string; onClose: () => void; notify?: (m: string) => void }> = ({ id, name, onClose, notify }) => {
+const GroupChat: React.FC<{ id: string; name: string; isOwner: boolean; onClose: () => void; notify?: (m: string) => void }> = ({ id, name, isOwner, onClose, notify }) => {
   const [messages, setMessages] = useState<Array<{ id: string; pseudo: string; text: string; mine: boolean }>>([]);
   const [text, setText] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
@@ -153,6 +153,16 @@ const GroupChat: React.FC<{ id: string; name: string; onClose: () => void; notif
           <div key={m.id} className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${m.mine ? 'ml-auto bg-[#D4AF37]/20 text-[#171513] dark:text-white' : 'bg-[#FAF7F0] dark:bg-white/5 text-[#171513] dark:text-slate-200'}`}>
             {!m.mine && <p className="text-[10px] font-black text-[#8A6A12] dark:text-[#D4AF37]">{m.pseudo}</p>}
             <p className="break-words">{m.text}</p>
+            {(!m.mine || isOwner) && (
+              <div className="flex gap-3 justify-end mt-1">
+                {!m.mine && (
+                  <button type="button" className="text-[10px] font-bold text-red-600 cursor-pointer" onClick={() => CommunityService.reportMessage(id, m.id).then(() => { notify?.('Message signalé. Merci.'); load(); }).catch((e) => notify?.(e.message))}>Signaler</button>
+                )}
+                {isOwner && (
+                  <button type="button" className="text-[10px] font-bold text-[#57524D] dark:text-slate-400 cursor-pointer" onClick={() => CommunityService.deleteMessage(id, m.id).then(load).catch((e) => notify?.(e.message))}>Supprimer</button>
+                )}
+              </div>
+            )}
           </div>
         ))}
         <div ref={endRef} />
@@ -167,7 +177,7 @@ const GroupChat: React.FC<{ id: string; name: string; onClose: () => void; notif
 
 const NeighborhoodSection: React.FC<{ notify?: (m: string) => void }> = ({ notify }) => {
   const [groups, setGroups] = useState<Array<{ id: string; name: string; city: string; memberCount: number; joinCode?: string; isOwner: boolean }>>([]);
-  const [open, setOpen] = useState<{ id: string; name: string } | null>(null);
+  const [open, setOpen] = useState<{ id: string; name: string; isOwner: boolean } | null>(null);
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
   const [code, setCode] = useState('');
@@ -175,7 +185,7 @@ const NeighborhoodSection: React.FC<{ notify?: (m: string) => void }> = ({ notif
     CommunityService.groups().then((r) => setGroups(r.groups)).catch((e) => notify?.(e.message));
   }, [notify]);
   useEffect(load, [load]);
-  if (open) return <GroupChat id={open.id} name={open.name} onClose={() => { setOpen(null); load(); }} notify={notify} />;
+  if (open) return <GroupChat id={open.id} name={open.name} isOwner={open.isOwner} onClose={() => { setOpen(null); load(); }} notify={notify} />;
   const run = async (fn: () => Promise<any>, ok: string) => {
     try { await fn(); notify?.(ok); load(); } catch (e: any) { notify?.(e.message); }
   };
@@ -186,7 +196,7 @@ const NeighborhoodSection: React.FC<{ notify?: (m: string) => void }> = ({ notif
         {groups.length === 0 && <p className="text-xs text-[#57524D] dark:text-slate-400">Tu n'es dans aucun groupe.</p>}
         {groups.map((g) => (
           <div key={g.id} className="flex items-center justify-between gap-2">
-            <button type="button" className="text-left min-w-0 cursor-pointer" onClick={() => setOpen({ id: g.id, name: g.name })}>
+            <button type="button" className="text-left min-w-0 cursor-pointer" onClick={() => setOpen({ id: g.id, name: g.name, isOwner: g.isOwner })}>
               <span className="text-sm font-bold text-[#171513] dark:text-white block truncate">{g.name}</span>
               <span className="text-[11px] text-[#57524D] dark:text-slate-400">{g.city || 'Quartier'} · {g.memberCount} membre(s){g.joinCode ? ` · code ${g.joinCode}` : ''}</span>
             </button>
