@@ -10430,7 +10430,15 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       officialDataBlock += `- Capacités Raphaël actives : ${availableRaphaelFeatures.slice(0, 6).map(f => f.title).join(', ')}\n`;
     }
     if (availableSkillsForPrompt.length > 0) {
-      officialDataBlock += `- Compétences débloquées : ${availableSkillsForPrompt.slice(0, 8).map((s: any) => s.title || s.id).join(', ')}\n`;
+      officialDataBlock += `- Compétences débloquées : ${availableSkillsForPrompt.slice(0, 12).map((s: any) => s.name || s.title || s.id).join(', ')}\n`;
+      const skillHints = availableSkillsForPrompt
+        .filter((s: any) => s.description)
+        .slice(0, 12)
+        .map((s: any) => `  • ${s.name || s.id} : ${String(s.description).slice(0, 160)}`)
+        .join('\n');
+      if (skillHints) {
+        officialDataBlock += `- Détail des compétences que tu maîtrises (utilise-les activement quand la question s'y prête, sans inventer de données) :\n${skillHints}\n`;
+      }
     }
     if (officialContact) {
       const waLink = getWhatsAppLink(officialContact.whatsapp, officialContact.whatsappMessage);
@@ -10610,6 +10618,47 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       prompt.toLowerCase().match(/(météo|meteo|pluie|température|temperature|rumeur|arnaque|escroc|faux|numéro suspect|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|koumassi|port-bouët|attécoubé|bingerville|anyama|songon|en cours|actuellement)/i)
     );
     const enabledToolsDeclarations: FunctionDeclaration[] = needsToolsQuery ? [...toolsDeclarations] : [];
+
+    // --- COMPÉTENCES DÉBLOQUÉES : elles ajoutent de vrais outils à Raphaël (lecture seule) ---
+    // Un outil lié à une compétence n'est proposé à Gemini que si le citoyen a débloqué cette compétence
+    // (ou s'il est Fondateur) ET si sa question s'y prête. Les outils d'action (alerte, trajet, enregistrement)
+    // ne sont volontairement pas ouverts automatiquement.
+    const S = (description: string) => ({ type: Type.STRING, description });
+    const SKILL_TOOL_DEFS: Array<{ skillId: string; keywords: RegExp; decl: FunctionDeclaration }> = [
+      { skillId: 'neighborhood_twin', keywords: /(heure|soir|nuit|tard|matin|dangereu|risque.*(à|a) \d)/i,
+        decl: { name: "getTimeRiskProfile", description: "Niveau de risque d'un quartier selon l'heure de la journée.", parameters: { type: Type.OBJECT, properties: { district: S("Quartier ou commune"), hourOfDay: { type: Type.NUMBER, description: "Heure 0-23" } }, required: ["district"] } } },
+      { skillId: 'provider_check', keywords: /(prestataire|dépanneur|depanneur|plombier|électricien|electricien|serrurier|mécanicien|mecanicien|artisan)/i,
+        decl: { name: "getProviderHistory", description: "Historique de prestations terminées pour un type de service.", parameters: { type: Type.OBJECT, properties: { providerId: S("Identifiant du prestataire, si connu"), serviceType: S("Type de service") } } } },
+      { skillId: 'fake_sms_detector', keywords: /(sms|message|lien|mail|whatsapp).*(suspect|faux|arnaque|piège|piege|douteux)|(suspect|faux|arnaque|douteux).*(sms|message|lien)/i,
+        decl: { name: "analyzeSuspiciousMessage", description: "Analyse un SMS ou message suspect (arnaque, hameçonnage).", parameters: { type: Type.OBJECT, properties: { messageText: S("Texte du message à analyser") }, required: ["messageText"] } } },
+      { skillId: 'flood_alert', keywords: /(inond|crue|pluie|eau monte|débord|debord|caniveau)/i,
+        decl: { name: "getFloodRisk", description: "Risque d'inondation signalé dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: S("Quartier ou commune") } } } },
+      { skillId: 'outage_radar', keywords: /(coupure|courant|électricité|electricite|cie\b|sodeci|eau potable|panne)/i,
+        decl: { name: "getOutageStatus", description: "Coupures d'électricité ou d'eau signalées récemment dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: S("Quartier ou commune") } } } },
+      { skillId: 'ceremony_budget', keywords: /(mariage|funérailles|funerailles|baptême|bapteme|cérémonie|ceremonie|dot|budget.*(fête|fete))/i,
+        decl: { name: "estimateCeremonyBudget", description: "Estimation indicative du budget d'une cérémonie.", parameters: { type: Type.OBJECT, properties: { region: S("Région ou ville"), type: S("Type de cérémonie") } } } },
+      { skillId: 'trusted_market', keywords: /(vendeur|boutique|marché|marche|fiable|confiance|commerçant|commercant|site de vente)/i,
+        decl: { name: "getVendorTrust", description: "Niveau de confiance d'un vendeur ou d'une boutique d'après les signalements.", parameters: { type: Type.OBJECT, properties: { name: S("Nom du vendeur ou de la boutique") }, required: ["name"] } } },
+      { skillId: 'timestamp_proof', keywords: /(preuve|horodat|mes preuves|dossier de preuves)/i,
+        decl: { name: "getMyProofs", description: "Liste les preuves horodatées du citoyen.", parameters: { type: Type.OBJECT, properties: {} } } },
+      { skillId: 'admin_procedures', keywords: /(démarche|demarche|carte d'identité|cni|passeport|acte de naissance|casier|certificat|papier|procédure|procedure)/i,
+        decl: { name: "getProcedureSteps", description: "Étapes d'une démarche administrative.", parameters: { type: Type.OBJECT, properties: { procedure: S("Nom de la démarche") }, required: ["procedure"] } } },
+      { skillId: 'pharmacies_garde', keywords: /(pharmacie|de garde)/i,
+        decl: { name: "getPharmaciesGarde", description: "Pharmacies de garde vérifiées d'une commune (données enregistrées par l'équipe AfriSOS).", parameters: { type: Type.OBJECT, properties: { commune: S("Commune") }, required: ["commune"] } } },
+      { skillId: 'griot_quartier', keywords: /(histoire|raconte|griot|origine|quartier.*(histoire|ancien))/i,
+        decl: { name: "getNeighborhoodStory", description: "Histoire et mémoire d'un quartier.", parameters: { type: Type.OBJECT, properties: { district: S("Quartier") } } } },
+      { skillId: 'mobile_money_compare', keywords: /(mobile money|orange money|mtn|moov|wave|frais.*(envoi|transfert|retrait)|transfert d'argent)/i,
+        decl: { name: "compareMobileMoneyFees", description: "Compare les frais de transfert ou retrait entre opérateurs Mobile Money.", parameters: { type: Type.OBJECT, properties: { amount: { type: Type.NUMBER, description: "Montant en FCFA" }, type: S("Type d'opération : transfert ou retrait") }, required: ["amount"] } } },
+      { skillId: 'transport_calc', keywords: /(taxi|gbaka|woro|wôrô|tarif|combien.*(coûte|coute|prix).*(trajet|course)|prix.*(course|trajet)|transport)/i,
+        decl: { name: "estimateTransportCost", description: "Estimation du coût d'un trajet entre deux lieux.", parameters: { type: Type.OBJECT, properties: { from: S("Départ"), to: S("Arrivée") }, required: ["from", "to"] } } }
+    ];
+    const unlockedSkillToolNames: string[] = [];
+    for (const def of SKILL_TOOL_DEFS) {
+      if (!hasCitizenSkill(def.skillId)) continue;
+      if (!def.keywords.test(prompt)) continue;
+      enabledToolsDeclarations.push(def.decl);
+      unlockedSkillToolNames.push(def.decl.name as string);
+    }
 
     // Outil unique performAppAction (Lot A) déclaré uniquement si l'intention d'action est détectée
     if (userHasActionIntent) {
