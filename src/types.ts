@@ -316,6 +316,12 @@ export interface SentinelleUser {
   avatarFrameId?: string;
   avatarAuraId?: string;
   avatarAccessoryId?: string;
+  // Boutique de style (identifiants d'articles équipés)
+  styleNameColor?: string | null;
+  styleBanner?: string | null;
+  styleTitle?: string | null;
+  styleVoice?: string | null;
+  styleAmbiance?: string | null;
 }
 
 export interface SentinelProfile {

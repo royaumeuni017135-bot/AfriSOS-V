@@ -124,6 +124,17 @@ export const CampaignsCenter: React.FC = () => {
         <p className="text-sm font-black text-[#171513] dark:text-white">Annonce dans « Communication & Alertes »</p>
         <input className={input} value={annTitle} onChange={(e) => setAnnTitle(e.target.value)} placeholder="Titre" maxLength={120} />
         <textarea className={input} rows={3} value={annMessage} onChange={(e) => setAnnMessage(e.target.value)} placeholder="Message" maxLength={1000} />
+        <div className="flex flex-wrap gap-1.5 text-[10px]">
+          <span className="text-[#57524D] dark:text-slate-400 self-center">Modèles rapides :</span>
+          {[
+            ['Boutique de style', 'Nouveautés dans la Boutique de style', 'Découvre les nouveaux articles de la Boutique de style : couleurs, bannières, titres, voix de Raphaël et ambiances.'],
+            ['Boutique d\'avatars', 'Nouveaux avatars disponibles', 'De nouveaux avatars, cadres et auras viennent d\'arriver dans la boutique. Va jeter un œil !'],
+            ['Sacoches de jetons', 'Offre sur les jetons', 'Profite de nos offres sur les sacoches de jetons pour t\'offrir tes articles préférés.'],
+            ['Édition limitée', 'Édition limitée : quantité réduite', 'Une édition limitée vient d\'arriver, en quantité réduite et pour une durée limitée. Ne tarde pas !']
+          ].map(([label, t, m]) => (
+            <button key={label} type="button" className="px-2 py-1 rounded-full border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] font-bold cursor-pointer" onClick={() => { setAnnTitle(t); setAnnMessage(m); setAnnCategory('news'); }}>{label}</button>
+          ))}
+        </div>
         <div className="flex flex-wrap items-center gap-3 text-xs text-[#57524D] dark:text-slate-300">
           <select className={`${input} w-auto`} value={annCategory} onChange={(e) => setAnnCategory(e.target.value)}>
             <option value="news">Actualités AfriSOS</option>

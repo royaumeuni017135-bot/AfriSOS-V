@@ -83,3 +83,45 @@ describe('Campagnes automatiques + annonces dans Communication & Alertes', () =>
     expect(read('src/components/Navigation/LeftDrawer.tsx')).toContain('commUnread');
   });
 });
+
+describe('Boutique de style (jetons)', () => {
+  const s = read('server.ts');
+  it('le module est masqué par défaut', () => {
+    expect(CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'style_shop')?.status).toBe('HIDDEN');
+  });
+  it('l’achat vérifie le prix, le solde et la possession dans une transaction', () => {
+    const b = s.slice(s.indexOf('/api/style/purchase'), s.indexOf('/api/style/equip'));
+    expect(b).toContain('runTransaction');
+    expect(b).toContain('PRICE_CHANGED');
+    expect(b).toContain('INSUFFICIENT_FUNDS');
+    expect(b).toContain('OWNED');
+    expect(b).toContain('gateStyleShop');
+  });
+  it('on ne peut équiper qu’un article possédé, et le Fondateur règle les prix', () => {
+    expect(s).toContain("Tu ne possèdes pas cet article.");
+    const f = s.slice(s.indexOf('/api/founder/style/settings'));
+    expect(f).toContain('verifyFounderAuth');
+  });
+  it('le catalogue a des prix entiers positifs et des identifiants uniques', async () => {
+    const { STYLE_CATALOG } = await import('../shared/styleShop');
+    const ids = STYLE_CATALOG.map((i) => i.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    STYLE_CATALOG.forEach((i) => { expect(Number.isInteger(i.price) && i.price > 0).toBe(true); });
+  });
+});
+
+describe('Boutique de style : ventes et éditions limitées', () => {
+  const s = read('server.ts');
+  it('les ventes sont comptées dans la même transaction que l’achat', () => {
+    const b = s.slice(s.indexOf('/api/style/purchase'), s.indexOf('/api/style/equip'));
+    expect(b).toContain('styleStats');
+    expect(b).toContain('EDITION_CLOSED');
+  });
+  it('le tableau de ventes est réservé au Fondateur', () => {
+    const b = s.slice(s.indexOf('/api/founder/style/stats'), s.indexOf('/api/founder/style/stats') + 400);
+    expect(b).toContain('verifyFounderAuth');
+  });
+  it('les annonces de boutique vont dans Communication & Alertes', () => {
+    expect(read('src/components/founder/StyleShopAdmin.tsx')).toContain('CommunicationsService.founderPublish');
+  });
+});

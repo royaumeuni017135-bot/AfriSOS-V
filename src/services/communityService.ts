@@ -1,6 +1,6 @@
 import { getAuth } from 'firebase/auth';
 
-async function api<T = any>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: any): Promise<T> {
+export async function api<T = any>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: any): Promise<T> {
   const user = getAuth().currentUser;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (user) headers.Authorization = `Bearer ${await user.getIdToken()}`;
@@ -62,4 +62,14 @@ export const CampaignService = {
   founderCreate: (input: CampaignInput) => api<{ id: string }>('POST', '/api/founder/campaigns', input),
   founderSetStatus: (id: string, status: string) => api<{ success: boolean }>('POST', `/api/founder/campaigns/${id}/status`, { status }),
   founderDelete: (id: string) => api<{ success: boolean }>('DELETE', `/api/founder/campaigns/${id}`)
+};
+
+import type { StyleItem } from '../shared/styleShop';
+export const StyleService = {
+  catalog: () => api<{ items: Array<StyleItem & { edition?: { maxQuantity: number | null; endsAt: string | null; remaining: number | null } | null }>; owned: string[]; equipped: Record<string, string | null>; balance: number }>('GET', '/api/style/catalog'),
+  purchase: (itemId: string, expectedPrice: number) => api<{ balance: number }>('POST', '/api/style/purchase', { itemId, expectedPrice }),
+  equip: (kind: string, itemId: string | null) => api<{ success: boolean }>('POST', '/api/style/equip', { kind, itemId }),
+  founderSettings: () => api<{ priceOverrides: Record<string, number>; disabled: string[]; editions: Record<string, { maxQuantity?: number; endsAt?: string }> }>('GET', '/api/founder/style/settings'),
+  founderSaveSettings: (priceOverrides: Record<string, number>, disabled: string[], editions: Record<string, { maxQuantity?: number; endsAt?: string }>) => api<{ success: boolean }>('POST', '/api/founder/style/settings', { priceOverrides, disabled, editions }),
+  founderStats: () => api<{ items: Array<{ itemId: string; sold: number; tokensSpent: number; lastSoldAt: string | null }>; totalSold: number; totalTokens: number }>('GET', '/api/founder/style/stats')
 };
