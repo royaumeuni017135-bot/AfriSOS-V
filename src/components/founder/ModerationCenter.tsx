@@ -70,14 +70,15 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
   useEffect(() => {
     if (!db) return;
     try {
-      const q = query(collection(db, 'publications'), where('status', '==', 'FLAGGED'));
+      // Publications signalées au moins une fois (le serveur ne pose jamais le statut FLAGGED) ;
+      // celles déjà masquées automatiquement (3 signalements) restent dans l'onglet « Masquées ».
+      const q = query(collection(db, 'publications'), where('reportCount', '>', 0));
       const unsub = onSnapshot(
         q,
         (snap) => {
-          const list: CitizenPublication[] = snap.docs.map(d => ({
-            id: d.id,
-            ...d.data()
-          } as CitizenPublication));
+          const list: CitizenPublication[] = snap.docs
+            .map(d => ({ id: d.id, ...d.data() } as CitizenPublication))
+            .filter(p => !['HIDDEN', 'DELETED', 'REMOVED'].includes(String(p.status)));
           setFlaggedPubs(list);
         },
         (err) => console.warn('[ModerationCenter] Listener publications FLAGGED:', err)

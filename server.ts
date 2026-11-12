@@ -10289,7 +10289,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     Object.entries(effectiveModulesMap).forEach(([mKey, mData]: [string, any]) => {
       if (isModuleOperationalForUser(mKey)) {
         availableModuleIds.add(mKey);
-        if (!mKey.startsWith('drawer_') && !mData?.isSubFeature && mKey !== 'founder_live_connections') {
+        if (!mKey.startsWith('drawer_') && !mData?.isSubFeature && mKey !== 'founder_live_connections' && mKey !== 'campaigns') {
           availableModuleNames.push(mData?.name || mKey);
         }
       } else {
@@ -22174,7 +22174,8 @@ async function startServer() {
       }
       if (!code) return res.status(500).json({ success: false, error: "Code indisponible." });
       const codeSnap = await adminDb.collection("referralCodes").doc(code).get();
-      return res.status(200).json({ success: true, code, count: Number(codeSnap.data()?.count || 0) });
+      const rewardCfg = await readReferralSettings().catch(() => ({ tokensReferrer: 0, tokensReferee: 0 }));
+      return res.status(200).json({ success: true, code, count: Number(codeSnap.data()?.count || 0), reward: rewardCfg });
     } catch (err: any) {
       console.error("[Referral my-code]", err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
@@ -22213,6 +22214,629 @@ async function startServer() {
       console.error("[Referral redeem]", err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
     }
+  });
+
+  // --- Parrainage : bonus piloté par le Fondateur (jetons, accordés après validation) ---
+  const REFERRAL_SETTINGS_REF = () => adminDb!.collection("systemSettings").doc("referralRewards");
+  const readReferralSettings = async () => {
+    const snap = await REFERRAL_SETTINGS_REF().get();
+    const d: any = snap.exists ? snap.data() : {};
+    const clamp = (n: any) => Math.max(0, Math.min(1000, Math.floor(Number(n) || 0)));
+    return { tokensReferrer: clamp(d.tokensReferrer), tokensReferee: clamp(d.tokensReferee) };
+  };
+
+  app.get("/api/founder/referral/settings", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    return res.json({ success: true, ...(await readReferralSettings()) });
+  });
+
+  app.post("/api/founder/referral/settings", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const clamp = (n: any) => Math.max(0, Math.min(1000, Math.floor(Number(n) || 0)));
+    const tokensReferrer = clamp(req.body?.tokensReferrer);
+    const tokensReferee = clamp(req.body?.tokensReferee);
+    await REFERRAL_SETTINGS_REF().set({ tokensReferrer, tokensReferee, updatedAt: new Date().toISOString(), updatedBy: f.email || "" }, { merge: true });
+    return res.json({ success: true, tokensReferrer, tokensReferee });
+  });
+
+  app.get("/api/founder/referral/pending", async (req, res) => {
+    try {
+      const f = await verifyFounderAuth(req);
+      if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const snap = await adminDb.collection("referralRedemptions").where("rewardStatus", "==", "PENDING").limit(30).get();
+      const items = await Promise.all(snap.docs.map(async (d) => {
+        const r: any = d.data();
+        const refereeUid = d.id;
+        const [refereeDoc, referrerDoc, authRec, pubs, incs] = await Promise.all([
+          adminDb!.collection("users").doc(refereeUid).get().catch(() => null),
+          adminDb!.collection("users").doc(String(r.referrerUid || "x")).get().catch(() => null),
+          adminAuth ? adminAuth.getUser(refereeUid).catch(() => null) : Promise.resolve(null),
+          adminDb!.collection("publications").where("authorId", "==", refereeUid).limit(1).get().catch(() => null),
+          adminDb!.collection("incidents").where("authorId", "==", refereeUid).limit(1).get().catch(() => null)
+        ]);
+        const nameOf = (x: any) => { const u: any = x && x.exists ? x.data() : {}; return String(u.fullName || u.displayName || u.name || u.pseudo || "Sans nom").slice(0, 60); };
+        const emailVerified = Boolean(authRec?.emailVerified);
+        const hasAction = Boolean((pubs && !pubs.empty) || (incs && !incs.empty));
+        return {
+          refereeUid,
+          refereeName: nameOf(refereeDoc),
+          referrerUid: r.referrerUid || "",
+          referrerName: nameOf(referrerDoc),
+          code: r.code || "",
+          redeemedAt: r.redeemedAt || null,
+          emailVerified,
+          hasAction,
+          eligible: emailVerified && hasAction
+        };
+      }));
+      return res.json({ success: true, settings: await readReferralSettings(), items });
+    } catch (e: any) {
+      console.error("[Referral pending]", e);
+      return res.status(500).json({ success: false, error: "Erreur de lecture." });
+    }
+  });
+
+  app.post("/api/founder/referral/reward", async (req, res) => {
+    try {
+      const f = await verifyFounderAuth(req);
+      if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const refereeUid = cleanText(req.body?.refereeUid, 128);
+      if (!refereeUid) return res.status(400).json({ success: false, error: "Filleul manquant." });
+      const settings = await readReferralSettings();
+      if (settings.tokensReferrer + settings.tokensReferee <= 0) {
+        return res.status(400).json({ success: false, error: "Définis d'abord le bonus (jetons) avant d'accorder une récompense." });
+      }
+      const redRef = adminDb.collection("referralRedemptions").doc(refereeUid);
+      const authRec = adminAuth ? await adminAuth.getUser(refereeUid).catch(() => null) : null;
+      const [pubs, incs] = await Promise.all([
+        adminDb.collection("publications").where("authorId", "==", refereeUid).limit(1).get().catch(() => null),
+        adminDb.collection("incidents").where("authorId", "==", refereeUid).limit(1).get().catch(() => null)
+      ]);
+      const hasAction = Boolean((pubs && !pubs.empty) || (incs && !incs.empty));
+      if (!authRec?.emailVerified || !hasAction) {
+        return res.status(400).json({ success: false, error: "Conditions non remplies : email vérifié et une première action du filleul sont requis." });
+      }
+      const nowIso = new Date().toISOString();
+      const out = await adminDb.runTransaction(async (tx) => {
+        const redSnap = await tx.get(redRef);
+        if (!redSnap.exists) return "MISSING";
+        const red: any = redSnap.data();
+        if (red.rewardStatus !== "PENDING") return "DONE";
+        const grants: Array<{ uid: string; tokens: number; role: string }> = [
+          { uid: String(red.referrerUid), tokens: settings.tokensReferrer, role: "parrain" },
+          { uid: refereeUid, tokens: settings.tokensReferee, role: "filleul" }
+        ].filter(g => g.uid && g.tokens > 0);
+        const reads = await Promise.all(grants.map(async (g) => {
+          const m = adminDb!.collection("users").doc(g.uid).collection("tokenWallet").doc("main");
+          const c = adminDb!.collection("users").doc(g.uid).collection("tokenWallet").doc("current");
+          const [ms, cs] = await Promise.all([tx.get(m), tx.get(c)]);
+          const bal = ms.exists ? Number(ms.data()?.balance ?? 0) : (cs.exists ? Number(cs.data()?.balance ?? 0) : 0);
+          return { g, m, c, bal: Math.floor(Number.isFinite(bal) ? bal : 0) };
+        }));
+        for (const x of reads) {
+          const nb = x.bal + x.g.tokens;
+          tx.set(x.m, { balance: nb, updatedAt: nowIso }, { merge: true });
+          tx.set(x.c, { balance: nb, updatedAt: nowIso }, { merge: true });
+          const lref = adminDb!.collection("tokenLedger").doc();
+          tx.set(lref, { id: lref.id, uid: x.g.uid, type: "referral_reward", amount: x.g.tokens, balanceAfter: nb, note: `Parrainage (${x.g.role})`, createdAt: nowIso });
+        }
+        tx.update(redRef, { rewardStatus: "GRANTED", rewardedAt: nowIso, rewardedBy: f.email || "", rewardTokens: { referrer: settings.tokensReferrer, referee: settings.tokensReferee } });
+        return "OK";
+      });
+      if (out === "MISSING") return res.status(404).json({ success: false, error: "Parrainage introuvable." });
+      if (out === "DONE") return res.status(409).json({ success: false, error: "Récompense déjà accordée." });
+      return res.json({ success: true });
+    } catch (e: any) {
+      console.error("[Referral reward]", e);
+      return res.status(500).json({ success: false, error: "Erreur lors de l'attribution." });
+    }
+  });
+
+  // =====================================================================
+  // COMMUNICATIONS (annonces dans « Communication & Alertes ») + CAMPAGNES AUTOMATIQUES
+  // =====================================================================
+  const moduleActiveCache = new Map<string, { on: boolean; at: number }>();
+  const isModuleStatusActive = async (moduleId: string): Promise<boolean> => {
+    const hit = moduleActiveCache.get(moduleId);
+    if (hit && Date.now() - hit.at < 60_000) return hit.on;
+    let on = false;
+    try {
+      if (adminDb) {
+        const d = await adminDb.collection("systemModules").doc(moduleId).get();
+        on = d.exists && String(d.data()?.status || "").toUpperCase() === "ACTIVE";
+      }
+    } catch { on = false; }
+    moduleActiveCache.set(moduleId, { on, at: Date.now() });
+    return on;
+  };
+
+  const COMM_CATEGORIES = ["alert", "news", "service", "safety"];
+  const publishCommunication = async (input: { title: string; message: string; category?: string; publishAt?: string; campaignId?: string; uid?: string }) => {
+    const nowIso = new Date().toISOString();
+    const doc = {
+      category: COMM_CATEGORIES.includes(String(input.category)) ? input.category : "news",
+      title: cleanText(input.title, 120),
+      message: cleanText(input.message, 1000),
+      publishAt: input.publishAt || nowIso,
+      createdAt: nowIso,
+      ...(input.campaignId ? { campaignId: input.campaignId } : {})
+    };
+    const col = input.uid
+      ? adminDb!.collection("users").doc(input.uid).collection("communications")
+      : adminDb!.collection("communications");
+    const ref = await col.add(doc);
+    commCache.at = 0;
+    return ref.id;
+  };
+
+  const commCache: { at: number; items: any[] } = { at: 0, items: [] };
+  const loadGlobalComms = async () => {
+    if (Date.now() - commCache.at < 30_000) return commCache.items;
+    const snap = await adminDb!.collection("communications").where("publishAt", "<=", new Date().toISOString()).orderBy("publishAt", "desc").limit(30).get();
+    commCache.items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any), personal: false }));
+    commCache.at = Date.now();
+    return commCache.items;
+  };
+
+  app.get("/api/communications", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const [global, personalSnap, stateSnap] = await Promise.all([
+        loadGlobalComms(),
+        adminDb.collection("users").doc(authUser.uid).collection("communications").orderBy("publishAt", "desc").limit(15).get().catch(() => null),
+        adminDb.collection("users").doc(authUser.uid).collection("communicationState").doc("main").get().catch(() => null)
+      ]);
+      const personal = personalSnap ? personalSnap.docs.map(d => ({ id: d.id, ...(d.data() as any), personal: true })) : [];
+      const items = [...global, ...personal].sort((a: any, b: any) => String(b.publishAt).localeCompare(String(a.publishAt))).slice(0, 40);
+      const lastSeenAt: string = (stateSnap && stateSnap.exists && stateSnap.data()?.lastSeenAt) || new Date(Date.now() - 7 * 86400000).toISOString();
+      const unread = items.filter((i: any) => String(i.publishAt) > lastSeenAt).length;
+      return res.json({ success: true, items, unread, lastSeenAt });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur de lecture." });
+    }
+  });
+
+  app.post("/api/communications/seen", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      await adminDb.collection("users").doc(authUser.uid).collection("communicationState").doc("main").set({ lastSeenAt: new Date().toISOString() }, { merge: true });
+      return res.json({ success: true });
+    } catch {
+      return res.status(500).json({ success: false, error: "Erreur d'enregistrement." });
+    }
+  });
+
+  app.get("/api/founder/communications", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const snap = await adminDb.collection("communications").orderBy("publishAt", "desc").limit(20).get();
+    return res.json({ success: true, items: snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })) });
+  });
+
+  app.post("/api/founder/communications", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const title = cleanText(req.body?.title, 120);
+    const message = cleanText(req.body?.message, 1000);
+    if (!title || !message) return res.status(400).json({ success: false, error: "Titre et message requis." });
+    let publishAt: string | undefined;
+    if (req.body?.publishAt) {
+      const t = Date.parse(String(req.body.publishAt));
+      if (!Number.isFinite(t)) return res.status(400).json({ success: false, error: "Date invalide." });
+      publishAt = new Date(t).toISOString();
+    }
+    const id = await publishCommunication({ title, message, category: req.body?.category, publishAt });
+    return res.json({ success: true, id });
+  });
+
+  app.delete("/api/founder/communications/:id", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    await adminDb.collection("communications").doc(cleanText(req.params.id, 128)).delete();
+    commCache.at = 0;
+    return res.json({ success: true });
+  });
+
+  // ---------------- Campagnes de récompense (automatiques) ----------------
+  const sanitizeCampaign = (b: any) => {
+    const name = cleanText(b?.name, 80);
+    const description = cleanText(b?.description, 400);
+    const startMs = Date.parse(String(b?.startsAt));
+    const endMs = Date.parse(String(b?.endsAt));
+    if (!name) return { error: "Donne un nom à la campagne." };
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return { error: "Dates invalides : la fin doit suivre le début." };
+    const tiersIn = Array.isArray(b?.tiers) ? b.tiers.slice(0, 6) : [];
+    const tiers = tiersIn
+      .map((t: any) => ({ target: Math.floor(Number(t?.target)), tokens: Math.floor(Number(t?.tokens)) }))
+      .filter((t: any) => t.target >= 1 && t.target <= 1000 && t.tokens >= 1 && t.tokens <= 1000)
+      .sort((a: any, b2: any) => a.target - b2.target);
+    if (tiers.length === 0) return { error: "Ajoute au moins un palier valide." };
+    const tokenBudget = Math.floor(Number(b?.tokenBudget));
+    if (!Number.isFinite(tokenBudget) || tokenBudget < 1 || tokenBudget > 1000000) return { error: "Le plafond de jetons doit être entre 1 et 1 000 000." };
+    const preAnnounceDays = Math.max(0, Math.min(30, Math.floor(Number(b?.preAnnounceDays) || 0)));
+    return { value: { name, description, startsAt: new Date(startMs).toISOString(), endsAt: new Date(endMs).toISOString(), tiers, tokenBudget, preAnnounceDays } };
+  };
+
+  app.get("/api/founder/campaigns", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const snap = await adminDb.collection("campaigns").orderBy("createdAt", "desc").limit(20).get();
+    return res.json({ success: true, moduleActive: await isModuleStatusActive("campaigns"), items: snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })) });
+  });
+
+  app.post("/api/founder/campaigns", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const parsed: any = sanitizeCampaign(req.body);
+    if (parsed.error) return res.status(400).json({ success: false, error: parsed.error });
+    const nowIso = new Date().toISOString();
+    const ref = adminDb.collection("campaigns").doc();
+    await ref.set({ ...parsed.value, id: ref.id, objective: "ACTIVE_REFERRALS", status: "DRAFT", tokensGranted: 0, preAnnounced: false, startAnnounced: false, createdAt: nowIso, createdBy: f.email || "" });
+    return res.json({ success: true, id: ref.id });
+  });
+
+  app.post("/api/founder/campaigns/:id/status", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const status = String(req.body?.status || "");
+    if (!["DRAFT", "LAUNCHED", "PAUSED", "ENDED"].includes(status)) return res.status(400).json({ success: false, error: "Statut invalide." });
+    const ref = adminDb.collection("campaigns").doc(cleanText(req.params.id, 128));
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ success: false, error: "Campagne introuvable." });
+    await ref.set({ status, updatedAt: new Date().toISOString() }, { merge: true });
+    if (status === "LAUNCHED") void runCampaignTick();
+    return res.json({ success: true });
+  });
+
+  app.delete("/api/founder/campaigns/:id", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const ref = adminDb.collection("campaigns").doc(cleanText(req.params.id, 128));
+    const snap = await ref.get();
+    if (snap.exists && snap.data()?.status === "LAUNCHED") return res.status(409).json({ success: false, error: "Mets d'abord la campagne en pause." });
+    if (snap.exists && Number(snap.data()?.tokensGranted || 0) > 0) return res.status(409).json({ success: false, error: "Des récompenses ont déjà été versées : termine la campagne au lieu de la supprimer." });
+    await ref.delete();
+    return res.json({ success: true });
+  });
+
+  const grantCampaignTier = async (cid: string, uid: string, tierIdx: number, tokens: number, campaignName: string): Promise<"OK" | "DONE" | "BUDGET"> => {
+    const nowIso = new Date().toISOString();
+    const rewardRef = adminDb!.collection("campaignRewards").doc(`${cid}_${uid}_${tierIdx}`);
+    const campRef = adminDb!.collection("campaigns").doc(cid);
+    const mainRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("main");
+    const curRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("current");
+    const out = await adminDb!.runTransaction(async (tx) => {
+      const [rs, cs, ms, cus] = await Promise.all([tx.get(rewardRef), tx.get(campRef), tx.get(mainRef), tx.get(curRef)]);
+      if (rs.exists) return "DONE";
+      const granted = Number(cs.data()?.tokensGranted || 0);
+      const budget = Number(cs.data()?.tokenBudget || 0);
+      if (granted + tokens > budget) return "BUDGET";
+      const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cus.exists ? cus.data()?.balance : 0)) || 0);
+      const nb = bal + tokens;
+      tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+      tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+      const lref = adminDb!.collection("tokenLedger").doc();
+      tx.set(lref, { id: lref.id, uid, type: "campaign_reward", amount: tokens, balanceAfter: nb, note: `Campagne ${campaignName} (palier ${tierIdx + 1})`, createdAt: nowIso });
+      tx.set(rewardRef, { campaignId: cid, uid, tierIdx, tokens, createdAt: nowIso });
+      tx.update(campRef, { tokensGranted: granted + tokens });
+      return "OK";
+    });
+    if (out === "OK") {
+      await publishCommunication({ uid, category: "news", campaignId: cid, title: "🎉 Palier atteint !", message: `Bravo ! Tu as atteint le palier ${tierIdx + 1} de la campagne « ${campaignName} » : +${tokens} jeton(s) ajouté(s) à ta sacoche.` }).catch(() => {});
+    }
+    return out as any;
+  };
+
+  const processCampaignRewards = async (cid: string, c: any) => {
+    const reds = await adminDb!.collection("referralRedemptions").where("redeemedAt", ">=", c.startsAt).limit(400).get();
+    const counts = new Map<string, number>();
+    let checks = 0;
+    for (const d of reds.docs) {
+      const r: any = d.data();
+      if (!r.referrerUid) continue;
+      const eligKey = `elig_${cid}`;
+      let eligible = r[eligKey] === true;
+      if (!eligible && checks < 40) {
+        checks++;
+        const [authRec, pubs, incs] = await Promise.all([
+          adminAuth ? adminAuth.getUser(d.id).catch(() => null) : Promise.resolve(null),
+          adminDb!.collection("publications").where("authorId", "==", d.id).limit(1).get().catch(() => null),
+          adminDb!.collection("incidents").where("authorId", "==", d.id).limit(1).get().catch(() => null)
+        ]);
+        if (authRec?.emailVerified && ((pubs && !pubs.empty) || (incs && !incs.empty))) {
+          eligible = true;
+          await d.ref.set({ [eligKey]: true }, { merge: true });
+        }
+      }
+      if (eligible) counts.set(String(r.referrerUid), (counts.get(String(r.referrerUid)) || 0) + 1);
+    }
+    for (const [uid, n] of counts) {
+      for (let i = 0; i < c.tiers.length; i++) {
+        if (n >= c.tiers[i].target) {
+          const out = await grantCampaignTier(cid, uid, i, c.tiers[i].tokens, c.name);
+          if (out === "BUDGET") {
+            await adminDb!.collection("campaigns").doc(cid).set({ status: "ENDED", endedReason: "BUDGET", updatedAt: new Date().toISOString() }, { merge: true });
+            await publishCommunication({ campaignId: cid, category: "news", title: `Campagne « ${c.name} » terminée`, message: "Le total de récompenses prévu a été atteint. Merci à tous les participants !" }).catch(() => {});
+            return;
+          }
+        }
+      }
+    }
+  };
+
+  let campaignTickRunning = false;
+  const runCampaignTick = async () => {
+    if (campaignTickRunning || !adminDb) return;
+    campaignTickRunning = true;
+    try {
+      if (!(await isModuleStatusActive("campaigns"))) return;
+      const snap = await adminDb.collection("campaigns").where("status", "==", "LAUNCHED").limit(10).get();
+      const now = Date.now();
+      for (const d of snap.docs) {
+        const c: any = d.data();
+        const startMs = Date.parse(c.startsAt);
+        const endMs = Date.parse(c.endsAt);
+        const preMs = startMs - Number(c.preAnnounceDays || 0) * 86400000;
+        if (now >= endMs) {
+          await d.ref.set({ status: "ENDED", endedReason: "DATE", updatedAt: new Date().toISOString() }, { merge: true });
+          await publishCommunication({ campaignId: d.id, category: "news", title: `Campagne « ${c.name} » terminée`, message: "Merci à tous les participants !" }).catch(() => {});
+          continue;
+        }
+        if (!c.preAnnounced && Number(c.preAnnounceDays || 0) > 0 && now >= preMs && now < startMs) {
+          await d.ref.set({ preAnnounced: true }, { merge: true });
+          await publishCommunication({ campaignId: d.id, category: "news", title: `🎁 Bientôt : ${c.name}`, message: `${c.description || "Une nouvelle campagne arrive."} Début le ${new Date(startMs).toLocaleDateString("fr-FR")}. Prépare-toi à inviter tes proches !` }).catch(() => {});
+        }
+        if (now >= startMs) {
+          if (!c.startAnnounced) {
+            await d.ref.set({ startAnnounced: true, preAnnounced: true }, { merge: true });
+            await publishCommunication({ campaignId: d.id, category: "news", title: `🚀 C'est parti : ${c.name}`, message: `${c.description || ""} Fin le ${new Date(endMs).toLocaleDateString("fr-FR")}. Invite tes proches depuis la page Parrainage : les récompenses arrivent automatiquement.`.trim() }).catch(() => {});
+          }
+          await processCampaignRewards(d.id, c);
+        }
+      }
+    } catch (e) {
+      console.error("[Campaign tick]", e);
+    } finally {
+      campaignTickRunning = false;
+    }
+  };
+
+  app.get("/api/campaigns/current", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb || !(await isModuleStatusActive("campaigns"))) return res.json({ success: true, campaign: null });
+      const snap = await adminDb.collection("campaigns").where("status", "==", "LAUNCHED").limit(5).get();
+      const now = Date.now();
+      const docSnap = snap.docs.find(d => {
+        const c: any = d.data();
+        return now < Date.parse(c.endsAt) && now >= Date.parse(c.startsAt) - Number(c.preAnnounceDays || 0) * 86400000;
+      });
+      if (!docSnap) return res.json({ success: true, campaign: null });
+      const c: any = docSnap.data();
+      const started = now >= Date.parse(c.startsAt);
+      let myCount = 0;
+      let reached: number[] = [];
+      if (started) {
+        const [cnt, ...rw] = await Promise.all([
+          adminDb.collection("referralRedemptions").where("referrerUid", "==", authUser.uid).where(`elig_${docSnap.id}`, "==", true).count().get().catch(() => null),
+          ...c.tiers.map((_: any, i: number) => adminDb!.collection("campaignRewards").doc(`${docSnap.id}_${authUser.uid}_${i}`).get())
+        ]);
+        myCount = cnt ? cnt.data().count : 0;
+        reached = rw.map((s: any, i: number) => (s.exists ? i : -1)).filter((i: number) => i >= 0);
+      }
+      return res.json({ success: true, campaign: { id: docSnap.id, name: c.name, description: c.description, startsAt: c.startsAt, endsAt: c.endsAt, started, tiers: c.tiers, myCount, reached } });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur de lecture." });
+    }
+  });
+
+  // =====================================================================
+  // BOUTIQUE DE STYLE (cosmétiques en jetons) — module « style_shop », masqué par défaut
+  // =====================================================================
+  const STYLE_SETTINGS_REF = () => adminDb!.collection("systemSettings").doc("styleShop");
+  const readStyleSettings = async () => {
+    const d: any = (await STYLE_SETTINGS_REF().get()).data() || {};
+    const priceOverrides: Record<string, number> = {};
+    if (d.priceOverrides && typeof d.priceOverrides === "object") {
+      for (const [k, v] of Object.entries(d.priceOverrides)) {
+        const n = Math.floor(Number(v));
+        if (Number.isFinite(n) && n >= 1 && n <= 10000) priceOverrides[k] = n;
+      }
+    }
+    const disabled: string[] = Array.isArray(d.disabled) ? d.disabled.map((x: any) => String(x)).slice(0, 200) : [];
+    const editions: Record<string, { maxQuantity?: number; endsAt?: string }> = {};
+    if (d.editions && typeof d.editions === "object") {
+      for (const [k, v] of Object.entries(d.editions as Record<string, any>)) {
+        const mq = Math.floor(Number(v?.maxQuantity));
+        const ends = v?.endsAt && Number.isFinite(Date.parse(String(v.endsAt))) ? new Date(String(v.endsAt)).toISOString() : undefined;
+        const e: { maxQuantity?: number; endsAt?: string } = {};
+        if (Number.isFinite(mq) && mq >= 1 && mq <= 100000) e.maxQuantity = mq;
+        if (ends) e.endsAt = ends;
+        if (e.maxQuantity || e.endsAt) editions[k] = e;
+      }
+    }
+    return { priceOverrides, disabled, editions };
+  };
+  const gateStyleShop = async (req: express.Request, res: express.Response): Promise<boolean> => {
+    const check = await assertModuleOperationalForCitizen(req, "style_shop", "Boutique de style", { defaultStatus: "HIDDEN" });
+    if (!check.allowed) {
+      res.status(check.status || 403).json({ success: false, error: check.error || "Service indisponible.", code: "MODULE_INACTIVE" });
+      return false;
+    }
+    return true;
+  };
+
+  app.get("/api/style/catalog", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateStyleShop(req, res))) return;
+      const { STYLE_CATALOG, STYLE_KINDS } = await import("./src/shared/styleShop");
+      const [settings, statsSnap, invSnap, userSnap, mainW, curW] = await Promise.all([
+        readStyleSettings(),
+        adminDb.collection("styleStats").get(),
+        adminDb.collection("users").doc(authUser.uid).collection("styleInventory").get(),
+        adminDb.collection("users").doc(authUser.uid).get(),
+        adminDb.collection("users").doc(authUser.uid).collection("tokenWallet").doc("main").get(),
+        adminDb.collection("users").doc(authUser.uid).collection("tokenWallet").doc("current").get()
+      ]);
+      const owned = invSnap.docs.map(d => d.id);
+      const u: any = userSnap.data() || {};
+      const equipped: Record<string, string | null> = {};
+      STYLE_KINDS.forEach(k => { equipped[k.id] = u[k.field] || null; });
+      const sold: Record<string, number> = {};
+      statsSnap.docs.forEach(d => { sold[d.id] = Number((d.data() as any)?.sold || 0); });
+      const nowMs = Date.now();
+      const items = STYLE_CATALOG
+        .filter(i => !settings.disabled.includes(i.id) || owned.includes(i.id))
+        .map(i => {
+          const ed = settings.editions[i.id];
+          const edition = ed ? { maxQuantity: ed.maxQuantity || null, endsAt: ed.endsAt || null, remaining: ed.maxQuantity ? Math.max(0, ed.maxQuantity - (sold[i.id] || 0)) : null } : null;
+          const closed = Boolean(edition && ((edition.remaining !== null && edition.remaining <= 0) || (edition.endsAt && Date.parse(edition.endsAt) < nowMs)));
+          return { ...i, price: settings.priceOverrides[i.id] ?? i.price, edition, closed };
+        })
+        .filter(i => !i.closed || owned.includes(i.id));
+      const balance = Math.floor(Number(mainW.exists ? mainW.data()?.balance : (curW.exists ? curW.data()?.balance : 0)) || 0);
+      return res.json({ success: true, items, owned, equipped, balance });
+    } catch (e: any) {
+      console.error("[Style catalog]", e);
+      return res.status(500).json({ success: false, error: "Erreur de lecture de la boutique." });
+    }
+  });
+
+  app.post("/api/style/purchase", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (rejectIfEmailUnverified(res, authUser)) return;
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateStyleShop(req, res))) return;
+      const { STYLE_CATALOG } = await import("./src/shared/styleShop");
+      const itemId = cleanText(req.body?.itemId, 64);
+      const item = STYLE_CATALOG.find(i => i.id === itemId);
+      if (!item) return res.status(404).json({ success: false, error: "Article introuvable." });
+      const settings = await readStyleSettings();
+      if (settings.disabled.includes(item.id)) return res.status(409).json({ success: false, error: "Cet article n'est plus disponible." });
+      const price = settings.priceOverrides[item.id] ?? item.price;
+      if (Number(req.body?.expectedPrice) !== price) return res.status(409).json({ success: false, error: "Le prix a changé. Rouvre la boutique pour voir le nouveau prix.", code: "PRICE_CHANGED" });
+      const uid = authUser.uid;
+      const nowIso = new Date().toISOString();
+      const invRef = adminDb.collection("users").doc(uid).collection("styleInventory").doc(item.id);
+      const mainRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
+      const curRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
+      const statRef = adminDb.collection("styleStats").doc(item.id);
+      const edition = settings.editions[item.id];
+      const out = await adminDb.runTransaction(async (tx) => {
+        const [inv, ms, cs, st] = await Promise.all([tx.get(invRef), tx.get(mainRef), tx.get(curRef), tx.get(statRef)]);
+        if (inv.exists) return { code: "OWNED" as const };
+        const soldNow = Number(st.exists ? st.data()?.sold : 0) || 0;
+        if (edition?.endsAt && Date.parse(edition.endsAt) < Date.now()) return { code: "CLOSED" as const };
+        if (edition?.maxQuantity && soldNow >= edition.maxQuantity) return { code: "CLOSED" as const };
+        const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cs.exists ? cs.data()?.balance : 0)) || 0);
+        if (bal < price) return { code: "FUNDS" as const, bal };
+        const nb = bal - price;
+        tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+        tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+        const lref = adminDb!.collection("tokenLedger").doc();
+        tx.set(lref, { id: lref.id, uid, type: "style_purchase", amount: -price, balanceAfter: nb, note: `Boutique de style : ${item.name}`, createdAt: nowIso });
+        tx.set(invRef, { itemId: item.id, kind: item.kind, pricePaid: price, purchasedAt: nowIso });
+        tx.set(statRef, { itemId: item.id, kind: item.kind, sold: soldNow + 1, tokensSpent: (Number(st.exists ? st.data()?.tokensSpent : 0) || 0) + price, lastSoldAt: nowIso }, { merge: true });
+        return { code: "OK" as const, nb };
+      });
+      if (out.code === "OWNED") return res.status(409).json({ success: false, error: "Tu possèdes déjà cet article." });
+      if (out.code === "CLOSED") return res.status(409).json({ success: false, error: "Cette édition limitée est terminée.", code: "EDITION_CLOSED" });
+      if (out.code === "FUNDS") return res.status(402).json({ success: false, error: "Jetons insuffisants.", code: "INSUFFICIENT_FUNDS" });
+      return res.json({ success: true, balance: out.nb });
+    } catch (e: any) {
+      console.error("[Style purchase]", e);
+      return res.status(500).json({ success: false, error: "Erreur lors de l'achat." });
+    }
+  });
+
+  app.post("/api/style/equip", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateStyleShop(req, res))) return;
+      const { STYLE_CATALOG, styleFieldForKind } = await import("./src/shared/styleShop");
+      const kind = cleanText(req.body?.kind, 20);
+      const field = styleFieldForKind(kind);
+      if (!field) return res.status(400).json({ success: false, error: "Catégorie invalide." });
+      const rawId = req.body?.itemId ? cleanText(req.body.itemId, 64) : "";
+      if (rawId) {
+        const item = STYLE_CATALOG.find(i => i.id === rawId && i.kind === kind);
+        if (!item) return res.status(404).json({ success: false, error: "Article introuvable." });
+        const inv = await adminDb.collection("users").doc(authUser.uid).collection("styleInventory").doc(rawId).get();
+        if (!inv.exists) return res.status(403).json({ success: false, error: "Tu ne possèdes pas cet article." });
+      }
+      await adminDb.collection("users").doc(authUser.uid).set({ [field]: rawId || null, updatedAt: new Date().toISOString() }, { merge: true });
+      return res.json({ success: true, kind, itemId: rawId || null });
+    } catch (e: any) {
+      console.error("[Style equip]", e);
+      return res.status(500).json({ success: false, error: "Erreur d'équipement." });
+    }
+  });
+
+  app.get("/api/founder/style/settings", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    return res.json({ success: true, ...(await readStyleSettings()) });
+  });
+
+  app.post("/api/founder/style/settings", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const { STYLE_CATALOG } = await import("./src/shared/styleShop");
+    const known = new Set(STYLE_CATALOG.map(i => i.id));
+    const priceOverrides: Record<string, number> = {};
+    for (const [k, v] of Object.entries(req.body?.priceOverrides || {})) {
+      const n = Math.floor(Number(v));
+      if (known.has(k) && Number.isFinite(n) && n >= 1 && n <= 10000) priceOverrides[k] = n;
+    }
+    const disabled = (Array.isArray(req.body?.disabled) ? req.body.disabled : []).map((x: any) => String(x)).filter((x: string) => known.has(x));
+    const editions: Record<string, { maxQuantity?: number; endsAt?: string }> = {};
+    for (const [k, v] of Object.entries(req.body?.editions || {}) as Array<[string, any]>) {
+      if (!known.has(k)) continue;
+      const mq = Math.floor(Number(v?.maxQuantity));
+      const t = v?.endsAt ? Date.parse(String(v.endsAt)) : NaN;
+      const e: { maxQuantity?: number; endsAt?: string } = {};
+      if (Number.isFinite(mq) && mq >= 1 && mq <= 100000) e.maxQuantity = mq;
+      if (Number.isFinite(t)) e.endsAt = new Date(t).toISOString();
+      if (e.maxQuantity || e.endsAt) editions[k] = e;
+    }
+    await STYLE_SETTINGS_REF().set({ priceOverrides, disabled, editions, updatedAt: new Date().toISOString(), updatedBy: f.email || "" });
+    return res.json({ success: true, priceOverrides, disabled, editions });
+  });
+
+  app.get("/api/founder/style/stats", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const snap = await adminDb.collection("styleStats").get();
+    const items = snap.docs.map(d => { const x: any = d.data(); return { itemId: d.id, sold: Number(x.sold || 0), tokensSpent: Number(x.tokensSpent || 0), lastSoldAt: x.lastSoldAt || null }; });
+    return res.json({ success: true, items, totalSold: items.reduce((a, b) => a + b.sold, 0), totalTokens: items.reduce((a, b) => a + b.tokensSpent, 0) });
   });
 
   // --- Voisinage : groupes privés (accès par code, tout passe par le serveur) ---
@@ -23130,6 +23754,10 @@ async function startServer() {
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`AfriSOS Server running on http://0.0.0.0:${PORT}`);
+    // Campagnes de récompense : vérification toutes les 5 minutes (ignorée tant que le module « campaigns » n'est pas actif)
+    if (process.env.NODE_ENV !== "test") {
+      setInterval(() => { void runCampaignTick(); }, 5 * 60 * 1000);
+    }
   });
 }
 

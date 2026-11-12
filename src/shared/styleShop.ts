@@ -1,0 +1,75 @@
+/**
+ * Boutique de style : cosmétiques achetés en jetons (couleurs de nom, bannières, titres, voix de Raphaël, ambiances).
+ * Catalogue défini ici (sans image : tout est rendu en CSS / texte). Le Fondateur peut changer les prix et masquer des articles.
+ */
+export type StyleKind = 'nameColor' | 'banner' | 'title' | 'voice' | 'ambiance';
+
+export interface StyleItem {
+  id: string;
+  kind: StyleKind;
+  name: string;
+  price: number;
+  /** nameColor : couleur CSS ; banner : dégradé CSS ; title : texte affiché ; ambiance : couleur de bordure */
+  value?: string;
+  /** voice : vitesse et tonalité */
+  rate?: number;
+  pitch?: number;
+  /** ambiance : décor affiché dans le coin de la carte profil */
+  emoji?: string;
+}
+
+export const STYLE_KINDS: Array<{ id: StyleKind; label: string; field: string }> = [
+  { id: 'nameColor', label: 'Couleur du nom', field: 'styleNameColor' },
+  { id: 'banner', label: 'Bannières', field: 'styleBanner' },
+  { id: 'title', label: 'Titres', field: 'styleTitle' },
+  { id: 'voice', label: 'Voix de Raphaël', field: 'styleVoice' },
+  { id: 'ambiance', label: 'Ambiances', field: 'styleAmbiance' }
+];
+
+export const STYLE_CATALOG: StyleItem[] = [
+  // Couleurs du nom
+  { id: 'nc_or', kind: 'nameColor', name: 'Or royal', price: 20, value: '#D4AF37' },
+  { id: 'nc_emeraude', kind: 'nameColor', name: 'Émeraude', price: 20, value: '#10B981' },
+  { id: 'nc_saphir', kind: 'nameColor', name: 'Saphir', price: 25, value: '#3B82F6' },
+  { id: 'nc_rubis', kind: 'nameColor', name: 'Rubis', price: 25, value: '#E11D48' },
+  { id: 'nc_amethyste', kind: 'nameColor', name: 'Améthyste', price: 30, value: '#A855F7' },
+  { id: 'nc_orange', kind: 'nameColor', name: 'Soleil d\'Abidjan', price: 30, value: '#F97316' },
+  { id: 'nc_turquoise', kind: 'nameColor', name: 'Lagune', price: 35, value: '#06B6D4' },
+  { id: 'nc_rose', kind: 'nameColor', name: 'Hibiscus', price: 40, value: '#EC4899' },
+  // Bannières (bandeau en haut de la carte profil)
+  { id: 'bn_savane', kind: 'banner', name: 'Savane', price: 40, value: 'linear-gradient(90deg,#B45309,#F59E0B)' },
+  { id: 'bn_lagune', kind: 'banner', name: 'Lagune', price: 40, value: 'linear-gradient(90deg,#0E7490,#22D3EE)' },
+  { id: 'bn_foret', kind: 'banner', name: 'Forêt', price: 50, value: 'linear-gradient(90deg,#065F46,#34D399)' },
+  { id: 'bn_crepuscule', kind: 'banner', name: 'Crépuscule', price: 55, value: 'linear-gradient(90deg,#7C2D12,#DB2777,#7C3AED)' },
+  { id: 'bn_nuit', kind: 'banner', name: 'Nuit étoilée', price: 60, value: 'linear-gradient(90deg,#0F172A,#1E3A8A,#4C1D95)' },
+  { id: 'bn_or', kind: 'banner', name: 'Reflets dorés', price: 70, value: 'linear-gradient(90deg,#78350F,#D4AF37,#FDE68A,#D4AF37)' },
+  { id: 'bn_drapeau', kind: 'banner', name: 'Couleurs d\'Éburnie', price: 80, value: 'linear-gradient(90deg,#F77F00 33%,#FFFFFF 33% 66%,#009E60 66%)' },
+  // Titres (texte sous le nom)
+  { id: 'ti_gardien', kind: 'title', name: 'Gardien du quartier', price: 30, value: 'Gardien du quartier' },
+  { id: 'ti_vigie', kind: 'title', name: 'Vigie attentive', price: 30, value: 'Vigie attentive' },
+  { id: 'ti_ambassadeur', kind: 'title', name: 'Ambassadeur', price: 40, value: 'Ambassadeur' },
+  { id: 'ti_eclaireur', kind: 'title', name: 'Éclaireur', price: 40, value: 'Éclaireur' },
+  { id: 'ti_sage', kind: 'title', name: 'Sage du village', price: 50, value: 'Sage du village' },
+  { id: 'ti_veilleur', kind: 'title', name: 'Veilleur de nuit', price: 60, value: 'Veilleur de nuit' },
+  { id: 'ti_bouclier', kind: 'title', name: 'Bouclier des proches', price: 70, value: 'Bouclier des proches' },
+  { id: 'ti_lanterne', kind: 'title', name: 'Lanterne de la communauté', price: 80, value: 'Lanterne de la communauté' },
+  // Voix de Raphaël
+  { id: 'vo_pose', kind: 'voice', name: 'Posé', price: 50, rate: 0.85, pitch: 0.9 },
+  { id: 'vo_dynamique', kind: 'voice', name: 'Dynamique', price: 50, rate: 1.2, pitch: 1.15 },
+  { id: 'vo_grave', kind: 'voice', name: 'Grave', price: 70, rate: 0.95, pitch: 0.6 },
+  { id: 'vo_clair', kind: 'voice', name: 'Clair', price: 70, rate: 1.05, pitch: 1.5 },
+  { id: 'vo_radio', kind: 'voice', name: 'Voix radio', price: 90, rate: 1.1, pitch: 0.75 },
+  { id: 'vo_conteur', kind: 'voice', name: 'Conteur', price: 100, rate: 0.9, pitch: 1.1 },
+  // Ambiances (bordure et décor de la carte profil)
+  { id: 'am_fin_annee', kind: 'ambiance', name: 'Fin d\'année', price: 120, value: '#DC2626', emoji: '🎄' },
+  { id: 'am_etoiles', kind: 'ambiance', name: 'Nuit d\'étoiles', price: 100, value: '#6366F1', emoji: '✨' },
+  { id: 'am_savane', kind: 'ambiance', name: 'Savane dorée', price: 100, value: '#F59E0B', emoji: '🌅' },
+  { id: 'am_pluie', kind: 'ambiance', name: 'Saison des pluies', price: 120, value: '#0EA5E9', emoji: '🌧️' },
+  { id: 'am_fete', kind: 'ambiance', name: 'Jour de fête', price: 150, value: '#EC4899', emoji: '🎉' }
+];
+
+export const getStyleItem = (id: string | null | undefined): StyleItem | undefined =>
+  id ? STYLE_CATALOG.find((i) => i.id === id) : undefined;
+
+export const styleFieldForKind = (kind: string): string | undefined =>
+  STYLE_KINDS.find((k) => k.id === kind)?.field;

@@ -38,3 +38,90 @@ describe('Connexions en direct : comptes supprimés séparés', () => {
     expect(read('src/components/founder/FounderLiveConnections.tsx')).toContain('Supprimés / inexistants');
   });
 });
+
+describe('Signalements de publications visibles par le Fondateur', () => {
+  it('la liste « Signalées » ne dépend plus d’un statut FLAGGED que le serveur ne pose jamais', () => {
+    const m = read('src/components/founder/ModerationCenter.tsx');
+    const h = read('src/hooks/useFounderPendingCounts.ts');
+    expect(m).toContain("where('reportCount', '>', 0)");
+    expect(h).toContain("where('reportCount', '>', 0)");
+  });
+});
+
+describe('Parrainage : bonus piloté par le Fondateur', () => {
+  const s = read('server.ts');
+  it('les routes de bonus sont réservées au Fondateur et refusent un bonus à 0', () => {
+    const block = s.slice(s.indexOf('/api/founder/referral/settings'), s.indexOf('Voisinage : groupes privés'));
+    expect((block.match(/verifyFounderAuth/g) || []).length).toBeGreaterThanOrEqual(4);
+    expect(block).toContain("Définis d'abord le bonus");
+    expect(block).toContain('Conditions non remplies');
+    expect(block).toContain('rewardStatus: "GRANTED"');
+  });
+  it('le bouton Parrainage du profil dépend des modules activés par le Fondateur', () => {
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("checkVisible('community_trust') && checkVisible('referral')");
+  });
+});
+
+describe('Campagnes automatiques + annonces dans Communication & Alertes', () => {
+  const s = read('server.ts');
+  it('le module campagnes est masqué par défaut et le moteur l’ignore tant qu’il n’est pas actif', () => {
+    const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'campaigns');
+    expect(m?.status).toBe('HIDDEN');
+    expect(s).toContain('if (!(await isModuleStatusActive("campaigns"))) return;');
+  });
+  it('chaque palier n’est versé qu’une fois et respecte le plafond', () => {
+    expect(s).toContain('campaignRewards');
+    expect(s).toContain('granted + tokens > budget');
+    expect(s).toContain('if (rs.exists) return "DONE";');
+  });
+  it('les routes de gestion sont réservées au Fondateur', () => {
+    const block = s.slice(s.indexOf('/api/founder/communications'), s.indexOf('grantCampaignTier'));
+    expect((block.match(/verifyFounderAuth/g) || []).length).toBeGreaterThanOrEqual(7);
+  });
+  it('les annonces vont dans Communication & Alertes, pas dans les notifications', () => {
+    expect(read('src/components/Views/CommunicationsView.tsx')).toContain('CommunicationsService.list()');
+    expect(read('src/components/Navigation/LeftDrawer.tsx')).toContain('commUnread');
+  });
+});
+
+describe('Boutique de style (jetons)', () => {
+  const s = read('server.ts');
+  it('le module est masqué par défaut', () => {
+    expect(CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'style_shop')?.status).toBe('HIDDEN');
+  });
+  it('l’achat vérifie le prix, le solde et la possession dans une transaction', () => {
+    const b = s.slice(s.indexOf('/api/style/purchase'), s.indexOf('/api/style/equip'));
+    expect(b).toContain('runTransaction');
+    expect(b).toContain('PRICE_CHANGED');
+    expect(b).toContain('INSUFFICIENT_FUNDS');
+    expect(b).toContain('OWNED');
+    expect(b).toContain('gateStyleShop');
+  });
+  it('on ne peut équiper qu’un article possédé, et le Fondateur règle les prix', () => {
+    expect(s).toContain("Tu ne possèdes pas cet article.");
+    const f = s.slice(s.indexOf('/api/founder/style/settings'));
+    expect(f).toContain('verifyFounderAuth');
+  });
+  it('le catalogue a des prix entiers positifs et des identifiants uniques', async () => {
+    const { STYLE_CATALOG } = await import('../shared/styleShop');
+    const ids = STYLE_CATALOG.map((i) => i.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    STYLE_CATALOG.forEach((i) => { expect(Number.isInteger(i.price) && i.price > 0).toBe(true); });
+  });
+});
+
+describe('Boutique de style : ventes et éditions limitées', () => {
+  const s = read('server.ts');
+  it('les ventes sont comptées dans la même transaction que l’achat', () => {
+    const b = s.slice(s.indexOf('/api/style/purchase'), s.indexOf('/api/style/equip'));
+    expect(b).toContain('styleStats');
+    expect(b).toContain('EDITION_CLOSED');
+  });
+  it('le tableau de ventes est réservé au Fondateur', () => {
+    const b = s.slice(s.indexOf('/api/founder/style/stats'), s.indexOf('/api/founder/style/stats') + 400);
+    expect(b).toContain('verifyFounderAuth');
+  });
+  it('les annonces de boutique vont dans Communication & Alertes', () => {
+    expect(read('src/components/founder/StyleShopAdmin.tsx')).toContain('CommunicationsService.founderPublish');
+  });
+});
