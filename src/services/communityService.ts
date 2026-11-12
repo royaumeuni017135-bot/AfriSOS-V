@@ -73,3 +73,12 @@ export const StyleService = {
   founderSaveSettings: (priceOverrides: Record<string, number>, disabled: string[], editions: Record<string, { maxQuantity?: number; endsAt?: string }>) => api<{ success: boolean }>('POST', '/api/founder/style/settings', { priceOverrides, disabled, editions }),
   founderStats: () => api<{ items: Array<{ itemId: string; sold: number; tokensSpent: number; lastSoldAt: string | null }>; totalSold: number; totalTokens: number }>('GET', '/api/founder/style/stats')
 };
+
+export const WheelService = {
+  state: () => api<{ cost: number; dailyLimit: number; usedToday: number; balance: number; tosAccepted: boolean; blocked: boolean; prizes: Array<{ id: string; label: string; emoji: string; type: string }> }>('GET', '/api/wheel/state'),
+  acceptTos: () => api<{ success: boolean }>('POST', '/api/wheel/accept-tos', { adult: true, agree: true }),
+  spin: (expectedCost: number) => api<{ prize: { id: string; label: string; emoji: string }; won: number; styleName: string | null; balance: number; usedToday: number; dailyLimit: number }>('POST', '/api/wheel/spin', { expectedCost }),
+  founderSettings: () => api<{ cost: number; dailyLimit: number; weights: Record<string, number> }>('GET', '/api/founder/wheel/settings'),
+  founderSaveSettings: (cost: number, dailyLimit: number, weights: Record<string, number>) => api<{ expectedReturn: number }>('POST', '/api/founder/wheel/settings', { cost, dailyLimit, weights }),
+  founderStats: () => api<{ spins: number; tokensIn: number; tokensOut: number; styleWins: number; byPrize: Record<string, number>; recentWins: Array<{ label: string; tokens: number; createdAt: string }> }>('GET', '/api/founder/wheel/stats')
+};
