@@ -1209,19 +1209,9 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                       className="w-full max-w-full h-full object-cover select-none" 
                     />
                   ) : (
-                    <video
-                      src={firstMedia.url?.includes('#') ? firstMedia.url : `${firstMedia.url}#t=0.1`}
-                      preload="metadata"
-                      playsInline
-                      muted
-                      onLoadedMetadata={(e) => {
-                        const v = e.currentTarget;
-                        if (v.videoWidth > 0 && v.videoHeight > 0 && firstMedia.url) {
-                          KNOWN_MEDIA_RATIOS.set(firstMedia.url, v.videoWidth / v.videoHeight);
-                        }
-                      }}
-                      className="w-full max-w-full h-full object-cover pointer-events-none"
-                      style={{ backgroundColor: '#09090b' }}
+                    <VisibleOnlyVideoThumb
+                      src={firstMedia.url?.includes('#') ? firstMedia.url! : `${firstMedia.url}#t=0.1`}
+                      onRatio={(ratio) => { if (firstMedia.url) KNOWN_MEDIA_RATIOS.set(firstMedia.url, ratio); }}
                     />
                   )}
 
@@ -1746,6 +1736,40 @@ function areFeedCardPropsEqual(prev: FeedCardProps, next: FeedCardProps): boolea
     p1.commentsDisabled === p2.commentsDisabled
   );
 }
+
+/**
+ * Aperçu vidéo sans affiche : la balise <video> n'existe que lorsque la carte est à l'écran.
+ * Évite d'empiler des dizaines de décodeurs vidéo dans une longue liste (artefacts graphiques sur Android).
+ */
+const VisibleOnlyVideoThumb: React.FC<{ src: string; onRatio: (ratio: number) => void }> = ({ src, onRatio }) => {
+  const holder = React.useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = React.useState(false);
+  React.useEffect(() => {
+    const el = holder.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
+    const io = new IntersectionObserver((entries) => { for (const e of entries) setVisible(e.isIntersecting); }, { rootMargin: '150px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <div ref={holder} className="w-full h-full" style={{ backgroundColor: '#09090b' }}>
+      {visible && (
+        <video
+          src={src}
+          preload="metadata"
+          playsInline
+          muted
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget;
+            if (v.videoWidth > 0 && v.videoHeight > 0) onRatio(v.videoWidth / v.videoHeight);
+          }}
+          className="w-full max-w-full h-full object-cover pointer-events-none"
+          style={{ backgroundColor: '#09090b' }}
+        />
+      )}
+    </div>
+  );
+};
 
 export const FeedCard = React.memo(FeedCardComponent, areFeedCardPropsEqual);
 

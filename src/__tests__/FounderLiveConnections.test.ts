@@ -246,3 +246,26 @@ describe('Boutique de style : le profil reçoit les articles équipés', () => {
     expect(a).toContain('styleAmbiance: uData.styleAmbiance');
   });
 });
+
+describe('Liste de publications : pas de pile de vidéos', () => {
+  it('l’aperçu vidéo sans affiche ne charge la vidéo que lorsque la carte est visible', () => {
+    const f = read('src/components/shared/FeedCard.tsx');
+    expect(f).toContain('VisibleOnlyVideoThumb');
+    expect(f).toContain('IntersectionObserver');
+  });
+});
+
+describe('Réglages de Raphaël : les voix achetées agissent vraiment', () => {
+  it('carte de voix équipée, test avec la voix équipée, réglages gratuits réduits', async () => {
+    const c = read('src/components/Views/CopilotView.tsx');
+    expect(c).toContain('<RaphaelVoiceShelf');
+    expect(c).toContain('equippedVoice?.rate');
+    const sh = read('src/components/Copilot/RaphaelVoiceShelf.tsx');
+    expect(sh).toContain("StyleService.equip('voice', null)");
+    expect(sh).toContain('StyleService.purchase');
+    const { FREE_VOICE_PRESETS } = await import('../components/Copilot/RaphaelVoiceShelf');
+    expect(FREE_VOICE_PRESETS.length).toBe(2);
+    const { STYLE_CATALOG } = await import('../shared/styleShop');
+    expect(STYLE_CATALOG.some((i) => i.id === 'vo_alerte')).toBe(true);
+  });
+});
