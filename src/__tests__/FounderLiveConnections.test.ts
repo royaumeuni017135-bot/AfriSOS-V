@@ -229,3 +229,20 @@ describe('Portefeuille : crédit FCFA', () => {
     expect(w).toContain('jamais retirable en argent');
   });
 });
+
+describe('Boutique de style : la bannière équipée se voit', () => {
+  it('bannière visible et profil rafraîchi après achat/équipement', () => {
+    const p = read('src/components/Views/ProfileView.tsx');
+    expect(p).toContain('equipped-banner');
+    expect(p).toContain('onChanged=');
+    expect(read('src/components/profile/StyleShopModal.tsx')).toContain('onChanged?.()');
+  });
+});
+
+describe('Boutique de style : le profil reçoit les articles équipés', () => {
+  it('AuthContext copie les champs style* du profil Firestore', () => {
+    const a = read('src/context/AuthContext.tsx');
+    expect(a).toContain('styleBanner: uData?.styleBanner');
+    expect(a).toContain('styleAmbiance: uData.styleAmbiance');
+  });
+});
