@@ -66,9 +66,10 @@ export const CampaignService = {
 
 import type { StyleItem } from '../shared/styleShop';
 export const StyleService = {
-  catalog: () => api<{ items: StyleItem[]; owned: string[]; equipped: Record<string, string | null>; balance: number }>('GET', '/api/style/catalog'),
+  catalog: () => api<{ items: Array<StyleItem & { edition?: { maxQuantity: number | null; endsAt: string | null; remaining: number | null } | null }>; owned: string[]; equipped: Record<string, string | null>; balance: number }>('GET', '/api/style/catalog'),
   purchase: (itemId: string, expectedPrice: number) => api<{ balance: number }>('POST', '/api/style/purchase', { itemId, expectedPrice }),
   equip: (kind: string, itemId: string | null) => api<{ success: boolean }>('POST', '/api/style/equip', { kind, itemId }),
-  founderSettings: () => api<{ priceOverrides: Record<string, number>; disabled: string[] }>('GET', '/api/founder/style/settings'),
-  founderSaveSettings: (priceOverrides: Record<string, number>, disabled: string[]) => api<{ success: boolean }>('POST', '/api/founder/style/settings', { priceOverrides, disabled })
+  founderSettings: () => api<{ priceOverrides: Record<string, number>; disabled: string[]; editions: Record<string, { maxQuantity?: number; endsAt?: string }> }>('GET', '/api/founder/style/settings'),
+  founderSaveSettings: (priceOverrides: Record<string, number>, disabled: string[], editions: Record<string, { maxQuantity?: number; endsAt?: string }>) => api<{ success: boolean }>('POST', '/api/founder/style/settings', { priceOverrides, disabled, editions }),
+  founderStats: () => api<{ items: Array<{ itemId: string; sold: number; tokensSpent: number; lastSoldAt: string | null }>; totalSold: number; totalTokens: number }>('GET', '/api/founder/style/stats')
 };

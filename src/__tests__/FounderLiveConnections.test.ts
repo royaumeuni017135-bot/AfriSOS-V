@@ -109,3 +109,19 @@ describe('Boutique de style (jetons)', () => {
     STYLE_CATALOG.forEach((i) => { expect(Number.isInteger(i.price) && i.price > 0).toBe(true); });
   });
 });
+
+describe('Boutique de style : ventes et éditions limitées', () => {
+  const s = read('server.ts');
+  it('les ventes sont comptées dans la même transaction que l’achat', () => {
+    const b = s.slice(s.indexOf('/api/style/purchase'), s.indexOf('/api/style/equip'));
+    expect(b).toContain('styleStats');
+    expect(b).toContain('EDITION_CLOSED');
+  });
+  it('le tableau de ventes est réservé au Fondateur', () => {
+    const b = s.slice(s.indexOf('/api/founder/style/stats'), s.indexOf('/api/founder/style/stats') + 400);
+    expect(b).toContain('verifyFounderAuth');
+  });
+  it('les annonces de boutique vont dans Communication & Alertes', () => {
+    expect(read('src/components/founder/StyleShopAdmin.tsx')).toContain('CommunicationsService.founderPublish');
+  });
+});

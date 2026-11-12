@@ -15,7 +15,7 @@ const Preview: React.FC<{ item: StyleItem }> = ({ item }) => {
 
 export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [kind, setKind] = useState<StyleKind>('nameColor');
-  const [items, setItems] = useState<StyleItem[]>([]);
+  const [items, setItems] = useState<Array<StyleItem & { edition?: { maxQuantity: number | null; endsAt: string | null; remaining: number | null } | null }>>([]);
   const [owned, setOwned] = useState<string[]>([]);
   const [equipped, setEquipped] = useState<Record<string, string | null>>({});
   const [balance, setBalance] = useState(0);
@@ -73,6 +73,11 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   {!isOwned && <span className="text-[11px] font-mono font-bold text-[#D4AF37]">{it.price} jetons</span>}
                   {isOwned && <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">{isOn ? '✓ Équipé' : 'Possédé'}</span>}
                 </div>
+                {it.edition && (
+                  <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                    ⏳ Édition limitée{it.edition.remaining !== null ? ` · ${it.edition.remaining} restant(s)` : ''}{it.edition.endsAt ? ` · jusqu'au ${new Date(it.edition.endsAt).toLocaleDateString('fr-FR')}` : ''}
+                  </p>
+                )}
                 <Preview item={it} />
                 <div>
                   {!isOwned ? (

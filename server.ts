@@ -22657,7 +22657,18 @@ async function startServer() {
       }
     }
     const disabled: string[] = Array.isArray(d.disabled) ? d.disabled.map((x: any) => String(x)).slice(0, 200) : [];
-    return { priceOverrides, disabled };
+    const editions: Record<string, { maxQuantity?: number; endsAt?: string }> = {};
+    if (d.editions && typeof d.editions === "object") {
+      for (const [k, v] of Object.entries(d.editions as Record<string, any>)) {
+        const mq = Math.floor(Number(v?.maxQuantity));
+        const ends = v?.endsAt && Number.isFinite(Date.parse(String(v.endsAt))) ? new Date(String(v.endsAt)).toISOString() : undefined;
+        const e: { maxQuantity?: number; endsAt?: string } = {};
+        if (Number.isFinite(mq) && mq >= 1 && mq <= 100000) e.maxQuantity = mq;
+        if (ends) e.endsAt = ends;
+        if (e.maxQuantity || e.endsAt) editions[k] = e;
+      }
+    }
+    return { priceOverrides, disabled, editions };
   };
   const gateStyleShop = async (req: express.Request, res: express.Response): Promise<boolean> => {
     const check = await assertModuleOperationalForCitizen(req, "style_shop", "Boutique de style", { defaultStatus: "HIDDEN" });
@@ -22675,8 +22686,9 @@ async function startServer() {
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
       if (!(await gateStyleShop(req, res))) return;
       const { STYLE_CATALOG, STYLE_KINDS } = await import("./src/shared/styleShop");
-      const [settings, invSnap, userSnap, mainW, curW] = await Promise.all([
+      const [settings, statsSnap, invSnap, userSnap, mainW, curW] = await Promise.all([
         readStyleSettings(),
+        adminDb.collection("styleStats").get(),
         adminDb.collection("users").doc(authUser.uid).collection("styleInventory").get(),
         adminDb.collection("users").doc(authUser.uid).get(),
         adminDb.collection("users").doc(authUser.uid).collection("tokenWallet").doc("main").get(),
@@ -22686,9 +22698,18 @@ async function startServer() {
       const u: any = userSnap.data() || {};
       const equipped: Record<string, string | null> = {};
       STYLE_KINDS.forEach(k => { equipped[k.id] = u[k.field] || null; });
+      const sold: Record<string, number> = {};
+      statsSnap.docs.forEach(d => { sold[d.id] = Number((d.data() as any)?.sold || 0); });
+      const nowMs = Date.now();
       const items = STYLE_CATALOG
         .filter(i => !settings.disabled.includes(i.id) || owned.includes(i.id))
-        .map(i => ({ ...i, price: settings.priceOverrides[i.id] ?? i.price }));
+        .map(i => {
+          const ed = settings.editions[i.id];
+          const edition = ed ? { maxQuantity: ed.maxQuantity || null, endsAt: ed.endsAt || null, remaining: ed.maxQuantity ? Math.max(0, ed.maxQuantity - (sold[i.id] || 0)) : null } : null;
+          const closed = Boolean(edition && ((edition.remaining !== null && edition.remaining <= 0) || (edition.endsAt && Date.parse(edition.endsAt) < nowMs)));
+          return { ...i, price: settings.priceOverrides[i.id] ?? i.price, edition, closed };
+        })
+        .filter(i => !i.closed || owned.includes(i.id));
       const balance = Math.floor(Number(mainW.exists ? mainW.data()?.balance : (curW.exists ? curW.data()?.balance : 0)) || 0);
       return res.json({ success: true, items, owned, equipped, balance });
     } catch (e: any) {
@@ -22717,9 +22738,14 @@ async function startServer() {
       const invRef = adminDb.collection("users").doc(uid).collection("styleInventory").doc(item.id);
       const mainRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
       const curRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
+      const statRef = adminDb.collection("styleStats").doc(item.id);
+      const edition = settings.editions[item.id];
       const out = await adminDb.runTransaction(async (tx) => {
-        const [inv, ms, cs] = await Promise.all([tx.get(invRef), tx.get(mainRef), tx.get(curRef)]);
+        const [inv, ms, cs, st] = await Promise.all([tx.get(invRef), tx.get(mainRef), tx.get(curRef), tx.get(statRef)]);
         if (inv.exists) return { code: "OWNED" as const };
+        const soldNow = Number(st.exists ? st.data()?.sold : 0) || 0;
+        if (edition?.endsAt && Date.parse(edition.endsAt) < Date.now()) return { code: "CLOSED" as const };
+        if (edition?.maxQuantity && soldNow >= edition.maxQuantity) return { code: "CLOSED" as const };
         const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cs.exists ? cs.data()?.balance : 0)) || 0);
         if (bal < price) return { code: "FUNDS" as const, bal };
         const nb = bal - price;
@@ -22728,9 +22754,11 @@ async function startServer() {
         const lref = adminDb!.collection("tokenLedger").doc();
         tx.set(lref, { id: lref.id, uid, type: "style_purchase", amount: -price, balanceAfter: nb, note: `Boutique de style : ${item.name}`, createdAt: nowIso });
         tx.set(invRef, { itemId: item.id, kind: item.kind, pricePaid: price, purchasedAt: nowIso });
+        tx.set(statRef, { itemId: item.id, kind: item.kind, sold: soldNow + 1, tokensSpent: (Number(st.exists ? st.data()?.tokensSpent : 0) || 0) + price, lastSoldAt: nowIso }, { merge: true });
         return { code: "OK" as const, nb };
       });
       if (out.code === "OWNED") return res.status(409).json({ success: false, error: "Tu possèdes déjà cet article." });
+      if (out.code === "CLOSED") return res.status(409).json({ success: false, error: "Cette édition limitée est terminée.", code: "EDITION_CLOSED" });
       if (out.code === "FUNDS") return res.status(402).json({ success: false, error: "Jetons insuffisants.", code: "INSUFFICIENT_FUNDS" });
       return res.json({ success: true, balance: out.nb });
     } catch (e: any) {
@@ -22783,8 +22811,27 @@ async function startServer() {
       if (known.has(k) && Number.isFinite(n) && n >= 1 && n <= 10000) priceOverrides[k] = n;
     }
     const disabled = (Array.isArray(req.body?.disabled) ? req.body.disabled : []).map((x: any) => String(x)).filter((x: string) => known.has(x));
-    await STYLE_SETTINGS_REF().set({ priceOverrides, disabled, updatedAt: new Date().toISOString(), updatedBy: f.email || "" });
-    return res.json({ success: true, priceOverrides, disabled });
+    const editions: Record<string, { maxQuantity?: number; endsAt?: string }> = {};
+    for (const [k, v] of Object.entries(req.body?.editions || {}) as Array<[string, any]>) {
+      if (!known.has(k)) continue;
+      const mq = Math.floor(Number(v?.maxQuantity));
+      const t = v?.endsAt ? Date.parse(String(v.endsAt)) : NaN;
+      const e: { maxQuantity?: number; endsAt?: string } = {};
+      if (Number.isFinite(mq) && mq >= 1 && mq <= 100000) e.maxQuantity = mq;
+      if (Number.isFinite(t)) e.endsAt = new Date(t).toISOString();
+      if (e.maxQuantity || e.endsAt) editions[k] = e;
+    }
+    await STYLE_SETTINGS_REF().set({ priceOverrides, disabled, editions, updatedAt: new Date().toISOString(), updatedBy: f.email || "" });
+    return res.json({ success: true, priceOverrides, disabled, editions });
+  });
+
+  app.get("/api/founder/style/stats", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const snap = await adminDb.collection("styleStats").get();
+    const items = snap.docs.map(d => { const x: any = d.data(); return { itemId: d.id, sold: Number(x.sold || 0), tokensSpent: Number(x.tokensSpent || 0), lastSoldAt: x.lastSoldAt || null }; });
+    return res.json({ success: true, items, totalSold: items.reduce((a, b) => a + b.sold, 0), totalTokens: items.reduce((a, b) => a + b.tokensSpent, 0) });
   });
 
   // --- Voisinage : groupes privés (accès par code, tout passe par le serveur) ---
