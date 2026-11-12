@@ -221,3 +221,11 @@ describe('Rappel « jetons non retirables » sur chaque écran de jetons', () =>
     expect(read(f)).toContain('<TokenTermsNotice');
   });
 });
+
+describe('Portefeuille : crédit FCFA', () => {
+  it('précise que le crédit paie les abonnements et les jetons, jamais retirable', () => {
+    const w = read('src/components/Views/WalletView.tsx');
+    expect(w).toContain('wallet-xof-notice');
+    expect(w).toContain('jamais retirable en argent');
+  });
+});

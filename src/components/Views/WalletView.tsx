@@ -794,6 +794,9 @@ export const WalletView: React.FC<WalletViewProps> = ({
             </h1>
             <span className="text-sm font-black text-[var(--text-primary)] font-mono">XOF</span>
           </div>
+          <p data-testid="wallet-xof-notice" className="text-[10px] leading-snug text-[var(--text-secondary)] pt-1">
+            Ce crédit en FCFA sert à payer tes abonnements et, si besoin, à acheter des jetons. Il n'est jamais retirable en argent.
+          </p>
         </div>
 
         <div className={`grid gap-2 ${isRechargeVisible ? 'grid-cols-2' : 'grid-cols-1'}`}>
