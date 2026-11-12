@@ -10823,8 +10823,8 @@ QUESTION :
       callModel: callGeminiWithTimeout,
       cooldowns: modelFailureCooldowns,
       attemptsRecord,
-      primaryTimeoutMs: 10000,
-      fallbackTimeoutMs: 6000
+      primaryTimeoutMs: 15000,
+      fallbackTimeoutMs: 8000
     });
     const totalAttempts = executionResult ? executionResult.totalAttempts : attemptsRecord.length;
 
@@ -10861,9 +10861,13 @@ QUESTION :
         }
       }
 
+      // Diagnostic visible UNIQUEMENT par le Fondateur : indique pourquoi chaque modèle a échoué (429 quota, 404, timeout...)
+      const founderDiagnostic = isUserFounder && attemptsRecord.length > 0
+        ? `\n\n[Diagnostic Fondateur] ${attemptsRecord.map(a => `${a.model} → ${a.result} (${a.durationMs} ms)`).join(' | ')}`
+        : '';
       const fallbackText = fallbackClientActions.length > 0
         ? buildLocalActionConfirmationText(fallbackClientActions)
-        : "Je n'ai pas pu répondre, réessaie dans un instant.";
+        : "Je n'ai pas pu répondre, réessaie dans un instant." + founderDiagnostic;
 
       if (adminDb) {
         adminDb.collection("raphael_logs").add({
