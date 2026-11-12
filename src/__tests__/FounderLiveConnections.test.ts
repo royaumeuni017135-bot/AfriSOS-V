@@ -246,3 +246,11 @@ describe('Boutique de style : le profil reçoit les articles équipés', () => {
     expect(a).toContain('styleAmbiance: uData.styleAmbiance');
   });
 });
+
+describe('Liste de publications : pas de pile de vidéos', () => {
+  it('l’aperçu vidéo sans affiche ne charge la vidéo que lorsque la carte est visible', () => {
+    const f = read('src/components/shared/FeedCard.tsx');
+    expect(f).toContain('VisibleOnlyVideoThumb');
+    expect(f).toContain('IntersectionObserver');
+  });
+});
