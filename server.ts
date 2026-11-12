@@ -22643,6 +22643,150 @@ async function startServer() {
     }
   });
 
+  // =====================================================================
+  // BOUTIQUE DE STYLE (cosmétiques en jetons) — module « style_shop », masqué par défaut
+  // =====================================================================
+  const STYLE_SETTINGS_REF = () => adminDb!.collection("systemSettings").doc("styleShop");
+  const readStyleSettings = async () => {
+    const d: any = (await STYLE_SETTINGS_REF().get()).data() || {};
+    const priceOverrides: Record<string, number> = {};
+    if (d.priceOverrides && typeof d.priceOverrides === "object") {
+      for (const [k, v] of Object.entries(d.priceOverrides)) {
+        const n = Math.floor(Number(v));
+        if (Number.isFinite(n) && n >= 1 && n <= 10000) priceOverrides[k] = n;
+      }
+    }
+    const disabled: string[] = Array.isArray(d.disabled) ? d.disabled.map((x: any) => String(x)).slice(0, 200) : [];
+    return { priceOverrides, disabled };
+  };
+  const gateStyleShop = async (req: express.Request, res: express.Response): Promise<boolean> => {
+    const check = await assertModuleOperationalForCitizen(req, "style_shop", "Boutique de style", { defaultStatus: "HIDDEN" });
+    if (!check.allowed) {
+      res.status(check.status || 403).json({ success: false, error: check.error || "Service indisponible.", code: "MODULE_INACTIVE" });
+      return false;
+    }
+    return true;
+  };
+
+  app.get("/api/style/catalog", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateStyleShop(req, res))) return;
+      const { STYLE_CATALOG, STYLE_KINDS } = await import("./src/shared/styleShop");
+      const [settings, invSnap, userSnap, mainW, curW] = await Promise.all([
+        readStyleSettings(),
+        adminDb.collection("users").doc(authUser.uid).collection("styleInventory").get(),
+        adminDb.collection("users").doc(authUser.uid).get(),
+        adminDb.collection("users").doc(authUser.uid).collection("tokenWallet").doc("main").get(),
+        adminDb.collection("users").doc(authUser.uid).collection("tokenWallet").doc("current").get()
+      ]);
+      const owned = invSnap.docs.map(d => d.id);
+      const u: any = userSnap.data() || {};
+      const equipped: Record<string, string | null> = {};
+      STYLE_KINDS.forEach(k => { equipped[k.id] = u[k.field] || null; });
+      const items = STYLE_CATALOG
+        .filter(i => !settings.disabled.includes(i.id) || owned.includes(i.id))
+        .map(i => ({ ...i, price: settings.priceOverrides[i.id] ?? i.price }));
+      const balance = Math.floor(Number(mainW.exists ? mainW.data()?.balance : (curW.exists ? curW.data()?.balance : 0)) || 0);
+      return res.json({ success: true, items, owned, equipped, balance });
+    } catch (e: any) {
+      console.error("[Style catalog]", e);
+      return res.status(500).json({ success: false, error: "Erreur de lecture de la boutique." });
+    }
+  });
+
+  app.post("/api/style/purchase", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (rejectIfEmailUnverified(res, authUser)) return;
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateStyleShop(req, res))) return;
+      const { STYLE_CATALOG } = await import("./src/shared/styleShop");
+      const itemId = cleanText(req.body?.itemId, 64);
+      const item = STYLE_CATALOG.find(i => i.id === itemId);
+      if (!item) return res.status(404).json({ success: false, error: "Article introuvable." });
+      const settings = await readStyleSettings();
+      if (settings.disabled.includes(item.id)) return res.status(409).json({ success: false, error: "Cet article n'est plus disponible." });
+      const price = settings.priceOverrides[item.id] ?? item.price;
+      if (Number(req.body?.expectedPrice) !== price) return res.status(409).json({ success: false, error: "Le prix a changé. Rouvre la boutique pour voir le nouveau prix.", code: "PRICE_CHANGED" });
+      const uid = authUser.uid;
+      const nowIso = new Date().toISOString();
+      const invRef = adminDb.collection("users").doc(uid).collection("styleInventory").doc(item.id);
+      const mainRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
+      const curRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
+      const out = await adminDb.runTransaction(async (tx) => {
+        const [inv, ms, cs] = await Promise.all([tx.get(invRef), tx.get(mainRef), tx.get(curRef)]);
+        if (inv.exists) return { code: "OWNED" as const };
+        const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cs.exists ? cs.data()?.balance : 0)) || 0);
+        if (bal < price) return { code: "FUNDS" as const, bal };
+        const nb = bal - price;
+        tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+        tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+        const lref = adminDb!.collection("tokenLedger").doc();
+        tx.set(lref, { id: lref.id, uid, type: "style_purchase", amount: -price, balanceAfter: nb, note: `Boutique de style : ${item.name}`, createdAt: nowIso });
+        tx.set(invRef, { itemId: item.id, kind: item.kind, pricePaid: price, purchasedAt: nowIso });
+        return { code: "OK" as const, nb };
+      });
+      if (out.code === "OWNED") return res.status(409).json({ success: false, error: "Tu possèdes déjà cet article." });
+      if (out.code === "FUNDS") return res.status(402).json({ success: false, error: "Jetons insuffisants.", code: "INSUFFICIENT_FUNDS" });
+      return res.json({ success: true, balance: out.nb });
+    } catch (e: any) {
+      console.error("[Style purchase]", e);
+      return res.status(500).json({ success: false, error: "Erreur lors de l'achat." });
+    }
+  });
+
+  app.post("/api/style/equip", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateStyleShop(req, res))) return;
+      const { STYLE_CATALOG, styleFieldForKind } = await import("./src/shared/styleShop");
+      const kind = cleanText(req.body?.kind, 20);
+      const field = styleFieldForKind(kind);
+      if (!field) return res.status(400).json({ success: false, error: "Catégorie invalide." });
+      const rawId = req.body?.itemId ? cleanText(req.body.itemId, 64) : "";
+      if (rawId) {
+        const item = STYLE_CATALOG.find(i => i.id === rawId && i.kind === kind);
+        if (!item) return res.status(404).json({ success: false, error: "Article introuvable." });
+        const inv = await adminDb.collection("users").doc(authUser.uid).collection("styleInventory").doc(rawId).get();
+        if (!inv.exists) return res.status(403).json({ success: false, error: "Tu ne possèdes pas cet article." });
+      }
+      await adminDb.collection("users").doc(authUser.uid).set({ [field]: rawId || null, updatedAt: new Date().toISOString() }, { merge: true });
+      return res.json({ success: true, kind, itemId: rawId || null });
+    } catch (e: any) {
+      console.error("[Style equip]", e);
+      return res.status(500).json({ success: false, error: "Erreur d'équipement." });
+    }
+  });
+
+  app.get("/api/founder/style/settings", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    return res.json({ success: true, ...(await readStyleSettings()) });
+  });
+
+  app.post("/api/founder/style/settings", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const { STYLE_CATALOG } = await import("./src/shared/styleShop");
+    const known = new Set(STYLE_CATALOG.map(i => i.id));
+    const priceOverrides: Record<string, number> = {};
+    for (const [k, v] of Object.entries(req.body?.priceOverrides || {})) {
+      const n = Math.floor(Number(v));
+      if (known.has(k) && Number.isFinite(n) && n >= 1 && n <= 10000) priceOverrides[k] = n;
+    }
+    const disabled = (Array.isArray(req.body?.disabled) ? req.body.disabled : []).map((x: any) => String(x)).filter((x: string) => known.has(x));
+    await STYLE_SETTINGS_REF().set({ priceOverrides, disabled, updatedAt: new Date().toISOString(), updatedBy: f.email || "" });
+    return res.json({ success: true, priceOverrides, disabled });
+  });
+
   // --- Voisinage : groupes privés (accès par code, tout passe par le serveur) ---
   const getGroupAsMember = async (groupId: string, uid: string) => {
     const snap = await adminDb!.collection("neighborhoodGroups").doc(groupId).get();

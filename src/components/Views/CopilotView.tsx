@@ -54,6 +54,7 @@ import { PublicationService } from '../../services/PublicationService';
 import { calculateGeneralRisk } from '../../services/IntelligenceService';
 import { isMockIncident } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
+import { getStyleItem } from '../../shared/styleShop';
 import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
@@ -842,8 +843,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       utterance.lang = 'fr-FR';
 
       // Application exacte des paramètres de vitesse (rate) et de tonalité (pitch) stockés dans la configuration locale
-      utterance.rate = Math.max(0.6, Math.min(1.8, playbackSpeed || 1.0));
-      utterance.pitch = Math.max(0.4, Math.min(1.8, voicePitch || 1.0));
+      // Voix achetée dans la Boutique de style : elle remplace les réglages manuels tant qu'elle est équipée
+      const styleVoice = getStyleItem((user as any)?.styleVoice);
+      utterance.rate = Math.max(0.6, Math.min(1.8, styleVoice?.rate ?? (playbackSpeed || 1.0)));
+      utterance.pitch = Math.max(0.4, Math.min(1.8, styleVoice?.pitch ?? (voicePitch || 1.0)));
       utterance.volume = voiceVolume;
 
       const voices = window.speechSynthesis.getVoices();
