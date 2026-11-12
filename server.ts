@@ -22190,6 +22190,20 @@ async function startServer() {
     return true;
   };
 
+  // Parrainage : fonctionne seul (module « referral_share ») ou via la Communauté de confiance (module « referral »)
+  const gateReferral = async (req: express.Request, res: express.Response): Promise<boolean> => {
+    const solo = await assertModuleOperationalForCitizen(req, "referral_share", "Parrainage", { defaultStatus: "HIDDEN" });
+    if (solo.allowed) return true;
+    const viaCommunity = await assertModuleOperationalForCitizen(req, "referral", "Parrainage", {
+      parentId: "community_trust",
+      parentDisplayName: "Communauté de confiance",
+      defaultStatus: "HIDDEN"
+    });
+    if (viaCommunity.allowed) return true;
+    res.status(solo.status || 403).json({ success: false, error: solo.error || "Service indisponible.", code: "MODULE_INACTIVE" });
+    return false;
+  };
+
   const communityLastPost = new Map<string, number>();
   const cleanText = (v: any, max: number): string =>
     String(v ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
@@ -22208,7 +22222,7 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
-      if (!(await gateCommunity(req, res, "referral", "Parrainage"))) return;
+      if (!(await gateReferral(req, res))) return;
       const ownerRef = adminDb.collection("referralOwners").doc(authUser.uid);
       const ownerSnap = await ownerRef.get();
       let code = ownerSnap.exists ? String(ownerSnap.data()?.code || "") : "";
@@ -22241,7 +22255,7 @@ async function startServer() {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
-      if (!(await gateCommunity(req, res, "referral", "Parrainage"))) return;
+      if (!(await gateReferral(req, res))) return;
       const code = cleanText(req.body?.code, 20).toUpperCase();
       if (!/^AFRI-[A-Z0-9]{6}$/.test(code)) return res.status(400).json({ success: false, error: "Code invalide." });
       const codeRef = adminDb.collection("referralCodes").doc(code);

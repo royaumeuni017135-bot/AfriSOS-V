@@ -2750,5 +2750,29 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     dependencies: [],
     updatedAt: new Date().toISOString(),
     updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  {
+    id: 'referral_share',
+    name: 'Parrainage (carte sur le profil)',
+    shortDescription: 'Mon code et partage WhatsApp, Facebook… directement sur le profil.',
+    description: 'Carte Parrainage affichée sur le Profil : code personnel, partage en un clic et saisie d un code reçu. Fonctionne seule, sans activer la Communauté de confiance. Désactivé par défaut.',
+    category: 'services',
+    status: 'HIDDEN',
+    isCitizenVisible: false,
+    comingSoonMessage: 'Bientôt disponible.',
+    maintenanceMessage: 'Le parrainage est momentanément indisponible.',
+    route: 'profile',
+    componentName: 'ReferralCard',
+    allowGuest: false,
+    allowUser: true,
+    allowedRoles: [],
+    showInNav: false,
+    showInDrawer: false,
+    showInExplore: false,
+    showInProfile: true,
+    showInHome: false,
+    dependencies: [],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
   }
 ];

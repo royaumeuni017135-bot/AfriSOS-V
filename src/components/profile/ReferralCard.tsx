@@ -12,6 +12,9 @@ export const ReferralCard: React.FC<Props> = ({ onOpenMore }) => {
   const [info, setInfo] = useState<{ code: string; count: number; reward?: { tokensReferrer: number; tokensReferee: number } } | null>(null);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [entered, setEntered] = useState('');
+  const [redeemMsg, setRedeemMsg] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,6 +35,19 @@ export const ReferralCard: React.FC<Props> = ({ onOpenMore }) => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch { /* copie impossible : le code reste affiché */ }
+  };
+
+  const redeem = async () => {
+    setRedeeming(true);
+    try {
+      await CommunityService.redeemReferral(entered.trim().toUpperCase());
+      setRedeemMsg('Code enregistré. Merci !');
+      setEntered('');
+    } catch (e: any) {
+      setRedeemMsg(e?.message || 'Code refusé.');
+    } finally {
+      setRedeeming(false);
+    }
   };
 
   const nativeShare = async () => {
@@ -79,8 +95,22 @@ export const ReferralCard: React.FC<Props> = ({ onOpenMore }) => {
           {info.reward && (info.reward.tokensReferrer > 0 || info.reward.tokensReferee > 0) && (
             <p className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37]">Bonus : tu reçois {info.reward.tokensReferrer} jeton(s) et ton proche {info.reward.tokensReferee} jeton(s), une fois son email vérifié et sa première action faite.</p>
           )}
+          <div className="pt-2 border-t border-gray-200 dark:border-gray-800 space-y-1.5">
+            <p className="text-[11px] font-bold text-gray-700 dark:text-gray-300">Tu as reçu un code ?</p>
+            <div className="flex gap-2">
+              <input
+                value={entered}
+                onChange={(e) => setEntered(e.target.value.toUpperCase().slice(0, 11))}
+                placeholder="AFRI-XXXXXX"
+                className="flex-1 min-w-0 rounded-xl border border-[#D4AF37]/40 bg-white dark:bg-black/40 px-3 py-2 text-xs font-mono text-gray-900 dark:text-white"
+                aria-label="Code de parrainage reçu"
+              />
+              <button type="button" disabled={redeeming || entered.length < 11} onClick={redeem} className="px-3 py-2 rounded-xl bg-[#D4AF37] text-black text-[11px] font-black disabled:opacity-40 cursor-pointer">Valider</button>
+            </div>
+            {redeemMsg && <p className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37]">{redeemMsg}</p>}
+          </div>
           {onOpenMore && (
-            <button type="button" onClick={onOpenMore} className="text-[10px] font-bold text-gray-500 dark:text-gray-400 underline cursor-pointer">Entrer un code reçu ou suivre une campagne</button>
+            <button type="button" onClick={onOpenMore} className="text-[10px] font-bold text-gray-500 dark:text-gray-400 underline cursor-pointer">Voir les campagnes en cours</button>
           )}
         </>
       )}

@@ -16,7 +16,7 @@ export const FOUNDER_TAB_MODULES: Partial<Record<FounderTab, { ids: string[]; no
     note: "Page « Qui est derrière AfriSOS ? », ouverte depuis Paramètres. En Maintenance ou Bientôt, le citoyen voit un écran d'attente ; en Masqué ou Désactivé, le bouton disparaît des Paramètres."
   },
   'community-trust': {
-    ids: ['community_trust', 'referral', 'arrival_confirm', 'neighborhood_groups', 'transparency_report', 'campaigns', 'style_shop'],
+    ids: ['referral_share', 'community_trust', 'referral', 'arrival_confirm', 'neighborhood_groups', 'transparency_report', 'campaigns', 'style_shop'],
     note: "Communauté de confiance : le module parent puis chaque service, avec les Campagnes de récompense et la Boutique de style. Tout est masqué par défaut."
   },
   overview: {

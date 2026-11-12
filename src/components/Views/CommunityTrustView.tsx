@@ -352,7 +352,7 @@ export const CommunityTrustView: React.FC<Props> = ({ onBack, onNotify }) => {
       </div>
       {/* Roue Fondateur : activer / masquer chaque service de cette page (invisible pour les citoyens) */}
       <FounderModuleGear
-        ids={['community_trust', 'referral', 'arrival_confirm', 'neighborhood_groups', 'transparency_report', 'campaigns']}
+        ids={['referral_share', 'community_trust', 'referral', 'arrival_confirm', 'neighborhood_groups', 'transparency_report', 'campaigns']}
         note="Communauté de confiance : le module parent puis chaque service. Les changements sont les mêmes que dans le Centre de Déploiement."
       />
     </div>

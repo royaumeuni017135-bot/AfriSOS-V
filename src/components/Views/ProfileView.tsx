@@ -332,7 +332,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const showMonetization = checkVisible('monetization');
   const showProgression = checkVisible('profile_progression');
   const showMyPublications = checkVisible('profile_my_publications') && checkVisible('publications');
-  const showReferralShortcut = checkVisible('community_trust') && checkVisible('referral');
+  // Le parrainage fonctionne seul (module referral_share) ou via la Communauté de confiance
+  const showReferralShortcut = checkVisible('referral_share') || (checkVisible('community_trust') && checkVisible('referral'));
   const showStyleShopShortcut = checkVisible('style_shop');
   const equippedNameColor = getStyleItem((user as any)?.styleNameColor)?.value;
   const equippedBanner = getStyleItem((user as any)?.styleBanner)?.value;
@@ -3116,7 +3117,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       />
 
       {/* Roue Fondateur : activer / masquer la Boutique de style depuis le profil */}
-      <FounderModuleGear ids={['style_shop']} note="Boutique de style (jetons) : tant qu'elle est Masquée, le bouton 🎨 n'apparaît pas pour les citoyens. Pour l'afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
+      <FounderModuleGear ids={['referral_share', 'style_shop']} note="Parrainage (carte 🎁) et Boutique de style (bouton 🎨) : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
 
       {/* Boutique de style Modal */}
       <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} />

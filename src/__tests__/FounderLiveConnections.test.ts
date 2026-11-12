@@ -145,3 +145,19 @@ describe('Parrainage : carte directe sur le profil', () => {
     expect(c).toContain('facebook.com/sharer');
   });
 });
+
+describe('Parrainage autonome (sans Communauté de confiance)', () => {
+  it('le module referral_share est masqué par défaut et sans parent', () => {
+    const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'referral_share');
+    expect(m?.status).toBe('HIDDEN');
+    expect((m as any)?.parentId).toBeUndefined();
+  });
+  it('le serveur accepte referral_share seul pour le code et la saisie de code', () => {
+    const s = read('server.ts');
+    expect(s).toContain('gateReferral');
+    expect(s).not.toContain('gateCommunity(req, res, "referral"');
+  });
+  it('la carte du profil dépend de referral_share', () => {
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("checkVisible('referral_share')");
+  });
+});
