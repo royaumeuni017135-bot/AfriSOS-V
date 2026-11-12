@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Copy, Share2 } from 'lucide-react';
 import { CommunityService } from '../../services/communityService';
+import { TokenTermsNotice } from '../TokenTermsNotice';
 
 interface Props {
   /** Ouvre la page « Communauté de confiance » (entrer un code, suivre une campagne). */
@@ -95,6 +96,7 @@ export const ReferralCard: React.FC<Props> = ({ onOpenMore }) => {
           {info.reward && (info.reward.tokensReferrer > 0 || info.reward.tokensReferee > 0) && (
             <p className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37]">Bonus : tu reçois {info.reward.tokensReferrer} jeton(s) et ton proche {info.reward.tokensReferee} jeton(s), une fois son email vérifié et sa première action faite.</p>
           )}
+          {info.reward && (info.reward.tokensReferrer > 0 || info.reward.tokensReferee > 0) && <TokenTermsNotice />}
           <div className="pt-2 border-t border-gray-200 dark:border-gray-800 space-y-1.5">
             <p className="text-[11px] font-bold text-gray-700 dark:text-gray-300">Tu as reçu un code ?</p>
             <div className="flex gap-2">

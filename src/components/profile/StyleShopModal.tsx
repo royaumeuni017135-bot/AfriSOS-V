@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { StyleService } from '../../services/communityService';
 import { STYLE_KINDS, StyleItem, StyleKind } from '../../shared/styleShop';
+import { TokenTermsNotice } from '../TokenTermsNotice';
 
 interface Props { isOpen: boolean; onClose: () => void; }
 
@@ -54,6 +55,7 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose }) => {
             <button key={k.id} type="button" onClick={() => setKind(k.id)} className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border cursor-pointer ${kind === k.id ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300'}`}>{k.label}</button>
           ))}
         </div>
+        <TokenTermsNotice className="mx-4 mb-2" />
         {msg && <p className="mx-4 mb-1 text-[11px] text-[#8A6A12] dark:text-[#D4AF37]">{msg}</p>}
         <div className="px-4 pb-4 overflow-y-auto space-y-2">
           {kind !== 'voice' && current && (

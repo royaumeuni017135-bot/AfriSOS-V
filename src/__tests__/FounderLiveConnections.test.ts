@@ -161,3 +161,71 @@ describe('Parrainage autonome (sans Communauté de confiance)', () => {
     expect(read('src/components/Views/ProfileView.tsx')).toContain("checkVisible('referral_share')");
   });
 });
+
+describe('Roue à jetons', () => {
+  it('le module est masqué par défaut', () => {
+    const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'wheel_fortune');
+    expect(m?.status).toBe('HIDDEN');
+    expect(m?.isCitizenVisible).toBe(false);
+  });
+  it('le retour moyen par défaut reste très inférieur à la mise et gagner est rare', async () => {
+    const { WHEEL_PRIZES, WHEEL_DEFAULTS, WHEEL_MAX_RETURN_RATIO, wheelExpectedReturn } = await import('../shared/wheelFortune');
+    const weights = Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, p.weight]));
+    const ev = wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights });
+    expect(ev).toBeLessThan(WHEEL_DEFAULTS.cost * WHEEL_MAX_RETURN_RATIO);
+    expect(ev / WHEEL_DEFAULTS.cost).toBeLessThan(0.4);
+    const total = WHEEL_PRIZES.reduce((a, p) => a + p.weight, 0);
+    const big = WHEEL_PRIZES.find((p) => p.id === 't500')!;
+    expect(big.weight / total).toBeLessThan(0.005);
+  });
+  it('le serveur tire au sort côté serveur, exige les CGU et refuse un réglage trop généreux', () => {
+    const s = read('server.ts');
+    expect(s).toContain('gateWheel');
+    expect(s).toContain('crypto.randomInt');
+    expect(s).toContain('TOS_REQUIRED');
+    expect(s).toContain('WHEEL_MAX_RETURN_RATIO');
+    expect(s).toContain("mKey !== 'wheel_fortune'");
+  });
+  it('les CGU sont affichées avant le premier tour et restent consultables ensuite', () => {
+    const w = read('src/components/profile/WheelModal.tsx');
+    expect(w).toContain('acceptTos');
+    expect(w).toContain('ScrollText');
+    expect(w).not.toContain('18 ans');
+    expect(read('src/shared/wheelFortune.ts')).not.toContain('hasard');
+    expect(read('src/shared/wheelFortune.ts')).toContain('JAMAIS être retirés');
+  });
+  it('bouton profil + roue Fondateur + panneau admin', () => {
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("checkVisible('wheel_fortune')");
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("'wheel_fortune'");
+    expect(read('src/components/founder/FounderCenter.tsx')).toContain('<WheelAdmin');
+    expect(read('src/components/founder/FounderModuleGear.tsx')).toContain("'wheel_fortune'");
+  });
+});
+
+describe('Roue : pas de double roue sur la page Communauté', () => {
+  it('le garde cache sa roue quand la page a la sienne', () => {
+    expect(read('src/components/ModuleStatusGuard.tsx')).toContain('hideGear');
+    expect(read('src/App.tsx')).toContain('moduleId="community_trust" hideGear');
+  });
+});
+
+describe('Rappel « jetons non retirables » sur chaque écran de jetons', () => {
+  it.each([
+    'src/components/profile/WheelModal.tsx',
+    'src/components/profile/StyleShopModal.tsx',
+    'src/components/profile/ReferralCard.tsx',
+    'src/components/CustomWatcherNumberModal.tsx',
+    'src/components/Avatars/AvatarShopModal.tsx',
+    'src/components/Wallet/CosmeticTokenSatchelModal.tsx'
+  ])('%s affiche TokenTermsNotice', (f) => {
+    expect(read(f)).toContain('<TokenTermsNotice');
+  });
+});
+
+describe('Portefeuille : crédit FCFA', () => {
+  it('précise que le crédit paie les abonnements et les jetons, jamais retirable', () => {
+    const w = read('src/components/Views/WalletView.tsx');
+    expect(w).toContain('wallet-xof-notice');
+    expect(w).toContain('jamais retirable en argent');
+  });
+});

@@ -63,6 +63,7 @@ import { MissingPersonsManager } from './MissingPersonsManager';
 import { CommunityTrustCenter } from './CommunityTrustCenter';
 import { CampaignsCenter } from './CampaignsCenter';
 import { StyleShopAdmin } from './StyleShopAdmin';
+import { WheelAdmin } from './WheelAdmin';
 import { FounderLiveConnections } from './FounderLiveConnections';
 import { HomeStudioCenter } from './HomeStudioCenter';
 import { PublicationService } from '../../services/PublicationService';
@@ -829,6 +830,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           <CommunityTrustCenter />
           <div className="mt-6"><CampaignsCenter /></div>
           <div className="mt-6"><StyleShopAdmin /></div>
+          <div className="mt-6"><WheelAdmin /></div>
         </ViewScrollContainer>
 
         </div>

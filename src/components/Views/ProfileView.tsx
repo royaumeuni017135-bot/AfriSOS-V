@@ -69,6 +69,7 @@ import { useHeaderSync } from '../../hooks/useHeaderSync';
 
 import { AvatarShopModal } from '../profile/AvatarShopModal';
 import { StyleShopModal } from '../profile/StyleShopModal';
+import { WheelModal } from '../profile/WheelModal';
 import { ReferralCard } from '../profile/ReferralCard';
 import { getStyleItem } from '../../shared/styleShop';
 import { AvatarShopItem, INITIAL_AVATAR_CATALOG } from '../../config/avatarShop';
@@ -335,6 +336,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // Le parrainage fonctionne seul (module referral_share) ou via la Communauté de confiance
   const showReferralShortcut = checkVisible('referral_share') || (checkVisible('community_trust') && checkVisible('referral'));
   const showStyleShopShortcut = checkVisible('style_shop');
+  const showWheelShortcut = checkVisible('wheel_fortune');
   const equippedNameColor = getStyleItem((user as any)?.styleNameColor)?.value;
   const equippedBanner = getStyleItem((user as any)?.styleBanner)?.value;
   const equippedTitle = getStyleItem((user as any)?.styleTitle)?.value;
@@ -550,6 +552,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [avatarTab, setAvatarTab] = useState<'3d' | 'real'>('3d');
   const [showAvatarShopModal, setShowAvatarShopModal] = useState<boolean>(false);
   const [showStyleShopModal, setShowStyleShopModal] = useState<boolean>(false);
+  const [showWheelModal, setShowWheelModal] = useState<boolean>(false);
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(new Set());
   
   // Real-time Firestore catalog for FREE avatars
@@ -2423,6 +2426,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
+          {/* Roue à jetons : visible seulement si le Fondateur l'a activée */}
+          {showWheelShortcut && (
+            <button
+              type="button"
+              onClick={() => setShowWheelModal(true)}
+              className="w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/30 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-98 min-h-[48px]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">🎡</div>
+                <div className="text-left min-w-0">
+                  <span className="text-xs font-bold text-gray-900 dark:text-white truncate block">Roue à jetons</span>
+                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Ton bonus en jetons (CGU)</p>
+                </div>
+              </div>
+              <span className="text-gray-400 text-sm shrink-0">›</span>
+            </button>
+          )}
+
           {/* Boutique de style (jetons) : visible seulement si le Fondateur l'a activée */}
           {showStyleShopShortcut && (
             <button
@@ -3117,10 +3138,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       />
 
       {/* Roue Fondateur : activer / masquer la Boutique de style depuis le profil */}
-      <FounderModuleGear ids={['referral_share', 'style_shop']} note="Parrainage (carte 🎁) et Boutique de style (bouton 🎨) : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
+      <FounderModuleGear ids={['referral_share', 'style_shop', 'wheel_fortune']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨) et Roue à jetons (bouton 🎡) : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
 
       {/* Boutique de style Modal */}
       <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} />
+      <WheelModal isOpen={showWheelModal && showWheelShortcut} onClose={() => setShowWheelModal(false)} />
 
       {/* Boutique d'avatars Modal */}
       <AvatarShopModal

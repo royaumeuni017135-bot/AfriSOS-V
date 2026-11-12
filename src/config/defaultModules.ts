@@ -2751,6 +2751,31 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     updatedAt: new Date().toISOString(),
     updatedBy: 'SYSTEM_BOOTSTRAP'
   },
+
+  {
+    id: 'wheel_fortune',
+    name: 'Roue à jetons',
+    shortDescription: 'Tourne la roue avec des jetons (CGU obligatoires).',
+    description: 'Jeu de roue à jetons : un tour coûte des jetons, les lots restent dans l application (aucun retrait en argent). CGU à accepter avant le premier tour. Désactivé par défaut.',
+    category: 'services',
+    status: 'HIDDEN',
+    isCitizenVisible: false,
+    comingSoonMessage: 'Bientôt disponible.',
+    maintenanceMessage: 'La roue est momentanément indisponible.',
+    route: 'profile',
+    componentName: 'WheelModal',
+    allowGuest: false,
+    allowUser: true,
+    allowedRoles: [],
+    showInNav: false,
+    showInDrawer: false,
+    showInExplore: false,
+    showInProfile: true,
+    showInHome: false,
+    dependencies: [],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
   {
     id: 'referral_share',
     name: 'Parrainage (carte sur le profil)',
