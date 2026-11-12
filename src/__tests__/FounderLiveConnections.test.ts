@@ -125,3 +125,13 @@ describe('Boutique de style : ventes et éditions limitées', () => {
     expect(read('src/components/founder/StyleShopAdmin.tsx')).toContain('CommunicationsService.founderPublish');
   });
 });
+
+describe('Roue Fondateur sur chaque nouvelle fonction', () => {
+  it('Communauté de confiance, Boutique de style et Connexions en direct ont leur roue', () => {
+    expect(read('src/components/Views/CommunityTrustView.tsx')).toContain('<FounderModuleGear');
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("ids={['style_shop']}");
+    const g = read('src/components/founder/FounderModuleGear.tsx');
+    expect(g).toContain("'founder_live_connections'");
+    expect(g).toContain("'campaigns'");
+  });
+});

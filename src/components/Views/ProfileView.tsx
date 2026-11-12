@@ -84,6 +84,7 @@ import {
 } from '../../utils/publicIdentity';
 import { isSupremeFounder } from '../../config/founder';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
+import { FounderModuleGear } from '../founder/FounderModuleGear';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
   'Cocody', 'Yopougon', 'Abobo', 'Marcory', 'Plateau', 'Treichville', 
@@ -3127,6 +3128,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         onClose={() => setShowSubModal(false)} 
         onPlanChanged={() => setCurrentPlan(getStoredUserPlan())}
       />
+
+      {/* Roue Fondateur : activer / masquer la Boutique de style depuis le profil */}
+      <FounderModuleGear ids={['style_shop']} note="Boutique de style (jetons) : tant qu'elle est Masquée, le bouton 🎨 n'apparaît pas pour les citoyens. Pour l'afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
 
       {/* Boutique de style Modal */}
       <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} />

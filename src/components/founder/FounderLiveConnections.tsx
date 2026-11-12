@@ -41,7 +41,7 @@ export const FounderLiveConnections: React.FC = () => {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Connexions en direct"
-        className="fixed right-4 bottom-24 desktop:bottom-6 z-[90] w-12 h-12 rounded-full bg-[#D4AF37] text-black shadow-xl flex items-center justify-center text-xl font-black active:scale-95"
+        className="fixed right-4 bottom-40 desktop:bottom-24 z-[90] w-12 h-12 rounded-full bg-[#D4AF37] text-black shadow-xl flex items-center justify-center text-xl font-black active:scale-95"
       >
         👥
         {data && data.online.length > 0 && (
