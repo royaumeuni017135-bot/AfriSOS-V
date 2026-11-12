@@ -41,3 +41,25 @@ export const PresenceService = {
   ping: (start = false) => api<{ tracking: boolean }>('POST', '/api/presence/ping', { start }),
   founderConnections: () => api<LiveConnectionsData>('GET', '/api/founder/connections')
 };
+
+export interface CommunicationItem { id: string; category: 'alert' | 'news' | 'service' | 'safety'; title: string; message: string; publishAt: string; personal?: boolean; }
+export interface CampaignTier { target: number; tokens: number; }
+export interface CampaignInput { name: string; description: string; startsAt: string; endsAt: string; tiers: CampaignTier[]; tokenBudget: number; preAnnounceDays: number; }
+export interface CampaignRow extends CampaignInput { id: string; status: 'DRAFT' | 'LAUNCHED' | 'PAUSED' | 'ENDED'; tokensGranted: number; endedReason?: string; }
+export interface CurrentCampaign { id: string; name: string; description: string; startsAt: string; endsAt: string; started: boolean; tiers: CampaignTier[]; myCount: number; reached: number[]; }
+
+export const CommunicationsService = {
+  list: () => api<{ items: CommunicationItem[]; unread: number; lastSeenAt: string }>('GET', '/api/communications'),
+  markSeen: () => api<{ success: boolean }>('POST', '/api/communications/seen'),
+  founderList: () => api<{ items: CommunicationItem[] }>('GET', '/api/founder/communications'),
+  founderPublish: (title: string, message: string, category: string, publishAt?: string) => api<{ id: string }>('POST', '/api/founder/communications', { title, message, category, publishAt }),
+  founderDelete: (id: string) => api<{ success: boolean }>('DELETE', `/api/founder/communications/${id}`)
+};
+
+export const CampaignService = {
+  current: () => api<{ campaign: CurrentCampaign | null }>('GET', '/api/campaigns/current'),
+  founderList: () => api<{ moduleActive: boolean; items: CampaignRow[] }>('GET', '/api/founder/campaigns'),
+  founderCreate: (input: CampaignInput) => api<{ id: string }>('POST', '/api/founder/campaigns', input),
+  founderSetStatus: (id: string, status: string) => api<{ success: boolean }>('POST', `/api/founder/campaigns/${id}/status`, { status }),
+  founderDelete: (id: string) => api<{ success: boolean }>('DELETE', `/api/founder/campaigns/${id}`)
+};
