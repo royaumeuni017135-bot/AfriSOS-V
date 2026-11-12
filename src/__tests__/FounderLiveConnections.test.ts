@@ -135,3 +135,13 @@ describe('Roue Fondateur sur chaque nouvelle fonction', () => {
     expect(g).toContain("'campaigns'");
   });
 });
+
+describe('Parrainage : carte directe sur le profil', () => {
+  it('le code et les boutons de partage s’affichent sur le profil, sans changer de page', () => {
+    const p = read('src/components/Views/ProfileView.tsx');
+    expect(p).toContain('<ReferralCard');
+    const c = read('src/components/profile/ReferralCard.tsx');
+    expect(c).toContain('wa.me');
+    expect(c).toContain('facebook.com/sharer');
+  });
+});
