@@ -21860,9 +21860,14 @@ async function startServer() {
       }
 
       const nowIso = new Date().toISOString();
+      // Conserver le motif (court) pour que le Fondateur sache POURQUOI la publication est signalée
+      const cleanReason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 200) : "";
+      const prevReasons = Array.isArray(pubData.reportReasons) ? pubData.reportReasons : [];
+      const reportReasons = [...prevReasons, { reason: cleanReason || "Non précisé", at: nowIso }].slice(-10);
       await pubRef.set({
         reportedBy: updatedReportedBy,
         reportCount: newReportCount,
+        reportReasons,
         status: newStatus,
         updatedAt: nowIso
       }, { merge: true });
