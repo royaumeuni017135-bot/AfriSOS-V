@@ -269,3 +269,11 @@ describe('Réglages de Raphaël : les voix achetées agissent vraiment', () => {
     expect(STYLE_CATALOG.some((i) => i.id === 'vo_alerte')).toBe(true);
   });
 });
+
+describe('Mes publications : barres de date collées sous l’en-tête', () => {
+  it('la position est mesurée sur l’en-tête réel, plus de valeur fixe', () => {
+    const v = read('src/components/Views/MyPublicationsView.tsx');
+    expect(v).toContain('dateBarTop');
+    expect(v).not.toContain('sticky top-14');
+  });
+});
