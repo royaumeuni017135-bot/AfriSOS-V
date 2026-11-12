@@ -1889,7 +1889,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/35 shadow-xl space-y-4 relative overflow-hidden"
         style={equippedAmbiance?.value ? { borderColor: equippedAmbiance.value, borderWidth: 2 } : undefined}
       >
-        {equippedBanner && <div aria-hidden className="absolute inset-x-0 top-0 h-3" style={{ background: equippedBanner }} />}
+        {equippedBanner && <div aria-hidden data-testid="equipped-banner" className="-mx-5 -mt-5 h-14" style={{ background: equippedBanner }} />}
         {equippedAmbiance?.emoji && <span aria-hidden className="absolute right-3 top-4 text-2xl opacity-80 pointer-events-none">{equippedAmbiance.emoji}</span>}
         
         {/* Background Decorative Shield */}
@@ -3141,7 +3141,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <FounderModuleGear ids={['referral_share', 'style_shop', 'wheel_fortune']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨) et Roue à jetons (bouton 🎡) : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
 
       {/* Boutique de style Modal */}
-      <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} />
+      <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} onChanged={() => { if (onUserDataChanged) onUserDataChanged(); }} />
       <WheelModal isOpen={showWheelModal && showWheelShortcut} onClose={() => setShowWheelModal(false)} />
 
       {/* Boutique d'avatars Modal */}

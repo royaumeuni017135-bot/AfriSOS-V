@@ -4,7 +4,7 @@ import { StyleService } from '../../services/communityService';
 import { STYLE_KINDS, StyleItem, StyleKind } from '../../shared/styleShop';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 
-interface Props { isOpen: boolean; onClose: () => void; }
+interface Props { isOpen: boolean; onClose: () => void; onChanged?: () => void; }
 
 const Preview: React.FC<{ item: StyleItem }> = ({ item }) => {
   if (item.kind === 'nameColor') return <span className="text-sm font-black" style={{ color: item.value }}>Ton nom</span>;
@@ -14,7 +14,7 @@ const Preview: React.FC<{ item: StyleItem }> = ({ item }) => {
   return <span className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-lg border-2" style={{ borderColor: item.value }}>{item.emoji} Aperçu</span>;
 };
 
-export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose }) => {
+export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged }) => {
   const [kind, setKind] = useState<StyleKind>('nameColor');
   const [items, setItems] = useState<Array<StyleItem & { edition?: { maxQuantity: number | null; endsAt: string | null; remaining: number | null } | null }>>([]);
   const [owned, setOwned] = useState<string[]>([]);
@@ -34,7 +34,7 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   const act = async (id: string, fn: () => Promise<any>, ok: string) => {
     setBusyId(id);
-    try { await fn(); setMsg(ok); load(); } catch (e: any) { setMsg(e.message); load(); } finally { setBusyId(null); }
+    try { await fn(); setMsg(ok); load(); onChanged?.(); } catch (e: any) { setMsg(e.message); load(); } finally { setBusyId(null); }
   };
 
   const list = items.filter((i) => i.kind === kind);
