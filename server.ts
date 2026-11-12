@@ -8709,11 +8709,23 @@ app.post("/api/phone/link/request", async (req, res) => {
         message: "Code OTP généré (mode test fondateur)."
       });
     } else {
+      const smsOutcome = await sendOtpBySms(normalizedPhone, testOtp);
+      if (!smsOutcome.sent) {
+        // Aucun SMS parti : on supprime le défi pour ne pas consommer la limite horaire du citoyen
+        await adminDb.collection("otpChallenges").doc(challengeId).delete().catch(() => {});
+        return res.status(200).json({
+          success: false,
+          error: "SMS_UNAVAILABLE",
+          phoneLast3,
+          message: smsOutcome.reason || "La vérification par SMS n'est pas encore disponible."
+        });
+      }
       return res.json({
         success: true,
         phoneHash,
         phoneLast3,
-        message: "envoi SMS indisponible pour le moment"
+        smsSent: true,
+        message: "Code envoyé par SMS. Il est valable 5 minutes."
       });
     }
   } catch (err: any) {
@@ -8816,6 +8828,19 @@ app.post("/api/phone/link/verify", async (req, res) => {
   } catch (err: any) {
     console.error("[Phone Link Verify] Erreur:", err);
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+  }
+});
+
+app.get("/api/phone/link/status", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser || !authUser.uid) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+    if (!adminDb) return res.status(200).json({ success: true, linked: false });
+    const snap = await adminDb.collection("phoneLinks").where("userId", "==", authUser.uid).where("status", "==", "ACTIVE").limit(1).get();
+    if (snap.empty) return res.json({ success: true, linked: false });
+    return res.json({ success: true, linked: true, phoneLast3: snap.docs[0].data()?.phoneLast3 || "" });
+  } catch {
+    return res.status(200).json({ success: true, linked: false });
   }
 });
 
@@ -13531,6 +13556,31 @@ class HttpSmsProvider implements SmsProvider {
         status: 'échec'
       };
     }
+  }
+}
+
+
+/** Envoie le code de vérification par SMS via le fournisseur configuré (variables SMS_* + interrupteur smsServerEnabled). */
+async function sendOtpBySms(normalizedPhone: string, otp: string): Promise<{ sent: boolean; reason?: string }> {
+  try {
+    if (!adminDb) return { sent: false, reason: "Base de données indisponible." };
+    const cfgSnap = await adminDb.collection("publicConfig").doc("system").get();
+    const smsEnabled = Boolean(cfgSnap.exists ? cfgSnap.data()?.smsServerEnabled : false);
+    const providerEnv = process.env.SMS_PROVIDER;
+    const apiUrlEnv = process.env.SMS_API_URL;
+    const apiKeyEnv = process.env.SMS_API_KEY;
+    const senderIdEnv = process.env.SMS_SENDER_ID;
+    if (!smsEnabled || providerEnv !== "HTTP" || !apiUrlEnv || !apiKeyEnv || !senderIdEnv) {
+      return { sent: false, reason: "La vérification par SMS n'est pas encore disponible. Réessaie plus tard." };
+    }
+    const provider = new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv);
+    const text = cleanSmsText(`AfriSOS: votre code de verification est ${otp}. Valable 5 minutes. Ne le partagez jamais.`);
+    const result = await provider.send(normalizedPhone, text, { type: "PHONE_OTP" });
+    if (result.status === "échec") return { sent: false, reason: "L'envoi du SMS a échoué. Vérifie le numéro et réessaie." };
+    return { sent: true };
+  } catch (err: any) {
+    console.error("[sendOtpBySms]", err?.message || err);
+    return { sent: false, reason: "L'envoi du SMS a échoué. Réessaie plus tard." };
   }
 }
 
