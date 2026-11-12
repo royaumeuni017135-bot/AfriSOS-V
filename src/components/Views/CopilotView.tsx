@@ -55,6 +55,7 @@ import { calculateGeneralRisk } from '../../services/IntelligenceService';
 import { isMockIncident } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
 import { getStyleItem } from '../../shared/styleShop';
+import { RaphaelVoiceShelf } from '../Copilot/RaphaelVoiceShelf';
 import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
@@ -166,7 +167,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 }) => {
   const { user, firebaseUser, raphaelConfig } = useAuth();
   const { keyboardInset } = useKeyboardInset();
-  const { getModule, isModuleOperationalForCitizen, isSuperFounder } = useModuleRegistry();
+  const { getModule, isModuleOperationalForCitizen, isModuleVisible, isSuperFounder } = useModuleRegistry();
   const [actionToast, setActionToast] = useState<string | null>(null);
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -768,8 +769,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       const testText = cleanTextForSpeech("Bonjour, je suis Raphaël AI, votre assistant d'intelligence territoriale.");
       const testUtterance = new SpeechSynthesisUtterance(testText);
       testUtterance.lang = 'fr-FR';
-      testUtterance.rate = Math.max(0.6, Math.min(1.8, playbackSpeed || 1.0));
-      testUtterance.pitch = Math.max(0.4, Math.min(1.8, voicePitch || 1.0));
+      const equippedVoice = getStyleItem((user as any)?.styleVoice);
+      testUtterance.rate = Math.max(0.6, Math.min(1.8, equippedVoice?.rate ?? (playbackSpeed || 1.0)));
+      testUtterance.pitch = Math.max(0.4, Math.min(1.8, equippedVoice?.pitch ?? (voicePitch || 1.0)));
       testUtterance.volume = voiceVolume;
 
       const allVoices = window.speechSynthesis.getVoices();
@@ -2314,41 +2316,21 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   </select>
                 </div>
 
-                <div className="space-y-2">
-                  <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
-                    Style de voix (réglage rapide) :
-                  </label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[
-                      { label: '🧘 Posée', speed: 0.85, pitch: 0.9 },
-                      { label: '🙂 Naturelle', speed: 1.0, pitch: 1.0 },
-                      { label: '⚡ Dynamique', speed: 1.3, pitch: 1.1 },
-                      { label: '🎙️ Grave', speed: 0.95, pitch: 0.6 },
-                      { label: '🌸 Douce', speed: 0.9, pitch: 1.35 },
-                      { label: '🚨 Alerte', speed: 1.5, pitch: 1.0 }
-                    ].map((preset) => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => {
-                          setPlaybackSpeed(preset.speed);
-                          setVoicePitch(preset.pitch);
-                          try {
-                            localStorage.setItem('afrisos_copilot_playback_speed', String(preset.speed));
-                            localStorage.setItem('afrisos_copilot_voice_pitch', String(preset.pitch));
-                          } catch {}
-                        }}
-                        className={`py-2 rounded-xl border text-[10px] font-bold cursor-pointer transition-all active:scale-95 ${
-                          Math.abs(playbackSpeed - preset.speed) < 0.03 && Math.abs(voicePitch - preset.pitch) < 0.03
-                            ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                            : 'bg-black/30 light:bg-gray-100 text-gray-300 light:text-gray-700 border-gray-700 light:border-gray-300'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <RaphaelVoiceShelf
+                  shopVisible={typeof isModuleVisible === 'function' ? isModuleVisible('style_shop') : isModuleOperationalForCitizen('style_shop')}
+                  equippedVoiceId={(user as any)?.styleVoice || null}
+                  playbackSpeed={playbackSpeed}
+                  voicePitch={voicePitch}
+                  onPreset={(speed, pitch) => {
+                    setPlaybackSpeed(speed);
+                    setVoicePitch(pitch);
+                    try {
+                      localStorage.setItem('afrisos_copilot_playback_speed', String(speed));
+                      localStorage.setItem('afrisos_copilot_voice_pitch', String(pitch));
+                    } catch {}
+                  }}
+                  onTest={() => testVoice(selectedVoiceName)}
+                />
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
@@ -2370,7 +2352,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   />
                 </div>
 
-                {raphaelConfig.playbackSpeedControlEnabled && (
+                {(user as any)?.styleVoice && (
+                  <p className="text-[10px] text-[#D4AF37]">Voix de la boutique équipée : la vitesse et la tonalité sont celles de cette voix.</p>
+                )}
+                {raphaelConfig.playbackSpeedControlEnabled && !(user as any)?.styleVoice && (
                   <>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">

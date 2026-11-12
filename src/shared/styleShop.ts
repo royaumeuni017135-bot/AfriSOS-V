@@ -60,6 +60,8 @@ export const STYLE_CATALOG: StyleItem[] = [
   { id: 'vo_clair', kind: 'voice', name: 'Clair', price: 70, rate: 1.05, pitch: 1.5 },
   { id: 'vo_radio', kind: 'voice', name: 'Voix radio', price: 90, rate: 1.1, pitch: 0.75 },
   { id: 'vo_conteur', kind: 'voice', name: 'Conteur', price: 100, rate: 0.9, pitch: 1.1 },
+  { id: 'vo_douce', kind: 'voice', name: 'Douce', price: 60, rate: 0.9, pitch: 1.35 },
+  { id: 'vo_alerte', kind: 'voice', name: 'Alerte', price: 60, rate: 1.5, pitch: 1.0 },
   // Ambiances (bordure et décor de la carte profil)
   { id: 'am_fin_annee', kind: 'ambiance', name: 'Fin d\'année', price: 120, value: '#DC2626', emoji: '🎄' },
   { id: 'am_etoiles', kind: 'ambiance', name: 'Nuit d\'étoiles', price: 100, value: '#6366F1', emoji: '✨' },
