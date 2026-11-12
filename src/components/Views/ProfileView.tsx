@@ -614,6 +614,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [linkedInfo, setLinkedInfo] = useState<{ linked: boolean; phoneLast3?: string } | null>(null);
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
 
+  // Charge l'état réel de la liaison du téléphone (sinon l'info disparaît au rechargement)
+  useEffect(() => {
+    if (!firebaseUser) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await firebaseUser.getIdToken();
+        const res = await fetch('/api/phone/link/status', { headers: { Authorization: `Bearer ${token}` } });
+        const data = await res.json();
+        if (!cancelled && data?.success) setLinkedInfo({ linked: Boolean(data.linked), phoneLast3: data.phoneLast3 });
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, [firebaseUser?.uid]);
+
   useEffect(() => {
     fetch('/api/admin/engine/config')
       .then(res => res.json())
@@ -2226,7 +2241,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <Phone className="w-3 h-3 text-gray-400" />
                   <span>Téléphone :</span>
                 </span>
-                <span className="font-mono text-gray-900 dark:text-white">{(user as any).phone || 'Non renseigné'}</span>
+                <span className="font-mono text-gray-900 dark:text-white">{linkedInfo?.linked ? `Vérifié ••• ${linkedInfo.phoneLast3 || ''}` : ((user as any).phone || 'Non vérifié')}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-gray-500 dark:text-gray-400 flex items-center gap-1">
