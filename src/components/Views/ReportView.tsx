@@ -390,6 +390,33 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     if (!description.trim()) return;
     setIsAnalyzingAi(true);
     try {
+      // 1) Analyse par l'IA du serveur (comprend le sens de la phrase)
+      try {
+        const token = await (firebaseUser as any)?.getIdToken?.();
+        if (token) {
+          const r = await fetch('/api/report/analyze', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ description })
+          });
+          const j = await r.json().catch(() => ({}));
+          if (r.ok && j.success && j.type && j.severity) {
+            setType(j.type as IncidentType);
+            setSeverity(j.severity);
+            setSubtype('');
+            setAiAnalysis({
+              summary: `AfriSOS Intelligence : ${INCIDENT_TYPES.find(t => t.type === j.type)?.label || j.type} · gravité ${String(j.severity).toUpperCase()}${j.reason ? ' — ' + j.reason : ''}`,
+              suggestedType: j.type,
+              suggestedSeverity: j.severity,
+              confidenceScore: 0.9
+            });
+            return;
+          }
+        }
+      } catch {
+        // on bascule sur l'analyse locale ci-dessous
+      }
+      // 2) Repli : analyse locale par mots-clés
       const lower = description.toLowerCase();
       let suggestedType: IncidentType = 'autre';
       if (lower.includes('accident') || lower.includes('choc') || lower.includes('collision')) suggestedType = 'accident';
@@ -877,6 +904,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             </button>
           </div>
 
+          {aiAnalysis && (
+            <div className="p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/40 text-[11px] text-[#D4AF37] light:text-[#8C6D1F] font-bold flex items-start gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>{aiAnalysis.summary} <span className="font-normal opacity-80">(modifiable ci-dessus)</span></span>
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-1.5">
             {PRESET_TAGS.map((tag) => (
               <button
@@ -919,7 +953,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                     <button
                       type="button"
                       key={val}
-                      onClick={() => setHasCasualties(val as any)}
+                      onClick={() => setHasCasualties((hasCasualties === val ? '' : val) as any)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer capitalize ${
                         hasCasualties === val
                           ? val === 'oui' ? 'bg-red-500 text-white shadow-md' : 'bg-[#D4AF37] text-black shadow-md'
@@ -940,7 +974,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                     <button
                       type="button"
                       key={val}
-                      onClick={() => setOngoingDanger(val as any)}
+                      onClick={() => setOngoingDanger((ongoingDanger === val ? '' : val) as any)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer capitalize ${
                         ongoingDanger === val
                           ? val === 'oui' ? 'bg-rose-600 text-white shadow-md' : 'bg-emerald-600 text-white shadow-md'
