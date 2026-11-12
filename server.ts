@@ -13570,10 +13570,15 @@ async function sendOtpBySms(normalizedPhone: string, otp: string): Promise<{ sen
     const apiUrlEnv = process.env.SMS_API_URL;
     const apiKeyEnv = process.env.SMS_API_KEY;
     const senderIdEnv = process.env.SMS_SENDER_ID;
-    if (!smsEnabled || providerEnv !== "HTTP" || !apiUrlEnv || !apiKeyEnv || !senderIdEnv) {
+    let provider: SmsProvider | null = null;
+    if (smsEnabled && providerEnv === "ORANGE" && process.env.ORANGE_SMS_AUTH) {
+      provider = new OrangeSmsProvider(process.env.ORANGE_SMS_AUTH, process.env.ORANGE_SMS_SENDER || "tel:+2250000", senderIdEnv || undefined);
+    } else if (smsEnabled && providerEnv === "HTTP" && apiUrlEnv && apiKeyEnv && senderIdEnv) {
+      provider = new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv);
+    }
+    if (!provider) {
       return { sent: false, reason: "La vérification par SMS n'est pas encore disponible. Réessaie plus tard." };
     }
-    const provider = new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv);
     const text = cleanSmsText(`AfriSOS: votre code de verification est ${otp}. Valable 5 minutes. Ne le partagez jamais.`);
     const result = await provider.send(normalizedPhone, text, { type: "PHONE_OTP" });
     if (result.status === "échec") return { sent: false, reason: "L'envoi du SMS a échoué. Vérifie le numéro et réessaie." };
@@ -13581,6 +13586,57 @@ async function sendOtpBySms(normalizedPhone: string, otp: string): Promise<{ sen
   } catch (err: any) {
     console.error("[sendOtpBySms]", err?.message || err);
     return { sent: false, reason: "L'envoi du SMS a échoué. Réessaie plus tard." };
+  }
+}
+
+
+/** Fournisseur SMS Orange Côte d'Ivoire (API officielle developer.orange.com, forfaits payables en Orange Money ou crédit). */
+class OrangeSmsProvider implements SmsProvider {
+  private static token: { value: string; expiresAt: number } | null = null;
+  constructor(private basicAuth: string, private senderAddress: string, private senderName?: string) {}
+
+  private async getToken(): Promise<string> {
+    const cached = OrangeSmsProvider.token;
+    if (cached && cached.expiresAt > Date.now() + 30_000) return cached.value;
+    const res = await fetch("https://api.orange.com/oauth/v3/token", {
+      method: "POST",
+      headers: { Authorization: this.basicAuth.startsWith("Basic ") ? this.basicAuth : `Basic ${this.basicAuth}`, "Content-Type": "application/x-www-form-urlencoded" },
+      body: "grant_type=client_credentials"
+    });
+    if (!res.ok) throw new Error(`Orange token HTTP ${res.status}`);
+    const data: any = await res.json();
+    if (!data?.access_token) throw new Error("Orange token manquant");
+    OrangeSmsProvider.token = { value: data.access_token, expiresAt: Date.now() + Number(data.expires_in || 3600) * 1000 };
+    return data.access_token;
+  }
+
+  async send(to: string, text: string): Promise<SmsResult> {
+    try {
+      const token = await this.getToken();
+      const digits = String(to).replace(/[^\d+]/g, "");
+      const address = `tel:${digits.startsWith("+") ? digits : "+" + digits}`;
+      const res = await fetch(`https://api.orange.com/smsmessaging/v1/outbound/${encodeURIComponent(this.senderAddress)}/requests`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          outboundSMSMessageRequest: {
+            address,
+            senderAddress: this.senderAddress,
+            ...(this.senderName ? { senderName: this.senderName } : {}),
+            outboundSMSTextMessage: { message: text }
+          }
+        })
+      });
+      if (!res.ok) {
+        if (res.status === 401) OrangeSmsProvider.token = null;
+        throw new Error(`Orange SMS HTTP ${res.status}`);
+      }
+      const data: any = await res.json().catch(() => ({}));
+      return { id: data?.outboundSMSMessageRequest?.resourceURL || `orange_sms_${Date.now()}`, status: "envoyé" };
+    } catch (e: any) {
+      console.error("[OrangeSmsProvider Error]:", e?.message || e);
+      return { id: `failed_sms_${Date.now()}`, status: "échec" };
+    }
   }
 }
 
