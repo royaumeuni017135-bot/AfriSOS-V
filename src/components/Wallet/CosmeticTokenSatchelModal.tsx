@@ -8,6 +8,7 @@ import { collection, doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive } from '../../config/avatarShop';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
+import { TokenTermsNotice } from '../TokenTermsNotice';
 
 interface CosmeticTokenSatchelModalProps {
   isOpen: boolean;
@@ -306,6 +307,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
           </button>
         </div>
 
+        <div className="px-3 pt-2 shrink-0"><TokenTermsNotice /></div>
         {/* BANNIÈRES DE GOUVERNANCE FONDATEUR */}
         {satchelStatus === 'MAINTENANCE' && (
           <div className="p-3 bg-amber-100/90 dark:bg-amber-950/80 border-b border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center gap-2 shrink-0">

@@ -2437,7 +2437,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">🎡</div>
                 <div className="text-left min-w-0">
                   <span className="text-xs font-bold text-gray-900 dark:text-white truncate block">Roue à jetons</span>
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Tente ta chance avec tes jetons (CGU)</p>
+                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Ton bonus en jetons (CGU)</p>
                 </div>
               </div>
               <span className="text-gray-400 text-sm shrink-0">›</span>

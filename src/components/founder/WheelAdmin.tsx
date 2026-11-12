@@ -5,6 +5,7 @@ import { WHEEL_PRIZES, wheelExpectedReturn } from '../../shared/wheelFortune';
 export const WheelAdmin: React.FC = () => {
   const [cost, setCost] = useState('50');
   const [limit, setLimit] = useState('10');
+  const [free, setFree] = useState('1');
   const [weights, setWeights] = useState<Record<string, string>>({});
   const [stats, setStats] = useState<Awaited<ReturnType<typeof WheelService.founderStats>> | null>(null);
   const [msg, setMsg] = useState('');
@@ -13,21 +14,21 @@ export const WheelAdmin: React.FC = () => {
   const loadStats = () => WheelService.founderStats().then(setStats).catch((e) => setMsg(e.message));
   useEffect(() => {
     WheelService.founderSettings().then((s) => {
-      setCost(String(s.cost)); setLimit(String(s.dailyLimit));
+      setCost(String(s.cost)); setLimit(String(s.dailyLimit)); setFree(String(s.freeDaily));
       setWeights(Object.fromEntries(Object.entries(s.weights).map(([k, v]) => [k, String(v)])));
     }).catch((e) => setMsg(e.message));
     loadStats();
   }, []);
 
   const numW = (id: string, def: number) => { const n = Number(weights[id]); return Number.isFinite(n) && weights[id] !== '' ? n : def; };
-  const cfg = { cost: Number(cost) || 0, dailyLimit: Number(limit) || 0, weights: Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, numW(p.id, p.weight)])) };
+  const cfg = { cost: Number(cost) || 0, dailyLimit: Number(limit) || 0, freeDaily: Number(free) || 0, weights: Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, numW(p.id, p.weight)])) };
   const total = WHEEL_PRIZES.reduce((a, p) => a + cfg.weights[p.id], 0);
   const ev = wheelExpectedReturn(cfg);
   const margin = cfg.cost > 0 ? Math.round((1 - ev / cfg.cost) * 100) : 0;
 
   const save = async () => {
     setBusy(true); setMsg('');
-    try { const r = await WheelService.founderSaveSettings(cfg.cost, cfg.dailyLimit, cfg.weights); setMsg(`Enregistré. Retour moyen : ${r.expectedReturn.toFixed(1)} jetons par tour.`); }
+    try { const r = await WheelService.founderSaveSettings(cfg.cost, cfg.dailyLimit, cfg.freeDaily, cfg.weights); setMsg(`Enregistré. Retour moyen : ${r.expectedReturn.toFixed(1)} jetons par tour.`); }
     catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
   };
 
@@ -47,6 +48,7 @@ export const WheelAdmin: React.FC = () => {
       )}
       <div className="flex flex-wrap items-center gap-2 text-xs text-[#57524D] dark:text-slate-300">
         <label className="flex items-center gap-1">Prix d'un tour <input className={`${field} w-20`} inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value.replace(/\D/g, ''))} /> jetons</label>
+        <label className="flex items-center gap-1">Tours gratuits/jour <input className={`${field} w-14`} inputMode="numeric" value={free} onChange={(e) => setFree(e.target.value.replace(/\D/g, ''))} /></label>
         <label className="flex items-center gap-1">Tours max/jour <input className={`${field} w-16`} inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ''))} /></label>
       </div>
       <p className="text-[11px] text-[#57524D] dark:text-slate-400">Chances par lot (poids). Plus le poids est grand, plus le lot sort souvent. Le serveur refuse un réglage qui rendrait plus de 60 % de la mise.</p>

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Users, Gift, CheckCircle2, ShieldCheck, Copy, Send, LogOut, Plus, ArrowLeft } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { FounderModuleGear } from '../founder/FounderModuleGear';
+import { TokenTermsNotice } from '../TokenTermsNotice';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { CommunityService, CampaignService, CurrentCampaign } from '../../services/communityService';
 import { EmergencyContactRepository } from '../../repositories/EmergencyContactRepository';
@@ -80,6 +81,7 @@ const ReferralSection: React.FC<{ notify?: (m: string) => void }> = ({ notify })
         <div className={card}>
           <p className="text-sm font-bold text-[#171513] dark:text-white">🎁 {campaign.name}</p>
           <p className="text-xs text-[#57524D] dark:text-slate-400">{campaign.description}</p>
+          <TokenTermsNotice />
           {campaign.started ? (
             <>
               <p className="text-xs text-[#8A6A12] dark:text-[#D4AF37]">{campaign.myCount} filleul(s) actif(s) · fin le {new Date(campaign.endsAt).toLocaleDateString('fr-FR')}</p>

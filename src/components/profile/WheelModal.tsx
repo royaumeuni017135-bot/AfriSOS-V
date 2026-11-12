@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { X, ScrollText } from 'lucide-react';
 import { WheelService } from '../../services/communityService';
 import { WHEEL_TOS, WHEEL_TOS_TITLE } from '../../shared/wheelFortune';
+import { TokenTermsNotice } from '../TokenTermsNotice';
 
 interface Props { isOpen: boolean; onClose: () => void; }
 
@@ -22,7 +23,6 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [st, setSt] = useState<State | null>(null);
   const [msg, setMsg] = useState('');
   const [showTos, setShowTos] = useState(false);
-  const [adult, setAdult] = useState(false);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [spinning, setSpinning] = useState(false);
@@ -32,7 +32,7 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const load = useCallback(() => {
     WheelService.state().then((r) => { setSt(r); setMsg(''); }).catch((e) => setMsg(e.message));
   }, []);
-  useEffect(() => { if (isOpen) { setResult(null); setShowTos(false); setAdult(false); setAgree(false); load(); } }, [isOpen, load]);
+  useEffect(() => { if (isOpen) { setResult(null); setShowTos(false); setAgree(false); load(); } }, [isOpen, load]);
 
   if (!isOpen) return null;
 
@@ -81,9 +81,8 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
             <div className="space-y-3">
               <p className="text-sm font-black text-gray-900 dark:text-white">{WHEEL_TOS_TITLE}</p>
               <div className="max-h-[38vh] overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800 p-3"><TosText /></div>
-              <label className="flex items-start gap-2 text-[11px] text-gray-700 dark:text-gray-200"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} className="mt-0.5" /> J'ai 18 ans ou plus.</label>
-              <label className="flex items-start gap-2 text-[11px] text-gray-700 dark:text-gray-200"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5" /> J'ai lu et j'accepte les CGU. Je sais que les jetons gagnés ne sont pas retirables en argent.</label>
-              <button type="button" disabled={!adult || !agree || busy} onClick={accept} className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-black text-xs font-black cursor-pointer disabled:opacity-40">J'accepte et je continue</button>
+              <label className="flex items-start gap-2 text-[11px] text-gray-700 dark:text-gray-200"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5" /> J'ai lu et j'accepte les CGU. Je sais que les jetons ne sont pas retirables en argent.</label>
+              <button type="button" disabled={!agree || busy} onClick={accept} className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-black text-xs font-black cursor-pointer disabled:opacity-40">J'accepte et je continue</button>
             </div>
           )}
 
@@ -103,11 +102,12 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   {result.won > 0 || result.styleName ? `🎉 ${result.styleName ? `Article de style : ${result.styleName}` : result.label}` : 'Perdu, retente ta chance.'}
                 </p>
               )}
-              <button type="button" disabled={spinning || left <= 0 || st.balance < st.cost} onClick={spin} className="w-full py-3 rounded-xl bg-[#D4AF37] text-black text-sm font-black cursor-pointer disabled:opacity-40">
-                {spinning ? 'La roue tourne…' : `Tourner (${st.cost} jetons)`}
+              <button type="button" disabled={spinning || left <= 0 || (st.usedToday >= st.freeDaily && st.balance < st.cost)} onClick={spin} className="w-full py-3 rounded-xl bg-[#D4AF37] text-black text-sm font-black cursor-pointer disabled:opacity-40">
+                {spinning ? 'La roue tourne…' : (st.usedToday < st.freeDaily ? '🎁 Tourner (gratuit)' : `Tourner (${st.cost} jetons)`)}
               </button>
-              <p className="text-[10px] text-gray-500 dark:text-gray-400">Tours restants aujourd'hui : {left}/{st.dailyLimit}. {st.balance < st.cost ? 'Jetons insuffisants.' : ''}</p>
-              <p className="text-[10px] text-gray-500 dark:text-gray-400">Gagner est rare. Les jetons gagnés ne sont pas retirables en argent. Joue avec raison.</p>
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">Tours restants aujourd'hui : {left}/{st.dailyLimit}. {st.usedToday >= st.freeDaily && st.balance < st.cost ? 'Jetons insuffisants.' : ''}</p>
+              <TokenTermsNotice />
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">Un cadeau du jour : les gros lots sont rares. Les jetons ne sont pas retirables en argent.</p>
             </div>
           )}
         </div>

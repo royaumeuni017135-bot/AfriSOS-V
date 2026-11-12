@@ -26,12 +26,12 @@ export const WHEEL_PRIZES: WheelPrize[] = [
   { id: 't500', label: '500 jetons', type: 'tokens', amount: 500, weight: 15, emoji: '👑' }
 ];
 
-export const WHEEL_DEFAULTS = { cost: 50, dailyLimit: 10 };
+export const WHEEL_DEFAULTS = { cost: 50, dailyLimit: 10, freeDaily: 1 };
 /** Le retour moyen ne doit jamais dépasser cette part de la mise (protection contre une erreur de réglage). */
 export const WHEEL_MAX_RETURN_RATIO = 0.6;
-export const WHEEL_TOS_VERSION = 1;
+export const WHEEL_TOS_VERSION = 2;
 
-export interface WheelConfig { cost: number; dailyLimit: number; weights: Record<string, number> }
+export interface WheelConfig { cost: number; dailyLimit: number; freeDaily?: number; weights: Record<string, number> }
 
 export const wheelExpectedReturn = (cfg: WheelConfig): number => {
   const total = WHEEL_PRIZES.reduce((a, p) => a + (cfg.weights[p.id] ?? p.weight), 0);
@@ -39,13 +39,12 @@ export const wheelExpectedReturn = (cfg: WheelConfig): number => {
   return WHEEL_PRIZES.reduce((a, p) => a + p.amount * ((cfg.weights[p.id] ?? p.weight) / total), 0);
 };
 
-export const WHEEL_TOS_TITLE = 'Conditions d\'utilisation de la Roue à jetons';
+export const WHEEL_TOS_TITLE = 'Conditions du Bonus Roue';
 export const WHEEL_TOS: Array<{ title: string; text: string }> = [
-  { title: '1. Qu\'est-ce que la Roue ?', text: 'La Roue est un jeu de divertissement intégré à AfriSOS. Chaque tour coûte un nombre de jetons affiché à l\'écran. Le résultat est tiré au sort par le serveur : il ne peut être ni prévu, ni influencé.' },
+  { title: '1. Qu\'est-ce que la Roue ?', text: 'La Roue est un bonus offert par AfriSOS à ses utilisateurs, sous forme de petits cadeaux (jetons ou articles de style). Le lot de chaque tour est choisi par le serveur : il ne peut être ni prévu, ni influencé.' },
   { title: '2. Les jetons ne valent pas de l\'argent', text: 'Les jetons gagnés ne peuvent JAMAIS être retirés, vendus, échangés contre de l\'argent ou transférés à une autre personne. Ils servent uniquement à utiliser les services et la boutique de style d\'AfriSOS.' },
-  { title: '3. Les chances de gagner sont faibles', text: 'La plupart des tours ne rapportent rien ou moins que la mise. Gagner un gros lot est très rare. Aucun gain n\'est garanti et rejouer ne « rattrape » pas une perte. Les jetons dépensés ne sont pas remboursables.' },
-  { title: '4. Réservé aux adultes', text: 'En acceptant, tu confirmes avoir 18 ans ou plus. Si tu es mineur, tu ne dois pas utiliser la Roue.' },
-  { title: '5. Joue avec raison', text: 'Ne dépense que ce que tu peux te permettre de perdre. Le nombre de tours par jour est limité. Si tu sens que tu joues trop, arrête et contacte le support : nous pouvons bloquer ton accès à la Roue.' },
-  { title: '6. Équité et fraude', text: 'Toute tentative de tricherie (script, faille, comptes multiples) entraîne l\'annulation des gains et peut entraîner la suspension du compte.' },
-  { title: '7. Modification', text: 'AfriSOS peut modifier les lots, les chances, le prix d\'un tour ou suspendre la Roue à tout moment. Les tours déjà joués restent acquis.' }
+  { title: '3. Aucun lot n\'est garanti', text: 'Selon les tours, le bonus peut être nul ou petit. Les gros lots sont très rares. Les jetons utilisés pour un tour ne sont pas remboursables.' },
+  { title: '4. Utilisation raisonnable', text: 'Le nombre de tours par jour est limité. Utilise tes jetons avec mesure. Si tu veux arrêter, contacte le support : nous pouvons fermer ton accès à la Roue.' },
+  { title: '5. Équité et fraude', text: 'Toute tentative de tricherie (script, faille, comptes multiples) entraîne l\'annulation des gains et peut entraîner la suspension du compte.' },
+  { title: '6. Modification', text: 'AfriSOS peut modifier les lots, le prix d\'un tour ou suspendre la Roue à tout moment. Les tours déjà joués restent acquis.' }
 ];

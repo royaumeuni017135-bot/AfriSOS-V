@@ -10,6 +10,7 @@ import { AvatarShopItem, DEFAULT_AVATAR_CATALOG, AvatarCategory, AvatarType, Ava
 import { UserAvatar } from '../shared/UserAvatar';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
+import { TokenTermsNotice } from '../TokenTermsNotice';
 
 interface AvatarShopModalProps {
   isOpen: boolean;
@@ -311,6 +312,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
           </div>
         </div>
 
+        <div className="px-3 pt-2 shrink-0"><TokenTermsNotice /></div>
         {/* Bannières de Statut de Gouvernance */}
         {avatarModuleStatus === 'MAINTENANCE' && (
           <div className="p-3 bg-amber-950/80 border-b border-amber-500/40 text-amber-200 text-xs font-bold flex items-center gap-2 shrink-0">

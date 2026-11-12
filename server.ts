@@ -22917,6 +22917,7 @@ async function startServer() {
     const d: any = (await WHEEL_SETTINGS_REF().get()).data() || {};
     const cost = Math.floor(Number(d.cost));
     const dl = Math.floor(Number(d.dailyLimit));
+    const fd = Math.floor(Number(d.freeDaily));
     const weights: Record<string, number> = {};
     for (const p of WHEEL_PRIZES) {
       const w = Math.floor(Number(d.weights?.[p.id]));
@@ -22925,6 +22926,7 @@ async function startServer() {
     return {
       cost: Number.isFinite(cost) && cost >= 1 && cost <= 10000 ? cost : WHEEL_DEFAULTS.cost,
       dailyLimit: Number.isFinite(dl) && dl >= 1 && dl <= 200 ? dl : WHEEL_DEFAULTS.dailyLimit,
+      freeDaily: Number.isFinite(fd) && fd >= 0 && fd <= 50 ? fd : WHEEL_DEFAULTS.freeDaily,
       weights
     };
   };
@@ -22958,6 +22960,7 @@ async function startServer() {
         success: true,
         cost: settings.cost,
         dailyLimit: settings.dailyLimit,
+        freeDaily: settings.freeDaily,
         usedToday,
         balance,
         tosAccepted: Number(s.tosVersion || 0) >= WHEEL_TOS_VERSION,
@@ -22977,7 +22980,7 @@ async function startServer() {
       if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
       if (!(await gateWheel(req, res))) return;
-      if (req.body?.adult !== true || req.body?.agree !== true) return res.status(400).json({ success: false, error: "Tu dois confirmer avoir 18 ans ou plus et accepter les CGU." });
+      if (req.body?.agree !== true) return res.status(400).json({ success: false, error: "Tu dois accepter les CGU pour continuer." });
       const { WHEEL_TOS_VERSION } = await import("./src/shared/wheelFortune");
       await adminDb.collection("wheelState").doc(authUser.uid).set({ tosVersion: WHEEL_TOS_VERSION, tosAcceptedAt: new Date().toISOString() }, { merge: true });
       return res.json({ success: true });
@@ -23028,7 +23031,9 @@ async function startServer() {
         const used = s.day === today ? Number(s.count || 0) : 0;
         if (used >= settings.dailyLimit) return { code: "LIMIT" as const };
         const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cs.exists ? cs.data()?.balance : 0)) || 0);
-        if (bal < settings.cost) return { code: "FUNDS" as const };
+        // Cadeau du jour : les premiers tours du jour sont gratuits (réglable par le Fondateur)
+        const charge = used < settings.freeDaily ? 0 : settings.cost;
+        if (bal < charge) return { code: "FUNDS" as const };
         let won = prize.type === "tokens" ? prize.amount : 0;
         let gotStyle: string | null = null;
         if (prize.type === "style") {
@@ -23043,11 +23048,13 @@ async function startServer() {
           }
           if (!gotStyle) won = 25;
         }
-        const nb = bal - settings.cost + won;
+        const nb = bal - charge + won;
         tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
         tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
-        const l1 = adminDb!.collection("tokenLedger").doc();
-        tx.set(l1, { id: l1.id, uid, type: "wheel_spin", amount: -settings.cost, balanceAfter: bal - settings.cost, note: "Roue à jetons : mise", createdAt: nowIso });
+        if (charge > 0) {
+          const l1 = adminDb!.collection("tokenLedger").doc();
+          tx.set(l1, { id: l1.id, uid, type: "wheel_spin", amount: -charge, balanceAfter: bal - charge, note: "Roue à jetons : mise", createdAt: nowIso });
+        }
         if (won > 0) {
           const l2 = adminDb!.collection("tokenLedger").doc();
           tx.set(l2, { id: l2.id, uid, type: "wheel_win", amount: won, balanceAfter: nb, note: `Roue à jetons : ${prize.label}`, createdAt: nowIso });
@@ -23056,7 +23063,7 @@ async function startServer() {
         const g: any = gs.data() || {};
         const byPrize: Record<string, number> = { ...(g.byPrize || {}) };
         byPrize[prize.id] = (Number(byPrize[prize.id]) || 0) + 1;
-        tx.set(statsRef, { spins: (Number(g.spins) || 0) + 1, tokensIn: (Number(g.tokensIn) || 0) + settings.cost, tokensOut: (Number(g.tokensOut) || 0) + won, styleWins: (Number(g.styleWins) || 0) + (gotStyle ? 1 : 0), byPrize, lastSpinAt: nowIso }, { merge: true });
+        tx.set(statsRef, { spins: (Number(g.spins) || 0) + 1, tokensIn: (Number(g.tokensIn) || 0) + charge, freeSpins: (Number(g.freeSpins) || 0) + (charge === 0 ? 1 : 0), tokensOut: (Number(g.tokensOut) || 0) + won, styleWins: (Number(g.styleWins) || 0) + (gotStyle ? 1 : 0), byPrize, lastSpinAt: nowIso }, { merge: true });
         if (won >= 100 || gotStyle) {
           const w = adminDb!.collection("wheelWins").doc();
           tx.set(w, { uid, prizeId: prize.id, label: prize.label, tokens: won, styleItemId: gotStyle, createdAt: nowIso });
@@ -23069,7 +23076,7 @@ async function startServer() {
       if (out.code === "FUNDS") return res.status(402).json({ success: false, error: "Jetons insuffisants.", code: "INSUFFICIENT_FUNDS" });
       const shownPrize = out.gotStyle ? { id: "style", label: "Article de style", emoji: "🎨" } : (prize.type === "style" ? { id: "t25", label: "25 jetons", emoji: "🪙" } : { id: prize.id, label: prize.label, emoji: prize.emoji });
       const styleName = out.gotStyle ? (STYLE_CATALOG.find(i => i.id === out.gotStyle)?.name || null) : null;
-      return res.json({ success: true, prize: shownPrize, won: out.won, styleName, balance: out.nb, usedToday: out.usedAfter, dailyLimit: settings.dailyLimit });
+      return res.json({ success: true, prize: shownPrize, won: out.won, styleName, balance: out.nb, freeDaily: settings.freeDaily, usedToday: out.usedAfter, dailyLimit: settings.dailyLimit });
     } catch (e: any) {
       console.error("[Wheel spin]", e);
       return res.status(500).json({ success: false, error: "Erreur pendant le tour." });
@@ -23090,6 +23097,8 @@ async function startServer() {
     const { WHEEL_PRIZES, wheelExpectedReturn, WHEEL_MAX_RETURN_RATIO } = await import("./src/shared/wheelFortune");
     const cost = Math.floor(Number(req.body?.cost));
     const dailyLimit = Math.floor(Number(req.body?.dailyLimit));
+    const freeDaily = Math.floor(Number(req.body?.freeDaily));
+    if (!(freeDaily >= 0 && freeDaily <= 50)) return res.status(400).json({ success: false, error: "Tours gratuits par jour invalides (0 à 50)." });
     if (!(cost >= 1 && cost <= 10000)) return res.status(400).json({ success: false, error: "Prix d'un tour invalide (1 à 10000)." });
     if (!(dailyLimit >= 1 && dailyLimit <= 200)) return res.status(400).json({ success: false, error: "Limite par jour invalide (1 à 200)." });
     const weights: Record<string, number> = {};
@@ -23097,10 +23106,10 @@ async function startServer() {
       const w = Math.floor(Number(req.body?.weights?.[p.id]));
       weights[p.id] = Number.isFinite(w) && w >= 0 && w <= 100000 ? w : p.weight;
     }
-    const ev = wheelExpectedReturn({ cost, dailyLimit, weights });
+    const ev = wheelExpectedReturn({ cost, dailyLimit, freeDaily, weights });
     if (ev > cost * WHEEL_MAX_RETURN_RATIO) return res.status(400).json({ success: false, error: `Réglage refusé : la roue rendrait en moyenne ${ev.toFixed(1)} jetons pour ${cost} misés (max ${Math.floor(cost * WHEEL_MAX_RETURN_RATIO)}). Baisse les chances des gros lots.` });
-    await WHEEL_SETTINGS_REF().set({ cost, dailyLimit, weights, updatedAt: new Date().toISOString(), updatedBy: f.email || "" });
-    return res.json({ success: true, cost, dailyLimit, weights, expectedReturn: ev });
+    await WHEEL_SETTINGS_REF().set({ cost, dailyLimit, freeDaily, weights, updatedAt: new Date().toISOString(), updatedBy: f.email || "" });
+    return res.json({ success: true, cost, dailyLimit, freeDaily, weights, expectedReturn: ev });
   });
 
   app.get("/api/founder/wheel/stats", async (req, res) => {
@@ -23115,7 +23124,7 @@ async function startServer() {
     return res.json({
       success: true,
       spins: Number(d.spins || 0), tokensIn: Number(d.tokensIn || 0), tokensOut: Number(d.tokensOut || 0),
-      styleWins: Number(d.styleWins || 0), byPrize: d.byPrize || {},
+      styleWins: Number(d.styleWins || 0), freeSpins: Number(d.freeSpins || 0), byPrize: d.byPrize || {},
       recentWins: wins.docs.map(x => { const w: any = x.data(); return { label: w.label, tokens: w.tokens, createdAt: w.createdAt }; })
     });
   });

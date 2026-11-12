@@ -24,6 +24,7 @@ import {
 import { auth } from '../config/firebase';
 import { useWalletBalance } from '../hooks/useWalletBalance';
 import { CosmeticTokenSatchelModal } from './Wallet/CosmeticTokenSatchelModal';
+import { TokenTermsNotice } from './TokenTermsNotice';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
 interface CustomWatcherNumberModalProps {
@@ -597,6 +598,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
 
         {/* Corps déroulant */}
         <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 scrollbar-thin">
+          <TokenTermsNotice />
           {/* Bandeau d'information sur les réservations actives du citoyen */}
           {activeReservation && (
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-amber-300">

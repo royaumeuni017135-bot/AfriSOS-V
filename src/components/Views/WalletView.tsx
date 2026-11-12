@@ -162,6 +162,7 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
+import { TokenTermsNotice } from '../TokenTermsNotice';
 
 interface WalletViewProps {
   userId: string;
@@ -844,6 +845,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   )}
                 </div>
                 <p className="text-[10px] text-gray-600 dark:text-gray-400">Achetez des jetons pour débloquer avatars, cadres et auras 3D</p>
+                <TokenTermsNotice className="mt-2" />
               </div>
             </div>
           </div>

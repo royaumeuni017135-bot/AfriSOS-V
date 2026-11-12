@@ -190,7 +190,8 @@ describe('Roue à jetons', () => {
     const w = read('src/components/profile/WheelModal.tsx');
     expect(w).toContain('acceptTos');
     expect(w).toContain('ScrollText');
-    expect(w).toContain('18 ans');
+    expect(w).not.toContain('18 ans');
+    expect(read('src/shared/wheelFortune.ts')).not.toContain('hasard');
     expect(read('src/shared/wheelFortune.ts')).toContain('JAMAIS être retirés');
   });
   it('bouton profil + roue Fondateur + panneau admin', () => {
@@ -198,5 +199,25 @@ describe('Roue à jetons', () => {
     expect(read('src/components/Views/ProfileView.tsx')).toContain("'wheel_fortune'");
     expect(read('src/components/founder/FounderCenter.tsx')).toContain('<WheelAdmin');
     expect(read('src/components/founder/FounderModuleGear.tsx')).toContain("'wheel_fortune'");
+  });
+});
+
+describe('Roue : pas de double roue sur la page Communauté', () => {
+  it('le garde cache sa roue quand la page a la sienne', () => {
+    expect(read('src/components/ModuleStatusGuard.tsx')).toContain('hideGear');
+    expect(read('src/App.tsx')).toContain('moduleId="community_trust" hideGear');
+  });
+});
+
+describe('Rappel « jetons non retirables » sur chaque écran de jetons', () => {
+  it.each([
+    'src/components/profile/WheelModal.tsx',
+    'src/components/profile/StyleShopModal.tsx',
+    'src/components/profile/ReferralCard.tsx',
+    'src/components/CustomWatcherNumberModal.tsx',
+    'src/components/Avatars/AvatarShopModal.tsx',
+    'src/components/Wallet/CosmeticTokenSatchelModal.tsx'
+  ])('%s affiche TokenTermsNotice', (f) => {
+    expect(read(f)).toContain('<TokenTermsNotice');
   });
 });

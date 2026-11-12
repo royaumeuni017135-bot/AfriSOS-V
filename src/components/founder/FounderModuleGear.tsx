@@ -119,7 +119,7 @@ export const FounderModuleGear: React.FC<Props> = ({ tab, ids, note, positionCla
       <button
         type="button"
         onClick={() => { setOpen(true); setMessage(null); setPending(null); }}
-        className={`fixed right-4 ${positionClass || 'bottom-24 desktop:bottom-8'} z-40 w-12 h-12 rounded-full bg-[#D4AF37] text-black shadow-xl shadow-black/40 flex items-center justify-center active:scale-95 transition-transform`}
+        className={`fixed left-4 ${positionClass || 'bottom-24 desktop:bottom-8'} z-40 w-12 h-12 rounded-full bg-[#D4AF37] text-black shadow-xl shadow-black/40 flex items-center justify-center active:scale-95 transition-transform`}
         aria-label="Réglages rapides de cette page"
         title="Réglages rapides de cette page"
       >
