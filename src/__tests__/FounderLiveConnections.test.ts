@@ -125,3 +125,39 @@ describe('Boutique de style : ventes et éditions limitées', () => {
     expect(read('src/components/founder/StyleShopAdmin.tsx')).toContain('CommunicationsService.founderPublish');
   });
 });
+
+describe('Roue Fondateur sur chaque nouvelle fonction', () => {
+  it('Communauté de confiance, Boutique de style et Connexions en direct ont leur roue', () => {
+    expect(read('src/components/Views/CommunityTrustView.tsx')).toContain('<FounderModuleGear');
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("ids={['style_shop']}");
+    const g = read('src/components/founder/FounderModuleGear.tsx');
+    expect(g).toContain("'founder_live_connections'");
+    expect(g).toContain("'campaigns'");
+  });
+});
+
+describe('Parrainage : carte directe sur le profil', () => {
+  it('le code et les boutons de partage s’affichent sur le profil, sans changer de page', () => {
+    const p = read('src/components/Views/ProfileView.tsx');
+    expect(p).toContain('<ReferralCard');
+    const c = read('src/components/profile/ReferralCard.tsx');
+    expect(c).toContain('wa.me');
+    expect(c).toContain('facebook.com/sharer');
+  });
+});
+
+describe('Parrainage autonome (sans Communauté de confiance)', () => {
+  it('le module referral_share est masqué par défaut et sans parent', () => {
+    const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'referral_share');
+    expect(m?.status).toBe('HIDDEN');
+    expect((m as any)?.parentId).toBeUndefined();
+  });
+  it('le serveur accepte referral_share seul pour le code et la saisie de code', () => {
+    const s = read('server.ts');
+    expect(s).toContain('gateReferral');
+    expect(s).not.toContain('gateCommunity(req, res, "referral"');
+  });
+  it('la carte du profil dépend de referral_share', () => {
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("checkVisible('referral_share')");
+  });
+});

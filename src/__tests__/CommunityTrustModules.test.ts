@@ -49,9 +49,10 @@ describe('Routes serveur de la communauté', () => {
 });
 
 describe('Interrupteur appliqué côté serveur', () => {
-  it('les 11 routes citoyennes passent par gateCommunity (masqué = refusé)', () => {
+  it('les 9 routes de voisinage/transparence passent par gateCommunity et les 2 routes de parrainage par gateReferral (masqué = refusé)', () => {
     const server = read('server.ts');
-    expect(server.match(/gateCommunity\(req, res,/g)?.length).toBe(11);
+    expect(server.match(/gateCommunity\(req, res,/g)?.length).toBe(9);
+    expect(server.match(/gateReferral\(req, res\)/g)?.length).toBe(2);
     expect(server).toContain('defaultStatus: "HIDDEN"');
   });
 });

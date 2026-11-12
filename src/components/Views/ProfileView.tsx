@@ -69,6 +69,7 @@ import { useHeaderSync } from '../../hooks/useHeaderSync';
 
 import { AvatarShopModal } from '../profile/AvatarShopModal';
 import { StyleShopModal } from '../profile/StyleShopModal';
+import { ReferralCard } from '../profile/ReferralCard';
 import { getStyleItem } from '../../shared/styleShop';
 import { AvatarShopItem, INITIAL_AVATAR_CATALOG } from '../../config/avatarShop';
 import { UserAvatar } from '../shared/UserAvatar';
@@ -84,6 +85,7 @@ import {
 } from '../../utils/publicIdentity';
 import { isSupremeFounder } from '../../config/founder';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
+import { FounderModuleGear } from '../founder/FounderModuleGear';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
   'Cocody', 'Yopougon', 'Abobo', 'Marcory', 'Plateau', 'Treichville', 
@@ -330,7 +332,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const showMonetization = checkVisible('monetization');
   const showProgression = checkVisible('profile_progression');
   const showMyPublications = checkVisible('profile_my_publications') && checkVisible('publications');
-  const showReferralShortcut = checkVisible('community_trust') && checkVisible('referral');
+  // Le parrainage fonctionne seul (module referral_share) ou via la Communauté de confiance
+  const showReferralShortcut = checkVisible('referral_share') || (checkVisible('community_trust') && checkVisible('referral'));
   const showStyleShopShortcut = checkVisible('style_shop');
   const equippedNameColor = getStyleItem((user as any)?.styleNameColor)?.value;
   const equippedBanner = getStyleItem((user as any)?.styleBanner)?.value;
@@ -2438,23 +2441,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           )}
 
-          {/* Point d'accès direct vers le Parrainage (visible seulement si le Fondateur l'a activé) */}
-          {showReferralShortcut && onOpenCommunityTrust && (
-            <button
-              type="button"
-              onClick={onOpenCommunityTrust}
-              className="w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/30 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-98 min-h-[48px]"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">🎁</div>
-                <div className="text-left min-w-0">
-                  <span className="text-xs font-bold text-gray-900 dark:text-white truncate block">Parrainage</span>
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Invite un proche avec ton code personnel</p>
-                </div>
-              </div>
-              <span className="text-gray-400 text-sm shrink-0">›</span>
-            </button>
-          )}
+          {/* Parrainage : carte directe (code + partage), visible seulement si le Fondateur l'a activée */}
+          {showReferralShortcut && <ReferralCard onOpenMore={onOpenCommunityTrust} />}
 
           {/* Point d'accès direct vers Mes Publications */}
           {showMyPublications && onOpenMyPublications && (
@@ -3127,6 +3115,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         onClose={() => setShowSubModal(false)} 
         onPlanChanged={() => setCurrentPlan(getStoredUserPlan())}
       />
+
+      {/* Roue Fondateur : activer / masquer la Boutique de style depuis le profil */}
+      <FounderModuleGear ids={['referral_share', 'style_shop']} note="Parrainage (carte 🎁) et Boutique de style (bouton 🎨) : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
 
       {/* Boutique de style Modal */}
       <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} />
