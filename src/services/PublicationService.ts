@@ -175,6 +175,7 @@ export class PublicationService {
           authorAvatar: inc.authorAvatar,
           authorLevel: inc.authorLevel,
           caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
+          details: inc.details,
           mediaType: primaryMediaType as any,
           ...(primaryMediaUrl ? { mediaUrl: primaryMediaUrl } : {}),
           posterUrl: inc.posterUrl || normalizedMedia[0]?.posterUrl,

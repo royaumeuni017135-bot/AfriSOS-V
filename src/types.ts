@@ -51,6 +51,8 @@ export interface Incident {
   type: IncidentType;
   title: string;
   description: string;
+  /** Précisions du formulaire (sous-type, blessés, secours, danger…), séparées par « • » */
+  details?: string;
   location: LocationCoordinates;
   severity: 'faible' | 'modere' | 'eleve' | 'critique';
   confidenceStatus: ConfidenceStatus;

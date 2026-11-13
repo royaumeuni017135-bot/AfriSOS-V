@@ -1973,6 +1973,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               authorLevel: inc?.authorLevel,
               caption: item.content || inc?.title || 'Signalement terrain',
               title: inc?.title || item.title,
+              details: inc?.details,
               mediaType: item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
               mediaUrl: item.mediaUrl,
               posterUrl: inc?.posterUrl || item.posterUrl,

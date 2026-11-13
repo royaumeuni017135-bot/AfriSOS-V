@@ -269,3 +269,20 @@ describe('Réglages de Raphaël : les voix achetées agissent vraiment', () => {
     expect(STYLE_CATALOG.some((i) => i.id === 'vo_alerte')).toBe(true);
   });
 });
+
+describe('Mes publications : barres de date collées sous l’en-tête', () => {
+  it('la position est mesurée sur l’en-tête réel, plus de valeur fixe', () => {
+    const v = read('src/components/Views/MyPublicationsView.tsx');
+    expect(v).toContain('dateBarTop');
+    expect(v).not.toContain('sticky top-14');
+  });
+});
+
+describe('Signalement : les précisions de « Plus d’options » arrivent jusqu’à la carte', () => {
+  it('details est transmis du signalement aux trois conversions vers la carte', () => {
+    expect(read('src/types.ts')).toMatch(/interface Incident \{[\s\S]{0,400}details\?: string/);
+    expect(read('src/services/PublicationService.ts')).toContain('details: inc.details');
+    expect(read('src/components/Views/MyPublicationsView.tsx')).toContain('details: item.incidentData?.details');
+    expect(read('src/components/Views/HomeView.tsx')).toContain('details: inc?.details');
+  });
+});
