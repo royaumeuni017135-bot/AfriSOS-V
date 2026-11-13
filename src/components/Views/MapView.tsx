@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import { getPublicAuthorName, getSafePublicAvatar } from '../../utils/publicIdentity';
 import { 
@@ -1323,7 +1324,7 @@ export const MapView: React.FC<MapViewProps> = ({
       )}
 
       {/* BAROMÈTRE COMMUNAUTAIRE HYPERLOCAL ("Vibe du quartier") */}
-      <div className="absolute top-16 left-3 z-[420]">
+      <div className={`absolute top-16 left-3 z-[420] ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}>
         <NeighborhoodVibeWidget
           incidents={cityIncidents}
           cityName={selectedCity.name}
@@ -1356,7 +1357,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {displayMode === 'map' ? (
         <>
           {/* CONTRÔLES FLOTTANTS CONCENTRÉS (A droite) */}
-          <div className="absolute top-16 right-3 z-[410] flex flex-col gap-2 items-end">
+          <div className={`absolute top-16 right-3 z-[410] flex flex-col gap-2 items-end ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}>
             {!isMapControlsExpanded ? (
               <button
                 onClick={() => setIsMapControlsExpanded(true)}
@@ -1604,7 +1605,7 @@ export const MapView: React.FC<MapViewProps> = ({
               {/* Bande de territoire compacte et stagnante en bas à gauche */}
               <div
                 data-testid="map-territory-compact-band"
-                className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 z-[460] max-w-[180px] sm:max-w-[220px]"
+                className={`absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 z-[460] max-w-[180px] sm:max-w-[220px] ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}
               >
                 <button
                   type="button"
@@ -1623,7 +1624,7 @@ export const MapView: React.FC<MapViewProps> = ({
               {/* BOUTON FLOTTANT DE SIGNALEMENT VOCAL RAPIDE (Micro-interaction citoyenne en marchant) */}
               <div
                 data-testid="map-voice-report-floating-container"
-                className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+76px)] right-3 z-[400] animate-in fade-in"
+                className={`absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+76px)] right-3 z-[470] animate-in fade-in ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}
               >
                 <VoiceReportButton
                   onTranscriptionComplete={(transcription) => {
@@ -1636,7 +1637,7 @@ export const MapView: React.FC<MapViewProps> = ({
               {isModuleCitizenVisible('copilot') && (
                 <div
                   data-testid="map-raphael-floating-container"
-                  className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] right-3 z-[400] animate-in fade-in"
+                  className={`absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] right-3 z-[400] animate-in fade-in ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}
                 >
                   <button
                     onClick={() => {
@@ -2493,6 +2494,7 @@ export const MapView: React.FC<MapViewProps> = ({
       )}
 
       {/* COPILOT MAP BOTTOM SHEET CONTEXTUEL */}
+      {typeof document !== 'undefined' && createPortal(
       <CopilotMapBottomSheet
         isOpen={isCopilotOpen}
         onClose={() => setIsCopilotOpen(false)}
@@ -2527,6 +2529,7 @@ export const MapView: React.FC<MapViewProps> = ({
           }
         }}
       />
+      , document.body)}
 
       {/* ACTIVE TRIP FLOATING BANNER */}
       {!isFormActive && activeTrip && activeTrip.status !== 'ARRIVED' && activeTrip.status !== 'CANCELLED' && activeTrip.destination?.lat && (

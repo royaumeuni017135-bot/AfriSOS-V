@@ -340,3 +340,12 @@ describe('Suivi de trajet : pas de boucle GPS', () => {
     expect(t).not.toContain('[isLiveTracking, effectiveCity, activeTrip, selectedDest, incidents]');
   });
 });
+
+describe('Carte : les pop-ups restent au-dessus des éléments flottants', () => {
+  it('la fiche Raphaël est montée hors de la carte et les boutons flottants se cachent quand elle est ouverte', () => {
+    const m = read('src/components/Views/MapView.tsx');
+    expect(m).toContain("createPortal(");
+    expect(m).toContain('document.body');
+    expect((m.match(/isCopilotOpen \? 'invisible pointer-events-none'/g) || []).length).toBeGreaterThanOrEqual(5);
+  });
+});
