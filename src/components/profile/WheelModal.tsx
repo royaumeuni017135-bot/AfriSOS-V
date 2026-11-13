@@ -99,7 +99,7 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
               <div className={`mx-auto w-28 h-28 rounded-full border-4 border-[#D4AF37] bg-[#D4AF37]/10 flex items-center justify-center text-5xl ${spinning ? 'animate-pulse' : ''}`}>{shown}</div>
               {result && (
                 <p className="text-sm font-black text-gray-900 dark:text-white">
-                  {result.won > 0 || result.styleName ? `🎉 ${result.styleName ? `Article de style : ${result.styleName}` : result.label}` : 'Perdu, retente ta chance.'}
+                  {result.styleName ? `🎉 Article de style : ${result.styleName}` : result.won >= st.cost ? `🎉 ${result.label}` : result.won > 0 ? `Petit bonus : +${result.won} jetons` : 'Perdu, retente ta chance.'}
                 </p>
               )}
               <button type="button" disabled={spinning || left <= 0 || (st.usedToday >= st.freeDaily && st.balance < st.cost)} onClick={spin} className="w-full py-3 rounded-xl bg-[#D4AF37] text-black text-sm font-black cursor-pointer disabled:opacity-40">
