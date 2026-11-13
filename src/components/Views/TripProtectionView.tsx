@@ -368,15 +368,26 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     };
   }, []);
 
+  // Suivi en direct : les valeurs changeantes passent par des « refs » pour que le minuteur ne soit
+  // PAS recréé à chaque mise à jour du trajet (sinon : boucle GPS + calcul d'itinéraire sans fin, page qui rame).
+  const activeTripRef = useRef<ProtectedTrip | null>(activeTrip);
+  const selectedDestRef = useRef<GeographicPoint | null>(selectedDest);
+  const incidentsRef = useRef(incidents);
+  const syncInFlightRef = useRef(false);
+  activeTripRef.current = activeTrip;
+  selectedDestRef.current = selectedDest;
+  incidentsRef.current = incidents;
+
   // Periodic Live Follower GPS tracking
   useEffect(() => {
-    let watchId: number | null = null;
     let intervalId: any = null;
+    let stopped = false;
 
     if (isLiveTracking && navigator.geolocation) {
       const updateLocation = () => {
         navigator.geolocation.getCurrentPosition(
           (pos) => {
+            if (stopped) return;
             const pt: GeographicPoint = {
               name: '📍 Position actuelle en mouvement',
               city: effectiveCity.name,
@@ -386,14 +397,26 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             };
             setCurrentGpsPoint(pt);
 
-            // Re-evaluate active trip against current position
-            if (activeTrip && selectedDest) {
-              TripProtectionService.syncActiveTripWithIncidents(incidents).then(updated => {
-                if (updated) {
-                  setActiveTrip(updated);
-                  if (updated.analysis) setAnalysisResult(updated.analysis);
-                }
-              });
+            // Re-evaluate active trip against current position (une seule évaluation à la fois)
+            if (activeTripRef.current && selectedDestRef.current && !syncInFlightRef.current) {
+              syncInFlightRef.current = true;
+              TripProtectionService.syncActiveTripWithIncidents(incidentsRef.current)
+                .then((updated) => {
+                  if (stopped || !updated) return;
+                  const prev = activeTripRef.current;
+                  const changed =
+                    !prev ||
+                    prev.routeIndex !== updated.routeIndex ||
+                    prev.status !== updated.status ||
+                    prev.decisionState !== updated.decisionState ||
+                    (prev.activeImpacts?.length || 0) !== (updated.activeImpacts?.length || 0);
+                  if (changed) {
+                    setActiveTrip(updated);
+                    if (updated.analysis) setAnalysisResult(updated.analysis);
+                  }
+                })
+                .catch((err) => console.warn('[TripFollower] Synchronisation impossible :', err))
+                .finally(() => { syncInFlightRef.current = false; });
             }
           },
           (err) => console.warn('[TripFollower] Geolocation warning:', err),
@@ -402,14 +425,14 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       };
 
       updateLocation();
-      intervalId = setInterval(updateLocation, 12000); // 12 seconds refresh
+      intervalId = setInterval(updateLocation, 15000); // 15 secondes
     }
 
     return () => {
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      stopped = true;
       if (intervalId) clearInterval(intervalId);
     };
-  }, [isLiveTracking, effectiveCity, activeTrip, selectedDest, incidents]);
+  }, [isLiveTracking, effectiveCity]);
 
   // Run Decision Analysis whenever origin, destination or corridor changes
   const runAnalysis = useCallback(async (
