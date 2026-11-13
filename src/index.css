@@ -1324,3 +1324,9 @@ html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.a
 .animate-ping {
   animation: none !important;
 }
+
+/* Cartes Leaflet : leurs couches (z-index 400 à 1000) restent à l'intérieur de la carte
+   et ne passent plus par-dessus les pop-ups de l'application (offres, abonnements, etc.). */
+.leaflet-container {
+  isolation: isolate;
+}
