@@ -349,3 +349,10 @@ describe('Carte : les pop-ups restent au-dessus des éléments flottants', () =>
     expect((m.match(/isCopilotOpen \? 'invisible pointer-events-none'/g) || []).length).toBeGreaterThanOrEqual(5);
   });
 });
+
+describe('Carte : pop-ups de l’application toujours au-dessus', () => {
+  it('la carte et ses couches Leaflet sont isolées (pas de z-index qui déborde)', () => {
+    expect(read('src/components/Views/MapView.tsx')).toContain('data-testid="map-root" className="relative isolate');
+    expect(read('src/index.css')).toMatch(/\.leaflet-container\s*\{\s*isolation:\s*isolate;/);
+  });
+});

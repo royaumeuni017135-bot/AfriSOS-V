@@ -1203,7 +1203,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const hasSelectedItem = Boolean(selectedIncident || selectedAlert || selectedSOS || selectedPublication);
 
   return (
-    <div className="relative w-full h-full max-h-full min-h-[220px] flex-1 rounded-3xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black light:bg-[#F3EFE6] shadow-2xl flex flex-col">
+    <div data-testid="map-root" className="relative isolate w-full h-full max-h-full min-h-[220px] flex-1 rounded-3xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black light:bg-[#F3EFE6] shadow-2xl flex flex-col">
       
 
 
