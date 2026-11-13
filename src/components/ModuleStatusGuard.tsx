@@ -80,7 +80,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
     };
 
     return (
-      <div className="w-full flex flex-col flex-1">
+      <div className="contents" data-testid="module-guard-inspection">
         {/* Engrenage flottant Fondateur : remplace l'ancien bandeau « Mode Inspection » */}
         <div
           className={`fixed right-3 z-40 flex-col items-end gap-2 ${hideGear ? 'hidden' : 'flex'}`}
@@ -120,7 +120,8 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
         </div>
 
         {/* Live module rendering */}
-        <div className="flex-1 w-full pb-8">
+        {/* « contents » : le garde ne change pas la mise en page, l'écran défile comme quand le module est actif */}
+        <div className="contents">
           {children}
         </div>
       </div>

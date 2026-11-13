@@ -315,3 +315,18 @@ describe('Signalement : précisions organisées + roue plus avare', () => {
     expect(read('src/components/profile/WheelModal.tsx')).toContain('Petit bonus');
   });
 });
+
+describe('Défilement : le garde de module ne bloque plus les pages', () => {
+  it('en mode inspection Fondateur, le garde n’ajoute aucune boîte dans la mise en page', () => {
+    const g = read('src/components/ModuleStatusGuard.tsx');
+    expect(g).toContain('data-testid="module-guard-inspection"');
+    expect(g).not.toContain('<div className="w-full flex flex-col flex-1">');
+    expect(g).not.toContain('<div className="flex-1 w-full pb-8">');
+  });
+  it('page Trajet : cartes non écrasées et trajet réel envoyé à la carte', () => {
+    const t = read('src/components/Views/TripProtectionView.tsx');
+    expect(t).toContain('[&>*]:shrink-0');
+    expect(t).toContain('sameSpot');
+    expect(t).toContain('await TripDecisionService.analyzeTrip');
+  });
+});
