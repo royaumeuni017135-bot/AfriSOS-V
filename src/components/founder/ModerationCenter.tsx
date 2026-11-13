@@ -70,14 +70,15 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
   useEffect(() => {
     if (!db) return;
     try {
-      const q = query(collection(db, 'publications'), where('status', '==', 'FLAGGED'));
+      // Publications signalées au moins une fois (le serveur ne pose jamais le statut FLAGGED) ;
+      // celles déjà masquées automatiquement (3 signalements) restent dans l'onglet « Masquées ».
+      const q = query(collection(db, 'publications'), where('reportCount', '>', 0));
       const unsub = onSnapshot(
         q,
         (snap) => {
-          const list: CitizenPublication[] = snap.docs.map(d => ({
-            id: d.id,
-            ...d.data()
-          } as CitizenPublication));
+          const list: CitizenPublication[] = snap.docs
+            .map(d => ({ id: d.id, ...d.data() } as CitizenPublication))
+            .filter(p => !['HIDDEN', 'DELETED', 'REMOVED'].includes(String(p.status)));
           setFlaggedPubs(list);
         },
         (err) => console.warn('[ModerationCenter] Listener publications FLAGGED:', err)
@@ -369,6 +370,13 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
                           <span>Signalements enregistrés :</span>
                           <span className="font-black text-red-600 dark:text-red-400">{pub.reportCount || pub.reportedBy?.length || 1}</span>
                         </div>
+                        {Array.isArray((pub as any).reportReasons) && (pub as any).reportReasons.length > 0 && (
+                          <ul className="list-disc pl-4 space-y-0.5 text-[10px] text-red-900 dark:text-red-300 font-sans">
+                            {(pub as any).reportReasons.map((r: any, i: number) => (
+                              <li key={i}>{r.reason}{r.at ? ` (${new Date(r.at).toLocaleDateString('fr-FR')})` : ''}</li>
+                            ))}
+                          </ul>
+                        )}
                         <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
                           ID: {pub.id} · Créé le : {pub.createdAt ? new Date(pub.createdAt).toLocaleDateString('fr-FR') : 'Inconnu'}
                         </p>

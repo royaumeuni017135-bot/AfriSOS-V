@@ -68,6 +68,10 @@ import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
 import { useHeaderSync } from '../../hooks/useHeaderSync';
 
 import { AvatarShopModal } from '../profile/AvatarShopModal';
+import { StyleShopModal } from '../profile/StyleShopModal';
+import { WheelModal } from '../profile/WheelModal';
+import { ReferralCard } from '../profile/ReferralCard';
+import { getStyleItem } from '../../shared/styleShop';
 import { AvatarShopItem, INITIAL_AVATAR_CATALOG } from '../../config/avatarShop';
 import { UserAvatar } from '../shared/UserAvatar';
 import {
@@ -82,6 +86,7 @@ import {
 } from '../../utils/publicIdentity';
 import { isSupremeFounder } from '../../config/founder';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
+import { FounderModuleGear } from '../founder/FounderModuleGear';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
   'Cocody', 'Yopougon', 'Abobo', 'Marcory', 'Plateau', 'Treichville', 
@@ -106,6 +111,7 @@ interface ProfileViewProps {
   onOpenWallet?: () => void;
   onOpenFamily?: () => void;
   onOpenMyPublications?: () => void;
+  onOpenCommunityTrust?: () => void;
   onBack?: () => void;
   openEditMode?: boolean;
   onEditModeHandled?: () => void;
@@ -302,6 +308,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenWallet, 
   onOpenFamily,
   onOpenMyPublications,
+  onOpenCommunityTrust,
   onBack,
   openEditMode,
   onEditModeHandled
@@ -326,6 +333,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const showMonetization = checkVisible('monetization');
   const showProgression = checkVisible('profile_progression');
   const showMyPublications = checkVisible('profile_my_publications') && checkVisible('publications');
+  // Le parrainage fonctionne seul (module referral_share) ou via la Communauté de confiance
+  const showReferralShortcut = checkVisible('referral_share') || (checkVisible('community_trust') && checkVisible('referral'));
+  const showStyleShopShortcut = checkVisible('style_shop');
+  const showWheelShortcut = checkVisible('wheel_fortune');
+  const equippedNameColor = getStyleItem((user as any)?.styleNameColor)?.value;
+  const equippedBanner = getStyleItem((user as any)?.styleBanner)?.value;
+  const equippedTitle = getStyleItem((user as any)?.styleTitle)?.value;
+  const equippedAmbiance = getStyleItem((user as any)?.styleAmbiance);
   const showFavorites = checkVisible('profile_favorites');
   const showAccountSettings = checkVisible('profile_account_settings');
   const showCustomWatcherNumbers = checkVisible('custom_watcher_numbers');
@@ -536,6 +551,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   }, [purchasedPublicPseudo, user.id, user.publicPseudo, user.role, user.name, user.email]);
   const [avatarTab, setAvatarTab] = useState<'3d' | 'real'>('3d');
   const [showAvatarShopModal, setShowAvatarShopModal] = useState<boolean>(false);
+  const [showStyleShopModal, setShowStyleShopModal] = useState<boolean>(false);
+  const [showWheelModal, setShowWheelModal] = useState<boolean>(false);
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(new Set());
   
   // Real-time Firestore catalog for FREE avatars
@@ -602,6 +619,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [linkOtp, setLinkOtp] = useState('');
   const [linkedInfo, setLinkedInfo] = useState<{ linked: boolean; phoneLast3?: string } | null>(null);
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
+
+  // Charge l'état réel de la liaison du téléphone (sinon l'info disparaît au rechargement)
+  useEffect(() => {
+    if (!firebaseUser) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await firebaseUser.getIdToken();
+        const res = await fetch('/api/phone/link/status', { headers: { Authorization: `Bearer ${token}` } });
+        const data = await res.json();
+        if (!cancelled && data?.success) setLinkedInfo({ linked: Boolean(data.linked), phoneLast3: data.phoneLast3 });
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, [firebaseUser?.uid]);
 
   useEffect(() => {
     fetch('/api/admin/engine/config')
@@ -1787,7 +1819,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </form>
 
         {/* Boutique d'avatars Modal */}
-        <AvatarShopModal
+      <AvatarShopModal
           isOpen={showAvatarShopModal && !isAvatarShopDeactivatedOrHidden}
           onClose={() => setShowAvatarShopModal(false)}
           currentUserId={user.id}
@@ -1853,7 +1885,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* 1. Main Profile Banner Card (QUI JE SUIS, BIO & MON SCORE DE CONFIANCE) */}
-      <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/35 shadow-xl space-y-4 relative overflow-hidden">
+      <div
+        className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/35 shadow-xl space-y-4 relative overflow-hidden"
+        style={equippedAmbiance?.value ? { borderColor: equippedAmbiance.value, borderWidth: 2 } : undefined}
+      >
+        {equippedBanner && <div aria-hidden data-testid="equipped-banner" className="-mx-5 -mt-5 h-14" style={{ background: equippedBanner }} />}
+        {equippedAmbiance?.emoji && <span aria-hidden className="absolute right-3 top-4 text-2xl opacity-80 pointer-events-none">{equippedAmbiance.emoji}</span>}
         
         {/* Background Decorative Shield */}
         <ShieldCheck className="absolute -right-6 -bottom-6 w-32 h-32 text-[#D4AF37]/5 pointer-events-none" />
@@ -1881,7 +1918,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <h1 className="text-base font-black text-gray-900 dark:text-white font-serif truncate">
+              <h1 className="text-base font-black text-gray-900 dark:text-white font-serif truncate" style={equippedNameColor ? { color: equippedNameColor } : undefined}>
                 {user.name}
               </h1>
               {sentinelPass.active && (
@@ -1893,6 +1930,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {isGuest ? 'Mode Invité' : `${user.points} XP`}
               </span>
             </div>
+
+            {equippedTitle && (
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37] mt-0.5">{equippedTitle}</p>
+            )}
 
             {/* Pseudonym */}
             {user.pseudo && (
@@ -2206,7 +2247,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <Phone className="w-3 h-3 text-gray-400" />
                   <span>Téléphone :</span>
                 </span>
-                <span className="font-mono text-gray-900 dark:text-white">{(user as any).phone || 'Non renseigné'}</span>
+                <span className="font-mono text-gray-900 dark:text-white">{linkedInfo?.linked ? `Vérifié ••• ${linkedInfo.phoneLast3 || ''}` : ((user as any).phone || 'Non vérifié')}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-gray-500 dark:text-gray-400 flex items-center gap-1">
@@ -2384,6 +2425,45 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span className="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider font-semibold block">Utiles</span>
             </div>
           </div>
+
+          {/* Roue à jetons : visible seulement si le Fondateur l'a activée */}
+          {showWheelShortcut && (
+            <button
+              type="button"
+              onClick={() => setShowWheelModal(true)}
+              className="w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/30 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-98 min-h-[48px]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">🎡</div>
+                <div className="text-left min-w-0">
+                  <span className="text-xs font-bold text-gray-900 dark:text-white truncate block">Roue à jetons</span>
+                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Ton bonus en jetons (CGU)</p>
+                </div>
+              </div>
+              <span className="text-gray-400 text-sm shrink-0">›</span>
+            </button>
+          )}
+
+          {/* Boutique de style (jetons) : visible seulement si le Fondateur l'a activée */}
+          {showStyleShopShortcut && (
+            <button
+              type="button"
+              onClick={() => setShowStyleShopModal(true)}
+              className="w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/30 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-98 min-h-[48px]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">🎨</div>
+                <div className="text-left min-w-0">
+                  <span className="text-xs font-bold text-gray-900 dark:text-white truncate block">Boutique de style</span>
+                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Couleurs, bannières, titres, voix de Raphaël</p>
+                </div>
+              </div>
+              <span className="text-gray-400 text-sm shrink-0">›</span>
+            </button>
+          )}
+
+          {/* Parrainage : carte directe (code + partage), visible seulement si le Fondateur l'a activée */}
+          {showReferralShortcut && <ReferralCard onOpenMore={onOpenCommunityTrust} />}
 
           {/* Point d'accès direct vers Mes Publications */}
           {showMyPublications && onOpenMyPublications && (
@@ -3056,6 +3136,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         onClose={() => setShowSubModal(false)} 
         onPlanChanged={() => setCurrentPlan(getStoredUserPlan())}
       />
+
+      {/* Roue Fondateur : activer / masquer la Boutique de style depuis le profil */}
+      <FounderModuleGear ids={['referral_share', 'style_shop', 'wheel_fortune']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨) et Roue à jetons (bouton 🎡) : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
+
+      {/* Boutique de style Modal */}
+      <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} onChanged={() => { if (onUserDataChanged) onUserDataChanged(); }} />
+      <WheelModal isOpen={showWheelModal && showWheelShortcut} onClose={() => setShowWheelModal(false)} />
 
       {/* Boutique d'avatars Modal */}
       <AvatarShopModal

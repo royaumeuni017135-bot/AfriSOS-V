@@ -2094,7 +2094,7 @@ function MainAppContent() {
 
         {secondaryView === 'community-trust' && (
           <ViewScrollContainer viewKey="sec_community_trust" isActive={true} scrollable={false} padding={false} className="">
-            <ModuleStatusGuard moduleId="community_trust" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+            <ModuleStatusGuard moduleId="community_trust" hideGear onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <CommunityTrustView onBack={navigateBack} onNotify={showToast} />
             </ModuleStatusGuard>
           </ViewScrollContainer>
@@ -2526,6 +2526,7 @@ function MainAppContent() {
                 onOpenMyPublications={() => {
                   changeView('my-publications');
                 }}
+                onOpenCommunityTrust={() => openViewFromDrawer('community-trust')}
                 onBack={navigateBack}
                 openEditMode={openProfileEditRequested}
                 onEditModeHandled={() => setOpenProfileEditRequested(false)}

@@ -16,8 +16,12 @@ export const FOUNDER_TAB_MODULES: Partial<Record<FounderTab, { ids: string[]; no
     note: "Page « Qui est derrière AfriSOS ? », ouverte depuis Paramètres. En Maintenance ou Bientôt, le citoyen voit un écran d'attente ; en Masqué ou Désactivé, le bouton disparaît des Paramètres."
   },
   'community-trust': {
-    ids: ['community_trust', 'referral', 'arrival_confirm', 'neighborhood_groups', 'transparency_report'],
-    note: "Communauté de confiance : le module parent puis chaque service. Tout est masqué par défaut."
+    ids: ['referral_share', 'community_trust', 'referral', 'arrival_confirm', 'neighborhood_groups', 'transparency_report', 'campaigns', 'style_shop', 'wheel_fortune'],
+    note: "Communauté de confiance : le module parent puis chaque service, avec les Campagnes de récompense, la Boutique de style et la Roue à jetons. Tout est masqué par défaut."
+  },
+  overview: {
+    ids: ['founder_live_connections'],
+    note: "Connexions en direct (bouton 👥) : tant que le module n'est pas Actif, aucune activité n'est enregistrée."
   },
   'missing-persons': {
     ids: ['missing_persons'],
@@ -57,11 +61,15 @@ const STATUS_CHOICES: { value: ModuleStatus; label: string; hint: string; cls: s
 ];
 
 interface Props {
-  tab: FounderTab;
+  tab?: FounderTab;
+  /** Pour une page citoyenne : liste des modules à piloter (remplace le raccourci par onglet Fondateur). */
+  ids?: string[];
+  note?: string;
+  positionClass?: string;
 }
 
-export const FounderModuleGear: React.FC<Props> = ({ tab }) => {
-  const cfg = FOUNDER_TAB_MODULES[tab];
+export const FounderModuleGear: React.FC<Props> = ({ tab, ids, note, positionClass }) => {
+  const cfg = ids ? { ids, note: note || '' } : (tab ? FOUNDER_TAB_MODULES[tab] : undefined);
   const { getModule, getModuleStatus, updateModule, validateStatusChange, isSuperFounder } = useModuleRegistry();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -111,7 +119,7 @@ export const FounderModuleGear: React.FC<Props> = ({ tab }) => {
       <button
         type="button"
         onClick={() => { setOpen(true); setMessage(null); setPending(null); }}
-        className="fixed right-4 bottom-24 desktop:bottom-8 z-40 w-12 h-12 rounded-full bg-[#D4AF37] text-black shadow-xl shadow-black/40 flex items-center justify-center active:scale-95 transition-transform"
+        className={`fixed left-4 ${positionClass || 'bottom-24 desktop:bottom-8'} z-40 w-12 h-12 rounded-full bg-[#D4AF37] text-black shadow-xl shadow-black/40 flex items-center justify-center active:scale-95 transition-transform`}
         aria-label="Réglages rapides de cette page"
         title="Réglages rapides de cette page"
       >

@@ -51,6 +51,8 @@ export interface Incident {
   type: IncidentType;
   title: string;
   description: string;
+  /** Précisions du formulaire (sous-type, blessés, secours, danger…), séparées par « • » */
+  details?: string;
   location: LocationCoordinates;
   severity: 'faible' | 'modere' | 'eleve' | 'critique';
   confidenceStatus: ConfidenceStatus;
@@ -316,6 +318,12 @@ export interface SentinelleUser {
   avatarFrameId?: string;
   avatarAuraId?: string;
   avatarAccessoryId?: string;
+  // Boutique de style (identifiants d'articles équipés)
+  styleNameColor?: string | null;
+  styleBanner?: string | null;
+  styleTitle?: string | null;
+  styleVoice?: string | null;
+  styleAmbiance?: string | null;
 }
 
 export interface SentinelProfile {

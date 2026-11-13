@@ -38,3 +38,321 @@ describe('Connexions en direct : comptes supprimés séparés', () => {
     expect(read('src/components/founder/FounderLiveConnections.tsx')).toContain('Supprimés / inexistants');
   });
 });
+
+describe('Signalements de publications visibles par le Fondateur', () => {
+  it('la liste « Signalées » ne dépend plus d’un statut FLAGGED que le serveur ne pose jamais', () => {
+    const m = read('src/components/founder/ModerationCenter.tsx');
+    const h = read('src/hooks/useFounderPendingCounts.ts');
+    expect(m).toContain("where('reportCount', '>', 0)");
+    expect(h).toContain("where('reportCount', '>', 0)");
+  });
+});
+
+describe('Parrainage : bonus piloté par le Fondateur', () => {
+  const s = read('server.ts');
+  it('les routes de bonus sont réservées au Fondateur et refusent un bonus à 0', () => {
+    const block = s.slice(s.indexOf('/api/founder/referral/settings'), s.indexOf('Voisinage : groupes privés'));
+    expect((block.match(/verifyFounderAuth/g) || []).length).toBeGreaterThanOrEqual(4);
+    expect(block).toContain("Définis d'abord le bonus");
+    expect(block).toContain('Conditions non remplies');
+    expect(block).toContain('rewardStatus: "GRANTED"');
+  });
+  it('le bouton Parrainage du profil dépend des modules activés par le Fondateur', () => {
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("checkVisible('community_trust') && checkVisible('referral')");
+  });
+});
+
+describe('Campagnes automatiques + annonces dans Communication & Alertes', () => {
+  const s = read('server.ts');
+  it('le module campagnes est masqué par défaut et le moteur l’ignore tant qu’il n’est pas actif', () => {
+    const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'campaigns');
+    expect(m?.status).toBe('HIDDEN');
+    expect(s).toContain('if (!(await isModuleStatusActive("campaigns"))) return;');
+  });
+  it('chaque palier n’est versé qu’une fois et respecte le plafond', () => {
+    expect(s).toContain('campaignRewards');
+    expect(s).toContain('granted + tokens > budget');
+    expect(s).toContain('if (rs.exists) return "DONE";');
+  });
+  it('les routes de gestion sont réservées au Fondateur', () => {
+    const block = s.slice(s.indexOf('/api/founder/communications'), s.indexOf('grantCampaignTier'));
+    expect((block.match(/verifyFounderAuth/g) || []).length).toBeGreaterThanOrEqual(7);
+  });
+  it('les annonces vont dans Communication & Alertes, pas dans les notifications', () => {
+    expect(read('src/components/Views/CommunicationsView.tsx')).toContain('CommunicationsService.list()');
+    expect(read('src/components/Navigation/LeftDrawer.tsx')).toContain('commUnread');
+  });
+});
+
+describe('Boutique de style (jetons)', () => {
+  const s = read('server.ts');
+  it('le module est masqué par défaut', () => {
+    expect(CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'style_shop')?.status).toBe('HIDDEN');
+  });
+  it('l’achat vérifie le prix, le solde et la possession dans une transaction', () => {
+    const b = s.slice(s.indexOf('/api/style/purchase'), s.indexOf('/api/style/equip'));
+    expect(b).toContain('runTransaction');
+    expect(b).toContain('PRICE_CHANGED');
+    expect(b).toContain('INSUFFICIENT_FUNDS');
+    expect(b).toContain('OWNED');
+    expect(b).toContain('gateStyleShop');
+  });
+  it('on ne peut équiper qu’un article possédé, et le Fondateur règle les prix', () => {
+    expect(s).toContain("Tu ne possèdes pas cet article.");
+    const f = s.slice(s.indexOf('/api/founder/style/settings'));
+    expect(f).toContain('verifyFounderAuth');
+  });
+  it('le catalogue a des prix entiers positifs et des identifiants uniques', async () => {
+    const { STYLE_CATALOG } = await import('../shared/styleShop');
+    const ids = STYLE_CATALOG.map((i) => i.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    STYLE_CATALOG.forEach((i) => { expect(Number.isInteger(i.price) && i.price > 0).toBe(true); });
+  });
+});
+
+describe('Boutique de style : ventes et éditions limitées', () => {
+  const s = read('server.ts');
+  it('les ventes sont comptées dans la même transaction que l’achat', () => {
+    const b = s.slice(s.indexOf('/api/style/purchase'), s.indexOf('/api/style/equip'));
+    expect(b).toContain('styleStats');
+    expect(b).toContain('EDITION_CLOSED');
+  });
+  it('le tableau de ventes est réservé au Fondateur', () => {
+    const b = s.slice(s.indexOf('/api/founder/style/stats'), s.indexOf('/api/founder/style/stats') + 400);
+    expect(b).toContain('verifyFounderAuth');
+  });
+  it('les annonces de boutique vont dans Communication & Alertes', () => {
+    expect(read('src/components/founder/StyleShopAdmin.tsx')).toContain('CommunicationsService.founderPublish');
+  });
+});
+
+describe('Roue Fondateur sur chaque nouvelle fonction', () => {
+  it('Communauté de confiance, Boutique de style et Connexions en direct ont leur roue', () => {
+    expect(read('src/components/Views/CommunityTrustView.tsx')).toContain('<FounderModuleGear');
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("ids={['style_shop']}");
+    const g = read('src/components/founder/FounderModuleGear.tsx');
+    expect(g).toContain("'founder_live_connections'");
+    expect(g).toContain("'campaigns'");
+  });
+});
+
+describe('Parrainage : carte directe sur le profil', () => {
+  it('le code et les boutons de partage s’affichent sur le profil, sans changer de page', () => {
+    const p = read('src/components/Views/ProfileView.tsx');
+    expect(p).toContain('<ReferralCard');
+    const c = read('src/components/profile/ReferralCard.tsx');
+    expect(c).toContain('wa.me');
+    expect(c).toContain('facebook.com/sharer');
+  });
+});
+
+describe('Parrainage autonome (sans Communauté de confiance)', () => {
+  it('le module referral_share est masqué par défaut et sans parent', () => {
+    const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'referral_share');
+    expect(m?.status).toBe('HIDDEN');
+    expect((m as any)?.parentId).toBeUndefined();
+  });
+  it('le serveur accepte referral_share seul pour le code et la saisie de code', () => {
+    const s = read('server.ts');
+    expect(s).toContain('gateReferral');
+    expect(s).not.toContain('gateCommunity(req, res, "referral"');
+  });
+  it('la carte du profil dépend de referral_share', () => {
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("checkVisible('referral_share')");
+  });
+});
+
+describe('Roue à jetons', () => {
+  it('le module est masqué par défaut', () => {
+    const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'wheel_fortune');
+    expect(m?.status).toBe('HIDDEN');
+    expect(m?.isCitizenVisible).toBe(false);
+  });
+  it('le retour moyen par défaut reste très inférieur à la mise et gagner est rare', async () => {
+    const { WHEEL_PRIZES, WHEEL_DEFAULTS, WHEEL_MAX_RETURN_RATIO, wheelExpectedReturn } = await import('../shared/wheelFortune');
+    const weights = Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, p.weight]));
+    const ev = wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights });
+    expect(ev).toBeLessThan(WHEEL_DEFAULTS.cost * WHEEL_MAX_RETURN_RATIO);
+    expect(ev / WHEEL_DEFAULTS.cost).toBeLessThan(0.4);
+    const total = WHEEL_PRIZES.reduce((a, p) => a + p.weight, 0);
+    const big = WHEEL_PRIZES.find((p) => p.id === 't500')!;
+    expect(big.weight / total).toBeLessThan(0.005);
+  });
+  it('le serveur tire au sort côté serveur, exige les CGU et refuse un réglage trop généreux', () => {
+    const s = read('server.ts');
+    expect(s).toContain('gateWheel');
+    expect(s).toContain('crypto.randomInt');
+    expect(s).toContain('TOS_REQUIRED');
+    expect(s).toContain('WHEEL_MAX_RETURN_RATIO');
+    expect(s).toContain("mKey !== 'wheel_fortune'");
+  });
+  it('les CGU sont affichées avant le premier tour et restent consultables ensuite', () => {
+    const w = read('src/components/profile/WheelModal.tsx');
+    expect(w).toContain('acceptTos');
+    expect(w).toContain('ScrollText');
+    expect(w).not.toContain('18 ans');
+    expect(read('src/shared/wheelFortune.ts')).not.toContain('hasard');
+    expect(read('src/shared/wheelFortune.ts')).toContain('JAMAIS être retirés');
+  });
+  it('bouton profil + roue Fondateur + panneau admin', () => {
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("checkVisible('wheel_fortune')");
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("'wheel_fortune'");
+    expect(read('src/components/founder/FounderCenter.tsx')).toContain('<WheelAdmin');
+    expect(read('src/components/founder/FounderModuleGear.tsx')).toContain("'wheel_fortune'");
+  });
+});
+
+describe('Roue : pas de double roue sur la page Communauté', () => {
+  it('le garde cache sa roue quand la page a la sienne', () => {
+    expect(read('src/components/ModuleStatusGuard.tsx')).toContain('hideGear');
+    expect(read('src/App.tsx')).toContain('moduleId="community_trust" hideGear');
+  });
+});
+
+describe('Rappel « jetons non retirables » sur chaque écran de jetons', () => {
+  it.each([
+    'src/components/profile/WheelModal.tsx',
+    'src/components/profile/StyleShopModal.tsx',
+    'src/components/profile/ReferralCard.tsx',
+    'src/components/CustomWatcherNumberModal.tsx',
+    'src/components/Avatars/AvatarShopModal.tsx',
+    'src/components/Wallet/CosmeticTokenSatchelModal.tsx'
+  ])('%s affiche TokenTermsNotice', (f) => {
+    expect(read(f)).toContain('<TokenTermsNotice');
+  });
+});
+
+describe('Portefeuille : crédit FCFA', () => {
+  it('précise que le crédit paie les abonnements et les jetons, jamais retirable', () => {
+    const w = read('src/components/Views/WalletView.tsx');
+    expect(w).toContain('wallet-xof-notice');
+    expect(w).toContain('jamais retirable en argent');
+  });
+});
+
+describe('Boutique de style : la bannière équipée se voit', () => {
+  it('bannière visible et profil rafraîchi après achat/équipement', () => {
+    const p = read('src/components/Views/ProfileView.tsx');
+    expect(p).toContain('equipped-banner');
+    expect(p).toContain('onChanged=');
+    expect(read('src/components/profile/StyleShopModal.tsx')).toContain('onChanged?.()');
+  });
+});
+
+describe('Boutique de style : le profil reçoit les articles équipés', () => {
+  it('AuthContext copie les champs style* du profil Firestore', () => {
+    const a = read('src/context/AuthContext.tsx');
+    expect(a).toContain('styleBanner: uData?.styleBanner');
+    expect(a).toContain('styleAmbiance: uData.styleAmbiance');
+  });
+});
+
+describe('Liste de publications : pas de pile de vidéos', () => {
+  it('l’aperçu vidéo sans affiche ne charge la vidéo que lorsque la carte est visible', () => {
+    const f = read('src/components/shared/FeedCard.tsx');
+    expect(f).toContain('VisibleOnlyVideoThumb');
+    expect(f).toContain('IntersectionObserver');
+  });
+});
+
+describe('Réglages de Raphaël : les voix achetées agissent vraiment', () => {
+  it('carte de voix équipée, test avec la voix équipée, réglages gratuits réduits', async () => {
+    const c = read('src/components/Views/CopilotView.tsx');
+    expect(c).toContain('<RaphaelVoiceShelf');
+    expect(c).toContain('equippedVoice?.rate');
+    const sh = read('src/components/Copilot/RaphaelVoiceShelf.tsx');
+    expect(sh).toContain("StyleService.equip('voice', null)");
+    expect(sh).toContain('StyleService.purchase');
+    const { FREE_VOICE_PRESETS } = await import('../components/Copilot/RaphaelVoiceShelf');
+    expect(FREE_VOICE_PRESETS.length).toBe(2);
+    const { STYLE_CATALOG } = await import('../shared/styleShop');
+    expect(STYLE_CATALOG.some((i) => i.id === 'vo_alerte')).toBe(true);
+  });
+});
+
+describe('Mes publications : barres de date collées sous l’en-tête', () => {
+  it('la position est mesurée sur l’en-tête réel, plus de valeur fixe', () => {
+    const v = read('src/components/Views/MyPublicationsView.tsx');
+    expect(v).toContain('dateBarTop');
+    expect(v).not.toContain('sticky top-14');
+  });
+});
+
+describe('Signalement : les précisions de « Plus d’options » arrivent jusqu’à la carte', () => {
+  it('details est transmis du signalement aux trois conversions vers la carte', () => {
+    expect(read('src/types.ts')).toMatch(/interface Incident \{[\s\S]{0,400}details\?: string/);
+    expect(read('src/services/PublicationService.ts')).toContain('details: inc.details');
+    expect(read('src/components/Views/MyPublicationsView.tsx')).toContain('details: item.incidentData?.details');
+    expect(read('src/components/Views/HomeView.tsx')).toContain('details: inc?.details');
+  });
+});
+
+describe('Thème clair : pas de blocs noirs dans le Fondateur', () => {
+  it('surfaces sombres supplémentaires ramenées en ivoire et thème Fondateur gardé sur <html>', () => {
+    const css = read('src/index.css');
+    expect(css).toContain('.light .bg-\\[\\#0F141F\\]');
+    expect(css).toContain('.light .bg-slate-900');
+    const f = read('src/components/founder/FounderCenter.tsx');
+    expect(f).toContain('MutationObserver');
+    expect(f).toContain("attributeFilter: ['class']");
+  });
+});
+
+describe('Signalement : précisions organisées + roue plus avare', () => {
+  it('nombre de personnes, nature du témoignage et heure des faits sont dans les précisions', () => {
+    const r = read('src/components/Views/ReportView.tsx');
+    expect(r).toContain('PEOPLE_COUNT_OPTIONS');
+    expect(r).toContain('peopleCountSub.active');
+    expect(r).toContain('witnessTypeSub.active');
+    expect(r).toContain('incidentTimeSub.active');
+    expect(r).toContain('Quand les faits ont-ils eu lieu ?');
+  });
+  it('la roue rend moins de 20 % de la mise et un petit bonus n’est pas présenté comme une victoire', async () => {
+    const { WHEEL_PRIZES, WHEEL_DEFAULTS, wheelExpectedReturn } = await import('../shared/wheelFortune');
+    const weights = Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, p.weight]));
+    expect(wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights }) / WHEEL_DEFAULTS.cost).toBeLessThan(0.2);
+    expect(WHEEL_PRIZES.find((p) => p.id === 'rien')!.weight).toBeGreaterThanOrEqual(6000);
+    expect(read('src/components/profile/WheelModal.tsx')).toContain('Petit bonus');
+  });
+});
+
+describe('Défilement : le garde de module ne bloque plus les pages', () => {
+  it('en mode inspection Fondateur, le garde n’ajoute aucune boîte dans la mise en page', () => {
+    const g = read('src/components/ModuleStatusGuard.tsx');
+    expect(g).toContain('data-testid="module-guard-inspection"');
+    expect(g).not.toContain('<div className="w-full flex flex-col flex-1">');
+    expect(g).not.toContain('<div className="flex-1 w-full pb-8">');
+  });
+  it('page Trajet : cartes non écrasées et trajet réel envoyé à la carte', () => {
+    const t = read('src/components/Views/TripProtectionView.tsx');
+    expect(t).toContain('[&>*]:shrink-0');
+    expect(t).toContain('sameSpot');
+    expect(t).toContain('await TripDecisionService.analyzeTrip');
+  });
+});
+
+describe('Suivi de trajet : pas de boucle GPS', () => {
+  it('le minuteur ne dépend plus du trajet actif et ne lance qu’une synchronisation à la fois', () => {
+    const t = read('src/components/Views/TripProtectionView.tsx');
+    expect(t).toContain('activeTripRef');
+    expect(t).toContain('syncInFlightRef');
+    expect(t).toContain('}, [isLiveTracking, effectiveCity]);');
+    expect(t).not.toContain('[isLiveTracking, effectiveCity, activeTrip, selectedDest, incidents]');
+  });
+});
+
+describe('Carte : les pop-ups restent au-dessus des éléments flottants', () => {
+  it('la fiche Raphaël est montée hors de la carte et les boutons flottants se cachent quand elle est ouverte', () => {
+    const m = read('src/components/Views/MapView.tsx');
+    expect(m).toContain("createPortal(");
+    expect(m).toContain('document.body');
+    expect((m.match(/isCopilotOpen \? 'invisible pointer-events-none'/g) || []).length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('Carte : pop-ups de l’application toujours au-dessus', () => {
+  it('la carte et ses couches Leaflet sont isolées (pas de z-index qui déborde)', () => {
+    expect(read('src/components/Views/MapView.tsx')).toContain('data-testid="map-root" className="relative isolate');
+    expect(read('src/index.css')).toMatch(/\.leaflet-container\s*\{\s*isolation:\s*isolate;/);
+  });
+});

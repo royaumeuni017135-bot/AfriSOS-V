@@ -111,6 +111,23 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
     }
   }, []);
 
+  // Les barres de date se collent exactement sous l'en-tête de page (hauteur réelle, zone sûre incluse)
+  const [dateBarTop, setDateBarTop] = useState<number>(56);
+  useEffect(() => {
+    const root = document.getElementById('my-publications-view-root');
+    const header = root?.querySelector('header, [class*="afrisos-safe-header"]') as HTMLElement | null;
+    if (!header) return;
+    const measure = () => {
+      const topOffset = parseFloat(getComputedStyle(header).top) || 0;
+      setDateBarTop(Math.max(0, Math.round(header.offsetHeight + topOffset)));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(header);
+    return () => ro.disconnect();
+  }, []);
+
   return (
     <div className="w-full pb-28 space-y-4 animate-in fade-in duration-150" id="my-publications-view-root">
       {/* 1. Header dédié unifié */}
@@ -253,7 +270,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
       ) : (
         groupedGroups.map((group: FeedItemGroup) => (
           <section key={group.id} className="space-y-3">
-            <div className="sticky top-14 z-10 py-1 px-3 rounded-xl bg-gray-200 dark:bg-[#18181b] border border-gray-300 dark:border-gray-800 flex items-center justify-between text-xs font-bold text-gray-700 dark:text-gray-300">
+            <div style={{ top: dateBarTop }} className="sticky z-30 py-1 px-3 rounded-xl bg-gray-200 dark:bg-[#18181b] border border-gray-300 dark:border-gray-800 flex items-center justify-between text-xs font-bold text-gray-700 dark:text-gray-300">
               <span>📅 {group.label}</span>
               <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-black/10 dark:bg-white/10">
                 {group.items.length} contribution{group.items.length > 1 ? 's' : ''}
@@ -268,6 +285,8 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
                 const pub: CitizenPublication = item.publicationData || {
                   id: item.id,
                   caption: item.content,
+                  title: item.incidentData?.title,
+                  details: item.incidentData?.details,
                   mediaType: item.mediaType || 'PHOTO',
                   mediaUrl: item.mediaUrl || '',
                   location: { lat: fallbackLat, lng: fallbackLng, latitude: fallbackLat, longitude: fallbackLng, addressName: item.locationName, city: selectedCity.name, district: selectedCity.name },

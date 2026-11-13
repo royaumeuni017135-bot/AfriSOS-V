@@ -51,6 +51,8 @@ import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFoun
 import { UserAvatar } from '../shared/UserAvatar';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { ZoneSelectorModal } from '../modals/ZoneSelectorModal';
+import { CommunicationsService } from '../../services/communityService';
+import { COMMUNICATIONS_SEEN_EVENT } from '../Views/CommunicationsView';
 
 const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
   if (status === 'ACTIVE') return null;
@@ -248,6 +250,30 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showSentinel = checkDrawerVisible('sentinel');
   const showIntelligence = showSectionDiscovery && checkDrawerVisible('intelligence');
   const showInbox = showSectionDiscovery && checkDrawerVisible('inbox');
+
+  // Pastille « annonces non lues » sur Communications & Alertes (jamais mélangée aux notifications)
+  const [commUnread, setCommUnread] = useState<number>(0);
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid || !showInbox) {
+      setCommUnread(0);
+      return;
+    }
+    let stopped = false;
+    const refresh = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      CommunicationsService.list().then((r) => { if (!stopped) setCommUnread(r.unread); }).catch(() => {});
+    };
+    const onSeen = () => setCommUnread(0);
+    refresh();
+    const timer = setInterval(refresh, 120000);
+    window.addEventListener(COMMUNICATIONS_SEEN_EVENT, onSeen);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      window.removeEventListener(COMMUNICATIONS_SEEN_EVENT, onSeen);
+    };
+  }, [firebaseUser?.uid, showInbox]);
   const showExplore = showSectionDiscovery && checkDrawerVisible('explore');
   const showPublications = showSectionDiscovery && checkDrawerVisible('publications');
   const showServices = showSectionDiscovery && checkDrawerVisible('services');
@@ -808,6 +834,11 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Communications & Alertes
                           </span>
+                          {commUnread > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono bg-red-600 text-white">
+                              {commUnread}
+                            </span>
+                          )}
                           {isSuperFounder && (
                             <FounderStatusBadge status={getModuleStatus('inbox')} />
                           )}

@@ -61,6 +61,9 @@ import { ReceiptsManager } from './ReceiptsManager';
 import { LanguageManagerCenter } from './LanguageManagerCenter';
 import { MissingPersonsManager } from './MissingPersonsManager';
 import { CommunityTrustCenter } from './CommunityTrustCenter';
+import { CampaignsCenter } from './CampaignsCenter';
+import { StyleShopAdmin } from './StyleShopAdmin';
+import { WheelAdmin } from './WheelAdmin';
 import { FounderLiveConnections } from './FounderLiveConnections';
 import { HomeStudioCenter } from './HomeStudioCenter';
 import { PublicationService } from '../../services/PublicationService';
@@ -132,6 +135,23 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   // Sync documentElement on mount & theme change (independent from citizen theme)
   useEffect(() => {
     applyThemeSynchronously(founderTheme as any, false);
+  }, [founderTheme]);
+
+  // Garde-fou : tant que le Fondateur est ouvert, la page garde le thème du Fondateur.
+  // Si autre chose remet la classe du thème citoyen sur <html>, les styles « dark: » rendraient des blocs noirs dans un tableau clair.
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return;
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => {
+      const wantDark = founderTheme === 'dark';
+      const isDarkNow = root.classList.contains('dark');
+      const isLightNow = root.classList.contains('light');
+      if ((wantDark && (!isDarkNow || isLightNow)) || (!wantDark && (isDarkNow || !isLightNow))) {
+        applyThemeSynchronously(founderTheme as any, false);
+      }
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
   }, [founderTheme]);
 
   useEffect(() => {
@@ -825,6 +845,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         </ViewScrollContainer>
         <ViewScrollContainer viewKey="founder-community-trust" isActive={activeTab === 'community-trust'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <CommunityTrustCenter />
+          <div className="mt-6"><CampaignsCenter /></div>
+          <div className="mt-6"><StyleShopAdmin /></div>
+          <div className="mt-6"><WheelAdmin /></div>
         </ViewScrollContainer>
 
         </div>

@@ -202,11 +202,27 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   }, []);
 
   // Handle View on Map: Requires explicitly selected origin & destination (never invents or auto-selects [0])
-  const handleViewOnMap = () => {
+  const handleViewOnMap = async () => {
     const dest = selectedDest || (isLiveTracking ? activeTrip?.destination : null) || null;
     const orig = selectedOrigin || (isLiveTracking ? activeTrip?.origin : null) || null;
     if (!orig || !dest) {
       return;
+    }
+
+    // L'analyse n'est utilisée que si elle correspond bien au départ et à la destination choisis
+    // (sinon la carte tracerait l'ancien trajet entre les nouveaux points).
+    const sameSpot = (a?: { lat: number; lng: number } | null, b?: { lat: number; lng: number } | null) =>
+      Boolean(a && b && Math.abs(a.lat - b.lat) < 0.0005 && Math.abs(a.lng - b.lng) < 0.0005);
+    let analysis: TripDecisionAnalysis | null =
+      analysisResult && sameSpot(analysisResult.origin, orig) && sameSpot(analysisResult.destination, dest) ? analysisResult : null;
+
+    // Pas d'analyse prête : on la calcule pour que la carte trace la vraie route et pas une ligne droite
+    if (!analysis && routingSub.active) {
+      try {
+        analysis = await TripDecisionService.analyzeTrip(orig, dest, incidents, corridorRadiusKm);
+      } catch (err) {
+        console.warn('[TripProtection] Analyse indisponible, trajet direct affiché :', err);
+      }
     }
 
     const distKm = Math.round(calculateDistanceMeters(orig.lat, orig.lng, dest.lat, dest.lng) / 100) / 10;
@@ -218,14 +234,14 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       status: 'PROTECTED',
       startedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      distanceKm: analysisResult?.distanceKm || distKm,
-      estimatedMinutes: analysisResult?.estimatedMinutes || estMin,
+      distanceKm: analysis?.distanceKm || distKm,
+      estimatedMinutes: analysis?.estimatedMinutes || estMin,
       activeImpacts: [],
       corridorRadiusKm,
-      routeIndex: analysisResult?.routeIndex || 92,
-      confidenceScore: analysisResult?.confidenceScore || 85,
-      decisionState: analysisResult?.state || 'CALME',
-      analysis: analysisResult || undefined,
+      routeIndex: analysis?.routeIndex || 92,
+      confidenceScore: analysis?.confidenceScore || 85,
+      decisionState: analysis?.state || 'CALME',
+      analysis: analysis || undefined,
       alternativeRoute: null,
       mode: 'NORMAL',
       waypoints: [orig, dest]
@@ -352,15 +368,26 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     };
   }, []);
 
+  // Suivi en direct : les valeurs changeantes passent par des « refs » pour que le minuteur ne soit
+  // PAS recréé à chaque mise à jour du trajet (sinon : boucle GPS + calcul d'itinéraire sans fin, page qui rame).
+  const activeTripRef = useRef<ProtectedTrip | null>(activeTrip);
+  const selectedDestRef = useRef<GeographicPoint | null>(selectedDest);
+  const incidentsRef = useRef(incidents);
+  const syncInFlightRef = useRef(false);
+  activeTripRef.current = activeTrip;
+  selectedDestRef.current = selectedDest;
+  incidentsRef.current = incidents;
+
   // Periodic Live Follower GPS tracking
   useEffect(() => {
-    let watchId: number | null = null;
     let intervalId: any = null;
+    let stopped = false;
 
     if (isLiveTracking && navigator.geolocation) {
       const updateLocation = () => {
         navigator.geolocation.getCurrentPosition(
           (pos) => {
+            if (stopped) return;
             const pt: GeographicPoint = {
               name: '📍 Position actuelle en mouvement',
               city: effectiveCity.name,
@@ -370,14 +397,26 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             };
             setCurrentGpsPoint(pt);
 
-            // Re-evaluate active trip against current position
-            if (activeTrip && selectedDest) {
-              TripProtectionService.syncActiveTripWithIncidents(incidents).then(updated => {
-                if (updated) {
-                  setActiveTrip(updated);
-                  if (updated.analysis) setAnalysisResult(updated.analysis);
-                }
-              });
+            // Re-evaluate active trip against current position (une seule évaluation à la fois)
+            if (activeTripRef.current && selectedDestRef.current && !syncInFlightRef.current) {
+              syncInFlightRef.current = true;
+              TripProtectionService.syncActiveTripWithIncidents(incidentsRef.current)
+                .then((updated) => {
+                  if (stopped || !updated) return;
+                  const prev = activeTripRef.current;
+                  const changed =
+                    !prev ||
+                    prev.routeIndex !== updated.routeIndex ||
+                    prev.status !== updated.status ||
+                    prev.decisionState !== updated.decisionState ||
+                    (prev.activeImpacts?.length || 0) !== (updated.activeImpacts?.length || 0);
+                  if (changed) {
+                    setActiveTrip(updated);
+                    if (updated.analysis) setAnalysisResult(updated.analysis);
+                  }
+                })
+                .catch((err) => console.warn('[TripFollower] Synchronisation impossible :', err))
+                .finally(() => { syncInFlightRef.current = false; });
             }
           },
           (err) => console.warn('[TripFollower] Geolocation warning:', err),
@@ -386,14 +425,14 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       };
 
       updateLocation();
-      intervalId = setInterval(updateLocation, 12000); // 12 seconds refresh
+      intervalId = setInterval(updateLocation, 15000); // 15 secondes
     }
 
     return () => {
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      stopped = true;
       if (intervalId) clearInterval(intervalId);
     };
-  }, [isLiveTracking, effectiveCity, activeTrip, selectedDest, incidents]);
+  }, [isLiveTracking, effectiveCity]);
 
   // Run Decision Analysis whenever origin, destination or corridor changes
   const runAnalysis = useCallback(async (
@@ -626,7 +665,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full max-w-none bg-[#050505] light:bg-[#FBF9F4] text-[#171513] dark:text-white overflow-y-auto pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] safe-pb animate-in fade-in space-y-2">
+    <div className="flex flex-col h-full w-full max-w-none bg-[#050505] light:bg-[#FBF9F4] text-[#171513] dark:text-white overflow-y-auto [&>*]:shrink-0 pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] safe-pb animate-in fade-in space-y-2">
       {/* Founder Simulation Banner */}
 
       {/* 1. ANDROID-FIRST TOP BAR */}
