@@ -285,6 +285,8 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
                 const pub: CitizenPublication = item.publicationData || {
                   id: item.id,
                   caption: item.content,
+                  title: item.incidentData?.title,
+                  details: item.incidentData?.details,
                   mediaType: item.mediaType || 'PHOTO',
                   mediaUrl: item.mediaUrl || '',
                   location: { lat: fallbackLat, lng: fallbackLng, latitude: fallbackLat, longitude: fallbackLng, addressName: item.locationName, city: selectedCity.name, district: selectedCity.name },

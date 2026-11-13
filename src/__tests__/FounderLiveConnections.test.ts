@@ -277,3 +277,12 @@ describe('Mes publications : barres de date collées sous l’en-tête', () => {
     expect(v).not.toContain('sticky top-14');
   });
 });
+
+describe('Signalement : les précisions de « Plus d’options » arrivent jusqu’à la carte', () => {
+  it('details est transmis du signalement aux trois conversions vers la carte', () => {
+    expect(read('src/types.ts')).toMatch(/interface Incident \{[\s\S]{0,400}details\?: string/);
+    expect(read('src/services/PublicationService.ts')).toContain('details: inc.details');
+    expect(read('src/components/Views/MyPublicationsView.tsx')).toContain('details: item.incidentData?.details');
+    expect(read('src/components/Views/HomeView.tsx')).toContain('details: inc?.details');
+  });
+});
