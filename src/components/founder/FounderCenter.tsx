@@ -137,6 +137,23 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     applyThemeSynchronously(founderTheme as any, false);
   }, [founderTheme]);
 
+  // Garde-fou : tant que le Fondateur est ouvert, la page garde le thème du Fondateur.
+  // Si autre chose remet la classe du thème citoyen sur <html>, les styles « dark: » rendraient des blocs noirs dans un tableau clair.
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return;
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => {
+      const wantDark = founderTheme === 'dark';
+      const isDarkNow = root.classList.contains('dark');
+      const isLightNow = root.classList.contains('light');
+      if ((wantDark && (!isDarkNow || isLightNow)) || (!wantDark && (isDarkNow || !isLightNow))) {
+        applyThemeSynchronously(founderTheme as any, false);
+      }
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, [founderTheme]);
+
   useEffect(() => {
     const handleFounderThemeEvent = (e: Event) => {
       const next = (e as CustomEvent).detail;

@@ -250,6 +250,27 @@
   border-color: #E5DFD5 !important;
 }
 
+/* Surfaces sombres supplémentaires (relevées à l'audit du thème clair) : même rendu ivoire que ci-dessus */
+.light .bg-\[\#0F141F\],
+.light .bg-\[\#111318\],
+.light .bg-\[\#1c1917\],
+.light .bg-\[\#121212\],
+.light .bg-\[\#10141D\],
+.light .bg-\[\#171513\],
+.light .bg-\[\#120508\],
+.light .bg-\[\#1C2818\],
+.light .bg-\[\#1E160B\],
+.light .bg-\[\#2A230F\],
+.light .bg-slate-950,
+.light .bg-slate-900,
+.light [class*="bg-slate-900/"],
+.light .bg-slate-800,
+.light [class*="bg-slate-800/"] {
+  background-color: #F7F4EC !important;
+  color: #171513 !important;
+  border-color: #E5DFD5 !important;
+}
+
 /* Secondary dark overlays in light mode convert to soft ivory surface */
 .light .bg-black\/20,
 .light .bg-black\/25,
