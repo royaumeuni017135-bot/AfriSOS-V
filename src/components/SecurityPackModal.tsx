@@ -55,7 +55,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
       ? availableXofBalance
       : creditAccount?.availableCredits ?? 0;
 
-  const [packs, setPacks] = useState<SecurityPackConfig[]>(DEFAULT_SECURITY_PACKS);
+  const [packs, setPacks] = useState<SecurityPackConfig[]>(DEFAULT_SECURITY_PACKS.filter((p) => p.active !== false));
   const [settings, setSettings] = useState<SecuritySettingsConfig>(DEFAULT_SECURITY_SETTINGS);
   const [myPlan, setMyPlan] = useState<MySecurityPlanResponse>({
     entitlement: null,

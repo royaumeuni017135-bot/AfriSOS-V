@@ -206,3 +206,16 @@ describe('Security Packs — Calcul des limites, Idempotence, Prix modifié (409
     expect(getUtcDateString(fixedNow)).toBe('2026-11-01');
   });
 });
+
+
+describe('Pack Essentiel (500 F, 7 jours)', () => {
+  it('existe, reste inactif par défaut et coûte plus cher par jour que le mensuel', () => {
+    const starter = DEFAULT_SECURITY_PACKS.find((p) => p.id === 'sec_starter')!;
+    const monthly = DEFAULT_SECURITY_PACKS.find((p) => p.id === 'sec_monthly')!;
+    expect(starter.priceXof).toBe(500);
+    expect(starter.durationDays).toBe(7);
+    expect(starter.active).toBe(false);
+    expect(starter.dailySosSmsLimit).toBeLessThan(monthly.dailySosSmsLimit);
+    expect(starter.priceXof / starter.durationDays).toBeGreaterThan(monthly.priceXof / monthly.durationDays);
+  });
+});

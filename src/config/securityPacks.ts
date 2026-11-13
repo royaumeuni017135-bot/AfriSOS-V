@@ -58,6 +58,24 @@ export const DEFAULT_SECURITY_SETTINGS: SecuritySettingsConfig = {
 
 export const DEFAULT_SECURITY_PACKS: SecurityPackConfig[] = [
   {
+    // Pack d'entrée : 7 jours, 500 F. Inactif par défaut : le Fondateur l'active dans « Packs de sécurité ».
+    id: 'sec_starter',
+    label: 'Pack Essentiel',
+    description: 'Jusqu\'à 3 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 7 jours.',
+    priceXof: 500,
+    originalPriceXof: null,
+    durationDays: 7,
+    dailySosSmsLimit: 3,
+    maxAutoContacts: 5,
+    badge: 'Pour démarrer',
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    offerEndsAt: null,
+    active: false,
+    sortOrder: 0
+  },
+  {
     id: 'sec_monthly',
     label: 'Pack Sécurité Mensuel',
     description: 'Jusqu\'à 6 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 30 jours.',
