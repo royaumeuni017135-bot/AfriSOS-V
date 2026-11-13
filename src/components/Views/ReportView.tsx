@@ -106,6 +106,24 @@ interface SelectedMedia {
   posterUrl?: string;
 }
 
+/** Précisions facultatives du bloc « Plus de détails » (affichées en pastilles sur la carte). */
+const PEOPLE_COUNT_OPTIONS = [
+  { value: '1', label: '1 personne' },
+  { value: '2-5', label: '2 à 5 personnes' },
+  { value: '6-10', label: '6 à 10 personnes' },
+  { value: '10+', label: 'Plus de 10 personnes' }
+];
+const WITNESS_OPTIONS = [
+  { value: 'direct', label: '👁️ Vu directement', pastille: 'Vu directement' },
+  { value: 'rapporte', label: '🗣️ Rapporté par autrui', pastille: 'Rapporté par autrui' }
+];
+const INCIDENT_TIME_OPTIONS = [
+  { value: 'maintenant', label: 'Maintenant', pastille: '' },
+  { value: '15min', label: 'Il y a 15 min', pastille: 'Il y a 15 min' },
+  { value: '1h', label: 'Il y a 1 h', pastille: 'Il y a 1 h' },
+  { value: 'plusieurs_heures', label: 'Il y a plusieurs heures', pastille: 'Il y a plusieurs heures' }
+];
+
 export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose, initialDescription, initialMediaFiles, initialDraft }) => {
   const { isGuest, firebaseUser, user, triggerAuthRequiredModal } = useAuth();
   const isFounder = isFounderOrCofounder(user || firebaseUser);
@@ -509,6 +527,9 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       hasCasualties === "oui" ? "Blessés" : hasCasualties === "non" ? "Aucun blessé" : null,
       servicesNeeded.length > 0 ? servicesNeeded.join(", ") : null,
       ongoingDanger === "oui" ? "Danger présent" : null,
+      peopleCountSub.active ? (PEOPLE_COUNT_OPTIONS.find(o => o.value === peopleCount)?.label || null) : null,
+      witnessTypeSub.active ? (WITNESS_OPTIONS.find(o => o.value === witnessType)?.pastille || null) : null,
+      incidentTimeSub.active ? (INCIDENT_TIME_OPTIONS.find(o => o.value === incidentTime)?.pastille || null) : null,
     ].filter(Boolean).join(" • ");
 
     // Préparer les médias pour la file d'attente persistante
@@ -986,6 +1007,72 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                   ))}
                 </div>
               </div>
+
+              {peopleCountSub.active && (
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-extrabold text-white light:text-[#171513] block">Combien de personnes sont concernées ?</span>
+                  <div className="flex flex-wrap gap-2">
+                    {PEOPLE_COUNT_OPTIONS.map((o) => (
+                      <button
+                        type="button"
+                        key={o.value}
+                        onClick={() => setPeopleCount(peopleCount === o.value ? '' : o.value)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                          peopleCount === o.value
+                            ? 'bg-[#D4AF37] text-black shadow-md'
+                            : 'bg-zinc-900 light:bg-black/5 border border-gray-700 light:border-[#E5E0D5] text-white light:text-[#171513]'
+                        }`}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {witnessTypeSub.active && (
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-extrabold text-white light:text-[#171513] block">Comment as-tu eu l'information ?</span>
+                  <div className="flex flex-wrap gap-2">
+                    {WITNESS_OPTIONS.map((o) => (
+                      <button
+                        type="button"
+                        key={o.value}
+                        onClick={() => setWitnessType(witnessType === o.value ? '' : o.value)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                          witnessType === o.value
+                            ? 'bg-[#D4AF37] text-black shadow-md'
+                            : 'bg-zinc-900 light:bg-black/5 border border-gray-700 light:border-[#E5E0D5] text-white light:text-[#171513]'
+                        }`}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {incidentTimeSub.active && (
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-extrabold text-white light:text-[#171513] block">Quand les faits ont-ils eu lieu ?</span>
+                  <div className="flex flex-wrap gap-2">
+                    {INCIDENT_TIME_OPTIONS.map((o) => (
+                      <button
+                        type="button"
+                        key={o.value}
+                        onClick={() => setIncidentTime(incidentTime === o.value ? '' : o.value)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                          incidentTime === o.value
+                            ? 'bg-[#D4AF37] text-black shadow-md'
+                            : 'bg-zinc-900 light:bg-black/5 border border-gray-700 light:border-[#E5E0D5] text-white light:text-[#171513]'
+                        }`}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Réglages d'interaction */}
               <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">

@@ -297,3 +297,21 @@ describe('Thème clair : pas de blocs noirs dans le Fondateur', () => {
     expect(f).toContain("attributeFilter: ['class']");
   });
 });
+
+describe('Signalement : précisions organisées + roue plus avare', () => {
+  it('nombre de personnes, nature du témoignage et heure des faits sont dans les précisions', () => {
+    const r = read('src/components/Views/ReportView.tsx');
+    expect(r).toContain('PEOPLE_COUNT_OPTIONS');
+    expect(r).toContain('peopleCountSub.active');
+    expect(r).toContain('witnessTypeSub.active');
+    expect(r).toContain('incidentTimeSub.active');
+    expect(r).toContain('Quand les faits ont-ils eu lieu ?');
+  });
+  it('la roue rend moins de 20 % de la mise et un petit bonus n’est pas présenté comme une victoire', async () => {
+    const { WHEEL_PRIZES, WHEEL_DEFAULTS, wheelExpectedReturn } = await import('../shared/wheelFortune');
+    const weights = Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, p.weight]));
+    expect(wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights }) / WHEEL_DEFAULTS.cost).toBeLessThan(0.2);
+    expect(WHEEL_PRIZES.find((p) => p.id === 'rien')!.weight).toBeGreaterThanOrEqual(6000);
+    expect(read('src/components/profile/WheelModal.tsx')).toContain('Petit bonus');
+  });
+});

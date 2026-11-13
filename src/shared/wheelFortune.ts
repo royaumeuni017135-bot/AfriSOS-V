@@ -17,13 +17,13 @@ export interface WheelPrize {
 }
 
 export const WHEEL_PRIZES: WheelPrize[] = [
-  { id: 'rien', label: 'Perdu', type: 'none', amount: 0, weight: 3945, emoji: '💨' },
-  { id: 't10', label: '10 jetons', type: 'tokens', amount: 10, weight: 3000, emoji: '🪙' },
-  { id: 't25', label: '25 jetons', type: 'tokens', amount: 25, weight: 2000, emoji: '🪙' },
-  { id: 't50', label: '50 jetons', type: 'tokens', amount: 50, weight: 800, emoji: '💰' },
-  { id: 't100', label: '100 jetons', type: 'tokens', amount: 100, weight: 200, emoji: '💎' },
-  { id: 'style', label: 'Article de style', type: 'style', amount: 60, weight: 40, emoji: '🎨' },
-  { id: 't500', label: '500 jetons', type: 'tokens', amount: 500, weight: 15, emoji: '👑' }
+  { id: 'rien', label: 'Perdu', type: 'none', amount: 0, weight: 6800, emoji: '💨' },
+  { id: 't10', label: '10 jetons', type: 'tokens', amount: 10, weight: 2000, emoji: '🪙' },
+  { id: 't25', label: '25 jetons', type: 'tokens', amount: 25, weight: 800, emoji: '🪙' },
+  { id: 't50', label: '50 jetons', type: 'tokens', amount: 50, weight: 300, emoji: '💰' },
+  { id: 't100', label: '100 jetons', type: 'tokens', amount: 100, weight: 80, emoji: '💎' },
+  { id: 'style', label: 'Article de style', type: 'style', amount: 60, weight: 15, emoji: '🎨' },
+  { id: 't500', label: '500 jetons', type: 'tokens', amount: 500, weight: 5, emoji: '👑' }
 ];
 
 export const WHEEL_DEFAULTS = { cost: 50, dailyLimit: 10, freeDaily: 1 };
