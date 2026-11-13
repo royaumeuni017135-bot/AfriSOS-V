@@ -286,3 +286,14 @@ describe('Signalement : les précisions de « Plus d’options » arrivent jusqu
     expect(read('src/components/Views/HomeView.tsx')).toContain('details: inc?.details');
   });
 });
+
+describe('Thème clair : pas de blocs noirs dans le Fondateur', () => {
+  it('surfaces sombres supplémentaires ramenées en ivoire et thème Fondateur gardé sur <html>', () => {
+    const css = read('src/index.css');
+    expect(css).toContain('.light .bg-\\[\\#0F141F\\]');
+    expect(css).toContain('.light .bg-slate-900');
+    const f = read('src/components/founder/FounderCenter.tsx');
+    expect(f).toContain('MutationObserver');
+    expect(f).toContain("attributeFilter: ['class']");
+  });
+});
