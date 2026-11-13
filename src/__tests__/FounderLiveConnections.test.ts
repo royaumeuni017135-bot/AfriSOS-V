@@ -330,3 +330,13 @@ describe('Défilement : le garde de module ne bloque plus les pages', () => {
     expect(t).toContain('await TripDecisionService.analyzeTrip');
   });
 });
+
+describe('Suivi de trajet : pas de boucle GPS', () => {
+  it('le minuteur ne dépend plus du trajet actif et ne lance qu’une synchronisation à la fois', () => {
+    const t = read('src/components/Views/TripProtectionView.tsx');
+    expect(t).toContain('activeTripRef');
+    expect(t).toContain('syncInFlightRef');
+    expect(t).toContain('}, [isLiveTracking, effectiveCity]);');
+    expect(t).not.toContain('[isLiveTracking, effectiveCity, activeTrip, selectedDest, incidents]');
+  });
+});
