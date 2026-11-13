@@ -18735,6 +18735,24 @@ async function startServer() {
         });
       }
 
+      // Ajout unique du « Pack Essentiel » (500 F, inactif) dans une base déjà remplie.
+      // Le marqueur évite de le recréer si le Fondateur le supprime plus tard.
+      try {
+        const alreadySeeded = (settingsSnap.exists ? (settingsSnap.data() || {}) : {}).starterPackSeeded === true;
+        if (!alreadySeeded) {
+          const hasStarter = snap.docs.some((d: any) => d.id === "sec_starter");
+          if (!hasStarter) {
+            const starter = DEFAULT_SECURITY_PACKS.find((p) => p.id === "sec_starter");
+            if (starter) {
+              await adminDb.collection("securityPacks").doc("sec_starter").set({ ...starter, updatedAt: nowIso, updatedBy: "SYSTEM_DEFAULT" });
+            }
+          }
+          await adminDb.collection("securitySettings").doc("main").set({ starterPackSeeded: true }, { merge: true });
+        }
+      } catch (seedErr) {
+        console.warn("[Security Packs] Ajout du pack Essentiel impossible :", seedErr);
+      }
+
       const packs: any[] = [];
       snap.forEach((docSnap) => {
         const data = docSnap.data();
