@@ -8,10 +8,10 @@ interface Props { isOpen: boolean; onClose: () => void; onChanged?: () => void; 
 
 const Preview: React.FC<{ item: StyleItem }> = ({ item }) => {
   if (item.kind === 'nameColor') return <span className="text-sm font-black" style={{ color: item.value }}>Ton nom</span>;
-  if (item.kind === 'banner') return <div className="h-5 w-full rounded-md" style={{ background: item.value }} />;
+  if (item.kind === 'banner') return <div className="afri-banner-animated h-5 w-full rounded-md" style={{ background: item.value }} />;
   if (item.kind === 'title') return <span className="text-[11px] font-bold text-[#8A6A12] dark:text-[#D4AF37]">{item.value}</span>;
   if (item.kind === 'voice') return <span className="text-[11px] text-gray-500 dark:text-gray-400">Vitesse {item.rate} · Tonalité {item.pitch}</span>;
-  return <span className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-lg border-2" style={{ borderColor: item.value }}>{item.emoji} Aperçu</span>;
+  return <span className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-lg border-2" style={{ borderColor: item.value }}><span className="afri-ambiance-float inline-block">{item.emoji}</span> Aperçu</span>;
 };
 
 export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged }) => {

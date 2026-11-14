@@ -1330,3 +1330,43 @@ html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.a
 .leaflet-container {
   isolation: isolate;
 }
+
+
+/* Bandeaux et décors de la boutique de style : animations douces */
+@keyframes afri-banner-shine {
+  0% { transform: translateX(-120%); }
+  60%, 100% { transform: translateX(220%); }
+}
+@keyframes afri-banner-flow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes afri-ambiance-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-6px) rotate(6deg); }
+}
+.afri-banner-animated {
+  position: relative;
+  overflow: hidden;
+  background-size: 200% 100% !important;
+  animation: afri-banner-flow 9s linear infinite;
+}
+.afri-banner-animated::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  animation: afri-banner-shine 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+.afri-ambiance-float {
+  animation: afri-ambiance-float 3.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .afri-banner-animated,
+  .afri-banner-animated::after,
+  .afri-ambiance-float {
+    animation: none !important;
+  }
+}

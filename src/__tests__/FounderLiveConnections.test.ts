@@ -356,3 +356,19 @@ describe('Carte : pop-ups de l’application toujours au-dessus', () => {
     expect(read('src/index.css')).toMatch(/\.leaflet-container\s*\{\s*isolation:\s*isolate;/);
   });
 });
+
+
+describe('Avatars anonymes et animations de style', () => {
+  it('la galerie d\'avatars publics compte au moins 20 choix, ids uniques, tous reconnus comme avatars simples', async () => {
+    const { PUBLIC_ROBOT_AVATARS, isSimplePublicAvatarUrl } = await import('../utils/publicIdentity');
+    expect(PUBLIC_ROBOT_AVATARS.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(PUBLIC_ROBOT_AVATARS.map((a) => a.id)).size).toBe(PUBLIC_ROBOT_AVATARS.length);
+    expect(PUBLIC_ROBOT_AVATARS.every((a) => isSimplePublicAvatarUrl(a.url))).toBe(true);
+  });
+  it('les bandeaux et ambiances ont une animation qui respecte la réduction de mouvement', () => {
+    const css = read('src/index.css');
+    expect(css).toContain('.afri-banner-animated');
+    expect(css).toContain('.afri-ambiance-float');
+    expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.afri-banner-animated/);
+  });
+});
