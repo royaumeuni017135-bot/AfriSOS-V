@@ -1098,6 +1098,14 @@ export interface ServiceRequest {
   rejectedPartnerIds?: string[];
   estimatedPrice?: number;
   paymentStatus?: 'PENDING' | 'HELD' | 'PAID' | 'REFUNDED';
+  partnerCommission?: {
+    amountXof: number;
+    ratePercent: number;
+    commissionXof: number;
+    partnerNetXof: number;
+    status: 'PENDING_CONFIRMATION' | 'DISPUTED' | 'CHARGED' | 'PARTIAL' | 'WAIVED' | 'REFUNDED';
+    dueAt?: string;
+  };
   rating?: {
     stars: number;
     comment?: string;

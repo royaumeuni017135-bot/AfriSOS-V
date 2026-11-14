@@ -57,6 +57,7 @@ import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryCo
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
+import { auth } from '../../config/firebase';
 import { PartnerSpaceView } from '../Partner/PartnerSpaceView';
 
 interface ServicesViewProps {
@@ -107,6 +108,34 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const [realPartners, setRealPartners] = useState<Partner[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [showPartnerSpace, setShowPartnerSpace] = useState(false);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [confirmDone, setConfirmDone] = useState<string | null>(null);
+
+  // Le client confirme (ou conteste) que le prestataire a bien fait le travail : cela déclenche la commission AfriSOS.
+  const handleConfirmWork = async (outcome: 'CONFIRMED' | 'DISPUTED') => {
+    if (!activeRequest) return;
+    setConfirmBusy(true);
+    try {
+      const token = await (auth.currentUser as any)?.getIdToken?.();
+      const res = await fetch('/api/services/request/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ requestId: activeRequest.requestId, outcome })
+      });
+      const data = await res.json().catch(() => ({}));
+      setConfirmDone(
+        data.success
+          ? outcome === 'CONFIRMED'
+            ? 'Merci, intervention confirmée.'
+            : data.message || 'Merci, AfriSOS examine votre signalement.'
+          : data.error || 'Action impossible pour le moment.'
+      );
+    } catch {
+      setConfirmDone('Action impossible pour le moment.');
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
   
   // Selection & Input State
   const [selectedService, setSelectedService] = useState<ServiceModel | null>(null);
@@ -1156,6 +1185,22 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 Votre demande d'assistance a été finalisée. Merci d'évaluer la prestation de votre partenaire.
               </p>
             </div>
+
+            {/* Confirmation du travail par le client */}
+            {(activeRequest as any)?.partnerCommission?.status === 'PENDING_CONFIRMATION' && !confirmDone && (
+              <div className="p-3 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 space-y-2">
+                <p className="text-xs font-bold text-[#F5F1E6] light:text-[#2D2821]">Le prestataire a-t-il bien fait le travail ?</p>
+                <div className="flex gap-2">
+                  <button type="button" disabled={confirmBusy} onClick={() => handleConfirmWork('CONFIRMED')} className="flex-1 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs disabled:opacity-50 cursor-pointer">
+                    Oui, c'est fait
+                  </button>
+                  <button type="button" disabled={confirmBusy} onClick={() => handleConfirmWork('DISPUTED')} className="flex-1 py-2 rounded-xl border border-red-500/50 text-red-400 font-extrabold text-xs disabled:opacity-50 cursor-pointer">
+                    Non, pas fait
+                  </button>
+                </div>
+              </div>
+            )}
+            {confirmDone && <p className="text-xs text-[#D4AF37]">{confirmDone}</p>}
 
             {/* Star Rating Picker */}
             <div className="space-y-2">

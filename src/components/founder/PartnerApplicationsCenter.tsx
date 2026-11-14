@@ -29,6 +29,7 @@ export const PartnerApplicationsCenter: React.FC = () => {
   const [msg, setMsg] = useState<string | null>(null);
   const [config, setConfig] = useState<PartnerPlansConfig | null>(null);
   const [savingPlans, setSavingPlans] = useState(false);
+  const [pendingCount, setPendingCount] = useState<number | null>(null);
 
   const loadApps = useCallback(async () => {
     setLoading(true);
@@ -41,6 +42,12 @@ export const PartnerApplicationsCenter: React.FC = () => {
   useEffect(() => {
     loadApps();
   }, [loadApps]);
+
+  useEffect(() => {
+    api('/api/admin/partner/applications?status=PENDING').then(d => {
+      if (d.success) setPendingCount((d.applications || []).length);
+    });
+  }, [apps.length, status]);
 
   useEffect(() => {
     api('/api/admin/partner/plans').then(d => {
@@ -90,7 +97,12 @@ export const PartnerApplicationsCenter: React.FC = () => {
           <Briefcase className="w-5 h-5" />
         </div>
         <div>
-          <h3 className="text-sm font-extrabold text-[#F5F1E6] light:text-[#2D2821]">Prestataires : candidatures & offres</h3>
+          <h3 className="text-sm font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
+            Prestataires : candidatures, comptes, commissions & offres
+            {pendingCount !== null && pendingCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-black">{pendingCount} à examiner</span>
+            )}
+          </h3>
           <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Valider les candidatures et régler les 3 offres d'abonnement.</p>
         </div>
       </div>
@@ -159,6 +171,9 @@ export const PartnerApplicationsCenter: React.FC = () => {
         ))
       )}
 
+      <ActivePartnersPanel setMsg={setMsg} />
+      <CommissionsPanel setMsg={setMsg} />
+
       {config && (
         <div className={`${box} space-y-3`}>
           <h4 className="text-xs font-black">Les 3 offres prestataires</h4>
@@ -208,6 +223,201 @@ export const PartnerApplicationsCenter: React.FC = () => {
             {savingPlans ? 'Enregistrement…' : 'Enregistrer les offres'}
           </button>
         </div>
+      )}
+    </div>
+  );
+};
+
+
+// ---------------------------------------------------------------------------
+// Prestataires actifs : suspendre, réactiver, changer d'offre
+// ---------------------------------------------------------------------------
+const ActivePartnersPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({ setMsg }) => {
+  const [partners, setPartners] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const d = await api('/api/admin/partner/list');
+    if (d.success) setPartners(d.partners || []);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const setStatus = async (partnerId: string, st: string) => {
+    if (st !== 'ACTIVE' && !window.confirm('Suspendre ce prestataire ? Il ne recevra plus de demandes.')) return;
+    setBusy(partnerId);
+    const d = await api('/api/admin/partner/status', { method: 'POST', body: { partnerId, status: st } });
+    setMsg(d.success ? 'Statut mis à jour.' : d.error || 'Action impossible.');
+    await load();
+    setBusy(null);
+  };
+
+  const setPlan = async (partnerId: string, planId: string) => {
+    setBusy(partnerId);
+    const d = await api('/api/admin/partner/set-plan', { method: 'POST', body: { partnerId, planId } });
+    setMsg(d.success ? 'Offre mise à jour.' : d.error || 'Action impossible.');
+    await load();
+    setBusy(null);
+  };
+
+  return (
+    <div className={`${box} space-y-3`}>
+      <h4 className="text-xs font-black">Prestataires validés ({partners.length})</h4>
+      {loading ? (
+        <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37]" />
+      ) : partners.length === 0 ? (
+        <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Aucun prestataire validé pour le moment.</p>
+      ) : (
+        partners.map(p => (
+          <div key={p.partnerId} className="p-3 rounded-xl border border-[#181818] light:border-[#D8D0C2] space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-black break-words">{p.businessName}</span>
+              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${p.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>{p.status}</span>
+            </div>
+            <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">
+              {p.city} · {p.completedJobsCount} intervention(s) · note {p.rating ? Number(p.rating).toFixed(1) : '—'}
+              {p.commissionOwedXof > 0 ? ` · doit ${Number(p.commissionOwedXof).toLocaleString()} FCFA` : ''}
+            </p>
+            <div className="flex gap-2">
+              <select className={field} value={p.planId} disabled={busy === p.partnerId} onChange={e => setPlan(p.partnerId, e.target.value)}>
+                {PARTNER_PLAN_IDS.map(id => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </select>
+              {p.status === 'ACTIVE' ? (
+                <button type="button" disabled={busy === p.partnerId} onClick={() => setStatus(p.partnerId, 'SUSPENDED')} className="px-3 py-2 rounded-lg border border-red-500/40 text-red-400 text-[11px] font-extrabold disabled:opacity-50 cursor-pointer shrink-0">
+                  Suspendre
+                </button>
+              ) : (
+                <button type="button" disabled={busy === p.partnerId} onClick={() => setStatus(p.partnerId, 'ACTIVE')} className={`${gold} shrink-0`}>
+                  Réactiver
+                </button>
+              )}
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Commissions : à confirmer, contestées, réglées
+// ---------------------------------------------------------------------------
+const COMMISSION_TABS: Array<[string, string]> = [
+  ['PENDING_CONFIRMATION', 'À confirmer'],
+  ['DISPUTED', 'Contestées'],
+  ['CHARGED', 'Prélevées'],
+  ['PARTIAL', 'Partielles'],
+  ['WAIVED', 'Annulées'],
+  ['REFUNDED', 'Remboursées'],
+];
+
+const CommissionsPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({ setMsg }) => {
+  const [tab, setTab] = useState('PENDING_CONFIRMATION');
+  const [items, setItems] = useState<any[]>([]);
+  const [owed, setOwed] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const d = await api(`/api/admin/partner/commissions?status=${tab}`);
+    if (d.success) {
+      setItems(d.items || []);
+      setOwed(d.owed || []);
+    } else setMsg(d.error || 'Chargement impossible.');
+    setLoading(false);
+  }, [tab, setMsg]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const resolve = async (requestId: string, action: 'CHARGE' | 'WAIVE' | 'REFUND') => {
+    const label = action === 'CHARGE' ? 'Prélever cette commission maintenant ?' : action === 'WAIVE' ? 'Annuler cette commission (rien ne sera prélevé) ?' : 'Rendre la commission au prestataire ?';
+    if (!window.confirm(label)) return;
+    setBusy(requestId);
+    const d = await api('/api/admin/partner/commission/resolve', { method: 'POST', body: { requestId, action } });
+    setMsg(d.success ? 'Décision enregistrée.' : d.error || 'Action impossible.');
+    await load();
+    setBusy(null);
+  };
+
+  const settleDue = async () => {
+    setBusy('settle');
+    const d = await api('/api/admin/partner/commissions/settle-due', { method: 'POST', body: {} });
+    setMsg(d.success ? `${d.settled} commission(s) échue(s) prélevée(s).` : d.error || 'Action impossible.');
+    await load();
+    setBusy(null);
+  };
+
+  return (
+    <div className={`${box} space-y-3`}>
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-xs font-black">Commissions</h4>
+        <button type="button" disabled={busy === 'settle'} onClick={settleDue} className={gold}>
+          Régler les commissions échues (24 h)
+        </button>
+      </div>
+      <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">
+        La commission n'est prélevée qu'après confirmation du client, ou 24 h après la fin sans contestation. Si le client conteste, rien n'est prélevé tant que tu n'as pas décidé.
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {COMMISSION_TABS.map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setTab(id)} className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer ${tab === id ? 'bg-[#D4AF37] text-black' : 'bg-white/5 light:bg-black/5 text-[#B8B3A5]'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {owed.length > 0 && (
+        <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px]">
+          <b>Commissions en retard (solde insuffisant) :</b>
+          {owed.map(o => (
+            <div key={o.partnerId}>
+              {o.businessName} : {Number(o.commissionOwedXof).toLocaleString()} FCFA
+            </div>
+          ))}
+        </div>
+      )}
+      {loading ? (
+        <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37]" />
+      ) : items.length === 0 ? (
+        <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Rien dans cette liste.</p>
+      ) : (
+        items.map(i => (
+          <div key={i.requestId} className="p-3 rounded-xl border border-[#181818] light:border-[#D8D0C2] space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-black">{PARTNER_CATEGORY_LABELS[i.category] || i.category}</span>
+              <span className="font-black text-[#D4AF37]">{Number(i.partnerCommission?.commissionXof || 0).toLocaleString()} FCFA</span>
+            </div>
+            <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66] break-all">
+              Demande {i.requestId} · prix {Number(i.estimatedPrice).toLocaleString()} FCFA · {i.partnerCommission?.ratePercent} %
+            </p>
+            {i.partnerCommission?.disputeNote && <p className="text-[11px] text-amber-300">Note du client : {i.partnerCommission.disputeNote}</p>}
+            {(i.partnerCommission?.status === 'PENDING_CONFIRMATION' || i.partnerCommission?.status === 'DISPUTED') && (
+              <div className="flex gap-2">
+                <button type="button" disabled={busy === i.requestId} onClick={() => resolve(i.requestId, 'CHARGE')} className={`${gold} flex-1`}>
+                  Prélever
+                </button>
+                <button type="button" disabled={busy === i.requestId} onClick={() => resolve(i.requestId, 'WAIVE')} className="flex-1 px-3 py-2 rounded-lg border border-[#D4AF37]/40 text-[#D4AF37] text-[11px] font-extrabold disabled:opacity-50 cursor-pointer">
+                  Annuler la commission
+                </button>
+              </div>
+            )}
+            {(i.partnerCommission?.status === 'CHARGED' || i.partnerCommission?.status === 'PARTIAL') && (
+              <button type="button" disabled={busy === i.requestId} onClick={() => resolve(i.requestId, 'REFUND')} className="px-3 py-2 rounded-lg border border-[#D4AF37]/40 text-[#D4AF37] text-[11px] font-extrabold disabled:opacity-50 cursor-pointer">
+                Rembourser le prestataire
+              </button>
+            )}
+          </div>
+        ))
       )}
     </div>
   );

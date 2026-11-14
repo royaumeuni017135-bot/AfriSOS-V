@@ -58,6 +58,15 @@ const STATUS_LABELS: Record<string, string> = {
   EXPIRED: 'Expirée',
 };
 
+const COMMISSION_LABELS: Record<string, string> = {
+  PENDING_CONFIRMATION: 'en attente de confirmation du client',
+  DISPUTED: 'contestée par le client, AfriSOS examine',
+  CHARGED: 'prélevée',
+  PARTIAL: 'prélevée en partie (solde insuffisant)',
+  WAIVED: 'annulée',
+  REFUNDED: 'remboursée',
+};
+
 async function api<T = any>(path: string, init?: { method?: string; body?: any }): Promise<T & { success?: boolean; error?: string }> {
   const token = await (auth.currentUser as any)?.getIdToken?.();
   if (!token) return { success: false, error: 'Connectez-vous pour continuer.' } as any;
@@ -419,7 +428,7 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
     setMsg(null);
     const d: any = await api('/api/partner/requests/action', { method: 'POST', body: { requestId, action } });
     if (!d.success) setMsg(d.error || 'Action impossible.');
-    else if (d.commission) setMsg(`Intervention terminée. Commission AfriSOS : ${d.commission.commissionXof.toLocaleString()} FCFA (${d.commission.ratePercent} %). Vous gardez ${d.commission.partnerNetXof.toLocaleString()} FCFA.`);
+    else if (d.commission) setMsg(`Intervention terminée. Le client doit confirmer. La commission AfriSOS (${d.commission.commissionXof.toLocaleString()} FCFA, ${d.commission.ratePercent} %) sera prélevée sur votre solde après sa confirmation, ou 24 h sans contestation.`);
     await load();
     if (action === 'COMPLETE') onChanged();
     setBusyId(null);
@@ -499,7 +508,7 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
               <JobHead job={j} />
               {j.commission && (
                 <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">
-                  Commission {j.commission.commissionXof.toLocaleString()} FCFA · net {j.commission.partnerNetXof.toLocaleString()} FCFA
+                  Commission {j.commission.commissionXof.toLocaleString()} FCFA · net {j.commission.partnerNetXof.toLocaleString()} FCFA · {COMMISSION_LABELS[(j.commission as any).status] || ''}
                 </p>
               )}
             </div>
