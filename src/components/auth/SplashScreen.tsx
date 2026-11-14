@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import AbidjanSkyline from './AbidjanSkyline';
 
 export interface SplashScreenProps {
   ready?: boolean;
@@ -242,63 +243,19 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         </div>
       </div>
 
-      {/* --- 2. CENTRE : SILHOUETTE D'ABIDJAN SANS PYRAMIDE (RÉVÉLÉE DE GAUCHE À DROITE EN SYNCHRO PROGRESSION) --- */}
+      {/* --- 2. CENTRE : SILHOUETTE D'ABIDJAN (TOURS DU PLATEAU, PONT À HAUBANS, SANS PYRAMIDE) (RÉVÉLÉE DE GAUCHE À DROITE EN SYNCHRO PROGRESSION) --- */}
       <div className="relative w-full max-w-lg mx-auto flex-1 flex flex-col justify-end overflow-hidden pb-10 z-10">
         {/* Lueur dorée douce à l'horizon */}
         <div className="absolute bottom-10 inset-x-0 h-20 bg-gradient-to-t from-[#D4AF37]/20 via-[#9A7B1C]/10 to-transparent pointer-events-none" />
 
         {/* CONTENEUR SYNCHRONISÉ VILLE (DE GAUCHE À DROITE PAR POLYGON / CLIP-PATH) */}
         <div
-          className="relative w-full h-[140px] overflow-hidden"
+          className="relative w-full h-[150px] overflow-hidden"
           style={{
             clipPath: `inset(0 ${100 - displayPercent}% 0 0)`
           }}
         >
-          <svg viewBox="0 0 360 140" className="w-full h-full" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="goldLineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.4" />
-                <stop offset="50%" stopColor="#F3D98B" stopOpacity="0.9" />
-                <stop offset="100%" stopColor="#D4AF37" stopOpacity="0.6" />
-              </linearGradient>
-              <linearGradient id="goldFillGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.3" />
-                <stop offset="100%" stopColor="#080F1E" stopOpacity="0.95" />
-              </linearGradient>
-            </defs>
-
-            {/* Étoiles fixes et discrètes */}
-            <circle cx="25" cy="18" r="1" fill="#F3D98B" opacity="0.7" />
-            <circle cx="75" cy="12" r="1.2" fill="#FFFFFF" opacity="0.8" />
-            <circle cx="140" cy="22" r="1.1" fill="#F3D98B" opacity="0.6" />
-            <circle cx="210" cy="14" r="1.3" fill="#F3D98B" opacity="0.8" />
-            <circle cx="310" cy="20" r="1" fill="#FFFFFF" opacity="0.7" />
-
-            {/* Silhouette d'Abidjan sans pyramide : Tours administrative Postel/CCIA & Pont à haubans HKB */}
-            <path
-              d="M 15 120 L 15 75 L 42 75 L 42 120 L 58 120 L 58 38 L 94 38 L 94 120 L 108 120 L 108 50 L 142 50 L 142 120 L 158 120 L 158 32 L 188 32 L 188 120 L 205 120 L 205 60 L 232 60 L 232 120 L 345 120 L 345 140 L 15 140 Z"
-              fill="url(#goldFillGrad)"
-            />
-
-            {/* Contours dorés très fins */}
-            <path
-              d="M 15 120 L 15 75 L 42 75 L 42 120 M 58 120 L 58 38 L 94 38 L 94 120 M 108 120 L 108 50 L 142 50 L 142 120 M 158 120 L 158 32 L 188 32 L 188 120 M 205 120 L 205 60 L 232 60 L 232 120 M 325 120 L 325 72 L 345 72 L 345 120"
-              fill="none"
-              stroke="url(#goldLineGrad)"
-              strokeWidth="1.2"
-              vectorEffect="non-scaling-stroke"
-            />
-
-            {/* Pylône & Haubans du Pont HKB */}
-            <path d="M 270 120 L 274 22 L 278 120" fill="none" stroke="#F3D98B" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-            <line x1="274" y1="26" x2="245" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
-            <line x1="274" y1="38" x2="254" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
-            <line x1="274" y1="50" x2="263" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
-            <line x1="274" y1="26" x2="303" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
-            <line x1="274" y1="38" x2="294" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
-            <line x1="274" y1="50" x2="285" y2="105" stroke="#F3D98B" strokeWidth="0.8" opacity="0.75" vectorEffect="non-scaling-stroke" />
-            <line x1="235" y1="105" x2="335" y2="105" stroke="#F3D98B" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-          </svg>
+          <AbidjanSkyline />
         </div>
 
         {/* LIGNE DE SOLEIL / RIVE */}

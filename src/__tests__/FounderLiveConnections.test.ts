@@ -421,3 +421,16 @@ describe('Agrandir une vidéo du fil : même lecture, pas de double lecture', ()
     expect(read('src/components/Views/PublicationsView.tsx')).toContain('autoPlay={zoomResume?.autoPlay}');
   });
 });
+
+describe('Écran de démarrage : silhouette d\'Abidjan plus réaliste', () => {
+  it('utilise la nouvelle silhouette, garde l\'animation et reste sans pyramide', () => {
+    const splash = read('src/components/auth/SplashScreen.tsx');
+    expect(splash).toContain('<AbidjanSkyline />');
+    expect(splash).toContain('clipPath: `inset(0 ${100 - displayPercent}% 0 0)`');
+    const sky = read('src/components/auth/AbidjanSkyline.tsx');
+    expect(sky).toContain('skyWindows');
+    expect(sky).toContain('PYLONS');
+    expect(sky.toLowerCase()).not.toMatch(/<[a-z]+[^>]*pyramide/);
+    expect(sky).toMatch(/prefers-reduced-motion: reduce/);
+  });
+});
