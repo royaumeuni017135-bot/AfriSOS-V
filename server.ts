@@ -34,6 +34,7 @@ import {
 } from "./server/ussd/menuEngine";
 import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
 import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
+import { registerPartnerRoutes } from "./server/partner/partnerRoutes";
 
 // Load environment variables
 dotenv.config();
@@ -5748,6 +5749,7 @@ const ALLOWED_R2_FOLDERS = new Set([
   "announcements/images",
   "announcements/videos",
   "missing-persons",
+  "partners/applications",
 ]);
 
 const ALLOWED_R2_MIME_TYPES = new Set([
@@ -9613,7 +9615,7 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     }
     const declaredSize = Math.floor(parsedFileSize);
 
-    const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs" || folder === "subscriptions/proofs" || folder === "missing-persons" || (typeof folder === "string" && folder.startsWith("verifications"));
+    const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs" || folder === "subscriptions/proofs" || folder === "missing-persons" || folder === "partners/applications" || (typeof folder === "string" && folder.startsWith("verifications"));
 
     if (folder === "missing-persons") {
       const modCheck = await assertModuleOperationalForCitizen(
@@ -17547,6 +17549,16 @@ async function startServer() {
     consumeFirestoreRateLimit
   });
 
+  // Espace prestataire : candidature, validation Fondateur, interventions, offres d'abonnement
+  registerPartnerRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticateFirebaseRequest,
+    rejectIfEmailUnverified,
+    assertModuleOperationalForCitizen,
+    verifyFounderAuth,
+    consumeFirestoreRateLimit
+  });
+
   // =========================================================================
   // VÉRIFICATION D'IDENTITÉ & D'ENTREPRISE PRO (verificationRequests)
   // =========================================================================
@@ -18311,7 +18323,7 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "Clé 'key' requise." });
       }
       // Sécurité : uniquement les pièces de vérification, jamais un autre fichier du bucket privé.
-      if (!key.startsWith("verifications/") || key.includes("..")) {
+      if (!(key.startsWith("verifications/") || key.startsWith("partners/applications/")) || key.includes("..")) {
         return res.status(400).json({ success: false, error: "Clé invalide." });
       }
 

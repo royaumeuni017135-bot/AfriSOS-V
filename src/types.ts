@@ -768,6 +768,8 @@ export interface Partner {
   };
   availability: AvailabilityStatus;
   commissionRate?: number;
+  planId?: 'BASIC' | 'PRO' | 'PREMIUM';
+  planExpiresAt?: string | null;
   contactPhone?: string;
   isDemo?: boolean;
   createdAt: string;
