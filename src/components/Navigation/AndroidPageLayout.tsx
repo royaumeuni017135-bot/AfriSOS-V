@@ -10,6 +10,8 @@ interface AndroidPageLayoutProps {
   children: React.ReactNode;
   className?: string;
   wideContent?: boolean;
+  /** Fond d'écran équipé (boutique de style) : affiché derrière la vue, jamais devant. */
+  backdrop?: React.ReactNode;
 }
 
 function setCssVarIfChanged(name: string, val: string): void {
@@ -22,6 +24,7 @@ function setCssVarIfChanged(name: string, val: string): void {
 }
 
 export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
+  backdrop,
   header,
   bottomNav,
   sidebar,
@@ -172,10 +175,11 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
       {/* 2. Colonne Centrale (Vue actuelle, défile seule, max 820px sur desktop, ou pleine largeur si wideContent)
           IMPORTANT : Aucun z-index ni shadow sur desktop pour rester exactement sur le même plan que le menu latéral */}
       <div 
-        className={`flex-1 min-w-0 min-h-0 w-full ${wideContent ? 'max-w-full desktop:max-w-none' : 'max-w-full md:max-w-2xl desktop:max-w-[820px]'} h-full max-h-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] shadow-2xl desktop:shadow-none md:border-x desktop:border-l-0 ${wideContent ? 'desktop:border-r-0' : 'desktop:border-r'} border-gray-800/80 light:border-[#E5E0D5] ${className}`} 
+        className={`${backdrop ? 'afri-has-wallpaper ' : ''}flex-1 min-w-0 min-h-0 w-full ${wideContent ? 'max-w-full desktop:max-w-none' : 'max-w-full md:max-w-2xl desktop:max-w-[820px]'} h-full max-h-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] shadow-2xl desktop:shadow-none md:border-x desktop:border-l-0 ${wideContent ? 'desktop:border-r-0' : 'desktop:border-r'} border-gray-800/80 light:border-[#E5E0D5] ${className}`} 
         id="android-page-layout"
         data-testid="android-page-layout"
       >
+        {backdrop}
         {header && (
           <header ref={topChromeRef} id="afrisos-top-chrome" className="shrink-0 z-30 sticky top-0 relative">
             {header}

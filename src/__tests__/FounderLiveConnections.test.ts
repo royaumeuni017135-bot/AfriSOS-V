@@ -372,3 +372,32 @@ describe('Avatars anonymes et animations de style', () => {
     expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.afri-banner-animated/);
   });
 });
+
+
+describe('Fonds d\'écran animés et réglage « Réduire les animations »', () => {
+  it('le catalogue a des fonds d\'écran dont chaque scène existe, et la catégorie est branchée', async () => {
+    const { STYLE_CATALOG, STYLE_KINDS, WALLPAPER_SCENES, styleFieldForKind } = await import('../shared/styleShop');
+    const wps = STYLE_CATALOG.filter((i) => i.kind === 'wallpaper');
+    expect(wps.length).toBeGreaterThanOrEqual(6);
+    expect(wps.every((i) => i.value && WALLPAPER_SCENES[i.value])).toBe(true);
+    expect(STYLE_KINDS.some((k) => k.id === 'wallpaper')).toBe(true);
+    expect(styleFieldForKind('wallpaper')).toBe('styleWallpaper');
+  });
+  it('le champ styleWallpaper est copié dans le profil (AuthContext) et le fond est derrière la vue', () => {
+    const auth = read('src/context/AuthContext.tsx');
+    expect((auth.match(/styleWallpaper:/g) || []).length).toBeGreaterThanOrEqual(2);
+    const layout = read('src/components/Navigation/AndroidPageLayout.tsx');
+    expect(layout).toContain('{backdrop}');
+    expect(read('src/index.css')).toContain('.afri-has-wallpaper > main');
+  });
+  it('le fond d\'écran est limité au module boutique de style, hors invités, et masqué en thème clair', () => {
+    expect(read('src/App.tsx')).toMatch(/!isGuest && isModuleCitizenVisible\('style_shop'\)/);
+    expect(read('src/index.css')).toMatch(/\.light \.afri-wallpaper\s*\{\s*display:\s*none/);
+  });
+  it('Paramètres : interrupteur « Réduire les animations » relié au réglage stocké', () => {
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('data-testid="reduce-motion-toggle"');
+    expect(read('src/utils/reduceMotion.ts')).toContain("classList.toggle('afri-reduce-motion'");
+    expect(read('src/main.tsx')).toContain('initReduceMotion()');
+    expect(read('src/index.css')).toContain('html.afri-reduce-motion .afri-wp-particle');
+  });
+});

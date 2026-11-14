@@ -4,6 +4,8 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { purgeLocalTestItems } from './utils/storageCleanup.ts';
 import './index.css';
+import { initReduceMotion } from './utils/reduceMotion.ts';
+initReduceMotion();
 
 // Purge tout reliquat de publication/signalement de test en cache local
 purgeLocalTestItems();

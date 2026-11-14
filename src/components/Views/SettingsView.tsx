@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
 import { 
   ArrowLeft, 
   Settings, 
@@ -263,6 +264,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     (hasSupremeFounderClaim || isSupremeFounder(firebaseUser) || isSupremeFounder(currentUser))
   );
   const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
+  const [reduceMotionOn, setReduceMotionOn] = useState<boolean>(() => getReduceMotion());
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
   const [navBarPosition, setNavBarPosition] = useState<NavBarPosition>(() =>
@@ -1060,6 +1062,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {theme === 'system' ? 'Mode Système' : theme === 'dark' ? 'Noir Premium' : 'Ivoire Premium'}
           </span>
         </div>
+
+        {/* Réduire les animations (téléphones lents) */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={reduceMotionOn}
+          data-testid="reduce-motion-toggle"
+          onClick={() => { const next = !reduceMotionOn; setReduceMotionOn(next); setReduceMotion(next); }}
+          className="w-full flex items-center justify-between gap-3 p-3 rounded-xl border border-gray-800 light:border-[#E6E1D8] bg-white/5 light:bg-white text-left cursor-pointer"
+        >
+          <span className="min-w-0">
+            <span className="block text-xs font-bold text-white light:text-[#171513]">Réduire les animations</span>
+            <span className="block text-[11px] text-gray-400 light:text-[#57524D]">Coupe les mouvements des bandeaux, décors et fonds d'écran. Utile si ton téléphone ralentit.</span>
+          </span>
+          <span className={`shrink-0 w-10 h-6 rounded-full p-0.5 transition-colors ${reduceMotionOn ? 'bg-emerald-500' : 'bg-gray-600'}`}>
+            <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${reduceMotionOn ? 'translate-x-4' : ''}`} />
+          </span>
+        </button>
 
         {/* Thèmes officiel */}
         <div className="space-y-2">
