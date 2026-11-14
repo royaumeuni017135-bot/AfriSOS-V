@@ -3,6 +3,7 @@ import { AlertCircle, Briefcase, CheckCircle2, Clock, Crown, Loader2, MapPin, Po
 import { PageHeader } from '../Navigation/PageHeader';
 import { auth } from '../../config/firebase';
 import { MediaUploadService } from '../../services/MediaUploadService';
+import { DOSSIER_DOCS, ID_TYPES, LANGUAGES, LEGAL_FORMS, PAYMENT_METHODS, type DossierDocDef } from '../../shared/partnerDossier';
 import { PARTNER_CATEGORY_IDS, PARTNER_CATEGORY_LABELS, type PartnerPlan } from '../../shared/partnerPlans';
 
 interface PartnerSpaceViewProps {
@@ -236,30 +237,48 @@ const Intro: React.FC<{ plans: PartnerPlan[]; periodDays: number; rejection: str
 
 // ---------------------------------------------------------------------------
 
+const sectionTitle = 'text-[10px] font-mono uppercase tracking-wider text-[#D4AF37] pt-2';
+const labelCls = 'text-[10px] font-mono uppercase text-[#B8B3A5] light:text-[#756F66]';
+
 const ApplyForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
-  const [businessName, setBusinessName] = useState('');
-  const [displayName, setDisplayName] = useState('');
+  const [f, setF] = useState<Record<string, any>>({
+    providerType: 'INDIVIDUAL',
+    legalForm: 'INFORMEL',
+    hasRccm: false,
+    nationality: 'Ivoirienne',
+    idType: 'CNI',
+    city: 'Abidjan',
+    locationType: 'FIXED',
+    radiusKm: '10',
+    teamSize: '1',
+    experienceYears: '1',
+  });
   const [categories, setCategories] = useState<string[]>([]);
-  const [city, setCity] = useState('Abidjan');
-  const [zone, setZone] = useState('');
-  const [phone, setPhone] = useState('');
-  const [description, setDescription] = useState('');
-  const [experienceYears, setExperienceYears] = useState('1');
-  const [idDocKey, setIdDocKey] = useState('');
-  const [selfieKey, setSelfieKey] = useState('');
-  const [proofKey, setProofKey] = useState('');
+  const [languages, setLanguages] = useState<string[]>(['Français']);
+  const [payments, setPayments] = useState<string[]>(['CASH']);
+  const [refs, setRefs] = useState([{ name: '', phone: '', relation: '' }]);
+  const [docs, setDocs] = useState<Record<string, string>>({});
+  const [gps, setGps] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
+  const [gpsBusy, setGpsBusy] = useState(false);
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const upload = async (file: File | undefined, setter: (k: string) => void, label: string) => {
+  const set = (k: string, v: any) => setF(p => ({ ...p, [k]: v }));
+  const inp = (k: string, placeholder: string, extra: Record<string, any> = {}) => (
+    <input className={inputCls} placeholder={placeholder} value={f[k] || ''} onChange={e => set(k, e.target.value)} {...extra} />
+  );
+  const toggle = (list: string[], setList: (v: string[]) => void, id: string, max = 8) =>
+    setList(list.includes(id) ? list.filter(x => x !== id) : list.length >= max ? list : [...list, id]);
+
+  const upload = async (file: File | undefined, docId: string, label: string) => {
     if (!file) return;
     setErr(null);
     setUploading(label);
     try {
       const r = await MediaUploadService.uploadFile(file, 'partners/applications');
-      if (r.success && r.objectKey) setter(r.objectKey);
+      if (r.success && r.objectKey) setDocs(p => ({ ...p, [docId]: r.objectKey as string }));
       else setErr(r.error || `Échec de l'envoi : ${label}`);
     } catch (e: any) {
       setErr(e?.message || `Échec de l'envoi : ${label}`);
@@ -268,79 +287,242 @@ const ApplyForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     }
   };
 
-  const toggleCat = (id: string) =>
-    setCategories(prev => (prev.includes(id) ? prev.filter(c => c !== id) : prev.length >= 6 ? prev : [...prev, id]));
+  const getGps = () => {
+    setErr(null);
+    if (!('geolocation' in navigator)) {
+      setErr("Votre téléphone ne permet pas la localisation. Indiquez l'adresse à la place.");
+      return;
+    }
+    setGpsBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        setGps({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy });
+        setGpsBusy(false);
+      },
+      () => {
+        setGpsBusy(false);
+        setErr("Position non récupérée : autorisez la localisation, ou indiquez l'adresse à la place.");
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  };
+
+  const hasRccm = f.hasRccm === true;
+  const fixed = f.locationType !== 'MOBILE';
+  const docDefs = DOSSIER_DOCS.filter(d => {
+    if (d.when === 'RCCM') return hasRccm;
+    if (d.when === 'COMPANY') return f.providerType === 'COMPANY';
+    if (d.when === 'FIXED') return fixed;
+    return true;
+  });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
-    if (!idDocKey || !selfieKey) {
-      setErr("Ajoutez votre pièce d'identité et un selfie.");
+    if (!docs.id_front || !docs.selfie) {
+      setErr("Ajoutez votre pièce d'identité (recto) et un selfie avec la pièce.");
       return;
     }
     setSubmitting(true);
     const d: any = await api('/api/partner/apply', {
       method: 'POST',
-      body: { businessName, displayName, categories, city, zone, phone, description, experienceYears: Number(experienceYears) || 0, idDocKey, selfieKey, proofKey: proofKey || undefined, acceptTerms },
+      body: {
+        ...f,
+        businessName: f.businessName,
+        categories,
+        languages,
+        payments,
+        references: refs,
+        docs,
+        lat: gps?.lat ?? null,
+        lng: gps?.lng ?? null,
+        gpsAccuracy: gps?.accuracy ?? null,
+        experienceYears: Number(f.experienceYears) || 0,
+        radiusKm: Number(f.radiusKm) || 0,
+        teamSize: Number(f.teamSize) || 1,
+        acceptTerms,
+      },
     });
     setSubmitting(false);
     if (d.success) onDone();
     else setErr(d.error || "Impossible d'envoyer la candidature.");
   };
 
-  const fileRow = (label: string, key: string, setter: (k: string) => void, required: boolean) => (
-    <label className="flex items-center justify-between gap-2 p-3 rounded-xl border border-dashed border-[#D4AF37]/40 cursor-pointer text-xs">
-      <span className="flex items-center gap-2">
-        <Upload className="w-4 h-4 text-[#D4AF37]" />
-        {label}
-        {required ? ' *' : ' (facultatif)'}
+  const fileRow = (def: DossierDocDef) => (
+    <label key={def.id} className="flex items-center justify-between gap-2 p-3 rounded-xl border border-dashed border-[#D4AF37]/40 cursor-pointer text-xs">
+      <span className="min-w-0">
+        <span className="flex items-center gap-2 font-bold">
+          <Upload className="w-4 h-4 text-[#D4AF37] shrink-0" />
+          {def.label}
+          {def.required ? ' *' : ''}
+        </span>
+        <span className="block text-[10px] text-[#B8B3A5] light:text-[#756F66] mt-0.5">{def.hint}</span>
       </span>
-      <span className="text-[10px]">{uploading === label ? 'Envoi…' : key ? '✅ Ajouté' : 'Choisir une photo'}</span>
-      <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => upload(e.target.files?.[0], setter, label)} />
+      <span className="text-[10px] shrink-0">{uploading === def.label ? 'Envoi…' : docs[def.id] ? '✅ Ajouté' : 'Choisir'}</span>
+      <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => upload(e.target.files?.[0], def.id, def.label)} />
     </label>
   );
 
+  const chip = (active: boolean) =>
+    `px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${active ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-[#181818] light:border-[#D8D0C2]'}`;
+
   return (
-    <form onSubmit={submit} className="space-y-3">
+    <form onSubmit={submit} className="space-y-3" data-testid="partner-apply-form">
       {err && (
         <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-400 flex gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{err}</span>
         </div>
       )}
-      <input className={inputCls} placeholder="Nom de votre activité *" value={businessName} onChange={e => setBusinessName(e.target.value)} maxLength={80} required />
-      <input className={inputCls} placeholder="Nom affiché aux clients (facultatif)" value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={80} />
+
+      <div className="p-3 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[11px]">
+        <b>Rapide :</b> seuls les champs marqués * sont obligatoires (nom, services, identité, téléphone, adresse, pièce + selfie). Tout le reste est facultatif : plus vous en remplissez, plus votre dossier est classé haut (Bronze, Argent, Or). Vous pouvez compléter plus tard.
+      </div>
+      <p className={sectionTitle}>1 · Votre activité</p>
+      <div className="flex gap-1.5">
+        <button type="button" className={chip(f.providerType === 'INDIVIDUAL')} onClick={() => set('providerType', 'INDIVIDUAL')}>Je suis indépendant</button>
+        <button type="button" className={chip(f.providerType === 'COMPANY')} onClick={() => set('providerType', 'COMPANY')}>Je représente une entreprise</button>
+      </div>
+      {inp('businessName', 'Nom de votre activité / enseigne *', { maxLength: 80, required: true })}
+      {inp('displayName', 'Nom affiché aux clients (facultatif)', { maxLength: 80 })}
+      <select className={inputCls} value={f.legalForm} onChange={e => set('legalForm', e.target.value)}>
+        {LEGAL_FORMS.map(l => (
+          <option key={l.id} value={l.id}>{l.label}</option>
+        ))}
+      </select>
       <div>
-        <span className="text-[10px] font-mono uppercase text-[#B8B3A5] light:text-[#756F66]">Vos services * (6 maximum)</span>
+        <span className={labelCls}>Vos services * (6 maximum)</span>
         <div className="flex flex-wrap gap-1.5 mt-1.5">
           {PARTNER_CATEGORY_IDS.map(id => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => toggleCat(id)}
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${categories.includes(id) ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-[#181818] light:border-[#D8D0C2]'}`}
-            >
+            <button key={id} type="button" onClick={() => toggle(categories, setCategories, id, 6)} className={chip(categories.includes(id))}>
               {PARTNER_CATEGORY_LABELS[id]}
             </button>
           ))}
         </div>
       </div>
+      <textarea className={`${inputCls} resize-none`} rows={4} placeholder="Décrivez vos services (20 caractères minimum) *" value={f.description || ''} onChange={e => set('description', e.target.value)} maxLength={600} required />
       <div className="grid grid-cols-2 gap-2">
-        <input className={inputCls} placeholder="Ville *" value={city} onChange={e => setCity(e.target.value)} maxLength={60} required />
-        <input className={inputCls} placeholder="Quartier / zone" value={zone} onChange={e => setZone(e.target.value)} maxLength={60} />
+        {inp('experienceYears', "Années d'expérience", { inputMode: 'numeric', onChange: (e: any) => set('experienceYears', e.target.value.replace(/\D/g, '').slice(0, 2)) })}
+        {inp('teamSize', "Taille de l'équipe", { inputMode: 'numeric', onChange: (e: any) => set('teamSize', e.target.value.replace(/\D/g, '').slice(0, 3)) })}
       </div>
-      <input className={inputCls} placeholder="Téléphone (ex. 07 00 00 00 00) *" value={phone} onChange={e => setPhone(e.target.value)} inputMode="tel" required />
-      <input className={inputCls} placeholder="Années d'expérience" value={experienceYears} onChange={e => setExperienceYears(e.target.value.replace(/\D/g, '').slice(0, 2))} inputMode="numeric" />
-      <textarea className={`${inputCls} resize-none`} rows={4} placeholder="Décrivez vos services, votre matériel, vos horaires… (20 caractères minimum) *" value={description} onChange={e => setDescription(e.target.value)} maxLength={600} required />
-      <div className="space-y-2">
-        {fileRow("Pièce d'identité", idDocKey, setIdDocKey, true)}
-        {fileRow('Selfie avec la pièce', selfieKey, setSelfieKey, true)}
-        {fileRow("Justificatif d'activité (RCCM, carte pro, photo atelier…)", proofKey, setProofKey, false)}
+      <textarea className={`${inputCls} resize-none`} rows={2} placeholder="Matériel / équipement (outils, véhicule, machines…)" value={f.equipment || ''} onChange={e => set('equipment', e.target.value)} maxLength={300} />
+      <textarea className={`${inputCls} resize-none`} rows={2} placeholder="Tarifs indicatifs (ex. déplacement 3 000 F, main d'œuvre dès 5 000 F)" value={f.priceInfo || ''} onChange={e => set('priceInfo', e.target.value)} maxLength={300} />
+      {inp('certifications', 'Diplômes, formations, agréments (facultatif)', { maxLength: 300 })}
+
+      <p className={sectionTitle}>2 · Identité du responsable</p>
+      {inp('fullName', "Nom complet (comme sur la pièce) *", { maxLength: 100, required: true })}
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <span className={labelCls}>Date de naissance</span>
+          <input type="date" className={inputCls} value={f.birthDate || ''} onChange={e => set('birthDate', e.target.value)} />
+        </div>
+        {inp('nationality', 'Nationalité', { maxLength: 40 })}
       </div>
-      <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Vos documents restent privés : seul l'équipe AfriSOS peut les consulter pour valider votre fiche.</p>
+      <select className={inputCls} value={f.idType} onChange={e => set('idType', e.target.value)}>
+        {ID_TYPES.map(t => (
+          <option key={t.id} value={t.id}>{t.label}</option>
+        ))}
+      </select>
+      <div className="grid grid-cols-2 gap-2">
+        {inp('idNumber', 'N° de la pièce *', { maxLength: 40, required: true })}
+        <div>
+          <span className={labelCls}>Date d'expiration</span>
+          <input type="date" className={inputCls} value={f.idExpiry || ''} onChange={e => set('idExpiry', e.target.value)} />
+        </div>
+      </div>
+      {inp('homeAddress', 'Adresse du domicile (commune, quartier, rue)', { maxLength: 160 })}
+
+      <p className={sectionTitle}>3 · Statut légal (RCCM, impôts)</p>
+      <label className="flex items-start gap-2 text-[11px]">
+        <input type="checkbox" checked={hasRccm} onChange={e => set('hasRccm', e.target.checked)} className="mt-0.5" />
+        <span>J'ai un RCCM (registre du commerce). Sinon, laissez décoché : « pas encore de RCCM » est accepté, mais votre dossier sera classé plus bas.</span>
+      </label>
+      {hasRccm && (
+        <>
+          {inp('rccmNumber', 'N° RCCM (ex. CI-ABJ-2023-B-12345)', { maxLength: 40 })}
+          <div>
+            <span className={labelCls}>Date d'immatriculation</span>
+            <input type="date" className={inputCls} value={f.rccmDate || ''} onChange={e => set('rccmDate', e.target.value)} />
+          </div>
+          {inp('nccNumber', 'N° de compte contribuable (NCC) / DFE', { maxLength: 30 })}
+        </>
+      )}
+
+      <p className={sectionTitle}>4 · Contacts</p>
+      {inp('phone', 'Téléphone principal (ex. 07 00 00 00 00) *', { inputMode: 'tel', required: true })}
+      <div className="grid grid-cols-2 gap-2">
+        {inp('whatsapp', 'WhatsApp (si différent)', { inputMode: 'tel' })}
+        {inp('proEmail', 'E-mail professionnel', { type: 'email', maxLength: 100 })}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {inp('emergencyName', "Personne à prévenir", { maxLength: 80 })}
+        {inp('emergencyPhone', 'Son téléphone', { inputMode: 'tel' })}
+      </div>
+      {inp('social', 'Page Facebook / TikTok / site (facultatif)', { maxLength: 160 })}
+
+      <p className={sectionTitle}>5 · Localisation du service</p>
+      <div className="flex flex-wrap gap-1.5">
+        <button type="button" className={chip(f.locationType === 'FIXED')} onClick={() => set('locationType', 'FIXED')}>Lieu fixe (atelier, boutique)</button>
+        <button type="button" className={chip(f.locationType === 'MOBILE')} onClick={() => set('locationType', 'MOBILE')}>Je me déplace</button>
+        <button type="button" className={chip(f.locationType === 'BOTH')} onClick={() => set('locationType', 'BOTH')}>Les deux</button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {inp('city', 'Ville *', { maxLength: 60, required: true })}
+        {inp('commune', 'Commune (ex. Yopougon) *', { maxLength: 60 })}
+      </div>
+      {inp('zone', 'Quartier / zone principale', { maxLength: 60 })}
+      {inp('address', fixed ? "Adresse exacte de l'atelier / boutique *" : 'Point de départ habituel', { maxLength: 200 })}
+      {inp('landmark', 'Point de repère (ex. en face de la pharmacie…)', { maxLength: 160 })}
+      <button type="button" onClick={getGps} disabled={gpsBusy} className={`${ghostBtn} w-full flex items-center justify-center gap-1.5`}>
+        <MapPin className="w-3.5 h-3.5" />
+        {gpsBusy ? 'Recherche de la position…' : gps ? `Position enregistrée (±${Math.round(gps.accuracy)} m) — actualiser` : 'Enregistrer ma position GPS (je suis sur place)'}
+      </button>
+      <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Faites ce geste depuis votre lieu de service pour une position fiable. Elle n'est vue que par l'équipe AfriSOS.</p>
+      <div className="grid grid-cols-2 gap-2">
+        {inp('radiusKm', 'Rayon d\'intervention (km)', { inputMode: 'numeric', onChange: (e: any) => set('radiusKm', e.target.value.replace(/\D/g, '').slice(0, 3)) })}
+        {inp('hours', 'Horaires (ex. 7h–19h)', { maxLength: 120 })}
+      </div>
+      <label className="flex items-center gap-2 text-[11px]">
+        <input type="checkbox" checked={f.available247 === true} onChange={e => set('available247', e.target.checked)} />
+        Disponible 24h/24 (urgences)
+      </label>
+      <div>
+        <span className={labelCls}>Langues parlées</span>
+        <div className="flex flex-wrap gap-1.5 mt-1.5">
+          {LANGUAGES.map(l => (
+            <button key={l} type="button" onClick={() => toggle(languages, setLanguages, l)} className={chip(languages.includes(l))}>{l}</button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <span className={labelCls}>Moyens de paiement acceptés</span>
+        <div className="flex flex-wrap gap-1.5 mt-1.5">
+          {PAYMENT_METHODS.map(p => (
+            <button key={p.id} type="button" onClick={() => toggle(payments, setPayments, p.id)} className={chip(payments.includes(p.id))}>{p.label}</button>
+          ))}
+        </div>
+      </div>
+
+      <p className={sectionTitle}>6 · Références</p>
+      {refs.map((r, i) => (
+        <div key={i} className="grid grid-cols-3 gap-2">
+          <input className={inputCls} placeholder="Nom" value={r.name} onChange={e => setRefs(p => p.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} maxLength={80} />
+          <input className={inputCls} placeholder="Téléphone" value={r.phone} onChange={e => setRefs(p => p.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)))} inputMode="tel" />
+          <input className={inputCls} placeholder="Lien (client…)" value={r.relation} onChange={e => setRefs(p => p.map((x, j) => (j === i ? { ...x, relation: e.target.value } : x)))} maxLength={40} />
+        </div>
+      ))}
+      {refs.length < 2 && (
+        <button type="button" className={ghostBtn} onClick={() => setRefs(p => [...p, { name: '', phone: '', relation: '' }])}>+ Ajouter une 2e référence</button>
+      )}
+
+      <p className={sectionTitle}>7 · Documents (photos nettes)</p>
+      <div className="space-y-2">{docDefs.map(fileRow)}</div>
+      <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">
+        Plus votre dossier est complet, plus votre classement est haut (Bronze, Argent, Or) et plus les clients vous font confiance. Vos documents restent privés : seule l'équipe AfriSOS peut les consulter.
+      </p>
       <label className="flex items-start gap-2 text-[11px]">
         <input type="checkbox" checked={acceptTerms} onChange={e => setAcceptTerms(e.target.checked)} className="mt-0.5" />
-        <span>J'atteste que ces informations sont exactes et j'accepte la commission AfriSOS sur chaque intervention terminée.</span>
+        <span>J'atteste que ces informations sont exactes, j'accepte qu'AfriSOS vérifie mon dossier (y compris auprès des registres officiels) et la commission sur chaque intervention terminée.</span>
       </label>
       <button type="submit" disabled={submitting || !!uploading || !acceptTerms || categories.length === 0} className={`${goldBtn} w-full`}>
         {submitting ? 'Envoi…' : 'Envoyer ma candidature'}
