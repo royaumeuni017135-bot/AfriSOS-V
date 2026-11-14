@@ -110,22 +110,25 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const [showPartnerSpace, setShowPartnerSpace] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmDone, setConfirmDone] = useState<string | null>(null);
+  const [workDone, setWorkDone] = useState<boolean | null>(null);
+  const [agreed, setAgreed] = useState<boolean | null>(null);
+  const [criteria, setCriteria] = useState({ punctuality: 5, quality: 5, price: 5, courtesy: 5 });
 
-  // Le client confirme (ou conteste) que le prestataire a bien fait le travail : cela déclenche la commission AfriSOS.
-  const handleConfirmWork = async (outcome: 'CONFIRMED' | 'DISPUTED') => {
-    if (!activeRequest) return;
+  // Le client répond à 2 questions : le travail a-t-il vraiment été fait ? Y a-t-il eu un accord ? Cela déclenche (ou bloque) la commission AfriSOS.
+  const handleConfirmWork = async () => {
+    if (!activeRequest || workDone === null || agreed === null) return;
     setConfirmBusy(true);
     try {
       const token = await (auth.currentUser as any)?.getIdToken?.();
       const res = await fetch('/api/services/request/confirm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ requestId: activeRequest.requestId, outcome })
+        body: JSON.stringify({ requestId: activeRequest.requestId, workDone, agreed })
       });
       const data = await res.json().catch(() => ({}));
       setConfirmDone(
         data.success
-          ? outcome === 'CONFIRMED'
+          ? workDone
             ? 'Merci, intervention confirmée.'
             : data.message || 'Merci, AfriSOS examine votre signalement.'
           : data.error || 'Action impossible pour le moment.'
@@ -417,7 +420,19 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       return;
     }
     setIsLoading(true);
-    await ServiceRequestService.rateRequest(activeRequest.requestId, ratingStars, ratingComment);
+    try {
+      const token = await (auth.currentUser as any)?.getIdToken?.();
+      await fetch('/api/services/request/rate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ requestId: activeRequest.requestId, stars: ratingStars, criteria, comment: ratingComment })
+      });
+    } catch {
+      /* la note est facultative : on ne bloque pas le retour à l'accueil */
+    }
+    setConfirmDone(null);
+    setWorkDone(null);
+    setAgreed(null);
     setActiveRequest(null);
     setViewState('CATEGORIES');
     setIsLoading(false);
@@ -1186,18 +1201,32 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               </p>
             </div>
 
-            {/* Confirmation du travail par le client */}
+            {/* Confirmation du travail par le client : 2 questions */}
             {(activeRequest as any)?.partnerCommission?.status === 'PENDING_CONFIRMATION' && !confirmDone && (
-              <div className="p-3 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 space-y-2">
-                <p className="text-xs font-bold text-[#F5F1E6] light:text-[#2D2821]">Le prestataire a-t-il bien fait le travail ?</p>
-                <div className="flex gap-2">
-                  <button type="button" disabled={confirmBusy} onClick={() => handleConfirmWork('CONFIRMED')} className="flex-1 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs disabled:opacity-50 cursor-pointer">
-                    Oui, c'est fait
-                  </button>
-                  <button type="button" disabled={confirmBusy} onClick={() => handleConfirmWork('DISPUTED')} className="flex-1 py-2 rounded-xl border border-red-500/50 text-red-400 font-extrabold text-xs disabled:opacity-50 cursor-pointer">
-                    Non, pas fait
-                  </button>
-                </div>
+              <div className="p-3 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 space-y-3 text-left">
+                {([
+                  ['Le prestataire est-il venu et a-t-il réellement fait le travail ?', workDone, setWorkDone],
+                  ['Vous êtes-vous mis d\'accord avec lui (prix et travail à faire) ?', agreed, setAgreed]
+                ] as const).map(([q, val, setVal]) => (
+                  <div key={q} className="space-y-1.5">
+                    <p className="text-xs font-bold text-[#F5F1E6] light:text-[#2D2821]">{q}</p>
+                    <div className="flex gap-2">
+                      {[true, false].map(opt => (
+                        <button
+                          key={String(opt)}
+                          type="button"
+                          onClick={() => (setVal as (v: boolean) => void)(opt)}
+                          className={`flex-1 py-2 rounded-xl text-xs font-extrabold cursor-pointer border ${val === opt ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-[#181818] light:border-[#D8D0C2] text-[#B8B3A5]'}`}
+                        >
+                          {opt ? 'Oui' : 'Non'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <button type="button" disabled={confirmBusy || workDone === null || agreed === null} onClick={handleConfirmWork} className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs disabled:opacity-50 cursor-pointer">
+                  Envoyer mes réponses
+                </button>
               </div>
             )}
             {confirmDone && <p className="text-xs text-[#D4AF37]">{confirmDone}</p>}
@@ -1223,6 +1252,27 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Critères détaillés, façon Play Store */}
+            <div className="space-y-2 text-left">
+              {([
+                ['punctuality', 'Ponctualité'],
+                ['quality', 'Qualité du travail'],
+                ['price', 'Prix respecté'],
+                ['courtesy', 'Courtoisie']
+              ] as const).map(([key, label]) => (
+                <div key={key} className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">{label}</span>
+                  <div className="flex">
+                    {[1, 2, 3, 4, 5].map(n => (
+                      <button key={n} type="button" onClick={() => setCriteria(c => ({ ...c, [key]: n }))} className="p-1">
+                        <Star className={`w-5 h-5 ${n <= criteria[key] ? 'fill-[#D4AF37] text-[#D4AF37]' : 'text-[#B8B3A5]/40 light:text-[#756F66]/40'}`} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {/* Optional Comment Field */}
