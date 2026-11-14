@@ -1330,3 +1330,64 @@ html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.a
 .leaflet-container {
   isolation: isolate;
 }
+
+
+/* Bandeaux et décors de la boutique de style : animations douces */
+@keyframes afri-banner-shine {
+  0% { transform: translateX(-120%); }
+  60%, 100% { transform: translateX(220%); }
+}
+@keyframes afri-banner-flow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes afri-ambiance-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-6px) rotate(6deg); }
+}
+.afri-banner-animated {
+  position: relative;
+  overflow: hidden;
+  background-size: 200% 100% !important;
+  animation: afri-banner-flow 9s linear infinite;
+}
+.afri-banner-animated::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  animation: afri-banner-shine 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+.afri-ambiance-float {
+  animation: afri-ambiance-float 3.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .afri-banner-animated,
+  .afri-banner-animated::after,
+  .afri-ambiance-float {
+    animation: none !important;
+  }
+}
+
+/* Fonds d'écran de la boutique de style */
+@keyframes afri-wp-fall { 0% { transform: translateY(-10vh) rotate(0deg); opacity: 0; } 10%, 90% { opacity: .85; } 100% { transform: translateY(110vh) rotate(180deg); opacity: 0; } }
+@keyframes afri-wp-rise { 0% { transform: translateY(110vh); opacity: 0; } 10%, 90% { opacity: .75; } 100% { transform: translateY(-10vh); opacity: 0; } }
+@keyframes afri-wp-drift { 0%, 100% { transform: translate(0, 0) rotate(-6deg); } 50% { transform: translate(14px, -22px) rotate(8deg); } }
+.afri-wp-particle { position: absolute; top: 0; opacity: .8; will-change: transform; animation-iteration-count: infinite; animation-timing-function: linear; }
+.afri-wp-fall { animation-name: afri-wp-fall; }
+.afri-wp-rise { animation-name: afri-wp-rise; }
+.afri-wp-drift { top: 30%; animation-name: afri-wp-drift; animation-timing-function: ease-in-out; }
+/* Le fond d'écran n'est affiché qu'en thème sombre (textes clairs lisibles). */
+.light .afri-wallpaper { display: none; }
+/* Les vues transparentes laissent voir le fond d'écran (seulement le conteneur racine de la vue). */
+.afri-has-wallpaper { position: relative; }
+.afri-has-wallpaper > main { position: relative; z-index: 1; }
+html:not(.light) .afri-has-wallpaper > main > * { background: transparent !important; }
+/* Réglage « Réduire les animations » : on garde l'image, on coupe le mouvement. */
+html.afri-reduce-motion .afri-banner-animated,
+html.afri-reduce-motion .afri-banner-animated::after,
+html.afri-reduce-motion .afri-ambiance-float { animation: none !important; }
+html.afri-reduce-motion .afri-wp-particle { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .afri-wp-particle { display: none !important; } }

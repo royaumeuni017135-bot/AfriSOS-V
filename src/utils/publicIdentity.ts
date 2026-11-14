@@ -428,6 +428,66 @@ export const PUBLIC_ROBOT_AVATARS: readonly PublicRobotAvatarOption[] = [
     id: 'icon-crest',
     label: 'Icône Écusson',
     url: 'https://api.dicebear.com/7.x/identicon/svg?seed=AfriSOSCrest&backgroundColor=111827,1f2937'
+  },
+  {
+    id: 'robot-baobab',
+    label: "Robot Baobab",
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=BaobabBot&backgroundColor=14532d,052e16'
+  },
+  {
+    id: 'robot-lagune',
+    label: "Robot Lagune",
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=LaguneBot&backgroundColor=0e7490,164e63'
+  },
+  {
+    id: 'robot-soleil',
+    label: "Robot Soleil",
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=SoleilBot&backgroundColor=b45309,78350f'
+  },
+  {
+    id: 'robot-tonnerre',
+    label: "Robot Tonnerre",
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=TonnerreBot&backgroundColor=3730a3,1e1b4b'
+  },
+  {
+    id: 'robot-masque',
+    label: "Robot Masque",
+    url: 'https://api.dicebear.com/7.x/bottts-neutral/svg?seed=MasqueBot&backgroundColor=7c2d12,431407'
+  },
+  {
+    id: 'robot-sahel',
+    label: "Robot Sahel",
+    url: 'https://api.dicebear.com/7.x/bottts-neutral/svg?seed=SahelBot&backgroundColor=a16207,713f12'
+  },
+  {
+    id: 'icon-etoile',
+    label: "Icône Étoile",
+    url: 'https://api.dicebear.com/7.x/shapes/svg?seed=AfriSOSEtoile&backgroundColor=581c87,3b0764'
+  },
+  {
+    id: 'icon-vague',
+    label: "Icône Vague",
+    url: 'https://api.dicebear.com/7.x/shapes/svg?seed=AfriSOSVague&backgroundColor=075985,0c4a6e'
+  },
+  {
+    id: 'icon-flamme',
+    label: "Icône Flamme",
+    url: 'https://api.dicebear.com/7.x/shapes/svg?seed=AfriSOSFlamme&backgroundColor=9a3412,7c2d12'
+  },
+  {
+    id: 'icon-anneaux',
+    label: "Icône Anneaux",
+    url: 'https://api.dicebear.com/7.x/rings/svg?seed=AfriSOSAnneaux&backgroundColor=0f172a,1e293b'
+  },
+  {
+    id: 'icon-mosaique',
+    label: "Icône Mosaïque",
+    url: 'https://api.dicebear.com/7.x/identicon/svg?seed=AfriSOSMosaique&backgroundColor=134e4a,042f2e'
+  },
+  {
+    id: 'icon-pouce',
+    label: "Icône Pouce",
+    url: 'https://api.dicebear.com/7.x/thumbs/svg?seed=AfriSOSPouce&backgroundColor=1e293b,0f172a'
   }
 ] as const;
 
