@@ -257,6 +257,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // Modale de zoom image / vidéo
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [zoomMediaType, setZoomMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
+  const [zoomResume, setZoomResume] = useState<{ startTime?: number; autoPlay?: boolean } | null>(null);
 
   // État du Sommaire du jour Raphaël
   const [showRaphaelSummary, setShowRaphaelSummary] = useState(false);
@@ -2040,9 +2041,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 }}
                 onDelete={handleDeletePublication}
                 onFounderStatusChange={handleFounderStatusChange}
-                onZoomMedia={(url, type) => {
+                onZoomMedia={(url, type, opts) => {
                   setZoomImageUrl(url);
                   setZoomMediaType(type);
+                  setZoomResume(opts || null);
                 }}
                 hideShare={false}
               />
@@ -2286,7 +2288,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* ================================================== */}
       {/* 7. MODALE DE ZOOM D'IMAGE ET DE VIDÉO (LECTEUR RÉDUIT) */}
       {/* ================================================== */}
-      {zoomImageUrl && <MediaZoomViewer url={zoomImageUrl} type={zoomMediaType} onClose={() => setZoomImageUrl(null)} />}
+      {zoomImageUrl && <MediaZoomViewer url={zoomImageUrl} type={zoomMediaType} startTime={zoomResume?.startTime} autoPlay={zoomResume?.autoPlay} onClose={() => { setZoomImageUrl(null); setZoomResume(null); }} />}
 
       {/* ================================================== */}
       {/* 8. BOTTOM-SHEET COMMENTAIRES TEMPS RÉEL            */}

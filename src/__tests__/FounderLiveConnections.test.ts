@@ -402,3 +402,22 @@ describe('Fonds d\'écran animés et réglage « Réduire les animations »', ()
     expect(read('src/index.css')).toContain('html.afri-reduce-motion .afri-wp-particle');
   });
 });
+
+describe('Agrandir une vidéo du fil : même lecture, pas de double lecture', () => {
+  it('le fil capture la position, met sa vidéo en pause et la transmet à la visionneuse', () => {
+    const feed = read('src/components/shared/FeedCard.tsx');
+    expect(feed).toContain('feedVideoRef');
+    expect(feed).toMatch(/el\.currentTime/);
+    expect(feed).toMatch(/el\.pause\(\)/);
+    expect(feed).toMatch(/onZoomMedia\(url, 'VIDEO', \{ startTime, autoPlay \}\)/);
+    // le bouton Agrandir et le clic sur la carte passent par la même fonction
+    expect((feed.match(/openZoomMedia\(/g) || []).length).toBeGreaterThanOrEqual(3);
+  });
+  it('la visionneuse reprend à la position reçue et relance la lecture seulement si elle était en cours', () => {
+    const viewer = read('src/components/shared/MediaZoomViewer.tsx');
+    expect(viewer).toContain('v.currentTime = startTime');
+    expect(viewer).toMatch(/if \(autoPlay\)/);
+    expect(read('src/components/Views/HomeView.tsx')).toContain('startTime={zoomResume?.startTime}');
+    expect(read('src/components/Views/PublicationsView.tsx')).toContain('autoPlay={zoomResume?.autoPlay}');
+  });
+});

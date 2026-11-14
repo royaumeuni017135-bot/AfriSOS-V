@@ -195,6 +195,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   // Modale d'agrandissement d'image
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [zoomMediaType, setZoomMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
+  const [zoomResume, setZoomResume] = useState<{ startTime?: number; autoPlay?: boolean } | null>(null);
 
   // Notification Toast éphémère
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1089,9 +1090,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                           onOpenReport={handleOpenReportModal}
                           onDelete={handleDelete}
                           onFounderStatusChange={handleFounderStatusChange}
-                          onZoomMedia={(url, type) => {
+                          onZoomMedia={(url, type, opts) => {
                             setZoomImageUrl(url);
                             setZoomMediaType(type);
+                            setZoomResume(opts || null);
                           }}
                           onRetryPublish={handleRetryPublish}
                         />
@@ -1290,7 +1292,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       {/* -------------------------------------------------- */}
       {/* 9. MODALE DE ZOOM SUR IMAGE OU VIDÉO PLEIN ÉCRAN    */}
       {/* -------------------------------------------------- */}
-      {zoomImageUrl && <MediaZoomViewer url={zoomImageUrl} type={zoomMediaType} onClose={() => setZoomImageUrl(null)} />}
+      {zoomImageUrl && <MediaZoomViewer url={zoomImageUrl} type={zoomMediaType} startTime={zoomResume?.startTime} autoPlay={zoomResume?.autoPlay} onClose={() => { setZoomImageUrl(null); setZoomResume(null); }} />}
 
     </div>
   );
