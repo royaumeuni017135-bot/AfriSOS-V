@@ -2,7 +2,7 @@
  * Boutique de style : cosmétiques achetés en jetons (couleurs de nom, bannières, titres, voix de Raphaël, ambiances).
  * Catalogue défini ici (sans image : tout est rendu en CSS / texte). Le Fondateur peut changer les prix et masquer des articles.
  */
-export type StyleKind = 'nameColor' | 'banner' | 'title' | 'voice' | 'ambiance';
+export type StyleKind = 'nameColor' | 'banner' | 'title' | 'voice' | 'ambiance' | 'wallpaper';
 
 export interface StyleItem {
   id: string;
@@ -23,7 +23,8 @@ export const STYLE_KINDS: Array<{ id: StyleKind; label: string; field: string }>
   { id: 'banner', label: 'Bannières', field: 'styleBanner' },
   { id: 'title', label: 'Titres', field: 'styleTitle' },
   { id: 'voice', label: 'Voix de Raphaël', field: 'styleVoice' },
-  { id: 'ambiance', label: 'Ambiances', field: 'styleAmbiance' }
+  { id: 'ambiance', label: 'Ambiances', field: 'styleAmbiance' },
+  { id: 'wallpaper', label: 'Fonds d\'écran', field: 'styleWallpaper' }
 ];
 
 export const STYLE_CATALOG: StyleItem[] = [
@@ -67,8 +68,36 @@ export const STYLE_CATALOG: StyleItem[] = [
   { id: 'am_etoiles', kind: 'ambiance', name: 'Nuit d\'étoiles', price: 100, value: '#6366F1', emoji: '✨' },
   { id: 'am_savane', kind: 'ambiance', name: 'Savane dorée', price: 100, value: '#F59E0B', emoji: '🌅' },
   { id: 'am_pluie', kind: 'ambiance', name: 'Saison des pluies', price: 120, value: '#0EA5E9', emoji: '🌧️' },
-  { id: 'am_fete', kind: 'ambiance', name: 'Jour de fête', price: 150, value: '#EC4899', emoji: '🎉' }
+  { id: 'am_fete', kind: 'ambiance', name: 'Jour de fête', price: 150, value: '#EC4899', emoji: '🎉' },
+  // Fonds d'écran animés (value = clé de la scène dans WALLPAPER_SCENES)
+  { id: 'wp_halloween', kind: 'wallpaper', name: 'Nuit d\'Halloween', price: 200, value: 'halloween', emoji: '🎃' },
+  { id: 'wp_stade', kind: 'wallpaper', name: 'Soir de match', price: 200, value: 'stade', emoji: '⚽' },
+  { id: 'wp_etoiles', kind: 'wallpaper', name: 'Ciel étoilé', price: 150, value: 'etoiles', emoji: '✨' },
+  { id: 'wp_pluie', kind: 'wallpaper', name: 'Saison des pluies', price: 150, value: 'pluie', emoji: '🌧️' },
+  { id: 'wp_savane', kind: 'wallpaper', name: 'Savane au crépuscule', price: 180, value: 'savane', emoji: '🌅' },
+  { id: 'wp_fete', kind: 'wallpaper', name: 'Pluie de confettis', price: 220, value: 'fete', emoji: '🎉' },
+  { id: 'wp_neige', kind: 'wallpaper', name: 'Fin d\'année', price: 220, value: 'neige', emoji: '❄️' }
 ];
+
+export interface WallpaperScene {
+  /** Fond (dégradé CSS), sombre pour garder les textes lisibles */
+  background: string;
+  /** Éléments qui bougent doucement (emoji) */
+  particles: string[];
+  /** 'fall' : tombent ; 'rise' : montent ; 'drift' : flottent */
+  motion: 'fall' | 'rise' | 'drift';
+}
+
+export const WALLPAPER_SCENES: Record<string, WallpaperScene> = {
+  halloween: { background: 'radial-gradient(ellipse at 50% 0%,#5B21B6 0%,#2E1065 40%,#0B0614 100%)', particles: ['🎃', '🦇', '👻', '🕸️'], motion: 'drift' },
+  stade: { background: 'repeating-linear-gradient(0deg,#14532D 0 48px,#166534 48px 96px)', particles: ['⚽', '🏆', '👏'], motion: 'rise' },
+  etoiles: { background: 'radial-gradient(ellipse at 50% 100%,#312E81 0%,#1E1B4B 45%,#020617 100%)', particles: ['✨', '⭐', '🌙'], motion: 'drift' },
+  pluie: { background: 'linear-gradient(180deg,#0C4A6E 0%,#1E293B 60%,#0F172A 100%)', particles: ['💧', '🌧️'], motion: 'fall' },
+  savane: { background: 'linear-gradient(180deg,#7C2D12 0%,#C2410C 35%,#F59E0B 70%,#451A03 100%)', particles: ['🦋', '🌾', '🌅'], motion: 'drift' },
+  fete: { background: 'linear-gradient(160deg,#831843 0%,#4C1D95 50%,#1E1B4B 100%)', particles: ['🎉', '🎊', '✨', '🎈'], motion: 'fall' },
+  neige: { background: 'linear-gradient(180deg,#0F172A 0%,#1E3A8A 55%,#0F172A 100%)', particles: ['❄️', '🎄', '⭐'], motion: 'fall' }
+};
+
 
 export const getStyleItem = (id: string | null | undefined): StyleItem | undefined =>
   id ? STYLE_CATALOG.find((i) => i.id === id) : undefined;

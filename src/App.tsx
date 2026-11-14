@@ -111,6 +111,8 @@ import {
 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ModuleRegistryProvider, useModuleRegistry } from './context/ModuleRegistryContext';
+import { AppWallpaper } from './components/shared/AppWallpaper';
+import { getStyleItem } from './shared/styleShop';
 import { CountryRegistryProvider } from './context/CountryRegistryContext';
 import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
@@ -1549,6 +1551,12 @@ function MainAppContent() {
     isSentinel = citizenTestState.active ? citizenTestState.formSent : isSentinelActive;
   } catch {}
 
+  // Fond d'écran équipé (boutique de style) : seulement si le module est visible, jamais pour un invité.
+  const equippedWallpaperScene = (!isGuest && isModuleCitizenVisible('style_shop'))
+    ? getStyleItem((user as any)?.styleWallpaper)?.value
+    : undefined;
+  const wallpaperBackdrop = equippedWallpaperScene ? <AppWallpaper sceneKey={equippedWallpaperScene} /> : undefined;
+
   return (
     <div
       data-testid="app-root-frame"
@@ -1729,6 +1737,7 @@ function MainAppContent() {
           Masqué sur Signaler ('report'), Profil ('profile'), et toutes les vues secondaires. */}
       <AndroidPageLayout
         wideContent={isFounderActiveInPc}
+        backdrop={wallpaperBackdrop}
         sidebar={
           isFounderActiveInPc || isFounderRoute || secondaryView === 'founder' ? undefined : (
             <DesktopSidebar

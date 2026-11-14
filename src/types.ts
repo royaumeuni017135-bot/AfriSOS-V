@@ -324,6 +324,7 @@ export interface SentinelleUser {
   styleTitle?: string | null;
   styleVoice?: string | null;
   styleAmbiance?: string | null;
+  styleWallpaper?: string | null;
 }
 
 export interface SentinelProfile {

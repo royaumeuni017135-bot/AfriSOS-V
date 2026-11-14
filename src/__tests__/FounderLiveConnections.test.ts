@@ -356,3 +356,49 @@ describe('Carte : pop-ups de l’application toujours au-dessus', () => {
     expect(read('src/index.css')).toMatch(/\.leaflet-container\s*\{\s*isolation:\s*isolate;/);
   });
 });
+
+
+describe('Avatars anonymes et animations de style', () => {
+  it('la galerie d\'avatars publics compte au moins 20 choix, ids uniques, tous reconnus comme avatars simples', async () => {
+    const { PUBLIC_ROBOT_AVATARS, isSimplePublicAvatarUrl } = await import('../utils/publicIdentity');
+    expect(PUBLIC_ROBOT_AVATARS.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(PUBLIC_ROBOT_AVATARS.map((a) => a.id)).size).toBe(PUBLIC_ROBOT_AVATARS.length);
+    expect(PUBLIC_ROBOT_AVATARS.every((a) => isSimplePublicAvatarUrl(a.url))).toBe(true);
+  });
+  it('les bandeaux et ambiances ont une animation qui respecte la réduction de mouvement', () => {
+    const css = read('src/index.css');
+    expect(css).toContain('.afri-banner-animated');
+    expect(css).toContain('.afri-ambiance-float');
+    expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.afri-banner-animated/);
+  });
+});
+
+
+describe('Fonds d\'écran animés et réglage « Réduire les animations »', () => {
+  it('le catalogue a des fonds d\'écran dont chaque scène existe, et la catégorie est branchée', async () => {
+    const { STYLE_CATALOG, STYLE_KINDS, WALLPAPER_SCENES, styleFieldForKind } = await import('../shared/styleShop');
+    const wps = STYLE_CATALOG.filter((i) => i.kind === 'wallpaper');
+    expect(wps.length).toBeGreaterThanOrEqual(6);
+    expect(wps.every((i) => i.value && WALLPAPER_SCENES[i.value])).toBe(true);
+    expect(STYLE_KINDS.some((k) => k.id === 'wallpaper')).toBe(true);
+    expect(styleFieldForKind('wallpaper')).toBe('styleWallpaper');
+  });
+  it('le champ styleWallpaper est copié dans le profil (AuthContext) et le fond est derrière la vue', () => {
+    const auth = read('src/context/AuthContext.tsx');
+    expect((auth.match(/styleWallpaper:/g) || []).length).toBeGreaterThanOrEqual(2);
+    const layout = read('src/components/Navigation/AndroidPageLayout.tsx');
+    expect(layout).toContain('{backdrop}');
+    expect(read('src/index.css')).toContain('.afri-has-wallpaper > main');
+  });
+  it('le fond d\'écran est limité au module boutique de style, hors invités, et visible dans les deux thèmes', () => {
+    expect(read('src/App.tsx')).toMatch(/!isGuest && isModuleCitizenVisible\('style_shop'\)/);
+    expect(read('src/index.css')).toContain('.light .afri-wp-scrim');
+    expect(read('src/index.css')).not.toMatch(/\.light \.afri-wallpaper\s*\{\s*display:\s*none/);
+  });
+  it('Paramètres : interrupteur « Réduire les animations » relié au réglage stocké', () => {
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('data-testid="reduce-motion-toggle"');
+    expect(read('src/utils/reduceMotion.ts')).toContain("classList.toggle('afri-reduce-motion'");
+    expect(read('src/main.tsx')).toContain('initReduceMotion()');
+    expect(read('src/index.css')).toContain('html.afri-reduce-motion .afri-wp-particle');
+  });
+});
