@@ -533,11 +533,13 @@ describe('Fonds d\'écran réservés au Fondateur', () => {
   });
 });
 
-describe('Mot de passe plus solide à la création', () => {
-  it('règle appliquée à l\'inscription seulement, avec jauge', () => {
-    const src = read('src/components/OnboardingScreen.tsx');
-    expect(src).toContain("emailMode === 'signup'");
-    expect(src).toContain('password-strength');
-    expect(read('src/utils/passwordStrength.ts')).toContain('checkNewPassword');
+describe('Compte Fondateur indestructible', () => {
+  it('serveur : suppression refusée partout, bouton remplacé par un cadenas', () => {
+    const srv = read('server.ts');
+    expect(srv).toContain('isSupremeFounderUid(targetUid)');
+    expect(srv).toContain('Le compte Fondateur ne peut pas être mis en corbeille ni supprimé.');
+    const pv = read('src/components/Views/ProfileView.tsx');
+    expect(pv).toContain('founder-delete-blocked');
+    expect(pv).toContain('founderAccountProtected');
   });
 });

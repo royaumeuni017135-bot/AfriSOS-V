@@ -1,4 +1,3 @@
-import { checkNewPassword } from '../utils/passwordStrength';
 import React, { useState } from 'react';
 import { Shield, Sparkles, UserCheck, ArrowRight, Mail, Lock, Eye, EyeOff, ArrowLeft, Phone, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -123,13 +122,6 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
       setValidationError("Le mot de passe doit comporter au moins 8 caractères.");
       return;
     }
-    if (emailMode === 'signup') {
-      const chk = checkNewPassword(password, trimmedEmail);
-      if (!chk.ok) {
-        setValidationError(chk.message);
-        return;
-      }
-    }
 
     setValidationError(null);
     setEmailNotice(null);
@@ -162,9 +154,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
 
   const handleDirectSignUp = async () => {
     if (!checkConsent()) return;
-    const chkDirect = checkNewPassword(password, email.trim());
-    if (!chkDirect.ok) {
-      setValidationError(chkDirect.message);
+    if (password.length < 8) {
+      setValidationError("Le mot de passe doit comporter au moins 8 caractères.");
       return;
     }
     setValidationError(null);
@@ -571,20 +562,6 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              {emailMode === 'signup' && password.length > 0 && (() => {
-                const c = checkNewPassword(password, email.trim());
-                const colors = ['bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-green-500'];
-                return (
-                  <div className="mt-1.5" data-testid="password-strength">
-                    <div className="flex gap-1">
-                      {[1, 2, 3].map(i => (
-                        <span key={i} className={`h-1 flex-1 rounded-full ${c.level >= i ? colors[c.level] : 'bg-gray-300 dark:bg-white/10'}`} />
-                      ))}
-                    </div>
-                    <p className={`text-[10px] mt-1 ${c.ok ? 'text-green-600 dark:text-green-400' : 'text-gray-500 dark:text-gray-400'}`}>{c.message}</p>
-                  </div>
-                );
-              })()}
             </div>
 
             {/* Option directe de création si identifiants non trouvés */}

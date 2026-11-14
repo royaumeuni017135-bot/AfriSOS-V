@@ -22310,6 +22310,7 @@ async function startServer() {
     const userData = userDoc.data() || {};
     if (
       targetUid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
+      isSupremeFounderUid(targetUid) ||
       userData.isFounder === true ||
       userData.role === 'SUPER_FOUNDER' ||
       userData.role === 'FOUNDER' ||

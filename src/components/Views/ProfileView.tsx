@@ -467,6 +467,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleRequestAccountDeletion = async () => {
     if (deleteConfirmText.trim().toUpperCase() !== 'SUPPRIMER') return;
+    if (founderAccountProtected) {
+      setDeleteError('Le compte Fondateur est protégé : suppression impossible.');
+      return;
+    }
     setIsDeletingAccount(true);
     setDeleteError(null);
 
@@ -614,6 +618,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Phone Link USSD state
   const [smsUssdEnabled, setSmsUssdEnabled] = useState(false);
+  const founderAccountProtected = user.role === 'FOUNDER' || (user as any).role === 'SUPER_FOUNDER' || (user as any).isFounder === true || (user as any).displayRole === 'FOUNDER';
   const isFounder = user.role === 'FOUNDER' || (user as any).isCoFounder === true || (user as any).displayRole === 'COFOUNDER';
   const [linkPhone, setLinkPhone] = useState('');
   const [linkOtp, setLinkOtp] = useState('');
@@ -2365,6 +2370,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
             {exportMsg && <p className="text-[11px] text-center text-gray-600 dark:text-gray-300">{exportMsg}</p>}
 
+            {founderAccountProtected ? (
+              <p data-testid="founder-delete-blocked" className="w-full py-3 px-4 rounded-2xl border border-[#D4AF37]/40 text-[11px] text-center text-[#D4AF37] font-bold">
+                🔒 Le compte Fondateur est protégé : il ne peut jamais être supprimé.
+              </p>
+            ) : (
             <button
               type="button"
               onClick={() => {
@@ -2377,6 +2387,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <Trash2 className="w-4 h-4 shrink-0 text-red-700 dark:text-red-300" />
               <span className="text-red-700 dark:text-red-300 font-extrabold">Supprimer mon compte</span>
             </button>
+            )}
           </div>
         )}
       </div>
