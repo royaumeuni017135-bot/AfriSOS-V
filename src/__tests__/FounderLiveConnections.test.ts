@@ -434,3 +434,15 @@ describe('Écran de démarrage : silhouette d\'Abidjan plus réaliste', () => {
     expect(sky).toMatch(/prefers-reduced-motion: reduce/);
   });
 });
+
+
+describe('Écran de démarrage : avion qui survole la ville', () => {
+  it('l\'avion est monté dans le splash, hors du volet de révélation, et respecte la réduction des animations', () => {
+    const splash = read('src/components/auth/SplashScreen.tsx');
+    expect(splash).toContain('<SkylinePlane />');
+    expect(splash.indexOf('<SkylinePlane />')).toBeLessThan(splash.indexOf('<AbidjanSkyline />'));
+    const plane = read('src/components/auth/SkylinePlane.tsx');
+    expect(plane).toContain('prefers-reduced-motion: reduce');
+    expect(plane).toContain('html.afri-reduce-motion .skyline-plane');
+  });
+});

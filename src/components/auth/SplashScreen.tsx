@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import AbidjanSkyline from './AbidjanSkyline';
+import SkylinePlane from './SkylinePlane';
 
 export interface SplashScreenProps {
   ready?: boolean;
@@ -247,6 +248,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       <div className="relative w-full max-w-lg mx-auto flex-1 flex flex-col justify-end overflow-hidden pb-10 z-10">
         {/* Lueur dorée douce à l'horizon */}
         <div className="absolute bottom-10 inset-x-0 h-20 bg-gradient-to-t from-[#D4AF37]/20 via-[#9A7B1C]/10 to-transparent pointer-events-none" />
+
+        {/* Avion qui survole la ville (hors du volet de révélation : il traverse tout le ciel) */}
+        <SkylinePlane />
 
         {/* CONTENEUR SYNCHRONISÉ VILLE (DE GAUCHE À DROITE PAR POLYGON / CLIP-PATH) */}
         <div

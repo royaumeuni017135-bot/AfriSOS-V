@@ -113,6 +113,20 @@ const AbidjanSkyline: React.FC = () => {
         <pattern id="skyWindowsSparse" width="6" height="8" patternUnits="userSpaceOnUse">
           <rect x="1.5" y="2" width="2" height="2.6" fill="#F3D98B" opacity="0.5" />
         </pattern>
+        <linearGradient id="skyShade" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#000000" stopOpacity="0" />
+          <stop offset="55%" stopColor="#000000" stopOpacity="0.05" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.38" />
+        </linearGradient>
+        <radialGradient id="skyHorizonGlow" cx="0.5" cy="1" r="0.75">
+          <stop offset="0%" stopColor="#E2B64C" stopOpacity="0.34" />
+          <stop offset="55%" stopColor="#7A5A1C" stopOpacity="0.12" />
+          <stop offset="100%" stopColor="#050811" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="skyHaze" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#E9C46A" stopOpacity="0" />
+          <stop offset="100%" stopColor="#E9C46A" stopOpacity="0.2" />
+        </linearGradient>
         <clipPath id="skyAboveWater"><rect x="0" y="0" width={W} height={GROUND} /></clipPath>
       </defs>
 
@@ -122,6 +136,9 @@ const AbidjanSkyline: React.FC = () => {
         @media (prefers-reduced-motion: reduce) { .sky-twinkle { animation: none; opacity: .7; } }
       `}</style>
 
+      {/* Lueur d'horizon et croissant de lune */}
+      <rect x="0" y="0" width={W} height={GROUND} fill="url(#skyHorizonGlow)" />
+      <path d="M452 20 a9 9 0 1 0 8 13 a7 7 0 1 1 -8 -13 z" fill="#F3E3B0" opacity="0.85" />
       {/* Étoiles */}
       {[[25, 18, 1], [75, 10, 1.2], [140, 20, 1.1], [210, 12, 1.3], [320, 16, 1], [400, 10, 1.2], [480, 22, 1]].map(([cx, cy, r], i) => (
         <circle key={i} cx={cx} cy={cy} r={r} fill={i % 2 ? '#FFFFFF' : '#F3D98B'} opacity="0.75" />
@@ -142,7 +159,17 @@ const AbidjanSkyline: React.FC = () => {
             <g key={i}>
               <path d={d} fill="url(#skyTowerGrad)" />
               <path d={d} fill={i % 2 ? 'url(#skyWindowsSparse)' : 'url(#skyWindows)'} />
+              <path d={d} fill="url(#skyShade)" />
               <path d={d} fill="none" stroke="url(#skyEdgeGrad)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              {/* Détails de toit : local technique, réservoir, mât */}
+              {(t.kind === 'flat' || t.kind === 'setback' || t.kind === 'slant') && (
+                <g stroke="#F3D98B" strokeWidth="0.9" fill="#3A3118" vectorEffect="non-scaling-stroke">
+                  <rect x={t.x + t.w * 0.3} y={GROUND - t.h - 4} width={t.w * 0.28} height="4" />
+                  <line x1={t.x + t.w * 0.75} y1={GROUND - t.h} x2={t.x + t.w * 0.75} y2={GROUND - t.h - 9} fill="none" />
+                </g>
+              )}
+              {/* Joints verticaux de façade */}
+              <line x1={t.x + t.w * 0.5} y1={GROUND - t.h + 6} x2={t.x + t.w * 0.5} y2={GROUND} stroke="#F3D98B" strokeWidth="0.4" opacity="0.25" vectorEffect="non-scaling-stroke" />
             </g>
           );
         })}
@@ -191,6 +218,9 @@ const AbidjanSkyline: React.FC = () => {
           <circle key={x} cx={x} cy={DECK_Y - 2} r="0.9" opacity="0.9" className={i % 5 === 0 ? 'sky-twinkle' : undefined} style={i % 5 === 0 ? { animationDelay: `${(i % 7) * 0.4}s` } : undefined} />
         ))}
       </g>
+
+      {/* Brume chaude au pied de la ville */}
+      <rect x="0" y={GROUND - 46} width={W} height="46" fill="url(#skyHaze)" />
 
       {/* Lagune : reflet des tours et du pont, estompé */}
       <g transform={`translate(0 ${GROUND * 2}) scale(1 -1)`} opacity="0.14">
