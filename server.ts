@@ -16,6 +16,7 @@ import {
   VERIFICATION_RENEWAL_XOF
 } from "./shared/pricing";
 import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
+import { runExternalFallback, createExternalFallbackState } from "./src/shared/externalAiFallback";
 import { 
   ALL_BADGES as SERVER_ALL_BADGES, 
   REPORTED_BADGE_IDS, 
@@ -5687,6 +5688,7 @@ app.post("/api/admin/engine/update-keys", async (req, res) => {
     res.status(400).json({ success: false, message: "Payload 'keys' manquant." });
   }
 });
+const externalFallbackState = createExternalFallbackState();
 let aiClient: GoogleGenAI | null = null;
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -10883,6 +10885,59 @@ QUESTION :
           if (validated.valid) {
             fallbackClientActions.push(validated.data);
           }
+        }
+      }
+
+      // Secours externe (Groq, Cerebras... puis Claude/OpenAI en dernier). Inactif sans clés d'environnement.
+      if (fallbackClientActions.length === 0) {
+        try {
+          const ext = await runExternalFallback({
+            env: process.env,
+            system: systemInstruction,
+            prompt: promptWithContext,
+            maxTokens: isComplexDiagnostic ? 1000 : 600,
+            attemptsRecord,
+            state: externalFallbackState
+          });
+          if (ext) {
+            const tAiCallExt = Date.now() - tAiCallStart;
+            const modelUsedExt = `external:${ext.providerId}`;
+            if (adminDb) {
+              adminDb.collection("raphael_logs").add({
+                userId: verifiedUserId,
+                guestId: verifiedUserId === 'guest' ? guestId : null,
+                sessionId,
+                userName,
+                expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
+                userMessage: sanitizeSensitiveData(prompt),
+                raphaelResponse: sanitizeSensitiveData(ext.text),
+                timestamp: new Date().toISOString(),
+                selectedCity: userCity,
+                contextPayload: { city: userCity, gpsPosition: sanitizeGpsForLog(userLocation), timestamp: new Date().toISOString() },
+                smartActionsTriggered: [],
+                modelUsed: modelUsedExt,
+                fallbackUsed: true,
+                totalAttempts: attemptsRecord.length,
+                timings: { ...timings, tAiCall: tAiCallExt },
+                flagged: false,
+                source: 'external_fallback'
+              }).catch(() => {});
+            }
+            res.status(200).json({
+              success: true,
+              text: ext.text,
+              actions: [],
+              allowClientActions: true,
+              useLocalEngine: false,
+              modelUsed: modelUsedExt,
+              fallbackUsed: true,
+              tokenUsage: { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 },
+              timings: { ...timings, tAiCall: tAiCallExt }
+            });
+            return;
+          }
+        } catch (extErr) {
+          console.warn('[Raphaël] Secours externe indisponible :', (extErr as any)?.message || extErr);
         }
       }
 
