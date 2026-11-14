@@ -482,3 +482,31 @@ describe('Parrainage : cadeau de bienvenue, récompense du parrain quand le fill
     expect(server).toContain('app.get("/api/referral/status"');
   });
 });
+
+describe('Formulaire prestataire détaillé + classement des dossiers', () => {
+  it('le module partagé classe les dossiers (À compléter / Bronze / Argent / Or)', () => {
+    const src = read('src/shared/partnerDossier.ts');
+    expect(src).toContain('classifyDossier');
+    expect(src).toContain("'INCOMPLETE'");
+    expect(src).toContain('rccmLooksPlausible');
+  });
+  it('le serveur recalcule la classification, détecte les doublons et enregistre les marques du Fondateur', () => {
+    const src = read('server/partner/partnerRoutes.ts');
+    expect(src).toContain('classifyDossier');
+    expect(src).toContain('duplicateOf');
+    expect(src).toContain('/api/admin/partner/verify');
+    expect(src).toContain('gpsVerified');
+  });
+  it('le formulaire propose GPS, RCCM et pièces multiples', () => {
+    const src = read('src/components/Partner/PartnerSpaceView.tsx');
+    expect(src).toContain('navigator.geolocation');
+    expect(src).toContain('DOSSIER_DOCS');
+    expect(src).toContain('rccmNumber');
+  });
+  it('le tableau Fondateur affiche le classement, filtre et se rafraîchit seul', () => {
+    const src = read('src/components/founder/PartnerApplicationsCenter.tsx');
+    expect(src).toContain('partner-tier-filter');
+    expect(src).toContain('setInterval');
+    expect(src).toContain('/api/admin/partner/verify');
+  });
+});

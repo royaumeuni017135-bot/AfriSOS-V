@@ -12,6 +12,13 @@ import {
   type PartnerPlansConfig,
 } from "../../src/shared/partnerPlans";
 import { normalizePhone } from "../../src/shared/scamEngine";
+import {
+  DOSSIER_DOC_IDS,
+  ID_TYPE_IDS,
+  LEGAL_FORM_IDS,
+  PAYMENT_IDS,
+  classifyDossier,
+} from "../../src/shared/partnerDossier";
 
 export interface PartnerRoutesDeps {
   getAdminDb: () => any;
@@ -323,23 +330,83 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
     if (description.length < 20) return res.status(400).json({ success: false, error: "Décrivez vos services en quelques phrases (20 caractères minimum)." });
     if (b.acceptTerms !== true) return res.status(400).json({ success: false, error: "Vous devez accepter les conditions prestataires." });
 
+    // --- Dossier détaillé (tous les champs ajoutés sont facultatifs côté serveur sauf identité + adresse) ---
+    const providerType = b.providerType === "COMPANY" ? "COMPANY" : "INDIVIDUAL";
+    const legalForm = LEGAL_FORM_IDS.includes(String(b.legalForm)) ? String(b.legalForm) : "INFORMEL";
+    const rccmNumber = cleanText(b.rccmNumber, 40).toUpperCase();
+    const hasRccm = b.hasRccm === true || rccmNumber.length > 0;
+    const rccmDate = cleanText(b.rccmDate, 10);
+    const nccNumber = cleanText(b.nccNumber, 30).toUpperCase();
+    const fullName = cleanText(b.fullName, 100);
+    const birthDate = cleanText(b.birthDate, 10);
+    const nationality = cleanText(b.nationality, 40);
+    const idType = ID_TYPE_IDS.includes(String(b.idType)) ? String(b.idType) : "";
+    const idNumber = cleanText(b.idNumber, 40).toUpperCase();
+    const idExpiry = cleanText(b.idExpiry, 10);
+    const homeAddress = cleanText(b.homeAddress, 160);
+    const whatsapp = b.whatsapp ? normalizePhone(String(b.whatsapp)) || "" : "";
+    const proEmail = cleanText(b.proEmail, 100).toLowerCase();
+    const emergencyName = cleanText(b.emergencyName, 80);
+    const emergencyPhone = b.emergencyPhone ? normalizePhone(String(b.emergencyPhone)) || "" : "";
+    const address = cleanText(b.address, 200);
+    const commune = cleanText(b.commune, 60);
+    const landmark = cleanText(b.landmark, 160);
+    const locationType = ["FIXED", "MOBILE", "BOTH"].includes(String(b.locationType)) ? String(b.locationType) : "FIXED";
+    const radiusKm = Math.min(200, Math.max(0, Math.round(Number(b.radiusKm) || 0)));
+    const gpsAccuracyRaw = Number(b.gpsAccuracy);
+    const gpsAccuracy = Number.isFinite(gpsAccuracyRaw) && gpsAccuracyRaw >= 0 ? Math.round(gpsAccuracyRaw) : null;
+    const available247 = b.available247 === true;
+    const hours = cleanText(b.hours, 120);
+    const teamSize = Math.min(500, Math.max(1, Math.round(Number(b.teamSize) || 1)));
+    const equipment = cleanText(b.equipment, 300);
+    const priceInfo = cleanText(b.priceInfo, 300);
+    const certifications = cleanText(b.certifications, 300);
+    const social = cleanText(b.social, 160);
+    const languages: string[] = Array.isArray(b.languages) ? b.languages.map((x: unknown) => cleanText(x, 20)).filter(Boolean).slice(0, 8) : [];
+    const payments: string[] = Array.isArray(b.payments)
+      ? Array.from(new Set<string>(b.payments.map((x: unknown) => String(x)).filter((x: string) => PAYMENT_IDS.includes(x))))
+      : [];
+    const references = (Array.isArray(b.references) ? b.references : [])
+      .slice(0, 2)
+      .map((r: any) => ({
+        name: cleanText(r?.name, 80),
+        phone: normalizePhone(String(r?.phone || "")) || "",
+        relation: cleanText(r?.relation, 40),
+      }))
+      .filter((r: any) => r.name && r.phone);
+    if (fullName.length < 3) return res.status(400).json({ success: false, error: "Indiquez votre nom complet tel qu'il figure sur la pièce." });
+    if (!idType || idNumber.length < 4) return res.status(400).json({ success: false, error: "Indiquez le type et le numéro de votre pièce d'identité." });
+    if (address.length < 5 && commune.length < 2) {
+      return res.status(400).json({ success: false, error: "Indiquez l'adresse de votre service ou votre commune." });
+    }
+    if (hasRccm && rccmNumber.length < 4) {
+      return res.status(400).json({ success: false, error: "Indiquez votre numéro RCCM (ou cochez « pas encore de RCCM »)." });
+    }
+
     // Pièces justificatives : doivent venir du dossier privé de CET utilisateur.
     const expectedPrefix = `${APPLICATION_FOLDER}/${authUser.uid}/`;
-    const idDocKey = String(b.idDocKey || "");
-    const selfieKey = String(b.selfieKey || "");
-    const proofKey = b.proofKey ? String(b.proofKey) : "";
-    if (!idDocKey || !selfieKey) {
-      return res.status(400).json({ success: false, error: "La pièce d'identité et un selfie sont obligatoires." });
-    }
-    for (const k of [idDocKey, selfieKey, proofKey].filter(Boolean)) {
-      if (!k.startsWith(expectedPrefix) || k.includes("..")) {
+    const docs: Record<string, string> = {};
+    const rawDocs = b.docs && typeof b.docs === "object" ? b.docs : {};
+    // Compatibilité avec l'ancien formulaire (3 pièces).
+    const legacy: Record<string, unknown> = { id_front: b.idDocKey, selfie: b.selfieKey, activity_proof: b.proofKey };
+    for (const id of DOSSIER_DOC_IDS) {
+      const k = String(rawDocs[id] || legacy[id] || "");
+      if (!k) continue;
+      if (!k.startsWith(expectedPrefix) || k.includes("..") || k.length > 400) {
         return res.status(400).json({ success: false, error: "Fichier invalide : téléversez à nouveau vos documents." });
       }
+      docs[id] = k;
     }
+    if (!docs.id_front || !docs.selfie) {
+      return res.status(400).json({ success: false, error: "La pièce d'identité et un selfie sont obligatoires." });
+    }
+    const idDocKey = docs.id_front;
+    const selfieKey = docs.selfie;
+    const proofKey = docs.activity_proof || docs.rccm || "";
 
     let lat: number | null = null;
     let lng: number | null = null;
-    if (Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng)) && Math.abs(Number(b.lat)) <= 90 && Math.abs(Number(b.lng)) <= 180) {
+    if (b.lat !== null && b.lat !== undefined && b.lat !== "" && Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng)) && Math.abs(Number(b.lat)) <= 90 && Math.abs(Number(b.lng)) <= 180) {
       lat = Number(b.lat);
       lng = Number(b.lng);
     }
@@ -355,7 +422,33 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         return res.status(409).json({ success: false, error: "Votre candidature est déjà en cours d'examen." });
       }
       const nowIso = new Date().toISOString();
+      // Doublons : même pièce / RCCM / NCC / téléphone dans un autre dossier.
+      const duplicateOf = new Set<string>();
+      const dupChecks: Array<[string, string]> = [["idNumber", idNumber], ["rccmNumber", rccmNumber], ["nccNumber", nccNumber], ["phone", phone]];
+      for (const [field, value] of dupChecks) {
+        if (!value) continue;
+        try {
+          const q = await db.collection("partnerApplications").where(field, "==", value).limit(5).get();
+          q.docs.forEach((d: any) => {
+            if (d.id !== authUser.uid) duplicateOf.add(d.id);
+          });
+        } catch {
+          /* contrôle facultatif */
+        }
+      }
+      const dossier = {
+        providerType, legalForm, hasRccm, rccmNumber, rccmDate, nccNumber, fullName, birthDate, nationality,
+        idType, idNumber, idExpiry, homeAddress, whatsapp, proEmail, emergencyName, emergencyPhone,
+        address, commune, landmark, locationType, radiusKm, gpsAccuracy, available247, hours, teamSize,
+        equipment, priceInfo, certifications, social, languages, payments, references,
+      };
+      const classification = classifyDossier({ ...dossier, phone, lat, lng, experienceYears, description, docs }, Array.from(duplicateOf));
       await ref.set({
+        ...dossier,
+        docs,
+        duplicateOf: Array.from(duplicateOf),
+        classification: { tier: classification.tier, score: classification.score, flags: classification.flags },
+        verification: null,
         uid: authUser.uid,
         email: authUser.email || "",
         businessName,
@@ -702,11 +795,45 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       if (["PENDING", "APPROVED", "REJECTED"].includes(status)) q = q.where("status", "==", status);
       const snap = await q.limit(100).get();
       const items = snap.docs
-        .map((d: any) => ({ uid: d.id, ...d.data() }))
+        .map((d: any) => {
+          const data = d.data();
+          const full = classifyDossier({ ...data, docs: data.docs || { id_front: data.idDocKey, selfie: data.selfieKey, activity_proof: data.proofKey } }, data.duplicateOf || []);
+          return { uid: d.id, ...data, dossier: full };
+        })
         .sort((a: any, b: any) => String(b.submittedAt || b.createdAt).localeCompare(String(a.submittedAt || a.createdAt)));
       return res.json({ success: true, applications: items });
     } catch (err: any) {
       console.error("[admin/partner/applications]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // Marques de vérification manuelles du Fondateur (identité / RCCM / lieu contrôlés).
+  app.post("/api/admin/partner/verify", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const applicantUid = cleanText(req.body?.applicantUid, 128);
+    const m = req.body?.marks || {};
+    if (!applicantUid) return res.status(400).json({ success: false, error: "Requête invalide." });
+    try {
+      const ref = f.db.collection("partnerApplications").doc(applicantUid);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "Candidature introuvable." });
+      const nowIso = new Date().toISOString();
+      const verification = {
+        identity: m.identity === true,
+        rccm: m.rccm === true,
+        location: m.location === true,
+        notes: cleanText(m.notes, 400),
+        by: f.uid || f.email || "founder",
+        at: nowIso,
+      };
+      const data: any = snap.data();
+      const cls = classifyDossier({ ...data, verification, docs: data.docs || { id_front: data.idDocKey, selfie: data.selfieKey, activity_proof: data.proofKey } }, data.duplicateOf || []);
+      await ref.update({ verification, classification: { tier: cls.tier, score: cls.score, flags: cls.flags }, updatedAt: nowIso });
+      return res.json({ success: true, verification, dossier: cls });
+    } catch (err: any) {
+      console.error("[admin/partner/verify]", err?.message || err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
     }
   });
@@ -750,7 +877,17 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
             avgResponseTimeMins: 0,
             completedJobsCount: 0,
             cancellationRate: 0,
-            location: { lat: a.lat ?? 5.30966, lng: a.lng ?? -4.01266, zone: a.zone || "", city: a.city || "" },
+            location: {
+              lat: a.lat ?? 5.30966,
+              lng: a.lng ?? -4.01266,
+              zone: a.zone || "",
+              city: a.city || "",
+              address: a.address || "",
+              locationType: a.locationType || "FIXED",
+              radiusKm: a.radiusKm || 0,
+              gpsVerified: a.verification?.location === true,
+            },
+            dossierTier: a.classification?.tier || "BRONZE",
             availability: "OFFLINE",
             commissionRate: config.plans.BASIC.commissionRate,
             planId: "BASIC",

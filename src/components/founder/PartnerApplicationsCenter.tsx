@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Briefcase, CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { auth } from '../../config/firebase';
+import { DOSSIER_DOCS, ID_TYPES, LEGAL_FORMS, TIER_LABELS, type DossierTier } from '../../shared/partnerDossier';
 import { PARTNER_CATEGORY_LABELS, PARTNER_PLAN_IDS, type PartnerPlansConfig } from '../../shared/partnerPlans';
 
 async function api(path: string, init?: { method?: string; body?: any }): Promise<any> {
@@ -21,6 +22,102 @@ const field =
   'w-full px-2.5 py-2 rounded-lg bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]';
 const gold = 'px-3 py-2 rounded-lg bg-[#D4AF37] text-black text-[11px] font-extrabold disabled:opacity-50 cursor-pointer';
 
+const TIER_STYLE: Record<DossierTier, string> = {
+  OR: 'bg-[#D4AF37] text-black',
+  ARGENT: 'bg-slate-300 text-black',
+  BRONZE: 'bg-orange-700 text-white',
+  INCOMPLETE: 'bg-red-500/20 text-red-400 border border-red-500/40',
+};
+
+const DossierDetails: React.FC<{ a: any; viewDoc: (k: string) => void; onSaveMarks: (m: any) => void }> = ({ a, viewDoc, onSaveMarks }) => {
+  const [open, setOpen] = useState(false);
+  const d = a.dossier;
+  const v = a.verification || {};
+  const [notes, setNotes] = useState<string>(v.notes || '');
+  if (!d) return <p className="text-[11px] break-words">{a.description}</p>;
+  const docs: Record<string, string> = a.docs || { id_front: a.idDocKey, selfie: a.selfieKey, activity_proof: a.proofKey };
+  const mapUrl = typeof a.lat === 'number' && typeof a.lng === 'number' ? `https://www.google.com/maps?q=${a.lat},${a.lng}` : null;
+  const row = (k: string, val: any) => (val ? <p className="text-[11px] break-words"><span className="text-[#B8B3A5] light:text-[#756F66]">{k} : </span>{String(val)}</p> : null);
+  const mark = (key: 'identity' | 'rccm' | 'location', label: string) => (
+    <label className="flex items-center gap-2 text-[11px]">
+      <input type="checkbox" checked={v[key] === true} onChange={e => onSaveMarks({ identity: v.identity === true, rccm: v.rccm === true, location: v.location === true, notes, [key]: e.target.checked })} />
+      {label}
+    </label>
+  );
+  return (
+    <div className="space-y-2" data-testid="partner-dossier">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${TIER_STYLE[d.tier as DossierTier]}`}>{TIER_LABELS[d.tier as DossierTier]}</span>
+        <span className="text-[11px] font-bold">{d.score}/100</span>
+        {v.identity && <span className="text-[10px] text-green-400">✔ identité vérifiée</span>}
+        {v.rccm && <span className="text-[10px] text-green-400">✔ RCCM vérifié</span>}
+        {v.location && <span className="text-[10px] text-green-400">✔ lieu vérifié</span>}
+      </div>
+      {(d.flags || []).length > 0 && (
+        <ul className="p-2 rounded-lg bg-red-500/10 border border-red-500/30 text-[11px] text-red-300 space-y-0.5">
+          {d.flags.map((f: string) => (
+            <li key={f}>⚠ {f}</li>
+          ))}
+        </ul>
+      )}
+      <p className="text-[11px] break-words">{a.description}</p>
+      {mapUrl && (
+        <a href={mapUrl} target="_blank" rel="noopener noreferrer" className="inline-block text-[11px] font-bold text-[#D4AF37] underline">
+          📍 Voir la position GPS sur la carte{a.gpsAccuracy ? ` (±${a.gpsAccuracy} m)` : ''}
+        </a>
+      )}
+      <div className="flex flex-wrap gap-1.5">
+        {DOSSIER_DOCS.filter(def => docs[def.id]).map(def => (
+          <button key={def.id} type="button" onClick={() => viewDoc(docs[def.id])} className="px-2.5 py-1.5 rounded-lg border border-[#D4AF37]/40 text-[#D4AF37] text-[11px] font-bold cursor-pointer">
+            Voir : {def.label}
+          </button>
+        ))}
+      </div>
+      <button type="button" onClick={() => setOpen(o => !o)} className="text-[11px] font-bold underline cursor-pointer">
+        {open ? 'Masquer le dossier complet' : 'Afficher le dossier complet'}
+      </button>
+      {open && (
+        <div className="space-y-1 p-2 rounded-lg bg-white/5 light:bg-black/5">
+          {row('Type', a.providerType === 'COMPANY' ? 'Entreprise' : 'Indépendant')}
+          {row('Forme', LEGAL_FORMS.find(l => l.id === a.legalForm)?.label)}
+          {row('Responsable', a.fullName)}
+          {row('Naissance / nationalité', [a.birthDate, a.nationality].filter(Boolean).join(' · '))}
+          {row('Pièce', `${ID_TYPES.find(t => t.id === a.idType)?.label || a.idType || ''} n° ${a.idNumber || ''}${a.idExpiry ? ` (exp. ${a.idExpiry})` : ''}`)}
+          {row('Domicile', a.homeAddress)}
+          {row('RCCM', a.rccmNumber ? `${a.rccmNumber}${a.rccmDate ? ` (immatriculé le ${a.rccmDate})` : ''}` : a.hasRccm ? 'annoncé, numéro manquant' : 'pas de RCCM')}
+          {row('NCC / DFE', a.nccNumber)}
+          {row('WhatsApp', a.whatsapp)}
+          {row('E-mail pro', a.proEmail)}
+          {row('Urgence', [a.emergencyName, a.emergencyPhone].filter(Boolean).join(' · '))}
+          {row('Lieu', `${a.locationType === 'MOBILE' ? 'Se déplace' : a.locationType === 'BOTH' ? 'Fixe + déplacements' : 'Lieu fixe'} · ${[a.address, a.zone, a.commune, a.city].filter(Boolean).join(', ')}`)}
+          {row('Repère', a.landmark)}
+          {row('Rayon / horaires', [a.radiusKm ? `${a.radiusKm} km` : '', a.available247 ? '24h/24' : a.hours].filter(Boolean).join(' · '))}
+          {row('Équipe / matériel', [a.teamSize ? `${a.teamSize} pers.` : '', a.equipment].filter(Boolean).join(' · '))}
+          {row('Tarifs', a.priceInfo)}
+          {row('Diplômes', a.certifications)}
+          {row('Langues', (a.languages || []).join(', '))}
+          {row('Paiements', (a.payments || []).join(', '))}
+          {row('Réseaux', a.social)}
+          {(a.references || []).map((r: any, i: number) => row(`Référence ${i + 1}`, `${r.name} · ${r.phone}${r.relation ? ` · ${r.relation}` : ''}`))}
+          <p className="text-[10px] font-mono uppercase pt-1 text-[#B8B3A5]">Checklist</p>
+          {d.checklist.map((c: any) => (
+            <p key={c.id} className={`text-[11px] ${c.ok ? 'text-green-400' : c.required ? 'text-red-400' : 'text-[#B8B3A5]'}`}>
+              {c.ok ? '✔' : c.required ? '✖ (obligatoire)' : '○'} {c.label}
+            </p>
+          ))}
+        </div>
+      )}
+      <div className="p-2 rounded-lg border border-[#181818] light:border-[#D8D0C2] space-y-1">
+        <p className="text-[10px] font-mono uppercase text-[#B8B3A5]">Mes contrôles (manuels)</p>
+        {mark('identity', "J'ai comparé la pièce, le selfie et le nom")}
+        {mark('rccm', "J'ai vérifié le RCCM auprès du greffe / CEPICI")}
+        {mark('location', "J'ai confirmé le lieu (GPS, photo, appel)")}
+        <input className={field} placeholder="Note interne (facultatif)" value={notes} maxLength={400} onChange={e => setNotes(e.target.value)} onBlur={() => notes !== (v.notes || '') && onSaveMarks({ identity: v.identity === true, rccm: v.rccm === true, location: v.location === true, notes })} />
+      </div>
+    </div>
+  );
+};
+
 export const PartnerApplicationsCenter: React.FC = () => {
   const [status, setStatus] = useState<'PENDING' | 'APPROVED' | 'REJECTED'>('PENDING');
   const [apps, setApps] = useState<any[]>([]);
@@ -31,16 +128,26 @@ export const PartnerApplicationsCenter: React.FC = () => {
   const [savingPlans, setSavingPlans] = useState(false);
   const [pendingCount, setPendingCount] = useState<number | null>(null);
 
-  const loadApps = useCallback(async () => {
-    setLoading(true);
+  const [tierFilter, setTierFilter] = useState<'ALL' | DossierTier>('ALL');
+  const [live, setLive] = useState<string | null>(null);
+
+  const loadApps = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     const d = await api(`/api/admin/partner/applications?status=${status}`);
-    if (d.success) setApps(d.applications || []);
-    else setMsg(d.error || 'Chargement impossible.');
+    if (d.success) {
+      setApps(d.applications || []);
+      setLive(new Date().toLocaleTimeString('fr-FR'));
+    } else setMsg(d.error || 'Chargement impossible.');
     setLoading(false);
   }, [status]);
 
   useEffect(() => {
     loadApps();
+    // Mise à jour automatique : les nouveaux dossiers apparaissent sans recharger la page.
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') loadApps(true);
+    }, 15000);
+    return () => clearInterval(t);
   }, [loadApps]);
 
   useEffect(() => {
@@ -61,13 +168,22 @@ export const PartnerApplicationsCenter: React.FC = () => {
     else setMsg(d.error || 'Document indisponible.');
   };
 
+  const saveMarks = async (uid: string, marks: { identity: boolean; rccm: boolean; location: boolean; notes?: string }) => {
+    const d = await api('/api/admin/partner/verify', { method: 'POST', body: { applicantUid: uid, marks } });
+    setMsg(d.success ? 'Vérification enregistrée.' : d.error || 'Enregistrement impossible.');
+    await loadApps(true);
+  };
+
   const review = async (uid: string, decision: 'APPROVED' | 'REJECTED') => {
     let reason = '';
     if (decision === 'REJECTED') {
       reason = (window.prompt('Motif du refus (visible par le candidat) :') || '').trim();
       if (reason.length < 3) return;
-    } else if (!window.confirm('Valider ce prestataire ? Son espace sera ouvert tout de suite.')) {
-      return;
+    } else {
+      const cur = apps.find(x => x.uid === uid);
+      const miss: string[] = cur?.dossier?.missingRequired || [];
+      const warn = miss.length ? `\n\nATTENTION, dossier incomplet : ${miss.join(', ')}.` : '';
+      if (!window.confirm(`Valider ce prestataire ? Son espace sera ouvert tout de suite.${warn}`)) return;
     }
     setBusy(uid);
     const d = await api('/api/admin/partner/review', { method: 'POST', body: { applicantUid: uid, decision, reason } });
@@ -122,12 +238,24 @@ export const PartnerApplicationsCenter: React.FC = () => {
         ))}
       </div>
 
+      <div className="flex flex-wrap items-center gap-1.5" data-testid="partner-tier-filter">
+        {(['ALL', 'OR', 'ARGENT', 'BRONZE', 'INCOMPLETE'] as const).map(t => {
+          const n = t === 'ALL' ? apps.length : apps.filter(a => a.dossier?.tier === t).length;
+          return (
+            <button key={t} type="button" onClick={() => setTierFilter(t)} className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${tierFilter === t ? 'bg-[#D4AF37] text-black' : 'bg-white/5 light:bg-black/5 text-[#B8B3A5]'}`}>
+              {t === 'ALL' ? 'Tous' : TIER_LABELS[t]} ({n})
+            </button>
+          );
+        })}
+        {live && <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">● en direct · {live}</span>}
+      </div>
+
       {loading ? (
         <Loader2 className="w-5 h-5 animate-spin text-[#D4AF37]" />
       ) : apps.length === 0 ? (
         <p className="text-xs text-[#B8B3A5] light:text-[#756F66]">Aucune candidature dans cette liste.</p>
       ) : (
-        apps.map(a => (
+        apps.filter(a => tierFilter === 'ALL' || a.dossier?.tier === tierFilter).map(a => (
           <div key={a.uid} className={`${box} space-y-2`}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -140,20 +268,7 @@ export const PartnerApplicationsCenter: React.FC = () => {
               </div>
             </div>
             <p className="text-[11px]">{(a.categories || []).map((c: string) => PARTNER_CATEGORY_LABELS[c] || c).join(', ')}</p>
-            <p className="text-[11px] break-words">{a.description}</p>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                ["Pièce d'identité", a.idDocKey],
-                ['Selfie', a.selfieKey],
-                ['Justificatif', a.proofKey],
-              ]
-                .filter(([, k]) => !!k)
-                .map(([label, k]) => (
-                  <button key={String(label)} type="button" onClick={() => viewDoc(String(k))} className="px-2.5 py-1.5 rounded-lg border border-[#D4AF37]/40 text-[#D4AF37] text-[11px] font-bold cursor-pointer">
-                    Voir : {label}
-                  </button>
-                ))}
-            </div>
+            <DossierDetails a={a} viewDoc={viewDoc} onSaveMarks={m => saveMarks(a.uid, m)} />
             {a.status === 'REJECTED' && a.rejectionReason && <p className="text-[11px] text-red-400">Motif : {a.rejectionReason}</p>}
             {a.status === 'PENDING' && (
               <div className="flex gap-2">
