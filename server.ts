@@ -17,6 +17,7 @@ import {
 } from "./shared/pricing";
 import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
 import { runExternalFallback, createExternalFallbackState } from "./src/shared/externalAiFallback";
+import { analyzeScamInput, canonicalScamValue, levelFromScore } from "./src/shared/scamEngine";
 import { 
   ALL_BADGES as SERVER_ALL_BADGES, 
   REPORTED_BADGE_IDS, 
@@ -6871,6 +6872,100 @@ function checkScamGlobalRateLimit(uid: string): boolean {
   return true;
 }
 
+/** Recherche dans les signalements d'arnaque (validés et en attente) les valeurs données, sous leurs différentes écritures. */
+async function lookupScamCommunity(items: Array<{ type: string; value: string }>) {
+  const empty = { validated: 0, pending: 0, categories: [] as string[], firstDate: null as string | null, lastDate: null as string | null };
+  if (!adminDb || items.length === 0) return empty;
+  const hashes = new Set<string>();
+  for (const it of items) {
+    const v = String(it.value || "").trim();
+    if (!v) continue;
+    hashes.add(hashScamValue(v));
+    hashes.add(hashScamValue(canonicalScamValue(it.type, v)));
+  }
+  const list = Array.from(hashes).slice(0, 30);
+  if (list.length === 0) return empty;
+  const snap = await adminDb.collection("scamReports").where("hash", "in", list).limit(100).get();
+  const out = { ...empty, categories: [] as string[] };
+  const dates: number[] = [];
+  snap.docs.forEach(d => {
+    const data: any = d.data();
+    if (data.status === "VALIDATED") out.validated += 1;
+    else if (data.status === "PENDING") out.pending += 1;
+    else return;
+    if (data.category && !out.categories.includes(data.category)) out.categories.push(data.category);
+    if (data.createdAt) dates.push(new Date(data.createdAt).getTime());
+  });
+  if (dates.length > 0) {
+    dates.sort((a, b) => a - b);
+    out.firstDate = new Date(dates[0]).toISOString();
+    out.lastDate = new Date(dates[dates.length - 1]).toISOString();
+  }
+  return out;
+}
+
+/** Vérifie un message, un numéro ou un lien : moteur de règles + signalements de la communauté. */
+app.post("/api/scam/check", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+  const input = String(req.body?.input ?? "").trim();
+  if (!input) {
+    return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Collez un message, un numéro ou un lien à vérifier." });
+  }
+  if (input.length > 2000) {
+    return res.status(400).json({ success: false, error: "INPUT_TOO_LONG", message: "Texte trop long (2000 caractères maximum)." });
+  }
+  try {
+    const rl = await consumeFirestoreRateLimit({ scope: "scam_check_user", subject: authUser.uid, max: 40, windowMs: 60 * 60 * 1000 } as any);
+    if (!rl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMITED", message: "Trop de vérifications. Réessayez dans un moment." });
+    }
+  } catch {
+    return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
+  }
+
+  const analysis = analyzeScamInput(input);
+  const items: Array<{ type: string; value: string }> = [
+    ...analysis.phones.map(v => ({ type: "NUMERO", value: v })),
+    ...analysis.urls.map(v => ({ type: "LIEN", value: v })),
+  ];
+  if (items.length === 0 && input.length <= 200) items.push({ type: "AUTRE", value: input });
+
+  let community = { validated: 0, pending: 0, categories: [] as string[], firstDate: null as string | null, lastDate: null as string | null };
+  try {
+    community = await lookupScamCommunity(items);
+  } catch (err: any) {
+    console.error("[scam/check] lookup", err?.message || err);
+  }
+
+  let score = analysis.score;
+  const signals = [...analysis.signals];
+  if (community.validated > 0) {
+    signals.push({ id: "community_validated", label: `Signalé ${community.validated} fois par la communauté et validé par AfriSOS`, weight: 60 });
+    score = Math.max(score, 85);
+  } else if (community.pending >= 3) {
+    signals.push({ id: "community_pending_many", label: `Signalé ${community.pending} fois par des citoyens (en attente de validation)`, weight: 35 });
+    score = Math.max(score, 45);
+  } else if (community.pending > 0) {
+    signals.push({ id: "community_pending", label: `Signalé ${community.pending} fois par des citoyens (en attente de validation)`, weight: 15 });
+    score = Math.min(100, score + 15);
+  }
+  const level = levelFromScore(score);
+  return res.json({
+    success: true,
+    level,
+    score,
+    signals,
+    phones: analysis.phones,
+    urls: analysis.urls,
+    advice: analysis.advice,
+    community,
+    disclaimer: "Résultat indicatif : il décrit des signaux observables et ne désigne personne comme coupable. Le texte analysé n'est pas conservé.",
+  });
+});
+
 app.post("/api/scam/report", async (req, res) => {
   const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
@@ -6966,8 +7061,8 @@ app.post("/api/scam/report", async (req, res) => {
     }
   }
 
-  const normVal = normalizeScamValue(valStr);
-  const hash = hashScamValue(valStr);
+  const normVal = canonicalScamValue(normType, valStr);
+  const hash = hashScamValue(normVal);
   const reportData = {
     type: normType,
     valeur: valStr,
@@ -11277,43 +11372,33 @@ QUESTION :
           }
 
         } else if (fc.name === "checkScamSignal") {
-          const type = (fc.args?.type || 'AUTRE').trim();
-          const valeur = (fc.args?.valeur || '').trim();
+          const type = String(fc.args?.type || 'AUTRE').trim().toUpperCase();
+          const valeur = String(fc.args?.valeur || '').trim();
           let nbSignalements = 0;
+          let nbEnAttente = 0;
           let categories: string[] = [];
           let premiereDate: string | null = null;
           let derniereDate: string | null = null;
 
-          if (adminDb && valeur) {
-            const targetHash = hashScamValue(valeur);
-            const snap = await adminDb.collection("scamReports")
-              .where("hash", "==", targetHash)
-              .where("status", "==", "VALIDATED")
-              .limit(50)
-              .get();
-            nbSignalements = snap.docs.length;
-            if (nbSignalements > 0) {
-              const dates: number[] = [];
-              snap.docs.forEach(d => {
-                const data = d.data();
-                if (data.category && !categories.includes(data.category)) {
-                  categories.push(data.category);
-                }
-                if (data.createdAt) {
-                  dates.push(new Date(data.createdAt).getTime());
-                }
-              });
-              if (dates.length > 0) {
-                dates.sort((a, b) => a - b);
-                premiereDate = new Date(dates[0]).toISOString();
-                derniereDate = new Date(dates[dates.length - 1]).toISOString();
-              }
+          if (valeur) {
+            try {
+              const found = await lookupScamCommunity([{ type, value: valeur }]);
+              nbSignalements = found.validated;
+              nbEnAttente = found.pending;
+              categories = found.categories;
+              premiereDate = found.firstDate;
+              derniereDate = found.lastDate;
+            } catch (lookupErr: any) {
+              console.error("[checkScamSignal]", lookupErr?.message || lookupErr);
             }
           }
+          const local = analyzeScamInput(valeur);
 
           let message = "";
           if (nbSignalements > 0) {
             message = `Signalé ${nbSignalements} fois par la communauté (validé).`;
+          } else if (nbEnAttente > 0) {
+            message = `Signalé ${nbEnAttente} fois par des citoyens, pas encore validé par AfriSOS.`;
           } else {
             message = `Aucun signalement connu pour cette valeur, ça ne garantit pas que c'est fiable.`;
           }
@@ -11321,36 +11406,24 @@ QUESTION :
           toolOutput = {
             success: true,
             nbSignalements,
+            nbEnAttente,
             categories,
             premiereDate,
             derniereDate,
+            signauxDetectes: local.signals.map(sg => sg.label),
+            niveauMoteur: local.level,
             message
           };
 
         } else if (fc.name === "analyzeSuspiciousMessage") {
-          const text = (fc.args?.messageText || '').toLowerCase();
-          const signauxDetectes: string[] = [];
-          if (text.includes('urgence') || text.includes('urgent') || text.includes('immédiat') || text.includes('immediat')) {
-            signauxDetectes.push('Urgence feinte');
-          }
-          if (text.includes('pin') || text.includes('code') || text.includes('mot de passe') || text.includes('secret')) {
-            signauxDetectes.push('Demande de code confidentiel / PIN');
-          }
-          if (text.includes('gagn') || text.includes('lot') || text.includes('million') || text.includes('gratuit')) {
-            signauxDetectes.push('Faux gain / lot appât');
-          }
-          if (text.includes('http') || text.includes('bit.ly') || text.includes('lien') || text.includes('cliquez')) {
-            signauxDetectes.push('Lien raccourci ou suspect');
-          }
-          if (text.includes('mtn') || text.includes('orange') || text.includes('moov') || text.includes('wave') || text.includes('banque')) {
-            signauxDetectes.push('Usurpation potentielle d’opérateur ou institution');
-          }
-
-          const verdict = signauxDetectes.length > 0 ? 'suspect' : 'aucun signal détecté';
+          const analysis = analyzeScamInput(String(fc.args?.messageText || ''));
+          const verdict = analysis.level === 'DANGER' ? 'danger' : analysis.level === 'SUSPECT' ? 'suspect' : 'aucun signal détecté';
           toolOutput = {
             success: true,
             verdict,
-            signauxDetectes,
+            score: analysis.score,
+            signauxDetectes: analysis.signals.map(sg => sg.label),
+            conseils: analysis.advice,
             conseil: "Conseil de sécurité : ne partagez jamais votre code PIN ou code de validation Mobile Money. Passez toujours par le service client officiel de l'opérateur.",
             avertissementConfidentialite: "Le texte analysé n'est conservé ni en base ni dans les logs."
           };

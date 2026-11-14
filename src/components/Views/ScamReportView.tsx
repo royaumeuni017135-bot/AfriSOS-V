@@ -9,12 +9,16 @@ import {
   DollarSign, 
   HelpCircle,
   Loader2,
-  Lock
+  Lock,
+  Search,
+  ShieldCheck,
+  ChevronDown
 } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { auth } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
+import { analyzeScamInput, KNOWN_SCAM_SCRIPTS, type ScamLevel, type ScamSignal } from '../../shared/scamEngine';
 
 export interface ScamReportViewProps {
   onBack: () => void;
@@ -37,6 +41,23 @@ const SCAM_CATEGORIES = [
   'Autre motif suspect'
 ];
 
+interface CheckResult {
+  level: ScamLevel;
+  score: number;
+  signals: ScamSignal[];
+  advice: string[];
+  phones: string[];
+  urls: string[];
+  community: { validated: number; pending: number; categories: string[] } | null;
+  offline: boolean;
+}
+
+const LEVEL_UI: Record<ScamLevel, { title: string; box: string; badge: string }> = {
+  DANGER: { title: 'Danger : très probablement une arnaque', box: 'border-red-500/50 bg-red-500/10', badge: 'bg-red-500 text-white' },
+  SUSPECT: { title: 'Suspect : méfiez-vous', box: 'border-amber-500/50 bg-amber-500/10', badge: 'bg-amber-500 text-black' },
+  PEU_DE_SIGNAUX: { title: 'Peu de signaux détectés', box: 'border-emerald-500/40 bg-emerald-500/10', badge: 'bg-emerald-500 text-black' },
+};
+
 export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
   const { isAuthenticated, triggerAuthRequiredModal } = useAuth();
   const [type, setType] = useState<'NUMERO' | 'PRIX' | 'LIEN' | 'AUTRE'>('NUMERO');
@@ -46,6 +67,78 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successReportId, setSuccessReportId] = useState<string | null>(null);
+
+  // Onglets : vérifier (par défaut) ou signaler
+  const [tab, setTab] = useState<'check' | 'report'>('check');
+  const [checkInput, setCheckInput] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [checkResult, setCheckResult] = useState<CheckResult | null>(null);
+  const [openScriptId, setOpenScriptId] = useState<string | null>(null);
+
+  const handleCheck = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCheckError(null);
+    setCheckResult(null);
+    const input = checkInput.trim();
+    if (!input) {
+      setCheckError("Collez un message, un numéro ou un lien à vérifier.");
+      return;
+    }
+    setChecking(true);
+    try {
+      const token = await (auth.currentUser as any)?.getIdToken?.();
+      if (!token) throw new Error('NO_AUTH');
+      const res = await fetch('/api/scam/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ input })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 429) throw new Error(data.message || "Trop de vérifications. Réessayez dans un moment.");
+      if (!res.ok || !data.success) throw new Error('SERVER');
+      setCheckResult({
+        level: data.level,
+        score: data.score,
+        signals: data.signals || [],
+        advice: data.advice || [],
+        phones: data.phones || [],
+        urls: data.urls || [],
+        community: data.community || null,
+        offline: false
+      });
+    } catch (err: any) {
+      if (err?.message && err.message !== 'NO_AUTH' && err.message !== 'SERVER' && !/fetch|network/i.test(err.message)) {
+        setCheckError(err.message);
+      } else {
+        // Secours : le même moteur tourne sur le téléphone, sans la base communautaire.
+        const local = analyzeScamInput(input);
+        setCheckResult({
+          level: local.level,
+          score: local.score,
+          signals: local.signals,
+          advice: local.advice,
+          phones: local.phones,
+          urls: local.urls,
+          community: null,
+          offline: true
+        });
+      }
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const startReportFromCheck = () => {
+    if (!checkResult) return;
+    const firstUrl = checkResult.urls[0];
+    const firstPhone = checkResult.phones[0];
+    if (firstPhone) { setType('NUMERO'); setValeur(firstPhone); }
+    else if (firstUrl) { setType('LIEN'); setValeur(firstUrl); }
+    else { setType('AUTRE'); setValeur(checkInput.trim().slice(0, 200)); }
+    setSuccessReportId(null);
+    setTab('report');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,7 +207,133 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
       />
 
       <div className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6 space-y-6 afrisos-keyboard-scroll-pad">
-        {successReportId ? (
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-gray-100 dark:bg-gray-800/60">
+          {([['check', 'Vérifier', Search], ['report', 'Signaler', ShieldAlert]] as const).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-mono font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                tab === id ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-500 dark:text-gray-400'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'check' && (
+          <div className="space-y-5">
+            <form onSubmit={handleCheck} className="space-y-3">
+              <label className="text-xs font-mono font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                Collez ce que vous avez reçu
+              </label>
+              <textarea
+                value={checkInput}
+                onChange={e => setCheckInput(e.target.value)}
+                rows={5}
+                maxLength={2000}
+                placeholder="Un SMS, un message WhatsApp, un numéro ou un lien suspect…"
+                className="w-full px-4 py-3 rounded-xl border border-[#E5E0D5] dark:border-gray-800 bg-white dark:bg-[#0A0D14] text-xs focus:border-[#D4AF37] focus:outline-none transition-all resize-none"
+              />
+              {checkError && (
+                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center gap-2 text-xs text-red-600 dark:text-red-400">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{checkError}</span>
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={checking || !checkInput.trim()}
+                className="w-full py-3.5 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#C29E30] text-black font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 transition-all cursor-pointer"
+              >
+                {checking ? (<><Loader2 className="w-4 h-4 animate-spin" /><span>Analyse en cours…</span></>) : (<><Search className="w-4 h-4" /><span>Analyser</span></>)}
+              </button>
+              <p className="text-[10px] text-gray-400">Votre texte n'est pas conservé. Aucun résultat ne garantit qu'un message est sûr.</p>
+            </form>
+
+            {checkResult && (
+              <div className={`rounded-3xl border-2 p-5 space-y-4 ${LEVEL_UI[checkResult.level].box}`}>
+                <div className="flex items-center gap-3">
+                  <span className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold ${LEVEL_UI[checkResult.level].badge}`}>
+                    {checkResult.score}/100
+                  </span>
+                  <h3 className="text-sm font-black text-[#171513] dark:text-white">{LEVEL_UI[checkResult.level].title}</h3>
+                </div>
+
+                {checkResult.signals.length > 0 && (
+                  <ul className="space-y-1.5">
+                    {checkResult.signals.map(sg => (
+                      <li key={sg.id} className="text-xs text-[#171513] dark:text-gray-200 flex gap-2">
+                        <span aria-hidden>⚠️</span><span>{sg.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {checkResult.community && (checkResult.community.validated > 0 || checkResult.community.pending > 0) && (
+                  <p className="text-xs text-[#57524D] dark:text-gray-300">
+                    Communauté AfriSOS : {checkResult.community.validated} signalement(s) validé(s), {checkResult.community.pending} en attente.
+                  </p>
+                )}
+
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Que faire</span>
+                  {checkResult.advice.map((a, i) => (
+                    <p key={i} className="text-xs text-[#171513] dark:text-gray-200 flex gap-2">
+                      <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-500 mt-0.5" /><span>{a}</span>
+                    </p>
+                  ))}
+                </div>
+
+                {checkResult.offline && (
+                  <p className="text-[10px] text-gray-500">Mode secours : analyse faite sur votre téléphone, sans la base des signalements.</p>
+                )}
+
+                {checkResult.level !== 'PEU_DE_SIGNAUX' && (
+                  <button
+                    type="button"
+                    onClick={startReportFromCheck}
+                    className="w-full py-2.5 rounded-xl bg-black/80 dark:bg-white/10 text-white text-xs font-mono font-bold cursor-pointer"
+                  >
+                    Signaler pour protéger les autres
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Arnaques courantes en Côte d'Ivoire</span>
+              {KNOWN_SCAM_SCRIPTS.map(sc => {
+                const open = openScriptId === sc.id;
+                return (
+                  <div key={sc.id} className="rounded-2xl border border-[#E5E0D5] dark:border-gray-800 bg-white dark:bg-[#0A0D14] overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setOpenScriptId(open ? null : sc.id)}
+                      className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left cursor-pointer"
+                    >
+                      <span className="text-xs font-bold text-[#171513] dark:text-white">{sc.title}</span>
+                      <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    </button>
+                    {open && (
+                      <div className="px-4 pb-4 space-y-2 text-xs text-[#57524D] dark:text-gray-300">
+                        <p>{sc.how}</p>
+                        <ul className="list-disc pl-4 space-y-0.5">
+                          {sc.redFlags.map(f => <li key={f}>{f}</li>)}
+                        </ul>
+                        <p className="font-bold text-[#171513] dark:text-white">À faire : {sc.whatToDo}</p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {tab === 'report' && (successReportId ? (
           <div className="bg-white dark:bg-[#0A0D14] p-6 sm:p-8 rounded-3xl border-2 border-emerald-500/40 text-center space-y-4 shadow-sm animate-in fade-in">
             <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-8 h-8" />
@@ -272,7 +491,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
               )}
             </button>
           </form>
-        )}
+        ))}
       </div>
     </div>
   );
