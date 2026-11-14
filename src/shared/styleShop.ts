@@ -27,6 +27,10 @@ export const STYLE_KINDS: Array<{ id: StyleKind; label: string; field: string }>
   { id: 'wallpaper', label: 'Fonds d\'écran', field: 'styleWallpaper' }
 ];
 
+/** Catégories visibles par les citoyens : les fonds d'écran sont réservés au Fondateur. */
+export const PUBLIC_STYLE_KINDS = STYLE_KINDS.filter((k) => k.id !== 'wallpaper');
+export const FOUNDER_ONLY_KINDS: StyleKind[] = ['wallpaper'];
+
 export const STYLE_CATALOG: StyleItem[] = [
   // Couleurs du nom
   { id: 'nc_or', kind: 'nameColor', name: 'Or royal', price: 20, value: '#D4AF37' },

@@ -1553,7 +1553,7 @@ function MainAppContent() {
   } catch {}
 
   // Fond d'écran équipé (boutique de style) : seulement si le module est visible, jamais pour un invité.
-  const equippedWallpaperScene = (!isGuest && isModuleCitizenVisible('style_shop'))
+  const equippedWallpaperScene = (!isGuest && isSuperFounder)
     ? getStyleItem((user as any)?.styleWallpaper)?.value
     : undefined;
   const wallpaperBackdrop = equippedWallpaperScene ? <AppWallpaper sceneKey={equippedWallpaperScene} /> : undefined;

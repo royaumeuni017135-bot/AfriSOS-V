@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { StyleService } from '../../services/communityService';
-import { STYLE_KINDS, StyleItem, StyleKind } from '../../shared/styleShop';
+import { PUBLIC_STYLE_KINDS, StyleItem, StyleKind } from '../../shared/styleShop';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 import { WALLPAPER_SCENES } from '../../shared/styleShop';
 
@@ -63,7 +63,7 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged }) 
           <button type="button" onClick={onClose} aria-label="Fermer" className="p-2 text-gray-500 cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
         <div className="flex gap-1.5 px-4 py-2.5 overflow-x-auto">
-          {STYLE_KINDS.map((k) => (
+          {PUBLIC_STYLE_KINDS.map((k) => (
             <button key={k.id} type="button" onClick={() => setKind(k.id)} className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border cursor-pointer ${kind === k.id ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300'}`}>{k.label}</button>
           ))}
         </div>

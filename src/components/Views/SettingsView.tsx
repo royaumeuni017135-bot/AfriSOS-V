@@ -64,6 +64,8 @@ import { PushNotificationService, PushStatus } from '../../services/PushNotifica
 import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
 import { isSupremeFounder, useSupremeFounderClaim } from '../../config/founder';
+import { STYLE_CATALOG } from '../../shared/styleShop';
+import { StyleService } from '../../services/communityService';
 import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -259,6 +261,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Outils de test (notification, apparence SOS) : réservés au SEUL Fondateur Suprême
   // (reconnu par UID ou claim, jamais par e-mail ; ni cofondateurs, ni utilisateurs normaux).
   const hasSupremeFounderClaim = useSupremeFounderClaim();
+  const [founderWallpaperId, setFounderWallpaperId] = useState<string>((user as any)?.styleWallpaper || '');
   const canTestPush = Boolean(
     !isGuest &&
     (hasSupremeFounderClaim || isSupremeFounder(firebaseUser) || isSupremeFounder(currentUser))
@@ -2078,6 +2081,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <span>Accéder à THE THRONE (Founder Center)</span>
               </button>
             )}
+
+            {/* Fond d'écran : réservé au Fondateur (aucun autre utilisateur ne le voit) */}
+            <label className="block space-y-1" data-testid="founder-wallpaper">
+              <span className="text-[11px] font-bold text-[#D4AF37]">Fond d'écran (réservé au Fondateur)</span>
+              <select
+                className="w-full px-3 py-2 rounded-xl bg-black/60 light:bg-white border border-[#D4AF37]/40 text-xs"
+                value={founderWallpaperId}
+                onChange={async e => {
+                  const v = e.target.value;
+                  setFounderWallpaperId(v);
+                  try { await StyleService.founderWallpaper(v || null); } catch { /* réessayer */ }
+                }}
+              >
+                <option value="">Aucun fond</option>
+                {STYLE_CATALOG.filter(i => i.kind === 'wallpaper').map(i => (
+                  <option key={i.id} value={i.id}>{i.emoji} {i.name}</option>
+                ))}
+              </select>
+            </label>
 
             {/* Outil technique : Diagnostic PWA réservé au Fondateur */}
             <button

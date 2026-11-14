@@ -519,3 +519,25 @@ describe('Guide « Comment vérifier le RCCM » (Fondateur)', () => {
     expect(src).toContain('navigator.clipboard');
   });
 });
+
+describe('Fonds d\'écran réservés au Fondateur', () => {
+  it('retirés de la boutique, de l\'achat et de l\'équipement citoyen', () => {
+    const srv = read('server.ts');
+    expect(srv).toContain("filter(i => i.kind !== 'wallpaper')");
+    expect(srv).toContain('/api/founder/wallpaper');
+    expect(read('src/components/profile/StyleShopModal.tsx')).toContain('PUBLIC_STYLE_KINDS');
+  });
+  it('appliqués seulement si Fondateur, choisis dans Paramètres', () => {
+    expect(read('src/App.tsx')).toContain('(!isGuest && isSuperFounder)');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('founder-wallpaper');
+  });
+});
+
+describe('Mot de passe plus solide à la création', () => {
+  it('règle appliquée à l\'inscription seulement, avec jauge', () => {
+    const src = read('src/components/OnboardingScreen.tsx');
+    expect(src).toContain("emailMode === 'signup'");
+    expect(src).toContain('password-strength');
+    expect(read('src/utils/passwordStrength.ts')).toContain('checkNewPassword');
+  });
+});
