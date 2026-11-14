@@ -421,3 +421,28 @@ describe('Agrandir une vidéo du fil : même lecture, pas de double lecture', ()
     expect(read('src/components/Views/PublicationsView.tsx')).toContain('autoPlay={zoomResume?.autoPlay}');
   });
 });
+
+describe('Écran de démarrage : silhouette d\'Abidjan plus réaliste', () => {
+  it('utilise la nouvelle silhouette, garde l\'animation et reste sans pyramide', () => {
+    const splash = read('src/components/auth/SplashScreen.tsx');
+    expect(splash).toContain('<AbidjanSkyline />');
+    expect(splash).toContain('clipPath: `inset(0 ${100 - displayPercent}% 0 0)`');
+    const sky = read('src/components/auth/AbidjanSkyline.tsx');
+    expect(sky).toContain('skyWindows');
+    expect(sky).toContain('PYLONS');
+    expect(sky.toLowerCase()).not.toMatch(/<[a-z]+[^>]*pyramide/);
+    expect(sky).toMatch(/prefers-reduced-motion: reduce/);
+  });
+});
+
+
+describe('Écran de démarrage : avion qui survole la ville', () => {
+  it('l\'avion est monté dans le splash, hors du volet de révélation, et respecte la réduction des animations', () => {
+    const splash = read('src/components/auth/SplashScreen.tsx');
+    expect(splash).toContain('<SkylinePlane />');
+    expect(splash.indexOf('<SkylinePlane />')).toBeLessThan(splash.indexOf('<AbidjanSkyline />'));
+    const plane = read('src/components/auth/SkylinePlane.tsx');
+    expect(plane).toContain('prefers-reduced-motion: reduce');
+    expect(plane).toContain('html.afri-reduce-motion .skyline-plane');
+  });
+});
