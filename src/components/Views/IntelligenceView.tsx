@@ -204,32 +204,29 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     e.preventDefault();
     if (!routeStart.trim() || !routeEnd.trim()) return;
 
-    // Simulate looking for situation centers near the route
-    // Real check: find situations in the selected city
+    // Vérification réelle : on compare les lieux saisis aux quartiers/adresses des situations actives.
+    // Aucun hasard : sans correspondance, on le dit honnêtement (la vérification porte sur les noms de lieux saisis).
+    const norm = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const start = norm(routeStart);
+    const end = norm(routeEnd);
+    const mentions = (place: string) => place.length >= 3 && (start.includes(place) || end.includes(place));
     const conflicting = situations.filter(s => {
-      const lowerStart = routeStart.toLowerCase();
-      const lowerEnd = routeEnd.toLowerCase();
-      const lowerDistrict = (s.center?.district || '').toLowerCase();
-      const lowerAddress = (s.center?.addressName || '').toLowerCase();
-
-      return (
-        (lowerDistrict && (lowerStart.includes(lowerDistrict) || lowerEnd.includes(lowerDistrict))) ||
-        (lowerAddress && (lowerStart.includes(lowerAddress) || lowerEnd.includes(lowerAddress))) ||
-        Math.random() > 0.65 // fallback simulation to show connected real situations
-      );
+      const district = norm(s.center?.district || '');
+      const address = norm(s.center?.addressName || '');
+      return mentions(district) || mentions(address);
     });
 
     if (conflicting.length > 0) {
       setRouteAnalysisResult({
         safe: false,
         conflictingSituations: conflicting,
-        explanation: `⚠️ Attention : Votre trajet traverse des zones concernées par ${conflicting.length} situation(s) d'incident active(s).`
+        explanation: `⚠️ Attention : les lieux indiqués sont concernés par ${conflicting.length} situation(s) d'incident active(s).`
       });
     } else {
       setRouteAnalysisResult({
         safe: true,
         conflictingSituations: [],
-        explanation: `✅ Trajet dégagé : Aucune situation d'incident critique n'impacte votre itinéraire direct à cette heure.`
+        explanation: `Aucune situation active connue dans les quartiers que vous avez indiqués. Cette vérification porte sur les lieux saisis, pas sur chaque rue du trajet : restez vigilant.`
       });
     }
   };

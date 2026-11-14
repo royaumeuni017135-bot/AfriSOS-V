@@ -1,0 +1,608 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertCircle, Briefcase, CheckCircle2, Clock, Crown, Loader2, MapPin, Power, Upload, Wallet as WalletIcon, Wrench } from 'lucide-react';
+import { PageHeader } from '../Navigation/PageHeader';
+import { auth } from '../../config/firebase';
+import { MediaUploadService } from '../../services/MediaUploadService';
+import { PARTNER_CATEGORY_IDS, PARTNER_CATEGORY_LABELS, type PartnerPlan } from '../../shared/partnerPlans';
+
+interface PartnerSpaceViewProps {
+  onBack: () => void;
+  onOpenWallet?: () => void;
+}
+
+interface MyPartner {
+  partnerId: string;
+  businessName: string;
+  displayName: string;
+  serviceCategories: string[];
+  status: string;
+  availability: 'AVAILABLE' | 'BUSY' | 'OFFLINE';
+  rating: number;
+  reviewCount: number;
+  completedJobsCount: number;
+  planId: 'BASIC' | 'PRO' | 'PREMIUM';
+  planExpiresAt: string | null;
+  commissionRate: number;
+  maxActiveJobs: number | null;
+  badge: string | null;
+}
+
+interface MyApplication {
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  businessName: string;
+  rejectionReason: string | null;
+}
+
+interface JobItem {
+  requestId: string;
+  category: string;
+  urgency: string;
+  status: string;
+  estimatedPrice: number;
+  description: string;
+  area?: string;
+  address?: string;
+  commission?: { commissionXof: number; partnerNetXof: number; ratePercent: number } | null;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  SEARCHING: 'En recherche',
+  MATCHED: 'Attribuée',
+  SENT: 'Envoyée',
+  ACCEPTED: 'Acceptée',
+  EN_ROUTE: 'En route',
+  ARRIVED: 'Arrivé sur place',
+  IN_PROGRESS: 'En cours',
+  COMPLETED: 'Terminée',
+  CANCELLED: 'Annulée',
+  EXPIRED: 'Expirée',
+};
+
+async function api<T = any>(path: string, init?: { method?: string; body?: any }): Promise<T & { success?: boolean; error?: string }> {
+  const token = await (auth.currentUser as any)?.getIdToken?.();
+  if (!token) return { success: false, error: 'Connectez-vous pour continuer.' } as any;
+  const res = await fetch(path, {
+    method: init?.method || 'GET',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: init?.body ? JSON.stringify(init.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok && !data.error) data.error = 'Erreur serveur.';
+  return data;
+}
+
+const card = 'rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] p-4';
+const inputCls =
+  'w-full px-3 py-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]';
+const goldBtn =
+  'py-2.5 px-4 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs active:scale-95 transition-transform disabled:opacity-50 cursor-pointer';
+const ghostBtn =
+  'py-2 px-3 rounded-xl bg-white/5 light:bg-black/5 border border-[#D4AF37]/30 text-[#D4AF37] font-bold text-[11px] active:scale-95 disabled:opacity-50 cursor-pointer';
+
+export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOpenWallet }) => {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [partner, setPartner] = useState<MyPartner | null>(null);
+  const [application, setApplication] = useState<MyApplication | null>(null);
+  const [plans, setPlans] = useState<PartnerPlan[]>([]);
+  const [periodDays, setPeriodDays] = useState(30);
+  const [showForm, setShowForm] = useState(false);
+  const [tab, setTab] = useState<'jobs' | 'plan'>('jobs');
+
+  const loadMe = useCallback(async () => {
+    const d: any = await api('/api/partner/me');
+    if (d.success) {
+      setPartner(d.partner || null);
+      setApplication(d.application || null);
+      setPlans(d.plans || []);
+      setPeriodDays(d.periodDays || 30);
+      setError(null);
+    } else {
+      setError(d.error || 'Impossible de charger votre espace.');
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadMe();
+  }, [loadMe]);
+
+  const title = partner ? 'Mon espace prestataire' : 'Devenir prestataire';
+  const subtitle = partner ? partner.displayName || partner.businessName : 'Proposez vos services aux citoyens';
+
+  return (
+    <div className="h-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821] overflow-hidden">
+      <PageHeader title={title} subtitle={subtitle} icon={Briefcase} onBack={onBack} className="mx-0 mt-0 rounded-none mb-0" />
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 max-w-2xl w-full mx-auto afrisos-keyboard-scroll-pad">
+        {loading && (
+          <div className="flex justify-center py-10">
+            <Loader2 className="w-6 h-6 animate-spin text-[#D4AF37]" />
+          </div>
+        )}
+        {!loading && error && (
+          <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-400 flex gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {!loading && !error && partner && partner.status === 'ACTIVE' && (
+          <>
+            <PartnerHeaderCard partner={partner} onChanged={loadMe} />
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-white/5 light:bg-black/5">
+              {(['jobs', 'plan'] as const).map(id => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTab(id)}
+                  className={`py-2 rounded-xl text-[11px] font-extrabold cursor-pointer ${tab === id ? 'bg-[#D4AF37] text-black' : 'text-[#B8B3A5] light:text-[#756F66]'}`}
+                >
+                  {id === 'jobs' ? 'Demandes' : 'Mon offre'}
+                </button>
+              ))}
+            </div>
+            {tab === 'jobs' ? (
+              <JobsTab partner={partner} onChanged={loadMe} />
+            ) : (
+              <PlanTab partner={partner} plans={plans} periodDays={periodDays} onChanged={loadMe} onOpenWallet={onOpenWallet} />
+            )}
+          </>
+        )}
+
+        {!loading && !error && partner && partner.status !== 'ACTIVE' && (
+          <div className={card}>
+            <p className="text-xs">Votre fiche prestataire est actuellement « {partner.status} ». Contactez le support AfriSOS pour en savoir plus.</p>
+          </div>
+        )}
+
+        {!loading && !error && !partner && application?.status === 'PENDING' && (
+          <div className={`${card} text-center space-y-2`}>
+            <Clock className="w-8 h-8 mx-auto text-[#D4AF37]" />
+            <h3 className="text-sm font-black">Candidature en cours d'examen</h3>
+            <p className="text-xs text-[#B8B3A5] light:text-[#756F66]">
+              L'équipe AfriSOS vérifie vos documents. Vous verrez votre espace ici dès que votre fiche sera validée.
+            </p>
+          </div>
+        )}
+
+        {!loading && !error && !partner && application?.status !== 'PENDING' && !showForm && (
+          <Intro
+            plans={plans}
+            periodDays={periodDays}
+            rejection={application?.status === 'REJECTED' ? application.rejectionReason || 'Votre dernière candidature n\'a pas été retenue.' : null}
+            onStart={() => setShowForm(true)}
+          />
+        )}
+
+        {!loading && !error && !partner && application?.status !== 'PENDING' && showForm && (
+          <ApplyForm
+            onDone={() => {
+              setShowForm(false);
+              setLoading(true);
+              loadMe();
+            }}
+          />
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+
+const Intro: React.FC<{ plans: PartnerPlan[]; periodDays: number; rejection: string | null; onStart: () => void }> = ({ plans, periodDays, rejection, onStart }) => (
+  <div className="space-y-4">
+    {rejection && (
+      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+        <b>Candidature précédente refusée :</b> {rejection}
+        <br />
+        Vous pouvez corriger et redéposer une candidature.
+      </div>
+    )}
+    <div className={card}>
+      <h3 className="text-sm font-black mb-1">Recevez des clients près de chez vous</h3>
+      <p className="text-xs text-[#B8B3A5] light:text-[#756F66]">
+        Dépanneur, mécanicien, serrurier, chauffeur… Déposez votre candidature avec vos documents. Une fois validée par AfriSOS, vous accédez à votre tableau de bord : demandes de clients, disponibilité, statistiques et offres.
+      </p>
+    </div>
+    {plans.length > 0 && (
+      <div className="space-y-2">
+        <span className="text-[10px] font-mono uppercase text-[#B8B3A5] light:text-[#756F66]">Offres prestataires</span>
+        {plans.map(p => (
+          <div key={p.id} className={card}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black">{p.name}</span>
+              <span className="text-xs font-black text-[#D4AF37]">{p.priceXof === 0 ? 'Gratuit' : `${p.priceXof.toLocaleString()} FCFA / ${periodDays} j`}</span>
+            </div>
+            <p className="text-[11px] mt-1 text-[#B8B3A5] light:text-[#756F66]">Commission AfriSOS : {p.commissionRate} % par intervention terminée</p>
+          </div>
+        ))}
+      </div>
+    )}
+    <button type="button" onClick={onStart} className={`${goldBtn} w-full`}>
+      Déposer ma candidature
+    </button>
+  </div>
+);
+
+// ---------------------------------------------------------------------------
+
+const ApplyForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
+  const [businessName, setBusinessName] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [categories, setCategories] = useState<string[]>([]);
+  const [city, setCity] = useState('Abidjan');
+  const [zone, setZone] = useState('');
+  const [phone, setPhone] = useState('');
+  const [description, setDescription] = useState('');
+  const [experienceYears, setExperienceYears] = useState('1');
+  const [idDocKey, setIdDocKey] = useState('');
+  const [selfieKey, setSelfieKey] = useState('');
+  const [proofKey, setProofKey] = useState('');
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const upload = async (file: File | undefined, setter: (k: string) => void, label: string) => {
+    if (!file) return;
+    setErr(null);
+    setUploading(label);
+    try {
+      const r = await MediaUploadService.uploadFile(file, 'partners/applications');
+      if (r.success && r.objectKey) setter(r.objectKey);
+      else setErr(r.error || `Échec de l'envoi : ${label}`);
+    } catch (e: any) {
+      setErr(e?.message || `Échec de l'envoi : ${label}`);
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  const toggleCat = (id: string) =>
+    setCategories(prev => (prev.includes(id) ? prev.filter(c => c !== id) : prev.length >= 6 ? prev : [...prev, id]));
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    if (!idDocKey || !selfieKey) {
+      setErr("Ajoutez votre pièce d'identité et un selfie.");
+      return;
+    }
+    setSubmitting(true);
+    const d: any = await api('/api/partner/apply', {
+      method: 'POST',
+      body: { businessName, displayName, categories, city, zone, phone, description, experienceYears: Number(experienceYears) || 0, idDocKey, selfieKey, proofKey: proofKey || undefined, acceptTerms },
+    });
+    setSubmitting(false);
+    if (d.success) onDone();
+    else setErr(d.error || "Impossible d'envoyer la candidature.");
+  };
+
+  const fileRow = (label: string, key: string, setter: (k: string) => void, required: boolean) => (
+    <label className="flex items-center justify-between gap-2 p-3 rounded-xl border border-dashed border-[#D4AF37]/40 cursor-pointer text-xs">
+      <span className="flex items-center gap-2">
+        <Upload className="w-4 h-4 text-[#D4AF37]" />
+        {label}
+        {required ? ' *' : ' (facultatif)'}
+      </span>
+      <span className="text-[10px]">{uploading === label ? 'Envoi…' : key ? '✅ Ajouté' : 'Choisir une photo'}</span>
+      <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => upload(e.target.files?.[0], setter, label)} />
+    </label>
+  );
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      {err && (
+        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-400 flex gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{err}</span>
+        </div>
+      )}
+      <input className={inputCls} placeholder="Nom de votre activité *" value={businessName} onChange={e => setBusinessName(e.target.value)} maxLength={80} required />
+      <input className={inputCls} placeholder="Nom affiché aux clients (facultatif)" value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={80} />
+      <div>
+        <span className="text-[10px] font-mono uppercase text-[#B8B3A5] light:text-[#756F66]">Vos services * (6 maximum)</span>
+        <div className="flex flex-wrap gap-1.5 mt-1.5">
+          {PARTNER_CATEGORY_IDS.map(id => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => toggleCat(id)}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${categories.includes(id) ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-[#181818] light:border-[#D8D0C2]'}`}
+            >
+              {PARTNER_CATEGORY_LABELS[id]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <input className={inputCls} placeholder="Ville *" value={city} onChange={e => setCity(e.target.value)} maxLength={60} required />
+        <input className={inputCls} placeholder="Quartier / zone" value={zone} onChange={e => setZone(e.target.value)} maxLength={60} />
+      </div>
+      <input className={inputCls} placeholder="Téléphone (ex. 07 00 00 00 00) *" value={phone} onChange={e => setPhone(e.target.value)} inputMode="tel" required />
+      <input className={inputCls} placeholder="Années d'expérience" value={experienceYears} onChange={e => setExperienceYears(e.target.value.replace(/\D/g, '').slice(0, 2))} inputMode="numeric" />
+      <textarea className={`${inputCls} resize-none`} rows={4} placeholder="Décrivez vos services, votre matériel, vos horaires… (20 caractères minimum) *" value={description} onChange={e => setDescription(e.target.value)} maxLength={600} required />
+      <div className="space-y-2">
+        {fileRow("Pièce d'identité", idDocKey, setIdDocKey, true)}
+        {fileRow('Selfie avec la pièce', selfieKey, setSelfieKey, true)}
+        {fileRow("Justificatif d'activité (RCCM, carte pro, photo atelier…)", proofKey, setProofKey, false)}
+      </div>
+      <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Vos documents restent privés : seul l'équipe AfriSOS peut les consulter pour valider votre fiche.</p>
+      <label className="flex items-start gap-2 text-[11px]">
+        <input type="checkbox" checked={acceptTerms} onChange={e => setAcceptTerms(e.target.checked)} className="mt-0.5" />
+        <span>J'atteste que ces informations sont exactes et j'accepte la commission AfriSOS sur chaque intervention terminée.</span>
+      </label>
+      <button type="submit" disabled={submitting || !!uploading || !acceptTerms || categories.length === 0} className={`${goldBtn} w-full`}>
+        {submitting ? 'Envoi…' : 'Envoyer ma candidature'}
+      </button>
+    </form>
+  );
+};
+
+// ---------------------------------------------------------------------------
+
+const PartnerHeaderCard: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ partner, onChanged }) => {
+  const [busy, setBusy] = useState(false);
+  const setAvailability = async (availability: string) => {
+    setBusy(true);
+    await api('/api/partner/availability', { method: 'POST', body: { availability } });
+    await onChanged();
+    setBusy(false);
+  };
+  const online = partner.availability === 'AVAILABLE';
+  return (
+    <div className={`${card} space-y-3`}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-sm font-black truncate">{partner.displayName || partner.businessName}</h3>
+          <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">
+            {partner.completedJobsCount} intervention(s) · note {partner.rating ? partner.rating.toFixed(1) : '—'} ({partner.reviewCount})
+          </p>
+        </div>
+        {partner.badge && (
+          <span className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#D4AF37] text-black text-[10px] font-extrabold">
+            <Crown className="w-3 h-3" />
+            {partner.badge}
+          </span>
+        )}
+      </div>
+      <div className="flex gap-2">
+        <button type="button" disabled={busy} onClick={() => setAvailability(online ? 'OFFLINE' : 'AVAILABLE')} className={`${online ? goldBtn : ghostBtn} flex-1 flex items-center justify-center gap-1.5`}>
+          <Power className="w-3.5 h-3.5" />
+          {online ? 'Disponible (appuyer pour se mettre hors ligne)' : 'Hors ligne (appuyer pour se rendre disponible)'}
+        </button>
+        {online && (
+          <button type="button" disabled={busy} onClick={() => setAvailability('BUSY')} className={ghostBtn}>
+            Occupé
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+
+const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ partner, onChanged }) => {
+  const [open, setOpen] = useState<JobItem[]>([]);
+  const [mine, setMine] = useState<JobItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const alive = useRef(true);
+
+  const load = useCallback(async () => {
+    const d: any = await api('/api/partner/requests');
+    if (!alive.current) return;
+    if (d.success) {
+      setOpen(d.open || []);
+      setMine(d.mine || []);
+    } else {
+      setMsg(d.error || 'Impossible de charger les demandes.');
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    alive.current = true;
+    load();
+    const t = setInterval(load, 20000);
+    return () => {
+      alive.current = false;
+      clearInterval(t);
+    };
+  }, [load]);
+
+  const act = async (requestId: string, action: string) => {
+    setBusyId(requestId);
+    setMsg(null);
+    const d: any = await api('/api/partner/requests/action', { method: 'POST', body: { requestId, action } });
+    if (!d.success) setMsg(d.error || 'Action impossible.');
+    else if (d.commission) setMsg(`Intervention terminée. Commission AfriSOS : ${d.commission.commissionXof.toLocaleString()} FCFA (${d.commission.ratePercent} %). Vous gardez ${d.commission.partnerNetXof.toLocaleString()} FCFA.`);
+    await load();
+    if (action === 'COMPLETE') onChanged();
+    setBusyId(null);
+  };
+
+  const nextStep: Record<string, { action: string; label: string }> = {
+    ACCEPTED: { action: 'EN_ROUTE', label: 'Je pars' },
+    EN_ROUTE: { action: 'ARRIVED', label: 'Je suis arrivé' },
+    ARRIVED: { action: 'START', label: "Démarrer l'intervention" },
+    IN_PROGRESS: { action: 'COMPLETE', label: 'Terminer' },
+  };
+  const active = mine.filter(j => ['SENT', 'MATCHED', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(j.status));
+  const past = mine.filter(j => !active.includes(j));
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-8">
+        <Loader2 className="w-5 h-5 animate-spin text-[#D4AF37]" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {msg && <div className="p-3 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-xs">{msg}</div>}
+
+      <Section title={`Mes interventions en cours (${active.length})`}>
+        {active.length === 0 && <Empty text="Aucune intervention en cours." />}
+        {active.map(j => (
+          <div key={j.requestId} className={`${card} space-y-2`}>
+            <JobHead job={j} />
+            {j.address && (
+              <p className="text-[11px] flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" />
+                {j.address}
+              </p>
+            )}
+            <div className="flex gap-2">
+              {nextStep[j.status] && (
+                <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, nextStep[j.status].action)} className={`${goldBtn} flex-1`}>
+                  {nextStep[j.status].label}
+                </button>
+              )}
+              {['SENT', 'MATCHED', 'ACCEPTED'].includes(j.status) && (
+                <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, 'DECLINE')} className={ghostBtn}>
+                  Me désister
+                </button>
+              )}
+              {j.status === 'SENT' || j.status === 'MATCHED' ? (
+                <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, 'ACCEPT')} className={goldBtn}>
+                  Accepter
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </Section>
+
+      <Section title={`Nouvelles demandes dans mes services (${open.length})`}>
+        {partner.availability !== 'AVAILABLE' && <Empty text="Passez « Disponible » pour recevoir des demandes en priorité." />}
+        {open.length === 0 && <Empty text="Aucune demande pour le moment. Cette liste se met à jour toute seule." />}
+        {open.map(j => (
+          <div key={j.requestId} className={`${card} space-y-2`}>
+            <JobHead job={j} />
+            {j.area && <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Secteur : {j.area}</p>}
+            <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, 'ACCEPT')} className={`${goldBtn} w-full`}>
+              Accepter cette demande
+            </button>
+          </div>
+        ))}
+      </Section>
+
+      {past.length > 0 && (
+        <Section title="Historique récent">
+          {past.slice(0, 10).map(j => (
+            <div key={j.requestId} className={`${card} space-y-1`}>
+              <JobHead job={j} />
+              {j.commission && (
+                <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">
+                  Commission {j.commission.commissionXof.toLocaleString()} FCFA · net {j.commission.partnerNetXof.toLocaleString()} FCFA
+                </p>
+              )}
+            </div>
+          ))}
+        </Section>
+      )}
+    </div>
+  );
+};
+
+const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+  <div className="space-y-2">
+    <span className="text-[10px] font-mono uppercase text-[#B8B3A5] light:text-[#756F66]">{title}</span>
+    {children}
+  </div>
+);
+
+const Empty: React.FC<{ text: string }> = ({ text }) => <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] px-1">{text}</p>;
+
+const JobHead: React.FC<{ job: JobItem }> = ({ job }) => (
+  <div className="flex items-start justify-between gap-2">
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5 text-xs font-black">
+        <Wrench className="w-3.5 h-3.5 text-[#D4AF37]" />
+        {PARTNER_CATEGORY_LABELS[job.category] || job.category}
+        {job.urgency === 'HIGH' || job.urgency === 'CRITICAL' ? <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">URGENT</span> : null}
+      </div>
+      {job.description && <p className="text-[11px] mt-0.5 break-words">{job.description}</p>}
+    </div>
+    <div className="text-right shrink-0">
+      <span className="text-[11px] font-black text-[#D4AF37] block">{job.estimatedPrice ? `${job.estimatedPrice.toLocaleString()} FCFA` : 'Prix à convenir'}</span>
+      <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">{STATUS_LABELS[job.status] || job.status}</span>
+    </div>
+  </div>
+);
+
+// ---------------------------------------------------------------------------
+
+const PlanTab: React.FC<{ partner: MyPartner; plans: PartnerPlan[]; periodDays: number; onChanged: () => void; onOpenWallet?: () => void }> = ({ partner, plans, periodDays, onChanged, onOpenWallet }) => {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const subscribe = async (plan: PartnerPlan) => {
+    if (!window.confirm(`Payer ${plan.priceXof.toLocaleString()} FCFA avec vos crédits AfriSOS pour l'offre ${plan.name} (${periodDays} jours) ?`)) return;
+    setBusy(plan.id);
+    setMsg(null);
+    const d: any = await api('/api/partner/plan/subscribe', { method: 'POST', body: { planId: plan.id } });
+    if (d.success) {
+      setMsg({ ok: true, text: `Offre ${plan.name} activée.` });
+      await onChanged();
+    } else {
+      setMsg({ ok: false, text: d.error || "Impossible d'activer l'offre." });
+    }
+    setBusy(null);
+  };
+
+  return (
+    <div className="space-y-3">
+      {msg && (
+        <div className={`p-3 rounded-xl text-xs flex gap-2 border ${msg.ok ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-red-500/10 border-red-500/30 text-red-400'}`}>
+          {msg.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+          <span>{msg.text}</span>
+        </div>
+      )}
+      {plans.map(p => {
+        const current = p.id === partner.planId;
+        return (
+          <div key={p.id} className={`${card} space-y-2 ${current ? 'ring-2 ring-[#D4AF37]/60' : ''}`}>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-black flex items-center gap-1.5">
+                {p.badge && <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />}
+                {p.name}
+                {current && <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#D4AF37] text-black">ACTUELLE</span>}
+              </span>
+              <span className="text-xs font-black text-[#D4AF37]">{p.priceXof === 0 ? 'Gratuit' : `${p.priceXof.toLocaleString()} FCFA / ${periodDays} j`}</span>
+            </div>
+            <ul className="text-[11px] space-y-0.5 text-[#B8B3A5] light:text-[#756F66]">
+              <li>• Commission AfriSOS : {p.commissionRate} %</li>
+              <li>• {p.maxActiveJobs === null ? 'Interventions simultanées illimitées' : `${p.maxActiveJobs} intervention(s) simultanée(s)`}</li>
+              {p.perks.map(x => (
+                <li key={x}>• {x}</li>
+              ))}
+            </ul>
+            {current && p.id !== 'BASIC' && partner.planExpiresAt && (
+              <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Valable jusqu'au {new Date(partner.planExpiresAt).toLocaleDateString('fr-FR')}</p>
+            )}
+            {p.id !== 'BASIC' && (
+              <button type="button" disabled={busy === p.id} onClick={() => subscribe(p)} className={`${goldBtn} w-full`}>
+                {busy === p.id ? 'Paiement…' : current ? `Renouveler (+${periodDays} jours)` : `Choisir ${p.name}`}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {onOpenWallet && (
+        <button type="button" onClick={onOpenWallet} className={`${ghostBtn} w-full flex items-center justify-center gap-1.5`}>
+          <WalletIcon className="w-3.5 h-3.5" />
+          Recharger mon Wallet
+        </button>
+      )}
+      <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">
+        Si une offre payante expire, vous repassez automatiquement à l'offre Essentiel. La commission est calculée sur chaque intervention terminée.
+      </p>
+    </div>
+  );
+};

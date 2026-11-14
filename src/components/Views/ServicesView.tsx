@@ -57,6 +57,7 @@ import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryCo
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
+import { PartnerSpaceView } from '../Partner/PartnerSpaceView';
 
 interface ServicesViewProps {
   onBack: () => void;
@@ -105,6 +106,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const [services, setServices] = useState<ServiceModel[]>([]);
   const [realPartners, setRealPartners] = useState<Partner[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showPartnerSpace, setShowPartnerSpace] = useState(false);
   
   // Selection & Input State
   const [selectedService, setSelectedService] = useState<ServiceModel | null>(null);
@@ -426,6 +428,10 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     s.description.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  if (showPartnerSpace) {
+    return <PartnerSpaceView onBack={() => setShowPartnerSpace(false)} onOpenWallet={onOpenWallet} />;
+  }
+
   return (
     <div className="h-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821] overflow-hidden select-none">
       
@@ -497,6 +503,24 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
+
+            {/* Espace prestataire : candidature ou tableau de bord */}
+            <button
+              type="button"
+              onClick={() => setShowPartnerSpace(true)}
+              className="w-full p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/40 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
+                  <Wrench className="w-4 h-4 text-[#D4AF37]" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-black block">Vous êtes prestataire ?</span>
+                  <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66] block">Proposez vos services ou ouvrez votre espace</span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            </button>
 
             {/* Wallet Quick Balance Card */}
             {showWallet && (
