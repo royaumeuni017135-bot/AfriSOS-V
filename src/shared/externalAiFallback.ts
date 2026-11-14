@@ -96,8 +96,10 @@ async function callOne(
         headers: { 'content-type': 'application/json', authorization: `Bearer ${p.apiKey}` },
         body: JSON.stringify({
           model: p.model,
-          max_tokens: maxTokens,
-          temperature: 0.6,
+          // Les modèles OpenAI « gpt-5* » / « o* » refusent max_tokens et une température personnalisée.
+          ...(p.id === 'openai' && /^(gpt-5|o\d)/i.test(p.model)
+            ? { max_completion_tokens: maxTokens }
+            : { max_tokens: maxTokens, temperature: 0.6 }),
           messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }]
         })
       });
