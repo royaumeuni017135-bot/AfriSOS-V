@@ -27,7 +27,7 @@ export const AppWallpaper: React.FC<Props> = ({ sceneKey, compact }) => {
         </span>
       ))}
       {/* Voile pour garder les textes lisibles */}
-      <div className="absolute inset-0 bg-black/35" />
+      <div className="afri-wp-scrim absolute inset-0" />
     </div>
   );
 };
