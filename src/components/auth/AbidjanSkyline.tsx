@@ -89,13 +89,22 @@ const AbidjanSkyline: React.FC = () => {
     <svg viewBox={`0 0 ${W} 140`} className="w-full h-full" preserveAspectRatio="xMidYMax meet" data-testid="abidjan-skyline">
       <defs>
         <linearGradient id="skyFarGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#8F7A3A" stopOpacity="0.28" />
+          <stop offset="0%" stopColor="#7F8FB0" stopOpacity="0.28" />
           <stop offset="100%" stopColor="#0A1226" stopOpacity="0.9" />
         </linearGradient>
         <linearGradient id="skyTowerGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#B8963A" stopOpacity="0.42" />
-          <stop offset="70%" stopColor="#4A3F1C" stopOpacity="0.85" />
+          <stop offset="0%" stopColor="#9FB0CC" stopOpacity="0.5" />
+          <stop offset="65%" stopColor="#2A3A5C" stopOpacity="0.88" />
           <stop offset="100%" stopColor="#0A1226" stopOpacity="1" />
+        </linearGradient>
+        <linearGradient id="skyTowerGradWarm" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#B8963A" stopOpacity="0.4" />
+          <stop offset="70%" stopColor="#3D3418" stopOpacity="0.85" />
+          <stop offset="100%" stopColor="#0A1226" stopOpacity="1" />
+        </linearGradient>
+        <linearGradient id="skyEdgeWhite" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.5" />
+          <stop offset="100%" stopColor="#DCE6F7" stopOpacity="0.8" />
         </linearGradient>
         <linearGradient id="skyEdgeGrad" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.55" />
@@ -107,11 +116,11 @@ const AbidjanSkyline: React.FC = () => {
           <stop offset="100%" stopColor="#050811" stopOpacity="0" />
         </linearGradient>
         {/* Fenêtres : petites cases dorées en quadrillage */}
-        <pattern id="skyWindows" width="5" height="6" patternUnits="userSpaceOnUse">
-          <rect x="1.2" y="1.5" width="2" height="2.4" fill="#F3D98B" opacity="0.62" />
+        <pattern id="skyWindows" width="6" height="8" patternUnits="userSpaceOnUse">
+          <rect x="1.2" y="1.5" width="2" height="2.4" fill="#F4F7FF" opacity="0.5" />
         </pattern>
         <pattern id="skyWindowsSparse" width="6" height="8" patternUnits="userSpaceOnUse">
-          <rect x="1.5" y="2" width="2" height="2.6" fill="#F3D98B" opacity="0.5" />
+          <rect x="1.5" y="2" width="2" height="2.6" fill="#F3D98B" opacity="0.4" />
         </pattern>
         <linearGradient id="skyShade" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="#000000" stopOpacity="0" />
@@ -157,19 +166,18 @@ const AbidjanSkyline: React.FC = () => {
           const d = towerPath(t);
           return (
             <g key={i}>
-              <path d={d} fill="url(#skyTowerGrad)" />
+              <path d={d} fill={i % 3 === 1 ? 'url(#skyTowerGradWarm)' : 'url(#skyTowerGrad)'} />
               <path d={d} fill={i % 2 ? 'url(#skyWindowsSparse)' : 'url(#skyWindows)'} />
               <path d={d} fill="url(#skyShade)" />
-              <path d={d} fill="none" stroke="url(#skyEdgeGrad)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              <path d={d} fill="none" stroke={i % 3 === 1 ? 'url(#skyEdgeGrad)' : 'url(#skyEdgeWhite)'} strokeWidth="1" vectorEffect="non-scaling-stroke" />
               {/* Détails de toit : local technique, réservoir, mât */}
               {(t.kind === 'flat' || t.kind === 'setback' || t.kind === 'slant') && (
-                <g stroke="#F3D98B" strokeWidth="0.9" fill="#3A3118" vectorEffect="non-scaling-stroke">
+                <g stroke="#E6EEFF" strokeWidth="0.8" fill="#1B2742" vectorEffect="non-scaling-stroke">
                   <rect x={t.x + t.w * 0.3} y={GROUND - t.h - 4} width={t.w * 0.28} height="4" />
                   <line x1={t.x + t.w * 0.75} y1={GROUND - t.h} x2={t.x + t.w * 0.75} y2={GROUND - t.h - 9} fill="none" />
                 </g>
               )}
-              {/* Joints verticaux de façade */}
-              <line x1={t.x + t.w * 0.5} y1={GROUND - t.h + 6} x2={t.x + t.w * 0.5} y2={GROUND} stroke="#F3D98B" strokeWidth="0.4" opacity="0.25" vectorEffect="non-scaling-stroke" />
+
             </g>
           );
         })}
