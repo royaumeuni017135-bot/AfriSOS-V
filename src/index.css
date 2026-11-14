@@ -1379,12 +1379,13 @@ html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.a
 .afri-wp-fall { animation-name: afri-wp-fall; }
 .afri-wp-rise { animation-name: afri-wp-rise; }
 .afri-wp-drift { top: 30%; animation-name: afri-wp-drift; animation-timing-function: ease-in-out; }
-/* Le fond d'écran n'est affiché qu'en thème sombre (textes clairs lisibles). */
-.light .afri-wallpaper { display: none; }
+/* Voile de lisibilité : sombre en thème sombre, clair en thème clair (le fond reste visible dans les deux). */
+.afri-wp-scrim { background: rgba(0, 0, 0, 0.35); }
+.light .afri-wp-scrim { background: rgba(255, 255, 255, 0.6); }
 /* Les vues transparentes laissent voir le fond d'écran (seulement le conteneur racine de la vue). */
 .afri-has-wallpaper { position: relative; }
 .afri-has-wallpaper > main { position: relative; z-index: 1; }
-html:not(.light) .afri-has-wallpaper > main > * { background: transparent !important; }
+.afri-has-wallpaper > main > * { background: transparent !important; }
 /* Réglage « Réduire les animations » : on garde l'image, on coupe le mouvement. */
 html.afri-reduce-motion .afri-banner-animated,
 html.afri-reduce-motion .afri-banner-animated::after,

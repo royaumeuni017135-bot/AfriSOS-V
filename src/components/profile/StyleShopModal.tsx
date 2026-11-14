@@ -14,11 +14,11 @@ const Preview: React.FC<{ item: StyleItem }> = ({ item }) => {
   if (item.kind === 'wallpaper') {
     const scene = item.value ? WALLPAPER_SCENES[item.value] : undefined;
     return (
-      <div className="relative h-16 w-full overflow-hidden rounded-lg" style={{ background: scene?.background }}>
+      <div className="relative w-full overflow-hidden rounded-lg border border-black/10" style={{ height: 72, minHeight: 72, background: scene?.background || '#1E1B4B' }}>
         {scene?.particles.slice(0, 4).map((e, i) => (
           <span key={i} className="afri-ambiance-float absolute text-lg" style={{ left: `${12 + i * 22}%`, top: `${20 + (i % 2) * 30}%`, animationDelay: `${i * 0.5}s` }}>{e}</span>
         ))}
-        <div className="absolute inset-0 bg-black/30" />
+        <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.25)' }} />
       </div>
     );
   }

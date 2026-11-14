@@ -390,9 +390,10 @@ describe('Fonds d\'écran animés et réglage « Réduire les animations »', ()
     expect(layout).toContain('{backdrop}');
     expect(read('src/index.css')).toContain('.afri-has-wallpaper > main');
   });
-  it('le fond d\'écran est limité au module boutique de style, hors invités, et masqué en thème clair', () => {
+  it('le fond d\'écran est limité au module boutique de style, hors invités, et visible dans les deux thèmes', () => {
     expect(read('src/App.tsx')).toMatch(/!isGuest && isModuleCitizenVisible\('style_shop'\)/);
-    expect(read('src/index.css')).toMatch(/\.light \.afri-wallpaper\s*\{\s*display:\s*none/);
+    expect(read('src/index.css')).toContain('.light .afri-wp-scrim');
+    expect(read('src/index.css')).not.toMatch(/\.light \.afri-wallpaper\s*\{\s*display:\s*none/);
   });
   it('Paramètres : interrupteur « Réduire les animations » relié au réglage stocké', () => {
     expect(read('src/components/Views/SettingsView.tsx')).toContain('data-testid="reduce-motion-toggle"');
