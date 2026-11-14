@@ -825,11 +825,14 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
     if (!g) return;
     const { authUser, db } = g;
     const requestId = cleanText(req.body?.requestId, 80);
-    const outcome = String(req.body?.outcome || "");
     const note = cleanText(req.body?.note, 300);
-    if (!requestId || !["CONFIRMED", "DISPUTED"].includes(outcome)) {
+    // Deux questions au client : le travail a-t-il vraiment été fait ? Y a-t-il eu un accord avec le prestataire ?
+    const workDone = typeof req.body?.workDone === "boolean" ? req.body.workDone : req.body?.outcome === "CONFIRMED" ? true : req.body?.outcome === "DISPUTED" ? false : null;
+    const agreed = typeof req.body?.agreed === "boolean" ? req.body.agreed : null;
+    if (!requestId || workDone === null) {
       return res.status(400).json({ success: false, error: "Requête invalide." });
     }
+    const outcome = workDone ? "CONFIRMED" : "DISPUTED";
     if (await rateLimited(res, "service_confirm_user", authUser.uid, 30, 60 * 60 * 1000)) return;
     try {
       const reqRef = db.collection("serviceRequests").doc(requestId);
@@ -842,6 +845,8 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       }
       const pSnap = r.assignedPartnerId ? await db.collection("partners").doc(r.assignedPartnerId).get() : null;
       const partnerUid = pSnap?.data()?.userId as string | undefined;
+
+      await reqRef.update({ clientAnswers: { workDone, agreed, answeredAt: new Date().toISOString() } });
 
       if (outcome === "CONFIRMED") {
         const sr = await settleCommission(db, requestId, "CLIENT_CONFIRMED");
@@ -859,6 +864,62 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       return res.json({ success: true, outcome, message: "Merci. AfriSOS examine votre signalement. Aucune commission n'est prélevée en attendant." });
     } catch (err: any) {
       console.error("[services/request/confirm]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Client : noter le prestataire (étoiles + critères), une seule fois par intervention
+  // ---------------------------------------------------------------------------
+  app.post("/api/services/request/rate", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    const requestId = cleanText(req.body?.requestId, 80);
+    const star = (v: unknown) => {
+      const n = Math.round(Number(v));
+      return Number.isFinite(n) && n >= 1 && n <= 5 ? n : null;
+    };
+    const stars = star(req.body?.stars);
+    const c = req.body?.criteria || {};
+    const criteria = { punctuality: star(c.punctuality), quality: star(c.quality), price: star(c.price), courtesy: star(c.courtesy) };
+    const comment = cleanText(req.body?.comment, 300);
+    if (!requestId || stars === null) {
+      return res.status(400).json({ success: false, error: "Choisissez une note de 1 à 5 étoiles." });
+    }
+    if (await rateLimited(res, "service_rate_user", authUser.uid, 30, 60 * 60 * 1000)) return;
+    try {
+      const reqRef = db.collection("serviceRequests").doc(requestId);
+      const out = await db.runTransaction(async (tx: any) => {
+        const rs = await tx.get(reqRef);
+        if (!rs.exists) return { status: 404, error: "Demande introuvable." };
+        const r: any = rs.data();
+        if (r.userId !== authUser.uid) return { status: 403, error: "Cette demande n'est pas la vôtre." };
+        if (r.status !== "COMPLETED" || !r.assignedPartnerId) return { status: 409, error: "Vous pourrez noter une fois l'intervention terminée." };
+        if (r.rating) return { status: 409, error: "Vous avez déjà noté cette intervention." };
+        const partnerRef = db.collection("partners").doc(r.assignedPartnerId);
+        const ps = await tx.get(partnerRef);
+        if (!ps.exists) return { status: 404, error: "Prestataire introuvable." };
+        const pd: any = ps.data();
+        const count = Number(pd.reviewCount) || 0;
+        const avg = Number(pd.rating) || 0;
+        const newCount = count + 1;
+        const newAvg = Math.round(((avg * count + stars) / newCount) * 100) / 100;
+        const sums = pd.ratingSums || { n: 0, punctuality: 0, quality: 0, price: 0, courtesy: 0 };
+        const nextSums = { n: (sums.n || 0) + 1 } as any;
+        for (const k of ["punctuality", "quality", "price", "courtesy"] as const) {
+          nextSums[k] = (sums[k] || 0) + (criteria[k] ?? stars);
+        }
+        const nowIso = new Date().toISOString();
+        tx.update(reqRef, { rating: { stars, criteria, comment: comment || null, createdAt: nowIso }, updatedAt: nowIso });
+        tx.update(partnerRef, { rating: newAvg, reviewCount: newCount, ratingSums: nextSums, updatedAt: nowIso });
+        return { status: 200, partnerUid: pd.userId as string, newAvg };
+      });
+      if (out.status !== 200) return res.status(out.status).json({ success: false, error: out.error });
+      await notifyUser(db, out.partnerUid, "Nouvelle note reçue", `Un client vous a donné ${stars}/5.${comment ? ` « ${comment} »` : ""}`, { requestId });
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[services/request/rate]", err?.message || err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
     }
   });
