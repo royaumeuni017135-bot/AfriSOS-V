@@ -257,7 +257,8 @@ export interface FeedCardProps {
   onDelete?: (pubId: string) => void | Promise<void>;
   onEdit?: (pub: CitizenPublication) => void;
   onFounderStatusChange?: (pubId: string, status: CitizenPublicationStatus) => void;
-  onZoomMedia?: (url: string, type: 'PHOTO' | 'VIDEO') => void;
+  /** opts : reprise de la lecture en cours (position et lecture/pause) pour l'agrandissement d'une vidéo */
+  onZoomMedia?: (url: string, type: 'PHOTO' | 'VIDEO', opts?: { startTime?: number; autoPlay?: boolean }) => void;
   onRetryPublish?: (pubId: string) => void;
   triggerAuthRequiredModal?: (msg?: string) => void;
   hideShare?: boolean;
@@ -350,6 +351,22 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
 
   // Lecture vidéo locale et ratio adaptatif sans décalage (mémorisé avant le chargement si disponible)
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
+  const feedVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  // Agrandir : on reprend la MÊME lecture (position + lecture/pause) et on met la vidéo du fil en pause,
+  // pour ne jamais avoir deux lectures en même temps ni repartir du début.
+  const openZoomMedia = (url: string, isVideoMedia: boolean) => {
+    if (!onZoomMedia) return;
+    const el = isVideoMedia ? feedVideoRef.current : null;
+    if (el) {
+      const startTime = Number.isFinite(el.currentTime) ? el.currentTime : 0;
+      const autoPlay = !el.paused && !el.ended;
+      try { el.pause(); } catch { /* lecteur indisponible */ }
+      onZoomMedia(url, 'VIDEO', { startTime, autoPlay });
+      return;
+    }
+    onZoomMedia(url, isVideoMedia ? 'VIDEO' : 'PHOTO');
+  };
   const [imageLoadError, setImageLoadError] = useState(false);
 
   const mediaContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1162,7 +1179,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
         return (
           <div 
             ref={mediaContainerRef}
-            onClick={() => onZoomMedia && onZoomMedia(firstMedia.url!, isVideo ? 'VIDEO' : 'PHOTO')}
+            onClick={() => openZoomMedia(firstMedia.url!, isVideo)}
             className={`relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-zinc-950 cursor-pointer group w-full flex items-center justify-center transition-colors mx-auto ${
               density === 'home' ? 'min-h-[190px]' : 'min-h-[220px]'
             }`}
@@ -1175,6 +1192,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
             {isVideo ? (
               isPlayingVideo ? (
                 <video
+                  ref={feedVideoRef}
                   src={firstMedia.url}
                   autoPlay
                   controls
@@ -1270,8 +1288,8 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                if (onZoomMedia && firstMedia.url) {
-                  onZoomMedia(firstMedia.url, isVideo ? 'VIDEO' : 'PHOTO');
+                if (firstMedia.url) {
+                  openZoomMedia(firstMedia.url, isVideo);
                 }
               }}
               className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-white light:bg-white dark:bg-[#0A0A0A] hover:bg-gray-100 dark:hover:bg-black text-gray-900 dark:text-white text-[10px] font-mono font-bold border border-gray-300 dark:border-white/30 flex items-center gap-1.5 shadow-xl z-20 active:scale-95 cursor-pointer"

@@ -5,9 +5,12 @@ interface MediaZoomViewerProps {
   url: string;
   type: 'PHOTO' | 'VIDEO';
   onClose: () => void;
+  /** Reprise de la lecture venue du fil : position (secondes) et lecture/pause */
+  startTime?: number;
+  autoPlay?: boolean;
 }
 
-export default function MediaZoomViewer({ url, type, onClose }: MediaZoomViewerProps) {
+export default function MediaZoomViewer({ url, type, onClose, startTime, autoPlay }: MediaZoomViewerProps) {
   const defaultRatio = type === 'VIDEO' ? 9 / 16 : 4 / 3;
   const [ratio, setRatio] = useState<number>(defaultRatio);
 
@@ -49,6 +52,14 @@ export default function MediaZoomViewer({ url, type, onClose }: MediaZoomViewerP
             onLoadedMetadata={(e) => {
               handleRatio(e.currentTarget.videoWidth, e.currentTarget.videoHeight);
               try { e.currentTarget.muted = false; e.currentTarget.volume = 1; } catch {}
+              const v = e.currentTarget;
+              if (startTime && startTime > 0) {
+                try { v.currentTime = startTime; } catch {}
+              }
+              if (autoPlay) {
+                const p = v.play();
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+              }
             }}
             className="w-full h-full object-contain bg-black"
           />
