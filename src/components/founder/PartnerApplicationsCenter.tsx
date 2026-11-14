@@ -29,6 +29,71 @@ const TIER_STYLE: Record<DossierTier, string> = {
   INCOMPLETE: 'bg-red-500/20 text-red-400 border border-red-500/40',
 };
 
+const OFFICIAL_SITES: Array<{ label: string; url: string; hint: string }> = [
+  { label: 'CEPICI (registre, RCCM)', url: 'https://www.cepici.gouv.ci', hint: "Cherchez la rubrique RCCM / « vérifier une entreprise » ou le contact du guichet." },
+  { label: 'Impôts (DGI)', url: 'https://www.e-impots.gouv.ci', hint: 'Vérifier le NCC / l\'attestation de régularité fiscale.' },
+  { label: 'Service public CI', url: 'https://www.servicepublic.gouv.ci', hint: "Fiches officielles : extrait RCCM, casier judiciaire, démarches." },
+];
+
+const VerifyGuide: React.FC<{ a: any }> = ({ a }) => {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = async (label: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(label);
+      setTimeout(() => setCopied(null), 1500);
+    } catch {
+      window.prompt(label, value);
+    }
+  };
+  const items: Array<[string, string]> = [
+    ['N° RCCM', a.rccmNumber || ''],
+    ['NCC', a.nccNumber || ''],
+    ['Nom responsable', a.fullName || ''],
+    ['Nom activité', a.businessName || ''],
+    ['Téléphone', a.phone || ''],
+  ];
+  return (
+    <div className="rounded-lg border border-[#D4AF37]/40" data-testid="partner-verify-guide">
+      <button type="button" onClick={() => setOpen(o => !o)} className="w-full flex items-center justify-between px-3 py-2 text-[11px] font-extrabold text-[#D4AF37] cursor-pointer">
+        <span>🔎 Comment vérifier ce RCCM ?</span>
+        <span>{open ? '▲ Replier' : '▼ Déplier'}</span>
+      </button>
+      {open && (
+        <div className="px-3 pb-3 space-y-2 text-[11px]">
+          <ol className="list-decimal pl-4 space-y-1">
+            <li><b>Extrait récent</b> : ouvrez « Voir : Extrait RCCM ». Il doit avoir moins de 3 mois, un cachet et une signature du greffe / CEPICI. Photo floue ou numéro seul : refusez.</li>
+            <li><b>Confirmer auprès du greffe / CEPICI</b> : donnez le n° RCCM et le nom (boutons « Copier » ci-dessous) par guichet, e-mail ou téléphone. Un vrai RCCM est retrouvé tout de suite.</li>
+            <li><b>Recouper avec l'impôt</b> : le NCC / DFE doit exister et porter le même nom (site des impôts).</li>
+            <li><b>Recouper les noms</b> : extrait RCCM, pièce d'identité et nom de l'activité doivent être identiques.</li>
+            <li><b>Appeler le numéro</b> du candidat et vérifier le lieu (photo de façade, position GPS).</li>
+            <li><b>Coche « RCCM vérifié »</b> seulement quand le greffe ou CEPICI a confirmé. Le contrôle de format est juste un signal, il ne prouve rien.</li>
+          </ol>
+          <div className="flex flex-wrap gap-1.5">
+            {items.filter(([, v]) => v).map(([label, v]) => (
+              <button key={label} type="button" onClick={() => copy(label, v)} className="px-2 py-1 rounded-md bg-white/5 light:bg-black/5 border border-[#181818] light:border-[#D8D0C2] text-[10px] font-bold cursor-pointer">
+                {copied === label ? '✔ Copié' : `Copier : ${label}`}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-1">
+            {OFFICIAL_SITES.map(site => (
+              <div key={site.url} className="flex items-center justify-between gap-2">
+                <span className="min-w-0 text-[10px] text-[#B8B3A5] light:text-[#756F66]">{site.hint}</span>
+                <a href={site.url} target="_blank" rel="noopener noreferrer" className="shrink-0 px-2 py-1 rounded-md bg-[#D4AF37] text-black text-[10px] font-extrabold">
+                  Ouvrir {site.label}
+                </a>
+              </div>
+            ))}
+          </div>
+          <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Les sites officiels ouvrent dans un nouvel onglet : ils refusent en général d'être affichés dans une autre application.</p>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const DossierDetails: React.FC<{ a: any; viewDoc: (k: string) => void; onSaveMarks: (m: any) => void }> = ({ a, viewDoc, onSaveMarks }) => {
   const [open, setOpen] = useState(false);
   const d = a.dossier;
@@ -107,6 +172,7 @@ const DossierDetails: React.FC<{ a: any; viewDoc: (k: string) => void; onSaveMar
           ))}
         </div>
       )}
+      <VerifyGuide a={a} />
       <div className="p-2 rounded-lg border border-[#181818] light:border-[#D8D0C2] space-y-1">
         <p className="text-[10px] font-mono uppercase text-[#B8B3A5]">Mes contrôles (manuels)</p>
         {mark('identity', "J'ai comparé la pièce, le selfie et le nom")}

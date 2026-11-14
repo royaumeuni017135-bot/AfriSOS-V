@@ -510,3 +510,12 @@ describe('Formulaire prestataire détaillé + classement des dossiers', () => {
     expect(src).toContain('/api/admin/partner/verify');
   });
 });
+
+describe('Guide « Comment vérifier le RCCM » (Fondateur)', () => {
+  it('panneau pliable avec liens officiels et boutons copier', () => {
+    const src = read('src/components/founder/PartnerApplicationsCenter.tsx');
+    expect(src).toContain('partner-verify-guide');
+    expect(src).toContain('cepici.gouv.ci');
+    expect(src).toContain('navigator.clipboard');
+  });
+});

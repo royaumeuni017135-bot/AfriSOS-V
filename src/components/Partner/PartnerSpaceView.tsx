@@ -375,6 +375,9 @@ const ApplyForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
         </div>
       )}
 
+      <div className="p-3 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[11px]">
+        <b>Rapide :</b> seuls les champs marqués * sont obligatoires (nom, services, identité, téléphone, adresse, pièce + selfie). Tout le reste est facultatif : plus vous en remplissez, plus votre dossier est classé haut (Bronze, Argent, Or). Vous pouvez compléter plus tard.
+      </div>
       <p className={sectionTitle}>1 · Votre activité</p>
       <div className="flex gap-1.5">
         <button type="button" className={chip(f.providerType === 'INDIVIDUAL')} onClick={() => set('providerType', 'INDIVIDUAL')}>Je suis indépendant</button>
