@@ -465,6 +465,12 @@ service cloud.firestore {
       }
     }
 
+    // Candidatures prestataires : écrites uniquement par le serveur, lisibles par le Fondateur (badge d'alerte)
+    match /partnerApplications/{applicantUid} {
+      allow read: if isFounder();
+      allow write: if false;
+    }
+
     // Service Catalog collection (Catalogue Souverain des Services)
     match /serviceCatalog/{serviceId} {
       allow read: if isFounder() || resource.data.status != 'HIDDEN';
