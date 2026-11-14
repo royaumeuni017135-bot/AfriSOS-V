@@ -446,3 +446,39 @@ describe('Écran de démarrage : avion qui survole la ville', () => {
     expect(plane).toContain('html.afri-reduce-motion .skyline-plane');
   });
 });
+
+
+describe('Parrainage : cadeau de bienvenue, récompense du parrain quand le filleul est actif', () => {
+  const server = read('server.ts');
+  it('le filleul reçoit son cadeau une seule fois, après email vérifié', () => {
+    expect(server).toContain('const grantReferralWelcome');
+    expect(server).toContain('refereeWelcomeGranted');
+    expect(server).toMatch(/if \(!authRec\?\.emailVerified\) continue;/);
+    expect(server).toContain('const granted = await processReferralRewards(authUser.uid);');
+  });
+  it('le parrain n\'est récompensé que si le filleul a fait une action, avec un plafond par parrain', () => {
+    expect(server).toMatch(/if \(!hasAction\) continue;/);
+    expect(server).toContain('maxRewardedPerReferrer');
+    expect(server).toContain('rewardStatus: "CAPPED"');
+    expect(server).toContain('grantReferrerReward(refereeUid, settings.tokensReferrer)');
+  });
+  it('les récompenses automatiques respectent le module et l\'interrupteur Fondateur', () => {
+    expect(server).toContain('const isReferralModuleActiveNow');
+    expect(server).toMatch(/if \(!settings\.autoRewards\) return out;/);
+    expect(server).toMatch(/if \(!\(await isReferralModuleActiveNow\(\)\)\) return out;/);
+    expect(read('src/components/founder/CommunityTrustCenter.tsx')).toContain('data-testid="referral-auto-rewards"');
+  });
+  it('la validation manuelle ne redonne pas la bienvenue deux fois', () => {
+    expect(server).toContain('red.refereeWelcomeGranted ? 0 : settings.tokensReferee');
+  });
+  it('la question « as-tu un code ? » est montée sur l\'accueil, une seule fois, et peut être passée', () => {
+    const app = read('src/App.tsx');
+    expect(app).toContain('<ReferralWelcomePrompt');
+    expect(app).toContain("onHome={activeTab === 'home' && secondaryView === 'none'}");
+    const prompt = read('src/components/profile/ReferralWelcomePrompt.tsx');
+    expect(prompt).toContain('afrisos_referral_prompt_');
+    expect(prompt).toContain('Passer');
+    expect(prompt).toContain('referralStatus()');
+    expect(server).toContain('app.get("/api/referral/status"');
+  });
+});

@@ -6,6 +6,8 @@ import { CommunityService } from '../../services/communityService';
 const ReferralRewardsPanel: React.FC = () => {
   const [refTokens, setRefTokens] = useState('0');
   const [newTokens, setNewTokens] = useState('0');
+  const [autoRewards, setAutoRewards] = useState(true);
+  const [maxPerReferrer, setMaxPerReferrer] = useState('20');
   const [items, setItems] = useState<Array<{ refereeUid: string; refereeName: string; referrerName: string; code: string; redeemedAt: string | null; emailVerified: boolean; hasAction: boolean; eligible: boolean }>>([]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -15,6 +17,8 @@ const ReferralRewardsPanel: React.FC = () => {
         setItems(r.items);
         setRefTokens(String(r.settings.tokensReferrer));
         setNewTokens(String(r.settings.tokensReferee));
+        setAutoRewards(r.settings.autoRewards !== false);
+        setMaxPerReferrer(String(r.settings.maxRewardedPerReferrer ?? 20));
       })
       .catch((e) => setMsg(e.message));
   };
@@ -22,7 +26,7 @@ const ReferralRewardsPanel: React.FC = () => {
   const save = async () => {
     setBusy(true);
     try {
-      await CommunityService.saveReferralSettings(Number(refTokens), Number(newTokens));
+      await CommunityService.saveReferralSettings(Number(refTokens), Number(newTokens), autoRewards, Math.max(1, Number(maxPerReferrer) || 20));
       setMsg('Bonus enregistré.');
     } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
   };
@@ -41,9 +45,11 @@ const ReferralRewardsPanel: React.FC = () => {
       <div className="flex flex-wrap items-center gap-3 text-xs text-[#57524D] dark:text-slate-300">
         <label className="flex items-center gap-1.5">Parrain <input className={field} inputMode="numeric" value={refTokens} onChange={(e) => setRefTokens(e.target.value.replace(/\D/g, ''))} /></label>
         <label className="flex items-center gap-1.5">Filleul <input className={field} inputMode="numeric" value={newTokens} onChange={(e) => setNewTokens(e.target.value.replace(/\D/g, ''))} /></label>
+        <label className="flex items-center gap-1.5">Max par parrain <input className={field} inputMode="numeric" value={maxPerReferrer} onChange={(e) => setMaxPerReferrer(e.target.value.replace(/\D/g, ''))} /></label>
+        <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-testid="referral-auto-rewards" checked={autoRewards} onChange={(e) => setAutoRewards(e.target.checked)} /> Récompenses automatiques</label>
         <button type="button" disabled={busy} onClick={save} className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-black text-xs font-black cursor-pointer">Enregistrer</button>
       </div>
-      <p className="text-[11px] text-[#57524D] dark:text-slate-400">À 0, aucune récompense ne peut être accordée. La récompense n'est possible que si le filleul a vérifié son email et fait une première action (publication ou signalement).</p>
+      <p className="text-[11px] text-[#57524D] dark:text-slate-400">Filleul : jetons offerts dès que le code est saisi (email vérifié). Parrain : jetons quand le filleul fait sa première action. Plafond anti-abus par parrain. Si les récompenses automatiques sont coupées, tu valides à la main ci-dessous. À 0, aucune récompense ne peut être accordée. La récompense n'est possible que si le filleul a vérifié son email et fait une première action (publication ou signalement).</p>
       {msg && <p className="text-xs text-[#8A6A12] dark:text-[#D4AF37]">{msg}</p>}
       <div className="space-y-2">
         {items.length === 0 && <p className="text-xs text-[#57524D] dark:text-slate-400">Aucune récompense en attente.</p>}
