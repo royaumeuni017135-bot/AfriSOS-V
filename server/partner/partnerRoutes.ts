@@ -48,6 +48,96 @@ async function loadPlansConfig(db: any): Promise<PartnerPlansConfig> {
   return normalizePartnerPlansConfig(DEFAULT_PARTNER_PLANS);
 }
 
+async function notifyUser(db: any, uid: string, title: string, message: string, metadata?: Record<string, unknown>) {
+  if (!uid) return;
+  try {
+    const id = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    await db.collection("users").doc(uid).collection("notifications").doc(id).set({
+      id,
+      title,
+      message,
+      type: "system",
+      read: false,
+      createdAt: new Date().toISOString(),
+      metadata: metadata || null,
+    });
+  } catch (err: any) {
+    console.warn("[partner] notification", err?.message || err);
+  }
+}
+
+/**
+ * Prélève la commission d'une intervention sur le solde du prestataire.
+ * N'est appelé qu'après confirmation du client, ou automatiquement 24 h après la fin sans contestation,
+ * ou par décision du Fondateur. Si le solde est insuffisant, le manque est mémorisé (commissionOwedXof).
+ */
+async function settleCommission(db: any, requestId: string, settledBy: string): Promise<{ ok: boolean; error?: string; charged?: number; shortfall?: number; partnerUid?: string }> {
+  const reqRef = db.collection("serviceRequests").doc(requestId);
+  const ledgerId = `cld_commission_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  return db.runTransaction(async (tx: any) => {
+    const rs = await tx.get(reqRef);
+    if (!rs.exists) return { ok: false, error: "Demande introuvable." };
+    const r: any = rs.data();
+    const pc = r.partnerCommission;
+    if (!pc || pc.status !== "PENDING_CONFIRMATION") return { ok: false, error: "Aucune commission en attente." };
+    const partnerRef = db.collection("partners").doc(r.assignedPartnerId);
+    const ps = await tx.get(partnerRef);
+    const pd: any = ps.data() || {};
+    const accRef = db.collection("creditAccounts").doc(pd.userId);
+    const as = await tx.get(accRef);
+    const acc: any = as.exists ? as.data() : {};
+    const available = Number(acc.availableCredits) || 0;
+    const due = Math.max(0, Math.round(Number(pc.commissionXof) || 0));
+    const charged = Math.min(available, due);
+    const shortfall = due - charged;
+    const nowIso = new Date().toISOString();
+    if (charged > 0) {
+      tx.set(accRef, { userId: pd.userId, availableCredits: available - charged, heldCredits: Number(acc.heldCredits) || 0, currency: "XOF", updatedAt: nowIso }, { merge: true });
+      tx.set(db.collection("creditLedger").doc(ledgerId), {
+        id: ledgerId,
+        userId: pd.userId,
+        type: "PARTNER_COMMISSION",
+        amount: charged,
+        currency: "XOF",
+        relatedEntityId: requestId,
+        status: "VALIDATED",
+        validatedBy: `Commission AfriSOS (${pc.ratePercent} %)`,
+        createdAt: nowIso,
+      });
+    }
+    if (shortfall > 0) {
+      tx.update(partnerRef, { commissionOwedXof: (Number(pd.commissionOwedXof) || 0) + shortfall, updatedAt: nowIso });
+    }
+    tx.update(reqRef, {
+      partnerCommission: { ...pc, status: shortfall > 0 ? "PARTIAL" : "CHARGED", chargedXof: charged, shortfallXof: shortfall, settledAt: nowIso, settledBy, ledgerId: charged > 0 ? ledgerId : null },
+      updatedAt: nowIso,
+    });
+    return { ok: true, charged, shortfall, partnerUid: pd.userId };
+  });
+}
+
+/** Récupère d'abord ce que le prestataire doit encore (solde insuffisant lors d'une commission précédente). */
+async function collectOwed(db: any, partnerId: string): Promise<{ ok: boolean; owed: number }> {
+  const partnerRef = db.collection("partners").doc(partnerId);
+  const ledgerId = `cld_commission_owed_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  return db.runTransaction(async (tx: any) => {
+    const ps = await tx.get(partnerRef);
+    const pd: any = ps.data() || {};
+    const owed = Math.max(0, Math.round(Number(pd.commissionOwedXof) || 0));
+    if (owed === 0) return { ok: true, owed: 0 };
+    const accRef = db.collection("creditAccounts").doc(pd.userId);
+    const as = await tx.get(accRef);
+    const acc: any = as.exists ? as.data() : {};
+    const available = Number(acc.availableCredits) || 0;
+    if (available < owed) return { ok: false, owed };
+    const nowIso = new Date().toISOString();
+    tx.set(accRef, { userId: pd.userId, availableCredits: available - owed, heldCredits: Number(acc.heldCredits) || 0, currency: "XOF", updatedAt: nowIso }, { merge: true });
+    tx.set(db.collection("creditLedger").doc(ledgerId), { id: ledgerId, userId: pd.userId, type: "PARTNER_COMMISSION", amount: owed, currency: "XOF", relatedEntityId: partnerId, status: "VALIDATED", validatedBy: "Commission AfriSOS en retard", createdAt: nowIso });
+    tx.update(partnerRef, { commissionOwedXof: 0, updatedAt: nowIso });
+    return { ok: true, owed: 0 };
+  });
+}
+
 async function findPartnerByUid(db: any, uid: string): Promise<{ id: string; data: any } | null> {
   const snap = await db.collection("partners").where("userId", "==", uid).limit(1).get();
   if (snap.empty) return null;
@@ -348,8 +438,25 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         .slice(0, 20)
         .map((r: any) => jobView(r.id, r, true));
 
+      // Règlement automatique : commissions non contestées 24 h après la fin de l'intervention.
+      const nowMs = Date.now();
+      for (const d of mineSnap.docs) {
+        const pc = (d.data() as any).partnerCommission;
+        if (pc && pc.status === "PENDING_CONFIRMATION" && pc.dueAt && Date.parse(pc.dueAt) <= nowMs) {
+          try {
+            const sr = await settleCommission(db, d.id, "AUTO_24H");
+            if (sr.ok) {
+              const fresh = await db.collection("serviceRequests").doc(d.id).get();
+              (mineSnap.docs.find((x: any) => x.id === d.id) as any)._override = fresh.data();
+            }
+          } catch (e: any) {
+            console.warn("[partner] auto settle", e?.message || e);
+          }
+        }
+      }
+
       const mine = mineSnap.docs
-        .map((d: any) => ({ id: d.id, ...d.data() }))
+        .map((d: any) => ({ id: d.id, ...((d as any)._override || d.data()) }))
         .sort((a: any, b: any) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
         .slice(0, 30)
         .map((r: any) => jobView(r.id, r, false));
@@ -387,6 +494,23 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       const partnerRef = db.collection("partners").doc(partner.id);
       const reqRef = db.collection("serviceRequests").doc(requestId);
 
+      if (action === "ACCEPT") {
+        // Solde minimum : le prestataire doit pouvoir payer la commission de cette intervention.
+        const owedResult = await collectOwed(db, partner.id);
+        if (!owedResult.ok) {
+          return res.status(402).json({ success: false, error: `Vous devez encore ${owedResult.owed.toLocaleString()} FCFA de commission. Rechargez votre Wallet pour accepter de nouvelles demandes.` });
+        }
+        const preSnap = await db.collection("serviceRequests").doc(requestId).get();
+        const expected = computePartnerCommission(Number(preSnap.data()?.estimatedPrice) || 0, plan.commissionRate).commission;
+        if (expected > 0) {
+          const accSnap = await db.collection("creditAccounts").doc(authUser.uid).get();
+          const balance = Number(accSnap.data()?.availableCredits) || 0;
+          if (balance < expected) {
+            return res.status(402).json({ success: false, error: `Solde insuffisant : gardez au moins ${expected.toLocaleString()} FCFA dans votre Wallet pour couvrir la commission de cette intervention (vous avez ${balance.toLocaleString()} FCFA).` });
+          }
+        }
+      }
+
       let activeCount = 0;
       if (action === "ACCEPT" && plan.maxActiveJobs !== null) {
         const activeSnap = await db
@@ -404,6 +528,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         }
       }
 
+      let citizenToNotify: string | null = null;
       const result = await db.runTransaction(async (tx: any) => {
         const snap = await tx.get(reqRef);
         if (!snap.exists) return { status: 404, body: { success: false, error: "Demande introuvable." } };
@@ -456,7 +581,17 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           const amount = Math.max(0, Math.round(Number(r.estimatedPrice) || 0));
           const { commission, partnerNet } = computePartnerCommission(amount, plan.commissionRate);
           update.completedAt = nowIso;
-          update.partnerCommission = { amountXof: amount, ratePercent: plan.commissionRate, commissionXof: commission, partnerNetXof: partnerNet, planId, status: "DUE" };
+          // La commission n'est PAS prélevée ici : elle attend la confirmation du client (ou 24 h sans contestation).
+          update.partnerCommission = {
+            amountXof: amount,
+            ratePercent: plan.commissionRate,
+            commissionXof: commission,
+            partnerNetXof: partnerNet,
+            planId,
+            status: "PENDING_CONFIRMATION",
+            dueAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+          };
+          citizenToNotify = r.userId || null;
           tx.update(partnerRef, {
             completedJobsCount: (Number(partner.data.completedJobsCount) || 0) + 1,
             updatedAt: nowIso,
@@ -466,6 +601,9 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         return { status: 200, body: { success: true, status: t.to, ...(update.partnerCommission ? { commission: update.partnerCommission } : {}) } };
       });
 
+      if (citizenToNotify && result.status === 200) {
+        await notifyUser(db, citizenToNotify, "Intervention terminée", "Le prestataire indique avoir terminé. Confirmez que le travail a bien été fait.", { requestId, kind: "partner_confirm" });
+      }
       return res.status(result.status).json(result.body);
     } catch (err: any) {
       console.error("[partner/requests/action]", err?.message || err);
@@ -643,6 +781,15 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       } catch {
         /* journal facultatif */
       }
+      await notifyUser(
+        f.db,
+        applicantUid,
+        decision === "APPROVED" ? "Candidature prestataire validée" : "Candidature prestataire refusée",
+        decision === "APPROVED"
+          ? "Bienvenue ! Votre espace prestataire est ouvert : Services puis « Vous êtes prestataire ? »."
+          : `Motif : ${reason}. Vous pouvez corriger et redéposer une candidature.`,
+        { kind: "partner_review", decision }
+      );
       return res.json({ success: true, decision });
     } catch (err: any) {
       console.error("[admin/partner/review]", err?.message || err);
@@ -666,6 +813,252 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       return res.json({ success: true, config });
     } catch (err: any) {
       console.error("[admin/partner/plans]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Client : confirmer ou contester la fin d'une intervention (déclenche ou bloque la commission)
+  // ---------------------------------------------------------------------------
+  app.post("/api/services/request/confirm", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    const requestId = cleanText(req.body?.requestId, 80);
+    const outcome = String(req.body?.outcome || "");
+    const note = cleanText(req.body?.note, 300);
+    if (!requestId || !["CONFIRMED", "DISPUTED"].includes(outcome)) {
+      return res.status(400).json({ success: false, error: "Requête invalide." });
+    }
+    if (await rateLimited(res, "service_confirm_user", authUser.uid, 30, 60 * 60 * 1000)) return;
+    try {
+      const reqRef = db.collection("serviceRequests").doc(requestId);
+      const snap = await reqRef.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "Demande introuvable." });
+      const r: any = snap.data();
+      if (r.userId !== authUser.uid) return res.status(403).json({ success: false, error: "Cette demande n'est pas la vôtre." });
+      if (r.status !== "COMPLETED" || r.partnerCommission?.status !== "PENDING_CONFIRMATION") {
+        return res.status(409).json({ success: false, error: "Il n'y a rien à confirmer pour cette demande." });
+      }
+      const pSnap = r.assignedPartnerId ? await db.collection("partners").doc(r.assignedPartnerId).get() : null;
+      const partnerUid = pSnap?.data()?.userId as string | undefined;
+
+      if (outcome === "CONFIRMED") {
+        const sr = await settleCommission(db, requestId, "CLIENT_CONFIRMED");
+        if (!sr.ok) return res.status(409).json({ success: false, error: sr.error || "Impossible de confirmer." });
+        if (partnerUid) await notifyUser(db, partnerUid, "Intervention confirmée", "Le client a confirmé votre intervention. La commission AfriSOS a été prélevée sur votre solde.", { requestId });
+        return res.json({ success: true, outcome });
+      }
+
+      const nowIso = new Date().toISOString();
+      await reqRef.update({
+        partnerCommission: { ...r.partnerCommission, status: "DISPUTED", disputedAt: nowIso, disputeNote: note || null },
+        updatedAt: nowIso,
+      });
+      if (partnerUid) await notifyUser(db, partnerUid, "Intervention contestée", "Le client indique que le travail n'a pas été fait. AfriSOS examine la situation ; aucune commission n'est prélevée pour l'instant.", { requestId });
+      return res.json({ success: true, outcome, message: "Merci. AfriSOS examine votre signalement. Aucune commission n'est prélevée en attendant." });
+    } catch (err: any) {
+      console.error("[services/request/confirm]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Fondateur : prestataires actifs, offres, commissions
+  // ---------------------------------------------------------------------------
+  app.get("/api/admin/partner/list", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    try {
+      const config = await loadPlansConfig(f.db);
+      const snap = await f.db.collection("partners").limit(300).get();
+      const partners = snap.docs
+        .map((d: any) => ({ id: d.id, ...d.data() }))
+        .filter((p: any) => p.isDemo !== true)
+        .map((p: any) => ({
+          partnerId: p.id,
+          userId: p.userId,
+          businessName: p.businessName,
+          serviceCategories: p.serviceCategories || [],
+          status: p.status,
+          availability: p.availability,
+          completedJobsCount: p.completedJobsCount || 0,
+          rating: p.rating || 0,
+          planId: resolveEffectivePlanId(p, config),
+          planExpiresAt: p.planExpiresAt || null,
+          commissionOwedXof: p.commissionOwedXof || 0,
+          city: p.location?.city || "",
+        }));
+      return res.json({ success: true, partners });
+    } catch (err: any) {
+      console.error("[admin/partner/list]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/admin/partner/status", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const partnerId = cleanText(req.body?.partnerId, 128);
+    const status = String(req.body?.status || "");
+    if (!partnerId || !["ACTIVE", "PAUSED", "SUSPENDED"].includes(status)) {
+      return res.status(400).json({ success: false, error: "Requête invalide." });
+    }
+    try {
+      const ref = f.db.collection("partners").doc(partnerId);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "Prestataire introuvable." });
+      const nowIso = new Date().toISOString();
+      await ref.update({ status, ...(status !== "ACTIVE" ? { availability: "OFFLINE" } : {}), updatedAt: nowIso });
+      await notifyUser(
+        f.db,
+        snap.data()?.userId,
+        status === "ACTIVE" ? "Compte prestataire réactivé" : "Compte prestataire suspendu",
+        status === "ACTIVE" ? "Votre espace prestataire est de nouveau actif." : "Votre espace prestataire est suspendu. Contactez le support AfriSOS pour en savoir plus.",
+        { kind: "partner_status", status }
+      );
+      try {
+        await f.db.collection("adminAuditLogs").add({ action: "PARTNER_STATUS_" + status, targetPartnerId: partnerId, by: f.uid || f.email || "founder", at: nowIso });
+      } catch {
+        /* journal facultatif */
+      }
+      return res.json({ success: true, status });
+    } catch (err: any) {
+      console.error("[admin/partner/status]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/admin/partner/set-plan", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const partnerId = cleanText(req.body?.partnerId, 128);
+    const planId = String(req.body?.planId || "") as PartnerPlanId;
+    const days = Math.min(366, Math.max(0, Math.round(Number(req.body?.days) || 0)));
+    if (!partnerId || !PARTNER_PLAN_IDS.includes(planId)) {
+      return res.status(400).json({ success: false, error: "Requête invalide." });
+    }
+    try {
+      const config = await loadPlansConfig(f.db);
+      const plan = config.plans[planId];
+      const ref = f.db.collection("partners").doc(partnerId);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "Prestataire introuvable." });
+      const nowIso = new Date().toISOString();
+      const expiresAt = planId === "BASIC" ? null : new Date(Date.now() + (days || config.periodDays) * 24 * 60 * 60 * 1000).toISOString();
+      await ref.update({ planId, planExpiresAt: expiresAt, commissionRate: plan.commissionRate, updatedAt: nowIso });
+      try {
+        await f.db.collection("adminAuditLogs").add({ action: "PARTNER_PLAN_SET", targetPartnerId: partnerId, planId, by: f.uid || f.email || "founder", at: nowIso });
+      } catch {
+        /* journal facultatif */
+      }
+      return res.json({ success: true, planId, planExpiresAt: expiresAt });
+    } catch (err: any) {
+      console.error("[admin/partner/set-plan]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.get("/api/admin/partner/commissions", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    try {
+      const status = String(req.query.status || "PENDING_CONFIRMATION");
+      const allowed = ["PENDING_CONFIRMATION", "DISPUTED", "CHARGED", "PARTIAL", "WAIVED", "REFUNDED"];
+      if (!allowed.includes(status)) return res.status(400).json({ success: false, error: "Statut invalide." });
+      const snap = await f.db.collection("serviceRequests").where("partnerCommission.status", "==", status).limit(100).get();
+      const items = snap.docs
+        .map((d: any) => ({ requestId: d.id, ...d.data() }))
+        .sort((a: any, b: any) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+        .map((r: any) => ({
+          requestId: r.requestId,
+          category: r.category,
+          assignedPartnerId: r.assignedPartnerId,
+          estimatedPrice: r.estimatedPrice || 0,
+          completedAt: r.completedAt || null,
+          partnerCommission: r.partnerCommission,
+        }));
+      const owedSnap = await f.db.collection("partners").where("commissionOwedXof", ">", 0).limit(100).get();
+      const owed = owedSnap.docs.map((d: any) => ({ partnerId: d.id, businessName: d.data().businessName, commissionOwedXof: d.data().commissionOwedXof }));
+      return res.json({ success: true, items, owed });
+    } catch (err: any) {
+      console.error("[admin/partner/commissions]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/admin/partner/commission/resolve", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const requestId = cleanText(req.body?.requestId, 80);
+    const action = String(req.body?.action || "");
+    if (!requestId || !["CHARGE", "WAIVE", "REFUND"].includes(action)) {
+      return res.status(400).json({ success: false, error: "Requête invalide." });
+    }
+    try {
+      const reqRef = f.db.collection("serviceRequests").doc(requestId);
+      const snap = await reqRef.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "Demande introuvable." });
+      const r: any = snap.data();
+      const pc = r.partnerCommission;
+      if (!pc) return res.status(409).json({ success: false, error: "Cette demande n'a pas de commission." });
+      const nowIso = new Date().toISOString();
+      const by = f.uid || f.email || "founder";
+
+      if (action === "CHARGE") {
+        if (!["PENDING_CONFIRMATION", "DISPUTED"].includes(pc.status)) return res.status(409).json({ success: false, error: "Commission déjà réglée." });
+        if (pc.status === "DISPUTED") await reqRef.update({ partnerCommission: { ...pc, status: "PENDING_CONFIRMATION" } });
+        const sr = await settleCommission(f.db, requestId, `FOUNDER:${by}`);
+        if (!sr.ok) return res.status(409).json({ success: false, error: sr.error || "Impossible." });
+        return res.json({ success: true, action });
+      }
+
+      if (action === "WAIVE") {
+        if (!["PENDING_CONFIRMATION", "DISPUTED"].includes(pc.status)) return res.status(409).json({ success: false, error: "Commission déjà réglée." });
+        await reqRef.update({ partnerCommission: { ...pc, status: "WAIVED", settledAt: nowIso, settledBy: `FOUNDER:${by}` }, updatedAt: nowIso });
+        return res.json({ success: true, action });
+      }
+
+      // REFUND : rend au prestataire ce qui a été prélevé.
+      if (!["CHARGED", "PARTIAL"].includes(pc.status) || !(pc.chargedXof > 0)) {
+        return res.status(409).json({ success: false, error: "Rien à rembourser." });
+      }
+      const pSnap = await f.db.collection("partners").doc(r.assignedPartnerId).get();
+      const partnerUid = pSnap.data()?.userId;
+      const accRef = f.db.collection("creditAccounts").doc(partnerUid);
+      const ledgerId = `cld_commission_refund_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      await f.db.runTransaction(async (tx: any) => {
+        const as = await tx.get(accRef);
+        const acc: any = as.exists ? as.data() : {};
+        tx.set(accRef, { userId: partnerUid, availableCredits: (Number(acc.availableCredits) || 0) + pc.chargedXof, heldCredits: Number(acc.heldCredits) || 0, currency: "XOF", updatedAt: nowIso }, { merge: true });
+        tx.set(f.db.collection("creditLedger").doc(ledgerId), { id: ledgerId, userId: partnerUid, type: "PARTNER_COMMISSION_REFUND", amount: pc.chargedXof, currency: "XOF", relatedEntityId: requestId, status: "VALIDATED", validatedBy: "Remboursement commission AfriSOS", createdAt: nowIso });
+        tx.update(reqRef, { partnerCommission: { ...pc, status: "REFUNDED", refundedAt: nowIso, refundedBy: `FOUNDER:${by}` }, updatedAt: nowIso });
+      });
+      await notifyUser(f.db, partnerUid, "Commission remboursée", `${pc.chargedXof.toLocaleString()} FCFA de commission ont été rendus à votre solde.`, { requestId });
+      return res.json({ success: true, action });
+    } catch (err: any) {
+      console.error("[admin/partner/commission/resolve]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/admin/partner/commissions/settle-due", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    try {
+      const snap = await f.db.collection("serviceRequests").where("partnerCommission.status", "==", "PENDING_CONFIRMATION").limit(100).get();
+      const nowMs = Date.now();
+      let settled = 0;
+      for (const d of snap.docs) {
+        const pc = (d.data() as any).partnerCommission;
+        if (pc?.dueAt && Date.parse(pc.dueAt) <= nowMs) {
+          const sr = await settleCommission(f.db, d.id, "AUTO_24H");
+          if (sr.ok) settled += 1;
+        }
+      }
+      return res.json({ success: true, settled });
+    } catch (err: any) {
+      console.error("[admin/partner/settle-due]", err?.message || err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
     }
   });
