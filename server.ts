@@ -6135,6 +6135,30 @@ app.post("/api/services/request", async (req, res) => {
 
     await adminDb.collection("serviceRequests").doc(requestId).set(newRequest);
 
+    // Notification en temps réel des prestataires actifs de cette catégorie (n'empêche jamais la demande).
+    void (async () => {
+      try {
+        const ps = await adminDb!.collection("partners").where("status", "==", "ACTIVE").where("serviceCategories", "array-contains", String((newRequest as any).category)).limit(25).get();
+        const nowN = new Date().toISOString();
+        await Promise.all(ps.docs.map(async (p: any) => {
+          const d = p.data();
+          if (!d.userId || d.userId === (newRequest as any).userId || d.availability === "OFFLINE" || d.isDemo === true) return;
+          const nid = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          await adminDb!.collection("users").doc(d.userId).collection("notifications").doc(nid).set({
+            id: nid,
+            title: "Nouvelle demande de service",
+            message: `Un citoyen cherche un prestataire (${String((newRequest as any).category)}). Ouvrez votre espace prestataire pour répondre.`,
+            type: "system",
+            read: false,
+            createdAt: nowN,
+            metadata: { kind: "partner_new_request", requestId },
+          });
+        }));
+      } catch (e: any) {
+        console.warn("[services/request] notification prestataires:", e?.message || e);
+      }
+    })();
+
     return res.status(200).json({
       success: true,
       request: newRequest

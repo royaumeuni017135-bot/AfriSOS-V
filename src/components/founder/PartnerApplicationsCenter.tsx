@@ -184,6 +184,25 @@ const DossierDetails: React.FC<{ a: any; viewDoc: (k: string) => void; onSaveMar
   );
 };
 
+/** Nombre de candidatures en attente (mis à jour toutes les 20 s) pour le compteur de l'onglet. */
+export function usePendingPartnerApplications(): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      api('/api/admin/partner/applications?status=PENDING')
+        .then(d => alive && d?.success && setN((d.applications || []).length))
+        .catch(() => {});
+    load();
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 20000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, []);
+  return n;
+}
+
 export const PartnerApplicationsCenter: React.FC = () => {
   const [status, setStatus] = useState<'PENDING' | 'APPROVED' | 'REJECTED'>('PENDING');
   const [apps, setApps] = useState<any[]>([]);

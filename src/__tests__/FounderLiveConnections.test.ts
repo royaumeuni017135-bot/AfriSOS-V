@@ -635,3 +635,23 @@ describe('Bac à sable prestataire, reprise vidéo après Agrandir, barre de dat
     expect(read('src/components/Views/ExpiredView.tsx')).toContain("calc(68px + var(--safe-top, 0px))");
   });
 });
+
+describe('Candidatures prestataires : onglet dédié + notifications temps réel', () => {
+  it('onglet Fondateur avec compteur rouge, plus de section enfouie en bas de page', () => {
+    const src = read('src/components/founder/FounderServicesCenter.tsx');
+    expect(src).toContain('founder-partner-applications-tab');
+    expect(src).toContain("activeSubTab === 'partners' && <PartnerApplicationsCenter />");
+    expect(src).toContain('usePendingPartnerApplications');
+  });
+  it('le Fondateur et le candidat sont notifiés à l\'envoi du dossier', () => {
+    const src = read('server/partner/partnerRoutes.ts');
+    expect(src).toContain('Nouvelle candidature prestataire');
+    expect(src).toContain('Candidature reçue');
+  });
+  it('les prestataires actifs de la catégorie sont notifiés d\'une nouvelle demande client', () => {
+    expect(read('server.ts')).toContain('partner_new_request');
+  });
+  it('le bouton bac à sable est dans l\'en-tête de la page prestataires', () => {
+    expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('rightAction={isFounderUser');
+  });
+});
