@@ -860,7 +860,8 @@ const PlanTab: React.FC<{ partner: MyPartner; plans: PartnerPlan[]; periodDays: 
             </div>
             <ul className="text-[11px] space-y-0.5 text-[#B8B3A5] light:text-[#756F66]">
               <li>• Commission AfriSOS : {p.commissionRate} %</li>
-              <li>• {p.maxActiveJobs === null ? 'Interventions simultanées illimitées' : `${p.maxActiveJobs} intervention(s) simultanée(s)`}</li>
+              <li>• {p.maxActiveJobs === null ? 'Demandes acceptées en même temps : sans plafond fixe' : `Jusqu'à ${p.maxActiveJobs} demande(s) acceptée(s) en même temps`}</li>
+              <li>• Jusqu'à {p.maxUnconfirmedJobs ?? 1} intervention(s) terminée(s) en attente de confirmation du client</li>
               {p.perks.map(x => (
                 <li key={x}>• {x}</li>
               ))}
