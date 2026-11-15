@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { PartnerTierBadge } from '../shared/PartnerTierBadge';
 import { 
   ArrowLeft, 
   Search, 
@@ -1128,6 +1129,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 <span className="text-[10px] text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-800 font-bold">
                   Prestataire Partenaire
                 </span>
+                <PartnerTierBadge tier={(selectedMatch?.partner as any)?.dossierTier} />
               </div>
 
               <div className="flex items-center justify-between pt-1">

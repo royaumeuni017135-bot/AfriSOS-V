@@ -767,6 +767,8 @@ export interface Partner {
     city?: string;
   };
   availability: AvailabilityStatus;
+  /** Classement du dossier (confiance) : visible par les clients. */
+  dossierTier?: 'INCOMPLETE' | 'BRONZE' | 'ARGENT' | 'OR' | null;
   commissionRate?: number;
   planId?: 'BASIC' | 'PRO' | 'PREMIUM';
   planExpiresAt?: string | null;

@@ -543,3 +543,24 @@ describe('Compte Fondateur indestructible', () => {
     expect(pv).toContain('founderAccountProtected');
   });
 });
+
+describe('Badge de confiance client + modification du dossier', () => {
+  it('le serveur limite la modification dans le temps et expose le badge', () => {
+    const src = read('server/partner/partnerRoutes.ts');
+    expect(src).toContain('PARTNER_EDIT_WINDOW_HOURS');
+    expect(src).toContain('/api/partner/application');
+    expect(src).toContain('dossierTier');
+  });
+  it('le client voit le badge, le candidat peut modifier avant la fin du délai', () => {
+    expect(read('src/components/Views/ServicesView.tsx')).toContain('PartnerTierBadge');
+    expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('partner-edit-application');
+    expect(read('src/components/shared/PartnerTierBadge.tsx')).toContain('partner-tier-badge');
+  });
+});
+describe('Raphaël : plus de réponses hors ligne rejouées', () => {
+  it('les réponses locales ne sont gardées que si le téléphone est hors ligne', () => {
+    const src = read('src/components/Views/CopilotView.tsx');
+    expect(src).toContain('navigator.onLine === false');
+    expect(src).toContain('keepCached');
+  });
+});
