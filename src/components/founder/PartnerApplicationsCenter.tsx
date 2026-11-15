@@ -479,6 +479,16 @@ const ActivePartnersPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({
     setBusy(null);
   };
 
+  const moderate = async (partnerId: string, action: 'REMOVE_PHOTO' | 'CLEAR_PROFILE', photoId?: string) => {
+    const q = action === 'CLEAR_PROFILE' ? 'Vider tout le profil public de ce prestataire ?' : 'Retirer cette photo du portfolio ?';
+    if (!window.confirm(q)) return;
+    setBusy(partnerId);
+    const d = await api('/api/admin/partner/profile-moderate', { method: 'POST', body: { partnerId, action, photoId } });
+    setMsg(d.success ? 'Profil modéré. Le prestataire est prévenu.' : d.error || 'Action impossible.');
+    await load();
+    setBusy(null);
+  };
+
   const setPlan = async (partnerId: string, planId: string) => {
     setBusy(partnerId);
     const d = await api('/api/admin/partner/set-plan', { method: 'POST', body: { partnerId, planId } });
@@ -523,6 +533,32 @@ const ActivePartnersPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({
                 </button>
               )}
             </div>
+            {p.profile && ((p.profile.portfolio || []).length > 0 || p.profile.bio || p.profile.tagline) && (
+              <details className="rounded-lg border border-[#181818] light:border-[#D8D0C2] p-2">
+                <summary className="text-[11px] font-bold cursor-pointer">
+                  Profil public et portfolio ({(p.profile.portfolio || []).length} photo(s))
+                </summary>
+                <div className="mt-2 space-y-2">
+                  {p.profile.tagline && <p className="text-[11px] font-bold">{p.profile.tagline}</p>}
+                  {p.profile.bio && <p className="text-[11px] whitespace-pre-line">{p.profile.bio}</p>}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(p.profile.portfolio || []).map((ph: any) => (
+                      <div key={ph.id} className="space-y-1">
+                        <a href={ph.url} target="_blank" rel="noreferrer" className="block aspect-square rounded-lg overflow-hidden bg-black/20">
+                          <img src={ph.url} alt={ph.caption || 'Réalisation'} loading="lazy" className="w-full h-full object-cover" />
+                        </a>
+                        <button type="button" disabled={busy === p.partnerId} onClick={() => moderate(p.partnerId, 'REMOVE_PHOTO', ph.id)} className="w-full py-1 rounded-md border border-red-500/40 text-red-400 text-[10px] font-extrabold disabled:opacity-50 cursor-pointer">
+                          Retirer
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <button type="button" disabled={busy === p.partnerId} onClick={() => moderate(p.partnerId, 'CLEAR_PROFILE')} className="w-full py-1.5 rounded-lg border border-red-500/40 text-red-400 text-[10px] font-extrabold disabled:opacity-50 cursor-pointer">
+                    Vider tout le profil public
+                  </button>
+                </div>
+              </details>
+            )}
           </div>
         ))
       )}

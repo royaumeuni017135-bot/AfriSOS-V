@@ -1331,6 +1331,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           planExpiresAt: p.planExpiresAt || null,
           commissionOwedXof: p.commissionOwedXof || 0,
           city: p.location?.city || "",
+          profile: p.profile ? { tagline: p.profile.tagline || "", bio: p.profile.bio || "", portfolio: Array.isArray(p.profile.portfolio) ? p.profile.portfolio : [] } : null,
         }));
       return res.json({ success: true, partners });
     } catch (err: any) {
@@ -1368,6 +1369,47 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       return res.json({ success: true, status });
     } catch (err: any) {
       console.error("[admin/partner/status]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // Modération du portfolio : retirer une photo abusive, ou vider tout le profil public.
+  app.post("/api/admin/partner/profile-moderate", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const partnerId = cleanText(req.body?.partnerId, 128);
+    const action = String(req.body?.action || "");
+    const photoId = cleanText(req.body?.photoId, 60);
+    if (!partnerId || !["REMOVE_PHOTO", "CLEAR_PROFILE"].includes(action) || (action === "REMOVE_PHOTO" && !photoId)) {
+      return res.status(400).json({ success: false, error: "Requête invalide." });
+    }
+    try {
+      const ref = f.db.collection("partners").doc(partnerId);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "Prestataire introuvable." });
+      const nowIso = new Date().toISOString();
+      const current = snap.data()?.profile || {};
+      const next =
+        action === "CLEAR_PROFILE"
+          ? { tagline: "", bio: "", specialties: [], prices: [], hours: "", zones: "", portfolio: [], updatedAt: nowIso, moderatedAt: nowIso }
+          : { ...current, portfolio: (Array.isArray(current.portfolio) ? current.portfolio : []).filter((x: any) => x?.id !== photoId), updatedAt: nowIso, moderatedAt: nowIso };
+      await ref.update({ profile: next, updatedAt: nowIso });
+      try {
+        await f.db.collection("adminAuditLogs").add({ action: `PARTNER_PROFILE_${action}`, targetPartnerId: partnerId, photoId: photoId || null, by: f.uid || f.email || "founder", at: nowIso });
+      } catch {
+        /* journal facultatif */
+      }
+      const owner = snap.data()?.userId;
+      if (owner) {
+        try {
+          await notifyUser(f.db, owner, "Votre profil a été modifié", action === "CLEAR_PROFILE" ? "AfriSOS a retiré le contenu de votre profil public car il ne respecte pas les règles." : "AfriSOS a retiré une photo de votre portfolio car elle ne respecte pas les règles.");
+        } catch {
+          /* notification facultative */
+        }
+      }
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[admin/partner/profile-moderate]", err?.message || err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
     }
   });
