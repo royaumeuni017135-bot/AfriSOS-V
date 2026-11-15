@@ -55,6 +55,8 @@ async function loadPlansConfig(db: any): Promise<PartnerPlansConfig> {
   return normalizePartnerPlansConfig(DEFAULT_PARTNER_PLANS);
 }
 
+const FOUNDER_NOTIFY_UID = "kdeTDfUnE9PlbxzXAA4o5d4gcVw2";
+
 async function notifyUser(db: any, uid: string, title: string, message: string, metadata?: Record<string, unknown>) {
   if (!uid) return;
   try {
@@ -520,6 +522,18 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         submittedAt: prevApp?.status === "PENDING" ? prevApp.submittedAt || nowIso : nowIso,
         lastEditedAt: prevApp?.status === "PENDING" ? nowIso : null,
       });
+      // Notifications en temps réel : le Fondateur est prévenu, le candidat reçoit un accusé de réception.
+      const isEdit = prevApp?.status === "PENDING";
+      await notifyUser(
+        db,
+        FOUNDER_NOTIFY_UID,
+        isEdit ? "Candidature prestataire modifiée" : "Nouvelle candidature prestataire",
+        `${businessName} (${fullName}) — classement ${classification.tier}, ${classification.score}/100.${classification.flags.length ? ` ⚠ ${classification.flags[0]}` : ""}`,
+        { kind: "partner_application", applicantUid: authUser.uid, tier: classification.tier }
+      );
+      if (!isEdit) {
+        await notifyUser(db, authUser.uid, "Candidature reçue", "Votre dossier est bien arrivé. Vous serez prévenu dès qu'il aura été examiné.", { kind: "partner_application_received" });
+      }
       return res.json({ success: true, message: "Candidature envoyée. Elle sera examinée par l'équipe AfriSOS." });
     } catch (err: any) {
       console.error("[partner/apply]", err?.message || err);

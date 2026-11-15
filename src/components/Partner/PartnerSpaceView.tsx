@@ -143,16 +143,15 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
 
   return (
     <div className="h-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821] overflow-hidden">
-      <PageHeader title={title} subtitle={subtitle} icon={Briefcase} onBack={onBack} className="mx-0 mt-0 rounded-none mb-0" />
+      <PageHeader
+        title={title}
+        subtitle={subtitle}
+        icon={Briefcase}
+        onBack={onBack}
+        className="mx-0 mt-0 rounded-none mb-0"
+        rightAction={isFounderUser ? <span data-testid="partner-sandbox-switch"><FounderTestSwitch page="partner" isActive={partnerTestMode} onToggle={setPartnerTestMode} /></span> : undefined}
+      />
       <div className="flex-1 overflow-y-auto p-4 space-y-4 max-w-2xl w-full mx-auto afrisos-keyboard-scroll-pad">
-        {isFounderUser && (
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#D4AF37]/30 px-3 py-1.5" data-testid="partner-sandbox-switch">
-            <span className="text-[11px] font-bold text-[#D4AF37]">
-              🧪 Mode test (bac à sable) : {partnerTestMode ? 'activé — simulation possible' : 'désactivé'}
-            </span>
-            <FounderTestSwitch page="partner" isActive={partnerTestMode} onToggle={setPartnerTestMode} />
-          </div>
-        )}
         {showE2E && <PartnerE2ETest />}
         {loading && (
           <div className="flex justify-center py-10">
