@@ -897,7 +897,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                             <span className="font-mono text-[9px]">{profileOpenId === partner.partnerId ? 'Masquer' : 'Afficher'}</span>
                           </button>
                           {profileOpenId === partner.partnerId && (
-                            <PartnerProfileCard profile={(partner as any).profile} className="mt-2.5 text-[#F5F1E6] light:text-[#2D2821]" />
+                            <PartnerProfileCard profile={(partner as any).profile} jobs={(partner as any).completedJobsCount} className="mt-2.5 text-[#F5F1E6] light:text-[#2D2821]" />
                           )}
                         </div>
                       )}

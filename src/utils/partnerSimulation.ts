@@ -40,6 +40,7 @@ let planId: 'BASIC' | 'PRO' | 'PREMIUM' = 'BASIC';
 let open: any[] = [];
 let mine: any[] = [];
 let profile: any = {};
+const SIM_FACTS = { experienceYears: 5, languages: ['Français', 'Dioula'], payments: ['CASH', 'WAVE', 'ORANGE'], providerType: 'INDIVIDUAL', memberSince: new Date().toISOString() };
 
 const SAMPLE_JOB = {
   requestId: 'SIM-0001',
@@ -100,6 +101,7 @@ function partnerPayload() {
     commissionRate: plan.commissionRate,
     maxActiveJobs: plan.maxActiveJobs,
     badge: plan.badge,
+    dossierTier: 'ARGENT',
   };
 }
 
@@ -190,11 +192,8 @@ export const PartnerSimulation = {
     }
 
     if (path === '/api/partner/profile') {
-      if (method === 'POST') {
-        profile = { ...body };
-        return { success: true, profile };
-      }
-      return { success: true, profile };
+      if (method === 'POST') profile = { ...body };
+      return { success: true, profile: { ...profile, facts: SIM_FACTS } };
     }
 
     if (path === '/api/partner/stats') {
