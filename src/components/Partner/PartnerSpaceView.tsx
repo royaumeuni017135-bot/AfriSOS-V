@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PartnerE2ETest } from './PartnerE2ETest';
+import { PartnerSimulationBar } from './PartnerSimulationBar';
+import { PartnerSimulation, type PartnerSimState } from '../../utils/partnerSimulation';
 import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/FounderTestSwitch';
 import { FounderSandboxService } from '../../utils/founderSandbox';
 import { useAuth } from '../../context/AuthContext';
@@ -76,6 +78,8 @@ const COMMISSION_LABELS: Record<string, string> = {
 };
 
 async function api<T = any>(path: string, init?: { method?: string; body?: any }): Promise<T & { success?: boolean; error?: string }> {
+  // Simulation Fondateur : aucun appel serveur, tout reste en mémoire.
+  if (PartnerSimulation.isActive()) return PartnerSimulation.handle(path, init) as any;
   const token = await (auth.currentUser as any)?.getIdToken?.();
   if (!token) return { success: false, error: 'Connectez-vous pour continuer.' } as any;
   const res = await fetch(path, {
@@ -104,6 +108,8 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
   const isFounderUser = FounderSandboxService.isFounder(e2eUser, e2eFirebaseUser);
   const [partnerTestMode, setPartnerTestMode] = useState(() => getFounderTestModeForPage('partner'));
   const showE2E = isFounderUser && partnerTestMode;
+  const [simState, setSimState] = useState<PartnerSimState | null>(null);
+  const [simKey, setSimKey] = useState(0);
   const [application, setApplication] = useState<MyApplication | null>(null);
   const [editInitial, setEditInitial] = useState<Record<string, any> | null>(null);
   const openEdit = async () => {
@@ -128,6 +134,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
       setPlans(d.plans || []);
       setPeriodDays(d.periodDays || 30);
       setError(null);
+      setSimState(PartnerSimulation.getState());
     } else {
       setError(d.error || 'Impossible de charger votre espace.');
     }
@@ -137,6 +144,24 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
   useEffect(() => {
     loadMe();
   }, [loadMe]);
+
+  const changeSim = (next: PartnerSimState | null) => {
+    PartnerSimulation.set(next);
+    setSimState(next);
+    setShowForm(false);
+    setEditInitial(null);
+    setTab('jobs');
+    setSimKey(k => k + 1);
+    setLoading(true);
+    loadMe();
+  };
+
+  // La simulation ne doit jamais survivre à la page ni au mode test.
+  useEffect(() => () => PartnerSimulation.set(null), []);
+  useEffect(() => {
+    if (!showE2E && PartnerSimulation.isActive()) changeSim(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showE2E]);
 
   const title = partner ? 'Mon espace prestataire' : 'Devenir prestataire';
   const subtitle = partner ? partner.displayName || partner.businessName : 'Proposez vos services aux citoyens';
@@ -152,6 +177,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
         rightAction={isFounderUser ? <span data-testid="partner-sandbox-switch"><FounderTestSwitch page="partner" isActive={partnerTestMode} onToggle={setPartnerTestMode} /></span> : undefined}
       />
       <div className="flex-1 overflow-y-auto p-4 space-y-4 max-w-2xl w-full mx-auto afrisos-keyboard-scroll-pad">
+        {showE2E && <PartnerSimulationBar state={simState} onSetState={changeSim} />}
         {showE2E && <PartnerE2ETest />}
         {loading && (
           <div className="flex justify-center py-10">
@@ -167,7 +193,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
 
         {!loading && !error && partner && partner.status === 'ACTIVE' && (
           <>
-            <PartnerHeaderCard partner={partner} onChanged={loadMe} />
+            <PartnerHeaderCard key={`h${simKey}`} partner={partner} onChanged={loadMe} />
             <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-white/5 light:bg-black/5">
               {(['jobs', 'plan'] as const).map(id => (
                 <button
@@ -181,9 +207,9 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
               ))}
             </div>
             {tab === 'jobs' ? (
-              <JobsTab partner={partner} onChanged={loadMe} />
+              <JobsTab key={`j${simKey}`} partner={partner} onChanged={loadMe} />
             ) : (
-              <PlanTab partner={partner} plans={plans} periodDays={periodDays} onChanged={loadMe} onOpenWallet={onOpenWallet} />
+              <PlanTab key={`p${simKey}`} partner={partner} plans={plans} periodDays={periodDays} onChanged={loadMe} onOpenWallet={onOpenWallet} />
             )}
           </>
         )}
@@ -334,7 +360,9 @@ const ApplyForm: React.FC<{ onDone: () => void; initial?: Record<string, any> | 
     setErr(null);
     setUploading(label);
     try {
-      const r = await MediaUploadService.uploadFile(file, 'partners/applications');
+      const r = PartnerSimulation.isActive()
+        ? { success: true, objectKey: `simulation/${docId}`, error: undefined }
+        : await MediaUploadService.uploadFile(file, 'partners/applications');
       if (r.success && r.objectKey) setDocs(p => ({ ...p, [docId]: r.objectKey as string }));
       else setErr(r.error || `Échec de l'envoi : ${label}`);
     } catch (e: any) {
