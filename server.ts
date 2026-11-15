@@ -8369,6 +8369,39 @@ app.post("/api/outage/report", async (req, res) => {
   }
 });
 
+// Radar des coupures : coupures signalées dans les dernières 24 h, regroupées par quartier et par type.
+app.get("/api/outage/status", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+  const gate = await assertModuleOperationalForCitizen(req, "outage_radar_card", "Radar des coupures", { defaultStatus: "HIDDEN" });
+  if (!gate.allowed) return res.status(gate.status || 403).json({ success: false, error: gate.error });
+  try {
+    if (!adminDb) return res.json({ success: true, items: [] });
+    const nowIso = new Date().toISOString();
+    const snap = await adminDb.collection("outageReports").where("expiresAt", ">", nowIso).limit(300).get();
+    const groups = new Map<string, { type: string; district: string; communeId: string; reporters: Set<string>; count: number; lastAt: string }>();
+    snap.docs.forEach((d: any) => {
+      const r = d.data();
+      const key = `${r.type}|${String(r.communeId).toLowerCase()}|${String(r.district).toLowerCase()}`;
+      const g = groups.get(key) || { type: r.type, district: r.district, communeId: r.communeId, reporters: new Set<string>(), count: 0, lastAt: "" };
+      g.count += 1;
+      if (r.reporterId) g.reporters.add(String(r.reporterId));
+      if (String(r.createdAt || "") > g.lastAt) g.lastAt = String(r.createdAt || "");
+      groups.set(key, g);
+    });
+    const items = Array.from(groups.values())
+      .map(g => ({ type: g.type, district: g.district, communeId: g.communeId, count: g.count, confirmed: g.reporters.size >= 2, lastAt: g.lastAt }))
+      .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || b.count - a.count || b.lastAt.localeCompare(a.lastAt))
+      .slice(0, 30);
+    return res.json({ success: true, items });
+  } catch (err: any) {
+    console.error("[outage/status]", err?.message || err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
+  }
+});
+
 // File de validation fondateur & modération des signalements d'arnaques
 app.get("/api/admin/scam/pending", async (req, res) => {
   const authUser = await verifyFounderAuth(req);

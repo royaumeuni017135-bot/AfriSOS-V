@@ -1,0 +1,118 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { auth } from '../../config/firebase';
+
+interface OutageItem {
+  type: string;
+  district: string;
+  communeId: string;
+  count: number;
+  confirmed: boolean;
+  lastAt: string;
+}
+
+const TYPES: Array<{ id: string; label: string; icon: string }> = [
+  { id: 'ELECTRICITE', label: 'Électricité', icon: '⚡' },
+  { id: 'EAU', label: 'Eau', icon: '💧' },
+  { id: 'RESEAU', label: 'Réseau / internet', icon: '📶' },
+];
+const typeInfo = (id: string) => TYPES.find(t => t.id === id) || { id, label: id, icon: '⚠️' };
+
+async function call(path: string, body?: any): Promise<any> {
+  const token = await (auth.currentUser as any)?.getIdToken?.();
+  if (!token) return { success: false, message: 'Connectez-vous pour continuer.' };
+  const res = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return res.json().catch(() => ({ success: false, message: 'Réponse invalide.' }));
+}
+
+const ago = (iso: string) => {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  return m < 60 ? `il y a ${m} min` : `il y a ${Math.round(m / 60)} h`;
+};
+
+/** Radar des coupures : ce que les voisins ont signalé dans les dernières 24 h. */
+export const OutageRadarCard: React.FC<{ defaultCommune?: string }> = ({ defaultCommune = '' }) => {
+  const [items, setItems] = useState<OutageItem[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const [type, setType] = useState('ELECTRICITE');
+  const [commune, setCommune] = useState(defaultCommune);
+  const [district, setDistrict] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const d = await call('/api/outage/status');
+    if (d.success) setItems(d.items || []);
+  }, []);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 60000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    const d = await call('/api/outage/report', { type, communeId: commune.trim(), district: district.trim() });
+    setBusy(false);
+    setMsg(d.success ? 'Merci ! Coupure signalée.' : d.message || 'Envoi impossible.');
+    if (d.success) {
+      setOpen(false);
+      load();
+    }
+  };
+
+  if (items === null) return null;
+  const inputCls = 'w-full px-3 py-2 rounded-xl bg-black/5 dark:bg-white/5 border border-gray-300 dark:border-gray-700 text-xs';
+
+  return (
+    <section data-testid="outage-radar" className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-black">📡 Radar des coupures (24 h)</h3>
+        <button type="button" onClick={() => setOpen(o => !o)} className="text-[10px] font-extrabold underline cursor-pointer">
+          {open ? 'Fermer' : 'Signaler une coupure'}
+        </button>
+      </div>
+      {items.length === 0 ? (
+        <p className="text-[11px] opacity-70">Aucune coupure signalée. Tout est calme.</p>
+      ) : (
+        <ul className="space-y-1">
+          {items.slice(0, 6).map((it, i) => {
+            const t = typeInfo(it.type);
+            return (
+              <li key={i} className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="min-w-0 truncate">{t.icon} {t.label} — {it.district}, {it.communeId}</span>
+                <span className={`shrink-0 font-bold ${it.confirmed ? 'text-red-500' : 'opacity-60'}`}>
+                  {it.confirmed ? `confirmée · ${it.count}` : 'à confirmer'} · {ago(it.lastAt)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {msg && <p className="text-[11px] font-bold">{msg}</p>}
+      {open && (
+        <form onSubmit={send} className="space-y-1.5">
+          <div className="flex gap-1.5">
+            {TYPES.map(t => (
+              <button key={t.id} type="button" onClick={() => setType(t.id)} className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${type === t.id ? 'bg-amber-500 text-black border-amber-500' : 'border-gray-400/40'}`}>
+                {t.icon} {t.label}
+              </button>
+            ))}
+          </div>
+          <input className={inputCls} placeholder="Commune (ex. Yopougon)" value={commune} onChange={e => setCommune(e.target.value)} maxLength={80} required />
+          <input className={inputCls} placeholder="Quartier (ex. Niangon)" value={district} onChange={e => setDistrict(e.target.value)} maxLength={80} required />
+          <button type="submit" disabled={busy} className="w-full py-2 rounded-xl bg-amber-500 text-black text-xs font-black cursor-pointer">
+            {busy ? 'Envoi…' : 'Envoyer'}
+          </button>
+          <p className="text-[10px] opacity-60">Une coupure est « confirmée » quand 2 voisins différents la signalent. Limite : 1 signalement par type et par heure.</p>
+        </form>
+      )}
+    </section>
+  );
+};

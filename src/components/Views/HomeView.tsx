@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { OutageRadarCard } from '../shared/OutageRadarCard';
 import { reuseUnchangedPublications } from '../../utils/stablePublications';
 import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { 
@@ -2105,6 +2106,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           6. Fil vertical « Dans ton quartier » (annonce « Le lancement » épinglée en premier) */}
       {renderQuickActionsSection()}
       {renderRecentOfficialAlertSection()}
+      {isModuleVisible('outage_radar_card') && <OutageRadarCard />}
       {renderVigilanceStatusLineSection()}
       {renderCommunityFeedSection()}
 

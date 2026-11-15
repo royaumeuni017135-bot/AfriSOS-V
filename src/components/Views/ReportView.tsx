@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { analyzeScamInput } from '../../shared/scamEngine';
 import { 
   AlertTriangle, 
   MapPin, 
@@ -150,6 +152,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [district, setDistrict] = useState(initialDraft?.district || '');
   const [addressName, setAddressName] = useState(initialDraft?.addressName || '');
   const [description, setDescription] = useState(initialDraft?.description || initialDescription || '');
+  const { isModuleVisible: reportRegistryVisible } = useModuleRegistry();
+  // Alerte anti-arnaque (module « report_scam_hint ») : analyse locale, rien n'est envoyé.
+  const scamHint = React.useMemo(() => {
+    if (!reportRegistryVisible('report_scam_hint') || description.trim().length < 15) return null;
+    const a = analyzeScamInput(description);
+    return a.level === 'PEU_DE_SIGNAUX' ? null : { level: a.level, signals: (a.signals || []).map((x: any) => String(x.label || x)) };
+  }, [description, reportRegistryVisible]);
   const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>(
     (initialDraft?.severity as any) || 'modere'
   );
@@ -846,6 +855,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             rows={4}
             className="w-full p-3.5 rounded-2xl bg-[#0E0E10] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] focus:border-[#D4AF37] text-sm text-white light:text-[#171513] placeholder-gray-400 light:placeholder-[#8C867E] focus:outline-none transition-all resize-none font-sans"
           />
+          {scamHint && (
+            <div data-testid="report-scam-hint" className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-[11px] text-amber-300 light:text-amber-800">
+              ⚠️ <b>Ce texte ressemble à une arnaque.</b> {scamHint.signals[0] ? `(${scamHint.signals[0]}) ` : ''}
+              Si c'est une arnaque, utilisez plutôt « Signaler une arnaque » dans l'application. Ne partagez aucun code ni numéro de carte.
+            </div>
+          )}
           <div className="flex items-center justify-between text-[10px] px-1">
             <span className={description.trim().length >= 10 ? 'text-emerald-400 font-bold' : 'text-gray-300'}>
               {description.trim().length >= 10 ? '✓ Description valide (≥ 10 caractères)' : `${description.trim().length} / 10 min. caractères`}
