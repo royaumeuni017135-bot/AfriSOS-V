@@ -599,3 +599,16 @@ describe('Trois fonctions branchées, cachées par défaut (interrupteurs Fondat
     expect(read('src/components/Views/ServicesView.tsx')).toContain("isModuleVisible('partner_reputation')");
   });
 });
+
+describe('Test de bout en bout prestataire (Fondateur, simulation)', () => {
+  it('affiché seulement au Fondateur, sans écriture en base', () => {
+    const view = read('src/components/Partner/PartnerSpaceView.tsx');
+    expect(view).toContain('showE2E && <PartnerE2ETest />');
+    expect(view).toContain('FounderSandboxService.isFounder');
+    const e2e = read('src/components/Partner/PartnerE2ETest.tsx');
+    expect(e2e).toContain('partner-e2e-test');
+    expect(e2e).toContain('PARTNER_JOB_TRANSITIONS');
+    expect(e2e).not.toContain('fetch(');
+    expect(e2e).not.toContain('setDoc');
+  });
+});

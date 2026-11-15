@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { PartnerE2ETest } from './PartnerE2ETest';
+import { FounderSandboxService } from '../../utils/founderSandbox';
+import { useAuth } from '../../context/AuthContext';
 import { PartnerTierBadge } from '../shared/PartnerTierBadge';
 import { AlertCircle, Briefcase, CheckCircle2, Clock, Crown, Loader2, MapPin, Power, Upload, Wallet as WalletIcon, Wrench } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
@@ -96,6 +99,8 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [partner, setPartner] = useState<MyPartner | null>(null);
+  const { user: e2eUser, firebaseUser: e2eFirebaseUser } = useAuth();
+  const showE2E = FounderSandboxService.isFounder(e2eUser, e2eFirebaseUser);
   const [application, setApplication] = useState<MyApplication | null>(null);
   const [editInitial, setEditInitial] = useState<Record<string, any> | null>(null);
   const openEdit = async () => {
@@ -137,6 +142,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
     <div className="h-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821] overflow-hidden">
       <PageHeader title={title} subtitle={subtitle} icon={Briefcase} onBack={onBack} className="mx-0 mt-0 rounded-none mb-0" />
       <div className="flex-1 overflow-y-auto p-4 space-y-4 max-w-2xl w-full mx-auto afrisos-keyboard-scroll-pad">
+        {showE2E && <PartnerE2ETest />}
         {loading && (
           <div className="flex justify-center py-10">
             <Loader2 className="w-6 h-6 animate-spin text-[#D4AF37]" />
