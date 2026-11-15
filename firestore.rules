@@ -455,7 +455,7 @@ service cloud.firestore {
         isAuthenticated() && 
         resource.data.userId == request.auth.uid &&
         !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['status', 'verificationStatus', 'trustScore', 'rating', 'serviceCategories', 'commissionRate', 'contactPhone', 'planId', 'planExpiresAt', 'completedJobsCount', 'reviewCount', 'acceptanceRate', 'userId', 'isDemo'])
+          .hasAny(['status', 'verificationStatus', 'trustScore', 'rating', 'serviceCategories', 'commissionRate', 'contactPhone', 'planId', 'planExpiresAt', 'completedJobsCount', 'reviewCount', 'acceptanceRate', 'cancellationRate', 'dossierTier', 'userId', 'isDemo'])
       );
       allow delete: if isFounder();
 
