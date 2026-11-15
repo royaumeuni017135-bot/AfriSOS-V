@@ -22310,6 +22310,7 @@ async function startServer() {
     const userData = userDoc.data() || {};
     if (
       targetUid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
+      isSupremeFounderUid(targetUid) ||
       userData.isFounder === true ||
       userData.role === 'SUPER_FOUNDER' ||
       userData.role === 'FOUNDER' ||
@@ -23134,6 +23135,7 @@ async function startServer() {
       statsSnap.docs.forEach(d => { sold[d.id] = Number((d.data() as any)?.sold || 0); });
       const nowMs = Date.now();
       const items = STYLE_CATALOG
+        .filter(i => i.kind !== 'wallpaper')
         .filter(i => !settings.disabled.includes(i.id) || owned.includes(i.id))
         .map(i => {
           const ed = settings.editions[i.id];
@@ -23160,7 +23162,7 @@ async function startServer() {
       const { STYLE_CATALOG } = await import("./src/shared/styleShop");
       const itemId = cleanText(req.body?.itemId, 64);
       const item = STYLE_CATALOG.find(i => i.id === itemId);
-      if (!item) return res.status(404).json({ success: false, error: "Article introuvable." });
+      if (!item || item.kind === 'wallpaper') return res.status(404).json({ success: false, error: "Article introuvable." });
       const settings = await readStyleSettings();
       if (settings.disabled.includes(item.id)) return res.status(409).json({ success: false, error: "Cet article n'est plus disponible." });
       const price = settings.priceOverrides[item.id] ?? item.price;
@@ -23208,7 +23210,7 @@ async function startServer() {
       const { STYLE_CATALOG, styleFieldForKind } = await import("./src/shared/styleShop");
       const kind = cleanText(req.body?.kind, 20);
       const field = styleFieldForKind(kind);
-      if (!field) return res.status(400).json({ success: false, error: "Catégorie invalide." });
+      if (!field || kind === "wallpaper") return res.status(400).json({ success: false, error: "Catégorie invalide." });
       const rawId = req.body?.itemId ? cleanText(req.body.itemId, 64) : "";
       if (rawId) {
         const item = STYLE_CATALOG.find(i => i.id === rawId && i.kind === kind);
@@ -23222,6 +23224,20 @@ async function startServer() {
       console.error("[Style equip]", e);
       return res.status(500).json({ success: false, error: "Erreur d'équipement." });
     }
+  });
+
+  // Fond d'écran : réservé au Fondateur (aucun achat, aucun autre utilisateur).
+  app.post("/api/founder/wallpaper", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized || !f.uid) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const { STYLE_CATALOG } = await import("./src/shared/styleShop");
+    const rawId = req.body?.itemId ? cleanText(req.body.itemId, 64) : "";
+    if (rawId && !STYLE_CATALOG.some(i => i.id === rawId && i.kind === "wallpaper")) {
+      return res.status(404).json({ success: false, error: "Fond introuvable." });
+    }
+    await adminDb.collection("users").doc(f.uid).set({ styleWallpaper: rawId || null, updatedAt: new Date().toISOString() }, { merge: true });
+    return res.json({ success: true, itemId: rawId || null });
   });
 
   app.get("/api/founder/style/settings", async (req, res) => {

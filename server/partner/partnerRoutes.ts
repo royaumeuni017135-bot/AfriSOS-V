@@ -153,6 +153,32 @@ async function findPartnerByUid(db: any, uid: string): Promise<{ id: string; dat
 }
 
 /** Vue sûre d'une fiche prestataire pour son propriétaire (jamais de champ interne inutile). */
+/** Délai (en heures) pendant lequel un candidat peut encore modifier son dossier après l'envoi. Réglable par le Fondateur. */
+const EDIT_WINDOW_DOC = "partnerApplicationSettings";
+let editWindowCache: { hours: number; at: number } | null = null;
+async function readEditWindowHours(db: any): Promise<number> {
+  if (editWindowCache && Date.now() - editWindowCache.at < 20000) return editWindowCache.hours;
+  let hours = Number(process.env.PARTNER_EDIT_WINDOW_HOURS);
+  if (!Number.isFinite(hours) || hours <= 0) hours = 6;
+  try {
+    const snap = await db.collection("systemSettings").doc(EDIT_WINDOW_DOC).get();
+    const h = Number(snap.exists ? snap.data()?.editWindowHours : NaN);
+    if (Number.isFinite(h) && h >= 0) hours = h;
+  } catch {
+    /* valeur par défaut */
+  }
+  hours = Math.min(hours, 72);
+  editWindowCache = { hours, at: Date.now() };
+  return hours;
+}
+function editableUntilIso(app: any, hours: number): string | null {
+  if (!app || app.status !== "PENDING" || !(hours > 0)) return null;
+  const t = Date.parse(app.submittedAt || app.createdAt || "");
+  if (!Number.isFinite(t)) return null;
+  const end = t + hours * 3600 * 1000;
+  return end > Date.now() ? new Date(end).toISOString() : null;
+}
+
 function publicPartnerView(id: string, data: any, config: PartnerPlansConfig) {
   const effectivePlanId = resolveEffectivePlanId(data, config);
   const plan = config.plans[effectivePlanId];
@@ -174,6 +200,7 @@ function publicPartnerView(id: string, data: any, config: PartnerPlansConfig) {
     commissionRate: plan.commissionRate,
     maxActiveJobs: plan.maxActiveJobs,
     badge: plan.badge,
+    dossierTier: data.dossierTier || null,
   };
 }
 
@@ -266,6 +293,24 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
   // ---------------------------------------------------------------------------
   // Mon espace : candidature, fiche prestataire, offre en cours, statistiques
   // ---------------------------------------------------------------------------
+  // Le candidat relit son dossier pour le modifier (seulement pendant le délai autorisé).
+  app.get("/api/partner/application", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    try {
+      const snap = await db.collection("partnerApplications").doc(authUser.uid).get();
+      const a: any = snap.exists ? snap.data() : null;
+      const editableUntil = editableUntilIso(a, await readEditWindowHours(db));
+      if (!a || !editableUntil) return res.status(409).json({ success: false, error: "Le délai de modification est dépassé." });
+      const { verification, duplicateOf, classification, reviewedBy, ...own } = a;
+      return res.json({ success: true, editableUntil, application: own });
+    } catch (err: any) {
+      console.error("[partner/application]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
   app.get("/api/partner/me", async (req, res) => {
     const g = await guard(req, res);
     if (!g) return;
@@ -276,6 +321,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         findPartnerByUid(db, authUser.uid),
         db.collection("partnerApplications").doc(authUser.uid).get(),
       ]);
+      const editHours = await readEditWindowHours(db);
       const application = appSnap.exists
         ? (() => {
             const a = appSnap.data();
@@ -286,6 +332,8 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
               rejectionReason: a.rejectionReason || null,
               createdAt: a.createdAt,
               reviewedAt: a.reviewedAt || null,
+              tier: a.classification?.tier || null,
+              editableUntil: editableUntilIso(a, editHours),
             };
           })()
         : null;
@@ -418,8 +466,9 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       }
       const ref = db.collection("partnerApplications").doc(authUser.uid);
       const snap = await ref.get();
-      if (snap.exists && snap.data()?.status === "PENDING") {
-        return res.status(409).json({ success: false, error: "Votre candidature est déjà en cours d'examen." });
+      const prevApp: any = snap.exists ? snap.data() : null;
+      if (prevApp?.status === "PENDING" && !editableUntilIso(prevApp, await readEditWindowHours(db))) {
+        return res.status(409).json({ success: false, error: "Votre candidature est en cours d'examen : le délai de modification est dépassé." });
       }
       const nowIso = new Date().toISOString();
       // Doublons : même pièce / RCCM / NCC / téléphone dans un autre dossier.
@@ -468,7 +517,8 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         rejectionReason: null,
         createdAt: snap.exists ? snap.data()?.createdAt || nowIso : nowIso,
         updatedAt: nowIso,
-        submittedAt: nowIso,
+        submittedAt: prevApp?.status === "PENDING" ? prevApp.submittedAt || nowIso : nowIso,
+        lastEditedAt: prevApp?.status === "PENDING" ? nowIso : null,
       });
       return res.json({ success: true, message: "Candidature envoyée. Elle sera examinée par l'équipe AfriSOS." });
     } catch (err: any) {
@@ -808,6 +858,22 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
     }
   });
 
+  // Réglage du Fondateur : durée (en heures) de modification d'un dossier après l'envoi. 0 = modification impossible.
+  app.get("/api/admin/partner/settings", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    return res.json({ success: true, editWindowHours: await readEditWindowHours(f.db) });
+  });
+  app.post("/api/admin/partner/settings", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const h = Number(req.body?.editWindowHours);
+    if (!Number.isFinite(h) || h < 0 || h > 72) return res.status(400).json({ success: false, error: "Indiquez un nombre d'heures entre 0 et 72." });
+    await f.db.collection("systemSettings").doc(EDIT_WINDOW_DOC).set({ editWindowHours: h, updatedAt: new Date().toISOString(), updatedBy: f.uid || "founder" }, { merge: true });
+    editWindowCache = null;
+    return res.json({ success: true, editWindowHours: h });
+  });
+
   // Marques de vérification manuelles du Fondateur (identité / RCCM / lieu contrôlés).
   app.post("/api/admin/partner/verify", async (req, res) => {
     const f = await founderOnly(req, res);
@@ -831,6 +897,12 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       const data: any = snap.data();
       const cls = classifyDossier({ ...data, verification, docs: data.docs || { id_front: data.idDocKey, selfie: data.selfieKey, activity_proof: data.proofKey } }, data.duplicateOf || []);
       await ref.update({ verification, classification: { tier: cls.tier, score: cls.score, flags: cls.flags }, updatedAt: nowIso });
+      try {
+        const ps = await f.db.collection("partners").where("userId", "==", applicantUid).limit(1).get();
+        if (!ps.empty) await ps.docs[0].ref.update({ dossierTier: cls.tier, "location.gpsVerified": verification.location === true });
+      } catch {
+        /* le badge sera resynchronisé à la prochaine vérification */
+      }
       return res.json({ success: true, verification, dossier: cls });
     } catch (err: any) {
       console.error("[admin/partner/verify]", err?.message || err);

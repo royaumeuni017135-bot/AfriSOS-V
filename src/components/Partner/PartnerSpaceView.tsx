@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { PartnerTierBadge } from '../shared/PartnerTierBadge';
 import { AlertCircle, Briefcase, CheckCircle2, Clock, Crown, Loader2, MapPin, Power, Upload, Wallet as WalletIcon, Wrench } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { auth } from '../../config/firebase';
@@ -32,6 +33,8 @@ interface MyApplication {
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   businessName: string;
   rejectionReason: string | null;
+  tier?: string | null;
+  editableUntil?: string | null;
 }
 
 interface JobItem {
@@ -94,6 +97,16 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
   const [error, setError] = useState<string | null>(null);
   const [partner, setPartner] = useState<MyPartner | null>(null);
   const [application, setApplication] = useState<MyApplication | null>(null);
+  const [editInitial, setEditInitial] = useState<Record<string, any> | null>(null);
+  const openEdit = async () => {
+    const d: any = await api('/api/partner/application');
+    if (d.success) setEditInitial(d.application);
+    else {
+      setError(d.error || 'Le délai de modification est dépassé.');
+      setLoading(true);
+      loadMe();
+    }
+  };
   const [plans, setPlans] = useState<PartnerPlan[]>([]);
   const [periodDays, setPeriodDays] = useState(30);
   const [showForm, setShowForm] = useState(false);
@@ -165,14 +178,36 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
           </div>
         )}
 
-        {!loading && !error && !partner && application?.status === 'PENDING' && (
+        {!loading && !error && !partner && application?.status === 'PENDING' && !editInitial && (
           <div className={`${card} text-center space-y-2`}>
             <Clock className="w-8 h-8 mx-auto text-[#D4AF37]" />
             <h3 className="text-sm font-black">Candidature en cours d'examen</h3>
             <p className="text-xs text-[#B8B3A5] light:text-[#756F66]">
               L'équipe AfriSOS vérifie vos documents. Vous verrez votre espace ici dès que votre fiche sera validée.
             </p>
+            {application?.tier && application.tier !== 'INCOMPLETE' && (
+              <div className="flex justify-center"><PartnerTierBadge tier={application.tier} /></div>
+            )}
+            {application?.editableUntil && (
+              <>
+                <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">
+                  Vous pouvez encore compléter ou corriger votre dossier jusqu'à {new Date(application.editableUntil).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Passé ce délai, il sera verrouillé pour l'examen.
+                </p>
+                <button type="button" data-testid="partner-edit-application" onClick={openEdit} className={goldBtn}>Modifier mon dossier</button>
+              </>
+            )}
           </div>
+        )}
+
+        {!loading && !error && !partner && application?.status === 'PENDING' && editInitial && (
+          <ApplyForm
+            initial={editInitial}
+            onDone={() => {
+              setEditInitial(null);
+              setLoading(true);
+              loadMe();
+            }}
+          />
         )}
 
         {!loading && !error && !partner && application?.status !== 'PENDING' && !showForm && (
@@ -240,7 +275,8 @@ const Intro: React.FC<{ plans: PartnerPlan[]; periodDays: number; rejection: str
 const sectionTitle = 'text-[10px] font-mono uppercase tracking-wider text-[#D4AF37] pt-2';
 const labelCls = 'text-[10px] font-mono uppercase text-[#B8B3A5] light:text-[#756F66]';
 
-const ApplyForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
+const ApplyForm: React.FC<{ onDone: () => void; initial?: Record<string, any> | null }> = ({ onDone, initial }) => {
+  const ini = initial || {};
   const [f, setF] = useState<Record<string, any>>({
     providerType: 'INDIVIDUAL',
     legalForm: 'INFORMEL',
@@ -252,13 +288,18 @@ const ApplyForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     radiusKm: '10',
     teamSize: '1',
     experienceYears: '1',
+    ...Object.fromEntries(Object.entries(ini).filter(([k, v]) => v !== null && v !== undefined && typeof v !== 'object').map(([k, v]) => [k, typeof v === 'number' ? String(v) : v])),
   });
-  const [categories, setCategories] = useState<string[]>([]);
-  const [languages, setLanguages] = useState<string[]>(['Français']);
-  const [payments, setPayments] = useState<string[]>(['CASH']);
-  const [refs, setRefs] = useState([{ name: '', phone: '', relation: '' }]);
-  const [docs, setDocs] = useState<Record<string, string>>({});
-  const [gps, setGps] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
+  const [categories, setCategories] = useState<string[]>(Array.isArray(ini.categories) ? ini.categories : []);
+  const [languages, setLanguages] = useState<string[]>(Array.isArray(ini.languages) ? ini.languages : ['Français']);
+  const [payments, setPayments] = useState<string[]>(Array.isArray(ini.payments) ? ini.payments : ['CASH']);
+  const [refs, setRefs] = useState<Array<{ name: string; phone: string; relation: string }>>(
+    Array.isArray(ini.references) && ini.references.length ? ini.references : [{ name: '', phone: '', relation: '' }]
+  );
+  const [docs, setDocs] = useState<Record<string, string>>(ini.docs && typeof ini.docs === 'object' ? ini.docs : {});
+  const [gps, setGps] = useState<{ lat: number; lng: number; accuracy: number } | null>(
+    typeof ini.lat === 'number' && typeof ini.lng === 'number' ? { lat: ini.lat, lng: ini.lng, accuracy: Number(ini.gpsAccuracy) || 0 } : null
+  );
   const [gpsBusy, setGpsBusy] = useState(false);
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);

@@ -194,6 +194,17 @@ export const PartnerApplicationsCenter: React.FC = () => {
   const [savingPlans, setSavingPlans] = useState(false);
   const [pendingCount, setPendingCount] = useState<number | null>(null);
 
+  const [editHours, setEditHours] = useState<number | null>(null);
+  useEffect(() => {
+    api('/api/admin/partner/settings').then((d: any) => d?.success && setEditHours(d.editWindowHours)).catch(() => {});
+  }, []);
+  const saveEditHours = async (h: number) => {
+    const d: any = await api('/api/admin/partner/settings', { method: 'POST', body: { editWindowHours: h } });
+    if (d.success) {
+      setEditHours(d.editWindowHours);
+      setMsg(h === 0 ? 'Modification du dossier désactivée.' : `Les candidats peuvent modifier leur dossier pendant ${h} h.`);
+    } else setMsg(d.error || 'Enregistrement impossible.');
+  };
   const [tierFilter, setTierFilter] = useState<'ALL' | DossierTier>('ALL');
   const [live, setLive] = useState<string | null>(null);
 
@@ -302,6 +313,18 @@ export const PartnerApplicationsCenter: React.FC = () => {
             {s === 'PENDING' ? 'À examiner' : s === 'APPROVED' ? 'Validées' : 'Refusées'}
           </button>
         ))}
+      </div>
+
+      <div className={`${box} space-y-1.5`} data-testid="partner-edit-window">
+        <p className="text-[11px] font-extrabold text-[#D4AF37]">⏱ Délai de modification du dossier (après l'envoi)</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[0, 1, 2, 6, 12, 24].map(h => (
+            <button key={h} type="button" onClick={() => saveEditHours(h)} className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${editHours === h ? 'bg-[#D4AF37] text-black' : 'bg-white/5 light:bg-black/5 text-[#B8B3A5]'}`}>
+              {h === 0 ? 'Aucun' : `${h} h`}
+            </button>
+          ))}
+          <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">{editHours === null ? '…' : editHours === 0 ? 'modification impossible' : `actuel : ${editHours} h`}</span>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5" data-testid="partner-tier-filter">

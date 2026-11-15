@@ -519,3 +519,57 @@ describe('Guide « Comment vérifier le RCCM » (Fondateur)', () => {
     expect(src).toContain('navigator.clipboard');
   });
 });
+
+describe('Fonds d\'écran réservés au Fondateur', () => {
+  it('retirés de la boutique, de l\'achat et de l\'équipement citoyen', () => {
+    const srv = read('server.ts');
+    expect(srv).toContain("filter(i => i.kind !== 'wallpaper')");
+    expect(srv).toContain('/api/founder/wallpaper');
+    expect(read('src/components/profile/StyleShopModal.tsx')).toContain('PUBLIC_STYLE_KINDS');
+  });
+  it('appliqués seulement si Fondateur, choisis dans Paramètres', () => {
+    expect(read('src/App.tsx')).toContain('(!isGuest && isSuperFounder)');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('founder-wallpaper');
+  });
+});
+
+describe('Compte Fondateur indestructible', () => {
+  it('serveur : suppression refusée partout, bouton remplacé par un cadenas', () => {
+    const srv = read('server.ts');
+    expect(srv).toContain('isSupremeFounderUid(targetUid)');
+    expect(srv).toContain('Le compte Fondateur ne peut pas être mis en corbeille ni supprimé.');
+    const pv = read('src/components/Views/ProfileView.tsx');
+    expect(pv).toContain('founder-delete-blocked');
+    expect(pv).toContain('founderAccountProtected');
+  });
+});
+
+describe('Badge de confiance client + modification du dossier', () => {
+  it('le serveur limite la modification dans le temps et expose le badge', () => {
+    const src = read('server/partner/partnerRoutes.ts');
+    expect(src).toContain('PARTNER_EDIT_WINDOW_HOURS');
+    expect(src).toContain('/api/partner/application');
+    expect(src).toContain('dossierTier');
+  });
+  it('le client voit le badge, le candidat peut modifier avant la fin du délai', () => {
+    expect(read('src/components/Views/ServicesView.tsx')).toContain('PartnerTierBadge');
+    expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('partner-edit-application');
+    expect(read('src/components/shared/PartnerTierBadge.tsx')).toContain('partner-tier-badge');
+  });
+});
+describe('Raphaël : plus de réponses hors ligne rejouées', () => {
+  it('les réponses locales ne sont gardées que si le téléphone est hors ligne', () => {
+    const src = read('src/components/Views/CopilotView.tsx');
+    expect(src).toContain('navigator.onLine === false');
+    expect(src).toContain('keepCached');
+  });
+});
+
+describe('Délai de modification du dossier réglable par le Fondateur', () => {
+  it('réglage serveur + sélecteur dans le tableau Fondateur', () => {
+    const src = read('server/partner/partnerRoutes.ts');
+    expect(src).toContain('/api/admin/partner/settings');
+    expect(src).toContain('readEditWindowHours');
+    expect(read('src/components/founder/PartnerApplicationsCenter.tsx')).toContain('partner-edit-window');
+  });
+});
