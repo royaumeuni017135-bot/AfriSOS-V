@@ -479,7 +479,7 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
             {dayGroups.map(group => (
               <div key={group.key} className="space-y-3">
                 {/* En-tête de date collant (Sticky) */}
-                <div className="sticky top-14 z-20 py-2 px-3.5 rounded-xl bg-[#121216]/95 light:bg-[#F2EFE9]/95 backdrop-blur-md border border-gray-800/90 light:border-[#DCD7CB] flex items-center justify-between shadow-sm">
+                <div data-testid="expired-date-bar" style={{ top: 'calc(68px + var(--safe-top, 0px))' }} className="sticky z-20 py-2 px-3.5 rounded-xl bg-[#121216]/95 light:bg-[#F2EFE9]/95 backdrop-blur-md border border-gray-800/90 light:border-[#DCD7CB] flex items-center justify-between shadow-sm">
                   <div className="flex items-center gap-2">
                     <Calendar className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C6D1F]" />
                     <span className="text-xs font-black uppercase font-mono text-[#D4AF37] light:text-[#8C6D1F] tracking-wide">

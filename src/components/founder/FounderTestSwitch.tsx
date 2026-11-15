@@ -3,12 +3,13 @@ import { FlaskConical } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { FounderSandboxService } from '../../utils/founderSandbox';
 
-export type FounderTestPageKey = 'sentinel' | 'pro' | 'family';
+export type FounderTestPageKey = 'sentinel' | 'pro' | 'family' | 'partner';
 
 export interface FounderTestModePreferences {
   sentinel: boolean;
   pro: boolean;
   family: boolean;
+  partner: boolean;
 }
 
 const STORAGE_KEY = 'afrisos_founder_test_mode_v1';
@@ -25,11 +26,12 @@ export function getFounderTestModePrefs(): FounderTestModePreferences {
       return {
         sentinel: parsed.sentinel !== false,
         pro: parsed.pro !== false,
-        family: parsed.family !== false
+        family: parsed.family !== false,
+        partner: parsed.partner !== false
       };
     }
   } catch {}
-  return { sentinel: true, pro: true, family: true };
+  return { sentinel: true, pro: true, family: true, partner: true };
 }
 
 /**
