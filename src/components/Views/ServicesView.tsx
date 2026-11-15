@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { PartnerTierBadge } from '../shared/PartnerTierBadge';
+import { PartnerTierBadge, PartnerReputationBadge } from '../shared/PartnerTierBadge';
 import { 
   ArrowLeft, 
   Search, 
@@ -1130,6 +1130,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                   Prestataire Partenaire
                 </span>
                 <PartnerTierBadge tier={(selectedMatch?.partner as any)?.dossierTier} />
+                {selectedMatch?.partner && isModuleVisible('partner_reputation') && (
+                  <PartnerReputationBadge partner={selectedMatch.partner as any} />
+                )}
               </div>
 
               <div className="flex items-center justify-between pt-1">

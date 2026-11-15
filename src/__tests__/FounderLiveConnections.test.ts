@@ -573,3 +573,29 @@ describe('Délai de modification du dossier réglable par le Fondateur', () => {
     expect(read('src/components/founder/PartnerApplicationsCenter.tsx')).toContain('partner-edit-window');
   });
 });
+
+describe('Trois fonctions branchées, cachées par défaut (interrupteurs Fondateur)', () => {
+  it('modules déclarés Masqués par défaut', () => {
+    const src = read('src/config/defaultModules.ts');
+    for (const id of ['outage_radar_card', 'report_scam_hint', 'partner_reputation']) {
+      const i = src.indexOf(`id: '${id}'`);
+      expect(i).toBeGreaterThan(0);
+      expect(src.slice(i, i + 700)).toContain("status: 'HIDDEN'");
+    }
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("'outage_radar_card', 'report_scam_hint', 'partner_reputation'");
+  });
+  it('radar des coupures : lecture serveur protégée par le module + carte sur l\'accueil', () => {
+    expect(read('server.ts')).toContain('/api/outage/status');
+    expect(read('server.ts')).toContain('"outage_radar_card", "Radar des coupures"');
+    expect(read('src/components/Views/HomeView.tsx')).toContain("isModuleVisible('outage_radar_card')");
+  });
+  it('alerte anti-arnaque dans le signalement, analyse locale', () => {
+    const src = read('src/components/Views/ReportView.tsx');
+    expect(src).toContain("report_scam_hint");
+    expect(src).toContain('analyzeScamInput');
+  });
+  it('réputation évolutive côté client', () => {
+    expect(read('src/shared/partnerDossier.ts')).toContain('computeReputation');
+    expect(read('src/components/Views/ServicesView.tsx')).toContain("isModuleVisible('partner_reputation')");
+  });
+});

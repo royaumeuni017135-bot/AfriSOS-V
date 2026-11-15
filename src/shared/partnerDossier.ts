@@ -230,3 +230,37 @@ export function classifyDossier(input: DossierInput, duplicates: string[] = [], 
 
   return { tier, score, checklist, missingRequired, flags, verified };
 }
+
+export type ReputationLevel = 'NEW' | 'RELIABLE' | 'VERY_RELIABLE' | 'EXCELLENT';
+export const REPUTATION_LABELS: Record<ReputationLevel, string> = {
+  NEW: 'Nouveau',
+  RELIABLE: 'Fiable',
+  VERY_RELIABLE: 'Très fiable',
+  EXCELLENT: 'Excellent',
+};
+
+export interface ReputationInput {
+  completedJobsCount?: number;
+  rating?: number; // 0..5
+  reviewCount?: number;
+  cancellationRate?: number; // 0..100
+  dossierTier?: string | null;
+}
+
+/**
+ * Niveau de réputation évolutif : il monte avec les interventions réussies et les notes,
+ * et ne peut pas dépasser « Fiable » tant que le dossier n'est pas au moins Argent.
+ */
+export function computeReputation(p: ReputationInput): { level: ReputationLevel; label: string; jobs: number } {
+  const jobs = Math.max(0, Math.round(Number(p.completedJobsCount) || 0));
+  const reviews = Math.max(0, Math.round(Number(p.reviewCount) || 0));
+  const rating = Number(p.rating) || 0;
+  const cancel = Number(p.cancellationRate) || 0;
+  const tierOk = p.dossierTier === 'ARGENT' || p.dossierTier === 'OR';
+  let level: ReputationLevel = 'NEW';
+  const goodRating = reviews < 3 ? true : rating >= 4;
+  if (jobs >= 3 && goodRating && cancel <= 30) level = 'RELIABLE';
+  if (tierOk && jobs >= 10 && reviews >= 5 && rating >= 4.2 && cancel <= 20) level = 'VERY_RELIABLE';
+  if (p.dossierTier === 'OR' && jobs >= 30 && reviews >= 15 && rating >= 4.6 && cancel <= 10) level = 'EXCELLENT';
+  return { level, label: REPUTATION_LABELS[level], jobs };
+}
