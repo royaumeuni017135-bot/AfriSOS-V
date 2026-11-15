@@ -6068,6 +6068,26 @@ app.post("/api/services/request", async (req, res) => {
     });
   }
 
+  // Règle de clôture : pas de nouvelle demande tant qu'une intervention terminée n'a pas été confirmée par le client.
+  if (adminDb) {
+    try {
+      const prev = await adminDb.collection("serviceRequests").where("userId", "==", authUser.uid).limit(50).get();
+      const unconfirmed = prev.docs.some((d: any) => {
+        const r = d.data();
+        return r.status === "COMPLETED" && r.partnerCommission?.status === "PENDING_CONFIRMATION";
+      });
+      if (unconfirmed) {
+        return res.status(409).json({
+          success: false,
+          error: "Confirmez d'abord votre intervention précédente (travail fait ? accord ?) avant de faire une nouvelle demande.",
+          message: "Confirmez d'abord votre intervention précédente (travail fait ? accord ?) avant de faire une nouvelle demande."
+        });
+      }
+    } catch (e) {
+      console.warn("[services/request] contrôle de clôture indisponible:", (e as any)?.message || e);
+    }
+  }
+
   // Validation location
   const lat = location?.lat;
   const lng = location?.lng;

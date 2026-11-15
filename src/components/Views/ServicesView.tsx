@@ -179,13 +179,16 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     };
   }, []);
 
-  const rawPhone = (partnerContactPhone || contactSettings?.phone || '').trim();
-  const hasRealPhone = Boolean(rawPhone && rawPhone.replace(/\D/g, '').length >= 8 && !rawPhone.includes('01 02 03') && !rawPhone.includes('010203'));
-  const realSupportPhone = hasRealPhone ? rawPhone : '';
 
   // Request & Wallet State
   const [activeRequest, setActiveRequest] = useState<ServiceRequest | null>(null);
   const [requestHistory, setRequestHistory] = useState<ServiceRequest[]>([]);
+
+  // Le numéro du prestataire n'apparaît qu'une fois la demande acceptée dans AfriSOS (sinon : numéro du support).
+  const partnerAccepted = Boolean(activeRequest && ['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(activeRequest.status));
+  const rawPhone = ((partnerAccepted ? partnerContactPhone : null) || contactSettings?.phone || '').trim();
+  const hasRealPhone = Boolean(rawPhone && rawPhone.replace(/\D/g, '').length >= 8 && !rawPhone.includes('01 02 03') && !rawPhone.includes('010203'));
+  const realSupportPhone = hasRealPhone ? rawPhone : '';
   const userId = user?.id || 'demo_user';
   const { balance: userWalletBalance } = useWalletBalance(userId);
   const [isLoading, setIsLoading] = useState(false);
@@ -299,6 +302,14 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     // Check Wallet Balance
     if (userWalletBalance < estimatedPrice) {
       // Wallet balance insufficient alert is displayed in RECAP
+      return;
+    }
+
+    const unconfirmedPrev = [activeRequest, ...requestHistory].some(
+      r => r && r.status === 'COMPLETED' && (r as any).partnerCommission?.status === 'PENDING_CONFIRMATION'
+    );
+    if (unconfirmedPrev) {
+      alert("Confirmez d'abord votre intervention précédente (travail fait ? accord ?) avant de faire une nouvelle demande.");
       return;
     }
 
