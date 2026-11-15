@@ -261,7 +261,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Outils de test (notification, apparence SOS) : réservés au SEUL Fondateur Suprême
   // (reconnu par UID ou claim, jamais par e-mail ; ni cofondateurs, ni utilisateurs normaux).
   const hasSupremeFounderClaim = useSupremeFounderClaim();
-  const [founderWallpaperId, setFounderWallpaperId] = useState<string>((user as any)?.styleWallpaper || '');
+  const [founderWallpaperId, setFounderWallpaperId] = useState<string>((currentUser as any)?.styleWallpaper || '');
   const canTestPush = Boolean(
     !isGuest &&
     (hasSupremeFounderClaim || isSupremeFounder(firebaseUser) || isSupremeFounder(currentUser))
