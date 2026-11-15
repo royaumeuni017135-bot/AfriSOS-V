@@ -803,6 +803,133 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
   // ---------------------------------------------------------------------------
   // Abonnement à une offre payante (débit des crédits AfriSOS)
   // ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
+  // Profil public & portfolio du prestataire
+  // ---------------------------------------------------------------------------
+  function sanitizeProfile(raw: any) {
+    const list = (v: unknown, max: number, len: number) =>
+      (Array.isArray(v) ? v : []).map(x => cleanText(x, len)).filter(Boolean).slice(0, max);
+    const prices = (Array.isArray(raw?.prices) ? raw.prices : [])
+      .map((x: any) => ({ label: cleanText(x?.label, 60), price: Math.max(0, Math.min(10_000_000, Math.round(Number(x?.price) || 0))) }))
+      .filter((x: any) => x.label)
+      .slice(0, 10);
+    const portfolio = (Array.isArray(raw?.portfolio) ? raw.portfolio : [])
+      .map((x: any, i: number) => ({
+        id: cleanText(x?.id, 40) || `p${Date.now().toString(36)}${i}`,
+        url: String(x?.url || "").trim().slice(0, 600),
+        caption: cleanText(x?.caption, 120),
+      }))
+      .filter((x: any) => /^https:\/\//i.test(x.url))
+      .slice(0, 12);
+    return {
+      tagline: cleanText(raw?.tagline, 80),
+      bio: cleanText(raw?.bio, 600),
+      specialties: list(raw?.specialties, 8, 40),
+      prices,
+      hours: cleanText(raw?.hours, 120),
+      zones: cleanText(raw?.zones, 120),
+      portfolio,
+    };
+  }
+
+  app.get("/api/partner/profile", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    try {
+      const partner = await findPartnerByUid(db, authUser.uid);
+      if (!partner || partner.data.status !== "ACTIVE") {
+        return res.status(403).json({ success: false, error: "Espace réservé aux prestataires validés." });
+      }
+      return res.json({ success: true, profile: sanitizeProfile(partner.data.profile || {}) });
+    } catch (err: any) {
+      console.error("[partner/profile:get]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/partner/profile", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    if (await rateLimited(res, "partner_profile_user", authUser.uid, 40, 60 * 60 * 1000)) return;
+    try {
+      const partner = await findPartnerByUid(db, authUser.uid);
+      if (!partner || partner.data.status !== "ACTIVE") {
+        return res.status(403).json({ success: false, error: "Espace réservé aux prestataires validés." });
+      }
+      const profile = { ...sanitizeProfile(req.body || {}), updatedAt: new Date().toISOString() };
+      await db.collection("partners").doc(partner.id).update({ profile, updatedAt: profile.updatedAt });
+      return res.json({ success: true, profile });
+    } catch (err: any) {
+      console.error("[partner/profile:set]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Statistiques du prestataire (calculées à partir de ses interventions)
+  // ---------------------------------------------------------------------------
+  app.get("/api/partner/stats", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    try {
+      const partner = await findPartnerByUid(db, authUser.uid);
+      if (!partner || partner.data.status !== "ACTIVE") {
+        return res.status(403).json({ success: false, error: "Espace réservé aux prestataires validés." });
+      }
+      const snap = await db.collection("serviceRequests").where("assignedPartnerId", "==", partner.id).limit(300).get();
+      const since30 = Date.now() - 30 * 24 * 3600 * 1000;
+      let completed = 0;
+      let inProgress = 0;
+      let last30 = 0;
+      let earnedNet = 0;
+      let commissionPaid = 0;
+      let commissionPending = 0;
+      const reviews: any[] = [];
+      for (const d of snap.docs) {
+        const r: any = d.data();
+        if (PARTNER_ACTIVE_STATUSES.includes(r.status) && !["SENT", "MATCHED"].includes(r.status)) inProgress += 1;
+        if (r.status === "COMPLETED") {
+          completed += 1;
+          if (Date.parse(r.completedAt || "") >= since30) last30 += 1;
+          const pc = r.partnerCommission;
+          if (pc && !["WAIVED", "REFUNDED"].includes(pc.status)) {
+            earnedNet += Number(pc.partnerNetXof) || 0;
+            if (pc.status === "CHARGED" || pc.status === "PARTIAL") commissionPaid += Number(pc.chargedXof) || 0;
+            if (pc.status === "PENDING_CONFIRMATION" || pc.status === "DISPUTED") commissionPending += Number(pc.commissionXof) || 0;
+          }
+        }
+        if (r.rating?.stars) {
+          reviews.push({ stars: Number(r.rating.stars) || 0, comment: cleanText(r.rating.comment, 300), createdAt: r.rating.createdAt || "" });
+        }
+      }
+      reviews.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      const sums = partner.data.ratingSums || { n: 0 };
+      const n = Number(sums.n) || 0;
+      const avg = (k: string) => (n > 0 ? Math.round(((Number(sums[k]) || 0) / n) * 10) / 10 : 0);
+      return res.json({
+        success: true,
+        stats: {
+          completed,
+          inProgress,
+          last30,
+          earnedNet,
+          commissionPaid,
+          commissionPending,
+          rating: Number(partner.data.rating) || 0,
+          reviewCount: Number(partner.data.reviewCount) || 0,
+          criteria: { punctuality: avg("punctuality"), quality: avg("quality"), price: avg("price"), courtesy: avg("courtesy") },
+          reviews: reviews.slice(0, 10),
+        },
+      });
+    } catch (err: any) {
+      console.error("[partner/stats]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
   app.post("/api/partner/plan/subscribe", async (req, res) => {
     const g = await guard(req, res);
     if (!g) return;

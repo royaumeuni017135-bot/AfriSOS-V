@@ -745,6 +745,16 @@ export type PartnerStatus = 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'REJ
 export type VerificationStatus = 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type AvailabilityStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
 
+export interface PartnerProfile {
+  tagline?: string;
+  bio?: string;
+  specialties?: string[];
+  prices?: { label: string; price: number }[];
+  hours?: string;
+  zones?: string;
+  portfolio?: { id: string; url: string; caption?: string }[];
+}
+
 export interface Partner {
   partnerId: string;
   userId: string;
@@ -773,6 +783,8 @@ export interface Partner {
   planId?: 'BASIC' | 'PRO' | 'PREMIUM';
   planExpiresAt?: string | null;
   contactPhone?: string;
+  /** Présentation et réalisations du prestataire (écrites par le serveur). */
+  profile?: PartnerProfile;
   isDemo?: boolean;
   createdAt: string;
   updatedAt: string;

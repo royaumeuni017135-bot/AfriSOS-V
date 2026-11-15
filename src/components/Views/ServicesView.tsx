@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { PartnerTierBadge, PartnerReputationBadge } from '../shared/PartnerTierBadge';
+import { PartnerProfileCard, partnerProfileHasContent } from '../shared/PartnerProfileCard';
 import { 
   ArrowLeft, 
   Search, 
@@ -153,6 +154,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const [selectedMatch, setSelectedMatch] = useState<PartnerMatchScore | null>(null);
   const [partnerContactPhone, setPartnerContactPhone] = useState<string | null>(null);
   const [expandedPartnerId, setExpandedPartnerId] = useState<string | null>(null);
+  const [profileOpenId, setProfileOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     if (selectedMatch?.partner?.partnerId) {
@@ -872,6 +874,22 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                           {partner.rating.toFixed(1)}
                         </span>
                       </div>
+
+                      {partnerProfileHasContent((partner as any).profile) && (
+                        <div className="mt-3 pt-3 border-t border-[#181818] light:border-[#D8D0C2]">
+                          <button
+                            type="button"
+                            onClick={() => setProfileOpenId(profileOpenId === partner.partnerId ? null : partner.partnerId)}
+                            className="w-full flex items-center justify-between text-[11px] font-bold text-[#D4AF37] hover:underline cursor-pointer"
+                          >
+                            <span>Voir le profil et les réalisations</span>
+                            <span className="font-mono text-[9px]">{profileOpenId === partner.partnerId ? 'Masquer' : 'Afficher'}</span>
+                          </button>
+                          {profileOpenId === partner.partnerId && (
+                            <PartnerProfileCard profile={(partner as any).profile} className="mt-2.5 text-[#F5F1E6] light:text-[#2D2821]" />
+                          )}
+                        </div>
+                      )}
 
                       {/* Explanations Accordion */}
                       {matchingSub.active && (

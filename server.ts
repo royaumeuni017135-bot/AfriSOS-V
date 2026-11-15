@@ -5750,6 +5750,7 @@ const ALLOWED_R2_FOLDERS = new Set([
   "announcements/videos",
   "missing-persons",
   "partners/applications",
+  "partners/portfolio",
 ]);
 
 const ALLOWED_R2_MIME_TYPES = new Set([
