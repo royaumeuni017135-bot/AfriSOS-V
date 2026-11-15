@@ -6,6 +6,8 @@ import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/Founder
 import { FounderSandboxService } from '../../utils/founderSandbox';
 import { useAuth } from '../../context/AuthContext';
 import { PartnerTierBadge } from '../shared/PartnerTierBadge';
+import { PartnerProfileCard, partnerProfileHasContent } from '../shared/PartnerProfileCard';
+import type { PartnerProfile } from '../../types';
 import { AlertCircle, Briefcase, CheckCircle2, Clock, Crown, Loader2, MapPin, Power, Upload, Wallet as WalletIcon, Wrench } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { auth } from '../../config/firebase';
@@ -124,7 +126,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
   const [plans, setPlans] = useState<PartnerPlan[]>([]);
   const [periodDays, setPeriodDays] = useState(30);
   const [showForm, setShowForm] = useState(false);
-  const [tab, setTab] = useState<'jobs' | 'plan'>('jobs');
+  const [tab, setTab] = useState<'jobs' | 'stats' | 'profile' | 'plan'>('jobs');
 
   const loadMe = useCallback(async () => {
     const d: any = await api('/api/partner/me');
@@ -194,20 +196,24 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
         {!loading && !error && partner && partner.status === 'ACTIVE' && (
           <>
             <PartnerHeaderCard key={`h${simKey}`} partner={partner} onChanged={loadMe} />
-            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-white/5 light:bg-black/5">
-              {(['jobs', 'plan'] as const).map(id => (
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-white/5 light:bg-black/5">
+              {(['jobs', 'stats', 'profile', 'plan'] as const).map(id => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setTab(id)}
                   className={`py-2 rounded-xl text-[11px] font-extrabold cursor-pointer ${tab === id ? 'bg-[#D4AF37] text-black' : 'text-[#B8B3A5] light:text-[#756F66]'}`}
                 >
-                  {id === 'jobs' ? 'Demandes' : 'Mon offre'}
+                  {id === 'jobs' ? 'Demandes' : id === 'stats' ? 'Chiffres' : id === 'profile' ? 'Portfolio' : 'Mon offre'}
                 </button>
               ))}
             </div>
             {tab === 'jobs' ? (
               <JobsTab key={`j${simKey}`} partner={partner} onChanged={loadMe} />
+            ) : tab === 'stats' ? (
+              <StatsTab key={`s${simKey}`} />
+            ) : tab === 'profile' ? (
+              <ProfileTab key={`f${simKey}`} />
             ) : (
               <PlanTab key={`p${simKey}`} partner={partner} plans={plans} periodDays={periodDays} onChanged={loadMe} onOpenWallet={onOpenWallet} />
             )}
@@ -879,6 +885,247 @@ const PlanTab: React.FC<{ partner: MyPartner; plans: PartnerPlan[]; periodDays: 
       <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">
         Si une offre payante expire, vous repassez automatiquement à l'offre Essentiel. La commission est calculée sur chaque intervention terminée.
       </p>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+
+const StatsTab: React.FC = () => {
+  const [stats, setStats] = useState<any | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const d: any = await api('/api/partner/stats');
+      if (!alive) return;
+      if (d.success) setStats(d.stats);
+      else setErr(d.error || 'Impossible de charger vos chiffres.');
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (err) return <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-400">{err}</div>;
+  if (!stats) {
+    return (
+      <div className="flex justify-center py-8">
+        <Loader2 className="w-5 h-5 animate-spin text-[#D4AF37]" />
+      </div>
+    );
+  }
+  const money = (n: number) => `${(Number(n) || 0).toLocaleString('fr-FR')} FCFA`;
+  const tile = (label: string, value: string, hint?: string) => (
+    <div className={`${card} space-y-0.5`}>
+      <p className="text-[10px] font-bold uppercase tracking-wide text-[#B8B3A5] light:text-[#756F66]">{label}</p>
+      <p className="text-base font-black text-[#D4AF37]">{value}</p>
+      {hint && <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">{hint}</p>}
+    </div>
+  );
+  const crit: [string, string][] = [['punctuality', 'Ponctualité'], ['quality', 'Qualité du travail'], ['price', 'Prix'], ['courtesy', 'Courtoisie']];
+  return (
+    <div className="space-y-3" data-testid="partner-stats">
+      <div className="grid grid-cols-2 gap-2">
+        {tile('Interventions terminées', String(stats.completed), `${stats.last30} sur les 30 derniers jours`)}
+        {tile('En cours', String(stats.inProgress))}
+        {tile('Gains nets', money(stats.earnedNet), 'après commission AfriSOS')}
+        {tile('Note moyenne', stats.reviewCount ? `${Number(stats.rating).toFixed(1)} / 5` : '—', `${stats.reviewCount} avis`)}
+        {tile('Commissions payées', money(stats.commissionPaid))}
+        {tile('Commissions en attente', money(stats.commissionPending), 'après confirmation du client')}
+      </div>
+      {stats.reviewCount > 0 && (
+        <Section title="Vos notes par critère">
+          <div className={`${card} space-y-1.5`}>
+            {crit.map(([k, label]) => (
+              <div key={k} className="flex items-center justify-between gap-2 text-xs">
+                <span>{label}</span>
+                <span className="font-black text-[#D4AF37]">{stats.criteria?.[k] ? `${stats.criteria[k]} / 5` : '—'}</span>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+      <Section title="Derniers avis de vos clients">
+        {(stats.reviews || []).length === 0 && <Empty text="Pas encore d'avis. Ils apparaîtront ici après vos premières interventions confirmées." />}
+        {(stats.reviews || []).map((r: any, i: number) => (
+          <div key={i} className={`${card} space-y-1`}>
+            <p className="text-xs font-black text-[#D4AF37]">{'★'.repeat(Math.max(0, Math.min(5, r.stars)))}{'☆'.repeat(5 - Math.max(0, Math.min(5, r.stars)))}</p>
+            {r.comment && <p className="text-[11px]">{r.comment}</p>}
+          </div>
+        ))}
+      </Section>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+
+const ProfileTab: React.FC = () => {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [tagline, setTagline] = useState('');
+  const [bio, setBio] = useState('');
+  const [specialties, setSpecialties] = useState('');
+  const [hours, setHours] = useState('');
+  const [zones, setZones] = useState('');
+  const [prices, setPrices] = useState<{ label: string; price: string }[]>([]);
+  const [portfolio, setPortfolio] = useState<{ id: string; url: string; caption: string }[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const d: any = await api('/api/partner/profile');
+      if (!alive) return;
+      if (d.success) {
+        const p = d.profile || {};
+        setTagline(p.tagline || '');
+        setBio(p.bio || '');
+        setSpecialties((p.specialties || []).join(', '));
+        setHours(p.hours || '');
+        setZones(p.zones || '');
+        setPrices((p.prices || []).map((x: any) => ({ label: x.label, price: String(x.price || '') })));
+        setPortfolio((p.portfolio || []).map((x: any) => ({ id: x.id, url: x.url, caption: x.caption || '' })));
+      } else {
+        setMsg({ ok: false, text: d.error || 'Impossible de charger votre profil.' });
+      }
+      setLoading(false);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const current = (): PartnerProfile => ({
+    tagline,
+    bio,
+    specialties: specialties.split(',').map(x => x.trim()).filter(Boolean),
+    hours,
+    zones,
+    prices: prices.filter(x => x.label.trim()).map(x => ({ label: x.label.trim(), price: Number(x.price) || 0 })),
+    portfolio,
+  });
+
+  const addPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    if (portfolio.length >= 12) {
+      setMsg({ ok: false, text: 'Maximum 12 photos.' });
+      return;
+    }
+    setMsg(null);
+    setUploading(true);
+    try {
+      const r: any = PartnerSimulation.isActive()
+        ? { success: true, mediaUrl: URL.createObjectURL(file) }
+        : await MediaUploadService.uploadFile(file, 'partners/portfolio');
+      if (r.success && r.mediaUrl) setPortfolio(p => [...p, { id: `p${Date.now().toString(36)}`, url: r.mediaUrl as string, caption: '' }]);
+      else setMsg({ ok: false, text: r.error || "Échec de l'envoi de la photo." });
+    } catch (e: any) {
+      setMsg({ ok: false, text: e?.message || "Échec de l'envoi de la photo." });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setMsg(null);
+    const body = current();
+    const d: any = await api('/api/partner/profile', { method: 'POST', body: { ...body, prices: body.prices } });
+    setSaving(false);
+    setMsg(d.success ? { ok: true, text: 'Profil enregistré. Les clients le voient dans les résultats.' } : { ok: false, text: d.error || "Impossible d'enregistrer." });
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-8">
+        <Loader2 className="w-5 h-5 animate-spin text-[#D4AF37]" />
+      </div>
+    );
+  }
+
+  const filled = [tagline, bio, specialties, hours || zones, prices.length ? 'x' : '', portfolio.length >= 3 ? 'x' : ''].filter(Boolean).length;
+
+  return (
+    <div className="space-y-3" data-testid="partner-profile-tab">
+      <div className={`${card} space-y-1`}>
+        <div className="flex items-center justify-between text-xs font-black">
+          <span>Profil complété</span>
+          <span className="text-[#D4AF37]">{filled}/6</span>
+        </div>
+        <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+          <div className="h-full bg-[#D4AF37]" style={{ width: `${(filled / 6) * 100}%` }} />
+        </div>
+        <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Un profil complet avec au moins 3 photos de vos réalisations rassure les clients.</p>
+      </div>
+
+      {msg && (
+        <div className={`p-3 rounded-xl text-xs flex gap-2 border ${msg.ok ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-red-500/10 border-red-500/30 text-red-400'}`}>
+          {msg.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+          <span>{msg.text}</span>
+        </div>
+      )}
+
+      {preview ? (
+        <div className={`${card} space-y-3`}>
+          <p className="text-[10px] font-black uppercase tracking-wide text-[#D4AF37]">Aperçu : ce que voit un client</p>
+          {partnerProfileHasContent(current()) ? <PartnerProfileCard profile={current()} /> : <Empty text="Rien à afficher pour le moment." />}
+          <button type="button" onClick={() => setPreview(false)} className={`${ghostBtn} w-full`}>Revenir à la modification</button>
+        </div>
+      ) : (
+        <>
+          <Section title="Présentation">
+            <input className={inputCls} placeholder="Votre phrase d'accroche (ex : Dépannage auto 24h/24 à Yopougon)" maxLength={80} value={tagline} onChange={e => setTagline(e.target.value)} />
+            <textarea className={inputCls} rows={4} placeholder="Présentez-vous : expérience, méthode de travail, ce qui vous distingue…" maxLength={600} value={bio} onChange={e => setBio(e.target.value)} />
+            <input className={inputCls} placeholder="Spécialités, séparées par des virgules (ex : Batterie, Démarrage, Freins)" value={specialties} onChange={e => setSpecialties(e.target.value)} />
+            <input className={inputCls} placeholder="Horaires (ex : Lun-Sam 7h-20h, urgences 24h/24)" maxLength={120} value={hours} onChange={e => setHours(e.target.value)} />
+            <input className={inputCls} placeholder="Zones couvertes (ex : Yopougon, Abobo, Cocody)" maxLength={120} value={zones} onChange={e => setZones(e.target.value)} />
+          </Section>
+
+          <Section title="Tarifs indicatifs">
+            {prices.map((x, i) => (
+              <div key={i} className="flex gap-2">
+                <input className={inputCls} placeholder="Service (ex : Déplacement)" value={x.label} onChange={e => setPrices(p => p.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)))} />
+                <input className={`${inputCls} !w-28`} inputMode="numeric" placeholder="FCFA" value={x.price} onChange={e => setPrices(p => p.map((y, j) => (j === i ? { ...y, price: e.target.value.replace(/\D/g, '') } : y)))} />
+                <button type="button" aria-label="Retirer" onClick={() => setPrices(p => p.filter((_, j) => j !== i))} className={ghostBtn}>✕</button>
+              </div>
+            ))}
+            {prices.length < 10 && (
+              <button type="button" onClick={() => setPrices(p => [...p, { label: '', price: '' }])} className={ghostBtn}>+ Ajouter un tarif</button>
+            )}
+            <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Laissez 0 ou vide pour « sur devis ».</p>
+          </Section>
+
+          <Section title={`Portfolio : vos réalisations (${portfolio.length}/12)`}>
+            <div className="grid grid-cols-3 gap-2">
+              {portfolio.map(ph => (
+                <div key={ph.id} className="space-y-1">
+                  <div className="relative aspect-square rounded-lg overflow-hidden bg-black/20">
+                    <img src={ph.url} alt={ph.caption || 'Réalisation'} className="w-full h-full object-cover" />
+                    <button type="button" aria-label="Retirer la photo" onClick={() => setPortfolio(p => p.filter(x => x.id !== ph.id))} className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white text-[11px] cursor-pointer">✕</button>
+                  </div>
+                  <input className="w-full px-1.5 py-1 rounded-md bg-transparent border border-white/10 text-[10px]" placeholder="Légende" maxLength={120} value={ph.caption} onChange={e => setPortfolio(p => p.map(x => (x.id === ph.id ? { ...x, caption: e.target.value } : x)))} />
+                </div>
+              ))}
+            </div>
+            {portfolio.length < 12 && (
+              <label className="flex items-center justify-center gap-2 p-3 rounded-xl border border-dashed border-[#D4AF37]/40 cursor-pointer text-xs font-bold">
+                <Upload className="w-4 h-4 text-[#D4AF37]" />
+                {uploading ? 'Envoi…' : 'Ajouter une photo'}
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={uploading} onChange={e => { addPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+            )}
+          </Section>
+
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setPreview(true)} className={`${ghostBtn} flex-1`}>Voir comme un client</button>
+            <button type="button" disabled={saving || uploading} onClick={save} className={`${goldBtn} flex-1`}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
+          </div>
+        </>
+      )}
     </div>
   );
 };

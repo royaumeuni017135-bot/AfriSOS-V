@@ -39,6 +39,7 @@ let availability: 'AVAILABLE' | 'BUSY' | 'OFFLINE' = 'OFFLINE';
 let planId: 'BASIC' | 'PRO' | 'PREMIUM' = 'BASIC';
 let open: any[] = [];
 let mine: any[] = [];
+let profile: any = {};
 
 const SAMPLE_JOB = {
   requestId: 'SIM-0001',
@@ -67,6 +68,7 @@ function pendingCommission(price: number) {
 }
 
 function rebuild(s: PartnerSimState) {
+  profile = {};
   availability = s >= 4 ? 'AVAILABLE' : 'OFFLINE';
   planId = s === 7 ? 'PRO' : 'BASIC';
   open = [];
@@ -185,6 +187,34 @@ export const PartnerSimulation = {
         return { success: true };
       }
       return { success: false, error: 'Offre inconnue (simulation).' };
+    }
+
+    if (path === '/api/partner/profile') {
+      if (method === 'POST') {
+        profile = { ...body };
+        return { success: true, profile };
+      }
+      return { success: true, profile };
+    }
+
+    if (path === '/api/partner/stats') {
+      const done = state !== null && state >= 6;
+      const c = done ? pendingCommission(SAMPLE_JOB.estimatedPrice) : null;
+      return {
+        success: true,
+        stats: {
+          completed: done ? 1 : 0,
+          inProgress: state === 5 ? 1 : 0,
+          last30: done ? 1 : 0,
+          earnedNet: c ? c.partnerNetXof : 0,
+          commissionPaid: 0,
+          commissionPending: c ? c.commissionXof : 0,
+          rating: done ? 4.8 : 0,
+          reviewCount: done ? 1 : 0,
+          criteria: done ? { punctuality: 5, quality: 5, price: 4, courtesy: 5 } : { punctuality: 0, quality: 0, price: 0, courtesy: 0 },
+          reviews: done ? [{ stars: 5, comment: 'Arrivé vite, travail propre. Merci ! (simulation)', createdAt: new Date().toISOString() }] : [],
+        },
+      };
     }
 
     return { success: false, error: 'Action non disponible en simulation.' };
