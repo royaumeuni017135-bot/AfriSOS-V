@@ -612,3 +612,10 @@ describe('Test de bout en bout prestataire (Fondateur, simulation)', () => {
     expect(e2e).not.toContain('setDoc');
   });
 });
+
+describe('Règles Firestore : le prestataire ne peut pas se donner son propre badge', () => {
+  it('dossierTier et cancellationRate sont protégés', () => {
+    const rules = read('firestore.rules');
+    expect(rules).toContain("'cancellationRate', 'dossierTier'");
+  });
+});
