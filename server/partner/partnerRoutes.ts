@@ -844,7 +844,9 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       }))
       .filter((x: any) => /^https:\/\//i.test(x.url))
       .slice(0, 12);
+    const photo = String(raw?.photo || "").trim().slice(0, 600);
     return {
+      photo: /^https:\/\//i.test(photo) ? photo : "",
       tagline: cleanText(raw?.tagline, 80),
       bio: cleanText(raw?.bio, 600),
       specialties: list(raw?.specialties, 8, 40),
@@ -853,6 +855,22 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       zones: cleanText(raw?.zones, 120),
       portfolio,
     };
+  }
+
+  // Faits issus du dossier (non modifiables par le prestataire) : expérience, langues, paiements acceptés…
+  async function loadFacts(db: any, uid: string, partnerData: any) {
+    try {
+      const a: any = (await db.collection("partnerApplications").doc(uid).get()).data() || {};
+      return {
+        experienceYears: Math.max(0, Math.round(Number(a.experienceYears) || 0)),
+        languages: Array.isArray(a.languages) ? a.languages.map((x: unknown) => cleanText(x, 20)).filter(Boolean).slice(0, 8) : [],
+        payments: Array.isArray(a.payments) ? a.payments.map((x: unknown) => cleanText(x, 20)).filter(Boolean).slice(0, 8) : [],
+        providerType: cleanText(a.providerType, 20),
+        memberSince: String(partnerData?.createdAt || ""),
+      };
+    } catch {
+      return { memberSince: String(partnerData?.createdAt || "") };
+    }
   }
 
   app.get("/api/partner/profile", async (req, res) => {
@@ -864,7 +882,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       if (!partner || partner.data.status !== "ACTIVE") {
         return res.status(403).json({ success: false, error: "Espace réservé aux prestataires validés." });
       }
-      return res.json({ success: true, profile: sanitizeProfile(partner.data.profile || {}) });
+      return res.json({ success: true, profile: { ...sanitizeProfile(partner.data.profile || {}), facts: await loadFacts(db, authUser.uid, partner.data) } });
     } catch (err: any) {
       console.error("[partner/profile:get]", err?.message || err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
@@ -881,7 +899,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       if (!partner || partner.data.status !== "ACTIVE") {
         return res.status(403).json({ success: false, error: "Espace réservé aux prestataires validés." });
       }
-      const profile = { ...sanitizeProfile(req.body || {}), updatedAt: new Date().toISOString() };
+      const profile = { ...sanitizeProfile(req.body || {}), facts: await loadFacts(db, authUser.uid, partner.data), updatedAt: new Date().toISOString() };
       await db.collection("partners").doc(partner.id).update({ profile, updatedAt: profile.updatedAt });
       return res.json({ success: true, profile });
     } catch (err: any) {
@@ -1414,7 +1432,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       const current = snap.data()?.profile || {};
       const next =
         action === "CLEAR_PROFILE"
-          ? { tagline: "", bio: "", specialties: [], prices: [], hours: "", zones: "", portfolio: [], updatedAt: nowIso, moderatedAt: nowIso }
+          ? { photo: "", facts: current.facts || null, tagline: "", bio: "", specialties: [], prices: [], hours: "", zones: "", portfolio: [], updatedAt: nowIso, moderatedAt: nowIso }
           : { ...current, portfolio: (Array.isArray(current.portfolio) ? current.portfolio : []).filter((x: any) => x?.id !== photoId), updatedAt: nowIso, moderatedAt: nowIso };
       await ref.update({ profile: next, updatedAt: nowIso });
       try {

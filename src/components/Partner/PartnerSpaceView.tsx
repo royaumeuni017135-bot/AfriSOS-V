@@ -6,7 +6,7 @@ import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/Founder
 import { FounderSandboxService } from '../../utils/founderSandbox';
 import { useAuth } from '../../context/AuthContext';
 import { PartnerTierBadge } from '../shared/PartnerTierBadge';
-import { PartnerProfileCard, partnerProfileHasContent } from '../shared/PartnerProfileCard';
+import { PartnerProfileCard, PartnerHero } from '../shared/PartnerProfileCard';
 import type { PartnerProfile } from '../../types';
 import { AlertCircle, Briefcase, CheckCircle2, Clock, Crown, Loader2, MapPin, Power, Upload, Wallet as WalletIcon, Wrench } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
@@ -35,6 +35,7 @@ interface MyPartner {
   commissionRate: number;
   maxActiveJobs: number | null;
   badge: string | null;
+  dossierTier?: string | null;
 }
 
 interface MyApplication {
@@ -213,7 +214,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
             ) : tab === 'stats' ? (
               <StatsTab key={`s${simKey}`} />
             ) : tab === 'profile' ? (
-              <ProfileTab key={`f${simKey}`} />
+              <ProfileTab key={`f${simKey}`} partner={partner} />
             ) : (
               <PlanTab key={`p${simKey}`} partner={partner} plans={plans} periodDays={periodDays} onChanged={loadMe} onOpenWallet={onOpenWallet} />
             )}
@@ -962,12 +963,14 @@ const StatsTab: React.FC = () => {
 
 // ---------------------------------------------------------------------------
 
-const ProfileTab: React.FC = () => {
+const ProfileTab: React.FC<{ partner: MyPartner }> = ({ partner }) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [preview, setPreview] = useState(false);
+  const [photo, setPhoto] = useState('');
+  const [facts, setFacts] = useState<PartnerProfile['facts']>(undefined);
   const [tagline, setTagline] = useState('');
   const [bio, setBio] = useState('');
   const [specialties, setSpecialties] = useState('');
@@ -983,6 +986,8 @@ const ProfileTab: React.FC = () => {
       if (!alive) return;
       if (d.success) {
         const p = d.profile || {};
+        setPhoto(p.photo || '');
+        setFacts(p.facts);
         setTagline(p.tagline || '');
         setBio(p.bio || '');
         setSpecialties((p.specialties || []).join(', '));
@@ -1001,6 +1006,8 @@ const ProfileTab: React.FC = () => {
   }, []);
 
   const current = (): PartnerProfile => ({
+    photo,
+    facts,
     tagline,
     bio,
     specialties: specialties.split(',').map(x => x.trim()).filter(Boolean),
@@ -1031,11 +1038,28 @@ const ProfileTab: React.FC = () => {
     }
   };
 
+  const changePhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setMsg(null);
+    setUploading(true);
+    try {
+      const r: any = PartnerSimulation.isActive()
+        ? { success: true, mediaUrl: URL.createObjectURL(file) }
+        : await MediaUploadService.uploadFile(file, 'partners/portfolio');
+      if (r.success && r.mediaUrl) setPhoto(r.mediaUrl as string);
+      else setMsg({ ok: false, text: r.error || "Échec de l'envoi de la photo." });
+    } catch (e: any) {
+      setMsg({ ok: false, text: e?.message || "Échec de l'envoi de la photo." });
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const save = async () => {
     setSaving(true);
     setMsg(null);
-    const body = current();
-    const d: any = await api('/api/partner/profile', { method: 'POST', body: { ...body, prices: body.prices } });
+    const { facts: _ignored, ...body } = current();
+    const d: any = await api('/api/partner/profile', { method: 'POST', body });
     setSaving(false);
     setMsg(d.success ? { ok: true, text: 'Profil enregistré. Les clients le voient dans les résultats.' } : { ok: false, text: d.error || "Impossible d'enregistrer." });
   };
@@ -1048,17 +1072,36 @@ const ProfileTab: React.FC = () => {
     );
   }
 
-  const filled = [tagline, bio, specialties, hours || zones, prices.length ? 'x' : '', portfolio.length >= 3 ? 'x' : ''].filter(Boolean).length;
+  const heroInfo = {
+    name: partner.displayName || partner.businessName,
+    tier: partner.dossierTier,
+    rating: partner.rating,
+    reviewCount: partner.reviewCount,
+    completedJobsCount: partner.completedJobsCount,
+    categories: partner.serviceCategories,
+    verified: true,
+    availability: partner.availability,
+  };
+  const filled = [photo, tagline, bio, specialties, hours || zones, prices.length ? 'x' : '', portfolio.length >= 3 ? 'x' : ''].filter(Boolean).length;
 
   return (
     <div className="space-y-3" data-testid="partner-profile-tab">
+      <div className={`${card} space-y-3`}>
+        <p className="text-[10px] font-black uppercase tracking-wide text-[#D4AF37]">Votre fiche, telle que la voient les clients</p>
+        <PartnerHero info={heroInfo} profile={current()} />
+        <label className={`${ghostBtn} w-full flex items-center justify-center gap-1.5 cursor-pointer`}>
+          <Upload className="w-3.5 h-3.5" />
+          {uploading ? 'Envoi…' : photo ? 'Changer ma photo / mon logo' : 'Ajouter ma photo / mon logo'}
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={uploading} onChange={e => { changePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
+      </div>
       <div className={`${card} space-y-1`}>
         <div className="flex items-center justify-between text-xs font-black">
           <span>Profil complété</span>
-          <span className="text-[#D4AF37]">{filled}/6</span>
+          <span className="text-[#D4AF37]">{filled}/7</span>
         </div>
         <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-          <div className="h-full bg-[#D4AF37]" style={{ width: `${(filled / 6) * 100}%` }} />
+          <div className="h-full bg-[#D4AF37]" style={{ width: `${(filled / 7) * 100}%` }} />
         </div>
         <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Un profil complet avec au moins 3 photos de vos réalisations rassure les clients.</p>
       </div>
@@ -1073,7 +1116,7 @@ const ProfileTab: React.FC = () => {
       {preview ? (
         <div className={`${card} space-y-3`}>
           <p className="text-[10px] font-black uppercase tracking-wide text-[#D4AF37]">Aperçu : ce que voit un client</p>
-          {partnerProfileHasContent(current()) ? <PartnerProfileCard profile={current()} /> : <Empty text="Rien à afficher pour le moment." />}
+          <PartnerProfileCard profile={current()} hero={heroInfo} />
           <button type="button" onClick={() => setPreview(false)} className={`${ghostBtn} w-full`}>Revenir à la modification</button>
         </div>
       ) : (

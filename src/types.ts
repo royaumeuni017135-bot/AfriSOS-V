@@ -745,7 +745,19 @@ export type PartnerStatus = 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'REJ
 export type VerificationStatus = 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type AvailabilityStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
 
+export interface PartnerProfileFacts {
+  experienceYears?: number;
+  languages?: string[];
+  payments?: string[];
+  providerType?: string;
+  memberSince?: string;
+}
+
 export interface PartnerProfile {
+  /** Photo de profil ou logo (URL https). */
+  photo?: string;
+  /** Faits issus du dossier validé : fixés par le serveur, non modifiables par le prestataire. */
+  facts?: PartnerProfileFacts;
   tagline?: string;
   bio?: string;
   specialties?: string[];
