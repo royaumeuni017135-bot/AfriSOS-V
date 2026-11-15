@@ -676,7 +676,8 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           .where("status", "in", PARTNER_ACTIVE_STATUSES)
           .limit(50)
           .get();
-        activeCount = activeSnap.size;
+        // Seules les interventions réellement acceptées comptent (pas les demandes simplement envoyées).
+        activeCount = activeSnap.docs.filter((d: any) => !['SENT', 'MATCHED'].includes(String(d.data()?.status))).length;
         if (activeCount >= plan.maxActiveJobs) {
           return res.status(409).json({
             success: false,
