@@ -564,3 +564,12 @@ describe('Raphaël : plus de réponses hors ligne rejouées', () => {
     expect(src).toContain('keepCached');
   });
 });
+
+describe('Délai de modification du dossier réglable par le Fondateur', () => {
+  it('réglage serveur + sélecteur dans le tableau Fondateur', () => {
+    const src = read('server/partner/partnerRoutes.ts');
+    expect(src).toContain('/api/admin/partner/settings');
+    expect(src).toContain('readEditWindowHours');
+    expect(read('src/components/founder/PartnerApplicationsCenter.tsx')).toContain('partner-edit-window');
+  });
+});
