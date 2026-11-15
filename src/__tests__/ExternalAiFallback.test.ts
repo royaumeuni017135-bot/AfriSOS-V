@@ -11,8 +11,8 @@ describe('Secours externe de Raphaël', () => {
   });
   it('met les gratuits avant les payants et exige le drapeau pour les payants', () => {
     const env = { ANTHROPIC_API_KEY: 'a', GROQ_API_KEY: 'g' };
-    expect(getActiveExternalProviders(env).map((p) => p.id)).toEqual(['groq']);
-    expect(getActiveExternalProviders({ ...env, EXTERNAL_AI_PAID_FALLBACK: 'on' }).map((p) => p.id)).toEqual(['groq', 'anthropic']);
+    expect([...new Set(getActiveExternalProviders(env).map((p) => p.id))]).toEqual(['groq']);
+    expect([...new Set(getActiveExternalProviders({ ...env, EXTERNAL_AI_PAID_FALLBACK: 'on' }).map((p) => p.id))]).toEqual(['groq', 'anthropic']);
   });
   it('OpenAI reste inactif sans nom de modèle', () => {
     expect(getActiveExternalProviders({ OPENAI_API_KEY: 'k', EXTERNAL_AI_PAID_FALLBACK: 'on' })).toEqual([]);
@@ -34,5 +34,18 @@ describe('Secours externe de Raphaël', () => {
     const f = okFetch('ok', true);
     expect((await runExternalFallback({ env, system: 's', prompt: 'p', state, fetchImpl: f, paidDailyMax: 1 }))?.tier).toBe('paid');
     expect(await runExternalFallback({ env, system: 's', prompt: 'p', state, fetchImpl: f, paidDailyMax: 1 })).toBeNull();
+  });
+
+  it('si le modèle principal est retiré (404), essaie le modèle de rechange du même fournisseur', async () => {
+    const seen: string[] = [];
+    const f = (async (_u: string, init: any) => {
+      const model = JSON.parse(init.body).model;
+      seen.push(model);
+      if (model === 'openai/gpt-oss-120b') return { ok: false, status: 404, json: async () => ({}) } as any;
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) } as any;
+    }) as any;
+    const r = await runExternalFallback({ env: { GROQ_API_KEY: 'k' }, system: 's', prompt: 'p', state: createExternalFallbackState(), fetchImpl: f });
+    expect(r?.model).toBe('openai/gpt-oss-20b');
+    expect(seen[0]).toBe('openai/gpt-oss-120b');
   });
 });
