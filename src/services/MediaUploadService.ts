@@ -12,7 +12,8 @@ export type R2Folder =
   | 'subscriptions/proofs'
   | 'announcements/images'
   | 'announcements/videos'
-  | 'missing-persons';
+  | 'missing-persons'
+  | 'partners/applications';
 
 export interface UploadResult {
   success: boolean;

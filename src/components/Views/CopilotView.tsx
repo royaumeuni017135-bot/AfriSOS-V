@@ -1121,7 +1121,11 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         if (cachedRaw) {
           const parsedCache = JSON.parse(cachedRaw);
           if (parsedCache && Array.isArray(parsedCache.messages) && parsedCache.messages.length > 0) {
-            setMessages(parsedCache.messages);
+            // Les anciennes réponses « hors ligne » ne doivent pas être rejouées quand on est connecté.
+            const keepCached = navigator.onLine === false
+              ? parsedCache.messages
+              : parsedCache.messages.filter((m: any) => m?.isOfflineResponse !== true);
+            setMessages(keepCached);
             localUpdatedAt = parsedCache.updatedAt || '';
           }
         }
@@ -1259,9 +1263,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 );
 
                 const offlineLocalMsgs = prevMessages.filter((m) => m.isOfflineResponse === true);
-                const unsavedOfflineMsgs = offlineLocalMsgs.filter(
-                  (off) => !formattedMessages.some((fs) => fs.id === off.id)
-                );
+                // Connecté : ces réponses locales ne sont plus utiles (sinon elles se recollent en bas à chaque synchro).
+                const unsavedOfflineMsgs = navigator.onLine === false
+                  ? offlineLocalMsgs.filter((off) => !formattedMessages.some((fs) => fs.id === off.id))
+                  : [];
 
                 return [...formattedMessages, ...unsavedOfflineMsgs, ...unsavedTempMsgs];
               });

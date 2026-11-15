@@ -41,8 +41,8 @@ export const ReferralCard: React.FC<Props> = ({ onOpenMore }) => {
   const redeem = async () => {
     setRedeeming(true);
     try {
-      await CommunityService.redeemReferral(entered.trim().toUpperCase());
-      setRedeemMsg('Code enregistré. Merci !');
+      const r: any = await CommunityService.redeemReferral(entered.trim().toUpperCase());
+      setRedeemMsg(Number(r?.welcomeTokens) > 0 ? `Code enregistré. +${r.welcomeTokens} jetons offerts 🎁` : 'Code enregistré. Merci !');
       setEntered('');
     } catch (e: any) {
       setRedeemMsg(e?.message || 'Code refusé.');
@@ -94,7 +94,7 @@ export const ReferralCard: React.FC<Props> = ({ onOpenMore }) => {
           </div>
 
           {info.reward && (info.reward.tokensReferrer > 0 || info.reward.tokensReferee > 0) && (
-            <p className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37]">Bonus : tu reçois {info.reward.tokensReferrer} jeton(s) et ton proche {info.reward.tokensReferee} jeton(s), une fois son email vérifié et sa première action faite.</p>
+            <p className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37]">Ton proche reçoit {info.reward.tokensReferee} jeton(s) dès qu'il saisit ton code (email vérifié). Toi, tu reçois {info.reward.tokensReferrer} jeton(s) quand il a fait sa première action.</p>
           )}
           {info.reward && (info.reward.tokensReferrer > 0 || info.reward.tokensReferee > 0) && <TokenTermsNotice />}
           <div className="pt-2 border-t border-gray-200 dark:border-gray-800 space-y-1.5">

@@ -112,6 +112,7 @@ import {
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ModuleRegistryProvider, useModuleRegistry } from './context/ModuleRegistryContext';
 import { AppWallpaper } from './components/shared/AppWallpaper';
+import { ReferralWelcomePrompt } from './components/profile/ReferralWelcomePrompt';
 import { getStyleItem } from './shared/styleShop';
 import { CountryRegistryProvider } from './context/CountryRegistryContext';
 import { HeaderSyncProvider } from './context/HeaderSyncContext';
@@ -1552,7 +1553,7 @@ function MainAppContent() {
   } catch {}
 
   // Fond d'écran équipé (boutique de style) : seulement si le module est visible, jamais pour un invité.
-  const equippedWallpaperScene = (!isGuest && isModuleCitizenVisible('style_shop'))
+  const equippedWallpaperScene = (!isGuest && isSuperFounder)
     ? getStyleItem((user as any)?.styleWallpaper)?.value
     : undefined;
   const wallpaperBackdrop = equippedWallpaperScene ? <AppWallpaper sceneKey={equippedWallpaperScene} /> : undefined;
@@ -1573,6 +1574,14 @@ function MainAppContent() {
 
       {/* Bandeau discret non bloquant pour les e-mails non vérifiés */}
       <UnverifiedEmailBanner />
+
+      {/* « Tu as un code de parrainage ? » : une seule fois, sur l'accueil, seulement si le module est visible */}
+      <ReferralWelcomePrompt
+        userId={!isGuest ? (user as any)?.id || (user as any)?.uid || firebaseUser?.uid : null}
+        moduleVisible={isModuleCitizenVisible('referral_share') || isModuleCitizenVisible('referral')}
+        onHome={activeTab === 'home' && secondaryView === 'none'}
+        onToast={showToast}
+      />
       
       {/* TOAST GLOBAL */}
       {toastMessage && (

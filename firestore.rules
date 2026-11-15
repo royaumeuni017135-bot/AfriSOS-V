@@ -455,7 +455,7 @@ service cloud.firestore {
         isAuthenticated() && 
         resource.data.userId == request.auth.uid &&
         !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['status', 'verificationStatus', 'trustScore', 'rating', 'serviceCategories', 'commissionRate', 'contactPhone'])
+          .hasAny(['status', 'verificationStatus', 'trustScore', 'rating', 'serviceCategories', 'commissionRate', 'contactPhone', 'planId', 'planExpiresAt', 'completedJobsCount', 'reviewCount', 'acceptanceRate', 'userId', 'isDemo'])
       );
       allow delete: if isFounder();
 
@@ -463,6 +463,12 @@ service cloud.firestore {
         allow read: if isFounder() || (isAuthenticated() && exists(/databases/$(database)/documents/partners/$(partnerId)) && get(/databases/$(database)/documents/partners/$(partnerId)).data.userId == request.auth.uid);
         allow write: if isFounder();
       }
+    }
+
+    // Candidatures prestataires : écrites uniquement par le serveur, lisibles par le Fondateur (badge d'alerte)
+    match /partnerApplications/{applicantUid} {
+      allow read: if isFounder();
+      allow write: if false;
     }
 
     // Service Catalog collection (Catalogue Souverain des Services)

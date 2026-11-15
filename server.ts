@@ -17,6 +17,7 @@ import {
 } from "./shared/pricing";
 import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
 import { runExternalFallback, createExternalFallbackState } from "./src/shared/externalAiFallback";
+import { analyzeScamInput, canonicalScamValue, levelFromScore } from "./src/shared/scamEngine";
 import { 
   ALL_BADGES as SERVER_ALL_BADGES, 
   REPORTED_BADGE_IDS, 
@@ -33,6 +34,7 @@ import {
 } from "./server/ussd/menuEngine";
 import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
 import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
+import { registerPartnerRoutes } from "./server/partner/partnerRoutes";
 
 // Load environment variables
 dotenv.config();
@@ -5747,6 +5749,7 @@ const ALLOWED_R2_FOLDERS = new Set([
   "announcements/images",
   "announcements/videos",
   "missing-persons",
+  "partners/applications",
 ]);
 
 const ALLOWED_R2_MIME_TYPES = new Set([
@@ -6871,6 +6874,100 @@ function checkScamGlobalRateLimit(uid: string): boolean {
   return true;
 }
 
+/** Recherche dans les signalements d'arnaque (validés et en attente) les valeurs données, sous leurs différentes écritures. */
+async function lookupScamCommunity(items: Array<{ type: string; value: string }>) {
+  const empty = { validated: 0, pending: 0, categories: [] as string[], firstDate: null as string | null, lastDate: null as string | null };
+  if (!adminDb || items.length === 0) return empty;
+  const hashes = new Set<string>();
+  for (const it of items) {
+    const v = String(it.value || "").trim();
+    if (!v) continue;
+    hashes.add(hashScamValue(v));
+    hashes.add(hashScamValue(canonicalScamValue(it.type, v)));
+  }
+  const list = Array.from(hashes).slice(0, 30);
+  if (list.length === 0) return empty;
+  const snap = await adminDb.collection("scamReports").where("hash", "in", list).limit(100).get();
+  const out = { ...empty, categories: [] as string[] };
+  const dates: number[] = [];
+  snap.docs.forEach(d => {
+    const data: any = d.data();
+    if (data.status === "VALIDATED") out.validated += 1;
+    else if (data.status === "PENDING") out.pending += 1;
+    else return;
+    if (data.category && !out.categories.includes(data.category)) out.categories.push(data.category);
+    if (data.createdAt) dates.push(new Date(data.createdAt).getTime());
+  });
+  if (dates.length > 0) {
+    dates.sort((a, b) => a - b);
+    out.firstDate = new Date(dates[0]).toISOString();
+    out.lastDate = new Date(dates[dates.length - 1]).toISOString();
+  }
+  return out;
+}
+
+/** Vérifie un message, un numéro ou un lien : moteur de règles + signalements de la communauté. */
+app.post("/api/scam/check", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+  const input = String(req.body?.input ?? "").trim();
+  if (!input) {
+    return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Collez un message, un numéro ou un lien à vérifier." });
+  }
+  if (input.length > 2000) {
+    return res.status(400).json({ success: false, error: "INPUT_TOO_LONG", message: "Texte trop long (2000 caractères maximum)." });
+  }
+  try {
+    const rl = await consumeFirestoreRateLimit({ scope: "scam_check_user", subject: authUser.uid, max: 40, windowMs: 60 * 60 * 1000 } as any);
+    if (!rl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMITED", message: "Trop de vérifications. Réessayez dans un moment." });
+    }
+  } catch {
+    return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
+  }
+
+  const analysis = analyzeScamInput(input);
+  const items: Array<{ type: string; value: string }> = [
+    ...analysis.phones.map(v => ({ type: "NUMERO", value: v })),
+    ...analysis.urls.map(v => ({ type: "LIEN", value: v })),
+  ];
+  if (items.length === 0 && input.length <= 200) items.push({ type: "AUTRE", value: input });
+
+  let community = { validated: 0, pending: 0, categories: [] as string[], firstDate: null as string | null, lastDate: null as string | null };
+  try {
+    community = await lookupScamCommunity(items);
+  } catch (err: any) {
+    console.error("[scam/check] lookup", err?.message || err);
+  }
+
+  let score = analysis.score;
+  const signals = [...analysis.signals];
+  if (community.validated > 0) {
+    signals.push({ id: "community_validated", label: `Signalé ${community.validated} fois par la communauté et validé par AfriSOS`, weight: 60 });
+    score = Math.max(score, 85);
+  } else if (community.pending >= 3) {
+    signals.push({ id: "community_pending_many", label: `Signalé ${community.pending} fois par des citoyens (en attente de validation)`, weight: 35 });
+    score = Math.max(score, 45);
+  } else if (community.pending > 0) {
+    signals.push({ id: "community_pending", label: `Signalé ${community.pending} fois par des citoyens (en attente de validation)`, weight: 15 });
+    score = Math.min(100, score + 15);
+  }
+  const level = levelFromScore(score);
+  return res.json({
+    success: true,
+    level,
+    score,
+    signals,
+    phones: analysis.phones,
+    urls: analysis.urls,
+    advice: analysis.advice,
+    community,
+    disclaimer: "Résultat indicatif : il décrit des signaux observables et ne désigne personne comme coupable. Le texte analysé n'est pas conservé.",
+  });
+});
+
 app.post("/api/scam/report", async (req, res) => {
   const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
@@ -6966,8 +7063,8 @@ app.post("/api/scam/report", async (req, res) => {
     }
   }
 
-  const normVal = normalizeScamValue(valStr);
-  const hash = hashScamValue(valStr);
+  const normVal = canonicalScamValue(normType, valStr);
+  const hash = hashScamValue(normVal);
   const reportData = {
     type: normType,
     valeur: valStr,
@@ -9518,7 +9615,7 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     }
     const declaredSize = Math.floor(parsedFileSize);
 
-    const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs" || folder === "subscriptions/proofs" || folder === "missing-persons" || (typeof folder === "string" && folder.startsWith("verifications"));
+    const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs" || folder === "subscriptions/proofs" || folder === "missing-persons" || folder === "partners/applications" || (typeof folder === "string" && folder.startsWith("verifications"));
 
     if (folder === "missing-persons") {
       const modCheck = await assertModuleOperationalForCitizen(
@@ -11277,43 +11374,33 @@ QUESTION :
           }
 
         } else if (fc.name === "checkScamSignal") {
-          const type = (fc.args?.type || 'AUTRE').trim();
-          const valeur = (fc.args?.valeur || '').trim();
+          const type = String(fc.args?.type || 'AUTRE').trim().toUpperCase();
+          const valeur = String(fc.args?.valeur || '').trim();
           let nbSignalements = 0;
+          let nbEnAttente = 0;
           let categories: string[] = [];
           let premiereDate: string | null = null;
           let derniereDate: string | null = null;
 
-          if (adminDb && valeur) {
-            const targetHash = hashScamValue(valeur);
-            const snap = await adminDb.collection("scamReports")
-              .where("hash", "==", targetHash)
-              .where("status", "==", "VALIDATED")
-              .limit(50)
-              .get();
-            nbSignalements = snap.docs.length;
-            if (nbSignalements > 0) {
-              const dates: number[] = [];
-              snap.docs.forEach(d => {
-                const data = d.data();
-                if (data.category && !categories.includes(data.category)) {
-                  categories.push(data.category);
-                }
-                if (data.createdAt) {
-                  dates.push(new Date(data.createdAt).getTime());
-                }
-              });
-              if (dates.length > 0) {
-                dates.sort((a, b) => a - b);
-                premiereDate = new Date(dates[0]).toISOString();
-                derniereDate = new Date(dates[dates.length - 1]).toISOString();
-              }
+          if (valeur) {
+            try {
+              const found = await lookupScamCommunity([{ type, value: valeur }]);
+              nbSignalements = found.validated;
+              nbEnAttente = found.pending;
+              categories = found.categories;
+              premiereDate = found.firstDate;
+              derniereDate = found.lastDate;
+            } catch (lookupErr: any) {
+              console.error("[checkScamSignal]", lookupErr?.message || lookupErr);
             }
           }
+          const local = analyzeScamInput(valeur);
 
           let message = "";
           if (nbSignalements > 0) {
             message = `Signalé ${nbSignalements} fois par la communauté (validé).`;
+          } else if (nbEnAttente > 0) {
+            message = `Signalé ${nbEnAttente} fois par des citoyens, pas encore validé par AfriSOS.`;
           } else {
             message = `Aucun signalement connu pour cette valeur, ça ne garantit pas que c'est fiable.`;
           }
@@ -11321,36 +11408,24 @@ QUESTION :
           toolOutput = {
             success: true,
             nbSignalements,
+            nbEnAttente,
             categories,
             premiereDate,
             derniereDate,
+            signauxDetectes: local.signals.map(sg => sg.label),
+            niveauMoteur: local.level,
             message
           };
 
         } else if (fc.name === "analyzeSuspiciousMessage") {
-          const text = (fc.args?.messageText || '').toLowerCase();
-          const signauxDetectes: string[] = [];
-          if (text.includes('urgence') || text.includes('urgent') || text.includes('immédiat') || text.includes('immediat')) {
-            signauxDetectes.push('Urgence feinte');
-          }
-          if (text.includes('pin') || text.includes('code') || text.includes('mot de passe') || text.includes('secret')) {
-            signauxDetectes.push('Demande de code confidentiel / PIN');
-          }
-          if (text.includes('gagn') || text.includes('lot') || text.includes('million') || text.includes('gratuit')) {
-            signauxDetectes.push('Faux gain / lot appât');
-          }
-          if (text.includes('http') || text.includes('bit.ly') || text.includes('lien') || text.includes('cliquez')) {
-            signauxDetectes.push('Lien raccourci ou suspect');
-          }
-          if (text.includes('mtn') || text.includes('orange') || text.includes('moov') || text.includes('wave') || text.includes('banque')) {
-            signauxDetectes.push('Usurpation potentielle d’opérateur ou institution');
-          }
-
-          const verdict = signauxDetectes.length > 0 ? 'suspect' : 'aucun signal détecté';
+          const analysis = analyzeScamInput(String(fc.args?.messageText || ''));
+          const verdict = analysis.level === 'DANGER' ? 'danger' : analysis.level === 'SUSPECT' ? 'suspect' : 'aucun signal détecté';
           toolOutput = {
             success: true,
             verdict,
-            signauxDetectes,
+            score: analysis.score,
+            signauxDetectes: analysis.signals.map(sg => sg.label),
+            conseils: analysis.advice,
             conseil: "Conseil de sécurité : ne partagez jamais votre code PIN ou code de validation Mobile Money. Passez toujours par le service client officiel de l'opérateur.",
             avertissementConfidentialite: "Le texte analysé n'est conservé ni en base ni dans les logs."
           };
@@ -17474,6 +17549,16 @@ async function startServer() {
     consumeFirestoreRateLimit
   });
 
+  // Espace prestataire : candidature, validation Fondateur, interventions, offres d'abonnement
+  registerPartnerRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticateFirebaseRequest,
+    rejectIfEmailUnverified,
+    assertModuleOperationalForCitizen,
+    verifyFounderAuth,
+    consumeFirestoreRateLimit
+  });
+
   // =========================================================================
   // VÉRIFICATION D'IDENTITÉ & D'ENTREPRISE PRO (verificationRequests)
   // =========================================================================
@@ -18238,7 +18323,7 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "Clé 'key' requise." });
       }
       // Sécurité : uniquement les pièces de vérification, jamais un autre fichier du bucket privé.
-      if (!key.startsWith("verifications/") || key.includes("..")) {
+      if (!(key.startsWith("verifications/") || key.startsWith("partners/applications/")) || key.includes("..")) {
         return res.status(400).json({ success: false, error: "Clé invalide." });
       }
 
@@ -22225,6 +22310,7 @@ async function startServer() {
     const userData = userDoc.data() || {};
     if (
       targetUid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
+      isSupremeFounderUid(targetUid) ||
       userData.isFounder === true ||
       userData.role === 'SUPER_FOUNDER' ||
       userData.role === 'FOUNDER' ||
@@ -22379,6 +22465,29 @@ async function startServer() {
     }
   });
 
+  // Statut du parrainage du citoyen : a-t-il déjà saisi un code ? (sert à afficher la question « as-tu un code ? » une seule fois)
+  app.get("/api/referral/status", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      if (!(await gateReferral(req, res))) return;
+      const [red, settings] = await Promise.all([
+        adminDb.collection("referralRedemptions").doc(authUser.uid).get(),
+        readReferralSettings().catch(() => null)
+      ]);
+      return res.status(200).json({
+        success: true,
+        redeemed: red.exists,
+        welcomeTokens: settings && settings.autoRewards ? settings.tokensReferee : 0,
+        referrerTokens: settings && settings.autoRewards ? settings.tokensReferrer : 0
+      });
+    } catch (err: any) {
+      console.error("[Referral status]", err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
   app.post("/api/referral/redeem", async (req, res) => {
     try {
       const authUser = await authenticateFirebaseRequest(req);
@@ -22406,7 +22515,8 @@ async function startServer() {
       if (result === "INVALID") return res.status(404).json({ success: false, error: "Ce code n'existe pas." });
       if (result === "ALREADY") return res.status(409).json({ success: false, error: "Tu as déjà utilisé un code de parrainage." });
       if (result === "SELF") return res.status(400).json({ success: false, error: "Tu ne peux pas utiliser ton propre code." });
-      return res.status(200).json({ success: true });
+      const granted = await processReferralRewards(authUser.uid);
+      return res.status(200).json({ success: true, welcomeTokens: granted.welcomeTokens });
     } catch (err: any) {
       console.error("[Referral redeem]", err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
@@ -22418,9 +22528,125 @@ async function startServer() {
   const readReferralSettings = async () => {
     const snap = await REFERRAL_SETTINGS_REF().get();
     const d: any = snap.exists ? snap.data() : {};
-    const clamp = (n: any) => Math.max(0, Math.min(1000, Math.floor(Number(n) || 0)));
-    return { tokensReferrer: clamp(d.tokensReferrer), tokensReferee: clamp(d.tokensReferee) };
+    const clamp = (n: any, fallback: number) => (n === undefined || n === null ? fallback : Math.max(0, Math.min(1000, Math.floor(Number(n) || 0))));
+    return {
+      // Valeurs logiques par défaut tant que le Fondateur n'a rien réglé (le module reste masqué par défaut).
+      tokensReferrer: clamp(d.tokensReferrer, 50),
+      tokensReferee: clamp(d.tokensReferee, 50),
+      autoRewards: d.autoRewards === undefined ? true : d.autoRewards === true,
+      maxRewardedPerReferrer: Math.max(1, Math.min(1000, Math.floor(Number(d.maxRewardedPerReferrer ?? 20)) || 20))
+    };
   };
+
+  // Module parrainage réellement actif en ce moment ? (utilisé par les récompenses automatiques, hors requête citoyen)
+  const isReferralModuleActiveNow = async (): Promise<boolean> => {
+    if (!adminDb) return false;
+    try {
+      const [solo, comm, parent] = await Promise.all([
+        adminDb.collection("systemModules").doc("referral_share").get(),
+        adminDb.collection("systemModules").doc("referral").get(),
+        adminDb.collection("systemModules").doc("community_trust").get()
+      ]);
+      const on = (s: any) => s.exists && String(s.data()?.status || "").toUpperCase() === "ACTIVE" && s.data()?.isCitizenVisible !== false;
+      return on(solo) || (on(comm) && on(parent));
+    } catch { return false; }
+  };
+
+  // Crédite des jetons au sein d'une transaction (lectures d'abord, puis écritures).
+  const applyReferralGrantsTx = async (tx: FirebaseFirestore.Transaction, grants: Array<{ uid: string; tokens: number; role: string }>, nowIso: string) => {
+    const reads = await Promise.all(grants.map(async (g) => {
+      const m = adminDb!.collection("users").doc(g.uid).collection("tokenWallet").doc("main");
+      const c = adminDb!.collection("users").doc(g.uid).collection("tokenWallet").doc("current");
+      const [ms, cs] = await Promise.all([tx.get(m), tx.get(c)]);
+      const bal = ms.exists ? Number(ms.data()?.balance ?? 0) : (cs.exists ? Number(cs.data()?.balance ?? 0) : 0);
+      return { g, m, c, bal: Math.floor(Number.isFinite(bal) ? bal : 0) };
+    }));
+    for (const x of reads) {
+      const nb = x.bal + x.g.tokens;
+      tx.set(x.m, { balance: nb, updatedAt: nowIso }, { merge: true });
+      tx.set(x.c, { balance: nb, updatedAt: nowIso }, { merge: true });
+      const lref = adminDb!.collection("tokenLedger").doc();
+      tx.set(lref, { id: lref.id, uid: x.g.uid, type: "referral_reward", amount: x.g.tokens, balanceAfter: nb, note: `Parrainage (${x.g.role})`, createdAt: nowIso });
+    }
+  };
+
+  // Cadeau de bienvenue du filleul (une seule fois, idempotent)
+  const grantReferralWelcome = async (refereeUid: string, tokens: number): Promise<"OK" | "DONE" | "MISSING"> => {
+    const redRef = adminDb!.collection("referralRedemptions").doc(refereeUid);
+    const nowIso = new Date().toISOString();
+    return adminDb!.runTransaction(async (tx) => {
+      const redSnap = await tx.get(redRef);
+      if (!redSnap.exists) return "MISSING";
+      if ((redSnap.data() as any)?.refereeWelcomeGranted) return "DONE";
+      await applyReferralGrantsTx(tx, [{ uid: refereeUid, tokens, role: "filleul — bienvenue" }], nowIso);
+      tx.update(redRef, { refereeWelcomeGranted: true, refereeWelcomeTokens: tokens, refereeWelcomeAt: nowIso });
+      return "OK";
+    });
+  };
+
+  // Récompense du parrain quand le filleul est actif (une seule fois, idempotent)
+  const grantReferrerReward = async (refereeUid: string, tokens: number): Promise<"OK" | "DONE" | "MISSING"> => {
+    const redRef = adminDb!.collection("referralRedemptions").doc(refereeUid);
+    const nowIso = new Date().toISOString();
+    return adminDb!.runTransaction(async (tx) => {
+      const redSnap = await tx.get(redRef);
+      if (!redSnap.exists) return "MISSING";
+      const red: any = redSnap.data();
+      if (red.rewardStatus !== "PENDING") return "DONE";
+      if (tokens > 0) await applyReferralGrantsTx(tx, [{ uid: String(red.referrerUid), tokens, role: "parrain" }], nowIso);
+      tx.update(redRef, { rewardStatus: "GRANTED", rewardedAt: nowIso, rewardedBy: "AUTO", rewardTokens: { referrer: tokens, referee: Number(red.refereeWelcomeTokens || 0) } });
+      return "OK";
+    });
+  };
+
+  // Balayage : bienvenue (email vérifié) puis récompense du parrain (filleul actif, plafond par parrain).
+  // Retourne les jetons de bienvenue accordés au filleul ciblé (pour l'afficher tout de suite).
+  const processReferralRewards = async (onlyRefereeUid?: string): Promise<{ welcomeTokens: number }> => {
+    const out = { welcomeTokens: 0 };
+    if (!adminDb) return out;
+    try {
+      const settings = await readReferralSettings();
+      if (!settings.autoRewards) return out;
+      if (!(await isReferralModuleActiveNow())) return out;
+      let docs: FirebaseFirestore.QueryDocumentSnapshot[] | FirebaseFirestore.DocumentSnapshot[] = [];
+      if (onlyRefereeUid) {
+        const one = await adminDb.collection("referralRedemptions").doc(onlyRefereeUid).get();
+        docs = one.exists ? [one] : [];
+      } else {
+        docs = (await adminDb.collection("referralRedemptions").where("rewardStatus", "==", "PENDING").limit(200).get()).docs;
+      }
+      for (const d of docs as any[]) {
+        const refereeUid = d.id;
+        const red: any = d.data();
+        if (red?.rewardStatus !== "PENDING") continue;
+        const authRec = adminAuth ? await adminAuth.getUser(refereeUid).catch(() => null) : null;
+        if (!authRec?.emailVerified) continue; // anti faux comptes : email vérifié obligatoire
+        if (!red.refereeWelcomeGranted && settings.tokensReferee > 0) {
+          const w = await grantReferralWelcome(refereeUid, settings.tokensReferee);
+          if (w === "OK" && refereeUid === onlyRefereeUid) out.welcomeTokens = settings.tokensReferee;
+        }
+        const [pubs, incs] = await Promise.all([
+          adminDb.collection("publications").where("authorId", "==", refereeUid).limit(1).get().catch(() => null),
+          adminDb.collection("incidents").where("authorId", "==", refereeUid).limit(1).get().catch(() => null)
+        ]);
+        const hasAction = Boolean((pubs && !pubs.empty) || (incs && !incs.empty));
+        if (!hasAction) continue; // le parrain est récompensé seulement quand le filleul est vraiment actif
+        const sameRef = await adminDb.collection("referralRedemptions").where("referrerUid", "==", String(red.referrerUid)).limit(1000).get().catch(() => null);
+        const grantedCount = sameRef ? sameRef.docs.filter((x) => (x.data() as any).rewardStatus === "GRANTED").length : 0;
+        if (grantedCount >= settings.maxRewardedPerReferrer) {
+          await adminDb.collection("referralRedemptions").doc(refereeUid).update({ rewardStatus: "CAPPED", cappedAt: new Date().toISOString() }).catch(() => {});
+          continue;
+        }
+        await grantReferrerReward(refereeUid, settings.tokensReferrer);
+      }
+    } catch (e) {
+      console.error("[Referral auto-rewards]", e);
+    }
+    return out;
+  };
+  if (!isBackgroundJobsDisabled) {
+    setInterval(() => { void processReferralRewards(); }, 10 * 60 * 1000);
+  }
 
   app.get("/api/founder/referral/settings", async (req, res) => {
     const f = await verifyFounderAuth(req);
@@ -22434,10 +22660,15 @@ async function startServer() {
     if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
     if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
     const clamp = (n: any) => Math.max(0, Math.min(1000, Math.floor(Number(n) || 0)));
+    const current = await readReferralSettings();
     const tokensReferrer = clamp(req.body?.tokensReferrer);
     const tokensReferee = clamp(req.body?.tokensReferee);
-    await REFERRAL_SETTINGS_REF().set({ tokensReferrer, tokensReferee, updatedAt: new Date().toISOString(), updatedBy: f.email || "" }, { merge: true });
-    return res.json({ success: true, tokensReferrer, tokensReferee });
+    const autoRewards = req.body?.autoRewards === undefined ? current.autoRewards : req.body.autoRewards === true;
+    const maxRewardedPerReferrer = req.body?.maxRewardedPerReferrer === undefined
+      ? current.maxRewardedPerReferrer
+      : Math.max(1, Math.min(1000, Math.floor(Number(req.body.maxRewardedPerReferrer)) || 20));
+    await REFERRAL_SETTINGS_REF().set({ tokensReferrer, tokensReferee, autoRewards, maxRewardedPerReferrer, updatedAt: new Date().toISOString(), updatedBy: f.email || "" }, { merge: true });
+    return res.json({ success: true, tokensReferrer, tokensReferee, autoRewards, maxRewardedPerReferrer });
   });
 
   app.get("/api/founder/referral/pending", async (req, res) => {
@@ -22507,7 +22738,7 @@ async function startServer() {
         if (red.rewardStatus !== "PENDING") return "DONE";
         const grants: Array<{ uid: string; tokens: number; role: string }> = [
           { uid: String(red.referrerUid), tokens: settings.tokensReferrer, role: "parrain" },
-          { uid: refereeUid, tokens: settings.tokensReferee, role: "filleul" }
+          { uid: refereeUid, tokens: red.refereeWelcomeGranted ? 0 : settings.tokensReferee, role: "filleul" }
         ].filter(g => g.uid && g.tokens > 0);
         const reads = await Promise.all(grants.map(async (g) => {
           const m = adminDb!.collection("users").doc(g.uid).collection("tokenWallet").doc("main");
@@ -22904,6 +23135,7 @@ async function startServer() {
       statsSnap.docs.forEach(d => { sold[d.id] = Number((d.data() as any)?.sold || 0); });
       const nowMs = Date.now();
       const items = STYLE_CATALOG
+        .filter(i => i.kind !== 'wallpaper')
         .filter(i => !settings.disabled.includes(i.id) || owned.includes(i.id))
         .map(i => {
           const ed = settings.editions[i.id];
@@ -22930,7 +23162,7 @@ async function startServer() {
       const { STYLE_CATALOG } = await import("./src/shared/styleShop");
       const itemId = cleanText(req.body?.itemId, 64);
       const item = STYLE_CATALOG.find(i => i.id === itemId);
-      if (!item) return res.status(404).json({ success: false, error: "Article introuvable." });
+      if (!item || item.kind === 'wallpaper') return res.status(404).json({ success: false, error: "Article introuvable." });
       const settings = await readStyleSettings();
       if (settings.disabled.includes(item.id)) return res.status(409).json({ success: false, error: "Cet article n'est plus disponible." });
       const price = settings.priceOverrides[item.id] ?? item.price;
@@ -22978,7 +23210,7 @@ async function startServer() {
       const { STYLE_CATALOG, styleFieldForKind } = await import("./src/shared/styleShop");
       const kind = cleanText(req.body?.kind, 20);
       const field = styleFieldForKind(kind);
-      if (!field) return res.status(400).json({ success: false, error: "Catégorie invalide." });
+      if (!field || kind === "wallpaper") return res.status(400).json({ success: false, error: "Catégorie invalide." });
       const rawId = req.body?.itemId ? cleanText(req.body.itemId, 64) : "";
       if (rawId) {
         const item = STYLE_CATALOG.find(i => i.id === rawId && i.kind === kind);
@@ -22992,6 +23224,20 @@ async function startServer() {
       console.error("[Style equip]", e);
       return res.status(500).json({ success: false, error: "Erreur d'équipement." });
     }
+  });
+
+  // Fond d'écran : réservé au Fondateur (aucun achat, aucun autre utilisateur).
+  app.post("/api/founder/wallpaper", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized || !f.uid) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+    if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const { STYLE_CATALOG } = await import("./src/shared/styleShop");
+    const rawId = req.body?.itemId ? cleanText(req.body.itemId, 64) : "";
+    if (rawId && !STYLE_CATALOG.some(i => i.id === rawId && i.kind === "wallpaper")) {
+      return res.status(404).json({ success: false, error: "Fond introuvable." });
+    }
+    await adminDb.collection("users").doc(f.uid).set({ styleWallpaper: rawId || null, updatedAt: new Date().toISOString() }, { merge: true });
+    return res.json({ success: true, itemId: rawId || null });
   });
 
   app.get("/api/founder/style/settings", async (req, res) => {

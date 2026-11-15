@@ -28,7 +28,7 @@ export interface FounderPendingCounts {
   moderationDocs: PendingDocInfo[];
   emergency: number;       // Incidents critiques ou élevés non résolus, non expirés, non vus / non archivés
   emergencyDocs: PendingDocInfo[];
-  services: number;        // Demandes de dépannage SEARCHING / SENT non vues / non archivées
+  services: number;        // Demandes de dépannage SEARCHING / SENT + candidatures prestataires PENDING non vues / non archivées
   servicesDocs: PendingDocInfo[];
   feedback: number;        // Feedbacks citoyens NOUVEAU / NOUVELLE / PENDING non vus / non archivés
   feedbackDocs: PendingDocInfo[];
@@ -221,15 +221,35 @@ export function useFounderPendingCounts(): {
       console.warn('[PendingCounts] Incidents query error:', e);
     }
 
-    // 5. Demandes de services en attente (Services)
+    // 5. Demandes de services en attente + candidatures prestataires à examiner (catégorie Services)
+    let serviceRequestDocsList: PendingDocInfo[] = [];
+    let partnerApplicationDocsList: PendingDocInfo[] = [];
+    const syncServicesRawDocs = () => {
+      setRawDocs(prev => ({ ...prev, services: [...serviceRequestDocsList, ...partnerApplicationDocsList] }));
+    };
+
     try {
       const qServices = query(collection(db, 'serviceRequests'), where('status', 'in', ['SEARCHING', 'SENT']));
       unsubs.push(onSnapshot(qServices, (snap) => {
-        const docs = mapDocs(snap, 'serviceRequests where status in [SEARCHING, SENT]');
-        setRawDocs(prev => ({ ...prev, services: docs }));
+        serviceRequestDocsList = mapDocs(snap, 'serviceRequests where status in [SEARCHING, SENT]');
+        syncServicesRawDocs();
       }, (err) => console.warn('[PendingCounts] Services listener notice:', err.message)));
     } catch (e) {
       console.warn('[PendingCounts] Services query error:', e);
+    }
+
+    try {
+      const qPartnerApps = query(collection(db, 'partnerApplications'), where('status', '==', 'PENDING'));
+      unsubs.push(onSnapshot(qPartnerApps, (snap) => {
+        // L'identifiant inclut la date d'envoi : une nouvelle candidature après un refus réapparaît dans le badge.
+        partnerApplicationDocsList = mapDocs(snap, 'partnerApplications where status == PENDING').map(d => ({
+          ...d,
+          id: `partnerApp_${d.id}_${String(d.raw?.submittedAt || '')}`
+        }));
+        syncServicesRawDocs();
+      }, (err) => console.warn('[PendingCounts] Partner applications listener notice:', err.message)));
+    } catch (e) {
+      console.warn('[PendingCounts] Partner applications query error:', e);
     }
 
     // 6. Feedbacks citoyens et messages support en attente (Catégorie feedback unifiée)

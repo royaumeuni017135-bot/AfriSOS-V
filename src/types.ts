@@ -767,7 +767,11 @@ export interface Partner {
     city?: string;
   };
   availability: AvailabilityStatus;
+  /** Classement du dossier (confiance) : visible par les clients. */
+  dossierTier?: 'INCOMPLETE' | 'BRONZE' | 'ARGENT' | 'OR' | null;
   commissionRate?: number;
+  planId?: 'BASIC' | 'PRO' | 'PREMIUM';
+  planExpiresAt?: string | null;
   contactPhone?: string;
   isDemo?: boolean;
   createdAt: string;
@@ -1096,6 +1100,14 @@ export interface ServiceRequest {
   rejectedPartnerIds?: string[];
   estimatedPrice?: number;
   paymentStatus?: 'PENDING' | 'HELD' | 'PAID' | 'REFUNDED';
+  partnerCommission?: {
+    amountXof: number;
+    ratePercent: number;
+    commissionXof: number;
+    partnerNetXof: number;
+    status: 'PENDING_CONFIRMATION' | 'DISPUTED' | 'CHARGED' | 'PARTIAL' | 'WAIVED' | 'REFUNDED';
+    dueAt?: string;
+  };
   rating?: {
     stars: number;
     comment?: string;

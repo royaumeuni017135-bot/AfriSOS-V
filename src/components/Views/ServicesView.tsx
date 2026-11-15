@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { PartnerTierBadge } from '../shared/PartnerTierBadge';
 import { 
   ArrowLeft, 
   Search, 
@@ -57,6 +58,8 @@ import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryCo
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
+import { auth } from '../../config/firebase';
+import { PartnerSpaceView } from '../Partner/PartnerSpaceView';
 
 interface ServicesViewProps {
   onBack: () => void;
@@ -105,6 +108,38 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const [services, setServices] = useState<ServiceModel[]>([]);
   const [realPartners, setRealPartners] = useState<Partner[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showPartnerSpace, setShowPartnerSpace] = useState(false);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [confirmDone, setConfirmDone] = useState<string | null>(null);
+  const [workDone, setWorkDone] = useState<boolean | null>(null);
+  const [agreed, setAgreed] = useState<boolean | null>(null);
+  const [criteria, setCriteria] = useState({ punctuality: 5, quality: 5, price: 5, courtesy: 5 });
+
+  // Le client répond à 2 questions : le travail a-t-il vraiment été fait ? Y a-t-il eu un accord ? Cela déclenche (ou bloque) la commission AfriSOS.
+  const handleConfirmWork = async () => {
+    if (!activeRequest || workDone === null || agreed === null) return;
+    setConfirmBusy(true);
+    try {
+      const token = await (auth.currentUser as any)?.getIdToken?.();
+      const res = await fetch('/api/services/request/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ requestId: activeRequest.requestId, workDone, agreed })
+      });
+      const data = await res.json().catch(() => ({}));
+      setConfirmDone(
+        data.success
+          ? workDone
+            ? 'Merci, intervention confirmée.'
+            : data.message || 'Merci, AfriSOS examine votre signalement.'
+          : data.error || 'Action impossible pour le moment.'
+      );
+    } catch {
+      setConfirmDone('Action impossible pour le moment.');
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
   
   // Selection & Input State
   const [selectedService, setSelectedService] = useState<ServiceModel | null>(null);
@@ -386,7 +421,19 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       return;
     }
     setIsLoading(true);
-    await ServiceRequestService.rateRequest(activeRequest.requestId, ratingStars, ratingComment);
+    try {
+      const token = await (auth.currentUser as any)?.getIdToken?.();
+      await fetch('/api/services/request/rate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ requestId: activeRequest.requestId, stars: ratingStars, criteria, comment: ratingComment })
+      });
+    } catch {
+      /* la note est facultative : on ne bloque pas le retour à l'accueil */
+    }
+    setConfirmDone(null);
+    setWorkDone(null);
+    setAgreed(null);
     setActiveRequest(null);
     setViewState('CATEGORIES');
     setIsLoading(false);
@@ -425,6 +472,10 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     s.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
     s.description.toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  if (showPartnerSpace) {
+    return <PartnerSpaceView onBack={() => setShowPartnerSpace(false)} onOpenWallet={onOpenWallet} />;
+  }
 
   return (
     <div className="h-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821] overflow-hidden select-none">
@@ -497,6 +548,24 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
+
+            {/* Espace prestataire : candidature ou tableau de bord */}
+            <button
+              type="button"
+              onClick={() => setShowPartnerSpace(true)}
+              className="w-full p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/40 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
+                  <Wrench className="w-4 h-4 text-[#D4AF37]" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-black block">Vous êtes prestataire ?</span>
+                  <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66] block">Proposez vos services ou ouvrez votre espace</span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            </button>
 
             {/* Wallet Quick Balance Card */}
             {showWallet && (
@@ -1060,6 +1129,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 <span className="text-[10px] text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-800 font-bold">
                   Prestataire Partenaire
                 </span>
+                <PartnerTierBadge tier={(selectedMatch?.partner as any)?.dossierTier} />
               </div>
 
               <div className="flex items-center justify-between pt-1">
@@ -1133,6 +1203,36 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               </p>
             </div>
 
+            {/* Confirmation du travail par le client : 2 questions */}
+            {(activeRequest as any)?.partnerCommission?.status === 'PENDING_CONFIRMATION' && !confirmDone && (
+              <div className="p-3 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 space-y-3 text-left">
+                {([
+                  ['Le prestataire est-il venu et a-t-il réellement fait le travail ?', workDone, setWorkDone],
+                  ['Vous êtes-vous mis d\'accord avec lui (prix et travail à faire) ?', agreed, setAgreed]
+                ] as const).map(([q, val, setVal]) => (
+                  <div key={q} className="space-y-1.5">
+                    <p className="text-xs font-bold text-[#F5F1E6] light:text-[#2D2821]">{q}</p>
+                    <div className="flex gap-2">
+                      {[true, false].map(opt => (
+                        <button
+                          key={String(opt)}
+                          type="button"
+                          onClick={() => (setVal as (v: boolean) => void)(opt)}
+                          className={`flex-1 py-2 rounded-xl text-xs font-extrabold cursor-pointer border ${val === opt ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-[#181818] light:border-[#D8D0C2] text-[#B8B3A5]'}`}
+                        >
+                          {opt ? 'Oui' : 'Non'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <button type="button" disabled={confirmBusy || workDone === null || agreed === null} onClick={handleConfirmWork} className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs disabled:opacity-50 cursor-pointer">
+                  Envoyer mes réponses
+                </button>
+              </div>
+            )}
+            {confirmDone && <p className="text-xs text-[#D4AF37]">{confirmDone}</p>}
+
             {/* Star Rating Picker */}
             <div className="space-y-2">
               <label className="text-xs font-bold text-[#F5F1E6] light:text-[#2D2821] block">Note globale du partenaire</label>
@@ -1154,6 +1254,27 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Critères détaillés, façon Play Store */}
+            <div className="space-y-2 text-left">
+              {([
+                ['punctuality', 'Ponctualité'],
+                ['quality', 'Qualité du travail'],
+                ['price', 'Prix respecté'],
+                ['courtesy', 'Courtoisie']
+              ] as const).map(([key, label]) => (
+                <div key={key} className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">{label}</span>
+                  <div className="flex">
+                    {[1, 2, 3, 4, 5].map(n => (
+                      <button key={n} type="button" onClick={() => setCriteria(c => ({ ...c, [key]: n }))} className="p-1">
+                        <Star className={`w-5 h-5 ${n <= criteria[key] ? 'fill-[#D4AF37] text-[#D4AF37]' : 'text-[#B8B3A5]/40 light:text-[#756F66]/40'}`} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {/* Optional Comment Field */}

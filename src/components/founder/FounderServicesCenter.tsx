@@ -42,6 +42,7 @@ import { ServiceCatalogService } from '../../services/ServiceCatalogService';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { PartnerService } from '../../services/PartnerService';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
+import { PartnerApplicationsCenter } from './PartnerApplicationsCenter';
 
 interface FounderServicesCenterProps {
   currentUserEmail?: string;
@@ -791,6 +792,9 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
           </div>
         </div>
       )}
+
+      {/* Candidatures prestataires & offres d'abonnement */}
+      <PartnerApplicationsCenter />
 
     </div>
   );

@@ -5,6 +5,7 @@ import {
   MatchingResult, 
   RequestUrgency 
 } from '../types';
+import { DEFAULT_PARTNER_PLANS, normalizePartnerPlansConfig, resolveEffectivePlanId } from '../shared/partnerPlans';
 import { PartnerService } from './PartnerService';
 
 export class PartnerMatchingService {
@@ -84,7 +85,12 @@ export class PartnerMatchingService {
         distanceUnavailable = false;
       }
 
-      return this.calculatePartnerScore(partner, criteria, distanceKm, distanceUnavailable);
+      const scored = this.calculatePartnerScore(partner, criteria, distanceKm, distanceUnavailable);
+      // Les offres payantes (Pro, Premium) donnent un léger avantage de classement, sans jamais passer devant la proximité et la fiabilité.
+      const planId = resolveEffectivePlanId(partner as any, normalizePartnerPlansConfig(DEFAULT_PARTNER_PLANS));
+      const boost = DEFAULT_PARTNER_PLANS.plans[planId].rankingBoost * 0.3;
+      if (boost > 0) scored.totalScore = Math.min(100, scored.totalScore + boost);
+      return scored;
     });
 
     // 4. Rank candidates by totalScore (descending)
