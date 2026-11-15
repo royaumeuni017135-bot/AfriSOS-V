@@ -707,6 +707,37 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           if (r.assignedPartnerId && r.assignedPartnerId !== partner.id) {
             return { status: 409, body: { success: false, error: "Un autre prestataire l'a déjà prise." } };
           }
+          // Garde-fou final, DANS la transaction : le solde doit couvrir la commission de cette
+          // intervention + celles déjà acceptées + celles terminées mais pas encore prélevées.
+          // Deux clics rapides sur deux demandes ne peuvent donc pas passer ensemble.
+          const accRefTx = db.collection("creditAccounts").doc(authUser.uid);
+          const activeQ = db.collection("serviceRequests").where("assignedPartnerId", "==", partner.id).where("status", "in", PARTNER_ACTIVE_STATUSES).limit(50);
+          const [partnerTx, accTx, activeTx] = await Promise.all([tx.get(partnerRef), tx.get(accRefTx), tx.get(activeQ)]);
+          void partnerTx; // lecture volontaire : sert de verrou entre deux acceptations simultanées
+          let reserved = 0;
+          let acceptedCount = 0;
+          for (const d of activeTx.docs) {
+            const x: any = d.data();
+            if (d.id === requestId || ["SENT", "MATCHED"].includes(String(x.status))) continue;
+            acceptedCount += 1;
+            reserved += computePartnerCommission(Number(x.estimatedPrice) || 0, plan.commissionRate).commission;
+          }
+          try {
+            const pendQ = db.collection("serviceRequests").where("assignedPartnerId", "==", partner.id).where("partnerCommission.status", "in", ["PENDING_CONFIRMATION", "DISPUTED"]).limit(50);
+            const pendTx = await tx.get(pendQ);
+            for (const d of pendTx.docs) reserved += Number((d.data() as any).partnerCommission?.commissionXof) || 0;
+          } catch (e) {
+            console.warn("[partner] lecture commissions en attente impossible:", (e as any)?.message || e);
+          }
+          if (plan.maxActiveJobs !== null && acceptedCount >= plan.maxActiveJobs) {
+            return { status: 409, body: { success: false, error: `Limite atteinte : votre offre ${plan.name} permet ${plan.maxActiveJobs} intervention(s) en même temps. Terminez-en une ou passez à une offre supérieure.` } };
+          }
+          const thisCommission = computePartnerCommission(Number(r.estimatedPrice) || 0, plan.commissionRate).commission;
+          const needed = reserved + thisCommission;
+          const walletNow = Number((accTx.data() as any)?.availableCredits) || 0;
+          if (thisCommission > 0 && walletNow < needed) {
+            return { status: 402, body: { success: false, error: `Solde insuffisant : gardez au moins ${needed.toLocaleString()} FCFA dans votre Wallet pour couvrir les commissions de vos interventions en cours (vous avez ${walletNow.toLocaleString()} FCFA).` } };
+          }
           tx.update(reqRef, { status: t.to, assignedPartnerId: partner.id, acceptedAt: nowIso, updatedAt: nowIso });
           return { status: 200, body: { success: true, status: t.to } };
         }
