@@ -619,3 +619,19 @@ describe('Règles Firestore : le prestataire ne peut pas se donner son propre ba
     expect(rules).toContain("'cancellationRate', 'dossierTier'");
   });
 });
+
+describe('Bac à sable prestataire, reprise vidéo après Agrandir, barre de date Expirées', () => {
+  it('interrupteur de test sur la page prestataires, comme Sentinelles', () => {
+    expect(read('src/components/founder/FounderTestSwitch.tsx')).toContain("'partner'");
+    const v = read('src/components/Partner/PartnerSpaceView.tsx');
+    expect(v).toContain('partner-sandbox-switch');
+    expect(v).toContain('<FounderTestSwitch page="partner"');
+  });
+  it('le fil reprend la lecture à la position atteinte dans l\'agrandissement', () => {
+    expect(read('src/components/shared/MediaZoomViewer.tsx')).toContain('afrisos:zoom-closed');
+    expect(read('src/components/shared/FeedCard.tsx')).toContain('afrisos:zoom-closed');
+  });
+  it('la barre de date des Expirées se place sous l\'en-tête, zone sûre comprise', () => {
+    expect(read('src/components/Views/ExpiredView.tsx')).toContain("calc(68px + var(--safe-top, 0px))");
+  });
+});

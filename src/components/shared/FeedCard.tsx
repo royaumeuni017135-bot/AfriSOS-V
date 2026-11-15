@@ -362,11 +362,31 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
       const startTime = Number.isFinite(el.currentTime) ? el.currentTime : 0;
       const autoPlay = !el.paused && !el.ended;
       try { el.pause(); } catch { /* lecteur indisponible */ }
+      zoomedFromHereRef.current = url;
       onZoomMedia(url, 'VIDEO', { startTime, autoPlay });
       return;
     }
     onZoomMedia(url, isVideoMedia ? 'VIDEO' : 'PHOTO');
   };
+  // Retour de l'agrandissement : on reprend la lecture du fil là où elle s'est arrêtée dans l'agrandissement.
+  const zoomedFromHereRef = useRef<string | null>(null);
+  useEffect(() => {
+    const onZoomClosed = (e: Event) => {
+      const d = (e as CustomEvent).detail as { url?: string; time?: number; playing?: boolean } | undefined;
+      const el = feedVideoRef.current;
+      if (!d || !el || zoomedFromHereRef.current !== d.url) return;
+      zoomedFromHereRef.current = null;
+      try {
+        if (Number.isFinite(d.time) && (d.time as number) > 0) el.currentTime = d.time as number;
+        if (d.playing) {
+          const p = el.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      } catch { /* lecteur indisponible */ }
+    };
+    window.addEventListener('afrisos:zoom-closed', onZoomClosed);
+    return () => window.removeEventListener('afrisos:zoom-closed', onZoomClosed);
+  }, []);
   const [imageLoadError, setImageLoadError] = useState(false);
 
   const mediaContainerRef = useRef<HTMLDivElement | null>(null);
