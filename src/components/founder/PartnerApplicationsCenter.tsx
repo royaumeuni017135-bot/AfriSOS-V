@@ -429,6 +429,10 @@ export const PartnerApplicationsCenter: React.FC = () => {
                     />
                   </label>
                   <label className="text-[10px]">
+                    Interventions non confirmées tolérées
+                    <input className={field} type="number" min={1} max={50} value={p.maxUnconfirmedJobs ?? 1} onChange={e => updatePlan(id, 'maxUnconfirmedJobs', Number(e.target.value))} />
+                  </label>
+                  <label className="text-[10px]">
                     Avantage de classement (0 à 100)
                     <input className={field} type="number" min={0} max={100} value={p.rankingBoost} onChange={e => updatePlan(id, 'rankingBoost', Number(e.target.value))} />
                   </label>

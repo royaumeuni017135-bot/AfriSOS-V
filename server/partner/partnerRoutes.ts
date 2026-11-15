@@ -599,6 +599,22 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       const nowMs = Date.now();
       for (const d of mineSnap.docs) {
         const pc = (d.data() as any).partnerCommission;
+        // Rappels au client (2 h, 12 h, 24 h après la fin) tant qu'il n'a pas confirmé.
+        if (pc && pc.status === "PENDING_CONFIRMATION" && (d.data() as any).completedAt) {
+          try {
+            const age = (nowMs - Date.parse((d.data() as any).completedAt)) / 3600000;
+            const sent: string[] = Array.isArray(pc.remindersSent) ? pc.remindersSent : [];
+            const due = [2, 12, 24].filter(h => age >= h && !sent.includes(`h${h}`));
+            const citizen = (d.data() as any).userId;
+            if (due.length && citizen) {
+              const key = `h${due[due.length - 1]}`;
+              await d.ref.update({ "partnerCommission.remindersSent": [...sent, ...due.map(h => `h${h}`)] });
+              await notifyUser(db, citizen, "Votre intervention est-elle terminée ?", "Confirmez dans Services : le travail a-t-il été fait ? Sans réponse, elle sera validée automatiquement 24 h après la fin.", { requestId: d.id, reminder: key });
+            }
+          } catch (e: any) {
+            console.warn("[partner] rappel client", e?.message || e);
+          }
+        }
         if (pc && pc.status === "PENDING_CONFIRMATION" && pc.dueAt && Date.parse(pc.dueAt) <= nowMs) {
           try {
             const sr = await settleCommission(db, d.id, "AUTO_24H");
@@ -722,15 +738,22 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
             acceptedCount += 1;
             reserved += computePartnerCommission(Number(x.estimatedPrice) || 0, plan.commissionRate).commission;
           }
+          let unconfirmedCount = 0;
           try {
             const pendQ = db.collection("serviceRequests").where("assignedPartnerId", "==", partner.id).where("partnerCommission.status", "in", ["PENDING_CONFIRMATION", "DISPUTED"]).limit(50);
             const pendTx = await tx.get(pendQ);
-            for (const d of pendTx.docs) reserved += Number((d.data() as any).partnerCommission?.commissionXof) || 0;
+            for (const d of pendTx.docs) {
+              reserved += Number((d.data() as any).partnerCommission?.commissionXof) || 0;
+              if ((d.data() as any).partnerCommission?.status === "PENDING_CONFIRMATION") unconfirmedCount += 1;
+            }
           } catch (e) {
             console.warn("[partner] lecture commissions en attente impossible:", (e as any)?.message || e);
           }
           if (plan.maxActiveJobs !== null && acceptedCount >= plan.maxActiveJobs) {
             return { status: 409, body: { success: false, error: `Limite atteinte : votre offre ${plan.name} permet ${plan.maxActiveJobs} intervention(s) en même temps. Terminez-en une ou passez à une offre supérieure.` } };
+          }
+          if (unconfirmedCount >= plan.maxUnconfirmedJobs) {
+            return { status: 409, body: { success: false, error: `Vous avez ${unconfirmedCount} intervention(s) terminée(s) en attente de confirmation du client. Votre offre ${plan.name} en permet ${plan.maxUnconfirmedJobs}. Dès qu'un client confirme (ou après 24 h), vous pourrez accepter une nouvelle demande, ou passez à une offre supérieure.` } };
           }
           const thisCommission = computePartnerCommission(Number(r.estimatedPrice) || 0, plan.commissionRate).commission;
           const needed = reserved + thisCommission;
