@@ -323,10 +323,17 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       const mediaType = isVideo ? 'VIDEO' : 'PHOTO';
       const existingCount = selectedMedia.filter(m => m.type === mediaType).length;
-      const maxCount = isVideo ? 2 : 6;
+      const maxCount = isVideo ? 1 : 6;
       if (existingCount >= maxCount) {
-        alert(`Maximum ${maxCount} ${isVideo ? 'vidéos' : 'photos'} autorisé(s).`);
+        alert(isVideo ? 'Une seule vidéo par signalement (60 secondes maximum).' : `Maximum ${maxCount} photos autorisées.`);
         continue;
+      }
+      if (isVideo) {
+        const seconds = await MediaUploadService.readVideoDuration(file);
+        if (seconds > 60.5) {
+          alert(`Cette vidéo dure ${Math.round(seconds)} secondes : la durée maximum est de 60 secondes.`);
+          continue;
+        }
       }
 
       const id = `media_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;

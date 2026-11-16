@@ -9763,7 +9763,8 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
       }
     } else {
       const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 Mo
-      const MAX_VIDEO_BYTES = 150 * 1024 * 1024; // 150 Mo
+      const MAX_VIDEO_BYTES = 80 * 1024 * 1024; // 80 Mo
+      const MAX_VIDEO_SECONDS = 60;
 
       if (cleanContentType.startsWith("image/") && declaredSize > MAX_IMAGE_BYTES) {
         return res.status(400).json({
@@ -9772,7 +9773,14 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
       }
       if (cleanContentType.startsWith("video/") && declaredSize > MAX_VIDEO_BYTES) {
         return res.status(400).json({
-          error: "Vidéo trop lourde (max 150 Mo)"
+          error: "Vidéo trop lourde (max 80 Mo) : raccourcissez-la ou filmez en qualité normale."
+        });
+      }
+      // Durée annoncée par l'application (mesurée sur le téléphone) : au-delà de 60 s, refus.
+      const declaredDuration = Number(req.body?.durationSec);
+      if (cleanContentType.startsWith("video/") && Number.isFinite(declaredDuration) && declaredDuration > MAX_VIDEO_SECONDS + 0.5) {
+        return res.status(400).json({
+          error: `Vidéo trop longue (maximum ${MAX_VIDEO_SECONDS} secondes).`
         });
       }
     }

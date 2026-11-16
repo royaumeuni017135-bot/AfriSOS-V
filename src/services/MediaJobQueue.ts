@@ -409,13 +409,13 @@ export class MediaJobQueueService {
               fileToUpload = await Promise.race([executeCompression(), timeoutPromise]);
             } catch (compressionErr: any) {
               console.warn('[MediaJobQueue] Compression vidéo échouée ou expirée (60s) :', compressionErr?.message || compressionErr);
-              // À l'expiration, ou en cas d'erreur, envoie l'original s'il pèse 150 Mo ou moins
-              if (originalFile.size <= 150 * 1024 * 1024) {
+              // À l'expiration, ou en cas d'erreur, envoie l'original s'il pèse 80 Mo ou moins (limite d'envoi)
+              if (originalFile.size <= 80 * 1024 * 1024) {
                 console.log('[MediaJobQueue] Repli sur le fichier original sans compression.');
                 fileToUpload = originalFile;
               } else {
                 job.state = 'échec';
-                job.errorMessage = 'Vidéo impossible à compresser (taille > 150 Mo)';
+                job.errorMessage = 'Vidéo impossible à compresser et trop lourde (max 80 Mo) : raccourcissez-la.';
                 job.updatedAt = Date.now();
                 this.saveToStorage();
                 return;
