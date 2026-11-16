@@ -689,3 +689,14 @@ describe('Choix du client + contacts après acceptation', () => {
     expect(read('src/components/shared/PartnerProfileCard.tsx')).toContain('partner-contact-note');
   });
 });
+
+describe('Services : modèle VTC (tous les proches reçoivent, le premier accepte)', () => {
+  it("n'a plus de choix par carte, met en avant les offres payantes, garde les scores", () => {
+    const view = read('src/components/Views/ServicesView.tsx');
+    expect(view).not.toContain('Sélectionner ce partenaire');
+    expect(view).toContain('send-to-nearby');
+    expect(view).toContain('partner-recommended');
+    expect(view).toContain('acceptedMatch');
+    expect(view).toContain('Trust Score');
+  });
+});
