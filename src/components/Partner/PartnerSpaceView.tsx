@@ -199,6 +199,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
         {!loading && !error && partner && partner.status === 'ACTIVE' && (
           <>
             <PartnerHeaderCard key={`h${simKey}`} partner={partner} onChanged={loadMe} />
+            <PartnerSummary key={`m${simKey}-${partner.completedJobsCount}`} onOpenProfile={() => setTab('profile')} />
             <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-white/5 light:bg-black/5">
               {(['jobs', 'stats', 'profile', 'plan'] as const).map(id => (
                 <button
@@ -1182,6 +1183,60 @@ const ProfileTab: React.FC<{ partner: MyPartner }> = ({ partner }) => {
             <button type="button" disabled={saving || uploading} onClick={save} className={`${goldBtn} flex-1`}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
           </div>
         </>
+      )}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+
+/** Résumé en haut du tableau de bord + rappel pour compléter le profil. N'affiche rien si les données manquent. */
+const PartnerSummary: React.FC<{ onOpenProfile: () => void }> = ({ onOpenProfile }) => {
+  const [stats, setStats] = useState<any | null>(null);
+  const [filled, setFilled] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const [s, p]: any[] = await Promise.all([api('/api/partner/stats'), api('/api/partner/profile')]);
+        if (!alive) return;
+        if (s?.success) setStats(s.stats);
+        if (p?.success) {
+          const pr = p.profile || {};
+          setFilled([pr.photo, pr.tagline, pr.bio, (pr.specialties || []).length, pr.hours || pr.zones, (pr.prices || []).length, (pr.portfolio || []).length >= 3].filter(Boolean).length);
+        }
+      } catch {
+        /* le résumé est facultatif */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!stats && filled === null) return null;
+  const money = (n: number) => `${(Number(n) || 0).toLocaleString('fr-FR')} FCFA`;
+  const cell = (label: string, value: string) => (
+    <div className="text-center">
+      <p className="text-sm font-black text-[#D4AF37]">{value}</p>
+      <p className="text-[9px] font-bold uppercase tracking-wide text-[#B8B3A5] light:text-[#756F66]">{label}</p>
+    </div>
+  );
+  return (
+    <div className="space-y-2" data-testid="partner-summary">
+      {filled !== null && filled < 5 && (
+        <button type="button" onClick={onOpenProfile} className="w-full text-left p-3 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/40 cursor-pointer active:scale-[0.99]">
+          <p className="text-xs font-black text-[#D4AF37]">Complétez votre profil ({filled}/7)</p>
+          <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Une photo, une présentation et 3 réalisations rassurent les clients et vous valent plus de demandes. Touchez pour compléter.</p>
+        </button>
+      )}
+      {stats && (
+        <div className={`${card} grid grid-cols-4 gap-1`}>
+          {cell('Gains nets', money(stats.earnedNet))}
+          {cell('Interventions', String(stats.completed))}
+          {cell('Note', stats.reviewCount ? Number(stats.rating).toFixed(1) : '—')}
+          {cell('En cours', String(stats.inProgress))}
+        </div>
       )}
     </div>
   );
