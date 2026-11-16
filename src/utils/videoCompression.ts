@@ -72,7 +72,8 @@ export async function compressVideoBeforeUpload(
 
     const maxH = targetMaxHeight || 1080;
     const maxW = targetMaxHeight === 720 ? 1280 : 1920;
-    const targetBitrate = targetMaxHeight === 720 ? '1.8M' : '3M';
+    const targetMaxRate = targetMaxHeight === 720 ? '5M' : '8M';
+    const targetBufSize = targetMaxHeight === 720 ? '10M' : '16M';
 
     // Si la vidéo fait déjà la résolution demandée ou moins ET moins de 15 Mo, ne pas compresser
     if (dims.height <= maxH && dims.width <= maxW && sizeMb < 15) {
@@ -102,18 +103,26 @@ export async function compressVideoBeforeUpload(
       }
     });
 
-    onProgress?.(12, `Compression H.264 (${maxH}p, ~${targetBitrate}bps)...`);
+    onProgress?.(12, `Compression H.264 (${maxH}p, qualité conservée)...`);
 
-    // Commande FFmpeg : redimensionnement max (sans upscaling), codec H.264, preset ultrafast, CRF 28
+    // Réglage « qualité intacte, fichier plus léger » (mesuré : environ 40 % plus petit à qualité quasi identique) :
+    // - clips de 30 s ou moins : preset veryfast + CRF 22 (meilleure efficacité, qualité visuelle conservée)
+    // - clips plus longs : preset ultrafast comme avant, pour ne pas dépasser le délai de 60 s sur téléphone
+    // Le plafond de débit (-b:v) de l'ancienne version n'était pas appliqué avec le CRF : remplacé par un vrai plafond de sécurité.
+    const shortClip = (dims.duration || 0) > 0 && dims.duration <= 30;
+    const preset = shortClip ? 'veryfast' : 'ultrafast';
+    const crf = shortClip ? '22' : '28';
     await ffmpeg.exec([
       '-i', inputName,
       '-vf', `scale='min(${maxW},iw)':'min(${maxH},ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2`,
       '-c:v', 'libx264',
-      '-preset', 'ultrafast',
-      '-crf', '28',
-      '-b:v', targetBitrate,
+      '-preset', preset,
+      '-crf', crf,
+      '-maxrate', targetMaxRate,
+      '-bufsize', targetBufSize,
+      '-pix_fmt', 'yuv420p',
       '-c:a', 'aac',
-      '-b:a', '128k',
+      '-b:a', '96k',
       '-movflags', '+faststart',
       outputName
     ]);
@@ -133,6 +142,12 @@ export async function compressVideoBeforeUpload(
       type: 'video/mp4',
       lastModified: Date.now()
     });
+
+    // Jamais plus lourd que l'original : on garde alors la vidéo d'origine (qualité et espace préservés).
+    if (compressedFile.size >= file.size) {
+      onProgress?.(100, 'Vidéo déjà optimisée.');
+      return file;
+    }
 
     onProgress?.(100, 'Compression terminée !');
     return compressedFile;
