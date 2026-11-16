@@ -655,3 +655,13 @@ describe('Candidatures prestataires : onglet dédié + notifications temps réel
     expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('rightAction={isFounderUser');
   });
 });
+
+describe('Simulation prestataire : envoi contrôlé + délai affiché', () => {
+  it('refuse un dossier incomplet et affiche le délai sur la page d\'attente', () => {
+    const src = read('src/utils/partnerSimulation.ts');
+    expect(src).toContain('classifyDossier');
+    expect(src).toContain("Ajoutez votre pièce d'identité (recto) et un selfie");
+    expect(src).toContain('editableUntil: new Date(submittedAt');
+    expect(src).toContain("return { success: true, application: rest }");
+  });
+});

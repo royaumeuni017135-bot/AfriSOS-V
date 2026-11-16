@@ -1,3 +1,4 @@
+import { classifyDossier } from '../shared/partnerDossier';
 import {
   DEFAULT_PARTNER_PLANS,
   PARTNER_JOB_TRANSITIONS,
@@ -40,6 +41,9 @@ let planId: 'BASIC' | 'PRO' | 'PREMIUM' = 'BASIC';
 let open: any[] = [];
 let mine: any[] = [];
 let profile: any = {};
+let submitted: any = null;
+let submittedAt = 0;
+const SIM_EDIT_HOURS = 6;
 const SIM_FACTS = { experienceYears: 5, languages: ['Français', 'Dioula'], payments: ['CASH', 'WAVE', 'ORANGE'], providerType: 'INDIVIDUAL', memberSince: new Date().toISOString() };
 
 const SAMPLE_JOB = {
@@ -70,6 +74,7 @@ function pendingCommission(price: number) {
 
 function rebuild(s: PartnerSimState) {
   profile = {};
+  if (s <= 1) { submitted = null; submittedAt = 0; }
   availability = s >= 4 ? 'AVAILABLE' : 'OFFLINE';
   planId = s === 7 ? 'PRO' : 'BASIC';
   open = [];
@@ -129,7 +134,9 @@ export const PartnerSimulation = {
         return {
           success: true,
           partner: null,
-          application: { status: 'PENDING', businessName: 'Garage Test (simulation)', rejectionReason: null, tier: 'ARGENT', editableUntil: null },
+          application: submitted
+            ? { status: 'PENDING', businessName: submitted.businessName, rejectionReason: null, tier: submitted.__tier, editableUntil: new Date(submittedAt + SIM_EDIT_HOURS * 3600 * 1000).toISOString() }
+            : { status: 'PENDING', businessName: 'Garage Test (simulation)', rejectionReason: null, tier: 'ARGENT', editableUntil: new Date(Date.now() + SIM_EDIT_HOURS * 3600 * 1000).toISOString() },
           plans: plansPayload(),
           periodDays: DEFAULT_PARTNER_PLANS.periodDays,
         };
@@ -138,11 +145,24 @@ export const PartnerSimulation = {
     }
 
     if (path === '/api/partner/application') {
-      return { success: false, error: 'Mode simulation : le dossier ne peut pas être rouvert.' };
+      if (!submitted) return { success: false, error: 'Mode simulation : aucun dossier envoyé.' };
+      const { __tier, ...rest } = submitted;
+      return { success: true, application: rest };
     }
 
     if (path === '/api/partner/apply' && method === 'POST') {
+      // Mêmes contrôles que le vrai envoi : le dossier doit être réellement rempli.
+      if (String(body.businessName || '').trim().length < 2) return { success: false, error: "Indiquez le nom de votre activité." };
+      if (!Array.isArray(body.categories) || body.categories.length === 0) return { success: false, error: 'Choisissez au moins un service.' };
+      if (String(body.description || '').trim().length < 20) return { success: false, error: 'Décrivez vos services (20 caractères minimum).' };
+      if (String(body.fullName || '').trim().length < 3) return { success: false, error: 'Indiquez votre nom complet.' };
+      if (!body.docs?.id_front || !body.docs?.selfie) return { success: false, error: "Ajoutez votre pièce d'identité (recto) et un selfie avec la pièce." };
+      if (!body.acceptTerms) return { success: false, error: 'Acceptez les conditions pour envoyer.' };
+      const c = classifyDossier({ ...body } as any, []);
+      const keep = submittedAt;
       PartnerSimulation.set(2);
+      submitted = { ...body, __tier: c.tier };
+      submittedAt = keep && submitted ? keep : Date.now();
       return { success: true };
     }
 
