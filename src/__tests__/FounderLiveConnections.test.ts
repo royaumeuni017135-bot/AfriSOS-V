@@ -665,3 +665,12 @@ describe('Simulation prestataire : envoi contrôlé + délai affiché', () => {
     expect(src).toContain("return { success: true, application: rest }");
   });
 });
+
+describe('Proximité des demandes de service', () => {
+  it('filtre et trie les demandes par distance, et ne notifie que les prestataires dont la zone couvre le client', () => {
+    expect(read('server/partner/partnerRoutes.ts')).toContain('proximity(partner.data.location, r.location)');
+    expect(read('server/partner/partnerRoutes.ts')).toContain('.filter(x => x.px.inRange)');
+    expect(read('server.ts')).toContain('proximityOf(d.location');
+    expect(read('src/shared/partnerMatching.ts')).toContain('inRange: d <= partnerRadiusKm');
+  });
+});

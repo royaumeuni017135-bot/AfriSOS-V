@@ -1,3 +1,4 @@
+import { proximity } from "../../src/shared/partnerMatching";
 import express from "express";
 import {
   DEFAULT_PARTNER_PLANS,
@@ -591,9 +592,17 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       const open = openSnap.docs
         .map((d: any) => ({ id: d.id, ...d.data() }))
         .filter((r: any) => (r.createdAt || "") >= cutoffIso && !(r.rejectedPartnerIds || []).includes(partner.id))
-        .sort((a: any, b: any) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        .map((r: any) => ({ r, px: proximity(partner.data.location, r.location) }))
+        // Proximité d'abord : on n'affiche pas une demande située hors de la zone du prestataire.
+        .filter(x => x.px.inRange)
+        .sort((a: any, b: any) => {
+          const da = a.px.distanceKm, db2 = b.px.distanceKm;
+          if (da !== null && db2 !== null && da !== db2) return da - db2;
+          if ((da === null) !== (db2 === null)) return da === null ? 1 : -1;
+          return String(b.r.createdAt).localeCompare(String(a.r.createdAt));
+        })
         .slice(0, 20)
-        .map((r: any) => jobView(r.id, r, true));
+        .map((x: any) => ({ ...jobView(x.r.id, x.r, true), distanceKm: x.px.distanceKm }));
 
       // Règlement automatique : commissions non contestées 24 h après la fin de l'intervention.
       const nowMs = Date.now();
