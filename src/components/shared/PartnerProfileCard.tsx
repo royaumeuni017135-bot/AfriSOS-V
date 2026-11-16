@@ -114,6 +114,9 @@ export const PartnerProfileCard: React.FC<{ profile: PartnerProfile; className?:
           {profile.zones && <p className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-[#D4AF37]" />{profile.zones}</p>}
         </div>
       )}
+      <p data-testid="partner-contact-note" className="text-[11px] opacity-90 rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-2.5 py-1.5">
+        📞 Appel et WhatsApp : le numéro du prestataire s'affiche dès qu'il accepte votre demande.
+      </p>
       {photos.length > 0 && (
         <div className="space-y-1.5">
           <p className="text-[10px] font-black uppercase tracking-wide opacity-70">Réalisations ({photos.length})</p>

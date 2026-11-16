@@ -674,3 +674,18 @@ describe('Proximité des demandes de service', () => {
     expect(read('src/shared/partnerMatching.ts')).toContain('inRange: d <= partnerRadiusKm');
   });
 });
+
+describe('Choix du client + contacts après acceptation', () => {
+  it('envoie le prestataire choisi et la vraie position, et ne montre les numéros qu\'après acceptation', () => {
+    const view = read('src/components/Views/ServicesView.tsx');
+    expect(view).not.toContain('lat: useGpsLocation ? 5.30966');
+    expect(view).toContain('preferredPartnerId: selectedMatch.partner.partnerId');
+    expect(view).toContain('partner-whatsapp');
+    const routes = read('server/partner/partnerRoutes.ts');
+    expect(routes).toContain('preferredUntil');
+    expect(routes).toContain('partnerPhone: partnerPhoneForClient');
+    expect(routes).toContain('clientPhone: ["ACCEPTED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"]');
+    expect(read('server.ts')).toContain('notifyNearbyPartners');
+    expect(read('src/components/shared/PartnerProfileCard.tsx')).toContain('partner-contact-note');
+  });
+});
