@@ -52,8 +52,6 @@ export class ServiceRequestService {
       locationAvailable: boolean;
     };
     description?: string;
-    /** Prestataire choisi par le client (il est prioritaire quelques minutes). */
-    preferredPartnerId?: string;
     /** Numéro du client, montré au prestataire seulement après acceptation. */
     contactPhone?: string;
   }): Promise<{ success: boolean; request?: ServiceRequest; error?: string }> {
@@ -84,7 +82,6 @@ export class ServiceRequestService {
           urgency: params.urgency,
           location: params.location,
           description: params.description,
-          preferredPartnerId: params.preferredPartnerId,
           contactPhone: params.contactPhone
         })
       });

@@ -344,7 +344,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         locationAvailable: Boolean(useGpsLocation && clientPosRef.current)
       },
       description: descriptionText.trim() || undefined,
-      preferredPartnerId: selectedMatch.partner.partnerId,
       contactPhone: ((user as any)?.phone || (user as any)?.phoneNumber || '') || undefined
     });
 

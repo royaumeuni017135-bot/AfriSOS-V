@@ -230,7 +230,6 @@ function jobView(id: string, r: any, forOpenList: boolean) {
     commission: r.partnerCommission || null,
     // Le numéro du client n'apparaît qu'une fois l'intervention acceptée.
     clientPhone: ["ACCEPTED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(String(r.status)) ? cleanText(r.clientPhone, 24) : null,
-    chosenByClient: Boolean(r.preferredPartnerId && r.preferredPartnerId === r.assignedPartnerId),
   };
 }
 
@@ -595,8 +594,6 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       const open = openSnap.docs
         .map((d: any) => ({ id: d.id, ...d.data() }))
         .filter((r: any) => (r.createdAt || "") >= cutoffIso && !(r.rejectedPartnerIds || []).includes(partner.id))
-        // Le prestataire choisi par le client a la priorité pendant quelques minutes.
-        .filter((r: any) => !(r.preferredPartnerId && r.preferredPartnerId !== partner.id && String(r.preferredUntil || "") > new Date().toISOString()))
         .map((r: any) => ({ r, px: proximity(partner.data.location, r.location) }))
         // Proximité d'abord : on n'affiche pas une demande située hors de la zone du prestataire.
         .filter(x => x.px.inRange)
