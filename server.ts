@@ -35,7 +35,7 @@ import {
 } from "./server/ussd/menuEngine";
 import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
 import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
-import { registerPartnerRoutes } from "./server/partner/partnerRoutes";
+import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
 
 // Load environment variables
 dotenv.config();
@@ -6407,6 +6407,16 @@ if (!isBackgroundJobsDisabled) {
   }, 15000);
 } else {
   console.log("[Proactive Alert Worker Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
+
+// Prestataires : rappels au client (2 h / 12 h / 24 h) et validation automatique des commissions, même si personne n'ouvre l'application.
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("*/15 * * * *", () => {
+    if (!adminDb) return;
+    runPartnerCommissionTick(adminDb).catch((err) => {
+      console.warn("[Partner Commission Cron Warning]:", err?.message || err);
+    });
+  });
 }
 
 // Tâche de purge quotidienne des fichiers de vérification expirés (R2 et Firestore)
