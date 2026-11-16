@@ -43,10 +43,38 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 const MAX_IMAGE_SIZE = 25 * 1024 * 1024; // 25 MB
-const MAX_VIDEO_SIZE = 150 * 1024 * 1024; // 150 MB (Nouveau)
+const MAX_VIDEO_SIZE = 80 * 1024 * 1024; // 80 Mo (vidéo envoyée, donc après compression)
 const MAX_VIDEO_DURATION_SEC = 60; // 60 secondes max (Nouveau)
 
 export class MediaUploadService {
+  /**
+   * Durée d'une vidéo en secondes (0 si impossible à lire : on ne bloque alors pas l'utilisateur).
+   */
+  static readVideoDuration(file: File): Promise<number> {
+    return new Promise((resolve) => {
+      try {
+        if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return resolve(0);
+        if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) return resolve(0);
+        const url = URL.createObjectURL(file);
+        const video = document.createElement('video');
+        let done = false;
+        const finish = (d: number) => {
+          if (done) return;
+          done = true;
+          try { URL.revokeObjectURL(url); } catch { /* sans gravité */ }
+          resolve(Number.isFinite(d) && d > 0 ? d : 0);
+        };
+        video.preload = 'metadata';
+        video.onloadedmetadata = () => finish(video.duration);
+        video.onerror = () => finish(0);
+        setTimeout(() => finish(0), 4000);
+        video.src = url;
+      } catch {
+        resolve(0);
+      }
+    });
+  }
+
   /**
    * Détecte et normalise de façon robuste le type MIME du fichier.
    */
@@ -112,7 +140,7 @@ export class MediaUploadService {
         return {
           success: false,
           error: isVideo 
-            ? "Vidéo trop lourde (max 150 Mo)" 
+            ? "Vidéo trop lourde (max 80 Mo) : raccourcissez-la ou filmez en qualité normale." 
             : isWalletProof 
               ? "Reçu trop volumineux (maximum 5 Mo)." 
               : isMissingPersonPhoto
@@ -135,6 +163,15 @@ export class MediaUploadService {
           success: false,
           error: `Format non supporté (${initialContentType || 'inconnu'}). Formats acceptés : JPEG, PNG, WEBP, GIF, HEIC, MP4, WEBM, QuickTime, 3GP.`
         };
+      }
+
+      // 2 bis. Durée maximale d'une vidéo (60 s) : le serveur est prévenu de la durée mesurée.
+      let videoDurationSec = 0;
+      if (isVideo && !isWalletProof && !isMissingPersonPhoto) {
+        videoDurationSec = await this.readVideoDuration(file);
+        if (videoDurationSec > MAX_VIDEO_DURATION_SEC + 0.5) {
+          return { success: false, error: `Vidéo trop longue (maximum ${MAX_VIDEO_DURATION_SEC} secondes).` };
+        }
       }
 
       // 3. Compression et optimisation (photos & vidéos) avec indicateurs explicites
@@ -239,7 +276,8 @@ export class MediaUploadService {
               fileName: processedFile.name || `media_${Date.now()}.${isVideo ? 'webm' : 'jpg'}`,
               contentType: finalContentType,
               folder: folder,
-              fileSize: processedFile.size
+              fileSize: processedFile.size,
+              ...(videoDurationSec > 0 ? { durationSec: Math.round(videoDurationSec * 10) / 10 } : {})
             })
           });
         } catch (fetchErr: any) {
