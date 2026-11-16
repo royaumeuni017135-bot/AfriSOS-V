@@ -54,6 +54,7 @@ interface JobItem {
   estimatedPrice: number;
   description: string;
   area?: string;
+  distanceKm?: number | null;
   address?: string;
   commission?: { commissionXof: number; partnerNetXof: number; ratePercent: number } | null;
 }
@@ -767,7 +768,7 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
         {open.map(j => (
           <div key={j.requestId} className={`${card} space-y-2`}>
             <JobHead job={j} />
-            {j.area && <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Secteur : {j.area}</p>}
+            {j.area && <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Secteur : {j.area}{typeof j.distanceKm === 'number' ? ` · à ${j.distanceKm} km de vous` : ''}</p>}
             <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, 'ACCEPT')} className={`${goldBtn} w-full`}>
               Accepter cette demande
             </button>

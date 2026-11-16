@@ -1,4 +1,5 @@
 import express from "express";
+import { proximity as proximityOf } from "./src/shared/partnerMatching";
 import helmet from "helmet";
 import path from "path";
 import crypto from "crypto";
@@ -6164,6 +6165,8 @@ app.post("/api/services/request", async (req, res) => {
         await Promise.all(ps.docs.map(async (p: any) => {
           const d = p.data();
           if (!d.userId || d.userId === (newRequest as any).userId || d.availability === "OFFLINE" || d.isDemo === true) return;
+          // Proximité : on ne dérange pas un prestataire dont la zone ne couvre pas la position du client.
+          if (!proximityOf(d.location, (newRequest as any).location).inRange) return;
           const nid = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
           await adminDb!.collection("users").doc(d.userId).collection("notifications").doc(nid).set({
             id: nid,
