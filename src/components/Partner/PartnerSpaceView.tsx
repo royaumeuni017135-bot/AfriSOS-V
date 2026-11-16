@@ -200,6 +200,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
           <>
             <PartnerHeaderCard key={`h${simKey}`} partner={partner} onChanged={loadMe} />
             <PartnerSummary key={`m${simKey}-${partner.completedJobsCount}`} onOpenProfile={() => setTab('profile')} />
+            <PartnerTour key={`t${simKey}`} partnerId={partner.partnerId} simulated={simState !== null} simShow={simState === 3} onGoTab={setTab} />
             <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-white/5 light:bg-black/5">
               {(['jobs', 'stats', 'profile', 'plan'] as const).map(id => (
                 <button
@@ -1238,6 +1239,78 @@ const PartnerSummary: React.FC<{ onOpenProfile: () => void }> = ({ onOpenProfile
           {cell('En cours', String(stats.inProgress))}
         </div>
       )}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+
+const TOUR_STEPS: { title: string; text: string; tab?: 'jobs' | 'stats' | 'profile' | 'plan' }[] = [
+  { title: 'Passez « Disponible »', text: 'Touchez le bouton en haut pour recevoir les nouvelles demandes près de vous. Hors ligne, vous ne recevez rien.', tab: 'jobs' },
+  { title: 'Acceptez et avancez', text: 'Dans « Demandes », touchez Accepter, puis suivez les boutons : Je pars, Je suis arrivé, Démarrer, Terminer.', tab: 'jobs' },
+  { title: 'Soignez votre portfolio', text: 'Une photo, une présentation et 3 réalisations rassurent les clients et vous valent plus de demandes.', tab: 'profile' },
+  { title: 'Gardez du solde dans le Wallet', text: "La commission AfriSOS est prélevée après la confirmation du client. Gardez au moins ce montant dans votre Wallet pour pouvoir accepter.", tab: 'plan' },
+  { title: 'Votre offre', text: "Essentiel est gratuit. Pro et Premium baissent la commission, donnent plus de demandes en même temps et vous mettent en avant. Le reste, vous le découvrirez en chemin.", tab: 'plan' },
+];
+
+/** Guide de bienvenue en 5 points : on peut le suivre ou le passer, et le revoir quand on veut. */
+const PartnerTour: React.FC<{ partnerId: string; simulated: boolean; simShow?: boolean; onGoTab: (t: 'jobs' | 'stats' | 'profile' | 'plan') => void }> = ({ partnerId, simulated, simShow, onGoTab }) => {
+  const storageKey = `afrisos_partner_tour_v1_${partnerId}`;
+  const seen = (): boolean => {
+    try {
+      return localStorage.getItem(storageKey) === '1';
+    } catch {
+      return false;
+    }
+  };
+  const [open, setOpen] = useState<boolean>(() => (simulated ? Boolean(simShow) : !seen()));
+  const [i, setI] = useState(0);
+  const close = () => {
+    setOpen(false);
+    setI(0);
+    if (!simulated) {
+      try {
+        localStorage.setItem(storageKey, '1');
+      } catch {
+        /* le guide pourra se rouvrir : sans gravité */
+      }
+    }
+  };
+  if (!open) {
+    return (
+      <button type="button" data-testid="partner-tour-reopen" onClick={() => setOpen(true)} className="text-[11px] font-bold text-[#D4AF37] underline cursor-pointer px-1">
+        Revoir le guide de bienvenue
+      </button>
+    );
+  }
+  const step = TOUR_STEPS[i];
+  const last = i === TOUR_STEPS.length - 1;
+  return (
+    <div data-testid="partner-tour" className="fixed inset-0 z-[150] bg-black/70 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
+      <div className="w-full max-w-md rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/50 p-5 space-y-3 text-[#F5F1E6] light:text-[#2D2821]">
+        <p className="text-[10px] font-black uppercase tracking-wide text-[#D4AF37]">{i === 0 ? 'Bienvenue chez AfriSOS, partenaire !' : 'Guide de bienvenue'} · {i + 1}/{TOUR_STEPS.length}</p>
+        <h3 className="text-base font-black">{step.title}</h3>
+        <p className="text-xs leading-relaxed">{step.text}</p>
+        <div className="flex gap-1.5 justify-center">
+          {TOUR_STEPS.map((_, k) => (
+            <span key={k} className={`h-1.5 rounded-full ${k === i ? 'w-5 bg-[#D4AF37]' : 'w-1.5 bg-white/20'}`} />
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={close} className={`${ghostBtn} flex-1`}>Passer</button>
+          <button
+            type="button"
+            onClick={() => {
+              if (step.tab) onGoTab(step.tab);
+              if (last) close();
+              else setI(i + 1);
+            }}
+            className={`${goldBtn} flex-1`}
+          >
+            {last ? 'Terminer' : 'Suivant'}
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

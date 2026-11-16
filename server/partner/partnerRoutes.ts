@@ -233,6 +233,42 @@ function jobView(id: string, r: any, forOpenList: boolean) {
   };
 }
 
+/**
+ * Passage automatique (toutes les 15 min, lancé par server.ts) : rappels au client à 2 h / 12 h / 24 h,
+ * puis validation automatique à 24 h. Même logique que le déclenchement à l'ouverture de l'espace prestataire
+ * (les rappels déjà envoyés sont mémorisés, donc rien n'est envoyé deux fois).
+ */
+export async function runPartnerCommissionTick(db: any): Promise<{ reminded: number; settled: number }> {
+  let reminded = 0;
+  let settled = 0;
+  const snap = await db.collection("serviceRequests").where("partnerCommission.status", "==", "PENDING_CONFIRMATION").limit(100).get();
+  const nowMs = Date.now();
+  for (const d of snap.docs) {
+    const r: any = d.data();
+    const pc = r.partnerCommission;
+    if (!pc) continue;
+    try {
+      if (r.completedAt && r.userId) {
+        const age = (nowMs - Date.parse(r.completedAt)) / 3600000;
+        const sent: string[] = Array.isArray(pc.remindersSent) ? pc.remindersSent : [];
+        const due = [2, 12, 24].filter(h => age >= h && !sent.includes(`h${h}`));
+        if (due.length) {
+          await d.ref.update({ "partnerCommission.remindersSent": [...sent, ...due.map(h => `h${h}`)] });
+          await notifyUser(db, r.userId, "Votre intervention est-elle terminée ?", "Confirmez dans Services : le travail a-t-il été fait ? Sans réponse, elle sera validée automatiquement 24 h après la fin.", { requestId: d.id, reminder: `h${due[due.length - 1]}` });
+          reminded += 1;
+        }
+      }
+      if (pc.dueAt && Date.parse(pc.dueAt) <= nowMs) {
+        const sr = await settleCommission(db, d.id, "AUTO_24H");
+        if (sr.ok) settled += 1;
+      }
+    } catch (e: any) {
+      console.warn("[partner tick]", d.id, e?.message || e);
+    }
+  }
+  return { reminded, settled };
+}
+
 export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesDeps) {
   const {
     getAdminDb,
