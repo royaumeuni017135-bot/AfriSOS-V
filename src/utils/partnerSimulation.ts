@@ -80,7 +80,7 @@ function rebuild(s: PartnerSimState) {
   open = [];
   mine = [];
   if (s === 4) open = [{ ...SAMPLE_JOB, status: 'SEARCHING', area: 'Yopougon, Abidjan' }];
-  if (s === 5) mine = [{ ...SAMPLE_JOB, status: 'ACCEPTED', address: 'Yopougon Niangon, rue 12 (simulation)' }];
+  if (s === 5) mine = [{ ...SAMPLE_JOB, status: 'ACCEPTED', address: 'Yopougon Niangon, rue 12 (simulation)', clientPhone: '07 00 00 00 00', chosenByClient: true }];
   if (s >= 6) mine = [{ ...SAMPLE_JOB, status: 'COMPLETED', address: 'Yopougon Niangon, rue 12 (simulation)', commission: pendingCommission(SAMPLE_JOB.estimatedPrice) }];
 }
 
@@ -188,7 +188,7 @@ export const PartnerSimulation = {
         const j = idx >= 0 ? open[idx] : mine.find(x => x.requestId === id);
         if (!j) return { success: false, error: 'Demande introuvable (simulation).' };
         open = open.filter(x => x.requestId !== id);
-        mine = [...mine.filter(x => x.requestId !== id), { ...j, status: 'ACCEPTED', address: 'Yopougon Niangon, rue 12 (simulation)' }];
+        mine = [...mine.filter(x => x.requestId !== id), { ...j, status: 'ACCEPTED', address: 'Yopougon Niangon, rue 12 (simulation)', clientPhone: '07 00 00 00 00' }];
         return { success: true, status: 'ACCEPTED' };
       }
       const t = PARTNER_JOB_TRANSITIONS[action];

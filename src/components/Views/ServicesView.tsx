@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { PartnerTierBadge, PartnerReputationBadge } from '../shared/PartnerTierBadge';
 import { PartnerProfileCard, partnerProfileHasContent } from '../shared/PartnerProfileCard';
 import { 
@@ -186,7 +186,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
 
   // Le numéro du prestataire n'apparaît qu'une fois la demande acceptée dans AfriSOS (sinon : numéro du support).
   const partnerAccepted = Boolean(activeRequest && ['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(activeRequest.status));
-  const rawPhone = ((partnerAccepted ? partnerContactPhone : null) || contactSettings?.phone || '').trim();
+  const rawPhone = ((partnerAccepted ? ((activeRequest as any)?.partnerPhone || partnerContactPhone) : null) || contactSettings?.phone || '').trim();
   const hasRealPhone = Boolean(rawPhone && rawPhone.replace(/\D/g, '').length >= 8 && !rawPhone.includes('01 02 03') && !rawPhone.includes('010203'));
   const realSupportPhone = hasRealPhone ? rawPhone : '';
   const userId = user?.id || 'demo_user';
@@ -260,14 +260,28 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     setViewState('DESCRIPTION');
   };
 
+  // Vraie position du client (plus de coordonnées fixes) : sert à chercher les prestataires proches.
+  const getRealPosition = (): Promise<{ lat: number; lng: number } | null> =>
+    new Promise(resolve => {
+      if (!useGpsLocation || typeof navigator === 'undefined' || !('geolocation' in navigator)) return resolve(null);
+      navigator.geolocation.getCurrentPosition(
+        pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => resolve(null),
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+      );
+    });
+  const clientPosRef = useRef<{ lat: number; lng: number } | null>(null);
+
   // Step 2: Proceed from Description to Matching Engine
   const executeMatchingEngine = async () => {
     if (!selectedService) return;
     setIsLoading(true);
     setViewState('MATCHES');
 
-    const lat = useGpsLocation ? 5.30966 : undefined;
-    const lng = useGpsLocation ? -4.01266 : undefined;
+    const pos = await getRealPosition();
+    clientPosRef.current = pos;
+    const lat = pos?.lat;
+    const lng = pos?.lng;
 
     const result = await ServiceDiscoveryService.discoverSmartPartnersForService(
       selectedService.category,
@@ -324,12 +338,14 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       category: selectedService.category,
       urgency,
       location: {
-        lat: useGpsLocation ? 5.30966 : undefined,
-        lng: useGpsLocation ? -4.01266 : undefined,
+        lat: clientPosRef.current?.lat,
+        lng: clientPosRef.current?.lng,
         address: customAddress,
-        locationAvailable: useGpsLocation
+        locationAvailable: Boolean(useGpsLocation && clientPosRef.current)
       },
-      description: descriptionText.trim() || undefined
+      description: descriptionText.trim() || undefined,
+      preferredPartnerId: selectedMatch.partner.partnerId,
+      contactPhone: ((user as any)?.phone || (user as any)?.phoneNumber || '') || undefined
     });
 
     if (res.success && res.request) {
@@ -1183,6 +1199,17 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                   >
                     <Phone className="w-4 h-4" />
                     <span className="hidden sm:inline">Appeler</span>
+                  </a>
+                )}
+                {hasRealPhone && partnerAccepted && (
+                  <a
+                    href={`https://wa.me/${realSupportPhone.replace(/\D/g, '')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="partner-whatsapp"
+                    className="p-2.5 rounded-xl bg-emerald-600 text-white font-extrabold text-xs flex items-center gap-1.5 active:scale-95 transition-transform shadow-sm"
+                  >
+                    <span>WhatsApp</span>
                   </a>
                 )}
               </div>

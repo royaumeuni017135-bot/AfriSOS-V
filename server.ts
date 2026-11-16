@@ -5994,7 +5994,7 @@ app.post("/api/services/request", async (req, res) => {
     });
   }
 
-  const { serviceId, category, urgency, location, description } = req.body || {};
+  const { serviceId, category, urgency, location, description, preferredPartnerId, contactPhone } = req.body || {};
 
   if (!serviceId || typeof serviceId !== "string" || !category || typeof category !== "string") {
     return res.status(400).json({
@@ -6153,25 +6153,47 @@ app.post("/api/services/request", async (req, res) => {
       status: "SEARCHING",
       createdAt: nowIso,
       updatedAt: nowIso
-    };
+    } as any;
+
+    // Prestataire choisi par le client : il a la priorité 3 minutes, puis la demande s'ouvre aux autres proches.
+    const prefId = typeof preferredPartnerId === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(preferredPartnerId) ? preferredPartnerId : "";
+    if (prefId) {
+      newRequest.preferredPartnerId = prefId;
+      newRequest.preferredUntil = new Date(Date.now() + 3 * 60 * 1000).toISOString();
+    }
+    // Numéro du client : gardé sur la demande, montré au prestataire seulement après acceptation.
+    let clientPhone = typeof contactPhone === "string" ? contactPhone.replace(/[^0-9+ ]/g, "").trim().slice(0, 20) : "";
+    if (!clientPhone) {
+      try {
+        const u = await adminDb.collection("users").doc(authUser.uid).get();
+        const ud: any = u.exists ? u.data() : {};
+        clientPhone = String(ud?.phone || ud?.phoneNumber || "").replace(/[^0-9+ ]/g, "").trim().slice(0, 20);
+      } catch { /* sans numéro */ }
+    }
+    if (clientPhone) newRequest.clientPhone = clientPhone;
 
     await adminDb.collection("serviceRequests").doc(requestId).set(newRequest);
 
-    // Notification en temps réel des prestataires actifs de cette catégorie (n'empêche jamais la demande).
-    void (async () => {
+    // Notification en temps réel : le prestataire choisi d'abord, les autres proches 3 minutes plus tard si la demande est toujours libre.
+    const notifyNearbyPartners = async (mode: "preferred" | "others") => {
       try {
-        const ps = await adminDb!.collection("partners").where("status", "==", "ACTIVE").where("serviceCategories", "array-contains", String((newRequest as any).category)).limit(25).get();
+        const ps = await adminDb!.collection("partners").where("status", "==", "ACTIVE").where("serviceCategories", "array-contains", String((newRequest as any).category)).limit(200).get();
         const nowN = new Date().toISOString();
         await Promise.all(ps.docs.map(async (p: any) => {
           const d = p.data();
           if (!d.userId || d.userId === (newRequest as any).userId || d.availability === "OFFLINE" || d.isDemo === true) return;
+          const isPref = Boolean(prefId) && p.id === prefId;
+          if (mode === "preferred" && prefId && !isPref) return;
+          if (mode === "others" && isPref) return;
           // Proximité : on ne dérange pas un prestataire dont la zone ne couvre pas la position du client.
           if (!proximityOf(d.location, (newRequest as any).location).inRange) return;
           const nid = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
           await adminDb!.collection("users").doc(d.userId).collection("notifications").doc(nid).set({
             id: nid,
-            title: "Nouvelle demande de service",
-            message: `Un citoyen cherche un prestataire (${String((newRequest as any).category)}). Ouvrez votre espace prestataire pour répondre.`,
+            title: isPref ? "Un client vous a choisi" : "Nouvelle demande de service",
+            message: isPref
+              ? `Un citoyen vous a choisi (${String((newRequest as any).category)}). Vous êtes prioritaire quelques minutes : ouvrez votre espace prestataire pour répondre.`
+              : `Un citoyen près de vous cherche un prestataire (${String((newRequest as any).category)}). Ouvrez votre espace prestataire pour répondre.`,
             type: "system",
             read: false,
             createdAt: nowN,
@@ -6181,7 +6203,18 @@ app.post("/api/services/request", async (req, res) => {
       } catch (e: any) {
         console.warn("[services/request] notification prestataires:", e?.message || e);
       }
-    })();
+    };
+    void notifyNearbyPartners(prefId ? "preferred" : "others");
+    if (prefId) {
+      setTimeout(() => {
+        void (async () => {
+          try {
+            const cur = await adminDb!.collection("serviceRequests").doc(requestId).get();
+            if (cur.exists && (cur.data() as any)?.status === "SEARCHING") await notifyNearbyPartners("others");
+          } catch { /* meilleur effort */ }
+        })();
+      }, 3 * 60 * 1000);
+    }
 
     return res.status(200).json({
       success: true,

@@ -55,6 +55,8 @@ interface JobItem {
   description: string;
   area?: string;
   distanceKm?: number | null;
+  clientPhone?: string | null;
+  chosenByClient?: boolean;
   address?: string;
   commission?: { commissionXof: number; partnerNetXof: number; ratePercent: number } | null;
 }
@@ -740,6 +742,18 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
                 <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" />
                 {j.address}
               </p>
+            )}
+            {j.chosenByClient && <p className="text-[10px] font-bold text-[#D4AF37]">⭐ Le client vous a choisi</p>}
+            {j.clientPhone ? (
+              <div data-testid="client-contact" className="flex items-center gap-2 text-[11px]">
+                <span className="font-mono">📞 {j.clientPhone}</span>
+                <a href={`tel:${j.clientPhone.replace(/\s+/g, '')}`} className={ghostBtn}>Appeler</a>
+                <a href={`https://wa.me/${j.clientPhone.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className={ghostBtn}>WhatsApp</a>
+              </div>
+            ) : (
+              ['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(j.status) && (
+                <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Le client n'a pas laissé de numéro : échangez via AfriSOS.</p>
+              )
             )}
             <div className="flex gap-2">
               {nextStep[j.status] && (
