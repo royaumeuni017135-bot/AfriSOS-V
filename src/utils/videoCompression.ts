@@ -156,3 +156,99 @@ export async function compressVideoBeforeUpload(
     throw err;
   }
 }
+
+/**
+ * Découpe une vidéo entre `startSec` et `endSec` (60 s maximum conservées).
+ * 1) tentative SANS ré-encodage (instantanée, qualité d'origine, coupe à ±1 s près) ;
+ * 2) si cela échoue ou si la durée obtenue dépasse la limite : ré-encodage précis (H.264, qualité conservée).
+ */
+export async function trimVideoFile(
+  file: File,
+  startSec: number,
+  endSec: number,
+  onProgress?: (percent: number, statusText: string) => void
+): Promise<File> {
+  const start = Math.max(0, Number(startSec) || 0);
+  const length = Math.max(0.5, Math.min(60, (Number(endSec) || 0) - start));
+
+  onProgress?.(2, 'Préparation de la découpe...');
+  const ffmpeg = await loadFFmpeg((msg) => onProgress?.(3, msg));
+
+  const stamp = Date.now();
+  const ext = ((file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '')) || 'mp4';
+  const inputName = `trim_in_${stamp}.${ext}`;
+  const copyName = `trim_copy_${stamp}.mp4`;
+  const encName = `trim_enc_${stamp}.mp4`;
+  const baseName = file.name.substring(0, file.name.lastIndexOf('.')) || 'video';
+
+  const progressHandler = ({ progress }: { progress: number }) => {
+    const p = Math.min(95, Math.max(8, Math.round(8 + progress * 87)));
+    onProgress?.(p, 'Découpe en cours...');
+  };
+  ffmpeg.on('progress', progressHandler);
+
+  const toFile = (data: unknown, suffix: string) =>
+    new File([data as BlobPart], `${baseName}_${suffix}.mp4`, { type: 'video/mp4', lastModified: Date.now() });
+
+  try {
+    onProgress?.(5, 'Lecture du fichier...');
+    await ffmpeg.writeFile(inputName, await fetchFile(file));
+
+    // 1) Sans ré-encodage
+    let result: File | null = null;
+    try {
+      const code = await ffmpeg.exec([
+        '-ss', start.toFixed(3),
+        '-i', inputName,
+        '-t', length.toFixed(3),
+        '-c', 'copy',
+        '-avoid_negative_ts', 'make_zero',
+        '-movflags', '+faststart',
+        copyName
+      ]);
+      if (code === 0) {
+        const data: any = await ffmpeg.readFile(copyName);
+        if (data && data.length > 1024) {
+          const candidate = toFile(data, 'coupe');
+          const dur = (await getVideoDimensions(candidate)).duration;
+          // Valide seulement si la durée est lisible, dans la limite, et proche de la durée demandée.
+          if (dur > 0 && dur <= 60.5 && dur <= length + 3) result = candidate;
+        }
+      }
+    } catch (e) {
+      console.warn('[VideoTrim] Coupe sans ré-encodage impossible, ré-encodage précis :', e);
+    }
+
+    // 2) Ré-encodage précis (repli)
+    if (!result) {
+      onProgress?.(10, 'Découpe précise en cours...');
+      const code = await ffmpeg.exec([
+        '-ss', start.toFixed(3),
+        '-i', inputName,
+        '-t', length.toFixed(3),
+        '-vf', "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2",
+        '-c:v', 'libx264',
+        '-preset', 'veryfast',
+        '-crf', '22',
+        '-maxrate', '8M',
+        '-bufsize', '16M',
+        '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac',
+        '-b:a', '96k',
+        '-movflags', '+faststart',
+        encName
+      ]);
+      const data: any = code === 0 ? await ffmpeg.readFile(encName) : null;
+      if (!data || data.length <= 1024) throw new Error('La découpe a échoué. Réessayez avec une autre vidéo.');
+      result = toFile(data, 'coupe');
+    }
+
+    onProgress?.(100, 'Découpe terminée !');
+    return result;
+  } finally {
+    try { ffmpeg.off('progress', progressHandler); } catch { /* sans gravité */ }
+    for (const name of [inputName, copyName, encName]) {
+      try { await ffmpeg.deleteFile(name); } catch { /* fichier absent : sans gravité */ }
+    }
+  }
+}
