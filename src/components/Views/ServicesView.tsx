@@ -53,6 +53,7 @@ import { ServiceDiscoveryService } from '../../services/ServiceDiscoveryService'
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { ServiceCatalogService } from '../../services/ServiceCatalogService';
 import { PartnerService } from '../../services/PartnerService';
+import { DEFAULT_PARTNER_PLANS, normalizePartnerPlansConfig, resolveEffectivePlanId } from '../../shared/partnerPlans';
 import { purchaseWithWallet } from '../../services/walletService';
 import { useWalletBalance } from '../../hooks/useWalletBalance';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
@@ -156,17 +157,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const [expandedPartnerId, setExpandedPartnerId] = useState<string | null>(null);
   const [profileOpenId, setProfileOpenId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (selectedMatch?.partner?.partnerId) {
-      PartnerService.getPartnerContactPhone(selectedMatch.partner.partnerId)
-        .then((phone) => {
-          setPartnerContactPhone(phone || null);
-        })
-        .catch(() => setPartnerContactPhone(null));
-    } else {
-      setPartnerContactPhone(null);
-    }
-  }, [selectedMatch?.partner?.partnerId]);
 
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
 
@@ -186,6 +176,8 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
 
   // Le numéro du prestataire n'apparaît qu'une fois la demande acceptée dans AfriSOS (sinon : numéro du support).
   const partnerAccepted = Boolean(activeRequest && ['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(activeRequest.status));
+  // Le prestataire qui a accepté (le premier à avoir répondu), retrouvé dans la liste des proches.
+  const acceptedMatch = matchingResult?.matches.find(m => m.partner.partnerId === activeRequest?.assignedPartnerId) || null;
   const rawPhone = ((partnerAccepted ? ((activeRequest as any)?.partnerPhone || partnerContactPhone) : null) || contactSettings?.phone || '').trim();
   const hasRealPhone = Boolean(rawPhone && rawPhone.replace(/\D/g, '').length >= 8 && !rawPhone.includes('01 02 03') && !rawPhone.includes('010203'));
   const realSupportPhone = hasRealPhone ? rawPhone : '';
@@ -344,7 +336,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         locationAvailable: Boolean(useGpsLocation && clientPosRef.current)
       },
       description: descriptionText.trim() || undefined,
-      preferredPartnerId: selectedMatch.partner.partnerId,
       contactPhone: ((user as any)?.phone || (user as any)?.phoneNumber || '') || undefined
     });
 
@@ -514,7 +505,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         title={
           viewState === 'CATEGORIES' ? 'Services & Dépannage' :
           viewState === 'DESCRIPTION' ? (selectedService?.name || 'Demande de Service') :
-          viewState === 'MATCHES' ? 'Partenaires Recommandés' :
+          viewState === 'MATCHES' ? 'Prestataires proches' :
           viewState === 'RECAP' ? 'Confirmation de la Demande' :
           viewState === 'SEARCHING' ? 'Recherche en cours...' :
           viewState === 'TRACKING' ? 'Suivi en Temps Réel' :
@@ -524,7 +515,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         subtitle={
           viewState === 'CATEGORIES' ? 'Numéros d\'urgence & secours 24/7' :
           viewState === 'DESCRIPTION' ? 'Étape 2 : Description & Localisation' :
-          viewState === 'MATCHES' ? 'Étape 3 : Sélection du Partenaire' :
+          viewState === 'MATCHES' ? 'Étape 3 : Votre demande part à tous' :
           viewState === 'RECAP' ? 'Étape 4 : Vérification Solde & Envoi' :
           viewState === 'SEARCHING' ? 'Mise en relation sécurisée' :
           viewState === 'TRACKING' ? `Réf: ${activeRequest?.requestId || 'SOS'}` :
@@ -867,6 +858,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                               {match.recommendedTag}
                             </span>
                           )}
+                          {['PRO', 'PREMIUM'].includes(resolveEffectivePlanId(partner as any, normalizePartnerPlansConfig(DEFAULT_PARTNER_PLANS))) && (
+                            <span data-testid="partner-recommended" className="inline-block ml-1 px-2 py-0.5 rounded-md text-[9px] font-extrabold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">⭐ Recommandé</span>
+                          )}
                           <h3 className="font-extrabold text-[#F5F1E6] light:text-[#2D2821] text-sm truncate">{partner.displayName}</h3>
                           <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] font-mono">{partner.businessName}</p>
                         </div>
@@ -951,17 +945,21 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                         </div>
                       )}
 
-                      {/* Select Button */}
-                      <button 
-                        onClick={() => handleSelectMatch(match)}
-                        className="w-full mt-3 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs transition-all active:scale-[0.98] shadow-sm flex items-center justify-center gap-1.5 min-h-[44px]"
-                      >
-                        <span>Sélectionner ce partenaire</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
                     </div>
                   );
                 })}
+                <p data-testid="matches-info" className="text-[11px] text-[#B8B3A5] light:text-[#756F66] px-1">
+                  Vous ne choisissez pas : votre demande est envoyée à tous ces prestataires proches et disponibles, et le premier qui accepte la prend. Les prestataires « ⭐ Recommandé » sont mis en avant.
+                </p>
+                <button
+                  type="button"
+                  data-testid="send-to-nearby"
+                  onClick={() => handleSelectMatch(matchingResult.matches[0])}
+                  className="w-full py-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs transition-all active:scale-[0.98] shadow-sm flex items-center justify-center gap-1.5 min-h-[44px]"
+                >
+                  <span>Envoyer ma demande aux prestataires proches</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
 
             )}
@@ -986,7 +984,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 </p>
                 <p className="flex justify-between">
                   <span className="text-[#B8B3A5] light:text-[#756F66]">Partenaire Recommandé :</span>
-                  <span className="font-bold text-[#D4AF37]">{selectedMatch.partner.displayName}</span>
+                  <span className="font-bold text-[#D4AF37]">{acceptedMatch.partner.displayName}</span>
                 </p>
                 <p className="flex justify-between">
                   <span className="text-[#B8B3A5] light:text-[#756F66]">Niveau d'Urgence :</span>
@@ -1082,7 +1080,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 Recherche d'un partenaire...
               </h3>
               <p className="text-xs text-[#B8B3A5] light:text-[#756F66]">
-                AfriSOS Intelligence transmet votre demande prioritaire à <strong className="text-[#D4AF37]">{selectedMatch?.partner.displayName || 'notre partenaire'}</strong>.
+                AfriSOS Intelligence transmet votre demande prioritaire à <strong className="text-[#D4AF37]">{acceptedMatch?.partner.displayName || 'notre partenaire'}</strong>.
               </p>
             </div>
 
@@ -1174,16 +1172,16 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 <span className="text-[10px] text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-800 font-bold">
                   Prestataire Partenaire
                 </span>
-                <PartnerTierBadge tier={(selectedMatch?.partner as any)?.dossierTier} />
-                {selectedMatch?.partner && isModuleVisible('partner_reputation') && (
-                  <PartnerReputationBadge partner={selectedMatch.partner as any} />
+                <PartnerTierBadge tier={(acceptedMatch?.partner as any)?.dossierTier} />
+                {acceptedMatch?.partner && isModuleVisible('partner_reputation') && (
+                  <PartnerReputationBadge partner={acceptedMatch.partner as any} />
                 )}
               </div>
 
               <div className="flex items-center justify-between pt-1">
                 <div>
                   <h3 className="text-sm font-extrabold text-[#F5F1E6] light:text-[#2D2821]">
-                    {selectedMatch?.partner.displayName || activeRequest.assignedPartnerId || 'Partenaire AfriSOS'}
+                    {acceptedMatch?.partner.displayName || activeRequest.assignedPartnerId || 'Partenaire AfriSOS'}
                   </h3>
                   <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] font-mono">
                     {hasRealPhone 
@@ -1222,7 +1220,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 </div>
                 {activeRequest.location.locationAvailable ? (
                   <p className="text-emerald-400 font-bold pl-5">
-                    Actif • Zone 4, Abidjan (à {selectedMatch?.distanceKm || '2.4'} km)
+                    Actif • Zone 4, Abidjan (à {acceptedMatch?.distanceKm || '2.4'} km)
                   </p>
                 ) : (
                   <p className="text-amber-400 font-bold pl-5">

@@ -679,13 +679,24 @@ describe('Choix du client + contacts après acceptation', () => {
   it('envoie le prestataire choisi et la vraie position, et ne montre les numéros qu\'après acceptation', () => {
     const view = read('src/components/Views/ServicesView.tsx');
     expect(view).not.toContain('lat: useGpsLocation ? 5.30966');
-    expect(view).toContain('preferredPartnerId: selectedMatch.partner.partnerId');
+    expect(view).not.toContain('preferredPartnerId');
     expect(view).toContain('partner-whatsapp');
     const routes = read('server/partner/partnerRoutes.ts');
-    expect(routes).toContain('preferredUntil');
+    expect(routes).not.toContain('preferredUntil');
     expect(routes).toContain('partnerPhone: partnerPhoneForClient');
     expect(routes).toContain('clientPhone: ["ACCEPTED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"]');
-    expect(read('server.ts')).toContain('notifyNearbyPartners');
+    expect(read('server.ts')).toContain('proximityOf(d.location');
     expect(read('src/components/shared/PartnerProfileCard.tsx')).toContain('partner-contact-note');
+  });
+});
+
+describe('Services : modèle VTC (tous les proches reçoivent, le premier accepte)', () => {
+  it("n'a plus de choix par carte, met en avant les offres payantes, garde les scores", () => {
+    const view = read('src/components/Views/ServicesView.tsx');
+    expect(view).not.toContain('Sélectionner ce partenaire');
+    expect(view).toContain('send-to-nearby');
+    expect(view).toContain('partner-recommended');
+    expect(view).toContain('acceptedMatch');
+    expect(view).toContain('Trust Score');
   });
 });

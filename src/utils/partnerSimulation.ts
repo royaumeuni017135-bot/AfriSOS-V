@@ -80,7 +80,7 @@ function rebuild(s: PartnerSimState) {
   open = [];
   mine = [];
   if (s === 4) open = [{ ...SAMPLE_JOB, status: 'SEARCHING', area: 'Yopougon, Abidjan' }];
-  if (s === 5) mine = [{ ...SAMPLE_JOB, status: 'ACCEPTED', address: 'Yopougon Niangon, rue 12 (simulation)', clientPhone: '07 00 00 00 00', chosenByClient: true }];
+  if (s === 5) mine = [{ ...SAMPLE_JOB, status: 'ACCEPTED', address: 'Yopougon Niangon, rue 12 (simulation)', clientPhone: '07 00 00 00 00' }];
   if (s >= 6) mine = [{ ...SAMPLE_JOB, status: 'COMPLETED', address: 'Yopougon Niangon, rue 12 (simulation)', commission: pendingCommission(SAMPLE_JOB.estimatedPrice) }];
 }
 

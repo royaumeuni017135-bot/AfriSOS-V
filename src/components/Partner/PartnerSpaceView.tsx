@@ -56,7 +56,6 @@ interface JobItem {
   area?: string;
   distanceKm?: number | null;
   clientPhone?: string | null;
-  chosenByClient?: boolean;
   address?: string;
   commission?: { commissionXof: number; partnerNetXof: number; ratePercent: number } | null;
 }
@@ -743,7 +742,6 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
                 {j.address}
               </p>
             )}
-            {j.chosenByClient && <p className="text-[10px] font-bold text-[#D4AF37]">⭐ Le client vous a choisi</p>}
             {j.clientPhone ? (
               <div data-testid="client-contact" className="flex items-center gap-2 text-[11px]">
                 <span className="font-mono">📞 {j.clientPhone}</span>
