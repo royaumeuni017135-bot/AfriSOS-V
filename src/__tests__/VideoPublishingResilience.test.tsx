@@ -16,13 +16,15 @@ import { CityPreset } from '../types';
 
 vi.mock('../utils/videoCompression', () => ({
   compressVideoBeforeUpload: vi.fn(),
+  trimVideoFile: vi.fn(),
   getVideoDimensions: vi.fn().mockResolvedValue({ width: 1920, height: 1080, duration: 30 })
 }));
 
 vi.mock('../services/MediaUploadService', () => ({
   MediaUploadService: {
     uploadFile: vi.fn().mockResolvedValue({ success: true, mediaUrl: 'https://r2.afrisos.org/video.mp4' }),
-    compressImage: vi.fn().mockImplementation((f) => Promise.resolve(f))
+    compressImage: vi.fn().mockImplementation((f) => Promise.resolve(f)),
+    readVideoDuration: vi.fn().mockResolvedValue(0)
   }
 }));
 

@@ -33,6 +33,8 @@ import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint, 
 import { getExpirationDurationHours } from '../../config/expirationConfig';
 import { addIncident, AddIncidentResult } from '../../utils/storage';
 import { MediaJobQueue } from '../../services/MediaJobQueue';
+import { VideoTrimModal } from '../shared/VideoTrimModal';
+import { trimVideoFile } from '../../utils/videoCompression';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
@@ -180,6 +182,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   }, [initialDraft]);
 
   const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>([]);
+  // Découpe de vidéo (fenêtre « choisissez la partie à garder »)
+  const [trimTarget, setTrimTarget] = useState<{ file: File; duration: number; mediaId?: string } | null>(null);
+  const [trimBusy, setTrimBusy] = useState(false);
+  const [trimProgress, setTrimProgress] = useState(0);
+  const [trimError, setTrimError] = useState<string | null>(null);
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
 
   const initialDraftLat = (initialDraft as any)?.latitude ?? (initialDraft as any)?.lat;
@@ -315,6 +322,15 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setShowSearchModal(false);
   };
 
+  // Durée d'une vidéo (0 si illisible : on ne bloque jamais l'utilisateur pour cela).
+  const safeVideoDuration = async (file: File): Promise<number> => {
+    try {
+      return await MediaUploadService.readVideoDuration(file);
+    } catch {
+      return 0;
+    }
+  };
+
   const processFiles = async (files: File[]) => {
     for (const file of files) {
       const isVideo = file.type.startsWith('video/');
@@ -329,9 +345,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         continue;
       }
       if (isVideo) {
-        const seconds = await MediaUploadService.readVideoDuration(file);
+        const seconds = await safeVideoDuration(file);
         if (seconds > 60.5) {
-          alert(`Cette vidéo dure ${Math.round(seconds)} secondes : la durée maximum est de 60 secondes.`);
+          // Trop longue : on propose de choisir la partie à garder (60 secondes maximum).
+          setTrimError(null);
+          setTrimProgress(0);
+          setTrimTarget({ file, duration: seconds });
           continue;
         }
       }
@@ -367,6 +386,42 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         }
       }
     }
+  };
+
+  const handleTrimConfirm = async (startSec: number, endSec: number) => {
+    const target = trimTarget;
+    if (!target || trimBusy) return;
+    setTrimBusy(true);
+    setTrimError(null);
+    setTrimProgress(0);
+    try {
+      const trimmed = await trimVideoFile(target.file, startSec, endSec, (p) => setTrimProgress(p));
+      setTrimTarget(null);
+      if (target.mediaId) {
+        // Modification d'une vidéo déjà choisie : on remplace le fichier et l'aperçu.
+        const newPreview = URL.createObjectURL(trimmed);
+        setSelectedMedia(prev => prev.map(m => m.id === target.mediaId ? { ...m, file: trimmed, preview: newPreview, status: 'PENDING', progress: 100 } : m));
+      } else {
+        // Nouvelle vidéo trop longue : la partie gardée suit le chemin normal d'ajout.
+        await processFiles([trimmed]);
+      }
+    } catch (err: any) {
+      console.warn('[ReportView] Découpe vidéo échouée :', err);
+      setTrimError(err?.message || 'La découpe a échoué. Réessayez dans un instant.');
+    } finally {
+      setTrimBusy(false);
+    }
+  };
+
+  const handleEditVideo = async (media: SelectedMedia) => {
+    const seconds = await safeVideoDuration(media.file);
+    if (!(seconds > 0)) {
+      alert('Impossible de lire cette vidéo pour la modifier. Supprimez-la et choisissez-en une autre.');
+      return;
+    }
+    setTrimError(null);
+    setTrimProgress(0);
+    setTrimTarget({ file: media.file, duration: seconds, mediaId: media.id });
   };
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -905,6 +960,16 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                       </div>
                     </div>
                   )}
+                  {media.type === 'VIDEO' && (
+                    <button
+                      type="button"
+                      onClick={() => handleEditVideo(media)}
+                      className="absolute bottom-1 left-1 px-2 py-1 rounded-lg bg-black/75 text-[#D4AF37] text-[10px] font-extrabold hover:bg-[#D4AF37] hover:text-black transition-colors cursor-pointer z-10"
+                      title="Choisir la partie de la vidéo à garder"
+                    >
+                      ✂ Modifier
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -927,6 +992,19 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               ))}
             </div>
           </div>
+        )}
+
+        {trimTarget && (
+          <VideoTrimModal
+            file={trimTarget.file}
+            duration={trimTarget.duration}
+            maxSeconds={60}
+            busy={trimBusy}
+            progress={trimProgress}
+            error={trimError}
+            onCancel={() => { if (!trimBusy) { setTrimTarget(null); setTrimError(null); } }}
+            onConfirm={handleTrimConfirm}
+          />
         )}
 
         {/* 5. SUGGESTIONS RAPIDES & AFRISOS INTELLIGENCE */}
