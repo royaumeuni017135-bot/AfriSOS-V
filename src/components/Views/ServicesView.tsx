@@ -597,6 +597,18 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         className="mx-0 mt-0 rounded-none mb-0"
         rightAction={
           viewState === 'CATEGORIES' ? (
+            <div className="flex items-center gap-2">
+              {isFounderViewer && (
+                <button
+                  type="button"
+                  data-testid="client-sim-switch-header"
+                  onClick={() => setShowClientSim(true)}
+                  className="h-[30px] px-[10px] rounded-[10px] bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-[10px] font-extrabold flex items-center gap-1"
+                  title="Mode client (test Fondateur)"
+                >
+                  🧪 <span>Mode client</span>
+                </button>
+              )}
             <button
               onClick={() => {
                 loadRequestHistory();
@@ -608,6 +620,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               <History className="w-[14px] h-[14px] shrink-0" />
               <span className="hidden sm:inline">Historique</span>
             </button>
+            </div>
           ) : viewState === 'MATCHES' ? (
             <button 
               onClick={executeMatchingEngine}
