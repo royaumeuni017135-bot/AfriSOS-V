@@ -732,7 +732,7 @@ describe('Choix payant du prestataire (jetons) + messagerie + mode client', () =
   it('le client voit Suivi + Messagerie et le Fondateur a un mode client de test', () => {
     expect(read('src/components/Services/ChoiceTrackingPanel.tsx')).toContain('track-tab-');
     expect(read('src/components/Services/ClientChoiceSimulation.tsx')).toContain('sim-accept');
-    expect(read('src/components/Views/ServicesView.tsx')).toContain('client-sim-switch');
+    expect(read('src/components/Views/ServicesView.tsx')).toContain('client-sim-switch-header');
     expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('refuse-choice');
   });
 });
