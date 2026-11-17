@@ -744,3 +744,12 @@ describe('Règles du prestataire + suivi Fondateur du choix payant', () => {
     expect(read('server/partner/partnerChoice.ts')).toContain('partner_choice_paid');
   });
 });
+
+describe('Mode client : envoi gratuit à tous les prestataires proches', () => {
+  it('propose l\'envoi gratuit à tous, puis l\'acceptation avec numéro et messagerie', () => {
+    const sim = read('src/components/Services/ClientChoiceSimulation.tsx');
+    expect(sim).toContain('sim-send-all');
+    expect(sim).toContain('sim-open-accept');
+    expect(read('src/components/Services/ChoiceTrackingPanel.tsx')).toContain('(chosen || accepted)');
+  });
+});

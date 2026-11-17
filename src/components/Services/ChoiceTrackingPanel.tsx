@@ -31,10 +31,10 @@ export default function ChoiceTrackingPanel({ request, tab, setTab, call }: { re
 
       {tab === 'chat' && <ServiceChat requestId={request.requestId || request.id} call={call} me="CLIENT" />}
 
-      {tab === 'suivi' && chosen && (
+      {tab === 'suivi' && (chosen || accepted) && (
         <div className="p-4 rounded-2xl border border-[#D4AF37]/30 bg-[#D4AF37]/5 space-y-3">
           <p className="text-xs font-extrabold">
-            {accepted ? '✅ Votre prestataire a accepté' : `⭐ Vous avez choisi ${request.chosenPartnerName || 'un prestataire'}`}
+            {accepted ? `✅ ${request.chosenPartnerName || request.partnerName || 'Un prestataire'} a accepté votre demande` : `⭐ Vous avez choisi ${request.chosenPartnerName || 'un prestataire'}`}
           </p>
           {waiting && (
             <>
