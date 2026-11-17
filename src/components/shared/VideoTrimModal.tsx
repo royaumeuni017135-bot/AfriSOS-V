@@ -33,6 +33,10 @@ export const VideoTrimModal: React.FC<VideoTrimModalProps> = ({ file, duration, 
   const [muted, setMuted] = useState(false);
   const [playing, setPlaying] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [retryKey, setRetryKey] = useState(0);
+  const errorCount = useRef(0);
+  const seekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSeek = useRef<number | null>(null);
 
   // Aperçu : adresse propre à cette fenêtre, libérée à la fermeture.
   useEffect(() => {
@@ -48,10 +52,59 @@ export const VideoTrimModal: React.FC<VideoTrimModalProps> = ({ file, duration, 
     if (videoRef.current) videoRef.current.muted = muted;
   }, [muted, src, previewFailed]);
 
+  // Les déplacements du curseur arrivent très vite : on n'envoie qu'un seul saut,
+  // 150 ms après le dernier, et jamais pendant qu'un saut précédent est en cours
+  // (c'est ce qui faisait planter l'aperçu sur certains téléphones).
+  const flushSeek = () => {
+    seekTimer.current = null;
+    const v = videoRef.current;
+    const t = pendingSeek.current;
+    if (!v || t === null) return;
+    if (v.seeking) {
+      seekTimer.current = setTimeout(flushSeek, 120);
+      return;
+    }
+    pendingSeek.current = null;
+    try { v.currentTime = Math.max(0, t); } catch { /* aperçu indisponible : sans gravité */ }
+  };
+
   const seek = (t: number) => {
+    pendingSeek.current = t;
+    if (seekTimer.current) clearTimeout(seekTimer.current);
+    seekTimer.current = setTimeout(flushSeek, 150);
+  };
+
+  useEffect(() => () => {
+    if (seekTimer.current) clearTimeout(seekTimer.current);
+  }, []);
+
+  const onPreviewError = () => {
+    const v = videoRef.current;
+    // Interruption volontaire (code 1) : pas une vraie panne.
+    if (v?.error?.code === 1) return;
+    errorCount.current += 1;
+    if (errorCount.current <= 1) {
+      // Première erreur : on recharge l'aperçu automatiquement, une seule fois.
+      pendingSeek.current = start;
+      setPlaying(false);
+      setRetryKey(k => k + 1);
+      return;
+    }
+    setPlaying(false);
+    setPreviewFailed(true);
+  };
+
+  const retryPreview = () => {
+    errorCount.current = 0;
+    pendingSeek.current = start;
+    setPreviewFailed(false);
+    setRetryKey(k => k + 1);
+  };
+
+  const onLoadedMetadata = () => {
     const v = videoRef.current;
     if (!v) return;
-    try { v.currentTime = Math.max(0, t); } catch { /* aperçu indisponible : sans gravité */ }
+    try { v.muted = muted; if (start > 0) v.currentTime = start; } catch { /* sans gravité */ }
   };
 
   const changeStart = (raw: number) => {
@@ -115,8 +168,10 @@ export const VideoTrimModal: React.FC<VideoTrimModalProps> = ({ file, duration, 
         <div className="rounded-2xl overflow-hidden bg-black aspect-video flex items-center justify-center">
           {src && !previewFailed ? (
             <video
+              key={retryKey}
               ref={videoRef}
               src={src}
+              onLoadedMetadata={onLoadedMetadata}
               playsInline
               controls={false}
               preload="metadata"
@@ -124,11 +179,14 @@ export const VideoTrimModal: React.FC<VideoTrimModalProps> = ({ file, duration, 
               onPlay={() => setPlaying(true)}
               onPause={() => setPlaying(false)}
               onEnded={() => setPlaying(false)}
-              onError={() => setPreviewFailed(true)}
+              onError={onPreviewError}
               className="w-full h-full object-contain"
             />
           ) : (
-            <p className="text-[11px] text-gray-400 px-4 text-center">Aperçu indisponible sur ce téléphone. La découpe fonctionne quand même : réglez le début et la fin.</p>
+            <div className="px-4 text-center space-y-2">
+              <p className="text-[11px] text-gray-400">Aperçu interrompu. Ce n'est que l'aperçu : la découpe fonctionne quand même, réglez le début et la fin.</p>
+              <button type="button" onClick={retryPreview} className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-black text-[11px] font-extrabold cursor-pointer">Réessayer l'aperçu</button>
+            </div>
           )}
         </div>
 
