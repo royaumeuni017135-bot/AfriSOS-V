@@ -30,6 +30,8 @@ export const VideoTrimModal: React.FC<VideoTrimModalProps> = ({ file, duration, 
   const [end, setEnd] = useState(Math.min(total, maxSeconds));
   const [src, setSrc] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   // Aperçu : adresse propre à cette fenêtre, libérée à la fermeture.
@@ -40,6 +42,11 @@ export const VideoTrimModal: React.FC<VideoTrimModalProps> = ({ file, duration, 
       try { URL.revokeObjectURL(url); } catch { /* sans gravité */ }
     };
   }, [file]);
+
+  // Le son est activé par défaut ; le bouton « Son » permet de le couper.
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.muted = muted;
+  }, [muted, src, previewFailed]);
 
   const seek = (t: number) => {
     const v = videoRef.current;
@@ -67,12 +74,18 @@ export const VideoTrimModal: React.FC<VideoTrimModalProps> = ({ file, duration, 
     seek(e);
   };
 
-  const playSelection = () => {
+  const togglePlay = () => {
     const v = videoRef.current;
     if (!v) return;
     try {
-      v.currentTime = start;
-      void v.play();
+      if (!v.paused) {
+        v.pause();
+        return;
+      }
+      if (v.currentTime < start || v.currentTime >= end - 0.2) v.currentTime = start;
+      v.muted = muted;
+      const p = v.play();
+      if (p && typeof p.catch === 'function') p.catch(() => { /* lecture refusée par le téléphone : sans gravité */ });
     } catch { /* aperçu indisponible */ }
   };
 
@@ -104,11 +117,13 @@ export const VideoTrimModal: React.FC<VideoTrimModalProps> = ({ file, duration, 
             <video
               ref={videoRef}
               src={src}
-              muted
               playsInline
               controls={false}
               preload="metadata"
               onTimeUpdate={onTimeUpdate}
+              onPlay={() => setPlaying(true)}
+              onPause={() => setPlaying(false)}
+              onEnded={() => setPlaying(false)}
               onError={() => setPreviewFailed(true)}
               className="w-full h-full object-contain"
             />
@@ -141,15 +156,21 @@ export const VideoTrimModal: React.FC<VideoTrimModalProps> = ({ file, duration, 
         )}
         {error && <p className="text-[11px] text-red-400 light:text-red-600 font-bold">{error}</p>}
 
-        <div className="grid grid-cols-3 gap-2">
-          <button type="button" disabled={busy || previewFailed} onClick={playSelection} className="py-2.5 rounded-xl bg-[#2A2622] text-[#F5F1E6] border border-[#D4AF37]/40 light:bg-[#EFE9DD] light:text-[#2D2821] light:border-[#D8D0C2] text-[11px] font-extrabold disabled:opacity-40 cursor-pointer">
-            ▶ Voir
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" disabled={busy || previewFailed} onClick={togglePlay} className="py-2.5 rounded-xl bg-[#2A2622] text-[#F5F1E6] border border-[#D4AF37]/40 light:bg-[#EFE9DD] light:text-[#2D2821] light:border-[#D8D0C2] text-[11px] font-extrabold disabled:opacity-40 cursor-pointer">
+            {playing ? '⏸ Pause' : '▶ Voir la sélection'}
           </button>
+          <button type="button" disabled={busy || previewFailed} onClick={() => setMuted(m => !m)} aria-pressed={!muted} className="py-2.5 rounded-xl bg-[#2A2622] text-[#F5F1E6] border border-[#D4AF37]/40 light:bg-[#EFE9DD] light:text-[#2D2821] light:border-[#D8D0C2] text-[11px] font-extrabold disabled:opacity-40 cursor-pointer">
+            {muted ? '🔇 Son coupé' : '🔊 Son activé'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
           <button type="button" disabled={busy} onClick={onCancel} className="py-2.5 rounded-xl bg-[#2A2622] text-[#F5F1E6] border border-[#D4AF37]/40 light:bg-[#EFE9DD] light:text-[#2D2821] light:border-[#D8D0C2] text-[11px] font-extrabold disabled:opacity-40 cursor-pointer">
             Annuler
           </button>
           <button type="button" disabled={busy || tooLong} onClick={() => onConfirm(start, end)} className="py-2.5 rounded-xl bg-[#D4AF37] text-black text-[11px] font-extrabold disabled:opacity-40 cursor-pointer">
-            Garder
+            Garder cette partie
           </button>
         </div>
       </div>
