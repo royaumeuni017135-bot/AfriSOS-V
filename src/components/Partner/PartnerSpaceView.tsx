@@ -11,6 +11,8 @@ import type { PartnerProfile } from '../../types';
 import { AlertCircle, Briefcase, CheckCircle2, Clock, Crown, Loader2, MapPin, Power, Upload, Wallet as WalletIcon, Wrench } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { auth } from '../../config/firebase';
+import ServiceChat from '../Services/ServiceChat';
+import ChoiceCountdown from '../Services/ChoiceCountdown';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { DOSSIER_DOCS, ID_TYPES, LANGUAGES, LEGAL_FORMS, PAYMENT_METHODS, type DossierDocDef } from '../../shared/partnerDossier';
 import { PARTNER_CATEGORY_IDS, PARTNER_CATEGORY_LABELS, type PartnerPlan } from '../../shared/partnerPlans';
@@ -56,6 +58,8 @@ interface JobItem {
   area?: string;
   distanceKm?: number | null;
   clientPhone?: string | null;
+  chosenForMe?: boolean;
+  choiceExpiresAt?: string | null;
   address?: string;
   commission?: { commissionXof: number; partnerNetXof: number; ratePercent: number } | null;
 }
@@ -677,6 +681,7 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [chatId, setChatId] = useState<string | null>(null);
   const alive = useRef(true);
 
   const load = useCallback(async () => {
@@ -709,6 +714,14 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
     else if (d.commission) setMsg(`Intervention terminée. Le client doit confirmer. La commission AfriSOS (${d.commission.commissionXof.toLocaleString()} FCFA, ${d.commission.ratePercent} %) sera prélevée sur votre solde après sa confirmation, ou 24 h sans contestation.`);
     await load();
     if (action === 'COMPLETE') onChanged();
+    setBusyId(null);
+  };
+
+  const refuseChoice = async (requestId: string) => {
+    setBusyId(requestId);
+    const d: any = await api('/api/services/choice/refuse', { method: 'POST', body: { requestId } });
+    if (!d.success) setMsg(d.error || 'Action impossible.');
+    await load();
     setBusyId(null);
   };
 
@@ -755,6 +768,14 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
                 <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Le client n'a pas laissé de numéro : échangez via AfriSOS.</p>
               )
             )}
+            {['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(j.status) && (
+              <>
+                <button type="button" data-testid="open-chat" onClick={() => setChatId(chatId === j.requestId ? null : j.requestId)} className={ghostBtn}>
+                  💬 Messagerie
+                </button>
+                {chatId === j.requestId && <ServiceChat requestId={j.requestId} call={api} me="PARTNER" />}
+              </>
+            )}
             <div className="flex gap-2">
               {nextStep[j.status] && (
                 <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, nextStep[j.status].action)} className={`${goldBtn} flex-1`}>
@@ -779,8 +800,20 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
       <Section title={`Nouvelles demandes dans mes services (${open.length})`}>
         {partner.availability !== 'AVAILABLE' && <Empty text="Passez « Disponible » pour recevoir des demandes en priorité." />}
         {open.length === 0 && <Empty text="Aucune demande pour le moment. Cette liste se met à jour toute seule." />}
-        {open.map(j => (
-          <div key={j.requestId} className={`${card} space-y-2`}>
+        {[...open].sort((a, b) => Number(Boolean(b.chosenForMe)) - Number(Boolean(a.chosenForMe))).map(j => (
+          <div key={j.requestId} className={`${card} space-y-2 ${j.chosenForMe ? 'border-[#D4AF37]' : ''}`}>
+            {j.chosenForMe && j.choiceExpiresAt && (
+              <div data-testid="chosen-for-me" className="p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/40 space-y-2">
+                <p className="text-xs font-extrabold text-[#D4AF37]">⭐ Un client vous a choisi</p>
+                <ChoiceCountdown expiresAt={j.choiceExpiresAt} totalSec={600} label="pour répondre avant l'ouverture à tous" />
+                <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Acceptez dans l'application : c'est ce qui active le suivi et la protection AfriSOS.</p>
+                <div className="flex gap-2">
+                  <button type="button" data-testid="refuse-choice" disabled={busyId === j.requestId} onClick={() => refuseChoice(j.requestId)} className={ghostBtn}>Refuser</button>
+                  <button type="button" data-testid="open-chat" onClick={() => setChatId(chatId === j.requestId ? null : j.requestId)} className={ghostBtn}>💬 Écrire au client</button>
+                </div>
+                {chatId === j.requestId && <ServiceChat requestId={j.requestId} call={api} me="PARTNER" />}
+              </div>
+            )}
             <JobHead job={j} />
             {j.area && <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Secteur : {j.area}{typeof j.distanceKm === 'number' ? ` · à ${j.distanceKm} km de vous` : ''}</p>}
             <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, 'ACCEPT')} className={`${goldBtn} w-full`}>

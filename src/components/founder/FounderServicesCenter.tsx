@@ -1,3 +1,4 @@
+import PartnerChoiceSettingsPanel from './PartnerChoiceSettingsPanel';
 import React, { useState, useEffect } from 'react';
 import { 
   Wrench, 
@@ -813,7 +814,12 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
       )}
 
       {/* Candidatures prestataires, validation / rejet avec motif, offres d'abonnement */}
-      {activeSubTab === 'partners' && <PartnerApplicationsCenter />}
+      {activeSubTab === 'partners' && (
+          <div className="space-y-4">
+            <PartnerChoiceSettingsPanel />
+            <PartnerApplicationsCenter />
+          </div>
+        )}
 
     </div>
   );

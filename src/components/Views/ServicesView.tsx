@@ -53,6 +53,13 @@ import { ServiceDiscoveryService } from '../../services/ServiceDiscoveryService'
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { ServiceCatalogService } from '../../services/ServiceCatalogService';
 import { PartnerService } from '../../services/PartnerService';
+import ChoiceRulesModal from '../Services/ChoiceRulesModal';
+import ClientChoiceSimulation from '../Services/ClientChoiceSimulation';
+import { useAuth } from '../../context/AuthContext';
+import { FounderSandboxService } from '../../utils/founderSandbox';
+import ChoiceTrackingPanel, { TrackTab } from '../Services/ChoiceTrackingPanel';
+import { PartnerChoiceSettings, choicePriceFor, choiceWindowMs, isUrgentLevel, URGENCY_NOTICE } from '../../shared/partnerChoice';
+import { computeReputation } from '../../shared/partnerDossier';
 import { DEFAULT_PARTNER_PLANS, normalizePartnerPlansConfig, resolveEffectivePlanId } from '../../shared/partnerPlans';
 import { purchaseWithWallet } from '../../services/walletService';
 import { useWalletBalance } from '../../hooks/useWalletBalance';
@@ -155,6 +162,15 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const [selectedMatch, setSelectedMatch] = useState<PartnerMatchScore | null>(null);
   const [partnerContactPhone, setPartnerContactPhone] = useState<string | null>(null);
   const [expandedPartnerId, setExpandedPartnerId] = useState<string | null>(null);
+  // Choix payant du prestataire (caché tant que le Fondateur ne l'active pas)
+  const [choiceCfg, setChoiceCfg] = useState<{ enabled: boolean; settings: PartnerChoiceSettings; balance: number } | null>(null);
+  const [choiceTarget, setChoiceTarget] = useState<PartnerMatchScore | null>(null);
+  const [choiceBusy, setChoiceBusy] = useState(false);
+  const [choiceError, setChoiceError] = useState<string | null>(null);
+  const [trackTab, setTrackTab] = useState<TrackTab>('suivi');
+  const { user: simUser, firebaseUser: simFirebaseUser } = useAuth();
+  const isFounderViewer = FounderSandboxService.isFounder(simUser, simFirebaseUser);
+  const [showClientSim, setShowClientSim] = useState(false);
   const [profileOpenId, setProfileOpenId] = useState<string | null>(null);
 
 
@@ -177,7 +193,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   // Le numéro du prestataire n'apparaît qu'une fois la demande acceptée dans AfriSOS (sinon : numéro du support).
   const partnerAccepted = Boolean(activeRequest && ['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(activeRequest.status));
   // Le prestataire qui a accepté (le premier à avoir répondu), retrouvé dans la liste des proches.
-  const acceptedMatch = matchingResult?.matches.find(m => m.partner.partnerId === activeRequest?.assignedPartnerId) || null;
+  const acceptedMatch = matchingResult?.matches.find(m => m.partner.partnerId === (activeRequest?.assignedPartnerId || (activeRequest as any)?.chosenPartnerId)) || null;
   const rawPhone = ((partnerAccepted ? ((activeRequest as any)?.partnerPhone || partnerContactPhone) : null) || contactSettings?.phone || '').trim();
   const hasRealPhone = Boolean(rawPhone && rawPhone.replace(/\D/g, '').length >= 8 && !rawPhone.includes('01 02 03') && !rawPhone.includes('010203'));
   const realSupportPhone = hasRealPhone ? rawPhone : '';
@@ -270,6 +286,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     setIsLoading(true);
     setViewState('MATCHES');
 
+    ServiceRequestService.authedCall('/api/services/choice/config').then(c => { if (c?.success) setChoiceCfg({ enabled: c.enabled, settings: c.settings, balance: c.balance }); }).catch(() => {});
     const pos = await getRealPosition();
     clientPosRef.current = pos;
     const lat = pos?.lat;
@@ -293,6 +310,59 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const handleSelectMatch = (match: PartnerMatchScore) => {
     setSelectedMatch(match);
     setViewState('RECAP');
+  };
+
+  const choiceVisible = isModuleVisible('partner_choice') && Boolean(choiceCfg?.enabled);
+
+  const openChoice = async (match: PartnerMatchScore) => {
+    setChoiceError(null);
+    const cfg = await ServiceRequestService.authedCall('/api/services/choice/config').catch(() => null);
+    if (cfg?.success) setChoiceCfg({ enabled: cfg.enabled, settings: cfg.settings, balance: cfg.balance });
+    setChoiceTarget(match);
+  };
+
+  // Choix payant : on crée la demande avec le prestataire choisi (jetons débités côté serveur).
+  const handleChooseAndPay = async () => {
+    if (!choiceTarget || !selectedService) return;
+    const unconfirmedPrev = [activeRequest, ...requestHistory].some(
+      r => r && r.status === 'COMPLETED' && (r as any).partnerCommission?.status === 'PENDING_CONFIRMATION'
+    );
+    if (unconfirmedPrev) {
+      setChoiceError("Confirmez d'abord votre intervention précédente avant de faire une nouvelle demande.");
+      return;
+    }
+    setChoiceBusy(true);
+    setChoiceError(null);
+    const res = await ServiceRequestService.createRequest({
+      serviceId: selectedService.serviceId,
+      category: selectedService.category,
+      urgency,
+      location: {
+        lat: clientPosRef.current?.lat,
+        lng: clientPosRef.current?.lng,
+        address: customAddress,
+        locationAvailable: Boolean(useGpsLocation && clientPosRef.current)
+      },
+      description: descriptionText.trim() || undefined,
+      contactPhone: ((user as any)?.phone || (user as any)?.phoneNumber || '') || undefined,
+      chosenPartnerId: choiceTarget.partner.partnerId,
+      acceptChoiceRules: true
+    });
+    setChoiceBusy(false);
+    if (res.success && res.request) {
+      setChoiceTarget(null);
+      setActiveRequest(res.request);
+      setTrackTab('suivi');
+      setViewState('TRACKING');
+      ServiceRequestService.subscribeToRequest(res.request.requestId, (req) => {
+        if (req) {
+          setActiveRequest(req);
+          if (req.status === 'COMPLETED') setViewState('EVALUATION');
+        }
+      });
+    } else {
+      setChoiceError(res.error || 'Choix impossible pour le moment.');
+    }
   };
 
   // Step 4: Confirm Request & Debit / Hold Wallet
@@ -556,6 +626,16 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         {/* ------------------- STATE 1: CATEGORIES ------------------- */}
         {viewState === 'CATEGORIES' && (
           <div className="space-y-4 animate-in fade-in duration-200">
+            {isFounderViewer && (
+              <button
+                type="button"
+                data-testid="client-sim-switch"
+                onClick={() => setShowClientSim(true)}
+                className="w-full py-2.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-extrabold"
+              >
+                🧪 Mode client (test Fondateur) : essayer le choix du prestataire
+              </button>
+            )}
             
             {/* Search Input */}
             <div className="relative">
@@ -741,6 +821,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                     );
                   })}
                 </div>
+                {choiceVisible && <p data-testid="urgency-notice" className="text-[10px] text-[#B8B3A5] light:text-[#756F66] mt-2 leading-snug">{URGENCY_NOTICE}</p>}
               </div>
 
               {/* Location Config */}
@@ -945,6 +1026,20 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                         </div>
                       )}
 
+                      {choiceVisible && choiceCfg && (partner as any).availability === 'AVAILABLE' && (() => {
+                        const price = choicePriceFor(computeReputation(partner as any).level, choiceCfg.settings);
+                        return (
+                          <button
+                            type="button"
+                            data-testid="choose-partner"
+                            onClick={() => openChoice(match)}
+                            className="w-full mt-2 py-2 rounded-xl border border-[#D4AF37]/50 text-[#D4AF37] text-[11px] font-extrabold active:scale-[0.98]"
+                          >
+                            ⭐ Choisir ce prestataire · {price.crossedTokens > 0 && <s className="opacity-60 mr-1">{price.crossedTokens}</s>}{price.tokens} jetons
+                          </button>
+                        );
+                      })()}
+
                     </div>
                   );
                 })}
@@ -1106,7 +1201,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
 
         {/* ------------------- STATE 6: TRACKING (REAL-TIME STEP MACHINE) ------------------- */}
         {viewState === 'TRACKING' && activeRequest && (
-          <div className="space-y-4 animate-in fade-in duration-200">
+          <>
+          <ChoiceTrackingPanel request={activeRequest} tab={trackTab} setTab={setTrackTab} call={ServiceRequestService.authedCall} />
+          <div className={trackTab === 'chat' && ((activeRequest as any).chosenPartnerId || (activeRequest as any).assignedPartnerId) ? 'hidden' : 'space-y-4 animate-in fade-in duration-200'}>
             
             {/* Status Progress Timeline */}
             <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-4">
@@ -1241,6 +1338,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             )}
 
           </div>
+          </>
         )}
 
         {/* ------------------- STATE 7: EVALUATION / RATING ------------------- */}
@@ -1411,6 +1509,20 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         )}
 
       </div>
+      {showClientSim && <ClientChoiceSimulation onClose={() => setShowClientSim(false)} />}
+      {choiceTarget && choiceCfg && (
+        <ChoiceRulesModal
+          partnerName={choiceTarget.partner.displayName}
+          price={choicePriceFor(computeReputation(choiceTarget.partner as any).level, choiceCfg.settings)}
+          balance={choiceCfg.balance}
+          urgent={isUrgentLevel(urgency)}
+          windowMin={Math.round(choiceWindowMs(urgency, choiceCfg.settings) / 60000)}
+          busy={choiceBusy}
+          error={choiceError}
+          onConfirm={handleChooseAndPay}
+          onClose={() => setChoiceTarget(null)}
+        />
+      )}
     </div>
   );
 };

@@ -3149,7 +3149,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       />
 
       {/* Roue Fondateur : activer / masquer la Boutique de style depuis le profil */}
-      <FounderModuleGear ids={['referral_share', 'style_shop', 'wheel_fortune', 'outage_radar_card', 'report_scam_hint', 'partner_reputation']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨), Roue à jetons (bouton 🎡), Radar des coupures (accueil), Alerte anti-arnaque (signalement) et Réputation des prestataires : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
+      <FounderModuleGear ids={['referral_share', 'style_shop', 'wheel_fortune', 'outage_radar_card', 'report_scam_hint', 'partner_reputation', 'partner_choice']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨), Roue à jetons (bouton 🎡), Radar des coupures (accueil), Alerte anti-arnaque (signalement) et Réputation des prestataires : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
 
       {/* Boutique de style Modal */}
       <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} onChanged={() => { if (onUserDataChanged) onUserDataChanged(); }} />
