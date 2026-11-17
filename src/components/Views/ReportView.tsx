@@ -476,18 +476,35 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   };
 
   const handleAnalyzeWithAi = async () => {
-    if (!description.trim()) return;
+    if (!description.trim()) {
+      setAiAnalysis({
+        summary: "Écrivez d'abord la description de l'incident (quelques mots suffisent), puis relancez l'analyse.",
+        suggestedType: type,
+        suggestedSeverity: severity,
+        confidenceScore: 0
+      });
+      return;
+    }
     setIsAnalyzingAi(true);
     try {
       // 1) Analyse par l'IA du serveur (comprend le sens de la phrase)
       try {
         const token = await (firebaseUser as any)?.getIdToken?.();
         if (token) {
-          const r = await fetch('/api/report/analyze', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ description })
-          });
+          // Si le serveur tarde (plus de 9 s), on bascule sur l'analyse locale au lieu de rester bloqué.
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 9000);
+          let r: Response;
+          try {
+            r = await fetch('/api/report/analyze', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ description }),
+              signal: ctrl.signal
+            });
+          } finally {
+            clearTimeout(timer);
+          }
           const j = await r.json().catch(() => ({}));
           if (r.ok && j.success && j.type && j.severity) {
             setType(j.type as IncidentType);
@@ -1017,7 +1034,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             <button
               type="button"
               onClick={handleAnalyzeWithAi}
-              disabled={!descSub.active || isAnalyzingAi || !description.trim()}
+              disabled={!descSub.active || isAnalyzingAi}
               className="px-2.5 py-1 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D1F] border border-[#D4AF37]/40 text-[10px] font-extrabold hover:bg-[#D4AF37] hover:text-black transition-all cursor-pointer flex items-center gap-1 active:scale-95 disabled:opacity-50"
             >
               <Sparkles className="w-3 h-3" />
