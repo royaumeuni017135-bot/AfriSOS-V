@@ -630,6 +630,8 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       const open = openSnap.docs
         .map((d: any) => ({ id: d.id, ...d.data() }))
         .filter((r: any) => (r.createdAt || "") >= cutoffIso && !(r.rejectedPartnerIds || []).includes(partner.id))
+        // Demande réservée à un prestataire choisi (payant) : les autres la voient seulement à la fin du délai.
+        .filter((r: any) => !(r.chosenPartnerId && r.chosenPartnerId !== partner.id && r.choiceStatus === "PENDING" && String(r.choiceExpiresAt || "") > new Date().toISOString()))
         .map((r: any) => ({ r, px: proximity(partner.data.location, r.location) }))
         // Proximité d'abord : on n'affiche pas une demande située hors de la zone du prestataire.
         .filter(x => x.px.inRange)
@@ -640,7 +642,12 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           return String(b.r.createdAt).localeCompare(String(a.r.createdAt));
         })
         .slice(0, 20)
-        .map((x: any) => ({ ...jobView(x.r.id, x.r, true), distanceKm: x.px.distanceKm }));
+        .map((x: any) => ({
+          ...jobView(x.r.id, x.r, true),
+          distanceKm: x.px.distanceKm,
+          chosenForMe: x.r.chosenPartnerId === partner.id && x.r.choiceStatus === "PENDING" && String(x.r.choiceExpiresAt || "") > new Date().toISOString(),
+          choiceExpiresAt: x.r.chosenPartnerId === partner.id ? x.r.choiceExpiresAt || null : null,
+        }));
 
       // Règlement automatique : commissions non contestées 24 h après la fin de l'intervention.
       const nowMs = Date.now();

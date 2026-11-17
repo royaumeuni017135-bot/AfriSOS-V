@@ -2871,5 +2871,29 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     dependencies: [],
     updatedAt: new Date().toISOString(),
     updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  {
+    id: 'partner_choice',
+    name: 'Choix du prestataire (jetons)',
+    shortDescription: 'Le client peut payer des jetons pour qu\'un prestataire soit prioritaire.',
+    description: 'Option payante en jetons (non remboursés) : le prestataire choisi est prioritaire pendant quelques minutes, son numéro est visible tout de suite et une messagerie s\'ouvre. Par défaut, la demande part à tous les prestataires proches. Désactivé par défaut.',
+    category: 'services',
+    status: 'HIDDEN',
+    isCitizenVisible: false,
+    comingSoonMessage: 'Bientôt disponible.',
+    maintenanceMessage: 'Cette fonction est momentanément indisponible.',
+    route: 'services',
+    componentName: 'ChoiceRulesModal',
+    allowGuest: false,
+    allowUser: true,
+    allowedRoles: [],
+    showInNav: false,
+    showInDrawer: false,
+    showInExplore: false,
+    showInProfile: false,
+    showInHome: false,
+    dependencies: [],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
   }
 ];

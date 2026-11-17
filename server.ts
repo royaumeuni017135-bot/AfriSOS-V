@@ -36,6 +36,7 @@ import {
 import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
 import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
 import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
+import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
 
 // Load environment variables
 dotenv.config();
@@ -5994,7 +5995,7 @@ app.post("/api/services/request", async (req, res) => {
     });
   }
 
-  const { serviceId, category, urgency, location, description, contactPhone } = req.body || {};
+  const { serviceId, category, urgency, location, description, contactPhone, chosenPartnerId, acceptChoiceRules } = req.body || {};
 
   if (!serviceId || typeof serviceId !== "string" || !category || typeof category !== "string") {
     return res.status(400).json({
@@ -6166,33 +6167,23 @@ app.post("/api/services/request", async (req, res) => {
     }
     if (clientPhone) newRequest.clientPhone = clientPhone;
 
+    const wantsChoice = typeof chosenPartnerId === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(chosenPartnerId);
+    if (wantsChoice) {
+      // Option payante : prestataire choisi (jetons débités et demande écrite dans la même transaction).
+      let founderOk = false;
+      try { founderOk = (await verifyFounderAuth(req)).authorized === true; } catch { /* citoyen */ }
+      const outcome = await applyChoiceAndCreate({
+        db: adminDb, uid: authUser.uid, request: newRequest, requestId,
+        chosenPartnerId, rulesAccepted: acceptChoiceRules === true, isFounder: founderOk,
+      });
+      if (!outcome.ok) return res.status(outcome.status).json({ success: false, error: outcome.error, code: outcome.code });
+      return res.status(200).json({ success: true, request: outcome.request });
+    }
+
     await adminDb.collection("serviceRequests").doc(requestId).set(newRequest);
 
-    // Notification en temps réel, à la manière d'un VTC : tous les prestataires proches et actifs la reçoivent en même temps ; le premier qui accepte la prend.
-    void (async () => {
-      try {
-        const ps = await adminDb!.collection("partners").where("status", "==", "ACTIVE").where("serviceCategories", "array-contains", String((newRequest as any).category)).limit(200).get();
-        const nowN = new Date().toISOString();
-        await Promise.all(ps.docs.map(async (p: any) => {
-          const d = p.data();
-          if (!d.userId || d.userId === (newRequest as any).userId || d.availability === "OFFLINE" || d.isDemo === true) return;
-          // Proximité : on ne dérange pas un prestataire dont la zone ne couvre pas la position du client.
-          if (!proximityOf(d.location, (newRequest as any).location).inRange) return;
-          const nid = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-          await adminDb!.collection("users").doc(d.userId).collection("notifications").doc(nid).set({
-            id: nid,
-            title: "Nouvelle demande de service",
-            message: `Un citoyen près de vous cherche un prestataire (${String((newRequest as any).category)}). Ouvrez votre espace prestataire pour répondre.`,
-            type: "system",
-            read: false,
-            createdAt: nowN,
-            metadata: { kind: "partner_new_request", requestId },
-          });
-        }));
-      } catch (e: any) {
-        console.warn("[services/request] notification prestataires:", e?.message || e);
-      }
-    })();
+    // Notification en temps réel, à la manière d'un VTC : tous les prestataires proches et actifs la reçoivent ; le premier qui accepte la prend.
+    void notifyNearbyPartnersShared(adminDb, newRequest, requestId);
 
     return res.status(200).json({
       success: true,
@@ -17661,6 +17652,14 @@ async function startServer() {
 
   // Espace prestataire : candidature, validation Fondateur, interventions, offres d'abonnement
   registerPartnerRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticateFirebaseRequest,
+    rejectIfEmailUnverified,
+    assertModuleOperationalForCitizen,
+    verifyFounderAuth,
+    consumeFirestoreRateLimit
+  });
+  registerPartnerChoiceRoutes(app, {
     getAdminDb: () => adminDb,
     authenticateFirebaseRequest,
     rejectIfEmailUnverified,

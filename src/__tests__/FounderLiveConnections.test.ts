@@ -649,7 +649,7 @@ describe('Candidatures prestataires : onglet dédié + notifications temps réel
     expect(src).toContain('Candidature reçue');
   });
   it('les prestataires actifs de la catégorie sont notifiés d\'une nouvelle demande client', () => {
-    expect(read('server.ts')).toContain('partner_new_request');
+    expect(read('server/partner/partnerChoice.ts')).toContain('partner_new_request');
   });
   it('le bouton bac à sable est dans l\'en-tête de la page prestataires', () => {
     expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('rightAction={isFounderUser');
@@ -670,7 +670,7 @@ describe('Proximité des demandes de service', () => {
   it('filtre et trie les demandes par distance, et ne notifie que les prestataires dont la zone couvre le client', () => {
     expect(read('server/partner/partnerRoutes.ts')).toContain('proximity(partner.data.location, r.location)');
     expect(read('server/partner/partnerRoutes.ts')).toContain('.filter(x => x.px.inRange)');
-    expect(read('server.ts')).toContain('proximityOf(d.location');
+    expect(read('server/partner/partnerChoice.ts')).toContain('proximity(d.location, request.location)');
     expect(read('src/shared/partnerMatching.ts')).toContain('inRange: d <= partnerRadiusKm');
   });
 });
@@ -685,7 +685,7 @@ describe('Choix du client + contacts après acceptation', () => {
     expect(routes).not.toContain('preferredUntil');
     expect(routes).toContain('partnerPhone: partnerPhoneForClient');
     expect(routes).toContain('clientPhone: ["ACCEPTED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"]');
-    expect(read('server.ts')).toContain('proximityOf(d.location');
+    expect(read('server/partner/partnerChoice.ts')).toContain('proximity(d.location, request.location)');
     expect(read('src/components/shared/PartnerProfileCard.tsx')).toContain('partner-contact-note');
   });
 });
@@ -698,5 +698,41 @@ describe('Services : modèle VTC (tous les proches reçoivent, le premier accept
     expect(view).toContain('partner-recommended');
     expect(view).toContain('acceptedMatch');
     expect(view).toContain('Trust Score');
+  });
+});
+
+describe('Choix payant du prestataire (jetons) + messagerie + mode client', () => {
+  it('prix à 4 F le jeton avec ancien prix barré, délais 10 / 3 min', async () => {
+    const m = await import('../shared/partnerChoice');
+    const d = m.DEFAULT_CHOICE_SETTINGS;
+    expect(d.enabled).toBe(false);
+    expect([d.prices.NEW.tokens, d.prices.RELIABLE.tokens, d.prices.EXCELLENT.tokens]).toEqual([125, 175, 250]);
+    expect([d.prices.NEW.crossedTokens, d.prices.RELIABLE.crossedTokens, d.prices.EXCELLENT.crossedTokens]).toEqual([150, 200, 300]);
+    expect(m.choiceWindowMs('NORMAL', d)).toBe(10 * 60 * 1000);
+    expect(m.choiceWindowMs('CRITICAL', d)).toBe(3 * 60 * 1000);
+    expect(m.choicePriceFor('VERY_RELIABLE', d).tokens).toBe(175);
+    expect(m.choiceSecondsLeft(new Date(Date.now() - 5000).toISOString())).toBe(0);
+  });
+  it('le serveur débite les jetons, ne rend rien, limite la messagerie aux deux participants et cache le choix aux autres', () => {
+    const srv = read('server/partner/partnerChoice.ts');
+    expect(srv).toContain('INSUFFICIENT_TOKENS');
+    expect(srv).toContain('tx.set(reqRef, full)');
+    expect(srv).toContain('partner_choice');
+    expect(srv).not.toMatch(/refund|rembours[ée]s? automatiquement/i);
+    expect(srv).toContain('Messagerie non disponible pour cette demande');
+    expect(srv).toContain('/api/services/choice/refuse');
+    expect(read('server/partner/partnerRoutes.ts')).toContain('r.choiceStatus === "PENDING"');
+    expect(read('server.ts')).toContain('applyChoiceAndCreate');
+  });
+  it('l\'option est cachée par défaut et réglable par le Fondateur', () => {
+    expect(read('src/config/defaultModules.ts')).toContain("id: 'partner_choice'");
+    expect(read('src/components/founder/FounderServicesCenter.tsx')).toContain('PartnerChoiceSettingsPanel');
+    expect(read('src/components/Views/ServicesView.tsx')).toContain("isModuleVisible('partner_choice')");
+  });
+  it('le client voit Suivi + Messagerie et le Fondateur a un mode client de test', () => {
+    expect(read('src/components/Services/ChoiceTrackingPanel.tsx')).toContain('track-tab-');
+    expect(read('src/components/Services/ClientChoiceSimulation.tsx')).toContain('sim-accept');
+    expect(read('src/components/Views/ServicesView.tsx')).toContain('client-sim-switch');
+    expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('refuse-choice');
   });
 });

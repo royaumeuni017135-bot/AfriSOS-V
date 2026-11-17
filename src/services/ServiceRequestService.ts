@@ -54,7 +54,10 @@ export class ServiceRequestService {
     description?: string;
     /** Numéro du client, montré au prestataire seulement après acceptation. */
     contactPhone?: string;
-  }): Promise<{ success: boolean; request?: ServiceRequest; error?: string }> {
+    /** Option payante : prestataire choisi (jetons) + règles acceptées. */
+    chosenPartnerId?: string;
+    acceptChoiceRules?: boolean;
+  }): Promise<{ success: boolean; request?: ServiceRequest; error?: string; code?: string }> {
     if (!assertEmailVerifiedForAction()) {
       return {
         success: false,
@@ -82,7 +85,9 @@ export class ServiceRequestService {
           urgency: params.urgency,
           location: params.location,
           description: params.description,
-          contactPhone: params.contactPhone
+          contactPhone: params.contactPhone,
+          chosenPartnerId: params.chosenPartnerId,
+          acceptChoiceRules: params.acceptChoiceRules
         })
       });
 
@@ -90,7 +95,8 @@ export class ServiceRequestService {
       if (!res.ok || !data.success) {
         return { 
           success: false, 
-          error: data.error || "Impossible de créer la demande de service." 
+          error: data.error || "Impossible de créer la demande de service.",
+          code: data.code
         };
       }
 
@@ -113,6 +119,18 @@ export class ServiceRequestService {
       console.error('[ServiceRequestService] createRequest error:', err);
       return { success: false, error: err?.message || "Erreur de connexion au serveur." };
     }
+  }
+
+  /** Appel sécurisé au serveur (jeton Firebase) : messagerie, réglages du choix payant. */
+  static async authedCall(path: string, init?: { method?: string; body?: any }): Promise<any> {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { success: false, error: 'Authentification requise.' };
+    const res = await fetch(path, {
+      method: init?.method || 'GET',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: init?.body ? JSON.stringify(init.body) : undefined,
+    });
+    return res.json().catch(() => ({ success: false, error: 'Réponse invalide.' }));
   }
 
   /**
