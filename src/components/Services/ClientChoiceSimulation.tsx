@@ -5,7 +5,7 @@ import ChoiceTrackingPanel, { TrackTab } from './ChoiceTrackingPanel';
 import { DEFAULT_CHOICE_SETTINGS, choicePriceFor, choiceWindowMs, isUrgentLevel, URGENCY_NOTICE } from '../../shared/partnerChoice';
 import { computeReputation, TIER_LABELS } from '../../shared/partnerDossier';
 
-type Step = 'LIST' | 'CHOSEN';
+type Step = 'LIST' | 'CHOSEN' | 'OPEN';
 type Outcome = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED';
 
 const MOCK = [
@@ -24,6 +24,7 @@ export default function ClientChoiceSimulation({ onClose }: { onClose: () => voi
   const [tab, setTab] = useState<TrackTab>('suivi');
   const [startedAt, setStartedAt] = useState(0);
   const [balance, setBalance] = useState(500);
+  const [openAccepted, setOpenAccepted] = useState<typeof MOCK[number] | null>(null);
   const msgs = useRef<any[]>([]);
 
   const settings = DEFAULT_CHOICE_SETTINGS;
@@ -58,7 +59,7 @@ export default function ClientChoiceSimulation({ onClose }: { onClose: () => voi
     setBalance(b => b - priceOf(target).tokens);
     setChosen(target); setTarget(null); setOutcome('PENDING'); setTab('suivi'); setStartedAt(Date.now()); msgs.current = []; setStep('CHOSEN');
   };
-  const reset = () => { setStep('LIST'); setChosen(null); setOutcome('PENDING'); setBalance(500); msgs.current = []; };
+  const reset = () => { setStep('LIST'); setOpenAccepted(null); setChosen(null); setOutcome('PENDING'); setBalance(500); msgs.current = []; };
 
   return (
     <div data-testid="client-choice-sim" className="fixed inset-0 z-[110] bg-[#0A0A0A] light:bg-[#F6F1E7] text-[#F5F1E6] light:text-[#2D2821] overflow-y-auto">
@@ -102,6 +103,9 @@ export default function ClientChoiceSimulation({ onClose }: { onClose: () => voi
               );
             })}
             <p className="text-[11px] opacity-80 px-1">Sans choisir, la demande part à tous les prestataires proches, gratuitement : le premier qui accepte la prend.</p>
+            <button type="button" data-testid="sim-send-all" onClick={() => { setOpenAccepted(null); setTab('suivi'); msgs.current = []; setStep('OPEN'); }} className="w-full py-3 rounded-xl bg-[#D4AF37] text-black text-xs font-extrabold">
+              Envoyer ma demande à tous les prestataires proches (gratuit)
+            </button>
           </div>
         )}
 
@@ -121,6 +125,27 @@ export default function ClientChoiceSimulation({ onClose }: { onClose: () => voi
           </div>
         )}
       </div>
+
+      {step === 'OPEN' && (
+        <div className="max-w-md mx-auto px-4 pb-8 space-y-3">
+          {!openAccepted ? (
+            <div className="p-4 rounded-2xl border border-white/10 space-y-2" data-testid="sim-open-waiting">
+              <p className="text-sm font-extrabold">Demande envoyée à tous 📡</p>
+              <p className="text-[11px] opacity-80 leading-snug">3 prestataires proches et disponibles l'ont reçue. Le premier qui accepte la prend. Vous serez prévenu tout de suite.</p>
+            </div>
+          ) : (
+            <ChoiceTrackingPanel
+              request={{ requestId: 'sim-2', createdAt: new Date().toISOString(), status: 'ACCEPTED', assignedPartnerId: openAccepted.id, partnerName: openAccepted.name, partnerPhone: openAccepted.phone }}
+              tab={tab} setTab={setTab} call={call}
+            />
+          )}
+          <div className="p-3 rounded-2xl border border-dashed border-white/20 space-y-2">
+            <p className="text-[10px] font-mono uppercase opacity-70">Fondateur : simuler la suite</p>
+            <button type="button" data-testid="sim-open-accept" onClick={() => setOpenAccepted(MOCK[1])} className="w-full py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Un prestataire accepte</button>
+            <button type="button" onClick={reset} className="w-full py-2 rounded-xl border border-white/20 text-xs font-bold">Recommencer</button>
+          </div>
+        </div>
+      )}
 
       {target && (
         <ChoiceRulesModal
