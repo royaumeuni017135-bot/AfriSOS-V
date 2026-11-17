@@ -78,3 +78,13 @@ export function choiceSecondsLeft(expiresAtIso: string | undefined | null, nowMs
 }
 
 export const fmtCountdown = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+export const PARTNER_RULES_TITLE = 'Règles du prestataire AfriSOS';
+export const PARTNER_RULES: string[] = [
+  'Les demandes arrivent en même temps à tous les prestataires proches et disponibles : le premier qui accepte dans l\'application la prend.',
+  'Un client peut payer pour vous choisir. Vous êtes alors prioritaire quelques minutes ; si vous refusez ou ne répondez pas, la demande s\'ouvre à tous et le client ne récupère pas ses jetons.',
+  'Le client voit votre numéro dès qu\'il vous choisit. Même si vous vous parlez au téléphone, vous devez accepter la demande dans l\'application : sans cela, pas de suivi, pas de note, pas de protection AfriSOS.',
+  'Travailler avec un client AfriSOS en dehors de l\'application est interdit. AfriSOS n\'intervient pas dans ce cas (pas d\'aide en cas de litige) et peut suspendre votre compte.',
+  'Un prestataire appelé qui n\'accepte pas dans l\'application voit son score de confiance baisser.',
+  'Ne demandez jamais d\'argent à l\'avance. Les abonnements donnent des avantages (commission, badge « Recommandé »), jamais des clients réservés.',
+];
