@@ -14,6 +14,7 @@ import {
 import type { PartnerRoutesDeps } from "./partnerRoutes";
 
 const clean = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
+const FOUNDER_NOTIFY_UID = "kdeTDfUnE9PlbxzXAA4o5d4gcVw2";
 const SETTINGS_PATH = ["systemSettings", "partnerChoiceSettings"] as const;
 
 export async function loadChoiceSettings(db: any): Promise<PartnerChoiceSettings> {
@@ -131,6 +132,10 @@ export async function applyChoiceAndCreate(a: ApplyChoiceArgs): Promise<{ ok: tr
   void pushNotification(db, p.userId, "⭐ Un client vous a choisi",
     `Un citoyen vous a choisi (${String(request.category)}). Vous avez ${Math.round(windowMs / 60000)} min pour répondre : ouvrez votre espace prestataire.`,
     { kind: "partner_chosen", requestId });
+  // Le Fondateur suit les revenus en jetons.
+  void pushNotification(db, FOUNDER_NOTIFY_UID, "Choix payant du prestataire",
+    `Un citoyen a payé ${price} jetons pour choisir ${fields.chosenPartnerName || "un prestataire"} (${String(request.category)}).`,
+    { kind: "partner_choice_paid", requestId, tokens: price });
   setTimeout(() => {
     void (async () => {
       try {

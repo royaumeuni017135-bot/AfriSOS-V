@@ -736,3 +736,11 @@ describe('Choix payant du prestataire (jetons) + messagerie + mode client', () =
     expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('refuse-choice');
   });
 });
+
+describe('Règles du prestataire + suivi Fondateur du choix payant', () => {
+  it('affiche les règles à l\'inscription et prévient le Fondateur à chaque choix payé', () => {
+    expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('partner-rules');
+    expect(read('src/shared/partnerChoice.ts')).toContain('en dehors de l\\\'application est interdit');
+    expect(read('server/partner/partnerChoice.ts')).toContain('partner_choice_paid');
+  });
+});
