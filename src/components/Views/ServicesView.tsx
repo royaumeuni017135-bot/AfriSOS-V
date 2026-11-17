@@ -189,6 +189,11 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   // Request & Wallet State
   const [activeRequest, setActiveRequest] = useState<ServiceRequest | null>(null);
   const [requestHistory, setRequestHistory] = useState<ServiceRequest[]>([]);
+  const [reportingId, setReportingId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportMsg, setReportMsg] = useState<Record<string, string>>({});
 
   // Le numéro du prestataire n'apparaît qu'une fois la demande acceptée dans AfriSOS (sinon : numéro du support).
   const partnerAccepted = Boolean(activeRequest && ['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(activeRequest.status));
@@ -527,6 +532,33 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     setActiveRequest(null);
     setViewState('CATEGORIES');
     setIsLoading(false);
+  };
+
+  // Signaler un prestataire (motif obligatoire, examiné par le Fondateur)
+  const handleReportPartner = async (requestId: string) => {
+    if (!reportReason) {
+      setReportMsg(m => ({ ...m, [requestId]: 'Choisissez un motif.' }));
+      return;
+    }
+    setReportBusy(true);
+    try {
+      const token = await (auth.currentUser as any)?.getIdToken?.();
+      const r = await fetch('/api/services/request/report-partner', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ requestId, reason: reportReason, details: reportDetails })
+      });
+      const j = await r.json().catch(() => ({}));
+      setReportMsg(m => ({ ...m, [requestId]: j.success ? 'Merci. AfriSOS examine votre signalement.' : (j.error || 'Envoi impossible. Réessayez.') }));
+      if (j.success) {
+        setReportingId(null);
+        setReportReason('');
+        setReportDetails('');
+      }
+    } catch {
+      setReportMsg(m => ({ ...m, [requestId]: 'Connexion impossible. Réessayez.' }));
+    }
+    setReportBusy(false);
   };
 
   // Navigation: Logical Back
@@ -1502,6 +1534,48 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                     <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] font-mono">
                       {new Date(req.createdAt).toLocaleString('fr-FR')}
                     </p>
+
+                    {req.assignedPartnerId && (
+                      <div className="pt-1 space-y-1.5">
+                        {reportMsg[req.requestId] && (
+                          <p className="text-[11px] font-bold text-[#D4AF37] light:text-[#8C6D1F]">{reportMsg[req.requestId]}</p>
+                        )}
+                        {reportingId === req.requestId ? (
+                          <div className="space-y-1.5">
+                            <select
+                              value={reportReason}
+                              onChange={e => setReportReason(e.target.value)}
+                              className="w-full p-2 rounded-lg text-[11px] bg-[#14110f] text-[#F5F1E6] light:bg-[#EFE9DD] light:text-[#2D2821] border border-[#D4AF37]/40"
+                            >
+                              <option value="">Motif du signalement…</option>
+                              <option value="NO_SHOW">Ne s'est pas présenté</option>
+                              <option value="OVERCHARGE">Prix abusif</option>
+                              <option value="BAD_BEHAVIOR">Comportement irrespectueux</option>
+                              <option value="POOR_WORK">Travail mal fait</option>
+                              <option value="FRAUD">Arnaque ou fraude</option>
+                              <option value="OTHER">Autre</option>
+                            </select>
+                            <textarea
+                              value={reportDetails}
+                              onChange={e => setReportDetails(e.target.value.slice(0, 500))}
+                              rows={2}
+                              placeholder="Expliquez en quelques mots (facultatif sauf « Autre »)"
+                              className="w-full p-2 rounded-lg text-[11px] bg-[#14110f] text-[#F5F1E6] light:bg-[#EFE9DD] light:text-[#2D2821] border border-[#D4AF37]/40"
+                            />
+                            <div className="grid grid-cols-2 gap-2">
+                              <button type="button" disabled={reportBusy} onClick={() => setReportingId(null)} className="py-2 rounded-lg bg-[#2A2622] text-[#F5F1E6] border border-[#D4AF37]/40 light:bg-[#EFE9DD] light:text-[#2D2821] light:border-[#D8D0C2] text-[11px] font-extrabold disabled:opacity-40 cursor-pointer">Annuler</button>
+                              <button type="button" disabled={reportBusy} onClick={() => handleReportPartner(req.requestId)} className="py-2 rounded-lg bg-[#D4AF37] text-black text-[11px] font-extrabold disabled:opacity-40 cursor-pointer">{reportBusy ? 'Envoi…' : 'Envoyer'}</button>
+                            </div>
+                          </div>
+                        ) : (
+                          !reportMsg[req.requestId]?.startsWith('Merci') && (
+                            <button type="button" onClick={() => { setReportingId(req.requestId); setReportReason(''); setReportDetails(''); }} className="text-[11px] font-bold text-rose-400 light:text-rose-700 underline cursor-pointer">
+                              Signaler le prestataire
+                            </button>
+                          )
+                        )}
+                      </div>
+                    )}
 
                     {req.rating && (
                       <div className="flex items-center gap-1 text-xs text-[#D4AF37] pt-1">

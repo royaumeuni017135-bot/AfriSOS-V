@@ -1410,6 +1410,88 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
   });
 
   // ---------------------------------------------------------------------------
+  // Client : signaler un prestataire (un seul signalement par intervention)
+  // ---------------------------------------------------------------------------
+  const REPORT_REASONS = ["NO_SHOW", "OVERCHARGE", "BAD_BEHAVIOR", "POOR_WORK", "FRAUD", "OTHER"];
+  app.post("/api/services/request/report-partner", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    const requestId = cleanText(req.body?.requestId, 80);
+    const reason = cleanText(req.body?.reason, 30);
+    const details = cleanText(req.body?.details, 500);
+    if (!requestId || !REPORT_REASONS.includes(reason)) {
+      return res.status(400).json({ success: false, error: "Choisissez le motif du signalement." });
+    }
+    if (reason === "OTHER" && details.length < 10) {
+      return res.status(400).json({ success: false, error: "Expliquez en quelques mots (10 caractères minimum)." });
+    }
+    if (await rateLimited(res, "partner_report_user", authUser.uid, 10, 24 * 60 * 60 * 1000)) return;
+    try {
+      const rs = await db.collection("serviceRequests").doc(requestId).get();
+      if (!rs.exists) return res.status(404).json({ success: false, error: "Demande introuvable." });
+      const r: any = rs.data();
+      if (r.userId !== authUser.uid) return res.status(403).json({ success: false, error: "Cette demande n'est pas la vôtre." });
+      if (!r.assignedPartnerId) return res.status(409).json({ success: false, error: "Aucun prestataire n'est lié à cette demande." });
+      const ref = db.collection("partnerReports").doc(requestId);
+      if ((await ref.get()).exists) return res.status(409).json({ success: false, error: "Vous avez déjà signalé ce prestataire pour cette demande." });
+      const ps = await db.collection("partners").doc(r.assignedPartnerId).get();
+      const pd: any = ps.exists ? ps.data() : {};
+      await ref.set({
+        requestId,
+        partnerId: r.assignedPartnerId,
+        partnerUid: pd.userId || null,
+        businessName: pd.businessName || pd.displayName || "",
+        clientUid: authUser.uid,
+        category: r.category || "",
+        reason,
+        details: details || null,
+        status: "OPEN",
+        createdAt: new Date().toISOString(),
+      });
+      return res.json({ success: true, message: "Merci. AfriSOS examine votre signalement." });
+    } catch (err: any) {
+      console.error("[services/request/report-partner]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.get("/api/admin/partner/reports", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    try {
+      const snap = await f.db.collection("partnerReports").limit(200).get();
+      const items = snap.docs.map((d: any) => ({ reportId: d.id, ...d.data() }));
+      items.sort((a: any, b: any) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      const counts: Record<string, number> = {};
+      for (const i of items) counts[i.partnerId] = (counts[i.partnerId] || 0) + 1;
+      return res.json({ success: true, items: items.map((i: any) => ({ ...i, partnerReportCount: counts[i.partnerId] || 1 })) });
+    } catch (err: any) {
+      console.error("[admin/partner/reports]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Chargement impossible." });
+    }
+  });
+
+  app.post("/api/admin/partner/reports/resolve", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const reportId = cleanText(req.body?.reportId, 80);
+    const decision = cleanText(req.body?.decision, 20);
+    if (!reportId || !["RESOLVED", "DISMISSED"].includes(decision)) {
+      return res.status(400).json({ success: false, error: "Décision invalide." });
+    }
+    try {
+      const ref = f.db.collection("partnerReports").doc(reportId);
+      if (!(await ref.get()).exists) return res.status(404).json({ success: false, error: "Signalement introuvable." });
+      await ref.update({ status: decision, resolvedAt: new Date().toISOString(), resolvedBy: f.uid || f.email || "founder" });
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[admin/partner/reports/resolve]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
   // Fondateur : prestataires actifs, offres, commissions
   // ---------------------------------------------------------------------------
   app.get("/api/admin/partner/list", async (req, res) => {
