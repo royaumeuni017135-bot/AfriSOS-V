@@ -396,6 +396,7 @@ export const PartnerApplicationsCenter: React.FC = () => {
 
       <ActivePartnersPanel setMsg={setMsg} />
       <CommissionsPanel setMsg={setMsg} />
+      <ReportsPanel setMsg={setMsg} />
 
       {config && (
         <div className={`${box} space-y-3`}>
@@ -573,6 +574,76 @@ const ActivePartnersPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({
 // ---------------------------------------------------------------------------
 // Commissions : à confirmer, contestées, réglées
 // ---------------------------------------------------------------------------
+const REPORT_REASON_LABELS: Record<string, string> = {
+  NO_SHOW: "Ne s'est pas présenté",
+  OVERCHARGE: 'Prix abusif',
+  BAD_BEHAVIOR: 'Comportement irrespectueux',
+  POOR_WORK: 'Travail mal fait',
+  FRAUD: 'Arnaque ou fraude',
+  OTHER: 'Autre',
+};
+
+const ReportsPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({ setMsg }) => {
+  const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const d = await api('/api/admin/partner/reports');
+    if (d.success) setItems(d.items || []);
+    else setMsg(d.error || 'Chargement impossible.');
+    setLoading(false);
+  }, [setMsg]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const decide = async (reportId: string, decision: 'RESOLVED' | 'DISMISSED') => {
+    setBusy(reportId);
+    const d = await api('/api/admin/partner/reports/resolve', { method: 'POST', body: { reportId, decision } });
+    setMsg(d.success ? 'Signalement classé.' : d.error || 'Action impossible.');
+    await load();
+    setBusy(null);
+  };
+
+  const open = items.filter(i => i.status === 'OPEN');
+  return (
+    <div className={`${box} space-y-3`}>
+      <h4 className="text-xs font-black">Signalements de prestataires ({open.length} à traiter)</h4>
+      <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">
+        Un client peut signaler un prestataire après une intervention. Pour agir, suspends le prestataire dans la liste « Prestataires actifs » ci-dessus.
+      </p>
+      {loading ? (
+        <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37]" />
+      ) : items.length === 0 ? (
+        <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Aucun signalement.</p>
+      ) : (
+        items.map(i => (
+          <div key={i.reportId} className="p-3 rounded-xl border border-[#181818] light:border-[#D8D0C2] space-y-1.5 text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-black">{i.businessName || 'Prestataire'}</span>
+              <span className={i.status === 'OPEN' ? 'text-amber-400 font-bold' : 'text-[#B8B3A5]'}>
+                {i.status === 'OPEN' ? 'À traiter' : i.status === 'RESOLVED' ? 'Traité' : 'Classé sans suite'}
+              </span>
+            </div>
+            <div>Motif : <b>{REPORT_REASON_LABELS[i.reason] || i.reason}</b>{i.partnerReportCount > 1 ? ` · ${i.partnerReportCount} signalements pour ce prestataire` : ''}</div>
+            {i.details && <div className="italic opacity-90">« {i.details} »</div>}
+            <div className="opacity-60">{i.createdAt ? new Date(i.createdAt).toLocaleString('fr-FR') : ''}</div>
+            {i.status === 'OPEN' && (
+              <div className="flex gap-2 pt-1">
+                <button type="button" disabled={busy === i.reportId} onClick={() => decide(i.reportId, 'RESOLVED')} className={gold}>Traité</button>
+                <button type="button" disabled={busy === i.reportId} onClick={() => decide(i.reportId, 'DISMISSED')} className="px-3 py-2 rounded-lg border border-[#D4AF37]/40 text-[11px] font-extrabold disabled:opacity-50 cursor-pointer">Sans suite</button>
+              </div>
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  );
+};
+
 const COMMISSION_TABS: Array<[string, string]> = [
   ['PENDING_CONFIRMATION', 'À confirmer'],
   ['DISPUTED', 'Contestées'],

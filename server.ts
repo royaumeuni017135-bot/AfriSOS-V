@@ -1011,7 +1011,7 @@ export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
   },
   {
     id: 'voice_live',
-    name: 'Dialogue Vocal Continu',
+    name: 'Compagnon de nuit',
     description: 'Mode conversationnel continu duplex en direct sans réactivation manuelle du microphone.',
     branch: 'voice',
     rank: 3,
