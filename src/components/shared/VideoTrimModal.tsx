@@ -90,7 +90,7 @@ export const VideoTrimModal: React.FC<VideoTrimModalProps> = ({ file, duration, 
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-sm font-black">Choisissez la partie à garder</p>
-            <p className="text-[11px] text-gray-400">
+            <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">
               Votre vidéo dure {fmt(duration)}. Maximum {maxSeconds} secondes conservées.
             </p>
           </div>
