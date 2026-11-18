@@ -142,8 +142,8 @@ export const MissionsPanel: React.FC = () => {
       {showHelp && (
         <div className={`text-[11px] space-y-1.5 ${muted}`}>
           <p>• <b>L'XP</b> fait monter ton niveau et débloque les talents de Raphaël.</p>
-          <p>• <b>Publier ne rapporte pas d'XP.</b> Ce sont les confirmations de ta publication par d'autres comptes vérifiés (e-mail ou téléphone vérifié) qui en donnent : +{data.rules.like} XP par confirmation.</p>
-          <p>• <b>Dire la vérité compte :</b> si {data.rules.minContestors} comptes vérifiés différents contestent une publication, tu perds {data.rules.dislikePenalty} XP. Tu ne perds jamais un niveau déjà atteint.</p>
+          <p>• <b>Publier ne rapporte pas d'XP.</b> Ce sont les confirmations de ta publication ou de ton signalement (incendie, accident…) par d'autres comptes vérifiés (e-mail ou téléphone vérifié) qui en donnent : +{data.rules.like} XP par confirmation.</p>
+          <p>• <b>Dire la vérité compte :</b> si {data.rules.minContestors} comptes vérifiés différents contestent une publication ou un signalement, tu perds {data.rules.dislikePenalty} XP. Tu ne perds jamais un niveau déjà atteint.</p>
           <p>• <b>Confirmer</b> les signalements des autres compte pour tes missions.</p>
           <p>• Les gains par les votes sont limités à {data.rules.dailyGainCap} XP par jour.</p>
           <p>• <b>Missions du jour :</b> elles changent chaque jour et disparaissent à minuit. <b>Missions longues :</b> sans limite de temps. <b>Légendaires :</b> rares, les seules qui donnent des jetons.</p>

@@ -120,10 +120,22 @@ export function makeVerifier(deps: GamificationDeps) {
   };
 }
 
+/** Un élément voté (publication ou incident) vu par le passage automatique. */
+interface VotedItem {
+  key: string;
+  authorId: string;
+  likers: string[];
+  dislikers: string[];
+  credited: Record<string, string>;
+  penalized: boolean;
+  save: (credited: Record<string, string>, penalized: boolean) => Promise<void>;
+}
+
 /**
- * Passage automatique : lit les publications récentes, repère les nouveaux likes/dislikes de comptes vérifiés
- * et crédite (ou retire) de l'XP à l'auteur. Chaque votant n'est compté qu'une fois par publication.
- * Aucun XP n'est donné pour la publication elle-même : seules les confirmations comptent.
+ * Passage automatique : lit les publications ET les incidents récents, repère les nouveaux likes / confirmations
+ * (et dislikes / contestations) de comptes vérifiés et crédite (ou retire) de l'XP à l'auteur.
+ * Chaque votant n'est compté qu'une fois par élément. Aucun XP n'est donné pour la publication ou le signalement
+ * lui-même : seules les confirmations comptent.
  */
 export async function runSocialXpTick(deps: GamificationDeps): Promise<{ scanned: number; credited: number; penalized: number }> {
   const db = deps.getAdminDb();
@@ -135,33 +147,29 @@ export async function runSocialXpTick(deps: GamificationDeps): Promise<{ scanned
   let credited = 0;
   let penalized = 0;
 
-  const snap = await db.collection("publications").orderBy("createdAt", "desc").limit(100).get();
-  for (const doc of snap.docs) {
+  const processItem = async (item: VotedItem) => {
     scanned += 1;
-    const pub: any = doc.data();
-    const authorId = String(pub.authorId || "");
-    if (!authorId) continue;
-    const likedBy: string[] = Array.isArray(pub.likedBy) ? pub.likedBy : [];
-    const dislikedBy: string[] = Array.isArray(pub.dislikedBy) ? pub.dislikedBy : [];
-    const credMap: Record<string, string> = pub.gamif?.credited && typeof pub.gamif.credited === "object" ? { ...pub.gamif.credited } : {};
-    let penalizedAlready = pub.gamif?.penalized === true;
+    const { authorId } = item;
+    if (!authorId) return;
+    const credMap: Record<string, string> = { ...item.credited };
+    let penalizedAlready = item.penalized;
 
     const newLikers: string[] = [];
-    for (const voter of likedBy) {
+    for (const voter of item.likers) {
       if (voter === authorId || credMap[voter]) continue;
       if (await verified(voter)) newLikers.push(voter);
     }
 
     let doPenalty = false;
-    if (!penalizedAlready && dislikedBy.length >= cfg.voteXp.minContestors) {
+    if (!penalizedAlready && item.dislikers.length >= cfg.voteXp.minContestors) {
       let n = 0;
-      for (const voter of dislikedBy) {
+      for (const voter of item.dislikers) {
         if (voter !== authorId && (await verified(voter))) n += 1;
         if (n >= cfg.voteXp.minContestors) break;
       }
       doPenalty = n >= cfg.voteXp.minContestors;
     }
-    if (newLikers.length === 0 && !doPenalty) continue;
+    if (newLikers.length === 0 && !doPenalty) return;
 
     try {
       // 1) Auteur : gains (plafonnés par jour et par votant) puis perte éventuelle.
@@ -202,10 +210,10 @@ export async function runSocialXpTick(deps: GamificationDeps): Promise<{ scanned
       credited += accepted.length;
       if (lost > 0) penalized += 1;
 
-      // 2) Marquer la publication (un votant n'est jamais recompté). Les likes refusés par un plafond sont marqués aussi : pas de rattrapage.
+      // 2) Marquer l'élément (un votant n'est jamais recompté). Les votes refusés par un plafond sont marqués aussi : pas de rattrapage.
       for (const voter of newLikers) credMap[voter] = "L";
       if (doPenalty) penalizedAlready = true;
-      await doc.ref.set({ gamif: { credited: credMap, penalized: penalizedAlready } }, { merge: true });
+      await item.save(credMap, penalizedAlready);
 
       // 3) Votants : compteur de validations données (pour les missions).
       for (const voter of accepted) {
@@ -220,9 +228,54 @@ export async function runSocialXpTick(deps: GamificationDeps): Promise<{ scanned
         });
       }
     } catch (e: any) {
-      console.warn("[gamification tick]", doc.id, e?.message || e);
+      console.warn("[gamification tick]", item.key, e?.message || e);
     }
+  };
+
+  // Publications (photo / vidéo du fil) : likes et dislikes
+  try {
+    const snap = await db.collection("publications").orderBy("createdAt", "desc").limit(100).get();
+    for (const doc of snap.docs) {
+      const pub: any = doc.data();
+      await processItem({
+        key: `pub:${doc.id}`,
+        authorId: String(pub.authorId || ""),
+        likers: Array.isArray(pub.likedBy) ? pub.likedBy : [],
+        dislikers: Array.isArray(pub.dislikedBy) ? pub.dislikedBy : [],
+        credited: pub.gamif?.credited && typeof pub.gamif.credited === "object" ? pub.gamif.credited : {},
+        penalized: pub.gamif?.penalized === true,
+        save: (credited, pen) => doc.ref.set({ gamif: { credited, penalized: pen } }, { merge: true }),
+      });
+    }
+  } catch (e: any) {
+    console.warn("[gamification tick publications]", e?.message || e);
   }
+
+  // Incidents (signalements : incendie, accident…) : confirmations et contestations.
+  // Le suivi est écrit à part (gamificationVotes) pour ne jamais toucher au document de l'incident.
+  try {
+    const cutoff = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+    const snap = await db.collection("incidents").where("createdAt", ">=", cutoff).limit(150).get();
+    for (const doc of snap.docs) {
+      const inc: any = doc.data();
+      const trackRef = db.collection("gamificationVotes").doc(`inc_${doc.id}`);
+      const track = await trackRef.get();
+      const t: any = track.exists ? track.data() : {};
+      const confirmers = Array.from(new Set([...(Array.isArray(inc.confirmerIds) ? inc.confirmerIds : []), ...(Array.isArray(inc.sentinelConfirmerIds) ? inc.sentinelConfirmerIds : [])]));
+      await processItem({
+        key: `inc:${doc.id}`,
+        authorId: String(inc.authorId || ""),
+        likers: confirmers,
+        dislikers: Array.isArray(inc.contesterIds) ? inc.contesterIds : [],
+        credited: t.credited && typeof t.credited === "object" ? t.credited : {},
+        penalized: t.penalized === true,
+        save: (credited, pen) => trackRef.set({ credited, penalized: pen, updatedAt: new Date().toISOString() }, { merge: true }),
+      });
+    }
+  } catch (e: any) {
+    console.warn("[gamification tick incidents]", e?.message || e);
+  }
+
   return { scanned, credited, penalized };
 }
 
