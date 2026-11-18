@@ -956,6 +956,12 @@ function MainAppContent() {
         } else if (targetRoute === 'founder_finance' || targetRoute === 'topup_request') {
           setFounderInitialTab('finance');
           setSecondaryView('founder');
+        } else if (targetRoute === 'founder_support') {
+          setFounderInitialTab('support');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'founder_partners') {
+          setFounderInitialTab('services');
+          setSecondaryView('founder');
         } else if (targetRoute === 'founder_feedback' || targetRoute === 'founder-feedback') {
           const fbId = urlParams.get('feedbackId') || urlParams.get('id') || urlParams.get('suggestionId');
           routeToFounderFeedback(fbId);
@@ -1029,6 +1035,12 @@ function MainAppContent() {
             setSecondaryView('support-chat');
           } else if (route === 'founder_finance' || route === 'topup_request') {
             setFounderInitialTab('finance');
+            setSecondaryView('founder');
+          } else if (route === 'founder_support') {
+            setFounderInitialTab('support');
+            setSecondaryView('founder');
+          } else if (route === 'founder_partners') {
+            setFounderInitialTab('services');
             setSecondaryView('founder');
           } else if (route === 'founder_feedback' || route === 'founder-feedback') {
             const fbId = event.data?.feedbackId || (event.data?.data && (event.data.data.feedbackId || event.data.data.suggestionId));
