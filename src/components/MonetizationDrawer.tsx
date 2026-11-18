@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { X, Crown, Car, Shield, Store, Zap, Check, Sparkles, ShieldCheck } from 'lucide-react';
+import { Crown, Car, Shield, Store, Zap, Check, Sparkles, ShieldCheck } from 'lucide-react';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
+import { PopupHeader } from './Navigation/PopupHeader';
 import { ModuleStatusGuard } from './ModuleStatusGuard';
 import { useModuleRegistry } from '../context/ModuleRegistryContext';
 
@@ -27,27 +28,12 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
     <>
       <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 light:bg-black/45 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in">
         <div 
-          className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-[#D4AF37]/30 light:border-[#D4AF37]/40 rounded-t-3xl p-5 shadow-2xl relative max-h-[88vh] overflow-y-auto pb-8 font-sans animate-bottom-sheet"
+          className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-[#D4AF37]/30 light:border-[#D4AF37]/40 rounded-t-3xl shadow-2xl relative max-h-[88vh] overflow-y-auto font-sans animate-bottom-sheet"
           onClick={(e) => e.stopPropagation()}
         >
           <ModuleStatusGuard moduleId="monetization" onBack={onClose} onGoHome={onClose}>
-            {/* Top bar */}
-          <div className="flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-3 mb-4">
-            <div className="flex items-center gap-2">
-              <Crown className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
-              <h2 className="text-base font-black text-[#171513] dark:text-white uppercase tracking-wider font-serif">
-                Offres & Espace Pro AfriSOS
-              </h2>
-            </div>
-            <button 
-              onClick={onClose} 
-              aria-label="Fermer"
-              className="w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] border border-white/10 light:border-[#E5E0D5] flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
+            <PopupHeader icon={Crown} title="Offres & Espace Pro" subtitle="Offres officielles AfriSOS • Tarifs en FCFA" onClose={onClose} />
+            <div className="p-5 pb-8">
           <p className="text-xs text-gray-400 light:text-[#57524D] mb-4">
             Découvrez la suite de services professionnels et premium AfriSOS. Tarifs officiels en XOF (FCFA).
           </p>
@@ -153,6 +139,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
               Fermer
             </button>
           </div>
+            </div>
           </ModuleStatusGuard>
 
         </div>
@@ -160,7 +147,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
 
       <SubscriptionPlansModal 
         isOpen={showSubModal}
-        onClose={() => setShowSubModal(false)}
+        onClose={() => { setShowSubModal(false); onClose(); }}
       />
 
       <SecurityPackModal

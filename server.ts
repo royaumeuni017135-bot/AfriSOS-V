@@ -1,5 +1,7 @@
 import express from "express";
 import { proximity as proximityOf } from "./src/shared/partnerMatching";
+import { canonicalZone, outagePostId, outagePostContent } from "./src/shared/outageZones";
+import { CITY_PRESETS as OUTAGE_CITY_PRESETS } from "./src/data/locations";
 import helmet from "helmet";
 import path from "path";
 import crypto from "crypto";
@@ -8357,6 +8359,9 @@ app.post("/api/outage/report", async (req, res) => {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
   }
   if (rejectIfEmailUnverified(res, authUser)) return;
+  // Le radar n'accepte des signalements que s'il est ouvert aux citoyens (module caché = fermé).
+  const outageGate = await assertModuleOperationalForCitizen(req, "outage_radar_card", "Radar des coupures", { defaultStatus: "HIDDEN" });
+  if (!outageGate.allowed) return res.status(outageGate.status || 403).json({ success: false, error: outageGate.error, message: outageGate.error });
   const { type, communeId, district } = req.body || {};
   if (!type || !communeId || !district) {
     return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Type, communeId et district requis." });
@@ -8371,9 +8376,10 @@ app.post("/api/outage/report", async (req, res) => {
     });
   }
 
-  const communeStr = String(communeId).trim();
-  const districtStr = String(district).trim();
-  const locationRegex = /^[a-zA-Z0-9\s\u00C0-\u024F\'-]{1,80}$/;
+  const zone = canonicalZone(String(communeId), String(district), OUTAGE_CITY_PRESETS as any);
+  const communeStr = zone.commune;
+  const districtStr = zone.district;
+  const locationRegex = /^[a-zA-Z0-9\s\u00C0-\u024F\u2019'-]{1,80}$/;
 
   if (!communeStr || communeStr.length > 80 || !locationRegex.test(communeStr)) {
     return res.status(400).json({
@@ -8453,7 +8459,39 @@ app.post("/api/outage/report", async (req, res) => {
       const ref = await adminDb.collection("outageReports").add(reportData);
       reportId = ref.id;
     }
-    return res.json({ success: true, reportId, message: "Coupure signalée avec succès." });
+    // Alerte automatique dans le fil : seulement si le Fondateur l'a activée et si 2 personnes différentes confirment.
+    let feedPostId: string | null = null;
+    try {
+      if (adminDb) {
+        const fs = await adminDb.collection("systemSettings").doc("outageFeedSettings").get();
+        if (fs.exists && fs.data()?.enabled === true) {
+          const nowIso = new Date(now).toISOString();
+          const same = await adminDb.collection("outageReports").where("type", "==", normType).where("communeId", "==", communeStr).where("district", "==", districtStr).limit(100).get();
+          const reporters = new Set<string>();
+          same.docs.forEach((d: any) => { const r = d.data(); if (r?.reporterId && String(r.expiresAt || "") > nowIso) reporters.add(String(r.reporterId)); });
+          if (reporters.size >= 2) {
+            const id = outagePostId(normType, communeStr, districtStr, nowIso.slice(0, 10));
+            const content = outagePostContent(normType, communeStr, districtStr, reporters.size);
+            const until = new Date(now + 24 * 3600 * 1000).toISOString();
+            try {
+              await adminDb.collection("publications").doc(id).create({
+                authorId: "afrisos_system", authorName: "AfriSOS Alerte", authorPseudo: "AfriSOS Alerte",
+                title: content.title, caption: content.caption, mediaType: "TEXT",
+                createdAt: nowIso, updatedAt: nowIso, status: "PUBLISHED", visibility: "PUBLIC",
+                reportCount: 0, likesCount: 0, dislikesCount: 0, commentsCount: 0, likedBy: [], dislikedBy: [], comments: [],
+                location: { city: communeStr, district: districtStr, zone: districtStr },
+                validFrom: nowIso, validUntil: until, expiresAt: until,
+                likesDisabled: true, commentsDisabled: true, isSystemAlert: true, source: "OUTAGE_RADAR",
+              });
+              feedPostId = id;
+            } catch { /* déjà publiée aujourd'hui : pas de doublon */ }
+          }
+        }
+      }
+    } catch (feedErr: any) {
+      console.warn("[outage/report] alerte fil ignorée:", feedErr?.message || feedErr);
+    }
+    return res.json({ success: true, reportId, feedPostId, message: "Coupure signalée avec succès." });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur lors du signalement." });
   }
@@ -8488,6 +8526,63 @@ app.get("/api/outage/status", async (req, res) => {
     return res.json({ success: true, items });
   } catch (err: any) {
     console.error("[outage/status]", err?.message || err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
+  }
+});
+
+
+// Radar des coupures — panneau Fondateur : voir et supprimer les signalements.
+app.get("/api/admin/outage", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: f.error || "Accès réservé au Fondateur." });
+  try {
+    if (!adminDb) return res.json({ success: true, reports: [], total: 0 });
+    const snap = await adminDb.collection("outageReports").orderBy("createdAt", "desc").limit(200).get();
+    const nowIso = new Date().toISOString();
+    const reports = snap.docs.map((d: any) => { const r = d.data(); return { id: d.id, type: r.type, communeId: r.communeId, district: r.district, reporterId: r.reporterId, createdAt: r.createdAt, expiresAt: r.expiresAt, active: String(r.expiresAt || "") > nowIso }; });
+    return res.json({ success: true, reports, total: reports.length, active: reports.filter((r: any) => r.active).length });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
+  }
+});
+
+app.get("/api/admin/outage/settings", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN" });
+  try {
+    const d = adminDb ? await adminDb.collection("systemSettings").doc("outageFeedSettings").get() : null;
+    return res.json({ success: true, enabled: !!(d && d.exists && d.data()?.enabled === true) });
+  } catch { return res.status(500).json({ success: false, error: "SERVER_ERROR" }); }
+});
+
+app.post("/api/admin/outage/settings", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN" });
+  try {
+    if (!adminDb) return res.status(503).json({ success: false, error: "DATABASE_UNAVAILABLE" });
+    await adminDb.collection("systemSettings").doc("outageFeedSettings").set({ enabled: req.body?.enabled === true, updatedAt: new Date().toISOString(), updatedBy: f.uid || "" }, { merge: true });
+    return res.json({ success: true, enabled: req.body?.enabled === true });
+  } catch { return res.status(500).json({ success: false, error: "SERVER_ERROR" }); }
+});
+
+app.post("/api/admin/outage/delete", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: f.error || "Accès réservé au Fondateur." });
+  const zonesToClean: Array<{ type: string; commune: string; district: string }> = Array.isArray(req.body?.zones) ? req.body.zones.slice(0, 20) : [];
+  const ids: string[] = Array.isArray(req.body?.ids) ? req.body.ids.map((x: any) => String(x)).filter((x: string) => /^[A-Za-z0-9_-]{1,80}$/.test(x)).slice(0, 100) : [];
+  if (!ids.length) return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Aucun signalement choisi." });
+  try {
+    if (!adminDb) return res.status(503).json({ success: false, error: "DATABASE_UNAVAILABLE" });
+    const batch = adminDb.batch();
+    ids.forEach(id => batch.delete(adminDb!.collection("outageReports").doc(id)));
+    // Retire aussi l'alerte automatique du fil (aujourd'hui et hier) pour ces zones.
+    const days = [0, 1].map(n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10));
+    for (const z of zonesToClean) {
+      for (const day of days) batch.delete(adminDb!.collection("publications").doc(outagePostId(String(z.type), String(z.commune), String(z.district), day)));
+    }
+    await batch.commit();
+    return res.json({ success: true, deleted: ids.length });
+  } catch (err: any) {
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
   }
 });

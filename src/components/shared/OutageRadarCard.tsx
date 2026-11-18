@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { auth } from '../../config/firebase';
+import { CITY_PRESETS } from '../../data/locations';
+import { nearestPreset } from '../../shared/outageZones';
 
 interface OutageItem {
   type: string;
@@ -40,6 +42,24 @@ export const OutageRadarCard: React.FC<{ defaultCommune?: string }> = ({ default
   const [type, setType] = useState('ELECTRICITE');
   const [commune, setCommune] = useState(defaultCommune);
   const [district, setDistrict] = useState('');
+  const [otherDistrict, setOtherDistrict] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const preset = CITY_PRESETS.find(c => c.name === commune || c.id === commune);
+  const districtOptions = preset ? preset.districts : [];
+
+  const useMyPosition = () => {
+    if (!navigator.geolocation) { setMsg('Position indisponible sur cet appareil.'); return; }
+    setLocating(true); setMsg(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        const near = nearestPreset(pos.coords.latitude, pos.coords.longitude, CITY_PRESETS);
+        if (near) { setCommune(near.name); setDistrict(''); setOtherDistrict(false); setMsg(`Commune proche de toi : ${near.name}. Choisis ton quartier.`); }
+      },
+      () => { setLocating(false); setMsg('Impossible de te localiser. Choisis ta commune dans la liste.'); },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+    );
+  };
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -105,9 +125,27 @@ export const OutageRadarCard: React.FC<{ defaultCommune?: string }> = ({ default
               </button>
             ))}
           </div>
-          <input className={inputCls} placeholder="Commune (ex. Yopougon)" value={commune} onChange={e => setCommune(e.target.value)} maxLength={80} required />
-          <input className={inputCls} placeholder="Quartier (ex. Niangon)" value={district} onChange={e => setDistrict(e.target.value)} maxLength={80} required />
-          <button type="submit" disabled={busy} className="w-full py-2 rounded-xl bg-amber-500 text-black text-xs font-black cursor-pointer">
+          <button type="button" data-testid="outage-use-position" onClick={useMyPosition} disabled={locating} className="w-full py-2 rounded-xl border border-amber-500/60 text-[11px] font-extrabold cursor-pointer">
+            {locating ? 'Recherche de ta position…' : '📍 Utiliser ma position'}
+          </button>
+          <select data-testid="outage-commune" className={inputCls} value={preset ? preset.name : ''} onChange={e => { setCommune(e.target.value); setDistrict(''); setOtherDistrict(false); }} required>
+            <option value="" disabled>Choisis ta commune…</option>
+            {CITY_PRESETS.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+          </select>
+          {preset && !otherDistrict && (
+            <select data-testid="outage-district" className={inputCls} value={district} onChange={e => { if (e.target.value === '__other') { setOtherDistrict(true); setDistrict(''); } else setDistrict(e.target.value); }} required>
+              <option value="" disabled>Choisis ton quartier…</option>
+              {districtOptions.map(d => <option key={d} value={d}>{d}</option>)}
+              <option value="__other">Autre quartier (préciser)</option>
+            </select>
+          )}
+          {preset && otherDistrict && (
+            <div className="flex gap-1.5">
+              <input data-testid="outage-district-other" className={inputCls} placeholder="Nom du quartier" value={district} onChange={e => setDistrict(e.target.value)} maxLength={80} required />
+              <button type="button" onClick={() => { setOtherDistrict(false); setDistrict(''); }} className="shrink-0 px-2 text-[11px] font-bold underline cursor-pointer">Liste</button>
+            </div>
+          )}
+          <button type="submit" disabled={busy || !preset || !district.trim()} className="w-full py-2 rounded-xl bg-amber-500 text-black text-xs font-black cursor-pointer">
             {busy ? 'Envoi…' : 'Envoyer'}
           </button>
           <p className="text-[10px] opacity-60">Une coupure est « confirmée » quand 2 voisins différents la signalent. Limite : 1 signalement par type et par heure.</p>

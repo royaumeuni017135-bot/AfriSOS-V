@@ -24,6 +24,7 @@ import { PublicationRepository } from '../../repositories/PublicationRepository'
 import { PublicationService } from '../../services/PublicationService';
 import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { ScamValidationQueue } from './ScamValidationQueue';
+import { OutageAdminPanel } from './OutageAdminPanel';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 import { markIncidentAsFalse } from '../../services/IncidentTrustService';
 
@@ -43,7 +44,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
   triggerQuickAction
 }) => {
   const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
-  const [activeSubTab, setActiveSubTab] = useState<'suspects' | 'reported' | 'hidden' | 'sentinels' | 'scams'>('reported');
+  const [activeSubTab, setActiveSubTab] = useState<'suspects' | 'reported' | 'hidden' | 'sentinels' | 'scams' | 'outages'>('reported');
   const [hiddenPubs, setHiddenPubs] = useState<CitizenPublication[]>([]);
   const [flaggedPubs, setFlaggedPubs] = useState<CitizenPublication[]>([]);
   const [reportedFilter, setReportedFilter] = useState<'ALL' | 'ACTIVE' | 'ARCHIVED'>('ACTIVE');
@@ -240,7 +241,8 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
               { id: 'suspects', label: `Incidents Suspects (${suspectIncidents.length})` },
               { id: 'hidden', label: `Publications Masquées (${hiddenPubs.length})` },
               { id: 'sentinels', label: 'Sentinelles à Risque' },
-              { id: 'scams', label: 'File Arnaques (Scam)' }
+              { id: 'scams', label: 'File Arnaques (Scam)' },
+              { id: 'outages', label: '📡 Coupures' }
             ].map(tab => (
               <button
                 key={tab.id}
@@ -636,6 +638,8 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
       {activeSubTab === 'scams' && (
         <ScamValidationQueue triggerQuickAction={triggerQuickAction} />
       )}
+
+      {activeSubTab === 'outages' && <OutageAdminPanel />}
 
       {/* Modale de Confirmation Souveraine : Rejeter comme Faux (-15 pts) */}
       {rejectConfirmIncident && (

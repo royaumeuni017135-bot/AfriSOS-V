@@ -18,6 +18,7 @@ import {
   Upload,
   Smartphone
 } from 'lucide-react';
+import { PopupHeader } from './Navigation/PopupHeader';
 import {
   SubscriptionPlanId,
   UserPlan,
@@ -419,28 +420,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 bg-gradient-to-r from-[#1A160A] via-[#0E0E0E] to-[#141414] light:from-[#F7F4EC] light:via-[#FFFDF8] light:to-[#F7F4EC] border-b border-white/10 light:border-[#E5E0D5] flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] flex items-center justify-center shrink-0 shadow-sm">
-              <Crown className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-black font-serif tracking-wide text-[#171513] dark:text-white flex items-center gap-1.5">
-                Abonnements <span className="text-[#D4AF37] light:text-[#A98720]">AfriSOS</span>
-              </h2>
-              <p className="text-xs text-gray-400 light:text-[#57524D]">
-                Chauffeurs, Indépendants & Flottes Professionnelles
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-9 h-9 rounded-full bg-white/5 light:bg-[#EFECE3] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] border border-white/10 light:border-[#E5E0D5] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
-            aria-label="Fermer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <PopupHeader icon={Crown} title="Abonnements AfriSOS" subtitle="Chauffeurs, Indépendants & Flottes Professionnelles" onClose={onClose} />
 
         {/* Success Banner */}
         {successMessage && (

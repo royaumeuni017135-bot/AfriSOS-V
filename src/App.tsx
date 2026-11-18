@@ -381,6 +381,8 @@ function MainAppContent() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isZoneModalOpen, setIsZoneModalOpen] = useState(false);
   const [isDailySummaryOpen, setIsDailySummaryOpen] = useState(false);
+  // Pop-ups ouverts depuis le menu latéral : la croix ramène au menu latéral (pas à l'accueil).
+  const monetizationFromDrawerRef = React.useRef(false);
   const [supportChatPrefix, setSupportChatPrefix] = useState<string | undefined>(undefined);
   const [openProfileEditRequested, setOpenProfileEditRequested] = useState(false);
   const [copilotInitialQuery, setCopilotInitialQuery] = useState<string | undefined>(undefined);
@@ -723,6 +725,11 @@ function MainAppContent() {
     }
     if (isMonetizationOpen) {
       setIsMonetizationOpen(false);
+      if (monetizationFromDrawerRef.current) {
+        monetizationFromDrawerRef.current = false;
+        window.history.pushState({ modal: 'drawer' }, '');
+        setIsDrawerOpen(true);
+      }
       return;
     }
 
@@ -880,6 +887,7 @@ function MainAppContent() {
   const openMonetizationFromDrawer = () => {
     setIsDrawerOpen(false);
     window.history.pushState({ modal: 'monetization' }, '');
+    monetizationFromDrawerRef.current = true;
     setIsMonetizationOpen(true);
   };
 
@@ -2633,6 +2641,13 @@ function MainAppContent() {
         isOpen={isMonetizationOpen}
         onClose={() => {
           setIsMonetizationOpen(false);
+          if (monetizationFromDrawerRef.current) {
+            // Retour direct au menu latéral : on remplace l'entrée d'historique du pop-up (pas de retour en arrière).
+            monetizationFromDrawerRef.current = false;
+            window.history.replaceState({ modal: 'drawer' }, '');
+            setIsDrawerOpen(true);
+            return;
+          }
           if (window.history.state?.modal === 'monetization') {
             window.history.back();
           }
@@ -2677,12 +2692,13 @@ function MainAppContent() {
 
       <DailySummaryModal
         isOpen={isDailySummaryOpen}
-        onClose={() => setIsDailySummaryOpen(false)}
+        onClose={() => { setIsDailySummaryOpen(false); setIsDrawerOpen(true); }}
         selectedCity={selectedCity}
         incidents={incidents}
         onOpenCopilot={(q) => {
           if (q) setCopilotInitialQuery(q);
           changeView('copilot');
+          setIsDrawerOpen(false);
         }}
       />
 

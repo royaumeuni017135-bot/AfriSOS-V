@@ -811,3 +811,47 @@ describe('En-têtes uniformes', () => {
     expect(s).toContain('flex flex-wrap items-center gap-2 bg-[#000000]');
   });
 });
+
+describe('Radar des coupures : listes, position, panneau Fondateur', () => {
+  const fs = require('fs');
+  const rd = (p: string) => fs.readFileSync(p, 'utf8');
+  it('formulaire par listes + position', () => {
+    const c = rd('src/components/shared/OutageRadarCard.tsx');
+    expect(c).toContain('outage-commune');
+    expect(c).toContain('outage-district');
+    expect(c).toContain('outage-use-position');
+  });
+  it('serveur : module fermé = pas de signalement, zones normalisées, routes Fondateur', () => {
+    const s = rd('server.ts');
+    const i = s.indexOf('app.post("/api/outage/report"');
+    expect(s.slice(i, i + 1200)).toContain('assertModuleOperationalForCitizen');
+    expect(s).toContain('canonicalZone(');
+    expect(s).toContain('/api/admin/outage/delete');
+    expect(rd('src/components/founder/ModerationCenter.tsx')).toContain('OutageAdminPanel');
+  });
+  it('pop-ups : croix à droite et retour au menu latéral', () => {
+    expect(rd('src/components/Navigation/PopupHeader.tsx')).toContain('popup-close');
+    const app = rd('src/App.tsx');
+    expect(app).toContain('monetizationFromDrawerRef');
+    expect(app).toContain('setIsDailySummaryOpen(false); setIsDrawerOpen(true)');
+    for (const f of ['modals/DailySummaryModal', 'MonetizationDrawer', 'SubscriptionPlansModal']) expect(rd(`src/components/${f}.tsx`)).toContain('<PopupHeader');
+  });
+});
+
+describe('Alerte automatique de coupure dans le fil (serveur)', () => {
+  const fs = require('fs');
+  const s = fs.readFileSync('server.ts', 'utf8');
+  it('désactivée par défaut, 2 personnes minimum, sans doublon', () => {
+    const i = s.indexOf('outageFeedSettings');
+    const seg = s.slice(i, i + 2500);
+    expect(seg).toContain('enabled === true');
+    expect(seg).toContain('reporters.size >= 2');
+    expect(seg).toContain('.create(');
+    expect(seg).toContain('commentsDisabled: true');
+    expect(seg).toContain('validUntil');
+  });
+  it('le Fondateur peut activer et supprimer (alerte comprise)', () => {
+    expect(s).toContain('/api/admin/outage/settings');
+    expect(fs.readFileSync('src/components/founder/OutageAdminPanel.tsx', 'utf8')).toContain('outage-feed-toggle');
+  });
+});
