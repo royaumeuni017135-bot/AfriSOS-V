@@ -723,7 +723,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           </ErrorBoundary>
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-map" isActive={activeTab === 'map'} padding={false} className="h-full w-full pb-20 md:pb-0" scrollable={false}>
+        <ViewScrollContainer viewKey="founder-map" isActive={activeTab === 'map'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FounderMapCenter 
             incidents={incidents}
             user={user}
