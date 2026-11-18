@@ -22,6 +22,26 @@ export interface AppFaqConfig {
   updatedBy?: string;
 }
 
+/**
+ * Questions ajoutées en novembre 2026. Si le Fondateur a déjà enregistré sa propre FAQ (appSettings/faq),
+ * ces questions sont ajoutées DANS LES SECTIONS QU'IL A DÉJÀ (jamais dans une section absente), sans toucher
+ * à ses activations/désactivations ni à ses textes. Dès qu'il enregistre sa FAQ, il garde la main : ses
+ * suppressions sont alors respectées (FAQ_ADDITIONS_VERSION est mémorisée).
+ */
+export const FAQ_ADDITIONS_VERSION = '2026-11-a';
+const FAQ_ADDITION_IDS: string[] = ['faq_sig_7', 'faq_sig_8', 'faq_sig_9', 'faq_sig_10', 'faq_carte_8', 'faq_carte_9', 'faq_carte_10', 'faq_notif_5', 'faq_wallet_6', 'faq_compte_3', 'faq_compte_4', 'faq_biz_6', 'faq_biz_7', 'faq_sent_4', 'faq_ass_3'];
+
+export function mergeNewDefaultFaqItems(saved: FAQCategoryData[], savedVersion?: string): FAQCategoryData[] {
+  if (savedVersion === FAQ_ADDITIONS_VERSION) return saved;
+  const known = new Set(saved.flatMap(c => (c.items || []).map(i => i.id)));
+  return saved.map(cat => {
+    const def = INITIAL_FAQ_DATA.find(d => d.id === cat.id);
+    if (!def) return cat;
+    const extra = (def.items || []).filter(i => FAQ_ADDITION_IDS.includes(i.id) && !known.has(i.id));
+    return extra.length ? { ...cat, items: [...(cat.items || []), ...extra] } : cat;
+  });
+}
+
 export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
   {
     id: 'signalement_sos',
@@ -64,6 +84,30 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
         question: 'Comment déclencher une alerte SOS d’urgence ?',
         answer: 'Appuyez sur le bouton SOS d’urgence (ou maintenez le bouton d’alerte selon votre configuration). Confirmez l’envoi pour diffuser instantanément votre position GPS exacte et votre fiche d’urgence aux contacts de secours et Sentinelles du secteur.',
         keywords: ['déclencher sos', 'bouton sos', 'panique', 'urgence immédiate', 'secours']
+      },
+      {
+        id: 'faq_sig_7',
+        question: 'Comment signaler une arnaque (faux message, faux appel, fausse annonce) ?',
+        answer: "Ouvrez le « Chasseur d’arnaques » : collez ou décrivez le message, l’appel ou l’annonce suspect. L’outil repère les signes d’arnaque les plus courants et vous indique un niveau de risque. Vous pouvez ensuite envoyer le signalement pour qu’il soit vérifié. Ne donnez jamais un code reçu par SMS, un mot de passe ou un paiement à quelqu’un que vous ne connaissez pas.",
+        keywords: ['arnaque', 'faux message', 'escroquerie', 'fraude', 'phishing', 'chasseur d’arnaques']
+      },
+      {
+        id: 'faq_sig_8',
+        question: 'Comment signaler une coupure d’eau, d’électricité ou de réseau ?',
+        answer: "Si le Radar des coupures est ouvert dans votre commune, il apparaît sur l’Accueil : touchez « Signaler une coupure », choisissez le type (électricité, eau ou réseau), votre commune puis votre quartier dans les listes (ou touchez « Utiliser ma position »). Un signalement dure 24 h. Une coupure est marquée « confirmée » quand 2 personnes différentes la signalent dans le même quartier. Pour limiter les abus, vous pouvez faire 1 signalement par type et par heure, et 5 par jour.",
+        keywords: ['coupure', 'eau', 'électricité', 'courant', 'réseau', 'radar', 'panne']
+      },
+      {
+        id: 'faq_sig_9',
+        question: 'À quoi servent les contacts de confiance et le Pack Sécurité ?',
+        answer: "Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance, jusqu’au nombre autorisé. Exemple : 1 alerte avec 5 contacts = 5 SMS. Une limite par jour protège votre compte, et le Pack Sécurité permet de l’augmenter.",
+        keywords: ['contacts de confiance', 'pack sécurité', 'sms', 'alerte sos', 'proches']
+      },
+      {
+        id: 'faq_sig_10',
+        question: 'Pourquoi dois-je vérifier mon e-mail pour certaines actions ?',
+        answer: "Pour limiter les faux comptes et les faux signalements, certaines actions (signaler une coupure, récupérer des gains de mission…) demandent un e-mail vérifié. Ouvrez le message de vérification reçu dans votre boîte e-mail (pensez aux courriers indésirables), touchez le lien, puis revenez dans AfriSOS.",
+        keywords: ['e-mail', 'vérifier', 'vérification', 'courriel', 'compte non vérifié']
       }
     ]
   },
@@ -113,6 +157,24 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
         question: 'Comment fonctionne la géolocalisation GPS ?',
         answer: 'AfriSOS utilise le capteur GPS de votre smartphone via l’API de géolocalisation. Pour une localisation précise à quelques mètres près, activez le mode « Haute précision » dans les paramètres de votre téléphone et autorisez l’accès dans votre navigateur.',
         keywords: ['gps', 'géolocalisation', 'précision', 'capteur', 'autorisation position']
+      },
+      {
+        id: 'faq_carte_8',
+        question: 'À quoi sert « Explorer la Métropole » ?',
+        answer: "Cet écran présente votre commune : ses quartiers et les services utiles (pharmacies, dépannage, serrurier, gardiennage…) avec un bouton « Appeler ». Il liste aussi les lieux importants (hôpitaux, police, pompiers). À défaut de fiche locale, les numéros nationaux d’urgence sont affichés : SAMU 185, Police secours 170, Sapeurs-pompiers 180.",
+        keywords: ['explorer', 'métropole', 'annuaire', 'services', 'numéros utiles', 'urgence', 'hôpital', 'police', 'pompiers']
+      },
+      {
+        id: 'faq_carte_9',
+        question: 'Comment savoir quelle pharmacie est de garde ?',
+        answer: "Dans « Explorer la Métropole », les pharmacies de garde sont affichées en premier avec la mention « de garde » et leur date de fin. La liste est mise à jour par l’équipe AfriSOS. Une garde expirée disparaît d’elle-même. Avant de vous déplacer, appelez la pharmacie pour confirmer, surtout la nuit.",
+        keywords: ['pharmacie', 'garde', 'pharmacie de garde', 'nuit', 'médicaments']
+      },
+      {
+        id: 'faq_carte_10',
+        question: 'Un numéro ou un service de l’annuaire est faux ou manquant : que faire ?',
+        answer: "Écrivez à l’assistance depuis cette page en indiquant le nom du service, sa commune et le numéro correct si vous le connaissez. L’équipe vérifie puis corrige la fiche.",
+        keywords: ['numéro faux', 'annuaire', 'erreur', 'service manquant', 'corriger']
       }
     ]
   },
@@ -187,6 +249,12 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
         question: 'Pourquoi le son d’alerte ne retentit-il pas toujours ?',
         answer: 'Le carillon sonore in-app utilise l’API Web Audio du navigateur et retentit lorsque l’application est active au premier plan. Lorsque l’application est en veille ou fermée, la sonnerie dépend des autorisations Push de votre système Android et du mode « Ne pas déranger » de votre appareil.',
         keywords: ['son', 'sonnerie', 'silencieux', 'retentir', 'audio', 'ne pas déranger', 'veille']
+      },
+      {
+        id: 'faq_notif_5',
+        question: 'Qu’est-ce que le « Sommaire du jour » ?',
+        answer: "C’est le point de situation de la ville choisie : il résume les alertes officielles et les incidents en cours, et se met à jour en direct. Ouvrez-le depuis le menu latéral. La croix en haut à droite le ferme et vous ramène au menu latéral.",
+        keywords: ['sommaire du jour', 'résumé', 'point de situation', 'synthèse', 'menu latéral']
       }
     ]
   },
@@ -224,6 +292,12 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
         question: 'Que faire en cas de problème ou d’échec lors d’une recharge ?',
         answer: 'Si votre compte Mobile Money a été débité sans que votre solde AfriSOS ne s’actualise sous 5 minutes, relevez le numéro de transaction de votre opérateur et cliquez sur « Contacter l’Assistance » pour une régularisation immédiate par nos conseillers.',
         keywords: ['problème recharge', 'échec paiement', 'argent débité', 'réclamation wallet', 'litige']
+      },
+      {
+        id: 'faq_wallet_6',
+        question: 'Que sont les jetons AfriSOS, sont-ils de l’argent ?',
+        answer: "Non. Les jetons ne sont pas de l’argent : ils ne peuvent jamais être retirés, vendus, échangés contre de l’argent ni transférés à une autre personne. Ils servent uniquement aux services, aux cosmétiques et aux avantages d’AfriSOS. Les jetons achetés ou dépensés ne sont pas remboursables, sauf erreur de notre part. Les jetons offerts (parrainage, campagnes, cadeaux) sont un bonus qu’AfriSOS peut annuler en cas de fraude ou de comptes multiples. Les prix et les offres peuvent changer.",
+        keywords: ['jetons', 'jeton', 'tokens', 'remboursement', 'règles des jetons', 'boutique']
       }
     ]
   },
@@ -243,6 +317,18 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
         question: 'Pourquoi la connexion à un compte est-elle nécessaire ?',
         answer: 'La connexion permet de lier durablement votre identité à vos points de vigilance, votre score de confiance, votre portefeuille Wallet et vos contacts d’urgence. Elle vous permet de retrouver vos données en cas de changement de smartphone.',
         keywords: ['pourquoi connexion', 'intérêt compte', 'sauvegarde données', 'changer téléphone']
+      },
+      {
+        id: 'faq_compte_3',
+        question: 'Comment installer AfriSOS sur l’écran d’accueil de mon téléphone ?',
+        answer: "Sur Android (Chrome) : ouvrez le menu du navigateur (⋮) puis « Installer l’application » ou « Ajouter à l’écran d’accueil ». Sur iPhone (Safari) : touchez le bouton Partager puis « Sur l’écran d’accueil ». L’icône AfriSOS apparaît alors comme une application normale.",
+        keywords: ['installer', 'écran d’accueil', 'application', 'pwa', 'android', 'iphone']
+      },
+      {
+        id: 'faq_compte_4',
+        question: 'Comment supprimer mon compte ?',
+        answer: "Ouvrez votre Profil et touchez « Supprimer mon compte », puis confirmez. Avant de le faire, pensez à utiliser vos jetons, car ils ne sont ni remboursables ni transférables. Pour toute question avant de supprimer, contactez l’assistance.",
+        keywords: ['supprimer compte', 'effacer', 'quitter', 'désinscription', 'données']
       }
     ]
   },
@@ -280,6 +366,18 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
         question: 'Comment résilier ou modifier mon abonnement Pro ?',
         answer: 'Vous pouvez ajuster ou résilier votre formule d’abonnement à tout moment depuis les Paramètres Pro de votre compte ou en sollicitant directement un conseiller du support dédié.',
         keywords: ['résilier pro', 'changer formule', 'modifier abonnement pro', 'désabonnement']
+      },
+      {
+        id: 'faq_biz_6',
+        question: 'Comment demander un service (dépannage, serrurier, gardiennage…) ?',
+        answer: "Lorsque la Marketplace Prestataires est ouverte dans votre commune, choisissez la catégorie, décrivez votre besoin puis touchez « Envoyer ma demande aux prestataires proches ». La demande part à tous les prestataires disponibles près de vous : le premier qui accepte prend la mission. Vous voyez alors son nom et son numéro pour l’appeler ou lui écrire. Votre propre numéro reste caché tant qu’aucun prestataire n’a accepté.",
+        keywords: ['service', 'prestataire', 'dépannage', 'serrurier', 'demande', 'marketplace', 'plombier']
+      },
+      {
+        id: 'faq_biz_7',
+        question: 'Comment devenir prestataire de services sur AfriSOS ?',
+        answer: "Depuis l’écran Services, ouvrez l’espace prestataire et remplissez le dossier de candidature (identité, activité, justificatifs comme le RCCM, position). Vous recevez un accusé de réception et vous pouvez corriger votre dossier pendant un délai limité. L’équipe AfriSOS le vérifie puis l’accepte ou le refuse. Une fois validé, vous recevez les demandes proches de vous et devez respecter les règles du prestataire affichées avant d’accepter.",
+        keywords: ['devenir prestataire', 'candidature', 'partenaire', 'dossier', 'rccm', 'inscription prestataire']
       }
     ]
   },
@@ -305,6 +403,12 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
         question: 'À quoi servent les points gagnés ?',
         answer: 'Les points accumulés valorisent votre contribution civique, débloquent des grades honorifiques (Sentinelle d’Or, Gardien Territorial, Élite) et confèrent une priorité immédiate lors de la publication de vos alertes sur la carte.',
         keywords: ['points', 'points gagnés', 'grades', 'récompenses', 'honneur']
+      },
+      {
+        id: 'faq_sent_4',
+        question: 'Comment fonctionnent les missions et l’XP ?',
+        answer: "Dans votre Profil, la section Missions affiche les missions du jour (elles changent chaque jour et disparaissent à minuit) et les missions longues. L’XP fait monter votre niveau. Publier ne rapporte pas d’XP : ce sont les confirmations de votre publication ou de votre signalement par d’autres personnes qui comptent. Confirmer les signalements des autres compte aussi pour vos missions. Quand une mission est terminée, touchez « Récupérer ». Les gains sont limités chaque jour, et votre e-mail ou votre téléphone doit être vérifié.",
+        keywords: ['missions', 'xp', 'niveau', 'récupérer', 'gains', 'talents']
       }
     ]
   },
@@ -324,6 +428,12 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
         question: 'Quels sont les horaires et délais de réponse du support ?',
         answer: 'La prise en charge est assurée selon le mode de disponibilité en vigueur (en ligne ou réponse sous 24 h). Les demandes soumises via la messagerie du support sont traitées dès qu\'un conseiller prend le relais.',
         keywords: ['délai réponse', 'horaires', 'disponibilité', 'temps attente', 'quand répondent-ils']
+      },
+      {
+        id: 'faq_ass_3',
+        question: 'Qu’est-ce que Raphaël AI et que peut-il faire pour moi ?',
+        answer: "Raphaël est l’assistant intelligent d’AfriSOS. Il répond à vos questions pratiques (sécurité, trajets, démarches, adresses utiles) et peut analyser une situation. Pour certaines informations (pharmacies, démarches, tarifs), il s’appuie uniquement sur les données vérifiées par l’équipe AfriSOS. Il ne remplace jamais les secours : en cas d’urgence, utilisez le bouton SOS ou appelez le 185 (SAMU), le 170 (Police secours) ou le 180 (Sapeurs-pompiers).",
+        keywords: ['raphaël', 'assistant', 'ia', 'intelligence artificielle', 'copilot', 'questions']
       }
     ]
   }
@@ -339,6 +449,7 @@ export async function saveFaqSettings(categories: FAQCategoryData[]): Promise<vo
   const ref = doc(db, 'appSettings', 'faq');
   await setDoc(ref, {
     categories,
+    additionsVersion: FAQ_ADDITIONS_VERSION,
     updatedAt: new Date().toISOString()
   }, { merge: true });
 }
@@ -358,7 +469,7 @@ export function subscribeToFaqSettings(
     ref,
     (snapshot) => {
       if (snapshot.exists() && Array.isArray(snapshot.data()?.categories) && snapshot.data().categories.length > 0) {
-        callback(snapshot.data().categories as FAQCategoryData[]);
+        callback(mergeNewDefaultFaqItems(snapshot.data().categories as FAQCategoryData[], snapshot.data().additionsVersion));
       } else {
         callback(INITIAL_FAQ_DATA);
       }

@@ -312,9 +312,9 @@ export const AuthRequiredModal: React.FC = () => {
                   setValidationError(null);
                   setAuthView('phone');
                 }}
-                className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-700 font-black shadow-sm text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#0F2A1F] text-[#A7F3D0] border border-[#1F6B4A] light:bg-[#E7F6EE] light:text-[#065F46] light:border-[#86D3AE] font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
               >
-                <Phone className="w-4 h-4 text-white" />
+                <Phone className="w-4 h-4 text-[#34D399] light:text-[#047857]" />
                 <span>Continuer avec mon numéro (+225)</span>
               </button>
             )}

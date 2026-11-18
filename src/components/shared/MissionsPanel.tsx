@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Target, ChevronDown, ChevronUp, Loader2, Coins } from 'lucide-react';
+import { InfoBubble, InfoAnchor } from '../ui/InfoBubble';
+import { missionGuide } from '../../shared/missionGuide';
+import { Target, HelpCircle, Loader2, Coins } from 'lucide-react';
 import { auth } from '../../config/firebase';
 
 interface MissionView {
@@ -32,7 +34,6 @@ export const MissionsPanel: React.FC = () => {
   const [tab, setTab] = useState<Tab>('daily');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [showHelp, setShowHelp] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -106,10 +107,25 @@ export const MissionsPanel: React.FC = () => {
         list.map(m => (
           <div key={m.id} className="rounded-xl border border-white/10 light:border-[#E5E0D5] p-2.5 space-y-1.5">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[12px] font-black">{m.title}</p>
+              <InfoAnchor
+                className="min-w-0 flex-1"
+                testId={`mission-help-${m.id}`}
+                title={`Comment faire : ${m.title}`}
+                bubble={(() => {
+                  const g = missionGuide(m.id, m.kind);
+                  return (
+                    <>
+                      <ol className="list-decimal pl-4 space-y-1">{g.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>
+                      {g.tip && <p className="pt-1 font-semibold text-[var(--text-primary)]">💡 {g.tip}</p>}
+                      <p className="pt-1">🎁 Récompense : +{m.xp} XP{m.tokens > 0 ? ` et ${m.tokens} jeton(s)` : ''}. Quand la barre est pleine, touche « Récupérer ».</p>
+                    </>
+                  );
+                })()}
+              >
+                <p className="text-[12px] font-black flex items-center gap-1">{m.title}<HelpCircle className="w-3 h-3 text-[#D4AF37] shrink-0" /></p>
                 <p className={`text-[10px] ${muted}`}>{m.description}</p>
-              </div>
+                <p className="text-[9px] font-bold text-[#D4AF37] light:text-[#8C6D1F]">Touche pour voir comment faire</p>
+              </InfoAnchor>
               <div className="shrink-0 text-right text-[10px] font-extrabold text-[#D4AF37] light:text-[#8C6D1F]">
                 +{m.xp} XP
                 {m.tokens > 0 && (
@@ -135,12 +151,7 @@ export const MissionsPanel: React.FC = () => {
         ))
       )}
 
-      <button type="button" onClick={() => setShowHelp(h => !h)} className="w-full flex items-center justify-between text-[11px] font-bold text-[#D4AF37] light:text-[#8C6D1F] cursor-pointer">
-        <span>Comment ça marche ?</span>
-        {showHelp ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-      </button>
-      {showHelp && (
-        <div className={`text-[11px] space-y-1.5 ${muted}`}>
+      <InfoBubble label="Comment ça marche ?" title="Missions & XP" long testId="missions-help">
           <p>• <b>L'XP</b> fait monter ton niveau et débloque les talents de Raphaël.</p>
           <p>• <b>Publier ne rapporte pas d'XP.</b> Ce sont les confirmations de ta publication ou de ton signalement (incendie, accident…) par d'autres comptes vérifiés (e-mail ou téléphone vérifié) qui en donnent : +{data.rules.like} XP par confirmation.</p>
           <p>• <b>Dire la vérité compte :</b> si {data.rules.minContestors} comptes vérifiés différents contestent une publication ou un signalement, tu perds {data.rules.dislikePenalty} XP. Tu ne perds jamais un niveau déjà atteint.</p>
@@ -148,8 +159,7 @@ export const MissionsPanel: React.FC = () => {
           <p>• Les gains par les votes sont limités à {data.rules.dailyGainCap} XP par jour.</p>
           <p>• <b>Missions du jour :</b> elles changent chaque jour et disparaissent à minuit. <b>Missions longues :</b> sans limite de temps. <b>Légendaires :</b> rares, les seules qui donnent des jetons.</p>
           <p>• Appuie sur « Récupérer » quand une mission est terminée. Ton e-mail ou ton téléphone doit être vérifié.</p>
-        </div>
-      )}
+      </InfoBubble>
     </div>
   );
 };

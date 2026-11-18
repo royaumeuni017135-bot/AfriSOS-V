@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { InfoBubble } from './ui/InfoBubble';
 import {
   X,
   ShieldCheck,
@@ -577,26 +578,17 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
 
           {/* LISTE DES PACKS ACTIFS */}
           <div className="p-4 overflow-y-auto flex-1 space-y-3 bg-[#FAF8F5] dark:bg-[#0A0A0A]">
-            {/* Encadré repliable : Comment ça marche ? */}
-            <details className="group rounded-2xl bg-amber-50/70 dark:bg-[#14120D] border border-amber-300/70 dark:border-[#D4AF37]/35 p-3 text-xs">
-              <summary className="cursor-pointer list-none flex items-center justify-between gap-2 font-serif font-black text-amber-900 dark:text-[#D4AF37]">
-                <span className="flex items-center gap-1.5">
-                  <Info className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37] shrink-0" />
-                  <span>Comment ça marche ?</span>
-                </span>
-                <span className="text-[10px] font-mono text-amber-700 dark:text-[#D4AF37]/80 group-open:rotate-180 transition-transform">
-                  ▼
-                </span>
-              </summary>
-              <div className="mt-2 pt-2 border-t border-amber-200/60 dark:border-[#D4AF37]/20 text-[11px] text-gray-700 dark:text-gray-300 leading-relaxed space-y-1.5">
+            {/* Aide : Comment ça marche ? (bulle) */}
+            <div className="flex">
+              <InfoBubble label="Comment ça marche ?" title="Pack Sécurité" testId="pack-help">
                 <p>
                   Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance, jusqu'au nombre indiqué. Exemple : 1 alerte avec 5 contacts = 5 SMS. La limite par jour protège votre compte, le Pack l'augmente.
                 </p>
-                <p className="font-semibold text-amber-900 dark:text-[#D4AF37] p-2 rounded-lg bg-amber-100/60 dark:bg-[#1C1810]">
+                <p className="font-semibold text-[var(--gold)] p-2 rounded-lg bg-[var(--gold)]/10">
                   Pack Mensuel : 6 alertes × 5 contacts = 30 SMS par jour ; sur 30 jours, 900 SMS au maximum.
                 </p>
-              </div>
-            </details>
+              </InfoBubble>
+            </div>
 
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase text-gray-800 dark:text-gray-300 font-serif tracking-wider">
