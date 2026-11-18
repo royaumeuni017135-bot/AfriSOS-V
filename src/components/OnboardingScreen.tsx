@@ -434,9 +434,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
                   setValidationError(null);
                   setAuthView('phone');
                 }}
-                className="w-full py-2.5 px-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/60 font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-700 font-black shadow-sm text-xs flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer"
               >
-                <Phone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <Phone className="w-4 h-4 text-white" />
                 <span>Continuer avec mon numéro (+225)</span>
               </button>
             )}
