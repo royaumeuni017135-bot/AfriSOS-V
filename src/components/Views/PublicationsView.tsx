@@ -824,7 +824,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   }, [allFeedItems, firebaseUser?.uid, user.id]);
 
   return (
-    <div className="w-full max-w-full min-w-0 overflow-x-clip overscroll-x-none touch-pan-y pb-28 space-y-4 animate-in fade-in duration-150" id="publications-view-root">
+    <div className="w-full max-w-full min-w-0 overflow-x-clip overscroll-x-none touch-pan-y pb-28 space-y-4 animate-in fade-in duration-150" id="publications-view-root" style={{ marginLeft: 'calc(-1 * var(--page-pad, 0px))', marginRight: 'calc(-1 * var(--page-pad, 0px))', paddingLeft: 'var(--page-pad, 0px)', paddingRight: 'var(--page-pad, 0px)', width: 'auto', maxWidth: 'none' }}>
       
       {/* Toast de confirmation temporaire */}
       {toastMessage && (

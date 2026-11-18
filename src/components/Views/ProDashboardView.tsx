@@ -428,7 +428,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   // Auth check
   if (!firebaseUser && !simData) {
     return (
-      <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 animate-in fade-in duration-200">
+      <div className="w-full max-w-xl mx-auto pb-36 space-y-4 animate-in fade-in duration-200">
         <PageHeader title="Espace Pro" subtitle="Équipe, flotte & sécurité professionnelle" icon={Building2} onBack={onBack} />
         <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 shadow-xs space-y-4">
           <div className="w-16 h-16 mx-auto rounded-2xl bg-[#D4AF37]/15 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">

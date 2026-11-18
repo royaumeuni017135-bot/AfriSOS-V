@@ -42,6 +42,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
   return (
     <div className="w-full pb-24 space-y-5 animate-fadeIn text-[#171513] dark:text-white select-none max-w-3xl mx-auto">
       <PageHeader 
+        icon={Sparkles}
         title="Nouveautés & Feuille de Route" 
         subtitle="Découverte des fonctionnalités publiées et des prochaines évolutions du réseau"
         onBack={onBack} 
