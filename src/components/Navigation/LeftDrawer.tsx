@@ -101,6 +101,7 @@ interface LeftDrawerProps {
   onOpenCommunityTrust?: () => void;
   onOpenMap?: () => void;
   onOpenCopilot?: () => void;
+  onOpenDailySummary?: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSupportChat?: () => void;
@@ -134,6 +135,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenCommunityTrust,
   onOpenMap,
   onOpenCopilot,
+  onOpenDailySummary,
   onOpenSettings,
   onOpenHelp,
   onOpenSupportChat,
@@ -475,6 +477,29 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
               </div>
               <ChevronDown className="w-4 h-4 text-[#D4AF37] shrink-0" />
             </button>
+
+            {onOpenDailySummary && checkDrawerVisible('daily_summary') && (
+              <button
+                type="button"
+                data-testid="drawer-daily-summary-button"
+                onClick={() => {
+                  onClose();
+                  onOpenDailySummary();
+                }}
+                className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99] min-h-[44px] cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] shrink-0">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-xs font-bold text-[#171513] dark:text-white block">Sommaire du jour</span>
+                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">Le point de situation de ta zone</span>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+              </button>
+            )}
 
           </div>
 
