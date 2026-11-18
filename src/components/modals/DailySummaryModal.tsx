@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Sparkles, ShieldAlert, MapPin, AlertTriangle } from 'lucide-react';
+import { Sparkles, ShieldAlert, MapPin, AlertTriangle, TrendingUp, Lightbulb, Radio } from 'lucide-react';
+import { MissionsPanel } from '../shared/MissionsPanel';
 import { PopupHeader } from '../Navigation/PopupHeader';
 import { CityPreset, Incident, Alert } from '../../types';
 import { filterIncidentsForCity, filterAlertsForCity } from '../../data/locations';
@@ -19,12 +20,31 @@ interface DailySummaryModalProps {
 }
 
 const SEVERITY_RANK: Record<string, number> = { critique: 4, eleve: 3, modere: 2, faible: 1 };
+const SAFETY_TIPS = [
+  'Partage ta position en direct avec un proche avant un trajet de nuit.',
+  'Avant de monter dans un taxi, envoie la plaque à quelqu\'un de confiance.',
+  'Ne montre pas ton téléphone dans la rue : sors-le seulement quand tu en as besoin.',
+  'Mémorise 2 numéros d\'urgence par cœur, ton téléphone peut être déchargé.',
+  'Si on te demande un code reçu par SMS, c\'est une arnaque : ne le donne jamais.',
+  'Repère les sorties dès que tu entres dans un lieu bondé.',
+  'Évite les raccourcis isolés la nuit, même s\'ils sont plus rapides.',
+  'Garde ton portefeuille et ton téléphone dans des poches différentes.',
+  'Un message qui te met la pression pour payer vite est presque toujours une arnaque.',
+  'Prévins un proche de ton heure d\'arrivée et préviens-le une fois arrivé.',
+  'Confirme un signalement seulement si tu as vu la situation toi-même.',
+  'Charge ton téléphone avant de sortir, c\'est ton premier outil de sécurité.',
+  'En cas de doute sur une personne, change de trottoir et rejoins un endroit éclairé.',
+  'Ne laisse jamais ton verre sans surveillance dans un lieu public.',
+];
+
 const SEVERITY_LABEL: Record<string, string> = { critique: 'Critique', eleve: 'Élevée', modere: 'Modérée', faible: 'Faible' };
 
 /** Page « Sommaire du jour » : point de situation de la zone choisie, calculé sur le téléphone. */
 export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, onClose, selectedCity, incidents, onOpenCopilot }) => {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [founderMessage, setFounderMessage] = useState('');
+  const [trendWindow, setTrendWindow] = useState(24);
+  const [trendsOn, setTrendsOn] = useState(true);
   // Rafraîchit le calcul chaque minute (un signalement qui expire disparaît sans rouvrir la page).
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -58,7 +78,10 @@ export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, on
     } catch { /* sans gravité */ }
     try {
       unsubTrends = TrendsService.subscribeConfig((cfg) => {
-        if (mounted) setFounderMessage(String(cfg?.dailySummaryMessage || '').trim());
+        if (!mounted) return;
+        setFounderMessage(String(cfg?.dailySummaryMessage || '').trim());
+        if (cfg?.autoWindowHours > 0) setTrendWindow(cfg.autoWindowHours);
+        setTrendsOn(cfg?.enabled !== false);
       });
     } catch { /* sans gravité */ }
     return () => {
@@ -94,6 +117,24 @@ export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, on
     [cityIncidents]
   );
 
+  const recentIncidents = useMemo(
+    () => [...cityIncidents].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 4),
+    [cityIncidents]
+  );
+  const trending = useMemo(() => {
+    try {
+      return cityIncidents
+        .map(i => ({ i, score: TrendsService.calculateTrendScore(i.confirmationsCount || 0, String(i.createdAt), trendWindow) }))
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3)
+        .map(x => x.i);
+    } catch {
+      return [];
+    }
+  }, [cityIncidents, trendWindow, tick]);
+  const tipOfDay = SAFETY_TIPS[Math.floor(Date.now() / 86400000) % SAFETY_TIPS.length];
+
   if (!isOpen) return null;
 
   const today = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -102,11 +143,11 @@ export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, on
   return (
     <div data-testid="daily-summary-modal" data-desktop-overlay="true" className="fixed inset-0 z-[260] flex items-end sm:items-center justify-center bg-black/80 light:bg-black/45 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in" role="dialog" aria-modal="true" onClick={onClose}>
       <div
-        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/30 light:border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[88vh] overflow-y-auto font-sans animate-bottom-sheet text-[#F5F1E6] light:text-[#2D2821]"
+        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/30 light:border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl shadow-2xl h-[82dvh] sm:h-[80vh] flex flex-col overflow-hidden font-sans animate-bottom-sheet text-[#F5F1E6] light:text-[#2D2821]"
         onClick={(e) => e.stopPropagation()}
       >
         <PopupHeader icon={Sparkles} title="Sommaire du jour" subtitle={<span className="capitalize">{selectedCity.name} • {today}</span>} onClose={onClose} />
-        <div className="p-4 pb-10 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 pb-10 space-y-3" style={{ WebkitOverflowScrolling: 'touch' }}>
         {founderMessage && (
           <div className="rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/40 p-3.5 text-[12px] font-bold text-[#D4AF37] light:text-[#8C6D1F] whitespace-pre-line">
             📢 {founderMessage}
@@ -146,6 +187,43 @@ export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, on
               </div>
             ))
           )}
+        </div>
+
+        <div className={`${card} space-y-2`}>
+          <p className="text-xs font-black flex items-center gap-1.5"><Radio className="w-4 h-4 text-[#D4AF37]" /> Près de toi, récemment</p>
+          {recentIncidents.length === 0 ? (
+            <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Aucun signalement récent dans ta zone.</p>
+          ) : (
+            recentIncidents.map(i => (
+              <div key={i.id} className="flex items-start justify-between gap-2 text-[11px] border-t border-white/5 light:border-black/5 pt-1.5 first:border-0 first:pt-0">
+                <span className="font-bold min-w-0 break-words">{i.title}</span>
+                <span className="shrink-0 text-[10px] text-[#B8B3A5] light:text-[#756F66]">{formatTimeAgo(i.createdAt)}</span>
+              </div>
+            ))
+          )}
+        </div>
+
+        {trendsOn && (
+          <div className={`${card} space-y-2`}>
+            <p className="text-xs font-black flex items-center gap-1.5"><TrendingUp className="w-4 h-4 text-[#D4AF37]" /> Tendances</p>
+            {trending.length === 0 ? (
+              <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Rien ne monte pour l'instant : aucun signalement très confirmé.</p>
+            ) : (
+              trending.map((i, idx) => (
+                <div key={i.id} className="flex items-start justify-between gap-2 text-[11px]">
+                  <span className="font-bold min-w-0 break-words">{idx + 1}. {i.title}</span>
+                  <span className="shrink-0 text-[10px] text-[#B8B3A5] light:text-[#756F66]">{i.confirmationsCount || 0} conf.</span>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        <MissionsPanel />
+
+        <div className="rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 p-3.5">
+          <p className="text-xs font-black flex items-center gap-1.5 text-[#D4AF37] light:text-[#8C6D1F]"><Lightbulb className="w-4 h-4" /> Conseil sécurité du jour</p>
+          <p className="mt-1 text-[11px] leading-relaxed">{tipOfDay}</p>
         </div>
 
         {onOpenCopilot && (
