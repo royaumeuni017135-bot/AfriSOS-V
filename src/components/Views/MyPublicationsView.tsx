@@ -132,6 +132,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
     <div className="w-full pb-28 space-y-4 animate-in fade-in duration-150" id="my-publications-view-root">
       {/* 1. Header dédié unifié */}
       <PageHeader
+        icon={Bookmark}
         title="Mes Publications & Signalements"
         subtitle={`Historique personnel de vos contributions terrain (${myItems.length})`}
         onBack={onBack}

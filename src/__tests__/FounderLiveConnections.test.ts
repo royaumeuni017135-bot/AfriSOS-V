@@ -792,3 +792,22 @@ describe('Annuaire : import en lot et rappel Fondateur', () => {
     expect(routes).toContain('slice(0, 100)');
   });
 });
+
+describe('En-têtes uniformes', () => {
+  const fs = require('fs');
+  const rd = (p: string) => fs.readFileSync(p, 'utf8');
+  it('la largeur de l\'en-tête suit la marge réelle de l\'écran', () => {
+    expect(rd('src/components/Navigation/ViewScrollContainer.tsx')).toContain('--page-pad');
+    const h = rd('src/components/Navigation/PageHeader.tsx');
+    expect(h).toContain('var(--page-pad, 0px)');
+    expect(h).toContain('min-h-[44px]');
+  });
+  it('tous les écrans passent par l\'en-tête commun et ont une icône', () => {
+    expect(rd('src/components/Views/ExpiredView.tsx')).toContain('<PageHeader');
+    for (const f of ['UpdatesView', 'AnnouncementDetailView', 'MyPublicationsView']) expect(rd(`src/components/Views/${f}.tsx`)).toMatch(/icon=\{/);
+  });
+  it('onglets Fondateur : retour à la ligne, plus de bouton hors écran', () => {
+    const s = rd('src/components/founder/FounderServicesCenter.tsx');
+    expect(s).toContain('flex flex-wrap items-center gap-2 bg-[#000000]');
+  });
+});

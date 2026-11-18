@@ -128,6 +128,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       
       {/* Header Partagé */}
       <PageHeader
+        className="!-mx-3.5 sm:!-mx-6 !-mt-3 !-top-3"
         title={`Métropole de ${selectedCity.name}`}
         subtitle={`${selectedCity.districts.length} quartiers & axes de surveillance active`}
         icon={Compass}

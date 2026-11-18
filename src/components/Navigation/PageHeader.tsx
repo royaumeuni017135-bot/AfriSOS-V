@@ -25,11 +25,21 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
     ? 'afrisos-safe-header px-[12px] py-[10px] top-0'
     : 'afrisos-safe-header afrisos-page-header-bleed -mx-[16px] -mt-[16px] px-[12px] py-[10px] mb-[24px] rounded-none -top-[16px]';
 
+  // Le décalage « pleine largeur » suit la marge réelle de l'écran (variable posée par ViewScrollContainer) :
+  // même largeur d'en-tête partout, que l'écran ait une marge ou non.
+  const bleedStyle: React.CSSProperties | undefined = isFlush ? undefined : {
+    marginLeft: 'calc(-1 * var(--page-pad, 0px))',
+    marginRight: 'calc(-1 * var(--page-pad, 0px))',
+    marginTop: 'calc(-1 * var(--page-pad, 0px))',
+    top: 'calc(-1 * var(--page-pad, 0px))',
+  };
+
   return (
     <header 
+      style={bleedStyle}
       className={`sticky z-40 ${spacingClasses} bg-[var(--card)] border-b-2 border-[var(--gold)]/30 light:border-[var(--card-border)] shadow-lg shadow-black/5 dark:shadow-black/40 transition-colors before:content-[''] before:absolute before:inset-x-0 before:-top-[32px] before:h-[32px] before:bg-[var(--card)] before:pointer-events-none ${className}`}
     >
-      <div className="flex items-center justify-between gap-[8px]">
+      <div className="flex items-center justify-between gap-[8px] min-h-[44px]">
         <div className="flex items-center gap-[8px] flex-1 min-w-0">
           {onBack && <AndroidBackButton onClick={onBack} label={backLabel} />}
           

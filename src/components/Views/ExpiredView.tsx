@@ -20,6 +20,7 @@ import {
   Info,
   ChevronDown
 } from 'lucide-react';
+import { PageHeader } from '../Navigation/PageHeader';
 import { Incident, CityPreset, CitizenPublication, IncidentType } from '../../types';
 import { 
   isIncidentExpired, 
@@ -342,32 +343,14 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
 
   return (
     <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#08080A] light:bg-[#FAF8F5] text-[#171513] dark:text-white pb-36">
-      {/* Top Header Fixe */}
-      <div className="afrisos-safe-header sticky top-0 z-30 bg-[#0E0E10]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md border-b border-gray-800 light:border-[#E5E0D5] px-4 py-3">
-        <div className="max-w-2xl mx-auto flex items-center justify-between">
-          <button
-            onClick={onBack}
-            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white/10 light:bg-gray-100 hover:bg-white/20 light:hover:bg-gray-200 flex items-center justify-center transition-all active:scale-95 text-[#171513] dark:text-white shrink-0 cursor-pointer"
-            aria-label="Retour"
-          >
-            <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
-          </button>
-
-          <div className="flex-1 text-center px-2">
-            <div className="flex items-center justify-center gap-1.5">
-              <Archive className="w-4 h-4 text-amber-400" />
-              <h1 className="text-sm font-black uppercase tracking-wider font-mono text-[#171513] dark:text-white">
-                Alertes & Publications Expirées
-              </h1>
-            </div>
-            <p className="text-[10px] text-gray-400 light:text-[#7A746E]">
-              Archives territoriales par date • Lecture seule
-            </p>
-          </div>
-
-          <div className="w-10 shrink-0" />
-        </div>
-      </div>
+      {/* En-tête commun (même largeur, même hauteur et même bouton retour que les autres écrans) */}
+      <PageHeader
+        icon={Archive}
+        title="Alertes & Publications Expirées"
+        subtitle="Archives territoriales par date • Lecture seule"
+        onBack={onBack}
+        className="mx-0 mt-0 rounded-none mb-0"
+      />
 
       {/* Container Principal */}
       <div className="max-w-2xl mx-auto px-4 pt-4 space-y-4">

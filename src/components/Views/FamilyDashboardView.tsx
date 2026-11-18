@@ -650,7 +650,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         subtitle={circle ? `${circle.name}` : "Aucun cercle actif"}
         icon={Users}
         onBack={onBack}
-        className="!rounded-none !m-0 !mb-0 sticky top-0 z-30"
+        className="!mb-0"
         rightAction={
           <div className="flex items-center gap-[6px]">
             <FounderTestSwitch
