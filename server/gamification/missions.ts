@@ -60,6 +60,8 @@ export interface GamificationConfig {
     dailyLossCap: number;
     /** Maximum de gains par jour venant d'un même votant vers un même auteur. */
     perVoterPerDay: number;
+    /** Distance maximale (mètres) entre le votant et le lieu du signalement pour qu'une confirmation rapporte de l'XP. */
+    onSiteRadiusM: number;
   };
   dailyMissionCount: number;
   tokenBudget: number;
@@ -119,7 +121,7 @@ export function allMissions(cfg: GamificationConfig): MissionDef[] {
 
 export const DEFAULT_GAMIFICATION_CONFIG: GamificationConfig = {
   enabled: true,
-  voteXp: { like: 5, dislikePenalty: 10, minContestors: 3, dailyGainCap: 50, dailyLossCap: 30, perVoterPerDay: 2 },
+  voteXp: { like: 5, dislikePenalty: 10, minContestors: 3, dailyGainCap: 50, dailyLossCap: 30, perVoterPerDay: 2, onSiteRadiusM: 500 },
   dailyMissionCount: 3,
   tokenBudget: 2000,
   tokensGranted: 0,
@@ -166,6 +168,7 @@ export function normalizeGamificationConfig(raw: any): GamificationConfig {
       dailyGainCap: num(v.dailyGainCap, 0, 500, d.voteXp.dailyGainCap),
       dailyLossCap: num(v.dailyLossCap, 0, 500, d.voteXp.dailyLossCap),
       perVoterPerDay: num(v.perVoterPerDay, 1, 20, d.voteXp.perVoterPerDay),
+      onSiteRadiusM: num(v.onSiteRadiusM, 50, 5000, d.voteXp.onSiteRadiusM),
     },
     dailyMissionCount: num(raw?.dailyMissionCount, 1, 5, d.dailyMissionCount),
     tokenBudget: num(raw?.tokenBudget, 0, 10_000_000, d.tokenBudget),

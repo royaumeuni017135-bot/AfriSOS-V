@@ -113,6 +113,7 @@ export const GamificationCenter: React.FC = () => {
         {num('Gain maximum par jour (votes)', cfg.voteXp.dailyGainCap, n => save({ voteXp: { dailyGainCap: n } }))}
         {num('Perte maximum par jour (votes)', cfg.voteXp.dailyLossCap, n => save({ voteXp: { dailyLossCap: n } }))}
         {num('Max par votant vers le même auteur et par jour', cfg.voteXp.perVoterPerDay, n => save({ voteXp: { perVoterPerDay: n } }))}
+        {num('Distance max (mètres) pour qu\'une confirmation compte', cfg.voteXp.onSiteRadiusM ?? 500, n => save({ voteXp: { onSiteRadiusM: n } }))}
       </div>
 
       <div className="space-y-1.5 pt-2 border-t border-[#181818] light:border-[#D8D0C2]">

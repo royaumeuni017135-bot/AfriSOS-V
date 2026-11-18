@@ -124,6 +124,16 @@ export function makeVerifier(deps: GamificationDeps) {
   };
 }
 
+/** Distance en mètres entre deux points GPS. */
+export function distanceMeters(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const R = 6371000;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(bLat - aLat);
+  const dLng = rad(bLng - aLng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
 /** Un élément voté (publication ou incident) vu par le passage automatique. */
 interface VotedItem {
   key: string;
@@ -132,6 +142,12 @@ interface VotedItem {
   dislikers: string[];
   credited: Record<string, string>;
   penalized: boolean;
+  /** Signalements physiques : seules les confirmations faites sur place (≤ rayon) rapportent de l'XP. */
+  requireOnSite?: boolean;
+  /** Résultat de la vérification de position par votant (true = sur place). */
+  onSite?: Record<string, boolean>;
+  /** Votants dispensés de la vérification (ex. Sentinelles). */
+  onSiteExempt?: string[];
   save: (credited: Record<string, string>, penalized: boolean) => Promise<void>;
 }
 
@@ -159,9 +175,19 @@ export async function runSocialXpTick(deps: GamificationDeps): Promise<{ scanned
     let penalizedAlready = item.penalized;
 
     const newLikers: string[] = [];
+    const offSite: string[] = [];
     for (const voter of item.likers) {
       if (voter === authorId || credMap[voter]) continue;
+      if (item.requireOnSite && !(item.onSiteExempt || []).includes(voter)) {
+        const status = item.onSite ? item.onSite[voter] : undefined;
+        if (status === undefined) continue; // position pas encore reçue : on réessaiera au prochain passage
+        if (status === false) { offSite.push(voter); continue; } // pas sur place : confirmation sans XP
+      }
       if (await verified(voter)) newLikers.push(voter);
+    }
+    if (offSite.length > 0) {
+      for (const voter of offSite) credMap[voter] = "X";
+      try { await item.save(credMap, penalizedAlready); } catch { /* sans gravité */ }
     }
 
     let doPenalty = false;
@@ -275,6 +301,9 @@ export async function runSocialXpTick(deps: GamificationDeps): Promise<{ scanned
         dislikers: Array.isArray(inc.contesterIds) ? inc.contesterIds : [],
         credited: t.credited && typeof t.credited === "object" ? t.credited : {},
         penalized: t.penalized === true,
+        requireOnSite: true,
+        onSite: t.onSite && typeof t.onSite === "object" ? t.onSite : {},
+        onSiteExempt: Array.isArray(inc.sentinelConfirmerIds) ? inc.sentinelConfirmerIds : [],
         save: (credited, pen) => trackRef.set({ credited, penalized: pen, updatedAt: new Date().toISOString() }, { merge: true }),
       });
     }
@@ -370,6 +399,46 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
       return res.json({ success: true });
     } catch (err: any) {
       console.error("[gamification/event]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // Position du votant au moment de confirmer un signalement : le serveur calcule la distance et ne garde que « sur place : oui/non ».
+  app.post("/api/gamification/vote-location", async (req, res) => {
+    const c = await citizen(req, res);
+    if (!c) return;
+    const incidentId = String(req.body?.incidentId || "").slice(0, 120);
+    const lat = Number(req.body?.lat);
+    const lng = Number(req.body?.lng);
+    const accuracy = Number(req.body?.accuracy);
+    if (!incidentId || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ success: false, error: "Données de position invalides." });
+    }
+    if (await limited(res, "gamif_vote_location", c.uid, 120, 60 * 60 * 1000)) return;
+    try {
+      const cfg = await loadGamificationConfig(c.db);
+      if (!cfg.enabled) return res.json({ success: true, onSite: null });
+      const incSnap = await c.db.collection("incidents").doc(incidentId).get();
+      if (!incSnap.exists) return res.status(404).json({ success: false, error: "Signalement introuvable." });
+      const inc: any = incSnap.data();
+      const voted = (Array.isArray(inc.confirmerIds) && inc.confirmerIds.includes(c.uid)) || (Array.isArray(inc.sentinelConfirmerIds) && inc.sentinelConfirmerIds.includes(c.uid));
+      if (!voted) return res.status(409).json({ success: false, error: "Aucune confirmation enregistrée pour ce signalement." });
+      const iLat = Number(inc.location?.lat);
+      const iLng = Number(inc.location?.lng);
+      if (!Number.isFinite(iLat) || !Number.isFinite(iLng)) return res.status(422).json({ success: false, error: "Ce signalement n'a pas de lieu précis." });
+      const trackRef = c.db.collection("gamificationVotes").doc(`inc_${incidentId}`);
+      const track = await trackRef.get();
+      const t: any = track.exists ? track.data() : {};
+      // Déjà compté ou déjà refusé : on ne rouvre pas le dossier.
+      if (t.credited && t.credited[c.uid]) return res.json({ success: true, onSite: t.onSite ? t.onSite[c.uid] === true : null });
+      const distance = distanceMeters(lat, lng, iLat, iLng);
+      // Position trop imprécise (> 300 m d'erreur) : pas de preuve fiable.
+      const precise = !Number.isFinite(accuracy) || accuracy <= 300;
+      const onSite = precise && distance <= cfg.voteXp.onSiteRadiusM;
+      await trackRef.set({ onSite: { [c.uid]: onSite }, updatedAt: new Date().toISOString() }, { merge: true });
+      return res.json({ success: true, onSite, radius: cfg.voteXp.onSiteRadiusM });
+    } catch (err: any) {
+      console.error("[gamification/vote-location]", err?.message || err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
     }
   });
