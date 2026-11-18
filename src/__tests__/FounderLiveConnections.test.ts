@@ -855,3 +855,35 @@ describe('Alerte automatique de coupure dans le fil (serveur)', () => {
     expect(fs.readFileSync('src/components/founder/OutageAdminPanel.tsx', 'utf8')).toContain('outage-feed-toggle');
   });
 });
+
+describe('Aide contextuelle uniforme (bulle / pop-up centré)', () => {
+  const fs = require('fs');
+  const rd = (p: string) => fs.readFileSync(p, 'utf8');
+  it('composant commun avec flèche et couleurs du thème', () => {
+    const c = rd('src/components/ui/InfoBubble.tsx');
+    expect(c).toContain('InfoDialog');
+    expect(c).toContain('InfoRow');
+    expect(c).toContain('var(--card)');
+    expect(c).toContain('var(--gold)');
+    expect(c).not.toMatch(/bg-black(?!\/)/);
+  });
+  it.each([
+    'src/components/shared/MissionsPanel.tsx',
+    'src/components/SecurityPackModal.tsx',
+    'src/components/Views/IntelligenceView.tsx',
+    'src/components/Views/HelpSupportView.tsx',
+    'src/components/Views/ScamReportView.tsx',
+    'src/components/Views/SettingsView.tsx',
+    'src/components/Wallet/CosmeticTokenSatchelModal.tsx',
+    'src/components/TokenTermsNotice.tsx',
+    'src/components/founder/PartnerApplicationsCenter.tsx',
+    'src/components/founder/PartnerChoiceSettingsPanel.tsx',
+  ])('%s utilise la bulle', (f) => {
+    expect(rd(f)).toMatch(/InfoBubble|InfoRow|InfoDialog/);
+  });
+  it('plus de dépliants « Comment ça marche » dans la page', () => {
+    expect(rd('src/components/SecurityPackModal.tsx')).not.toContain('<details');
+    expect(rd('src/components/shared/MissionsPanel.tsx')).not.toContain('setShowHelp');
+    expect(rd('src/components/TokenTermsNotice.tsx')).not.toContain('setOpen');
+  });
+});

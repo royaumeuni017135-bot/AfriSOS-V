@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { InfoDialog } from '../ui/InfoBubble';
 import { 
   ShieldAlert, 
   Send, 
@@ -305,30 +306,35 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
 
             <div className="space-y-2">
               <span className="text-xs font-mono font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Arnaques courantes en Côte d'Ivoire</span>
-              {KNOWN_SCAM_SCRIPTS.map(sc => {
-                const open = openScriptId === sc.id;
+              {KNOWN_SCAM_SCRIPTS.map(sc => (
+                <div key={sc.id} className="rounded-2xl border border-[var(--card-border)] bg-[var(--card)] overflow-hidden">
+                  <button
+                    type="button"
+                    data-testid={`scam-script-${sc.id}`}
+                    onClick={() => setOpenScriptId(sc.id)}
+                    className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left cursor-pointer"
+                  >
+                    <span className="text-xs font-bold text-[var(--text-primary)]">{sc.title}</span>
+                    <HelpCircle className="w-4 h-4 text-[var(--gold)] shrink-0" />
+                  </button>
+                </div>
+              ))}
+              {(() => {
+                const sc = KNOWN_SCAM_SCRIPTS.find(x => x.id === openScriptId);
                 return (
-                  <div key={sc.id} className="rounded-2xl border border-[#E5E0D5] dark:border-gray-800 bg-white dark:bg-[#0A0D14] overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setOpenScriptId(open ? null : sc.id)}
-                      className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left cursor-pointer"
-                    >
-                      <span className="text-xs font-bold text-[#171513] dark:text-white">{sc.title}</span>
-                      <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
-                    </button>
-                    {open && (
-                      <div className="px-4 pb-4 space-y-2 text-xs text-[#57524D] dark:text-gray-300">
+                  <InfoDialog open={!!sc} onClose={() => setOpenScriptId(null)} title={sc?.title} testId="scam-script">
+                    {sc && (
+                      <>
                         <p>{sc.how}</p>
                         <ul className="list-disc pl-4 space-y-0.5">
                           {sc.redFlags.map(f => <li key={f}>{f}</li>)}
                         </ul>
-                        <p className="font-bold text-[#171513] dark:text-white">À faire : {sc.whatToDo}</p>
-                      </div>
+                        <p className="font-bold text-[var(--text-primary)]">À faire : {sc.whatToDo}</p>
+                      </>
                     )}
-                  </div>
+                  </InfoDialog>
                 );
-              })}
+              })()}
             </div>
           </div>
         )}

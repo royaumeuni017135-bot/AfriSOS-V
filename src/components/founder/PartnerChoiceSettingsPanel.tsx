@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { InfoBubble } from '../ui/InfoBubble';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { DEFAULT_CHOICE_SETTINGS, PartnerChoiceSettings, normalizeChoiceSettings, CHOICE_RULES } from '../../shared/partnerChoice';
 
@@ -55,10 +56,9 @@ export default function PartnerChoiceSettingsPanel() {
         {row('Fiable / Très fiable', 'RELIABLE')}
         {row('Excellent', 'EXCELLENT')}
       </div>
-      <details className="opacity-90">
-        <summary className="cursor-pointer font-bold">Règles lues par les clients</summary>
-        <ol className="list-decimal pl-5 mt-1 space-y-1 text-[11px]">{CHOICE_RULES.map((r, i) => <li key={i}>{r}</li>)}</ol>
-      </details>
+      <InfoBubble label="Règles lues par les clients" title="Règles du choix du prestataire" long testId="choice-rules-help">
+        <ol className="list-decimal pl-5 space-y-1">{CHOICE_RULES.map((r, i) => <li key={i}>{r}</li>)}</ol>
+      </InfoBubble>
       <button type="button" data-testid="choice-save" disabled={busy} onClick={save} className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold disabled:opacity-50">Enregistrer</button>
       {msg && <p className="text-center">{msg}</p>}
     </div>
