@@ -62,6 +62,7 @@ import { LanguageManagerCenter } from './LanguageManagerCenter';
 import { MissingPersonsManager } from './MissingPersonsManager';
 import { CommunityTrustCenter } from './CommunityTrustCenter';
 import { CampaignsCenter } from './CampaignsCenter';
+import { GamificationCenter } from './GamificationCenter';
 import { StyleShopAdmin } from './StyleShopAdmin';
 import { WheelAdmin } from './WheelAdmin';
 import { FounderLiveConnections } from './FounderLiveConnections';
@@ -846,6 +847,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         <ViewScrollContainer viewKey="founder-community-trust" isActive={activeTab === 'community-trust'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <CommunityTrustCenter />
           <div className="mt-6"><CampaignsCenter /></div>
+          <div className="mt-6"><GamificationCenter /></div>
           <div className="mt-6"><StyleShopAdmin /></div>
           <div className="mt-6"><WheelAdmin /></div>
         </ViewScrollContainer>

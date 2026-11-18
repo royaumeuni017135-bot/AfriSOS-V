@@ -1593,6 +1593,8 @@ export interface TrendsConfig {
   hidden: string[];
   includeRaphaelSummary?: boolean;
   includeEditorial?: boolean;
+  /** Message du jour écrit par le Fondateur, affiché en haut de la page « Sommaire du jour ». */
+  dailySummaryMessage?: string;
   updatedAt: string;
   updatedBy: string;
 }

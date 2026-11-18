@@ -46,6 +46,7 @@ import { ShareIncidentModal } from './components/ShareIncidentModal';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
 import { LeftDrawer } from './components/Navigation/LeftDrawer';
 import { ZoneSelectorModal } from './components/modals/ZoneSelectorModal';
+import { DailySummaryModal } from './components/modals/DailySummaryModal';
 import { VersionUpdateBanner } from './components/VersionUpdateBanner';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
@@ -379,6 +380,7 @@ function MainAppContent() {
   const [isMonetizationOpen, setIsMonetizationOpen] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isZoneModalOpen, setIsZoneModalOpen] = useState(false);
+  const [isDailySummaryOpen, setIsDailySummaryOpen] = useState(false);
   const [supportChatPrefix, setSupportChatPrefix] = useState<string | undefined>(undefined);
   const [openProfileEditRequested, setOpenProfileEditRequested] = useState(false);
   const [copilotInitialQuery, setCopilotInitialQuery] = useState<string | undefined>(undefined);
@@ -2648,6 +2650,7 @@ function MainAppContent() {
         onOpenMissingPersons={() => openViewFromDrawer('missing-persons')}
         onOpenCommunityTrust={() => openViewFromDrawer('community-trust')}
         onOpenCopilot={() => openViewFromDrawer('copilot')}
+        onOpenDailySummary={() => setIsDailySummaryOpen(true)}
         onOpenSettings={() => openViewFromDrawer('settings')}
         onOpenHelp={() => openViewFromDrawer('help')}
         onOpenSupportChat={() => openViewFromDrawer('support-chat')}
@@ -2658,6 +2661,17 @@ function MainAppContent() {
         isSuperFounder={isSuperFounder}
         onOpenScamReport={() => openViewFromDrawer('scam-report')}
         isScamHunterActive={isScamHunterActive}
+      />
+
+      <DailySummaryModal
+        isOpen={isDailySummaryOpen}
+        onClose={() => setIsDailySummaryOpen(false)}
+        selectedCity={selectedCity}
+        incidents={incidents}
+        onOpenCopilot={(q) => {
+          if (q) setCopilotInitialQuery(q);
+          changeView('copilot');
+        }}
       />
 
       <ZoneSelectorModal

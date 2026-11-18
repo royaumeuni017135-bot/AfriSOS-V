@@ -1,0 +1,166 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { X, Sparkles, ShieldAlert, MapPin, AlertTriangle } from 'lucide-react';
+import { CityPreset, Incident, Alert } from '../../types';
+import { filterIncidentsForCity, filterAlertsForCity } from '../../data/locations';
+import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
+import { isIncidentExpired } from '../../services/IncidentExpirationService';
+import { CopilotService } from '../../services/CopilotService';
+import { AlertRepository } from '../../repositories/AlertRepository';
+import { auth } from '../../config/firebase';
+import { TrendsService } from '../../services/TrendsService';
+
+interface DailySummaryModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  selectedCity: CityPreset;
+  incidents: Incident[];
+  onOpenCopilot?: (query?: string) => void;
+}
+
+const SEVERITY_RANK: Record<string, number> = { critique: 4, eleve: 3, modere: 2, faible: 1 };
+const SEVERITY_LABEL: Record<string, string> = { critique: 'Critique', eleve: 'Élevée', modere: 'Modérée', faible: 'Faible' };
+
+/** Page « Sommaire du jour » : point de situation de la zone choisie, calculé sur le téléphone. */
+export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, onClose, selectedCity, incidents, onOpenCopilot }) => {
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [founderMessage, setFounderMessage] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    // Mission « Lire le sommaire du jour » : simple signal au serveur (sans effet si les missions sont fermées).
+    (async () => {
+      try {
+        const token = await (auth.currentUser as any)?.getIdToken?.();
+        if (!token) return;
+        await fetch('/api/gamification/event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ type: 'summary_open' }),
+        });
+      } catch { /* sans gravité */ }
+    })();
+    let mounted = true;
+    try {
+      setAlerts(AlertRepository.getAll());
+    } catch { /* sans gravité */ }
+    let unsubAlerts: (() => void) | undefined;
+    let unsubTrends: (() => void) | undefined;
+    try {
+      unsubAlerts = AlertRepository.subscribeToAlerts((list) => { if (mounted) setAlerts(list); });
+    } catch { /* sans gravité */ }
+    try {
+      unsubTrends = TrendsService.subscribeConfig((cfg) => {
+        if (mounted) setFounderMessage(String(cfg?.dailySummaryMessage || '').trim());
+      });
+    } catch { /* sans gravité */ }
+    return () => {
+      mounted = false;
+      try { unsubAlerts?.(); } catch { /* sans gravité */ }
+      try { unsubTrends?.(); } catch { /* sans gravité */ }
+    };
+  }, [isOpen]);
+
+  const cityIncidents = useMemo(() => {
+    try {
+      return filterIncidentsForCity(incidents || [], selectedCity).filter(i => !isIncidentExpired(i));
+    } catch {
+      return [];
+    }
+  }, [incidents, selectedCity]);
+
+  const cityAlerts = useMemo(() => {
+    try {
+      return filterAlertsForCity(alerts || [], selectedCity);
+    } catch {
+      return [];
+    }
+  }, [alerts, selectedCity]);
+
+  const risk = useMemo(() => calculateGeneralRisk(cityIncidents), [cityIncidents]);
+  const summaryText = useMemo(() => CopilotService.getDailySummaryLocal(selectedCity, cityIncidents, cityAlerts), [selectedCity, cityIncidents, cityAlerts]);
+  const topIncidents = useMemo(
+    () =>
+      [...cityIncidents]
+        .sort((a, b) => (SEVERITY_RANK[b.severity] || 0) - (SEVERITY_RANK[a.severity] || 0) || String(b.createdAt).localeCompare(String(a.createdAt)))
+        .slice(0, 5),
+    [cityIncidents]
+  );
+
+  if (!isOpen) return null;
+
+  const today = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const card = 'rounded-2xl bg-white/5 light:bg-[#FFFFFF] border border-white/10 light:border-[#E5E0D5] p-3.5';
+
+  return (
+    <div data-testid="daily-summary-modal" className="fixed inset-0 z-[260] bg-[#0A0A0A] light:bg-[#FAF7F0] overflow-y-auto" role="dialog" aria-modal="true">
+      <div className="max-w-md mx-auto p-4 pb-10 space-y-3 text-[#F5F1E6] light:text-[#2D2821]">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#D4AF37] light:text-[#8C6D1F] flex items-center gap-1">
+              <Sparkles className="w-3 h-3" /> Sommaire du jour
+            </p>
+            <h2 className="text-lg font-black flex items-center gap-1.5">
+              <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0" /> {selectedCity.name}
+            </h2>
+            <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] capitalize">{today}</p>
+          </div>
+          <button type="button" aria-label="Fermer" onClick={onClose} className="p-2 rounded-full bg-[#2A2622] text-[#F5F1E6] border border-[#D4AF37]/40 light:bg-[#EFE9DD] light:text-[#2D2821] light:border-[#D8D0C2] cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {founderMessage && (
+          <div className="rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/40 p-3.5 text-[12px] font-bold text-[#D4AF37] light:text-[#8C6D1F] whitespace-pre-line">
+            📢 {founderMessage}
+          </div>
+        )}
+
+        <div className={card}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black flex items-center gap-1.5"><ShieldAlert className="w-4 h-4 text-[#D4AF37]" /> Niveau de risque</span>
+            <span className="text-xs font-black text-[#D4AF37] light:text-[#8C6D1F]">{risk.label}</span>
+          </div>
+          <div className="mt-2 h-2 rounded-full bg-black/20 overflow-hidden">
+            <div className="h-full bg-[#D4AF37]" style={{ width: `${Math.max(4, Math.min(100, risk.score))}%` }} />
+          </div>
+          <p className="mt-2 text-[11px] text-[#B8B3A5] light:text-[#756F66]">🛡️ Conseil : {risk.advice}</p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className={card}><p className="text-lg font-black">{cityAlerts.length}</p><p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Alertes officielles</p></div>
+          <div className={card}><p className="text-lg font-black">{cityIncidents.length}</p><p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Signalements actifs</p></div>
+          <div className={card}><p className="text-lg font-black">{risk.criticalCount}</p><p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Graves</p></div>
+        </div>
+
+        <div className={`${card} space-y-2`}>
+          <p className="text-xs font-black flex items-center gap-1.5"><AlertTriangle className="w-4 h-4 text-[#D4AF37]" /> À savoir aujourd'hui</p>
+          {topIncidents.length === 0 ? (
+            <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Rien de notable : la zone est calme pour le moment.</p>
+          ) : (
+            topIncidents.map(i => (
+              <div key={i.id} className="flex items-start justify-between gap-2 text-[11px] border-t border-white/5 light:border-black/5 pt-1.5 first:border-0 first:pt-0">
+                <span className="font-bold min-w-0 break-words">{i.title}</span>
+                <span className="shrink-0 text-right text-[10px] text-[#B8B3A5] light:text-[#756F66]">
+                  {SEVERITY_LABEL[i.severity] || i.severity} · {i.confirmationsCount || 0} conf.
+                  <br />
+                  {formatTimeAgo(i.createdAt)}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+
+        {onOpenCopilot && (
+          <button
+            type="button"
+            onClick={() => { onClose(); onOpenCopilot(summaryText); }}
+            className="w-full py-3 rounded-2xl bg-[#D4AF37] text-black text-xs font-extrabold cursor-pointer"
+          >
+            🤖 Parler à Raphaël de ce sommaire
+          </button>
+        )}
+        <p className="text-[10px] text-center text-[#B8B3A5] light:text-[#756F66]">Calculé sur ton téléphone à partir des signalements et alertes de ta zone.</p>
+      </div>
+    </div>
+  );
+};

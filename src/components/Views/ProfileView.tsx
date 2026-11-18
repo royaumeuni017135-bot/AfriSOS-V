@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
+import { MissionsPanel } from '../shared/MissionsPanel';
 import { resetViewScrollPosition } from '../Navigation/ViewScrollContainer';
 import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
@@ -2612,6 +2613,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </span>
               </div>
             </div>
+
+            <MissionsPanel />
 
             {/* Sections par catégorie */}
             {CATEGORY_ORDER.map(({ key: catKey, title, icon }) => {

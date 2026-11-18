@@ -2801,6 +2801,27 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     updatedBy: 'SYSTEM_BOOTSTRAP'
   },
   {
+    id: 'daily_summary',
+    name: 'Sommaire du jour',
+    shortDescription: 'Le point de situation de ta zone : risque, alertes, signalements importants.',
+    description: 'Page indépendante ouverte depuis le menu latéral, sous « Zone » : niveau de risque, nombre d alertes et de signalements, incidents à connaître, conseil et message du jour du Fondateur. Calculé sur le téléphone, sans coût.',
+    category: 'intelligence',
+    status: 'ACTIVE',
+    route: 'home',
+    componentName: 'DailySummaryModal',
+    allowGuest: true,
+    allowUser: true,
+    allowedRoles: [],
+    showInNav: false,
+    showInDrawer: true,
+    showInExplore: false,
+    showInProfile: false,
+    showInHome: false,
+    dependencies: ['CopilotService'],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  {
     id: 'outage_radar_card',
     name: 'Radar des coupures (accueil)',
     shortDescription: 'Coupures d eau, d électricité et de réseau signalées par les voisins.',

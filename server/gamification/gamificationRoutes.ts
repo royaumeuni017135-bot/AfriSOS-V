@@ -1,0 +1,433 @@
+import type express from "express";
+import {
+  MISSION_CATALOG,
+  DEFAULT_GAMIFICATION_CONFIG,
+  normalizeGamificationConfig,
+  effectiveMission,
+  pickDailyMissions,
+  metricValue,
+  type GamificationConfig,
+  type MetricsSnapshot,
+  type MissionDef,
+} from "./missions";
+
+/**
+ * XP par les votes de comptes vérifiés + missions (du jour / longues / légendaires).
+ * Tout est calculé ici, côté serveur : le téléphone ne peut ni se donner de l'XP ni des jetons.
+ * Interrupteur général : gamification/config.enabled (faux par défaut).
+ */
+export interface GamificationDeps {
+  getAdminDb: () => any;
+  getAdminAuth: () => any;
+  authenticateFirebaseRequest: (req: express.Request) => Promise<any>;
+  verifyFounderAuth: (req: express.Request) => Promise<{ authorized: boolean; uid?: string; email?: string; error?: string }>;
+  consumeFirestoreRateLimit?: (options: any, db?: any) => Promise<{ allowed: boolean }>;
+  getXpRequiredForLevel: (level: number) => number;
+  getEvolutionStageForLevel: (level: number) => string;
+  /** Progression Raphaël neuve (mêmes valeurs de départ que l'action Raphaël). */
+  buildFreshProgress: (uid: string) => Promise<any>;
+}
+
+const todayStr = () => new Date().toISOString().split("T")[0];
+
+function progressRef(db: any, uid: string) {
+  return db.collection("users").doc(uid).collection("raphaelProgress").doc("state");
+}
+function stateRef(db: any, uid: string) {
+  return db.collection("users").doc(uid).collection("gamification").doc("state");
+}
+
+function freshDaily(date: string) {
+  return { date, validations: 0, summaryOpen: 0, likesReceived: 0, xpGain: 0, xpLoss: 0, byVoter: {} as Record<string, number>, claimed: [] as string[] };
+}
+
+function readState(raw: any) {
+  const date = todayStr();
+  const s = raw || {};
+  const daily = s.daily && s.daily.date === date ? { ...freshDaily(date), ...s.daily } : freshDaily(date);
+  return {
+    likesReceived: Number(s.likesReceived) || 0,
+    validationsGiven: Number(s.validationsGiven) || 0,
+    claimedLong: Array.isArray(s.claimedLong) ? (s.claimedLong as string[]) : [],
+    daily,
+  };
+}
+
+export async function loadGamificationConfig(db: any): Promise<GamificationConfig> {
+  try {
+    const snap = await db.collection("gamification").doc("config").get();
+    return snap.exists ? normalizeGamificationConfig(snap.data()) : { ...DEFAULT_GAMIFICATION_CONFIG };
+  } catch {
+    return { ...DEFAULT_GAMIFICATION_CONFIG };
+  }
+}
+
+/** Applique un gain ou une perte d'XP dans une transaction (niveau recalculé, jamais sous le niveau acquis en cas de perte). */
+async function applyXp(db: any, deps: GamificationDeps, tx: any, uid: string, delta: number, progressSnap: any): Promise<void> {
+  const pRef = progressRef(db, uid);
+  const progress: any = progressSnap.exists ? progressSnap.data() : await deps.buildFreshProgress(uid);
+  const nowIso = new Date().toISOString();
+  let xp = Math.max(0, Math.round(Number(progress.xp) || 0));
+  let level = Math.max(1, Math.round(Number(progress.level) || 1));
+  if (delta >= 0) {
+    xp += delta;
+    while (xp >= deps.getXpRequiredForLevel(level + 1)) level += 1;
+  } else {
+    const floor = deps.getXpRequiredForLevel(level); // on ne fait jamais perdre un niveau déjà atteint
+    xp = Math.max(floor, xp + delta);
+  }
+  tx.set(pRef, { ...progress, xp, level, evolution: deps.getEvolutionStageForLevel(level), updatedAt: nowIso }, { merge: true });
+}
+
+function snapshotMetrics(state: ReturnType<typeof readState>, progress: any): MetricsSnapshot {
+  const date = todayStr();
+  const ds = progress?.dailyStats && progress.dailyStats.date === date ? progress.dailyStats : {};
+  return {
+    validationsToday: state.daily.validations,
+    conversationsToday: Number(ds.conversationCount) || 0,
+    summaryOpenToday: state.daily.summaryOpen,
+    safetyToday: Number(ds.safetyCount) || 0,
+    likesReceivedToday: state.daily.likesReceived,
+    likesReceived: state.likesReceived,
+    validationsGiven: state.validationsGiven,
+    usageDays: Number(progress?.conditionsProgress?.daily_checkins) || 0,
+  };
+}
+
+/** Compte vérifié = e-mail vérifié OU téléphone vérifié (prouvé par le serveur). */
+export function makeVerifier(deps: GamificationDeps) {
+  const cache = new Map<string, { ok: boolean; at: number }>();
+  return async (uid: string): Promise<boolean> => {
+    const hit = cache.get(uid);
+    if (hit && Date.now() - hit.at < 60 * 60 * 1000) return hit.ok;
+    let ok = false;
+    try {
+      const auth = deps.getAdminAuth();
+      if (auth) {
+        const rec = await auth.getUser(uid);
+        if (rec?.emailVerified === true) ok = true;
+      }
+    } catch { /* compte introuvable : non vérifié */ }
+    if (!ok) {
+      try {
+        const db = deps.getAdminDb();
+        const u = await db.collection("users").doc(uid).get();
+        if (u.exists && u.data()?.phoneVerified === true) ok = true;
+      } catch { /* non vérifié */ }
+    }
+    cache.set(uid, { ok, at: Date.now() });
+    return ok;
+  };
+}
+
+/**
+ * Passage automatique : lit les publications récentes, repère les nouveaux likes/dislikes de comptes vérifiés
+ * et crédite (ou retire) de l'XP à l'auteur. Chaque votant n'est compté qu'une fois par publication.
+ * Aucun XP n'est donné pour la publication elle-même : seules les confirmations comptent.
+ */
+export async function runSocialXpTick(deps: GamificationDeps): Promise<{ scanned: number; credited: number; penalized: number }> {
+  const db = deps.getAdminDb();
+  if (!db) return { scanned: 0, credited: 0, penalized: 0 };
+  const cfg = await loadGamificationConfig(db);
+  if (!cfg.enabled) return { scanned: 0, credited: 0, penalized: 0 };
+  const verified = makeVerifier(deps);
+  let scanned = 0;
+  let credited = 0;
+  let penalized = 0;
+
+  const snap = await db.collection("publications").orderBy("createdAt", "desc").limit(100).get();
+  for (const doc of snap.docs) {
+    scanned += 1;
+    const pub: any = doc.data();
+    const authorId = String(pub.authorId || "");
+    if (!authorId) continue;
+    const likedBy: string[] = Array.isArray(pub.likedBy) ? pub.likedBy : [];
+    const dislikedBy: string[] = Array.isArray(pub.dislikedBy) ? pub.dislikedBy : [];
+    const credMap: Record<string, string> = pub.gamif?.credited && typeof pub.gamif.credited === "object" ? { ...pub.gamif.credited } : {};
+    let penalizedAlready = pub.gamif?.penalized === true;
+
+    const newLikers: string[] = [];
+    for (const voter of likedBy) {
+      if (voter === authorId || credMap[voter]) continue;
+      if (await verified(voter)) newLikers.push(voter);
+    }
+
+    let doPenalty = false;
+    if (!penalizedAlready && dislikedBy.length >= cfg.voteXp.minContestors) {
+      let n = 0;
+      for (const voter of dislikedBy) {
+        if (voter !== authorId && (await verified(voter))) n += 1;
+        if (n >= cfg.voteXp.minContestors) break;
+      }
+      doPenalty = n >= cfg.voteXp.minContestors;
+    }
+    if (newLikers.length === 0 && !doPenalty) continue;
+
+    try {
+      // 1) Auteur : gains (plafonnés par jour et par votant) puis perte éventuelle.
+      const accepted: string[] = [];
+      let gained = 0;
+      let lost = 0;
+      await db.runTransaction(async (tx: any) => {
+        const sRef = stateRef(db, authorId);
+        const [sSnap, pSnap] = await Promise.all([tx.get(sRef), tx.get(progressRef(db, authorId))]);
+        const st = readState(sSnap.exists ? sSnap.data() : null);
+        accepted.length = 0;
+        gained = 0;
+        lost = 0;
+        for (const voter of newLikers) {
+          const used = Number(st.daily.byVoter[voter]) || 0;
+          if (used >= cfg.voteXp.perVoterPerDay) continue;
+          if (st.daily.xpGain + gained + cfg.voteXp.like > cfg.voteXp.dailyGainCap) continue;
+          accepted.push(voter);
+          gained += cfg.voteXp.like;
+          st.daily.byVoter[voter] = used + 1;
+        }
+        if (doPenalty && st.daily.xpLoss + cfg.voteXp.dislikePenalty <= cfg.voteXp.dailyLossCap) {
+          lost = cfg.voteXp.dislikePenalty;
+        }
+        if (accepted.length === 0 && lost === 0) return;
+        if (gained - lost !== 0) await applyXp(db, deps, tx, authorId, gained - lost, pSnap);
+        tx.set(
+          sRef,
+          {
+            likesReceived: st.likesReceived + accepted.length,
+            validationsGiven: st.validationsGiven,
+            claimedLong: st.claimedLong,
+            daily: { ...st.daily, likesReceived: st.daily.likesReceived + accepted.length, xpGain: st.daily.xpGain + gained, xpLoss: st.daily.xpLoss + lost },
+            updatedAt: new Date().toISOString(),
+          }
+        );
+      });
+      credited += accepted.length;
+      if (lost > 0) penalized += 1;
+
+      // 2) Marquer la publication (un votant n'est jamais recompté). Les likes refusés par un plafond sont marqués aussi : pas de rattrapage.
+      for (const voter of newLikers) credMap[voter] = "L";
+      if (doPenalty) penalizedAlready = true;
+      await doc.ref.set({ gamif: { credited: credMap, penalized: penalizedAlready } }, { merge: true });
+
+      // 3) Votants : compteur de validations données (pour les missions).
+      for (const voter of accepted) {
+        await db.runTransaction(async (tx: any) => {
+          const vRef = stateRef(db, voter);
+          const vs = await tx.get(vRef);
+          const st = readState(vs.exists ? vs.data() : null);
+          tx.set(
+            vRef,
+            { likesReceived: st.likesReceived, validationsGiven: st.validationsGiven + 1, claimedLong: st.claimedLong, daily: { ...st.daily, validations: st.daily.validations + 1 }, updatedAt: new Date().toISOString() }
+          );
+        });
+      }
+    } catch (e: any) {
+      console.warn("[gamification tick]", doc.id, e?.message || e);
+    }
+  }
+  return { scanned, credited, penalized };
+}
+
+export function registerGamificationRoutes(app: express.Express, deps: GamificationDeps) {
+  async function citizen(req: express.Request, res: express.Response) {
+    const authUser = (req as any)._testAuthUser || (await deps.authenticateFirebaseRequest(req));
+    if (!authUser?.uid) {
+      res.status(401).json({ success: false, error: "Authentification requise." });
+      return null;
+    }
+    const db = deps.getAdminDb();
+    if (!db) {
+      res.status(503).json({ success: false, error: "Base de données non disponible." });
+      return null;
+    }
+    return { uid: String(authUser.uid), db };
+  }
+
+  async function limited(res: express.Response, scope: string, uid: string, max: number, windowMs: number): Promise<boolean> {
+    if (!deps.consumeFirestoreRateLimit) return false;
+    try {
+      const rl = await deps.consumeFirestoreRateLimit({ scope, subject: uid, max, windowMs } as any);
+      if (!rl.allowed) {
+        res.status(429).json({ success: false, error: "Trop de demandes. Réessayez plus tard." });
+        return true;
+      }
+    } catch {
+      res.status(503).json({ success: false, error: "Vérification anti-abus indisponible." });
+      return true;
+    }
+    return false;
+  }
+
+  function buildMissionList(cfg: GamificationConfig, state: ReturnType<typeof readState>, progress: any) {
+    const snapshot = snapshotMetrics(state, progress);
+    const toView = (m: MissionDef, claimed: boolean) => {
+      const value = metricValue(snapshot, m.metric);
+      return { id: m.id, kind: m.kind, title: m.title, description: m.description, target: m.target, value: Math.min(value, m.target), done: value >= m.target, claimed, xp: m.xp, tokens: m.tokens };
+    };
+    const daily = pickDailyMissions(state.daily.date, cfg).map(m => toView(m, state.daily.claimed.includes(m.id)));
+    const rest = MISSION_CATALOG.filter(m => m.kind !== "daily")
+      .map(m => effectiveMission(m, cfg))
+      .filter((m): m is MissionDef => m !== null)
+      .map(m => toView(m, state.claimedLong.includes(m.id)));
+    return { daily, long: rest.filter(m => m.kind === "long"), legendary: rest.filter(m => m.kind === "legendary") };
+  }
+
+  app.get("/api/gamification/me", async (req, res) => {
+    const c = await citizen(req, res);
+    if (!c) return;
+    try {
+      const cfg = await loadGamificationConfig(c.db);
+      if (!cfg.enabled) return res.json({ success: true, enabled: false });
+      const [sSnap, pSnap] = await Promise.all([stateRef(c.db, c.uid).get(), progressRef(c.db, c.uid).get()]);
+      const state = readState(sSnap.exists ? sSnap.data() : null);
+      const progress: any = pSnap.exists ? pSnap.data() : {};
+      return res.json({
+        success: true,
+        enabled: true,
+        xp: Number(progress.xp) || 0,
+        level: Number(progress.level) || 1,
+        rules: { like: cfg.voteXp.like, dislikePenalty: cfg.voteXp.dislikePenalty, minContestors: cfg.voteXp.minContestors, dailyGainCap: cfg.voteXp.dailyGainCap },
+        stats: { likesReceived: state.likesReceived, validationsGiven: state.validationsGiven },
+        missions: buildMissionList(cfg, state, progress),
+      });
+    } catch (err: any) {
+      console.error("[gamification/me]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/gamification/event", async (req, res) => {
+    const c = await citizen(req, res);
+    if (!c) return;
+    if (String(req.body?.type || "") !== "summary_open") return res.status(400).json({ success: false, error: "Événement inconnu." });
+    if (await limited(res, "gamif_event", c.uid, 60, 60 * 60 * 1000)) return;
+    try {
+      const cfg = await loadGamificationConfig(c.db);
+      if (!cfg.enabled) return res.json({ success: true });
+      await c.db.runTransaction(async (tx: any) => {
+        const ref = stateRef(c.db, c.uid);
+        const snap = await tx.get(ref);
+        const st = readState(snap.exists ? snap.data() : null);
+        tx.set(ref, { likesReceived: st.likesReceived, validationsGiven: st.validationsGiven, claimedLong: st.claimedLong, daily: { ...st.daily, summaryOpen: 1 }, updatedAt: new Date().toISOString() });
+      });
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[gamification/event]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/gamification/claim", async (req, res) => {
+    const c = await citizen(req, res);
+    if (!c) return;
+    const missionId = String(req.body?.missionId || "").slice(0, 40);
+    if (!missionId) return res.status(400).json({ success: false, error: "Mission manquante." });
+    if (await limited(res, "gamif_claim", c.uid, 60, 60 * 60 * 1000)) return;
+    try {
+      const cfg = await loadGamificationConfig(c.db);
+      if (!cfg.enabled) return res.status(403).json({ success: false, error: "Les missions ne sont pas encore ouvertes." });
+      const verified = await makeVerifier(deps)(c.uid);
+      if (!verified) return res.status(403).json({ success: false, error: "Vérifie ton e-mail ou ton téléphone pour récupérer une récompense." });
+      const def = MISSION_CATALOG.find(m => m.id === missionId);
+      const mission = def ? effectiveMission(def, cfg) : null;
+      if (!def || !mission) return res.status(404).json({ success: false, error: "Mission introuvable." });
+      const today = todayStr();
+      if (mission.kind === "daily" && !pickDailyMissions(today, cfg).some(m => m.id === missionId)) {
+        return res.status(409).json({ success: false, error: "Cette mission n'est pas celle d'aujourd'hui." });
+      }
+
+      const nowIso = new Date().toISOString();
+      const outcome = await c.db.runTransaction(async (tx: any) => {
+        const sRef = stateRef(c.db, c.uid);
+        const cfgRef = c.db.collection("gamification").doc("config");
+        const mainRef = c.db.collection("users").doc(c.uid).collection("tokenWallet").doc("main");
+        const curRef = c.db.collection("users").doc(c.uid).collection("tokenWallet").doc("current");
+        const [sSnap, pSnap, cfgSnap, mSnap, cuSnap] = await Promise.all([tx.get(sRef), tx.get(progressRef(c.db, c.uid)), tx.get(cfgRef), tx.get(mainRef), tx.get(curRef)]);
+        const st = readState(sSnap.exists ? sSnap.data() : null);
+        const progress: any = pSnap.exists ? pSnap.data() : {};
+        const already = mission.kind === "daily" ? st.daily.claimed.includes(missionId) : st.claimedLong.includes(missionId);
+        if (already) return { status: 409, error: "Récompense déjà récupérée." };
+        const value = metricValue(snapshotMetrics(st, progress), mission.metric);
+        if (value < mission.target) return { status: 409, error: "Mission pas encore terminée." };
+
+        let tokens = mission.tokens;
+        if (tokens > 0) {
+          const granted = Number(cfgSnap.exists ? cfgSnap.data()?.tokensGranted : 0) || 0;
+          const budget = Number(cfgSnap.exists ? cfgSnap.data()?.tokenBudget : DEFAULT_GAMIFICATION_CONFIG.tokenBudget) || 0;
+          if (granted + tokens > budget) {
+            tokens = 0; // budget épuisé : l'XP est versée, pas les jetons
+          } else {
+            const bal = Math.floor(Number(mSnap.exists ? mSnap.data()?.balance : cuSnap.exists ? cuSnap.data()?.balance : 0)) || 0;
+            const nb = bal + tokens;
+            tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+            tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+            const lref = c.db.collection("tokenLedger").doc();
+            tx.set(lref, { id: lref.id, uid: c.uid, type: "mission_reward", amount: tokens, balanceAfter: nb, note: `Mission : ${mission.title}`, createdAt: nowIso });
+            tx.set(cfgRef, { tokensGranted: granted + tokens }, { merge: true });
+          }
+        }
+        if (mission.xp > 0) await applyXp(c.db, deps, tx, c.uid, mission.xp, pSnap);
+        const nextDaily = mission.kind === "daily" ? { ...st.daily, claimed: [...st.daily.claimed, missionId] } : st.daily;
+        tx.set(
+          sRef,
+          { likesReceived: st.likesReceived, validationsGiven: st.validationsGiven, claimedLong: mission.kind === "daily" ? st.claimedLong : [...st.claimedLong, missionId], daily: nextDaily, updatedAt: nowIso }
+        );
+        return { status: 200, xp: mission.xp, tokens };
+      });
+      if (outcome.status !== 200) return res.status(outcome.status).json({ success: false, error: outcome.error });
+      return res.json({ success: true, xp: outcome.xp, tokens: outcome.tokens });
+    } catch (err: any) {
+      console.error("[gamification/claim]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // ---- Fondateur : réglages ----
+  async function founderOnly(req: express.Request, res: express.Response) {
+    const auth = await deps.verifyFounderAuth(req);
+    if (!auth.authorized) {
+      res.status(403).json({ success: false, error: auth.error || "Accès réservé au Fondateur." });
+      return null;
+    }
+    const db = deps.getAdminDb();
+    if (!db) {
+      res.status(503).json({ success: false, error: "Base de données non disponible." });
+      return null;
+    }
+    return { db };
+  }
+
+  app.get("/api/admin/gamification/config", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const cfg = await loadGamificationConfig(f.db);
+    return res.json({
+      success: true,
+      config: cfg,
+      catalog: MISSION_CATALOG.map(m => ({ id: m.id, kind: m.kind, title: m.title, xp: m.xp, tokens: m.tokens, target: m.target })),
+    });
+  });
+
+  app.post("/api/admin/gamification/config", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    try {
+      const current = await loadGamificationConfig(f.db);
+      const merged = normalizeGamificationConfig({
+        ...current,
+        ...req.body,
+        voteXp: { ...current.voteXp, ...(req.body?.voteXp || {}) },
+        missionOverrides: (() => {
+          const out: Record<string, any> = { ...current.missionOverrides };
+          const patch = req.body?.missionOverrides && typeof req.body.missionOverrides === "object" ? req.body.missionOverrides : {};
+          for (const id of Object.keys(patch)) out[id] = { ...(out[id] || {}), ...patch[id] };
+          return out;
+        })(),
+        tokensGranted: current.tokensGranted, // jamais modifiable à la main
+      });
+      await f.db.collection("gamification").doc("config").set({ ...merged, updatedAt: new Date().toISOString() }, { merge: true });
+      return res.json({ success: true, config: merged });
+    } catch (err: any) {
+      console.error("[admin/gamification/config]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Enregistrement impossible." });
+    }
+  });
+}
