@@ -9,6 +9,12 @@ export const OutageAdminPanel: React.FC = () => {
   const [reports, setReports] = useState<Report[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [feedOn, setFeedOn] = useState(false);
+  useEffect(() => { ServiceRequestService.authedCall('/api/admin/outage/settings').then(d => d?.success && setFeedOn(!!d.enabled)); }, []);
+  const toggleFeed = async () => {
+    const d = await ServiceRequestService.authedCall('/api/admin/outage/settings', { method: 'POST', body: { enabled: !feedOn } });
+    if (d?.success) setFeedOn(!!d.enabled); else setMsg(d?.error || 'Échec.');
+  };
 
   const load = useCallback(async () => {
     const d = await ServiceRequestService.authedCall('/api/admin/outage');
@@ -27,9 +33,9 @@ export const OutageAdminPanel: React.FC = () => {
     return Array.from(m.values()).sort((a, b) => b.reporters.size - a.reporters.size || b.last.localeCompare(a.last));
   }, [reports]);
 
-  const del = async (ids: string[]) => {
+  const del = async (ids: string[], zones: Array<{ type: string; commune: string; district: string }> = []) => {
     setBusy(true); setMsg(null);
-    const d = await ServiceRequestService.authedCall('/api/admin/outage/delete', { method: 'POST', body: { ids } });
+    const d = await ServiceRequestService.authedCall('/api/admin/outage/delete', { method: 'POST', body: { ids, zones } });
     setBusy(false);
     setMsg(d?.success ? `🗑️ ${d.deleted} signalement(s) supprimé(s).` : d?.message || 'Échec.');
     await load();
@@ -42,6 +48,10 @@ export const OutageAdminPanel: React.FC = () => {
         <p className="font-extrabold text-sm">📡 Radar des coupures</p>
         <p className="opacity-80 mt-1">{activeCount} signalement(s) actif(s) sur 24 h · {groups.length} zone(s). Une zone est « confirmée » à partir de 2 personnes différentes.</p>
       </div>
+      <label className="rounded-2xl border border-white/15 p-3 flex items-center justify-between gap-3 cursor-pointer">
+        <span className="min-w-0"><b>Alerte automatique dans le fil</b><br /><span className="opacity-70">Quand 2 personnes confirment une coupure, AfriSOS publie une alerte (24 h).</span></span>
+        <input data-testid="outage-feed-toggle" type="checkbox" checked={feedOn} onChange={toggleFeed} className="w-5 h-5 shrink-0" />
+      </label>
       {msg && <p className="text-center font-bold">{msg}</p>}
       {groups.length === 0 ? (
         <p className="text-center opacity-70 py-6">Aucune coupure signalée en ce moment.</p>
@@ -51,7 +61,7 @@ export const OutageAdminPanel: React.FC = () => {
             <p className="font-bold truncate">{ICON[g.type] || '⚠️'} {g.type} — {g.district}, {g.commune}</p>
             <p className="opacity-70">{g.ids.length} signalement(s) · {g.reporters.size} personne(s) · {g.reporters.size >= 2 ? 'confirmée' : 'à confirmer'}</p>
           </div>
-          <button type="button" disabled={busy} onClick={() => del(g.ids)} className="shrink-0 px-3 py-2 rounded-xl bg-red-600 text-white font-bold cursor-pointer disabled:opacity-50">Supprimer</button>
+          <button type="button" disabled={busy} onClick={() => del(g.ids, [{ type: g.type, commune: g.commune, district: g.district }])} className="shrink-0 px-3 py-2 rounded-xl bg-red-600 text-white font-bold cursor-pointer disabled:opacity-50">Supprimer</button>
         </div>
       ))}
     </div>
