@@ -1955,6 +1955,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
       {/* 1. FIXED HEADER PARTAGÉ AVEC SÉLECTEUR INTÉGRÉ SOUS L'INTITULÉ */}
       <PageHeader
+        className="mx-0 mt-0 rounded-none mb-0 shrink-0"
         title="Raphaël AI"
         subtitle={
           <div className="flex flex-col gap-[2px] min-w-0">

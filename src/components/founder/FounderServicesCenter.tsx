@@ -256,10 +256,10 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
         </div>
 
         {/* SUB-TABS SELECTOR */}
-        <div className="flex items-center gap-2 bg-[#000000] light:bg-[#EDE7DA] p-1 rounded-xl border border-[#181818] light:border-[#D8D0C2] self-stretch md:self-auto">
+        <div className="flex flex-wrap items-center gap-2 bg-[#000000] light:bg-[#EDE7DA] p-1 rounded-xl border border-[#181818] light:border-[#D8D0C2] self-stretch md:self-auto">
           <button
             onClick={() => setActiveSubTab('catalog')}
-            className={`flex-1 md:flex-initial px-4 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 min-w-[44%] md:min-w-0 md:flex-initial px-3 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
               activeSubTab === 'catalog'
                 ? 'bg-[#D4AF37] text-black shadow-sm'
                 : 'text-[#B8B3A5] light:text-[#756F66] hover:text-[#F5F1E6]'
@@ -271,7 +271,7 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
           
           <button
             onClick={() => setActiveSubTab('requests')}
-            className={`flex-1 md:flex-initial px-4 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 min-w-[44%] md:min-w-0 md:flex-initial px-3 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
               activeSubTab === 'requests'
                 ? 'bg-[#D4AF37] text-black shadow-sm'
                 : 'text-[#B8B3A5] light:text-[#756F66] hover:text-[#F5F1E6]'
@@ -284,7 +284,7 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
           <button
             data-testid="founder-partner-applications-tab"
             onClick={() => setActiveSubTab('partners')}
-            className={`flex-1 md:flex-initial px-4 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 min-w-[44%] md:min-w-0 md:flex-initial px-3 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
               activeSubTab === 'partners'
                 ? 'bg-[#D4AF37] text-black shadow-sm'
                 : 'text-[#B8B3A5] light:text-[#756F66] hover:text-[#F5F1E6]'
@@ -301,7 +301,7 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
           <button
             data-testid="founder-directory-tab"
             onClick={() => setActiveSubTab('directory')}
-            className={`flex-1 md:flex-initial px-4 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 min-w-[44%] md:min-w-0 md:flex-initial px-3 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
               activeSubTab === 'directory'
                 ? 'bg-[#D4AF37] text-black shadow-sm'
                 : 'text-[#B8B3A5] light:text-[#756F66] hover:text-[#F5F1E6]'
