@@ -188,6 +188,29 @@ export const InfoBubble: React.FC<InfoBubbleProps> = ({ label, title, long, vari
   );
 };
 
+/** Zone quelconque cliquable (ex. une mission) : toucher fait sortir une bulle ancrée dessus. */
+export const InfoAnchor: React.FC<{ title: string; className?: string; testId?: string; bubble: React.ReactNode; children: React.ReactNode }> = ({ title, className = '', testId, bubble, children }) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        data-testid={testId || 'info-anchor'}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={(e) => { e.stopPropagation(); setOpen(o => !o); }}
+        className={`text-left cursor-pointer active:opacity-80 ${className}`}
+      >
+        {children}
+      </button>
+      {open && typeof document !== 'undefined' && <Bubble anchor={ref.current} onClose={close} title={title} testId={testId}>{bubble}</Bubble>}
+    </>
+  );
+};
+
 /** Ligne de question (FAQ) : toucher la ligne fait sortir la réponse dans une bulle ancrée sur la ligne. */
 export const InfoRow: React.FC<{ question: string; className?: string; testId?: string; children: React.ReactNode }> = ({ question, className = '', testId, children }) => {
   const [open, setOpen] = useState(false);

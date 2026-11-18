@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { InfoBubble } from '../ui/InfoBubble';
-import { Target, ChevronDown, ChevronUp, Loader2, Coins } from 'lucide-react';
+import { InfoBubble, InfoAnchor } from '../ui/InfoBubble';
+import { missionGuide } from '../../shared/missionGuide';
+import { Target, HelpCircle, Loader2, Coins } from 'lucide-react';
 import { auth } from '../../config/firebase';
 
 interface MissionView {
@@ -106,10 +107,25 @@ export const MissionsPanel: React.FC = () => {
         list.map(m => (
           <div key={m.id} className="rounded-xl border border-white/10 light:border-[#E5E0D5] p-2.5 space-y-1.5">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[12px] font-black">{m.title}</p>
+              <InfoAnchor
+                className="min-w-0 flex-1"
+                testId={`mission-help-${m.id}`}
+                title={`Comment faire : ${m.title}`}
+                bubble={(() => {
+                  const g = missionGuide(m.id, m.kind);
+                  return (
+                    <>
+                      <ol className="list-decimal pl-4 space-y-1">{g.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>
+                      {g.tip && <p className="pt-1 font-semibold text-[var(--text-primary)]">💡 {g.tip}</p>}
+                      <p className="pt-1">🎁 Récompense : +{m.xp} XP{m.tokens > 0 ? ` et ${m.tokens} jeton(s)` : ''}. Quand la barre est pleine, touche « Récupérer ».</p>
+                    </>
+                  );
+                })()}
+              >
+                <p className="text-[12px] font-black flex items-center gap-1">{m.title}<HelpCircle className="w-3 h-3 text-[#D4AF37] shrink-0" /></p>
                 <p className={`text-[10px] ${muted}`}>{m.description}</p>
-              </div>
+                <p className="text-[9px] font-bold text-[#D4AF37] light:text-[#8C6D1F]">Touche pour voir comment faire</p>
+              </InfoAnchor>
               <div className="shrink-0 text-right text-[10px] font-extrabold text-[#D4AF37] light:text-[#8C6D1F]">
                 +{m.xp} XP
                 {m.tokens > 0 && (
