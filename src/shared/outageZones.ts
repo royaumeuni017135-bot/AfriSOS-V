@@ -28,3 +28,23 @@ export function nearestPreset<T extends { lat: number; lng: number }>(lat: numbe
   }
   return best;
 }
+
+const OUTAGE_LABEL: Record<string, { label: string; icon: string }> = {
+  ELECTRICITE: { label: "coupure d'électricité", icon: '⚡' },
+  EAU: { label: "coupure d'eau", icon: '💧' },
+  RESEAU: { label: 'coupure de réseau / internet', icon: '📶' },
+};
+
+/** Identifiant fixe : une seule alerte par type, zone et jour (évite les doublons). */
+export function outagePostId(type: string, commune: string, district: string, day: string): string {
+  return `outage_${String(type).toLowerCase()}_${zoneKey(commune)}_${zoneKey(district)}_${day.replace(/-/g, '')}`.slice(0, 150);
+}
+
+export function outagePostContent(type: string, commune: string, district: string, reporters: number) {
+  const t = OUTAGE_LABEL[type] || { label: 'coupure', icon: '⚠️' };
+  const cap = t.label.charAt(0).toUpperCase() + t.label.slice(1);
+  return {
+    title: `${t.icon} ${cap} confirmée`,
+    caption: `${t.icon} ${cap} confirmée à ${district}, ${commune} (${reporters} habitants l'ont signalée). Alerte automatique AfriSOS, valable 24 h.`,
+  };
+}

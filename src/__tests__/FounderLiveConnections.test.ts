@@ -837,3 +837,21 @@ describe('Radar des coupures : listes, position, panneau Fondateur', () => {
     for (const f of ['modals/DailySummaryModal', 'MonetizationDrawer', 'SubscriptionPlansModal']) expect(rd(`src/components/${f}.tsx`)).toContain('<PopupHeader');
   });
 });
+
+describe('Alerte automatique de coupure dans le fil (serveur)', () => {
+  const fs = require('fs');
+  const s = fs.readFileSync('server.ts', 'utf8');
+  it('désactivée par défaut, 2 personnes minimum, sans doublon', () => {
+    const i = s.indexOf('outageFeedSettings');
+    const seg = s.slice(i, i + 2500);
+    expect(seg).toContain('enabled === true');
+    expect(seg).toContain('reporters.size >= 2');
+    expect(seg).toContain('.create(');
+    expect(seg).toContain('commentsDisabled: true');
+    expect(seg).toContain('validUntil');
+  });
+  it('le Fondateur peut activer et supprimer (alerte comprise)', () => {
+    expect(s).toContain('/api/admin/outage/settings');
+    expect(fs.readFileSync('src/components/founder/OutageAdminPanel.tsx', 'utf8')).toContain('outage-feed-toggle');
+  });
+});
