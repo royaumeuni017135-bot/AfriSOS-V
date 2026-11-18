@@ -6,7 +6,7 @@ const G = {
     'Ouvre la Carte ou le fil et choisis un signalement de ta zone.',
     'Si tu as vu la même chose ou si tu es sûr que c\'est vrai, touche le pouce « Confirmer » (le like).',
     'Recommence avec d\'autres signalements jusqu\'à atteindre le nombre demandé.',
-  ], tip: 'Ne confirme que ce qui est vrai : les confirmations servent à vérifier les alertes. Ton e-mail ou ton téléphone doit être vérifié.' },
+  ], tip: 'Ne confirme que ce qui est vrai : les confirmations servent à vérifier les alertes. Pour un incendie, un accident ou une inondation, sois sur place (à moins de 500 m) avec la position du téléphone activée. Ton e-mail ou ton téléphone doit être vérifié.' },
   chat: { steps: [
     'Ouvre Raphaël AI depuis le menu.',
     'Écris ta question dans la zone de message et envoie-la.',
@@ -33,7 +33,7 @@ const G = {
   given: { steps: [
     'Confirme les signalements d\'autres citoyens quand tu as la certitude qu\'ils sont vrais.',
     'Chaque confirmation donnée fait avancer la barre.',
-  ], tip: 'Mission longue : sans limite de temps. Ne confirme jamais au hasard.' },
+  ], tip: 'Mission longue : sans limite de temps. Ne confirme jamais au hasard, et reste sur place (moins de 500 m) pour les signalements physiques.' },
   days: { steps: [
     'Ouvre Raphaël AI et pose-lui une question.',
     'Recommence un autre jour : seuls les jours différents comptent (une seule fois par jour).',
