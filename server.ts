@@ -16112,7 +16112,15 @@ export async function computeUserTrust(
     }
 
     // Votes des AUTRES citoyens distincts (un auteur ne peut jamais confirmer ses propres signalements)
-    const rawConfirmers: string[] = Array.isArray(inc.confirmerIds) ? inc.confirmerIds : [];
+    // Règle « sur place » (activée par le serveur sur le signalement) : seuls les votes vérifiés comptent.
+    const onSiteRuleOn = inc.onSiteRule === true;
+    const verifiedConfirmSet = new Set<string>(Array.isArray(inc.verifiedConfirmerIds) ? inc.verifiedConfirmerIds : []);
+    const verifiedContestSet = new Set<string>(Array.isArray(inc.verifiedContesterIds) ? inc.verifiedContesterIds : []);
+    const sentinelOkSet = new Set<string>(Array.isArray(inc.sentinelConfirmerIds) ? inc.sentinelConfirmerIds : []);
+    const rawConfirmersAll: string[] = Array.isArray(inc.confirmerIds) ? inc.confirmerIds : [];
+    const rawConfirmers: string[] = onSiteRuleOn
+      ? rawConfirmersAll.filter((id) => verifiedConfirmSet.has(id) || sentinelOkSet.has(id) || id === FOUNDER_UID)
+      : rawConfirmersAll;
     const distinctOtherConfirmers = new Set(
       rawConfirmers
         .map((id) => (typeof id === "string" ? id.trim() : ""))
@@ -16128,7 +16136,8 @@ export async function computeUserTrust(
         .filter((id) => id.length > 0 && id !== cleanUid)
     );
 
-    const rawContesters: string[] = Array.isArray(inc.contesterIds) ? inc.contesterIds : [];
+    const rawContestersAll: string[] = Array.isArray(inc.contesterIds) ? inc.contesterIds : [];
+    const rawContesters: string[] = onSiteRuleOn ? rawContestersAll.filter((id) => verifiedContestSet.has(id)) : rawContestersAll;
     const distinctOtherContesters = new Set(
       rawContesters
         .map((id) => (typeof id === "string" ? id.trim() : ""))

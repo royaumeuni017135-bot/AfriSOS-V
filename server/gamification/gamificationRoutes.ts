@@ -1,3 +1,4 @@
+import { FieldValue } from "firebase-admin/firestore";
 import type express from "express";
 import {
   MISSION_CATALOG,
@@ -194,6 +195,8 @@ export async function runSocialXpTick(deps: GamificationDeps): Promise<{ scanned
     if (!penalizedAlready && item.dislikers.length >= cfg.voteXp.minContestors) {
       let n = 0;
       for (const voter of item.dislikers) {
+        // Signalements physiques : une contestation ne compte que si le votant était sur place.
+        if (item.requireOnSite && !(item.onSite && item.onSite[voter] === true)) continue;
         if (voter !== authorId && (await verified(voter))) n += 1;
         if (n >= cfg.voteXp.minContestors) break;
       }
@@ -421,8 +424,9 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
       const incSnap = await c.db.collection("incidents").doc(incidentId).get();
       if (!incSnap.exists) return res.status(404).json({ success: false, error: "Signalement introuvable." });
       const inc: any = incSnap.data();
-      const voted = (Array.isArray(inc.confirmerIds) && inc.confirmerIds.includes(c.uid)) || (Array.isArray(inc.sentinelConfirmerIds) && inc.sentinelConfirmerIds.includes(c.uid));
-      if (!voted) return res.status(409).json({ success: false, error: "Aucune confirmation enregistrée pour ce signalement." });
+      const isConfirmer = (Array.isArray(inc.confirmerIds) && inc.confirmerIds.includes(c.uid)) || (Array.isArray(inc.sentinelConfirmerIds) && inc.sentinelConfirmerIds.includes(c.uid));
+      const isContester = Array.isArray(inc.contesterIds) && inc.contesterIds.includes(c.uid);
+      if (!isConfirmer && !isContester) return res.status(409).json({ success: false, error: "Aucun vote enregistré pour ce signalement." });
       const iLat = Number(inc.location?.lat);
       const iLng = Number(inc.location?.lng);
       if (!Number.isFinite(iLat) || !Number.isFinite(iLng)) return res.status(422).json({ success: false, error: "Ce signalement n'a pas de lieu précis." });
@@ -436,6 +440,19 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
       const precise = !Number.isFinite(accuracy) || accuracy <= 300;
       const onSite = precise && distance <= cfg.voteXp.onSiteRadiusM;
       await trackRef.set({ onSite: { [c.uid]: onSite }, updatedAt: new Date().toISOString() }, { merge: true });
+      // Le taux de confiance du signalement ne compte que les votes faits sur place (listes écrites par le serveur uniquement).
+      try {
+        const FV = FieldValue;
+        const mine = isContester ? "verifiedContesterIds" : "verifiedConfirmerIds";
+        const other = isContester ? "verifiedConfirmerIds" : "verifiedContesterIds";
+        await incSnap.ref.update({
+          onSiteRule: true,
+          [mine]: onSite ? FV.arrayUnion(c.uid) : FV.arrayRemove(c.uid),
+          [other]: FV.arrayRemove(c.uid),
+        });
+      } catch (e: any) {
+        console.warn("[gamification/vote-location] verified lists", e?.message || e);
+      }
       return res.json({ success: true, onSite, radius: cfg.voteXp.onSiteRadiusM });
     } catch (err: any) {
       console.error("[gamification/vote-location]", err?.message || err);
