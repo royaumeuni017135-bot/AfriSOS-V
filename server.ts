@@ -36,6 +36,7 @@ import {
 import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
 import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
 import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
+import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
 
 // Load environment variables
@@ -6406,6 +6407,34 @@ if (!isBackgroundJobsDisabled) {
     if (!adminDb) return;
     runPartnerCommissionTick(adminDb).catch((err) => {
       console.warn("[Partner Commission Cron Warning]:", err?.message || err);
+    });
+  });
+}
+
+// XP par les votes de comptes vérifiés + missions (inactif tant que gamification/config.enabled n'est pas vrai)
+const gamificationDeps: GamificationDeps = {
+  getAdminDb: () => adminDb,
+  getAdminAuth: () => adminAuth,
+  authenticateFirebaseRequest: (req) => authenticateFirebaseRequest(req),
+  verifyFounderAuth: (req) => verifyFounderAuth(req),
+  consumeFirestoreRateLimit: (options, db) => consumeFirestoreRateLimit(options, db),
+  getXpRequiredForLevel: (level) => getXpRequiredForLevel(level),
+  getEvolutionStageForLevel: (level) => getEvolutionStageForLevel(level),
+  buildFreshProgress: async (uid) => {
+    const nodes = await getGlobalSkillsTree();
+    const skills: Record<string, boolean> = {};
+    nodes.forEach((sk: any) => {
+      skills[sk.id] = sk.requiredLevel <= 1 && sk.requiredXp <= 0 && (!sk.prerequisiteSkillIds || sk.prerequisiteSkillIds.length === 0);
+    });
+    const nowIso = new Date().toISOString();
+    return { userId: uid, xp: 0, level: 1, evolution: "RAPHAEL_INITIE", skills, unlockedFeatures: ["basic_conversation"], missionsCompleted: [], conditionsProgress: {}, createdAt: nowIso, updatedAt: nowIso };
+  }
+};
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("*/15 * * * *", () => {
+    if (!adminDb) return;
+    runSocialXpTick(gamificationDeps).catch((err) => {
+      console.warn("[Gamification Cron Warning]:", err?.message || err);
     });
   });
 }
@@ -17659,6 +17688,7 @@ async function startServer() {
     verifyFounderAuth,
     consumeFirestoreRateLimit
   });
+  registerGamificationRoutes(app, gamificationDeps);
   registerPartnerChoiceRoutes(app, {
     getAdminDb: () => adminDb,
     authenticateFirebaseRequest,

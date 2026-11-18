@@ -6,6 +6,7 @@ import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
 import { isIncidentExpired } from '../../services/IncidentExpirationService';
 import { CopilotService } from '../../services/CopilotService';
 import { AlertRepository } from '../../repositories/AlertRepository';
+import { auth } from '../../config/firebase';
 import { TrendsService } from '../../services/TrendsService';
 
 interface DailySummaryModalProps {
@@ -26,6 +27,18 @@ export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, on
 
   useEffect(() => {
     if (!isOpen) return;
+    // Mission « Lire le sommaire du jour » : simple signal au serveur (sans effet si les missions sont fermées).
+    (async () => {
+      try {
+        const token = await (auth.currentUser as any)?.getIdToken?.();
+        if (!token) return;
+        await fetch('/api/gamification/event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ type: 'summary_open' }),
+        });
+      } catch { /* sans gravité */ }
+    })();
     let mounted = true;
     try {
       setAlerts(AlertRepository.getAll());

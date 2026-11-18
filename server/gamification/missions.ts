@@ -1,0 +1,165 @@
+/**
+ * Catalogue des missions et règles d'XP par les votes.
+ * Fonctions pures (sans accès base) : faciles à vérifier et sans effet de bord.
+ */
+
+export type MissionKind = "daily" | "long" | "legendary";
+
+export type MissionMetric =
+  | "validationsToday"
+  | "conversationsToday"
+  | "summaryOpenToday"
+  | "safetyToday"
+  | "likesReceivedToday"
+  | "likesReceived"
+  | "validationsGiven"
+  | "usageDays";
+
+export interface MissionDef {
+  id: string;
+  kind: MissionKind;
+  /** Les missions d'un même groupe ne sont jamais tirées ensemble le même jour (variété). */
+  group?: string;
+  title: string;
+  description: string;
+  metric: MissionMetric;
+  target: number;
+  xp: number;
+  tokens: number;
+}
+
+export const MISSION_CATALOG: MissionDef[] = [
+  // ---- Du jour (XP seulement) ----
+  { id: "d_vote2", kind: "daily", group: "vote", title: "Valider 2 signalements", description: "Confirme 2 signalements de ta zone avec un like.", metric: "validationsToday", target: 2, xp: 10, tokens: 0 },
+  { id: "d_vote4", kind: "daily", group: "vote", title: "Valider 4 signalements", description: "Confirme 4 signalements de ta zone avec un like.", metric: "validationsToday", target: 4, xp: 15, tokens: 0 },
+  { id: "d_chat1", kind: "daily", group: "chat", title: "Parler à Raphaël", description: "Pose une question à Raphaël aujourd'hui.", metric: "conversationsToday", target: 1, xp: 5, tokens: 0 },
+  { id: "d_chat3", kind: "daily", group: "chat", title: "Discuter avec Raphaël", description: "Échange 3 fois avec Raphaël aujourd'hui.", metric: "conversationsToday", target: 3, xp: 10, tokens: 0 },
+  { id: "d_summary", kind: "daily", group: "summary", title: "Lire le sommaire du jour", description: "Ouvre le Sommaire du jour dans le menu.", metric: "summaryOpenToday", target: 1, xp: 5, tokens: 0 },
+  { id: "d_safety", kind: "daily", group: "safety", title: "Une vérification de sécurité", description: "Fais une vérification de sécurité avec Raphaël.", metric: "safetyToday", target: 1, xp: 10, tokens: 0 },
+  { id: "d_recv1", kind: "daily", group: "received", title: "Être confirmé aujourd'hui", description: "Reçois au moins 1 confirmation d'un compte vérifié.", metric: "likesReceivedToday", target: 1, xp: 10, tokens: 0 },
+  // ---- Longues (XP seulement, sans limite de temps) ----
+  { id: "l_recv10", kind: "long", title: "10 confirmations reçues", description: "10 comptes vérifiés ont confirmé tes publications.", metric: "likesReceived", target: 10, xp: 50, tokens: 0 },
+  { id: "l_recv25", kind: "long", title: "25 confirmations reçues", description: "25 comptes vérifiés ont confirmé tes publications.", metric: "likesReceived", target: 25, xp: 100, tokens: 0 },
+  { id: "l_val50", kind: "long", title: "50 validations données", description: "Tu as confirmé 50 signalements d'autres citoyens.", metric: "validationsGiven", target: 50, xp: 60, tokens: 0 },
+  { id: "l_days7", kind: "long", title: "7 jours avec Raphaël", description: "Tu as utilisé Raphaël pendant 7 jours différents.", metric: "usageDays", target: 7, xp: 30, tokens: 0 },
+  // ---- Rares et légendaires (les seules qui donnent des jetons) ----
+  { id: "g_recv100", kind: "legendary", title: "Légende : 100 confirmations", description: "100 comptes vérifiés ont confirmé tes publications.", metric: "likesReceived", target: 100, xp: 100, tokens: 20 },
+  { id: "g_days30", kind: "legendary", title: "Légende : 30 jours avec Raphaël", description: "30 jours différents d'utilisation de Raphaël.", metric: "usageDays", target: 30, xp: 100, tokens: 20 },
+  { id: "g_recv500", kind: "legendary", title: "Légende : 500 confirmations", description: "500 comptes vérifiés ont confirmé tes publications.", metric: "likesReceived", target: 500, xp: 300, tokens: 50 },
+  { id: "g_recv1000", kind: "legendary", title: "Légende : 1000 confirmations", description: "1000 comptes vérifiés ont confirmé tes publications.", metric: "likesReceived", target: 1000, xp: 500, tokens: 100 },
+];
+
+export interface GamificationConfig {
+  /** Interrupteur général : tant qu'il est faux, rien n'est calculé ni versé. */
+  enabled: boolean;
+  voteXp: {
+    like: number;
+    dislikePenalty: number;
+    minContestors: number;
+    dailyGainCap: number;
+    dailyLossCap: number;
+    /** Maximum de gains par jour venant d'un même votant vers un même auteur. */
+    perVoterPerDay: number;
+  };
+  dailyMissionCount: number;
+  tokenBudget: number;
+  tokensGranted: number;
+  missionOverrides: Record<string, { enabled?: boolean; xp?: number; tokens?: number }>;
+}
+
+export const DEFAULT_GAMIFICATION_CONFIG: GamificationConfig = {
+  enabled: false,
+  voteXp: { like: 5, dislikePenalty: 10, minContestors: 3, dailyGainCap: 50, dailyLossCap: 30, perVoterPerDay: 2 },
+  dailyMissionCount: 3,
+  tokenBudget: 2000,
+  tokensGranted: 0,
+  missionOverrides: {},
+};
+
+function num(v: unknown, min: number, max: number, fallback: number): number {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+/** Nettoie la configuration lue en base (valeurs bornées, rien d'inattendu). */
+export function normalizeGamificationConfig(raw: any): GamificationConfig {
+  const d = DEFAULT_GAMIFICATION_CONFIG;
+  const v = raw?.voteXp || {};
+  const overrides: GamificationConfig["missionOverrides"] = {};
+  const known = new Set(MISSION_CATALOG.map(m => m.id));
+  if (raw?.missionOverrides && typeof raw.missionOverrides === "object") {
+    for (const [id, o] of Object.entries<any>(raw.missionOverrides)) {
+      if (!known.has(id) || !o || typeof o !== "object") continue;
+      overrides[id] = {
+        ...(typeof o.enabled === "boolean" ? { enabled: o.enabled } : {}),
+        ...(o.xp !== undefined ? { xp: num(o.xp, 0, 1000, 0) } : {}),
+        ...(o.tokens !== undefined ? { tokens: num(o.tokens, 0, 1000, 0) } : {}),
+      };
+    }
+  }
+  return {
+    enabled: raw?.enabled === true,
+    voteXp: {
+      like: num(v.like, 0, 50, d.voteXp.like),
+      dislikePenalty: num(v.dislikePenalty, 0, 100, d.voteXp.dislikePenalty),
+      minContestors: num(v.minContestors, 1, 20, d.voteXp.minContestors),
+      dailyGainCap: num(v.dailyGainCap, 0, 500, d.voteXp.dailyGainCap),
+      dailyLossCap: num(v.dailyLossCap, 0, 500, d.voteXp.dailyLossCap),
+      perVoterPerDay: num(v.perVoterPerDay, 1, 20, d.voteXp.perVoterPerDay),
+    },
+    dailyMissionCount: num(raw?.dailyMissionCount, 1, 5, d.dailyMissionCount),
+    tokenBudget: num(raw?.tokenBudget, 0, 10_000_000, d.tokenBudget),
+    tokensGranted: num(raw?.tokensGranted, 0, 100_000_000, 0),
+    missionOverrides: overrides,
+  };
+}
+
+/** Mission avec les réglages du Fondateur appliqués (null si désactivée). */
+export function effectiveMission(def: MissionDef, cfg: GamificationConfig): MissionDef | null {
+  const o = cfg.missionOverrides[def.id];
+  if (o?.enabled === false) return null;
+  const tokens = def.kind === "legendary" ? (o?.tokens ?? def.tokens) : 0; // jetons : seulement pour les légendaires
+  return { ...def, xp: o?.xp ?? def.xp, tokens };
+}
+
+function hash(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Tire les missions du jour : même résultat toute la journée, différent d'un jour à l'autre, jamais deux du même groupe. */
+export function pickDailyMissions(dateStr: string, cfg: GamificationConfig): MissionDef[] {
+  const pool = MISSION_CATALOG.filter(m => m.kind === "daily")
+    .map(m => effectiveMission(m, cfg))
+    .filter((m): m is MissionDef => m !== null);
+  const groups = new Map<string, MissionDef[]>();
+  for (const m of pool) {
+    const g = m.group || m.id;
+    groups.set(g, [...(groups.get(g) || []), m]);
+  }
+  const groupNames = [...groups.keys()].sort((a, b) => hash(`${dateStr}:${a}`) - hash(`${dateStr}:${b}`));
+  return groupNames.slice(0, cfg.dailyMissionCount).map(g => {
+    const list = groups.get(g)!;
+    return list[hash(`${dateStr}:v:${g}`) % list.length];
+  });
+}
+
+export interface MetricsSnapshot {
+  validationsToday: number;
+  conversationsToday: number;
+  summaryOpenToday: number;
+  safetyToday: number;
+  likesReceivedToday: number;
+  likesReceived: number;
+  validationsGiven: number;
+  usageDays: number;
+}
+
+export function metricValue(snapshot: MetricsSnapshot, metric: MissionMetric): number {
+  return Number((snapshot as any)[metric]) || 0;
+}
