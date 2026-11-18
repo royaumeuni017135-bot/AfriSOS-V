@@ -774,3 +774,21 @@ describe('Annuaire de la Métropole (Fondateur) + page Explorer', () => {
     expect(read('server.ts')).toContain('directoryEntries');
   });
 });
+
+describe('Annuaire : import en lot et rappel Fondateur', () => {
+  const fs = require('fs');
+  const mgr = fs.readFileSync('src/components/founder/DirectoryManager.tsx', 'utf8');
+  const routes = fs.readFileSync('server/directory/directoryRoutes.ts', 'utf8');
+  it('rappel et import sont dans le tableau Fondateur uniquement', () => {
+    expect(mgr).toContain('duty-reminder');
+    expect(mgr).toContain('bulk-panel');
+    expect(routes).toContain('/api/admin/directory/bulk');
+    const explore = fs.readFileSync('src/components/Views/ExploreView.tsx', 'utf8');
+    expect(explore).not.toContain('dutyReminder');
+  });
+  it('import protégé Fondateur et limité à 100 lignes', () => {
+    const i = routes.indexOf('/api/admin/directory/bulk');
+    expect(routes.slice(i, i + 400)).toContain('verifyFounderAuth');
+    expect(routes).toContain('slice(0, 100)');
+  });
+});
