@@ -37,6 +37,7 @@ import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./serve
 import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
 import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
+import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
 
 // Load environment variables
@@ -11946,6 +11947,18 @@ QUESTION :
             } catch (err: any) {
               console.warn("[Copilot] Erreur lecture referenceData/pharmaciesGarde:", err);
             }
+            // Annuaire de la Métropole : pharmacies de garde saisies par le Fondateur (source unique avec la page Explorer)
+            try {
+              const dsnap = await adminDb.collection("directoryEntries").where("cityId", "==", commune.replace(/[^a-z0-9_-]/g, "")).limit(200).get();
+              const today = new Date().toISOString().slice(0, 10);
+              for (const d of dsnap.docs) {
+                const e: any = d.data();
+                if (e.active === false || e.category !== "pharmacie" || e.onDuty !== true) continue;
+                if (e.dutyUntil && e.dutyUntil < today) continue;
+                if (pharmaciesList.some((p: any) => String(p?.nom || "").toLowerCase() === String(e.name || "").toLowerCase())) continue;
+                pharmaciesList.push({ nom: e.name, adresse: e.address || "", telephone: e.phone || "" });
+              }
+            } catch { /* l'annuaire est un complément */ }
           }
 
           const dateFr = new Date(sourceDate).toLocaleDateString('fr-FR');
@@ -17689,6 +17702,7 @@ async function startServer() {
     consumeFirestoreRateLimit
   });
   registerGamificationRoutes(app, gamificationDeps);
+  registerDirectoryRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth });
   registerPartnerChoiceRoutes(app, {
     getAdminDb: () => adminDb,
     authenticateFirebaseRequest,

@@ -736,3 +736,59 @@ describe('Choix payant du prestataire (jetons) + messagerie + mode client', () =
     expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('refuse-choice');
   });
 });
+
+describe('Règles du prestataire + suivi Fondateur du choix payant', () => {
+  it('affiche les règles à l\'inscription et prévient le Fondateur à chaque choix payé', () => {
+    expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('partner-rules');
+    expect(read('src/shared/partnerChoice.ts')).toContain('en dehors de l\\\'application est interdit');
+    expect(read('server/partner/partnerChoice.ts')).toContain('partner_choice_paid');
+  });
+});
+
+describe('Mode client : envoi gratuit à tous les prestataires proches', () => {
+  it('propose l\'envoi gratuit à tous, puis l\'acceptation avec numéro et messagerie', () => {
+    const sim = read('src/components/Services/ClientChoiceSimulation.tsx');
+    expect(sim).toContain('sim-send-all');
+    expect(sim).toContain('sim-open-accept');
+    expect(read('src/components/Services/ChoiceTrackingPanel.tsx')).toContain('(chosen || accepted)');
+  });
+});
+
+describe('Annuaire de la Métropole (Fondateur) + page Explorer', () => {
+  it('le Fondateur gère les fiches, le public ne lit que les actives, Explorer n\'affiche plus de faux numéros', async () => {
+    const dir = await import('../shared/directory');
+    expect(dir.sanitizeDirectoryInput({ category: 'pharmacie', name: 'Pharmacie Test', cityId: 'cocody', phone: '+225 27 22 00 12' }).ok).toBe(true);
+    expect(dir.sanitizeDirectoryInput({ category: 'inconnu', name: 'X', cityId: 'cocody' }).ok).toBe(false);
+    expect(dir.sanitizeDirectoryInput({ category: 'pharmacie', name: 'Ph', cityId: 'cocody', phone: '12' }).ok).toBe(false);
+    expect(dir.isOnDutyNow({ onDuty: true, dutyUntil: '2000-01-01' }, '2026-11-18')).toBe(false);
+    expect(dir.isOnDutyNow({ onDuty: true, dutyUntil: '' }, '2026-11-18')).toBe(true);
+    const routes = read('server/directory/directoryRoutes.ts');
+    expect(routes).toContain('e.active !== false');
+    expect(routes.match(/verifyFounderAuth/g)!.length).toBeGreaterThanOrEqual(4);
+    const explore = read('src/components/Views/ExploreView.tsx');
+    expect(explore).not.toContain('+225 07 00 00 11');
+    expect(explore).not.toContain('+225 01 02 03 04');
+    expect(explore).toContain('/api/directory?cityId=');
+    expect(explore).toContain('services-empty');
+    expect(read('src/components/founder/FounderServicesCenter.tsx')).toContain('DirectoryManager');
+    expect(read('server.ts')).toContain('directoryEntries');
+  });
+});
+
+describe('Annuaire : import en lot et rappel Fondateur', () => {
+  const fs = require('fs');
+  const mgr = fs.readFileSync('src/components/founder/DirectoryManager.tsx', 'utf8');
+  const routes = fs.readFileSync('server/directory/directoryRoutes.ts', 'utf8');
+  it('rappel et import sont dans le tableau Fondateur uniquement', () => {
+    expect(mgr).toContain('duty-reminder');
+    expect(mgr).toContain('bulk-panel');
+    expect(routes).toContain('/api/admin/directory/bulk');
+    const explore = fs.readFileSync('src/components/Views/ExploreView.tsx', 'utf8');
+    expect(explore).not.toContain('dutyReminder');
+  });
+  it('import protégé Fondateur et limité à 100 lignes', () => {
+    const i = routes.indexOf('/api/admin/directory/bulk');
+    expect(routes.slice(i, i + 400)).toContain('verifyFounderAuth');
+    expect(routes).toContain('slice(0, 100)');
+  });
+});

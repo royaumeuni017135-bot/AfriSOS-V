@@ -14,6 +14,7 @@ import { auth } from '../../config/firebase';
 import ServiceChat from '../Services/ServiceChat';
 import ChoiceCountdown from '../Services/ChoiceCountdown';
 import { MediaUploadService } from '../../services/MediaUploadService';
+import { PARTNER_RULES, PARTNER_RULES_TITLE } from '../../shared/partnerChoice';
 import { DOSSIER_DOCS, ID_TYPES, LANGUAGES, LEGAL_FORMS, PAYMENT_METHODS, type DossierDocDef } from '../../shared/partnerDossier';
 import { PARTNER_CATEGORY_IDS, PARTNER_CATEGORY_LABELS, type PartnerPlan } from '../../shared/partnerPlans';
 
@@ -620,9 +621,15 @@ const ApplyForm: React.FC<{ onDone: () => void; initial?: Record<string, any> | 
       <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">
         Plus votre dossier est complet, plus votre classement est haut (Bronze, Argent, Or) et plus les clients vous font confiance. Vos documents restent privés : seule l'équipe AfriSOS peut les consulter.
       </p>
+      <div data-testid="partner-rules" className="rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/5 p-3 space-y-1.5">
+        <p className="text-[11px] font-extrabold text-[#D4AF37]">{PARTNER_RULES_TITLE}</p>
+        <ol className="list-decimal pl-4 space-y-1 text-[10px] leading-snug">
+          {PARTNER_RULES.map((r, i) => <li key={i}>{r}</li>)}
+        </ol>
+      </div>
       <label className="flex items-start gap-2 text-[11px]">
         <input type="checkbox" checked={acceptTerms} onChange={e => setAcceptTerms(e.target.checked)} className="mt-0.5" />
-        <span>J'atteste que ces informations sont exactes, j'accepte qu'AfriSOS vérifie mon dossier (y compris auprès des registres officiels) et la commission sur chaque intervention terminée.</span>
+        <span>J'ai lu les règles ci-dessus et je les accepte. J'atteste que ces informations sont exactes, j'accepte qu'AfriSOS vérifie mon dossier (y compris auprès des registres officiels) et la commission sur chaque intervention terminée.</span>
       </label>
       <button type="submit" disabled={submitting || !!uploading || !acceptTerms || categories.length === 0} className={`${goldBtn} w-full`}>
         {submitting ? 'Envoi…' : 'Envoyer ma candidature'}
