@@ -65,15 +65,66 @@ export interface GamificationConfig {
   tokenBudget: number;
   tokensGranted: number;
   missionOverrides: Record<string, { enabled?: boolean; xp?: number; tokens?: number }>;
+  /** Missions ajoutées par le Fondateur (formulaire du Centre Fondateur). */
+  customMissions: MissionDef[];
+}
+
+export const MISSION_METRIC_LABELS: Record<MissionMetric, string> = {
+  validationsToday: "Validations données aujourd'hui",
+  conversationsToday: "Échanges avec Raphaël aujourd'hui",
+  summaryOpenToday: "Sommaire du jour ouvert aujourd'hui",
+  safetyToday: "Vérifications de sécurité aujourd'hui",
+  likesReceivedToday: "Confirmations reçues aujourd'hui",
+  likesReceived: "Confirmations reçues (total)",
+  validationsGiven: "Validations données (total)",
+  usageDays: "Jours d'utilisation de Raphaël (total)",
+};
+const DAILY_METRICS: MissionMetric[] = ["validationsToday", "conversationsToday", "summaryOpenToday", "safetyToday", "likesReceivedToday"];
+const CUMULATIVE_METRICS: MissionMetric[] = ["likesReceived", "validationsGiven", "usageDays"];
+export const MAX_CUSTOM_MISSIONS = 30;
+
+function cleanStr(v: unknown, max: number): string {
+  return String(v ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/** Valide une mission écrite par le Fondateur (null si elle est incohérente). */
+export function sanitizeCustomMission(raw: any, idHint?: string): MissionDef | null {
+  if (!raw || typeof raw !== "object") return null;
+  const kind = raw.kind as MissionKind;
+  if (!["daily", "long", "legendary"].includes(kind)) return null;
+  const metric = raw.metric as MissionMetric;
+  const allowed = kind === "daily" ? DAILY_METRICS : CUMULATIVE_METRICS;
+  if (!allowed.includes(metric)) return null; // du jour = mesure du jour ; longue/légendaire = total cumulé
+  const title = cleanStr(raw.title, 60);
+  if (title.length < 3) return null;
+  const id = /^c_[a-z0-9]{4,24}$/.test(String(idHint || raw.id || "")) ? String(idHint || raw.id) : null;
+  if (!id) return null;
+  return {
+    id,
+    kind,
+    group: kind === "daily" ? metric : undefined,
+    title,
+    description: cleanStr(raw.description, 160),
+    metric,
+    target: num(raw.target, 1, 100000, 1),
+    xp: num(raw.xp, 0, 1000, 0),
+    tokens: kind === "legendary" ? num(raw.tokens, 0, 1000, 0) : 0,
+  };
+}
+
+/** Catalogue complet : missions d'origine + missions ajoutées par le Fondateur. */
+export function allMissions(cfg: GamificationConfig): MissionDef[] {
+  return [...MISSION_CATALOG, ...(cfg.customMissions || [])];
 }
 
 export const DEFAULT_GAMIFICATION_CONFIG: GamificationConfig = {
-  enabled: false,
+  enabled: true,
   voteXp: { like: 5, dislikePenalty: 10, minContestors: 3, dailyGainCap: 50, dailyLossCap: 30, perVoterPerDay: 2 },
   dailyMissionCount: 3,
   tokenBudget: 2000,
   tokensGranted: 0,
   missionOverrides: {},
+  customMissions: [],
 };
 
 function num(v: unknown, min: number, max: number, fallback: number): number {
@@ -87,7 +138,14 @@ export function normalizeGamificationConfig(raw: any): GamificationConfig {
   const d = DEFAULT_GAMIFICATION_CONFIG;
   const v = raw?.voteXp || {};
   const overrides: GamificationConfig["missionOverrides"] = {};
-  const known = new Set(MISSION_CATALOG.map(m => m.id));
+  const customMissions: MissionDef[] = [];
+  if (Array.isArray(raw?.customMissions)) {
+    for (const c of raw.customMissions.slice(0, MAX_CUSTOM_MISSIONS)) {
+      const m = sanitizeCustomMission(c);
+      if (m && !customMissions.some(x => x.id === m.id)) customMissions.push(m);
+    }
+  }
+  const known = new Set([...MISSION_CATALOG.map(m => m.id), ...customMissions.map(m => m.id)]);
   if (raw?.missionOverrides && typeof raw.missionOverrides === "object") {
     for (const [id, o] of Object.entries<any>(raw.missionOverrides)) {
       if (!known.has(id) || !o || typeof o !== "object") continue;
@@ -99,7 +157,8 @@ export function normalizeGamificationConfig(raw: any): GamificationConfig {
     }
   }
   return {
-    enabled: raw?.enabled === true,
+    // Ouvert par défaut : seul un « false » écrit par le Fondateur le ferme.
+    enabled: raw?.enabled === false ? false : true,
     voteXp: {
       like: num(v.like, 0, 50, d.voteXp.like),
       dislikePenalty: num(v.dislikePenalty, 0, 100, d.voteXp.dislikePenalty),
@@ -112,6 +171,7 @@ export function normalizeGamificationConfig(raw: any): GamificationConfig {
     tokenBudget: num(raw?.tokenBudget, 0, 10_000_000, d.tokenBudget),
     tokensGranted: num(raw?.tokensGranted, 0, 100_000_000, 0),
     missionOverrides: overrides,
+    customMissions,
   };
 }
 
@@ -134,7 +194,7 @@ function hash(str: string): number {
 
 /** Tire les missions du jour : même résultat toute la journée, différent d'un jour à l'autre, jamais deux du même groupe. */
 export function pickDailyMissions(dateStr: string, cfg: GamificationConfig): MissionDef[] {
-  const pool = MISSION_CATALOG.filter(m => m.kind === "daily")
+  const pool = allMissions(cfg).filter(m => m.kind === "daily")
     .map(m => effectiveMission(m, cfg))
     .filter((m): m is MissionDef => m !== null);
   const groups = new Map<string, MissionDef[]>();

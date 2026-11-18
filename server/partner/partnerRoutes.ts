@@ -33,6 +33,8 @@ export interface PartnerRoutesDeps {
   ) => Promise<{ allowed: boolean; status?: number; error?: string }>;
   verifyFounderAuth: (req: express.Request) => Promise<{ authorized: boolean; uid?: string; email?: string; error?: string }>;
   consumeFirestoreRateLimit?: (options: any, db?: any) => Promise<{ allowed: boolean }>;
+  /** Identifiant du Fondateur : reçoit les notifications de modération (signalements, avis). */
+  founderUid?: string;
 }
 
 const APPLICATION_FOLDER = "partners/applications";
@@ -277,6 +279,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
     assertModuleOperationalForCitizen,
     verifyFounderAuth,
     consumeFirestoreRateLimit,
+    founderUid,
   } = deps;
 
   /** Identification + e-mail vérifié + module « services » actif + base disponible. */
@@ -1402,6 +1405,9 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       });
       if (out.status !== 200) return res.status(out.status).json({ success: false, error: out.error });
       await notifyUser(db, out.partnerUid, "Nouvelle note reçue", `Un client vous a donné ${stars}/5.${comment ? ` « ${comment} »` : ""}`, { requestId });
+      if (founderUid && comment) {
+        await notifyUser(db, founderUid, "Nouveau commentaire sur un prestataire", `${stars}/5 : « ${comment.slice(0, 140)} »`, { kind: "partner_review", requestId });
+      }
       return res.json({ success: true });
     } catch (err: any) {
       console.error("[services/request/rate]", err?.message || err);
@@ -1449,6 +1455,10 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         status: "OPEN",
         createdAt: new Date().toISOString(),
       });
+      if (founderUid) {
+        const label = ({ NO_SHOW: "ne s'est pas présenté", OVERCHARGE: "prix abusif", BAD_BEHAVIOR: "comportement irrespectueux", POOR_WORK: "travail mal fait", FRAUD: "arnaque ou fraude", OTHER: "autre motif" } as Record<string, string>)[reason] || reason;
+        await notifyUser(db, founderUid, "Signalement d'un prestataire", `${pd.businessName || pd.displayName || "Un prestataire"} : ${label}.${details ? ` « ${details.slice(0, 120)} »` : ""}`, { kind: "partner_report", requestId, partnerId: r.assignedPartnerId });
+      }
       return res.json({ success: true, message: "Merci. AfriSOS examine votre signalement." });
     } catch (err: any) {
       console.error("[services/request/report-partner]", err?.message || err);

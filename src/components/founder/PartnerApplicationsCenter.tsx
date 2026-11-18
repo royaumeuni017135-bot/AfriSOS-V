@@ -654,12 +654,20 @@ const ReportsPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({ setMsg
     setBusy(null);
   };
 
+  const suspend = async (partnerId: string) => {
+    if (!window.confirm('Suspendre ce prestataire ? Il ne recevra plus de demandes tant que tu ne le réactives pas.')) return;
+    setBusy(partnerId);
+    const d = await api('/api/admin/partner/status', { method: 'POST', body: { partnerId, status: 'SUSPENDED' } });
+    setMsg(d.success ? 'Prestataire suspendu. Il est prévenu.' : d.error || 'Action impossible.');
+    setBusy(null);
+  };
+
   const open = items.filter(i => i.status === 'OPEN');
   return (
     <div className={`${box} space-y-3`}>
       <h4 className="text-xs font-black">Signalements de prestataires ({open.length} à traiter)</h4>
       <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">
-        Un client peut signaler un prestataire après une intervention. Pour agir, suspends le prestataire dans la liste « Prestataires actifs » ci-dessus.
+        Un client peut signaler un prestataire après une intervention. Tu peux suspendre le prestataire directement ici. Pour bloquer un citoyen, utilise « Utilisateurs » avec son compte indiqué.
       </p>
       {loading ? (
         <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37]" />
@@ -676,7 +684,12 @@ const ReportsPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({ setMsg
             </div>
             <div>Motif : <b>{REPORT_REASON_LABELS[i.reason] || i.reason}</b>{i.partnerReportCount > 1 ? ` · ${i.partnerReportCount} signalements pour ce prestataire` : ''}</div>
             {i.details && <div className="italic opacity-90">« {i.details} »</div>}
-            <div className="opacity-60">{i.createdAt ? new Date(i.createdAt).toLocaleString('fr-FR') : ''}</div>
+            <div className="opacity-60">{i.createdAt ? new Date(i.createdAt).toLocaleString('fr-FR') : ''} · compte client : {String(i.clientUid || '').slice(0, 8)}…</div>
+            {i.partnerId && (
+              <button type="button" disabled={busy === i.partnerId} onClick={() => suspend(i.partnerId)} className="px-2.5 py-1.5 rounded-lg border border-red-500/40 text-red-400 text-[10px] font-extrabold disabled:opacity-50 cursor-pointer">
+                Suspendre ce prestataire
+              </button>
+            )}
             {i.status === 'OPEN' && (
               <div className="flex gap-2 pt-1">
                 <button type="button" disabled={busy === i.reportId} onClick={() => decide(i.reportId, 'RESOLVED')} className={gold}>Traité</button>
