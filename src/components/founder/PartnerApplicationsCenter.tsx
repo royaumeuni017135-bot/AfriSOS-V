@@ -538,6 +538,7 @@ const ActivePartnersPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({
                 </button>
               )}
             </div>
+            <ReviewsModeration partnerId={p.partnerId} setMsg={setMsg} />
             {p.profile && ((p.profile.portfolio || []).length > 0 || p.profile.bio || p.profile.tagline) && (
               <details className="rounded-lg border border-[#181818] light:border-[#D8D0C2] p-2">
                 <summary className="text-[11px] font-bold cursor-pointer">
@@ -574,6 +575,51 @@ const ActivePartnersPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({
 // ---------------------------------------------------------------------------
 // Commissions : à confirmer, contestées, réglées
 // ---------------------------------------------------------------------------
+const ReviewsModeration: React.FC<{ partnerId: string; setMsg: (m: string | null) => void }> = ({ partnerId, setMsg }) => {
+  const [items, setItems] = useState<any[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const d = await api(`/api/admin/partner/reviews?partnerId=${encodeURIComponent(partnerId)}`);
+    if (d.success) setItems(d.items || []);
+    else setMsg(d.error || 'Chargement impossible.');
+  }, [partnerId, setMsg]);
+
+  const toggle = async (requestId: string, hidden: boolean) => {
+    setBusy(requestId);
+    const d = await api('/api/admin/partner/review-hide', { method: 'POST', body: { requestId, hidden } });
+    setMsg(d.success ? (hidden ? 'Commentaire masqué aux clients.' : 'Commentaire de nouveau visible.') : d.error || 'Action impossible.');
+    await load();
+    setBusy(null);
+  };
+
+  return (
+    <details className="rounded-lg border border-[#181818] light:border-[#D8D0C2] p-2" onToggle={e => { if ((e.currentTarget as HTMLDetailsElement).open && items === null) load(); }}>
+      <summary className="text-[11px] font-bold cursor-pointer">Commentaires des clients</summary>
+      <div className="mt-2 space-y-1.5">
+        {items === null ? (
+          <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37]" />
+        ) : items.length === 0 ? (
+          <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Aucun commentaire.</p>
+        ) : (
+          items.map(i => (
+            <div key={i.requestId} className="p-2 rounded-lg border border-[#181818] light:border-[#D8D0C2] text-[11px] space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <b>★ {i.stars}/5</b>
+                <span className={i.hidden ? 'text-red-400 font-bold' : 'opacity-60'}>{i.hidden ? 'Masqué' : 'Visible'}</span>
+              </div>
+              <p className="italic">« {i.comment} »</p>
+              <button type="button" disabled={busy === i.requestId} onClick={() => toggle(i.requestId, !i.hidden)} className="px-2 py-1 rounded-md border border-red-500/40 text-red-400 text-[10px] font-extrabold disabled:opacity-50 cursor-pointer">
+                {i.hidden ? 'Rendre visible' : 'Masquer'}
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+    </details>
+  );
+};
+
 const REPORT_REASON_LABELS: Record<string, string> = {
   NO_SHOW: "Ne s'est pas présenté",
   OVERCHARGE: 'Prix abusif',
