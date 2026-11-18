@@ -17,7 +17,11 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
     if (!cityId) return res.json({ success: true, entries: [] });
     try {
       const snap = await db.collection(COLLECTION).where("cityId", "==", cityId).limit(300).get();
-      const entries = snap.docs.map((d: any) => ({ id: d.id, ...d.data() })).filter((e: any) => e.active !== false)
+      // Champs publics seulement (jamais l'identifiant de celui qui a modifié la fiche).
+      const entries = snap.docs.map((d: any) => {
+        const e = d.data();
+        return { id: d.id, cityId: e.cityId, category: e.category, kind: e.kind, name: e.name, description: e.description || "", phone: e.phone || "", address: e.address || "", hours: e.hours || "", open24h: e.open24h === true, onDuty: e.onDuty === true, dutyUntil: e.dutyUntil || "", active: e.active !== false, order: e.order || 0 };
+      }).filter((e: any) => e.active !== false)
         .sort((a: any, b: any) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
       res.set("Cache-Control", "public, max-age=60");
       return res.json({ success: true, entries });
