@@ -35,6 +35,8 @@ export interface PartnerRoutesDeps {
   consumeFirestoreRateLimit?: (options: any, db?: any) => Promise<{ allowed: boolean }>;
   /** Identifiant du Fondateur : reçoit les notifications de modération (signalements, avis). */
   founderUid?: string;
+  /** Push temps réel au Fondateur (non bloquant). */
+  pushFounder?: (title: string, body: string, data: any) => void;
 }
 
 const APPLICATION_FOLDER = "partners/applications";
@@ -280,6 +282,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
     verifyFounderAuth,
     consumeFirestoreRateLimit,
     founderUid,
+    pushFounder,
   } = deps;
 
   /** Identification + e-mail vérifié + module « services » actif + base disponible. */
@@ -1407,6 +1410,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       await notifyUser(db, out.partnerUid, "Nouvelle note reçue", `Un client vous a donné ${stars}/5.${comment ? ` « ${comment} »` : ""}`, { requestId });
       if (founderUid && comment) {
         await notifyUser(db, founderUid, "Nouveau commentaire sur un prestataire", `${stars}/5 : « ${comment.slice(0, 140)} »`, { kind: "partner_review", requestId });
+        try { pushFounder?.("⭐ Nouvel avis prestataire", `${stars}/5 : ${comment.slice(0, 100)}`, { type: "PARTNER_REVIEW", route: "founder_partners", tag: `afrisos_review_${requestId}`, url: "/?route=founder_partners" }); } catch {}
       }
       return res.json({ success: true });
     } catch (err: any) {
@@ -1458,6 +1462,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       if (founderUid) {
         const label = ({ NO_SHOW: "ne s'est pas présenté", OVERCHARGE: "prix abusif", BAD_BEHAVIOR: "comportement irrespectueux", POOR_WORK: "travail mal fait", FRAUD: "arnaque ou fraude", OTHER: "autre motif" } as Record<string, string>)[reason] || reason;
         await notifyUser(db, founderUid, "Signalement d'un prestataire", `${pd.businessName || pd.displayName || "Un prestataire"} : ${label}.${details ? ` « ${details.slice(0, 120)} »` : ""}`, { kind: "partner_report", requestId, partnerId: r.assignedPartnerId });
+        try { pushFounder?.("🚩 Prestataire signalé", `${pd.businessName || pd.displayName || "Un prestataire"} : ${label}`, { type: "PARTNER_REPORT", route: "founder_partners", tag: `afrisos_report_${requestId}`, url: "/?route=founder_partners" }); } catch {}
       }
       return res.json({ success: true, message: "Merci. AfriSOS examine votre signalement." });
     } catch (err: any) {

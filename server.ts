@@ -9480,6 +9480,16 @@ export async function handleSupportMessage(req: express.Request, res: express.Re
       createdAt: FieldValue.serverTimestamp()
     });
 
+    // Notification push temps réel au Fondateur (non bloquante, 1 seule par conversation : le tag remplace la précédente)
+    try {
+      const who = String(userDisplayName || "Citoyen").slice(0, 40);
+      sendFounderPushNotification(
+        `💬 Support : ${who}`,
+        text.substring(0, 120),
+        { type: "SUPPORT_MESSAGE", route: "founder_support", id: convId, tag: `afrisos_support_${convId}`, url: `/?route=founder_support&conversationId=${convId}` }
+      ).catch(() => {});
+    } catch {}
+
     return res.json({
       success: true,
       conversationId: convId,
@@ -17700,7 +17710,8 @@ async function startServer() {
     assertModuleOperationalForCitizen,
     verifyFounderAuth,
     consumeFirestoreRateLimit,
-    founderUid: FOUNDER_UID
+    founderUid: FOUNDER_UID,
+    pushFounder: (title, body, data) => { sendFounderPushNotification(title, body, data).catch(() => {}); }
   });
   registerGamificationRoutes(app, gamificationDeps);
   registerDirectoryRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth });
