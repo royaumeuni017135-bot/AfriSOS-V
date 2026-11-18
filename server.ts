@@ -1,5 +1,7 @@
 import express from "express";
 import { proximity as proximityOf } from "./src/shared/partnerMatching";
+import { canonicalZone } from "./src/shared/outageZones";
+import { CITY_PRESETS as OUTAGE_CITY_PRESETS } from "./src/data/locations";
 import helmet from "helmet";
 import path from "path";
 import crypto from "crypto";
@@ -8357,6 +8359,9 @@ app.post("/api/outage/report", async (req, res) => {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
   }
   if (rejectIfEmailUnverified(res, authUser)) return;
+  // Le radar n'accepte des signalements que s'il est ouvert aux citoyens (module caché = fermé).
+  const outageGate = await assertModuleOperationalForCitizen(req, "outage_radar_card", "Radar des coupures", { defaultStatus: "HIDDEN" });
+  if (!outageGate.allowed) return res.status(outageGate.status || 403).json({ success: false, error: outageGate.error, message: outageGate.error });
   const { type, communeId, district } = req.body || {};
   if (!type || !communeId || !district) {
     return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Type, communeId et district requis." });
@@ -8371,9 +8376,10 @@ app.post("/api/outage/report", async (req, res) => {
     });
   }
 
-  const communeStr = String(communeId).trim();
-  const districtStr = String(district).trim();
-  const locationRegex = /^[a-zA-Z0-9\s\u00C0-\u024F\'-]{1,80}$/;
+  const zone = canonicalZone(String(communeId), String(district), OUTAGE_CITY_PRESETS as any);
+  const communeStr = zone.commune;
+  const districtStr = zone.district;
+  const locationRegex = /^[a-zA-Z0-9\s\u00C0-\u024F\u2019'-]{1,80}$/;
 
   if (!communeStr || communeStr.length > 80 || !locationRegex.test(communeStr)) {
     return res.status(400).json({
@@ -8488,6 +8494,38 @@ app.get("/api/outage/status", async (req, res) => {
     return res.json({ success: true, items });
   } catch (err: any) {
     console.error("[outage/status]", err?.message || err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
+  }
+});
+
+
+// Radar des coupures — panneau Fondateur : voir et supprimer les signalements.
+app.get("/api/admin/outage", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: f.error || "Accès réservé au Fondateur." });
+  try {
+    if (!adminDb) return res.json({ success: true, reports: [], total: 0 });
+    const snap = await adminDb.collection("outageReports").orderBy("createdAt", "desc").limit(200).get();
+    const nowIso = new Date().toISOString();
+    const reports = snap.docs.map((d: any) => { const r = d.data(); return { id: d.id, type: r.type, communeId: r.communeId, district: r.district, reporterId: r.reporterId, createdAt: r.createdAt, expiresAt: r.expiresAt, active: String(r.expiresAt || "") > nowIso }; });
+    return res.json({ success: true, reports, total: reports.length, active: reports.filter((r: any) => r.active).length });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
+  }
+});
+
+app.post("/api/admin/outage/delete", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: f.error || "Accès réservé au Fondateur." });
+  const ids: string[] = Array.isArray(req.body?.ids) ? req.body.ids.map((x: any) => String(x)).filter((x: string) => /^[A-Za-z0-9_-]{1,80}$/.test(x)).slice(0, 100) : [];
+  if (!ids.length) return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Aucun signalement choisi." });
+  try {
+    if (!adminDb) return res.status(503).json({ success: false, error: "DATABASE_UNAVAILABLE" });
+    const batch = adminDb.batch();
+    ids.forEach(id => batch.delete(adminDb!.collection("outageReports").doc(id)));
+    await batch.commit();
+    return res.json({ success: true, deleted: ids.length });
+  } catch (err: any) {
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
   }
 });
