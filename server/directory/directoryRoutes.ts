@@ -1,5 +1,5 @@
 import express from "express";
-import { sanitizeDirectoryInput } from "../../src/shared/directory";
+import { sanitizeDirectoryInput, normName } from "../../src/shared/directory";
 
 export interface DirectoryRoutesDeps {
   getAdminDb: () => any;
@@ -49,6 +49,51 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
     const ref = rawId ? db.collection(COLLECTION).doc(rawId) : db.collection(COLLECTION).doc();
     await ref.set({ ...parsed.value, updatedAt: nowIso, updatedBy: f.uid || "", ...(rawId ? {} : { createdAt: nowIso }) }, { merge: true });
     return res.json({ success: true, id: ref.id });
+  });
+
+
+  // Import en lot (Fondateur) : met à jour les fiches existantes (même ville + catégorie + nom) ou les crée.
+  app.post("/api/admin/directory/bulk", async (req, res) => {
+    const f = await deps.verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: f.error || "Réservé au Fondateur." });
+    const db = deps.getAdminDb();
+    if (!db) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const b = req.body || {};
+    const rows = Array.isArray(b.rows) ? b.rows.slice(0, 100) : [];
+    if (!rows.length) return res.status(400).json({ success: false, error: "Aucune ligne à importer." });
+    const nowIso = new Date().toISOString();
+    const base = { cityId: b.cityId, category: b.category, onDuty: b.onDuty === true, dutyUntil: b.dutyUntil, active: true };
+    const valid: any[] = [];
+    for (const r of rows) {
+      const p = sanitizeDirectoryInput({ ...base, name: r?.name, phone: r?.phone, address: r?.address });
+      if (!p.ok) return res.status(400).json({ success: false, error: `${String(r?.name || "?").slice(0, 40)} : ${p.error}` });
+      valid.push(p.value);
+    }
+    const first = valid[0];
+    const snap = await db.collection(COLLECTION).where("cityId", "==", first.cityId).limit(1000).get();
+    const existing = new Map<string, any>();
+    snap.docs.forEach((d: any) => { const e = d.data(); if (e.category === first.category) existing.set(normName(e.name), d); });
+    const touched = new Set<string>();
+    let created = 0, updated = 0;
+    const batch = db.batch();
+    for (const v of valid) {
+      const key = normName(v.name);
+      const doc = existing.get(key);
+      if (doc) {
+        batch.set(doc.ref, { onDuty: v.onDuty, dutyUntil: v.dutyUntil, active: true, ...(v.phone ? { phone: v.phone } : {}), ...(v.address ? { address: v.address } : {}), updatedAt: nowIso, updatedBy: f.uid || "" }, { merge: true });
+        touched.add(doc.id); updated++;
+      } else {
+        const ref = db.collection(COLLECTION).doc();
+        batch.set(ref, { ...v, createdAt: nowIso, updatedAt: nowIso, updatedBy: f.uid || "" });
+        touched.add(ref.id); created++;
+      }
+    }
+    let cleared = 0;
+    if (b.replaceDuty === true && base.onDuty) {
+      snap.docs.forEach((d: any) => { const e = d.data(); if (e.category === first.category && e.onDuty && !touched.has(d.id)) { batch.set(d.ref, { onDuty: false, updatedAt: nowIso }, { merge: true }); cleared++; } });
+    }
+    await batch.commit();
+    return res.json({ success: true, created, updated, cleared });
   });
 
   app.delete("/api/admin/directory/:id", async (req, res) => {
