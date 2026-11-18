@@ -90,6 +90,10 @@ export interface Incident {
   validUntil?: string;
   confirmerIds?: string[];
   sentinelConfirmerIds?: string[];
+  /** Écrit par le serveur : active la règle « seuls les votes faits sur place comptent » pour ce signalement. */
+  onSiteRule?: boolean;
+  verifiedConfirmerIds?: string[];
+  verifiedContesterIds?: string[];
   contesterIds?: string[];
   likesDisabled?: boolean;
   commentsDisabled?: boolean;

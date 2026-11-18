@@ -752,7 +752,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     }
                     handleOpenDetail(notif);
                   }}
-                  className={`flex items-start gap-3.5 p-4 rounded-2xl border text-left transition-all relative overflow-hidden ${
+                  className={`flex items-start gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all relative overflow-hidden ${
                     isNotifDisabled ? 'opacity-40 pointer-events-none select-none' : 'cursor-pointer group'
                   } ${
                     notif.read
@@ -762,21 +762,21 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                 >
                   {/* Barre latérale dorée pour les notifications non lues */}
                   {!notif.read && (
-                    <div className="absolute top-0 bottom-0 left-0 w-1.5 bg-gradient-to-b from-[#F5D061] to-[#D4AF37]" />
+                    <div className="absolute top-0 bottom-0 left-0 w-1 bg-gradient-to-b from-[#F5D061] to-[#D4AF37]" />
                   )}
 
                   {/* Icône contextuelle selon le type (⚠️ incident, 🚨 urgence, 📍 lieu surveillé, 💬 commentaire, 👍 vote) */}
-                  <div className={`w-11 h-11 rounded-2xl border flex flex-col items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs ${visualMeta.iconBoxClass}`}>
-                    <span className="text-base leading-none" aria-hidden="true">
+                  <div className={`w-8 h-8 rounded-xl border flex flex-col items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs ${visualMeta.iconBoxClass}`}>
+                    <span className="text-sm leading-none" aria-hidden="true">
                       {visualMeta.emoji}
                     </span>
                   </div>
 
                   {/* Contenu hiérarchisé */}
-                  <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="flex-1 min-w-0 space-y-0.5">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-1.5">
-                        <span className={`text-[10px] tracking-wider font-extrabold uppercase px-2 py-0.5 rounded-lg ${visualMeta.badgeClass}`}>
+                        <span className={`text-[9px] tracking-wider font-extrabold uppercase px-1.5 py-0.5 rounded-md ${visualMeta.badgeClass}`}>
                           {visualMeta.label}
                         </span>
                         {!notif.read && (
@@ -787,14 +787,14 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                         )}
                       </div>
 
-                      <span className="text-[11px] text-gray-400 light:text-[#6B6661] font-medium flex items-center gap-1 shrink-0">
+                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] font-medium flex items-center gap-1 shrink-0">
                         <Clock className="w-3 h-3 text-[#D4AF37]/80" />
                         {getNotificationTimeAgo(notif, nowMs)}
                       </span>
                     </div>
 
                     <h3
-                      className={`text-sm font-extrabold leading-snug group-hover:text-[#D4AF37] transition-colors ${
+                      className={`text-xs font-extrabold leading-snug group-hover:text-[#D4AF37] transition-colors ${
                         notif.read
                           ? 'text-gray-300 light:text-[#57524D] font-semibold'
                           : 'text-[#171513] dark:text-white'
@@ -804,7 +804,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     </h3>
 
                     <p
-                      className={`text-xs leading-relaxed line-clamp-2 ${
+                      className={`text-[11px] leading-snug line-clamp-2 ${
                         notif.read
                           ? 'text-gray-500 light:text-[#6B6661]'
                           : 'text-gray-300 light:text-[#3F3B37]'

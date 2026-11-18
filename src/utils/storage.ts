@@ -888,12 +888,12 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
   }
 
   // Confirmation d'un signalement physique : vérification discrète de la présence sur place (pour l'XP de l'auteur).
-  if (targetIncident && voteType === 'confirm' && newUserVote === 'confirm') {
+  if (targetIncident && newUserVote === voteType) {
     reportVoteLocation(incidentId).then((onSite) => {
       if (onSite === false) {
         NotificationRepository.add({
-          title: 'ℹ️ Confirmation enregistrée, sans XP',
-          message: "Pour que ta confirmation rapporte de l'XP, tu dois être sur place (à moins de 500 m du signalement).",
+          title: voteType === 'confirm' ? 'ℹ️ Confirmation enregistrée, sans XP' : 'ℹ️ Contestation enregistrée, sans effet',
+          message: "Pour que ton vote compte (XP et taux de confiance), tu dois être sur place (à moins de 500 m du signalement).",
           type: 'system',
           incidentId
         });
