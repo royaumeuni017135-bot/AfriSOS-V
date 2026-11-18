@@ -753,3 +753,24 @@ describe('Mode client : envoi gratuit à tous les prestataires proches', () => {
     expect(read('src/components/Services/ChoiceTrackingPanel.tsx')).toContain('(chosen || accepted)');
   });
 });
+
+describe('Annuaire de la Métropole (Fondateur) + page Explorer', () => {
+  it('le Fondateur gère les fiches, le public ne lit que les actives, Explorer n\'affiche plus de faux numéros', async () => {
+    const dir = await import('../shared/directory');
+    expect(dir.sanitizeDirectoryInput({ category: 'pharmacie', name: 'Pharmacie Test', cityId: 'cocody', phone: '+225 27 22 00 12' }).ok).toBe(true);
+    expect(dir.sanitizeDirectoryInput({ category: 'inconnu', name: 'X', cityId: 'cocody' }).ok).toBe(false);
+    expect(dir.sanitizeDirectoryInput({ category: 'pharmacie', name: 'Ph', cityId: 'cocody', phone: '12' }).ok).toBe(false);
+    expect(dir.isOnDutyNow({ onDuty: true, dutyUntil: '2000-01-01' }, '2026-11-18')).toBe(false);
+    expect(dir.isOnDutyNow({ onDuty: true, dutyUntil: '' }, '2026-11-18')).toBe(true);
+    const routes = read('server/directory/directoryRoutes.ts');
+    expect(routes).toContain('e.active !== false');
+    expect(routes.match(/verifyFounderAuth/g)!.length).toBeGreaterThanOrEqual(4);
+    const explore = read('src/components/Views/ExploreView.tsx');
+    expect(explore).not.toContain('+225 07 00 00 11');
+    expect(explore).not.toContain('+225 01 02 03 04');
+    expect(explore).toContain('/api/directory?cityId=');
+    expect(explore).toContain('services-empty');
+    expect(read('src/components/founder/FounderServicesCenter.tsx')).toContain('DirectoryManager');
+    expect(read('server.ts')).toContain('directoryEntries');
+  });
+});

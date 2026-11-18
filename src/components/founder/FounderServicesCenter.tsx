@@ -1,4 +1,5 @@
 import PartnerChoiceSettingsPanel from './PartnerChoiceSettingsPanel';
+import DirectoryManager from './DirectoryManager';
 import React, { useState, useEffect } from 'react';
 import { 
   Wrench, 
@@ -71,7 +72,7 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
   currentUserEmail = 'SUPREME_FOUNDER',
   triggerQuickAction
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'catalog' | 'requests' | 'partners'>('catalog');
+  const [activeSubTab, setActiveSubTab] = useState<'catalog' | 'requests' | 'partners' | 'directory'>('catalog');
   const pendingPartnerApplications = usePendingPartnerApplications();
   
   // Catalog State
@@ -297,8 +298,21 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
               </span>
             )}
           </button>
+          <button
+            data-testid="founder-directory-tab"
+            onClick={() => setActiveSubTab('directory')}
+            className={`flex-1 md:flex-initial px-4 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+              activeSubTab === 'directory'
+                ? 'bg-[#D4AF37] text-black shadow-sm'
+                : 'text-[#B8B3A5] light:text-[#756F66] hover:text-[#F5F1E6]'
+            }`}
+          >
+            <span>📍 Annuaire métropole</span>
+          </button>
         </div>
       </div>
+
+      {activeSubTab === 'directory' && <DirectoryManager />}
 
       {/* ======================= SUB-TAB 1: CATALOGUE ======================= */}
       {activeSubTab === 'catalog' && (

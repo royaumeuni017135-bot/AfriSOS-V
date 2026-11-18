@@ -27,6 +27,7 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { getSafePublicAvatar } from '../../utils/publicIdentity';
+import { DirectoryEntry, categoryOf, isOnDutyNow } from '../../shared/directory';
 
 interface ExploreViewProps {
   selectedCity: CityPreset;
@@ -57,6 +58,20 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   const [activeSentinel, setActiveSentinel] = useState<any | null>(null);
   const [activeSentinelsList, setActiveSentinelsList] = useState<any[]>([]);
 
+  // Annuaire saisi par le Fondateur (aucune donnée inventée)
+  const [directory, setDirectory] = useState<DirectoryEntry[]>([]);
+  const [directoryLoaded, setDirectoryLoaded] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setDirectoryLoaded(false);
+    fetch(`/api/directory?cityId=${encodeURIComponent(selectedCity.id)}`)
+      .then(r => r.json())
+      .then(d => { if (alive) setDirectory(Array.isArray(d?.entries) ? d.entries : []); })
+      .catch(() => { if (alive) setDirectory([]); })
+      .finally(() => { if (alive) setDirectoryLoaded(true); });
+    return () => { alive = false; };
+  }, [selectedCity.id]);
+
   useEffect(() => {
     SentinelService.getActiveSentinels().then(list => {
       setActiveSentinelsList(list);
@@ -70,25 +85,43 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
     d.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  // Useful services data
-  const servicesList = [
-    { name: 'Dépanneuses Auto 24/7', icon: '🚙', desc: 'Remorquage et assistance rapide', phone: '180 / +225 07 00 00 11' },
-    { name: 'Pharmacies de Garde', icon: '💊', desc: 'Disponibilités et gardes de nuit', phone: '+225 27 22 00 12' },
-    { name: 'Serruriers Agréés', icon: '🔑', desc: 'Intervention d’urgence sécurisée', phone: '+225 01 02 03 04' },
-    { name: 'Gardiennage Privé', icon: '🛡️', desc: 'Protection événementielle et lieux', phone: '+225 05 06 07 08' },
-  ];
+  // Services utiles : uniquement les fiches saisies par le Fondateur pour cette ville
+  const servicesList = directory
+    .filter(e => e.kind === 'service')
+    .sort((x, y) => Number(isOnDutyNow(y)) - Number(isOnDutyNow(x)))
+    .map(e => ({
+      name: e.name,
+      icon: categoryOf(e.category)?.icon || '📍',
+      desc: e.description || categoryOf(e.category)?.label || '',
+      phone: e.phone,
+      address: e.address,
+      hours: e.open24h ? 'Ouvert 24h/24' : e.hours,
+      onDuty: isOnDutyNow(e),
+    }));
 
   const filteredServices = servicesList.filter(s =>
     s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     s.desc.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  // Strategic hubs in the metropolis
-  const strategicHubs = [
-    { name: `Centre Hospitalier de ${selectedCity.name}`, type: 'Santé Urgence', icon: Ambulance, color: 'text-red-500 light:text-red-600', badge: 'Ouvert 24h/24', phone: '185' },
-    { name: `Commissariat Central - ${selectedCity.name}`, type: 'Sécurité Publique', icon: ShieldCheck, color: 'text-blue-500 light:text-blue-600', badge: 'Secteur Protégé', phone: '170 / 110' },
-    { name: `Caserne Principale Sapeurs-Pompiers`, type: 'Secours Civils', icon: Building2, color: 'text-amber-500 light:text-amber-600', badge: 'Garde Active', phone: '180' },
+  // Lieux stratégiques : fiches du Fondateur ; à défaut, les numéros d'urgence nationaux (sans lieu précis)
+  const hubIcon = (cat: string) => (cat === 'hopital' ? Ambulance : cat === 'police' ? ShieldCheck : Building2);
+  const hubColor = (cat: string) => (cat === 'hopital' ? 'text-red-500 light:text-red-600' : cat === 'police' ? 'text-blue-500 light:text-blue-600' : 'text-amber-500 light:text-amber-600');
+  const directoryHubs = directory.filter(e => e.kind === 'hub').map(e => ({
+    name: e.name,
+    type: categoryOf(e.category)?.label || 'Lieu',
+    icon: hubIcon(e.category),
+    color: hubColor(e.category),
+    badge: e.open24h ? 'Ouvert 24h/24' : (e.hours || (e.address ? e.address : '')),
+    phone: e.phone,
+    address: e.address,
+  }));
+  const nationalHubs = [
+    { name: 'SAMU — Urgences médicales', type: 'Santé Urgence', icon: Ambulance, color: 'text-red-500 light:text-red-600', badge: 'Numéro national', phone: '185', address: '' },
+    { name: 'Police secours', type: 'Sécurité Publique', icon: ShieldCheck, color: 'text-blue-500 light:text-blue-600', badge: 'Numéro national', phone: '170 / 110', address: '' },
+    { name: 'Sapeurs-pompiers', type: 'Secours Civils', icon: Building2, color: 'text-amber-500 light:text-amber-600', badge: 'Numéro national', phone: '180', address: '' },
   ];
+  const strategicHubs = directoryHubs.length > 0 ? directoryHubs : nationalHubs;
 
   return (
     <div className="w-full min-h-full px-3.5 sm:px-6 py-3 pb-36 space-y-5 sm:space-y-7 animate-in fade-in duration-200 touch-pan-y overscroll-y-contain [webkit-overflow-scrolling:touch]">
@@ -267,10 +300,15 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             <span className="text-[11px] font-bold text-[#D4AF37] light:text-[#A98720]">Agréés AfriSOS</span>
           </div>
 
+          {directoryLoaded && filteredServices.length === 0 && (
+            <p data-testid="services-empty" className="text-center text-[11px] text-gray-400 light:text-[#6B6661] py-6 rounded-2xl border border-dashed border-gray-800 light:border-[#E5E0D5]">
+              Bientôt disponible : les services utiles de {selectedCity.name} seront ajoutés ici.
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
             {filteredServices.map((srv) => (
               <div
-                key={srv.name}
+                key={`${srv.name}-${srv.phone}`}
                 onClick={() => setActiveService(srv)}
                 className="p-4 sm:p-5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] flex items-center gap-4 min-h-[80px] shadow-sm hover:border-[#D4AF37] active:scale-[0.98] transition-all cursor-pointer group"
               >
@@ -282,7 +320,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                     {srv.name}
                   </h3>
                   <p className="text-[11px] text-gray-400 light:text-[#6B6661] mt-0.5 truncate">
-                    {srv.desc}
+                    {srv.onDuty && <span className="text-emerald-400 font-bold mr-1">De garde ·</span>}{srv.desc}
                   </p>
                 </div>
                 <ChevronRight className="w-4.5 h-4.5 text-gray-500 light:text-[#8C867E] shrink-0 group-hover:translate-x-0.5 transition-transform" />
@@ -461,14 +499,23 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             </div>
 
             <div className="space-y-3">
-              <p className="text-xs text-gray-300 light:text-[#57524D] leading-relaxed">
-                {activeService.desc}. Réseau partenaire certifié AfriSOS disponible 24h/24 dans la métropole de {selectedCity.name}.
-              </p>
+              <div className="space-y-1">
+                {activeService.desc && <p className="text-xs text-gray-300 light:text-[#57524D] leading-relaxed">{activeService.desc}</p>}
+                {activeService.address && <p className="text-[11px] text-gray-400 light:text-[#6B6661]">📍 {activeService.address}</p>}
+                {activeService.hours && <p className="text-[11px] text-gray-400 light:text-[#6B6661]">🕒 {activeService.hours}</p>}
+                {activeService.onDuty && <p className="text-[11px] text-emerald-400 font-bold">✅ De garde actuellement</p>}
+              </div>
 
-              <div className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F8F5EE] border border-gray-800 light:border-[#E5E0D5] flex items-center justify-between text-xs font-bold">
+              {activeService.phone && (<div className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F8F5EE] border border-gray-800 light:border-[#E5E0D5] flex items-center justify-between text-xs font-bold">
                 <span className="text-gray-400">Assistance téléphonique :</span>
                 <span className="text-[#D4AF37] font-mono">{activeService.phone}</span>
-              </div>
+              </div>)}
+              {activeService.phone && (
+                <a href={`tel:${String(activeService.phone).split('/')[0].replace(/\s+/g, '')}`} data-testid="service-call" className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2">
+                  <Phone className="w-4 h-4" />
+                  <span>Appeler</span>
+                </a>
+              )}
 
               <div className="pt-2 flex flex-col gap-2">
                 {showMonetization && (
@@ -528,19 +575,22 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                 <span className="font-bold text-[#171513] dark:text-white">{activeHub.type}</span>
               </div>
 
-              <div className="flex items-center justify-between text-xs p-3 rounded-2xl bg-[#141414] light:bg-[#F8F5EE]">
-                <span className="text-gray-400">Numéro direct d'urgence :</span>
-                <span className="font-mono font-bold text-red-400">{activeHub.phone}</span>
-              </div>
+              {activeHub.phone && (
+                <div className="flex items-center justify-between text-xs p-3 rounded-2xl bg-[#141414] light:bg-[#F8F5EE]">
+                  <span className="text-gray-400">Numéro direct d'urgence :</span>
+                  <span className="font-mono font-bold text-red-400">{activeHub.phone}</span>
+                </div>
+              )}
 
               <div className="pt-2 flex flex-col gap-2">
-                <a
+                {activeHub.address && <p className="text-[11px] text-gray-400 light:text-[#6B6661]">📍 {activeHub.address}</p>}
+                {activeHub.phone && <a
                   href={`tel:${activeHub.phone.split('/')[0].trim()}`}
                   className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all"
                 >
                   <Phone className="w-4 h-4" />
-                  <span>Appeler le Centre d'Urgence ({activeHub.phone})</span>
-                </a>
+                  <span>Appeler ({activeHub.phone})</span>
+                </a>}
                 <button
                   onClick={() => setActiveHub(null)}
                   className="w-full py-2.5 rounded-xl bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] font-bold text-xs text-gray-300 light:text-[#171513]"
