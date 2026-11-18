@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Sparkles, ShieldAlert, MapPin, AlertTriangle } from 'lucide-react';
+import { Sparkles, ShieldAlert, MapPin, AlertTriangle } from 'lucide-react';
+import { PopupHeader } from '../Navigation/PopupHeader';
 import { CityPreset, Incident, Alert } from '../../types';
 import { filterIncidentsForCity, filterAlertsForCity } from '../../data/locations';
 import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
@@ -24,6 +25,13 @@ const SEVERITY_LABEL: Record<string, string> = { critique: 'Critique', eleve: '�
 export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, onClose, selectedCity, incidents, onOpenCopilot }) => {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [founderMessage, setFounderMessage] = useState('');
+  // Rafraîchit le calcul chaque minute (un signalement qui expire disparaît sans rouvrir la page).
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!isOpen) return;
+    const t = setInterval(() => setTick(n => n + 1), 60000);
+    return () => clearInterval(t);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -66,7 +74,7 @@ export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, on
     } catch {
       return [];
     }
-  }, [incidents, selectedCity]);
+  }, [incidents, selectedCity, tick]);
 
   const cityAlerts = useMemo(() => {
     try {
@@ -92,23 +100,13 @@ export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, on
   const card = 'rounded-2xl bg-white/5 light:bg-[#FFFFFF] border border-white/10 light:border-[#E5E0D5] p-3.5';
 
   return (
-    <div data-testid="daily-summary-modal" className="fixed inset-0 z-[260] bg-[#0A0A0A] light:bg-[#FAF7F0] overflow-y-auto" role="dialog" aria-modal="true">
-      <div className="max-w-md mx-auto p-4 pb-10 space-y-3 text-[#F5F1E6] light:text-[#2D2821]">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#D4AF37] light:text-[#8C6D1F] flex items-center gap-1">
-              <Sparkles className="w-3 h-3" /> Sommaire du jour
-            </p>
-            <h2 className="text-lg font-black flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0" /> {selectedCity.name}
-            </h2>
-            <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] capitalize">{today}</p>
-          </div>
-          <button type="button" aria-label="Fermer" onClick={onClose} className="p-2 rounded-full bg-[#2A2622] text-[#F5F1E6] border border-[#D4AF37]/40 light:bg-[#EFE9DD] light:text-[#2D2821] light:border-[#D8D0C2] cursor-pointer">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <div data-testid="daily-summary-modal" data-desktop-overlay="true" className="fixed inset-0 z-[260] flex items-end sm:items-center justify-center bg-black/80 light:bg-black/45 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in" role="dialog" aria-modal="true" onClick={onClose}>
+      <div
+        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/30 light:border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[88vh] overflow-y-auto font-sans animate-bottom-sheet text-[#F5F1E6] light:text-[#2D2821]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <PopupHeader icon={Sparkles} title="Sommaire du jour" subtitle={<span className="capitalize">{selectedCity.name} • {today}</span>} onClose={onClose} />
+        <div className="p-4 pb-10 space-y-3">
         {founderMessage && (
           <div className="rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/40 p-3.5 text-[12px] font-bold text-[#D4AF37] light:text-[#8C6D1F] whitespace-pre-line">
             📢 {founderMessage}
@@ -160,6 +158,7 @@ export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, on
           </button>
         )}
         <p className="text-[10px] text-center text-[#B8B3A5] light:text-[#756F66]">Calculé sur ton téléphone à partir des signalements et alertes de ta zone.</p>
+        </div>
       </div>
     </div>
   );
