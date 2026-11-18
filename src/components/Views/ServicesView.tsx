@@ -172,6 +172,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const isFounderViewer = FounderSandboxService.isFounder(simUser, simFirebaseUser);
   const [showClientSim, setShowClientSim] = useState(false);
   const [profileOpenId, setProfileOpenId] = useState<string | null>(null);
+  const [partnerReviews, setPartnerReviews] = useState<Record<string, Array<{ stars: number; comment: string }>>>({});
 
 
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
@@ -1026,14 +1027,43 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                         <div className="mt-3 pt-3 border-t border-[#181818] light:border-[#D8D0C2]">
                           <button
                             type="button"
-                            onClick={() => setProfileOpenId(profileOpenId === partner.partnerId ? null : partner.partnerId)}
+                            onClick={() => {
+                              const opening = profileOpenId !== partner.partnerId;
+                              setProfileOpenId(opening ? partner.partnerId : null);
+                              if (opening && partnerReviews[partner.partnerId] === undefined) {
+                                const pid = partner.partnerId;
+                                (async () => {
+                                  try {
+                                    const token = await (auth.currentUser as any)?.getIdToken?.();
+                                    const r = await fetch(`/api/services/partner-reviews?partnerId=${encodeURIComponent(pid)}`, { headers: { Authorization: `Bearer ${token}` } });
+                                    const j = await r.json().catch(() => ({}));
+                                    setPartnerReviews(m => ({ ...m, [pid]: j.success && Array.isArray(j.reviews) ? j.reviews : [] }));
+                                  } catch {
+                                    setPartnerReviews(m => ({ ...m, [pid]: [] }));
+                                  }
+                                })();
+                              }
+                            }}
                             className="w-full flex items-center justify-between text-[11px] font-bold text-[#D4AF37] hover:underline cursor-pointer"
                           >
                             <span>Voir le profil et les réalisations</span>
                             <span className="font-mono text-[9px]">{profileOpenId === partner.partnerId ? 'Masquer' : 'Afficher'}</span>
                           </button>
                           {profileOpenId === partner.partnerId && (
+                            <>
                             <PartnerProfileCard profile={(partner as any).profile} jobs={(partner as any).completedJobsCount} className="mt-2.5 text-[#F5F1E6] light:text-[#2D2821]" />
+                            {(partnerReviews[partner.partnerId] || []).length > 0 && (
+                              <div className="mt-2.5 space-y-1.5">
+                                <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#B8B3A5] light:text-[#756F66]">Avis des clients</p>
+                                {(partnerReviews[partner.partnerId] || []).map((rv, idx) => (
+                                  <div key={idx} className="p-2 rounded-lg bg-[#14110f] light:bg-[#F5F1E6] border border-[#181818] light:border-[#D8D0C2] text-[11px] text-[#F5F1E6] light:text-[#2D2821]">
+                                    <span className="font-black text-[#D4AF37] light:text-[#8C6D1F]">{'★'.repeat(Math.max(0, Math.min(5, rv.stars)))}</span>
+                                    <span className="italic ml-1.5">« {rv.comment} »</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            </>
                           )}
                         </div>
                       )}

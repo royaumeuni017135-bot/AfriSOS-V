@@ -1456,6 +1456,80 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
     }
   });
 
+  // ---------------------------------------------------------------------------
+  // Avis publics : les 5 derniers commentaires (anonymes, numéros et liens masqués)
+  // ---------------------------------------------------------------------------
+  const maskContacts = (t: string) =>
+    String(t || "")
+      .replace(/https?:\/\/\S+|www\.\S+/gi, "[lien masqué]")
+      .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[e-mail masqué]")
+      .replace(/\+?\d(?:[\s.\-]?\d){5,}/g, "[numéro masqué]");
+
+  app.get("/api/services/partner-reviews", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    const partnerId = cleanText(req.query?.partnerId, 80);
+    if (!partnerId) return res.status(400).json({ success: false, error: "Prestataire manquant." });
+    if (await rateLimited(res, "partner_reviews_user", authUser.uid, 120, 60 * 60 * 1000)) return;
+    try {
+      const snap = await db.collection("serviceRequests").where("assignedPartnerId", "==", partnerId).limit(300).get();
+      const reviews: any[] = [];
+      for (const d of snap.docs) {
+        const r: any = d.data();
+        const rt = r.rating;
+        if (!rt?.stars || !rt.comment || rt.hidden === true) continue;
+        const comment = maskContacts(cleanText(rt.comment, 300));
+        if (!comment.trim()) continue;
+        reviews.push({ stars: Number(rt.stars) || 0, comment, createdAt: rt.createdAt || "" });
+      }
+      reviews.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      return res.json({ success: true, reviews: reviews.slice(0, 5) });
+    } catch (err: any) {
+      console.error("[services/partner-reviews]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.get("/api/admin/partner/reviews", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const partnerId = cleanText(req.query?.partnerId, 80);
+    if (!partnerId) return res.status(400).json({ success: false, error: "Prestataire manquant." });
+    try {
+      const snap = await f.db.collection("serviceRequests").where("assignedPartnerId", "==", partnerId).limit(300).get();
+      const items: any[] = [];
+      for (const d of snap.docs) {
+        const rt: any = (d.data() as any).rating;
+        if (!rt?.stars || !rt.comment) continue;
+        items.push({ requestId: d.id, stars: Number(rt.stars) || 0, comment: cleanText(rt.comment, 300), createdAt: rt.createdAt || "", hidden: rt.hidden === true });
+      }
+      items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      return res.json({ success: true, items: items.slice(0, 30) });
+    } catch (err: any) {
+      console.error("[admin/partner/reviews]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Chargement impossible." });
+    }
+  });
+
+  app.post("/api/admin/partner/review-hide", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const requestId = cleanText(req.body?.requestId, 80);
+    const hidden = req.body?.hidden === true;
+    if (!requestId) return res.status(400).json({ success: false, error: "Avis introuvable." });
+    try {
+      const ref = f.db.collection("serviceRequests").doc(requestId);
+      const rs = await ref.get();
+      if (!rs.exists || !(rs.data() as any)?.rating) return res.status(404).json({ success: false, error: "Avis introuvable." });
+      await ref.update({ "rating.hidden": hidden });
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[admin/partner/review-hide]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
   app.get("/api/admin/partner/reports", async (req, res) => {
     const f = await founderOnly(req, res);
     if (!f) return;
