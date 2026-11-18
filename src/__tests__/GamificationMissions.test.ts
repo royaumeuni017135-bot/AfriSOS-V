@@ -4,11 +4,14 @@ import {
   normalizeGamificationConfig,
   effectiveMission,
   pickDailyMissions,
+  sanitizeCustomMission,
+  allMissions,
 } from '../../server/gamification/missions';
 
 describe('Missions et XP par les votes', () => {
-  it('est désactivé par défaut', () => {
-    expect(normalizeGamificationConfig({}).enabled).toBe(false);
+  it('est ouvert par défaut mais le Fondateur peut le fermer', () => {
+    expect(normalizeGamificationConfig({}).enabled).toBe(true);
+    expect(normalizeGamificationConfig({ enabled: false }).enabled).toBe(false);
     expect(normalizeGamificationConfig(undefined).voteXp.minContestors).toBe(3);
   });
 
@@ -43,5 +46,16 @@ describe('Missions et XP par les votes', () => {
     expect(cfg.voteXp.like).toBe(50);
     expect(cfg.voteXp.minContestors).toBe(1);
     expect(cfg.dailyMissionCount).toBe(5);
+  });
+
+  it('accepte une mission du Fondateur cohérente et refuse les autres', () => {
+    const ok = sanitizeCustomMission({ kind: 'daily', metric: 'validationsToday', title: 'Valider 6 signalements', target: 6, xp: 20, tokens: 50 }, 'c_abcd1234');
+    expect(ok).not.toBeNull();
+    expect(ok!.tokens).toBe(0); // jetons : légendaires seulement
+    expect(sanitizeCustomMission({ kind: 'daily', metric: 'likesReceived', title: 'Mauvaise mesure', target: 1, xp: 5 }, 'c_abcd1234')).toBeNull();
+    expect(sanitizeCustomMission({ kind: 'legendary', metric: 'likesReceived', title: 'Légende', target: 2000, xp: 800, tokens: 150 }, 'c_zzzz9999')!.tokens).toBe(150);
+    expect(sanitizeCustomMission({ kind: 'long', metric: 'usageDays', title: 'ab', target: 3, xp: 5 }, 'c_abcd1234')).toBeNull();
+    const cfg = normalizeGamificationConfig({ customMissions: [ok] });
+    expect(allMissions(cfg).some(m => m.id === 'c_abcd1234')).toBe(true);
   });
 });

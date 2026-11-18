@@ -24,6 +24,8 @@ const KIND_LABELS: Record<string, string> = { daily: 'Du jour', long: 'Longues',
 export const GamificationCenter: React.FC = () => {
   const [cfg, setCfg] = useState<any>(null);
   const [catalog, setCatalog] = useState<any[]>([]);
+  const [metrics, setMetrics] = useState<Record<string, string>>({});
+  const [form, setForm] = useState({ kind: 'daily', title: '', description: '', metric: 'validationsToday', target: 3, xp: 10, tokens: 0 });
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -32,6 +34,7 @@ export const GamificationCenter: React.FC = () => {
     if (d.success) {
       setCfg(d.config);
       setCatalog(d.catalog || []);
+      setMetrics(d.metrics || {});
     } else setMsg(d.error || 'Chargement impossible.');
   }, []);
 
@@ -44,6 +47,30 @@ export const GamificationCenter: React.FC = () => {
     const d = await api('/api/admin/gamification/config', { method: 'POST', body: patch });
     setMsg(d.success ? okMsg : d.error || 'Enregistrement impossible.');
     if (d.success) setCfg(d.config);
+    setBusy(false);
+  };
+
+  const DAILY_METRICS = ['validationsToday', 'conversationsToday', 'summaryOpenToday', 'safetyToday', 'likesReceivedToday'];
+  const TOTAL_METRICS = ['likesReceived', 'validationsGiven', 'usageDays'];
+  const metricChoices = form.kind === 'daily' ? DAILY_METRICS : TOTAL_METRICS;
+
+  const addMission = async () => {
+    setBusy(true);
+    const d = await api('/api/admin/gamification/missions', { method: 'POST', body: { action: 'add', mission: { ...form, tokens: form.kind === 'legendary' ? form.tokens : 0 } } });
+    setMsg(d.success ? 'Mission ajoutée.' : d.error || 'Ajout impossible.');
+    if (d.success) {
+      setForm(f => ({ ...f, title: '', description: '' }));
+      await load();
+    }
+    setBusy(false);
+  };
+
+  const deleteMission = async (id: string) => {
+    if (!window.confirm('Supprimer cette mission ?')) return;
+    setBusy(true);
+    const d = await api('/api/admin/gamification/missions', { method: 'POST', body: { action: 'delete', id } });
+    setMsg(d.success ? 'Mission supprimée.' : d.error || 'Suppression impossible.');
+    await load();
     setBusy(false);
   };
 
@@ -111,6 +138,9 @@ export const GamificationCenter: React.FC = () => {
                     <input type="checkbox" checked={enabled} disabled={busy} onChange={e => save({ missionOverrides: { [m.id]: { enabled: e.target.checked } } })} />
                     <span className="truncate">{m.title}</span>
                   </label>
+                  {m.custom && (
+                    <button type="button" disabled={busy} onClick={() => deleteMission(m.id)} className="px-2 py-1 rounded-md border border-red-500/40 text-red-400 text-[10px] font-extrabold disabled:opacity-50 cursor-pointer shrink-0">Supprimer</button>
+                  )}
                   <span className="flex items-center gap-1 shrink-0">
                     <input key={`x${xp}`} type="number" defaultValue={xp} title="XP" onBlur={e => { const n = Math.round(Number(e.target.value)); if (Number.isFinite(n) && n !== xp) save({ missionOverrides: { [m.id]: { xp: n } } }); }} className={field} />
                     {kind === 'legendary' && (
@@ -123,6 +153,32 @@ export const GamificationCenter: React.FC = () => {
           </div>
         ))}
         <p className="text-[10px] opacity-70">Seules les missions légendaires peuvent donner des jetons. Les autres donnent de l'XP seulement.</p>
+      </div>
+
+      <div className="space-y-1.5 pt-2 border-t border-[#181818] light:border-[#D8D0C2]">
+        <p className="text-[11px] font-black">Ajouter une mission</p>
+        <label className="flex items-center justify-between gap-2 text-[11px]">
+          <span>Type</span>
+          <select value={form.kind} onChange={e => { const kind = e.target.value; setForm(f => ({ ...f, kind, metric: kind === 'daily' ? 'validationsToday' : 'likesReceived' })); }} className={field + ' !w-44'}>
+            <option value="daily">Du jour (disparaît à minuit)</option>
+            <option value="long">Longue (sans limite de temps)</option>
+            <option value="legendary">Légendaire (peut donner des jetons)</option>
+          </select>
+        </label>
+        <input value={form.title} maxLength={60} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Titre (ex : Valider 6 signalements)" className={field + ' !w-full'} />
+        <input value={form.description} maxLength={160} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Explication courte pour le citoyen" className={field + ' !w-full'} />
+        <label className="flex items-center justify-between gap-2 text-[11px]">
+          <span>Ce qui est mesuré</span>
+          <select value={form.metric} onChange={e => setForm(f => ({ ...f, metric: e.target.value }))} className={field + ' !w-44'}>
+            {metricChoices.map(k => <option key={k} value={k}>{metrics[k] || k}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center justify-between gap-2 text-[11px]"><span>Objectif à atteindre</span><input type="number" value={form.target} min={1} onChange={e => setForm(f => ({ ...f, target: Number(e.target.value) }))} className={field} /></label>
+        <label className="flex items-center justify-between gap-2 text-[11px]"><span>Récompense en XP</span><input type="number" value={form.xp} min={0} onChange={e => setForm(f => ({ ...f, xp: Number(e.target.value) }))} className={field} /></label>
+        {form.kind === 'legendary' && (
+          <label className="flex items-center justify-between gap-2 text-[11px]"><span>Récompense en jetons</span><input type="number" value={form.tokens} min={0} onChange={e => setForm(f => ({ ...f, tokens: Number(e.target.value) }))} className={field} /></label>
+        )}
+        <button type="button" disabled={busy || form.title.trim().length < 3} onClick={addMission} className={gold}>Ajouter la mission</button>
       </div>
     </div>
   );
