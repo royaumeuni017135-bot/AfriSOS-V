@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { InfoBubble } from '../ui/InfoBubble';
 import { Briefcase, CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { auth } from '../../config/firebase';
 import { DOSSIER_DOCS, ID_TYPES, LEGAL_FORMS, TIER_LABELS, type DossierTier } from '../../shared/partnerDossier';
@@ -55,13 +56,8 @@ const VerifyGuide: React.FC<{ a: any }> = ({ a }) => {
     ['Téléphone', a.phone || ''],
   ];
   return (
-    <div className="rounded-lg border border-[#D4AF37]/40" data-testid="partner-verify-guide">
-      <button type="button" onClick={() => setOpen(o => !o)} className="w-full flex items-center justify-between px-3 py-2 text-[11px] font-extrabold text-[#D4AF37] cursor-pointer">
-        <span>🔎 Comment vérifier ce RCCM ?</span>
-        <span>{open ? '▲ Replier' : '▼ Déplier'}</span>
-      </button>
-      {open && (
-        <div className="px-3 pb-3 space-y-2 text-[11px]">
+    <div data-testid="partner-verify-guide">
+      <InfoBubble label="🔎 Comment vérifier ce RCCM ?" title="Vérifier un RCCM" long testId="rccm-help">
           <ol className="list-decimal pl-4 space-y-1">
             <li><b>Extrait récent</b> : ouvrez « Voir : Extrait RCCM ». Il doit avoir moins de 3 mois, un cachet et une signature du greffe / CEPICI. Photo floue ou numéro seul : refusez.</li>
             <li><b>Confirmer auprès du greffe / CEPICI</b> : donnez le n° RCCM et le nom (boutons « Copier » ci-dessous) par guichet, e-mail ou téléphone. Un vrai RCCM est retrouvé tout de suite.</li>
@@ -88,8 +84,7 @@ const VerifyGuide: React.FC<{ a: any }> = ({ a }) => {
             ))}
           </div>
           <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Les sites officiels ouvrent dans un nouvel onglet : ils refusent en général d'être affichés dans une autre application.</p>
-        </div>
-      )}
+      </InfoBubble>
     </div>
   );
 };

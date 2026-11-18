@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { InfoBubble } from '../ui/InfoBubble';
 import { Target, ChevronDown, ChevronUp, Loader2, Coins } from 'lucide-react';
 import { auth } from '../../config/firebase';
 
@@ -32,7 +33,6 @@ export const MissionsPanel: React.FC = () => {
   const [tab, setTab] = useState<Tab>('daily');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [showHelp, setShowHelp] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -135,12 +135,7 @@ export const MissionsPanel: React.FC = () => {
         ))
       )}
 
-      <button type="button" onClick={() => setShowHelp(h => !h)} className="w-full flex items-center justify-between text-[11px] font-bold text-[#D4AF37] light:text-[#8C6D1F] cursor-pointer">
-        <span>Comment ça marche ?</span>
-        {showHelp ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-      </button>
-      {showHelp && (
-        <div className={`text-[11px] space-y-1.5 ${muted}`}>
+      <InfoBubble label="Comment ça marche ?" title="Missions & XP" long testId="missions-help">
           <p>• <b>L'XP</b> fait monter ton niveau et débloque les talents de Raphaël.</p>
           <p>• <b>Publier ne rapporte pas d'XP.</b> Ce sont les confirmations de ta publication ou de ton signalement (incendie, accident…) par d'autres comptes vérifiés (e-mail ou téléphone vérifié) qui en donnent : +{data.rules.like} XP par confirmation.</p>
           <p>• <b>Dire la vérité compte :</b> si {data.rules.minContestors} comptes vérifiés différents contestent une publication ou un signalement, tu perds {data.rules.dislikePenalty} XP. Tu ne perds jamais un niveau déjà atteint.</p>
@@ -148,8 +143,7 @@ export const MissionsPanel: React.FC = () => {
           <p>• Les gains par les votes sont limités à {data.rules.dailyGainCap} XP par jour.</p>
           <p>• <b>Missions du jour :</b> elles changent chaque jour et disparaissent à minuit. <b>Missions longues :</b> sans limite de temps. <b>Légendaires :</b> rares, les seules qui donnent des jetons.</p>
           <p>• Appuie sur « Récupérer » quand une mission est terminée. Ton e-mail ou ton téléphone doit être vérifié.</p>
-        </div>
-      )}
+      </InfoBubble>
     </div>
   );
 };

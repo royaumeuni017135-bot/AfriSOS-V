@@ -148,6 +148,8 @@ describe('securityPackService & SecurityPackModal', () => {
 
       expect(screen.getByText(/Alertes aujourd'hui : 1 sur 2/i)).toBeTruthy();
       expect(screen.getByText(/Comment ça marche \?/i)).toBeTruthy();
+      // L'explication sort maintenant dans une bulle : on touche le bouton pour la lire.
+      fireEvent.click(screen.getByText(/Comment ça marche \?/i));
       expect(
         screen.getByText(
           /Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance/i

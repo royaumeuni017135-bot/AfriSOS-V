@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { InfoBubble } from '../ui/InfoBubble';
 import { 
   X, Coins, ShoppingBag, Sparkles, RefreshCw, CheckCircle, 
   AlertTriangle, Wallet, Plus, ShieldAlert, Lock, Tag
@@ -477,15 +478,11 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
             })}
           </div>
 
-          {/* RAPPEL UTILITÉ JETONS */}
-          <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-black/40 border border-amber-200/80 dark:border-gray-800/80 text-[10px] text-gray-700 dark:text-gray-400 space-y-1 leading-relaxed">
-            <div className="font-bold text-amber-800 dark:text-[#D4AF37] flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
-              <span>À quoi servent les Jetons Cosmétiques ?</span>
-            </div>
-            <p>
-              Les jetons de votre sacoche vous permettent de débloquer les avatars 3D d'élite, cadres de profil, auras vibrantes et insignes dans la <strong>Boutique Premium</strong>.
-            </p>
+          {/* RAPPEL UTILITÉ JETONS (bulle) */}
+          <div className="flex">
+            <InfoBubble label="À quoi servent les Jetons Cosmétiques ?" title="Jetons Cosmétiques" testId="satchel-help">
+              <p>Les jetons de votre sacoche vous permettent de débloquer les avatars 3D d'élite, cadres de profil, auras vibrantes et insignes dans la <strong>Boutique Premium</strong>.</p>
+            </InfoBubble>
           </div>
         </div>
 

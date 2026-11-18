@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { InfoBubble } from '../ui/InfoBubble';
 import { 
   Sparkles, 
   ShieldCheck, 
@@ -63,7 +64,6 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   onBack
 }) => {
   const [activeFilter, setActiveFilter] = useState<'all' | 'critical' | 'accident' | 'trafic' | 'inondation' | 'route_bloquee'>('all');
-  const [expandedSituationId, setExpandedSituationId] = useState<string | null>(null);
 
   const situationsSub = useSubFeature('intelligence_situations');
   const riskMatrixSub = useSubFeature('intelligence_risk_matrix');
@@ -593,7 +593,6 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           </div>
         ) : (
           filteredSituations.map((sit) => {
-            const isExpanded = expandedSituationId === sit.id;
 
             return (
               <div 
@@ -661,38 +660,25 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                   <span>{sit.recommendation}</span>
                 </div>
 
-                {/* Expandable Score Breakdown ("Pourquoi ce score ?") - STEP 19 */}
-                <button
-                  onClick={() => setExpandedSituationId(isExpanded ? null : sit.id)}
-                  className="w-full pt-1 flex items-center justify-between text-[11px] text-gray-400 hover:text-white light:hover:text-black transition-colors border-t border-gray-800/60 light:border-gray-200"
-                >
-                  <span className="font-mono text-[#D4AF37] font-bold">
-                    {isExpanded ? 'Masquer le détail de l\'évaluation' : 'Explication du score de confiance'}
-                  </span>
-                  {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                </button>
-
-                {isExpanded && (
-                  <div className="p-3 rounded-xl bg-black/60 light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-2 text-xs animate-in fade-in">
-                    <div className="font-bold text-gray-300 light:text-gray-700 text-[11px] uppercase tracking-wider font-mono">
-                      Calcul de la confiance :
-                    </div>
+                {/* Explication du score de confiance (bulle) */}
+                <div className="pt-1 border-t border-gray-800/60 light:border-gray-200 flex">
+                  <InfoBubble label="Pourquoi ce score ?" title="Calcul de la confiance" testId={`score-help-${sit.id}`}>
                     <div className="space-y-1">
                       {sit.explanation.positiveFactors.map((f, i) => (
-                        <div key={i} className="text-emerald-400 font-mono text-[11px] flex items-center gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                        <div key={i} className="text-emerald-600 dark:text-emerald-400 text-[11px] flex items-start gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                           <span>{f}</span>
                         </div>
                       ))}
                       {sit.explanation.negativeFactors.map((f, i) => (
-                        <div key={i} className="text-amber-400 font-mono text-[11px] flex items-center gap-1.5">
-                          <XCircle className="w-3.5 h-3.5 text-amber-400" />
+                        <div key={i} className="text-amber-600 dark:text-amber-400 text-[11px] flex items-start gap-1.5">
+                          <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                           <span>{f}</span>
                         </div>
                       ))}
                     </div>
-                  </div>
-                )}
+                  </InfoBubble>
+                </div>
               </div>
             );
           })
