@@ -887,3 +887,33 @@ describe('Aide contextuelle uniforme (bulle / pop-up centré)', () => {
     expect(rd('src/components/TokenTermsNotice.tsx')).not.toContain('setOpen');
   });
 });
+
+describe('Missions : notice « comment faire » au toucher', () => {
+  const fs = require('fs');
+  const rd = (p: string) => fs.readFileSync(p, 'utf8');
+  it('chaque mission du catalogue a un guide précis', () => {
+    const ids = [...rd('server/gamification/missions.ts').matchAll(/\{ id: "([a-z]_[a-z0-9]+)"/g)].map((m: any) => m[1]);
+    expect(ids.length).toBeGreaterThan(10);
+    const g = rd('src/shared/missionGuide.ts');
+    for (const id of ids) {
+      const known = /^d_vote|^d_chat|^d_summary$|^d_safety$|^d_recv1$|^l_recv|^g_recv|^l_val50$|^l_days7$|^g_days30$/.test(id);
+      expect(known, id).toBe(true);
+    }
+    expect(g).toContain('missionGuide');
+    expect(rd('src/components/shared/MissionsPanel.tsx')).toContain('InfoAnchor');
+  });
+});
+
+describe('Bouton « Continuer avec mon numéro » lisible dans les deux thèmes', () => {
+  const fs = require('fs');
+  it('couleurs explicites clair/sombre et règle CSS limitée aux boutons à teinte pleine', () => {
+    for (const f of ['src/components/AuthRequiredModal.tsx', 'src/components/OnboardingScreen.tsx']) {
+      const s = fs.readFileSync(f, 'utf8');
+      expect(s).toContain('light:text-[#065F46]');
+      expect(s).not.toContain('bg-emerald-50 dark:bg-emerald-950/40');
+    }
+    const css = fs.readFileSync('src/index.css', 'utf8');
+    expect(css).not.toContain('.light button[class*="bg-emerald-"],');
+    expect(css).toContain('.light button[class*="bg-emerald-600"]:not([class*="bg-emerald-600/"])');
+  });
+});
