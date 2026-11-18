@@ -17699,7 +17699,8 @@ async function startServer() {
     rejectIfEmailUnverified,
     assertModuleOperationalForCitizen,
     verifyFounderAuth,
-    consumeFirestoreRateLimit
+    consumeFirestoreRateLimit,
+    founderUid: FOUNDER_UID
   });
   registerGamificationRoutes(app, gamificationDeps);
   registerDirectoryRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth });

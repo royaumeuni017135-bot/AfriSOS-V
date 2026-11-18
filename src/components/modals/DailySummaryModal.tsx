@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Sparkles, ShieldAlert, MapPin, AlertTriangle } from 'lucide-react';
+import { Sparkles, ShieldAlert, AlertTriangle } from 'lucide-react';
+import { PageHeader } from '../Navigation/PageHeader';
 import { CityPreset, Incident, Alert } from '../../types';
 import { filterIncidentsForCity, filterAlertsForCity } from '../../data/locations';
 import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
@@ -93,22 +94,14 @@ export const DailySummaryModal: React.FC<DailySummaryModalProps> = ({ isOpen, on
 
   return (
     <div data-testid="daily-summary-modal" className="fixed inset-0 z-[260] bg-[#0A0A0A] light:bg-[#FAF7F0] overflow-y-auto" role="dialog" aria-modal="true">
+      <PageHeader
+        title="Sommaire du jour"
+        subtitle={`${selectedCity.name} • ${today}`}
+        icon={Sparkles}
+        onBack={onClose}
+        className="mx-0"
+      />
       <div className="max-w-md mx-auto p-4 pb-10 space-y-3 text-[#F5F1E6] light:text-[#2D2821]">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#D4AF37] light:text-[#8C6D1F] flex items-center gap-1">
-              <Sparkles className="w-3 h-3" /> Sommaire du jour
-            </p>
-            <h2 className="text-lg font-black flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0" /> {selectedCity.name}
-            </h2>
-            <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] capitalize">{today}</p>
-          </div>
-          <button type="button" aria-label="Fermer" onClick={onClose} className="p-2 rounded-full bg-[#2A2622] text-[#F5F1E6] border border-[#D4AF37]/40 light:bg-[#EFE9DD] light:text-[#2D2821] light:border-[#D8D0C2] cursor-pointer">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
         {founderMessage && (
           <div className="rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/40 p-3.5 text-[12px] font-bold text-[#D4AF37] light:text-[#8C6D1F] whitespace-pre-line">
             📢 {founderMessage}

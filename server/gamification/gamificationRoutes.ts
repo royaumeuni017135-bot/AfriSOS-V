@@ -1,6 +1,10 @@
 import type express from "express";
 import {
   MISSION_CATALOG,
+  MISSION_METRIC_LABELS,
+  MAX_CUSTOM_MISSIONS,
+  allMissions,
+  sanitizeCustomMission,
   DEFAULT_GAMIFICATION_CONFIG,
   normalizeGamificationConfig,
   effectiveMission,
@@ -234,7 +238,7 @@ export async function runSocialXpTick(deps: GamificationDeps): Promise<{ scanned
 
   // Publications (photo / vidéo du fil) : likes et dislikes
   try {
-    const snap = await db.collection("publications").orderBy("createdAt", "desc").limit(100).get();
+    const snap = await db.collection("publications").orderBy("createdAt", "desc").limit(60).get();
     for (const doc of snap.docs) {
       const pub: any = doc.data();
       await processItem({
@@ -255,9 +259,11 @@ export async function runSocialXpTick(deps: GamificationDeps): Promise<{ scanned
   // Le suivi est écrit à part (gamificationVotes) pour ne jamais toucher au document de l'incident.
   try {
     const cutoff = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
-    const snap = await db.collection("incidents").where("createdAt", ">=", cutoff).limit(150).get();
+    const snap = await db.collection("incidents").where("createdAt", ">=", cutoff).limit(100).get();
     for (const doc of snap.docs) {
       const inc: any = doc.data();
+      // Sans aucun vote, rien à compter : on évite une lecture inutile.
+      if (!(Array.isArray(inc.confirmerIds) && inc.confirmerIds.length) && !(Array.isArray(inc.sentinelConfirmerIds) && inc.sentinelConfirmerIds.length) && !(Array.isArray(inc.contesterIds) && inc.contesterIds.length)) continue;
       const trackRef = db.collection("gamificationVotes").doc(`inc_${doc.id}`);
       const track = await trackRef.get();
       const t: any = track.exists ? track.data() : {};
@@ -316,7 +322,7 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
       return { id: m.id, kind: m.kind, title: m.title, description: m.description, target: m.target, value: Math.min(value, m.target), done: value >= m.target, claimed, xp: m.xp, tokens: m.tokens };
     };
     const daily = pickDailyMissions(state.daily.date, cfg).map(m => toView(m, state.daily.claimed.includes(m.id)));
-    const rest = MISSION_CATALOG.filter(m => m.kind !== "daily")
+    const rest = allMissions(cfg).filter(m => m.kind !== "daily")
       .map(m => effectiveMission(m, cfg))
       .filter((m): m is MissionDef => m !== null)
       .map(m => toView(m, state.claimedLong.includes(m.id)));
@@ -379,7 +385,7 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
       if (!cfg.enabled) return res.status(403).json({ success: false, error: "Les missions ne sont pas encore ouvertes." });
       const verified = await makeVerifier(deps)(c.uid);
       if (!verified) return res.status(403).json({ success: false, error: "Vérifie ton e-mail ou ton téléphone pour récupérer une récompense." });
-      const def = MISSION_CATALOG.find(m => m.id === missionId);
+      const def = allMissions(cfg).find(m => m.id === missionId);
       const mission = def ? effectiveMission(def, cfg) : null;
       if (!def || !mission) return res.status(404).json({ success: false, error: "Mission introuvable." });
       const today = todayStr();
@@ -455,8 +461,38 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
     return res.json({
       success: true,
       config: cfg,
-      catalog: MISSION_CATALOG.map(m => ({ id: m.id, kind: m.kind, title: m.title, xp: m.xp, tokens: m.tokens, target: m.target })),
+      catalog: allMissions(cfg).map(m => ({ id: m.id, kind: m.kind, title: m.title, xp: m.xp, tokens: m.tokens, target: m.target, custom: m.id.startsWith("c_") })),
+      metrics: MISSION_METRIC_LABELS,
     });
+  });
+
+  // Ajouter ou supprimer une mission personnalisée
+  app.post("/api/admin/gamification/missions", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    try {
+      const cfg = await loadGamificationConfig(f.db);
+      const action = String(req.body?.action || "");
+      let custom = [...cfg.customMissions];
+      if (action === "add") {
+        if (custom.length >= MAX_CUSTOM_MISSIONS) return res.status(409).json({ success: false, error: `Maximum ${MAX_CUSTOM_MISSIONS} missions personnalisées.` });
+        const id = `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        const mission = sanitizeCustomMission(req.body?.mission, id);
+        if (!mission) return res.status(400).json({ success: false, error: "Mission incomplète : titre (3 lettres min.), type et mesure cohérents." });
+        custom.push(mission);
+      } else if (action === "delete") {
+        const id = String(req.body?.id || "");
+        if (!custom.some(m => m.id === id)) return res.status(404).json({ success: false, error: "Mission introuvable." });
+        custom = custom.filter(m => m.id !== id);
+      } else {
+        return res.status(400).json({ success: false, error: "Action inconnue." });
+      }
+      await f.db.collection("gamification").doc("config").set({ customMissions: custom, updatedAt: new Date().toISOString() }, { merge: true });
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[admin/gamification/missions]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Enregistrement impossible." });
+    }
   });
 
   app.post("/api/admin/gamification/config", async (req, res) => {
@@ -475,6 +511,7 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
           return out;
         })(),
         tokensGranted: current.tokensGranted, // jamais modifiable à la main
+        customMissions: current.customMissions, // modifiées seulement par le formulaire dédié
       });
       await f.db.collection("gamification").doc("config").set({ ...merged, updatedAt: new Date().toISOString() }, { merge: true });
       return res.json({ success: true, config: merged });
