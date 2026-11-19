@@ -15577,7 +15577,11 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const smsEnabled = Boolean(configData?.smsServerEnabled);
 
     // 4. Verification if SMS Server is enabled and environment variables are present
-    if (!smsEnabled || !providerEnv || !apiUrlEnv || !apiKeyEnv || !senderIdEnv) {
+    // (Orange : ORANGE_SMS_AUTH suffit ; autre fournisseur HTTP : URL + clé + expéditeur)
+    const smsProviderReady = providerEnv === "ORANGE"
+      ? Boolean(process.env.ORANGE_SMS_AUTH)
+      : Boolean(apiUrlEnv && apiKeyEnv && senderIdEnv);
+    if (!smsEnabled || !providerEnv || !smsProviderReady) {
       // Même si le serveur SMS est désactivé, les contacts VERIFIED qui ont un compte AfriSOS
       // reçoivent leur notification in-app + WebPush (dans la limite du plafond par destinataire).
       const { getUtcDateString: getUtcDateStrDisabled } = await import("./src/config/securityPacks");
@@ -15858,10 +15862,12 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       allowedVerifiedContactsForInApp
     );
 
-    // 9. Choose SmsProvider
-    const smsProvider: SmsProvider = providerEnv === 'HTTP' 
-      ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
-      : new EmptySmsProvider();
+    // 9. Choose SmsProvider (Orange ou HTTP ; jamais de faux succès avec un fournisseur inconnu)
+    const smsProvider: SmsProvider = providerEnv === 'ORANGE' && process.env.ORANGE_SMS_AUTH
+      ? new OrangeSmsProvider(process.env.ORANGE_SMS_AUTH, process.env.ORANGE_SMS_SENDER || "tel:+2250000", senderIdEnv || undefined)
+      : providerEnv === 'HTTP' && apiUrlEnv && apiKeyEnv && senderIdEnv
+        ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
+        : new EmptySmsProvider();
 
     // Clean text for optimal characters count & removing accents
     const firstName = (sosData?.userName || "Un proche").split(' ')[0];

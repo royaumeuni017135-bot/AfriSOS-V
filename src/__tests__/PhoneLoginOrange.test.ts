@@ -25,3 +25,14 @@ describe('Connexion par code SMS (Orange) liée à l\'interrupteur Connexion Té
     expect(auth).toContain('new RecaptchaVerifier');
   });
 });
+
+describe('SOS envoyés aux contacts par le serveur avec Orange', () => {
+  it('la route notify-contacts accepte le fournisseur ORANGE sans exiger URL/clé HTTP', () => {
+    expect(server).toContain('const smsProviderReady = providerEnv === "ORANGE"');
+    expect(server).toContain("providerEnv === 'ORANGE' && process.env.ORANGE_SMS_AUTH");
+  });
+  it('reste commandée par l\'interrupteur serveur SMS (éteint par défaut) et ne fait jamais de faux succès', () => {
+    expect(server).toContain('!smsEnabled || !providerEnv || !smsProviderReady');
+    expect(server).toContain('new EmptySmsProvider()');
+  });
+});
