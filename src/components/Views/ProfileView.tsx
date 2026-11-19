@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { MissionsPanel } from '../shared/MissionsPanel';
+import { InfoBubble } from '../ui/InfoBubble';
 import { resetViewScrollPosition } from '../Navigation/ViewScrollContainer';
 import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
@@ -406,6 +407,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Score de confiance citoyen (mesure uniquement — userTrust/{uid})
   const [citizenReliabilityScore, setCitizenReliabilityScore] = useState<number | null>(null);
+  const [citizenTrustCounts, setCitizenTrustCounts] = useState<{ confirmed: number; contested: number; reports: number | null } | null>(null);
+  const communityPctOwn: number | null = citizenTrustCounts && citizenTrustCounts.reports ? Math.max(0, Math.min(100, Math.round((citizenTrustCounts.confirmed / citizenTrustCounts.reports) * 100))) : null;
 
   useEffect(() => {
     if (isGuest) {
@@ -427,6 +430,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             if (!cancelled) {
               setCitizenReliabilityScore(
                 typeof data?.score === 'number' ? data.score : null
+              );
+              setCitizenTrustCounts(
+                typeof data?.score === 'number'
+                  ? { confirmed: Number(data.confirmedCount) || 0, contested: Number(data.contestedCount) || 0, reports: typeof data.reportsCount === 'number' ? data.reportsCount : null }
+                  : null
               );
               return;
             }
@@ -2065,9 +2073,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1">
                 Score de Confiance Communautaire
+                <InfoBubble variant="icon" title="Deux notes différentes" long>
+                  <p><b>Confiance communautaire (en %)</b> : la part de tes signalements que d'autres citoyens ont confirmés. 7 confirmés sur 10 = 70 %.</p>
+                  <p><b>Indice de fiabilité (sur 100)</b> : une note qui part de 50 et monte quand tes signalements sont confirmés par des citoyens présents sur place, et baisse quand ils sont contestés ou jugés faux. Calculée sur les 90 derniers jours, elle ne bouge pas de plus de 10 points par jour.</p>
+                  <p>Les votes faits de chez soi, sans être sur place, ne comptent pas dans ces deux notes.</p>
+                </InfoBubble>
               </span>
               <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono text-sm">
-                {isFounder ? 99 : (user.trustScore || 50)} / 100
+                {isFounder ? '99 %' : (communityPctOwn !== null ? `${communityPctOwn} %` : 'Pas encore calculé')}
               </span>
             </div>
 
@@ -2075,20 +2088,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="w-full h-2.5 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden p-0.5 border border-gray-300 dark:border-gray-700/50">
               <div 
                 className="h-full rounded-full bg-gradient-to-r from-[#A98720] via-[#D4AF37] to-emerald-400 transition-all duration-500"
-                style={{ width: `${Math.min(100, Math.max(10, isFounder ? 99 : (user.trustScore || 50)))}%` }}
+                style={{ width: `${isFounder ? 99 : Math.max(0, Math.min(100, communityPctOwn ?? 0))}%` }}
               />
             </div>
 
             <p className="text-[10px] text-gray-500 dark:text-gray-400 flex items-center gap-1.5 pt-0.5 leading-normal">
               <Info className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-              <span>Calculé automatiquement selon vos confirmations fiables et validations de terrain.</span>
+              <span>{isFounder ? 'Compte Fondateur.' : (citizenTrustCounts && citizenTrustCounts.reports ? `${citizenTrustCounts.confirmed} signalement(s) confirmé(s) par d'autres citoyens sur ${citizenTrustCounts.reports}.` : 'Part de vos signalements confirmés par d\'autres citoyens.')}</span>
             </p>
 
             <p
               data-testid="profile-reliability-index"
               className="text-[11px] text-gray-500 dark:text-gray-400 font-mono pt-1 border-t border-gray-200/60 dark:border-gray-800/60"
             >
-              Indice de fiabilité : {citizenReliabilityScore !== null ? `${citizenReliabilityScore}/100` : 'Pas encore calculé'}
+              Indice de fiabilité : {isFounder ? '99/100' : (citizenReliabilityScore !== null ? `${citizenReliabilityScore}/100` : 'Pas encore calculé')}
             </p>
           </div>
         )}

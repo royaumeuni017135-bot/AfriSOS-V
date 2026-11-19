@@ -10,6 +10,8 @@ import { PublicationRepository } from '../repositories/PublicationRepository';
 import { IncidentRepository } from '../repositories/IncidentRepository';
 import { UserRepository } from '../repositories/UserRepository';
 import { useLiveAvatar } from '../hooks/useLiveAvatar';
+import { fetchPublicTrust, PublicTrust } from '../services/TrustPublicService';
+import { InfoBubble } from './ui/InfoBubble';
 
 export interface PublicProfileAuthor {
   authorId?: string;
@@ -159,6 +161,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
   } | null>(null);
   const [reportsTick, setReportsTick] = useState(0);
   const [serverReportsCount, setServerReportsCount] = useState<number | null>(null);
+  const [trustPublic, setTrustPublic] = useState<PublicTrust | null>(null);
 
   const isFounder = useMemo(() => (author ? isFounderAuthor(author) : false), [author]);
 
@@ -288,6 +291,17 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
     };
   }, [isOpen, author, isFounder]);
 
+  // Indicateurs de confiance réels (serveur) : indice de fiabilité et part de signalements confirmés.
+  useEffect(() => {
+    if (!isOpen || !author?.authorId) {
+      setTrustPublic(null);
+      return;
+    }
+    let cancelled = false;
+    fetchPublicTrust(author.authorId).then((t) => { if (!cancelled) setTrustPublic(t); });
+    return () => { cancelled = true; };
+  }, [isOpen, author?.authorId]);
+
   const realTotalReports = useMemo(() => {
     void reportsTick;
     if (typeof serverReportsCount === 'number') {
@@ -308,9 +322,8 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
   const displayName = getPublicAuthorName(enrichedAuthor);
 
   // Fiabilité : 99 % pour le compte Fondateur, sinon le vrai score ou valeur par défaut
-  const trustScore = isFounder
-    ? 99
-    : (liveProfileData?.trustScore ?? author.trustScore ?? (isSentinel ? 92 : 85));
+  const reliabilityValue: number | null = isFounder ? 99 : (trustPublic?.reliability ?? null);
+  const communityValue: number | null = isFounder ? 99 : (trustPublic?.communityPct ?? null);
 
   const resolvedCity = liveProfileData?.city || author.city || 'Abidjan';
   const resolvedDistrict = liveProfileData?.district || author.district || '';
@@ -426,12 +439,54 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
           <div className="p-3 rounded-2xl bg-gray-50 dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800 space-y-1">
             <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono uppercase flex items-center gap-1">
               <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-              <span>Fiabilité</span>
+              <span>Confirmés</span>
             </span>
             <span className="text-sm font-black font-mono text-emerald-600 dark:text-emerald-400 block">
-              {trustScore} %
+              {trustPublic && typeof trustPublic.confirmedCount === 'number' ? trustPublic.confirmedCount : '—'}
             </span>
           </div>
+        </div>
+
+        {/* Confiance : indice de fiabilité + confiance communautaire (valeurs réelles) */}
+        <div className="space-y-2.5 p-3 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-800/80">
+          {([
+            {
+              key: 'reliability',
+              label: 'Indice de fiabilité',
+              value: reliabilityValue,
+              suffix: '/100',
+              detail: trustPublic && !trustPublic.founder && trustPublic.reportsCount !== null
+                ? `${trustPublic.confirmedCount ?? 0} confirmé(s), ${trustPublic.contestedCount ?? 0} contesté(s) sur ${trustPublic.reportsCount} signalement(s)`
+                : null,
+              help: "Note sur 100 de la qualité de ses signalements des 90 derniers jours. Elle monte quand d'autres citoyens présents sur place confirment ses signalements, et baisse quand ils sont contestés ou jugés faux. Elle ne bouge pas de plus de 10 points par jour.",
+            },
+            {
+              key: 'community',
+              label: 'Confiance communautaire',
+              value: communityValue,
+              suffix: ' %',
+              detail: trustPublic && !trustPublic.founder && trustPublic.reportsCount
+                ? `${trustPublic.confirmedCount ?? 0} signalement(s) confirmé(s) par d'autres citoyens sur ${trustPublic.reportsCount}`
+                : null,
+              help: "Part de ses signalements qui ont été confirmés par d'autres citoyens. Exemple : 7 signalements confirmés sur 10 = 70 %.",
+            },
+          ] as const).map(row => (
+            <div key={row.key} className="space-y-1" data-testid={`public-trust-${row.key}`}>
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1">
+                  {row.label}
+                  <InfoBubble variant="icon" title={row.label}>{row.help}</InfoBubble>
+                </span>
+                <span className="font-black font-mono text-emerald-600 dark:text-emerald-400">
+                  {row.value === null ? 'Pas encore calculé' : `${row.value}${row.suffix}`}
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden">
+                <div className="h-full rounded-full bg-gradient-to-r from-[#A98720] via-[#D4AF37] to-emerald-400" style={{ width: `${row.value === null ? 0 : Math.max(0, Math.min(100, row.value))}%` }} />
+              </div>
+              {row.detail && <p className="text-[10px] text-gray-500 dark:text-gray-400">{row.detail}</p>}
+            </div>
+          ))}
         </div>
 
         {/* General Metadata */}
