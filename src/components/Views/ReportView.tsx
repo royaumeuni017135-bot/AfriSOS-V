@@ -28,8 +28,7 @@ import {
   Info, 
   Settings,
   Loader2,
-  Aperture,
-  Film
+  Aperture
 } from 'lucide-react';
 import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint, MediaItem } from '../../types';
 import { getExpirationDurationHours } from '../../config/expirationConfig';
@@ -425,6 +424,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setTrimProgress(0);
     setTrimTarget({ file: media.file, duration: seconds, mediaId: media.id });
   };
+
+  const [showCameraMenu, setShowCameraMenu] = useState(false);
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -1224,55 +1225,49 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* 7. BARRE COLLÉE EN BAS ("AJOUTER À VOTRE SIGNALEMENT") */}
       <div className="p-3 bg-[#0E0E10] light:bg-[#FFFFFF] border-t border-gray-800 light:border-[#E5E0D5] shrink-0 z-20 safe-pb afrisos-composer">
-        <div className="p-2.5 rounded-2xl bg-white/5 light:bg-black/5 border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between gap-2">
+        <div className="relative p-2.5 rounded-2xl bg-white/5 light:bg-black/5 border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-stretch gap-2">
           <span className="text-xs font-bold text-gray-300 light:text-[#171513] truncate px-1">
             Ajouter à votre signalement :
           </span>
+          {showCameraMenu && (
+            <div className="absolute bottom-full left-2 mb-2 flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#17171B] light:bg-[#FFFFFF] border border-[#D4AF37]/40 shadow-xl z-30" data-testid="report-camera-menu">
+              <label
+                className={`px-3 py-2 rounded-xl border flex items-center gap-1.5 text-[11px] font-bold cursor-pointer min-h-[36px] ${photoSub.active ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'opacity-40 bg-gray-800 text-gray-500 border-transparent'}`}
+                title="Prendre une photo"
+              >
+                <Camera className="w-4 h-4" />
+                <span>Photo</span>
+                <input type="file" accept="image/*" capture="environment" disabled={!photoSub.active} onChange={(e) => { handlePhotoSelect(e); setShowCameraMenu(false); }} className="hidden" />
+              </label>
+              <label
+                className={`px-3 py-2 rounded-xl border flex items-center gap-1.5 text-[11px] font-bold cursor-pointer min-h-[36px] ${videoSub.active ? 'bg-purple-500/10 text-purple-400 border-purple-500/30' : 'opacity-40 bg-gray-800 text-gray-500 border-transparent'}`}
+                title="Filmer une vidéo"
+              >
+                <Video className="w-4 h-4" />
+                <span>Vidéo</span>
+                <input type="file" accept="video/*" capture="environment" disabled={!videoSub.active} onChange={(e) => { handleVideoSelect(e); setShowCameraMenu(false); }} className="hidden" />
+              </label>
+              <button type="button" onClick={() => setShowCameraMenu(false)} className="p-2 rounded-xl text-gray-400 cursor-pointer" aria-label="Fermer"><X className="w-4 h-4" /></button>
+            </div>
+          )}
 
-          <div className="flex items-center gap-1 min-w-0 flex-1 justify-start overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x [&>*]:shrink-0" data-testid="report-media-buttons">
-            {/* Prendre une photo en direct (ouvre l'appareil photo du téléphone) */}
-            <label
-              className={`px-2.5 py-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center gap-1 min-h-[36px] text-[11px] font-bold ${
-                photoSub.active
+          <div className="flex items-center gap-1 w-full min-w-0 justify-start overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x [&>*]:shrink-0" data-testid="report-media-buttons">
+            {/* Caméra : un seul bouton, au choix photo ou vidéo en direct */}
+            <button
+              type="button"
+              onClick={() => setShowCameraMenu(v => !v)}
+              disabled={!photoSub.active && !videoSub.active}
+              className={`p-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center min-w-[36px] min-h-[36px] ${
+                photoSub.active || videoSub.active
                   ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500 hover:text-black'
                   : 'opacity-40 cursor-not-allowed bg-gray-800 text-gray-500'
               }`}
-              title="Prendre une photo avec l'appareil photo"
-              data-testid="report-live-photo"
+              title="Caméra : prendre une photo ou filmer"
+              aria-label="Caméra : prendre une photo ou filmer"
+              data-testid="report-camera-btn"
             >
               <Aperture className="w-4 h-4" />
-              <span>Prendre une photo</span>
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                disabled={!photoSub.active}
-                onChange={handlePhotoSelect}
-                className="hidden"
-              />
-            </label>
-
-            {/* Filmer en direct (ouvre la caméra du téléphone) */}
-            <label
-              className={`px-2.5 py-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center gap-1 min-h-[36px] text-[11px] font-bold ${
-                videoSub.active
-                  ? 'bg-purple-500/10 text-purple-400 border-purple-500/30 hover:bg-purple-500 hover:text-white'
-                  : 'opacity-40 cursor-not-allowed bg-gray-800 text-gray-500'
-              }`}
-              title="Filmer une vidéo avec la caméra"
-              data-testid="report-live-video"
-            >
-              <Film className="w-4 h-4" />
-              <span>Filmer</span>
-              <input
-                type="file"
-                accept="video/*"
-                capture="environment"
-                disabled={!videoSub.active}
-                onChange={handleVideoSelect}
-                className="hidden"
-              />
-            </label>
+            </button>
 
             {/* Photo input */}
             <label
