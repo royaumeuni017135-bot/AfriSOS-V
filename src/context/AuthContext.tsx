@@ -12,6 +12,7 @@ import {
   sendPasswordResetEmail,
   fetchSignInMethodsForEmail,
   signInWithPhoneNumber,
+  signInWithCustomToken,
   RecaptchaVerifier,
   ConfirmationResult
 } from 'firebase/auth';
@@ -1486,6 +1487,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const dailyCount = Number(localStorage.getItem(dailyKey) || '0');
     if (dailyCount >= 5) {
       throw new Error("Limite journalière d'envois de SMS atteinte pour cet appareil (5/jour max).");
+    }
+
+    // Chemin 1 : code envoyé par notre serveur via Orange (commandé par l'interrupteur « Connexion Téléphone »).
+    // Si le serveur SMS n'est pas disponible, on retombe sur l'ancien chemin Firebase ci-dessous.
+    let serverRefusal: string | null = null;
+    try {
+      const resp = await fetch('/api/auth/phone/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: normalized })
+      });
+      const data: any = await resp.json().catch(() => ({}));
+      if (resp.ok && data?.success) {
+        localStorage.setItem(lastSentKey, String(Date.now()));
+        localStorage.setItem(dailyKey, String(dailyCount + 1));
+        const orangeConfirmation = {
+          verificationId: 'server-otp',
+          confirm: async (code: string) => {
+            const r = await fetch('/api/auth/phone/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ phone: normalized, code })
+            });
+            const d: any = await r.json().catch(() => ({}));
+            if (!r.ok || !d?.success || !d?.customToken) {
+              throw new Error(d?.message || 'Code incorrect. Vérifiez et réessayez.');
+            }
+            return await signInWithCustomToken(auth!, d.customToken);
+          }
+        } as unknown as ConfirmationResult;
+        return orangeConfirmation;
+      }
+      // Limites ou refus explicites : on les affiche tels quels (pas de bascule).
+      if (resp.status === 429 || resp.status === 400) {
+        serverRefusal = data?.message || 'Demande refusée. Réessayez plus tard.';
+      }
+      // SMS_UNAVAILABLE, 403, 5xx… : on bascule sur Firebase.
+    } catch {
+      // serveur inaccessible : on continue vers Firebase
+    }
+    if (serverRefusal) {
+      setAuthError(serverRefusal);
+      throw new Error(serverRefusal);
     }
 
     try {

@@ -8933,6 +8933,128 @@ app.post("/api/founder/ussd/simulate", async (req, res) => {
   }
 });
 
+// ─── Connexion par téléphone : code envoyé par Orange (commandée par l'interrupteur « Connexion Téléphone ») ───
+async function isPhoneLoginEnabledServer(): Promise<boolean> {
+  try {
+    if (!adminDb) return false;
+    const snap = await adminDb.collection("publicConfig").doc("system").get();
+    return Boolean(snap.exists && snap.data()?.phoneLoginEnabled === true);
+  } catch {
+    return false;
+  }
+}
+
+app.post("/api/auth/phone/request", async (req, res) => {
+  try {
+    if (!(await isPhoneLoginEnabledServer())) {
+      return res.status(403).json({ success: false, error: "PHONE_LOGIN_DISABLED", message: "La connexion par téléphone est désactivée." });
+    }
+    const raw = String(req.body?.phone || "");
+    const phone = normalizePhoneNumber(raw);
+    if (!/^\+225\d{10}$/.test(phone)) {
+      return res.status(400).json({ success: false, error: "INVALID_PHONE", message: "Numéro ivoirien invalide (+225 suivi de 10 chiffres)." });
+    }
+    const phoneHash = hashPhoneNumber(phone);
+    const ipRl = await consumeFirestoreRateLimit({ scope: "phone_login_req_ip", subject: getClientIpAddress(req), max: 20, windowMs: 60 * 60 * 1000 } as any);
+    const phoneRl = await consumeFirestoreRateLimit({ scope: "phone_login_req_phone", subject: phoneHash, max: 5, windowMs: 60 * 60 * 1000 } as any);
+    if (!ipRl.allowed || !phoneRl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes de code. Réessayez plus tard." });
+    }
+    if (!adminDb) return res.status(500).json({ success: false, error: "DB_UNAVAILABLE", message: "Service indisponible." });
+
+    const ref = adminDb.collection("phoneLoginChallenges").doc(phoneHash);
+    const existing = await ref.get();
+    if (existing.exists) {
+      const createdMs = new Date(String(existing.data()?.createdAt || 0)).getTime();
+      if (Date.now() - createdMs < 60 * 1000) {
+        return res.status(429).json({ success: false, error: "COOLDOWN_ACTIVE", message: "Patientez 60 secondes avant de redemander un code." });
+      }
+    }
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const now = Date.now();
+    await ref.set({
+      otpHash: hashOtp(otp),
+      attempts: 0,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + 5 * 60 * 1000).toISOString()
+    });
+    const outcome = await sendOtpBySms(phone, otp, { forLogin: true });
+    if (!outcome.sent) {
+      await ref.delete().catch(() => {});
+      // L'application bascule alors sur l'ancien chemin (Firebase) si disponible.
+      return res.status(200).json({ success: false, error: "SMS_UNAVAILABLE", message: outcome.reason || "Envoi du SMS indisponible." });
+    }
+    return res.json({ success: true, expiresInSec: 300, message: "Code envoyé par SMS. Il est valable 5 minutes." });
+  } catch (err: any) {
+    console.error("[Phone Login Request] Erreur:", err?.message || err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Une erreur est survenue. Réessayez." });
+  }
+});
+
+app.post("/api/auth/phone/verify", async (req, res) => {
+  try {
+    if (!(await isPhoneLoginEnabledServer())) {
+      return res.status(403).json({ success: false, error: "PHONE_LOGIN_DISABLED", message: "La connexion par téléphone est désactivée." });
+    }
+    const phone = normalizePhoneNumber(String(req.body?.phone || ""));
+    const code = String(req.body?.code || "").trim();
+    if (!/^\+225\d{10}$/.test(phone) || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ success: false, error: "INVALID_INPUT", message: "Numéro ou code invalide." });
+    }
+    const ipRl = await consumeFirestoreRateLimit({ scope: "phone_login_verify_ip", subject: getClientIpAddress(req), max: 40, windowMs: 60 * 60 * 1000 } as any);
+    if (!ipRl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de tentatives. Réessayez plus tard." });
+    }
+    if (!adminDb || !adminAuth) return res.status(500).json({ success: false, error: "AUTH_UNAVAILABLE", message: "Service indisponible." });
+
+    const phoneHash = hashPhoneNumber(phone);
+    const ref = adminDb.collection("phoneLoginChallenges").doc(phoneHash);
+    const verdict: "OK" | "NONE" | "EXPIRED" | "TOO_MANY" | "BAD" = await adminDb.runTransaction(async (tx: any) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return "NONE";
+      const c: any = snap.data() || {};
+      if (new Date(String(c.expiresAt || 0)).getTime() < Date.now()) { tx.delete(ref); return "EXPIRED"; }
+      const attempts = Number(c.attempts || 0);
+      if (attempts >= 5) { tx.delete(ref); return "TOO_MANY"; }
+      const a = Buffer.from(hashOtp(code), "utf8");
+      const b = Buffer.from(String(c.otpHash || ""), "utf8");
+      const match = a.length === b.length && crypto.timingSafeEqual(a, b);
+      if (!match) { tx.update(ref, { attempts: attempts + 1 }); return "BAD"; }
+      tx.delete(ref); // code à usage unique
+      return "OK";
+    });
+    if (verdict === "NONE" || verdict === "EXPIRED") {
+      return res.status(400).json({ success: false, error: "OTP_EXPIRED", message: "Code expiré ou introuvable. Demandez un nouveau code." });
+    }
+    if (verdict === "TOO_MANY") {
+      return res.status(429).json({ success: false, error: "TOO_MANY_ATTEMPTS", message: "Trop d'essais. Demandez un nouveau code." });
+    }
+    if (verdict === "BAD") {
+      return res.status(400).json({ success: false, error: "INVALID_OTP", message: "Code incorrect." });
+    }
+
+    // Code valide : retrouver le compte de ce numéro (anciens comptes Firebase inclus) ou le créer.
+    let record: any;
+    try {
+      record = await adminAuth.getUserByPhoneNumber(phone);
+    } catch (e: any) {
+      if (e?.code === "auth/user-not-found") {
+        record = await adminAuth.createUser({ phoneNumber: phone });
+      } else {
+        throw e;
+      }
+    }
+    if (record?.disabled) {
+      return res.status(403).json({ success: false, error: "ACCOUNT_DISABLED", message: "Ce compte est suspendu." });
+    }
+    const customToken = await adminAuth.createCustomToken(record.uid);
+    return res.json({ success: true, customToken });
+  } catch (err: any) {
+    console.error("[Phone Login Verify] Erreur:", err?.message || err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Une erreur est survenue. Réessayez." });
+  }
+});
+
 // Liaisons citoyennes (utilisateurs authentifiés via token Firebase)
 app.post("/api/phone/link/request", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
@@ -13939,11 +14061,12 @@ class HttpSmsProvider implements SmsProvider {
 
 
 /** Envoie le code de vérification par SMS via le fournisseur configuré (variables SMS_* + interrupteur smsServerEnabled). */
-async function sendOtpBySms(normalizedPhone: string, otp: string): Promise<{ sent: boolean; reason?: string }> {
+async function sendOtpBySms(normalizedPhone: string, otp: string, opts?: { forLogin?: boolean }): Promise<{ sent: boolean; reason?: string }> {
   try {
     if (!adminDb) return { sent: false, reason: "Base de données indisponible." };
     const cfgSnap = await adminDb.collection("publicConfig").doc("system").get();
-    const smsEnabled = Boolean(cfgSnap.exists ? cfgSnap.data()?.smsServerEnabled : false);
+    // Connexion par téléphone : c'est l'interrupteur « Connexion Téléphone » qui commande (vérifié par la route), pas smsServerEnabled.
+    const smsEnabled = opts?.forLogin ? true : Boolean(cfgSnap.exists ? cfgSnap.data()?.smsServerEnabled : false);
     const providerEnv = process.env.SMS_PROVIDER;
     const apiUrlEnv = process.env.SMS_API_URL;
     const apiKeyEnv = process.env.SMS_API_KEY;
