@@ -939,6 +939,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       getRedirectResult(auth).then((res) => {
         if (res && res.user) {
           console.log('[Auth] Redirect result user found:', res.user.email);
+          if ((res.providerId || '').includes('google') && (res.user.providerData || []).some((p) => p?.providerId === 'password')) {
+            // Compte à mot de passe : connexion Google refusée (voir signInWithGoogle).
+            try { if (auth) firebaseSignOut(auth).catch(() => {}); } catch { /* sans gravité */ }
+            setFirebaseUser(null);
+            setAuthError("Ce compte a été créé avec une adresse e-mail et un mot de passe. Connecte-toi avec ton e-mail et ton mot de passe, pas avec Google.");
+            return;
+          }
           setFirebaseUser(res.user);
           const memberProfile = createOrLoadMemberProfile(res.user);
           setUser(memberProfile);
@@ -956,6 +963,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
     }
   }, []);
+
+  // Un compte créé avec e-mail + mot de passe ne doit pas pouvoir entrer avec le bouton Google :
+  // on referme aussitôt la session Google et on renvoie vers l'e-mail et le mot de passe.
+  const GOOGLE_BLOCKED_FOR_PASSWORD_MESSAGE = "Ce compte a été créé avec une adresse e-mail et un mot de passe. Connecte-toi avec ton e-mail et ton mot de passe, pas avec Google.";
+  const rejectGoogleForPasswordAccount = async (u: FirebaseUser | null | undefined): Promise<boolean> => {
+    try {
+      const hasPassword = (u?.providerData || []).some((p) => p?.providerId === 'password');
+      if (!hasPassword) return false;
+      try { if (auth) await firebaseSignOut(auth); } catch { /* sans gravité */ }
+      setFirebaseUser(null);
+      setAuthError(GOOGLE_BLOCKED_FOR_PASSWORD_MESSAGE);
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   const signInWithGoogle = async () => {
     setAuthError(null);
@@ -993,6 +1016,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } else {
           throw popupErr;
         }
+      }
+
+      if (res && res.user && (await rejectGoogleForPasswordAccount(res.user))) {
+        return;
       }
 
       if (res && res.user) {
