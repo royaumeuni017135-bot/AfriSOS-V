@@ -78,35 +78,38 @@ export const InfoDialog: React.FC<{ open: boolean; onClose: () => void; title?: 
 /** Bulle avec flèche ancrée sur un bouton. */
 const Bubble: React.FC<{ anchor: HTMLElement | null; onClose: () => void; title?: string; children: React.ReactNode; testId?: string }> = ({ anchor, onClose, title, children, testId }) => {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; arrowLeft: number; placement: 'top' | 'bottom'; width: number; maxH: number } | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; arrowLeft: number; placement: 'top' | 'bottom'; maxH: number } | null>(null);
   useEscapeAndBack(true, onClose);
+
+  // La largeur est connue dès le premier rendu : on mesure la hauteur avec la VRAIE largeur (pas de saut ensuite).
+  const width = typeof window === 'undefined' ? 300 : Math.min(340, window.innerWidth - MARGIN * 2);
 
   const compute = useCallback(() => {
     if (!anchor) return;
     const r = anchor.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const width = Math.min(340, vw - MARGIN * 2);
-    const bubbleH = ref.current?.offsetHeight || 140;
+    const natural = ref.current?.scrollHeight || ref.current?.offsetHeight || 140;
     const spaceBelow = vh - r.bottom - GAP - MARGIN;
     const spaceAbove = r.top - GAP - MARGIN;
-    const placement: 'top' | 'bottom' = spaceBelow >= Math.min(bubbleH, 220) || spaceBelow >= spaceAbove ? 'bottom' : 'top';
+    // Reste en bas s'il y a la place ; sinon passe en haut ; sinon prend le côté le plus spacieux.
+    const placement: 'top' | 'bottom' = spaceBelow >= natural || spaceBelow >= spaceAbove ? 'bottom' : 'top';
     const maxH = Math.max(120, placement === 'bottom' ? spaceBelow : spaceAbove);
     const cx = r.left + r.width / 2;
     const left = Math.min(Math.max(cx - width / 2, MARGIN), vw - width - MARGIN);
-    const h = Math.min(bubbleH, maxH);
-    const top = placement === 'bottom' ? r.bottom + GAP : r.top - GAP - h;
     const arrowLeft = Math.min(Math.max(cx - left, 18), width - 18);
-    setPos({ top, left, arrowLeft, placement, width, maxH });
-  }, [anchor]);
+    // En haut, on ancre par le BAS de la bulle : sa hauteur n'a aucune importance, elle ne bouge plus.
+    setPos(placement === 'bottom'
+      ? { top: r.bottom + GAP, left, arrowLeft, placement, maxH }
+      : { bottom: vh - r.top + GAP, left, arrowLeft, placement, maxH });
+  }, [anchor, width]);
 
   useLayoutEffect(() => { compute(); }, [compute, children]);
   useEffect(() => {
     const on = () => compute();
     window.addEventListener('resize', on);
     window.addEventListener('scroll', on, true);
-    const t = setTimeout(compute, 50);
-    return () => { window.removeEventListener('resize', on); window.removeEventListener('scroll', on, true); clearTimeout(t); };
+    return () => { window.removeEventListener('resize', on); window.removeEventListener('scroll', on, true); };
   }, [compute]);
 
   useEffect(() => {
@@ -126,8 +129,17 @@ const Bubble: React.FC<{ anchor: HTMLElement | null; onClose: () => void; title?
       role="dialog"
       data-testid={testId ? `${testId}-bubble` : 'info-bubble'}
       data-placement={pos?.placement}
-      style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.width ?? 300, maxHeight: pos?.maxH, visibility: pos ? 'visible' : 'hidden', transformOrigin: `${pos?.arrowLeft ?? 20}px ${pos?.placement === 'top' ? '100%' : '0%'}` }}
-      className="z-[10050] rounded-2xl bg-[var(--card)] text-[var(--text-primary)] border border-[var(--gold)]/45 shadow-2xl animate-in fade-in zoom-in-95 duration-150 flex flex-col"
+      style={{
+        position: 'fixed',
+        top: pos ? pos.top : -9999,
+        bottom: pos ? pos.bottom : undefined,
+        left: pos?.left ?? -9999,
+        width,
+        maxHeight: pos?.maxH,
+        // Invisible tant que la position n'est pas calculée : elle apparaît directement au bon endroit.
+        visibility: pos ? 'visible' : 'hidden'
+      }}
+      className="z-[10050] rounded-2xl bg-[var(--card)] text-[var(--text-primary)] border border-[var(--gold)]/45 shadow-2xl animate-in fade-in duration-100 flex flex-col"
     >
       {/* flèche vers le bouton */}
       <span

@@ -917,3 +917,15 @@ describe('Bouton « Continuer avec mon numéro » lisible dans les deux thèmes'
     expect(css).toContain('.light button[class*="bg-emerald-600"]:not([class*="bg-emerald-600/"])');
   });
 });
+
+describe('Bulles d\'aide : ouverture directe, sans saut', () => {
+  const src = readFileSync(resolve(__dirname, '../components/ui/InfoBubble.tsx'), 'utf-8');
+  it('mesure avec la vraie largeur et n\'utilise plus de recalcul différé', () => {
+    expect(src).toContain('const width = typeof window');
+    expect(src).not.toContain('setTimeout(compute');
+  });
+  it('en haut, la bulle est ancrée par le bas (indépendante de sa hauteur) et reste cachée avant d\'être placée', () => {
+    expect(src).toContain('bottom: vh - r.top + GAP');
+    expect(src).toContain("visibility: pos ? 'visible' : 'hidden'");
+  });
+});
