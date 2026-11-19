@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Lock, Loader2 } from 'lucide-react';
-import { verifyOwnPassword, sendOwnPasswordReset, translatePasswordError } from '../../services/AccountPasswordService';
+import { confirmPasswordStepOnServer, sendOwnPasswordReset, translatePasswordError } from '../../services/AccountPasswordService';
 
 interface PasswordChallengeModalProps {
   email: string;
@@ -23,7 +23,7 @@ export const PasswordChallengeModal: React.FC<PasswordChallengeModalProps> = ({ 
     setBusy(true);
     setError(null);
     try {
-      await verifyOwnPassword(password);
+      await confirmPasswordStepOnServer(password);
       onSuccess();
     } catch (err: any) {
       setError(translatePasswordError(err));

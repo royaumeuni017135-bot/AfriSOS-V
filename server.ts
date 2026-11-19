@@ -13261,13 +13261,29 @@ export function __setMockAuthUserForTests(
 }
 
 // Secure token verification helper using Firebase Admin SDK
-// Contrôle serveur « mot de passe » : un compte qui possède un mot de passe ne doit pas utiliser une session ouverte
-// uniquement avec Google. Après l'étape mot de passe de l'application, le jeton est renouvelé et porte « password ».
-// ENFORCE_PASSWORD_ON_GOOGLE_SESSIONS : absent = désactivé ; "log" = journal seulement (test) ; "true" = refus effectif.
+// Contrôle serveur « mot de passe » (toujours actif, lié à l'interrupteur « Connexion Google » du Fondateur) :
+// un compte qui possède un mot de passe ne peut pas utiliser une session ouverte avec Google tant que le mot de passe
+// n'a pas été vérifié PAR LE SERVEUR (POST /api/auth/password-step) pour cette même session Google.
 const passwordProviderCache = new Map<string, { has: boolean; at: number }>();
+const passwordStepCache = new Map<string, number>(); // uid -> auth_time (secondes) validé
+let googleLoginFlagCache: { on: boolean; at: number } | null = null;
+
+async function isGoogleLoginActive(): Promise<boolean> {
+  if (googleLoginFlagCache && Date.now() - googleLoginFlagCache.at < 60 * 1000) return googleLoginFlagCache.on;
+  let on = true;
+  try {
+    if (adminDb) {
+      const snap = await adminDb.collection("publicConfig").doc("system").get();
+      if (snap.exists && snap.data()?.googleLoginEnabled === false) on = false;
+    }
+  } catch { /* en cas de doute : actif */ }
+  googleLoginFlagCache = { on, at: Date.now() };
+  return on;
+}
+
 async function accountHasPasswordProvider(uid: string): Promise<boolean> {
   const cached = passwordProviderCache.get(uid);
-  if (cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.has;
+  if (cached && Date.now() - cached.at < 2 * 60 * 1000) return cached.has;
   try {
     const rec = await adminAuth!.getUser(uid);
     const has = (rec.providerData || []).some((p) => p?.providerId === "password");
@@ -13276,6 +13292,22 @@ async function accountHasPasswordProvider(uid: string): Promise<boolean> {
   } catch {
     return false; // en cas de doute on ne bloque personne
   }
+}
+
+async function googleSessionPasswordStepOk(uid: string, authTime: number): Promise<boolean> {
+  if (passwordStepCache.get(uid) === authTime) return true;
+  try {
+    if (adminDb) {
+      const snap = await adminDb.collection("authPasswordStep").doc(uid).get();
+      if (snap.exists && Number(snap.data()?.authTime) === authTime) {
+        passwordStepCache.set(uid, authTime);
+        return true;
+      }
+    }
+  } catch {
+    return true; // lecture impossible : on ne bloque personne
+  }
+  return false;
 }
 
 async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; picture?: string; token?: string; email_verified?: boolean; supremeFounder?: boolean } | null> {
@@ -13303,14 +13335,13 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
           return null;
         }
       }
-      const enforceMode = process.env.ENFORCE_PASSWORD_ON_GOOGLE_SESSIONS;
-      if (!isFounder && (enforceMode === "true" || enforceMode === "log") && (decodedToken as any).firebase?.sign_in_provider === "google.com") {
+      if (!isFounder && (decodedToken as any).firebase?.sign_in_provider === "google.com" && (await isGoogleLoginActive())) {
         if (await accountHasPasswordProvider(decodedToken.uid)) {
-          if (enforceMode === "true") {
-            console.warn(`[Auth Verification] Session Google refusée (mot de passe requis) UID: ${decodedToken.uid}`);
+          const authTime = Number((decodedToken as any).auth_time) || 0;
+          if (!(await googleSessionPasswordStepOk(decodedToken.uid, authTime))) {
+            console.warn(`[Auth Verification] Session Google refusée (mot de passe à confirmer) UID: ${decodedToken.uid}`);
             return null;
           }
-          console.warn(`[Auth Verification][log] Session Google d'un compte à mot de passe (serait refusée) UID: ${decodedToken.uid}`);
         }
       }
       return {
@@ -13327,6 +13358,44 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
   }
   return null;
 }
+
+// Étape « mot de passe » après une connexion Google : le SERVEUR vérifie le mot de passe auprès de Firebase.
+app.post("/api/auth/password-step", async (req, res) => {
+  try {
+    const header = req.headers.authorization;
+    const token = header && header.startsWith("Bearer ") ? header.substring(7).trim() : "";
+    if (!token || !adminAuth) return res.status(401).json({ success: false, error: "Authentification requise." });
+    const decoded: any = await adminAuth.verifyIdToken(token, true);
+    const uid = String(decoded.uid);
+    const password = String(req.body?.password || "");
+    if (!password || password.length > 200) return res.status(400).json({ success: false, error: "Mot de passe manquant." });
+    try {
+      const rl = await consumeFirestoreRateLimit({ scope: "pw_step", subject: uid, max: 8, windowMs: 15 * 60 * 1000 } as any);
+      if (!rl.allowed) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
+    } catch {
+      return res.status(503).json({ success: false, error: "Vérification anti-abus indisponible." });
+    }
+    const rec = await adminAuth.getUser(uid);
+    const hasPassword = (rec.providerData || []).some((p) => p?.providerId === "password");
+    const email = rec.email || "";
+    if (!hasPassword || !email) return res.status(400).json({ success: false, error: "Ce compte n'a pas de mot de passe." });
+    const apiKey = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
+    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, returnSecureToken: false }),
+    });
+    if (!r.ok) return res.status(403).json({ success: false, error: "Mot de passe incorrect." });
+    const authTime = Number(decoded.auth_time) || 0;
+    passwordStepCache.set(uid, authTime);
+    passwordProviderCache.set(uid, { has: true, at: Date.now() });
+    if (adminDb) await adminDb.collection("authPasswordStep").doc(uid).set({ authTime, at: new Date().toISOString() });
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error("[password-step]", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
 
 // Helper function to send VAPID Push Notification to Founder device(s)
 async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false, currentAuthUser?: any) {
