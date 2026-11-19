@@ -83,6 +83,8 @@ export async function verifyOwnPassword(password: string): Promise<void> {
   const u = auth?.currentUser;
   if (!u || !u.email) throw new Error('Compte introuvable.');
   await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, password));
+  // Renouvelle le jeton : il porte maintenant « connecté avec mot de passe » (utile au contrôle serveur).
+  try { await u.getIdToken(true); } catch { /* sans gravité */ }
 }
 
 /** Envoie l'e-mail de réinitialisation du mot de passe à l'adresse du compte connecté. */
