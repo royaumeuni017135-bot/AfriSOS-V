@@ -15645,7 +15645,8 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     // 5. Compute effective Security Pack / Free limits (dailySosSmsLimit, maxAutoContacts)
     const {
       computeEffectiveSecurityLimits,
-      getUtcDateString
+      getUtcDateString,
+      isSecurityPackEntitlementActive: isPackEntActive
     } = await import("./src/config/securityPacks");
     const [entitlementSnap, secSettingsSnap] = await Promise.all([
       adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get().catch(() => null),
@@ -15719,17 +15720,21 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const dayEndMs = Date.parse(`${utcDateStr}T23:59:59.999Z`) + 24 * 60 * 60 * 1000;
     const counterDocRef = adminDb.collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`);
     const rateLimitDocRef = adminDb.collection("rateLimits").doc(`sos_notify_${authUser.uid}_${utcDateStr}`);
+    const packEntRef = adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack");
 
     let reservedMonthlyCount = 0;
     let effectiveMonthlyLimit = 1000;
+    // null = pas de plafond de pack ; sinon nombre de SMS serveur autorisés pour ce SOS (peut être 0)
+    let packSmsAllowed: number | null = null;
 
     try {
       await adminDb.runTransaction(async (t) => {
-        const [freshSosSnap, freshConfigSnap, counterSnap, rateSnap] = await Promise.all([
+        const [freshSosSnap, freshConfigSnap, counterSnap, rateSnap, packEntSnap] = await Promise.all([
           t.get(sosDocRef),
           t.get(configDocRef),
           t.get(counterDocRef),
-          t.get(rateLimitDocRef)
+          t.get(rateLimitDocRef),
+          t.get(packEntRef)
         ]);
 
         if (!freshSosSnap.exists) {
@@ -15766,6 +15771,18 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
         }
 
         reservedMonthlyCount = smsMonthlyCount + contacts.length;
+
+        // Plafond TOTAL de SMS du pack (si le pack en définit un) : on réserve avant l'envoi, jamais de dépassement.
+        const packEntData: any = packEntSnap && packEntSnap.exists ? packEntSnap.data() : null;
+        const packCapTotal = packEntData && isPackEntActive(packEntData, nowDate.getTime()) ? Number(packEntData.smsCapTotal || 0) : 0;
+        if (packCapTotal > 0) {
+          const packUsed = Math.max(0, Number(packEntData.smsUsed || 0));
+          const packRemaining = Math.max(0, packCapTotal - packUsed);
+          packSmsAllowed = Math.min(contacts.length, packRemaining);
+          if (packSmsAllowed > 0) {
+            t.set(packEntRef, { smsUsed: packUsed + packSmsAllowed, updatedAt: reservedAtIso }, { merge: true });
+          }
+        }
 
         // WRITE PHASE: Réservation atomique avant l'envoi SMS
         t.set(sosDocRef, {
@@ -15890,7 +15907,8 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       ok: boolean;
     }> = [];
 
-    for (const c of allowedContactsForSms) {
+    const smsTargets = packSmsAllowed === null ? allowedContactsForSms : allowedContactsForSms.slice(0, packSmsAllowed);
+    for (const c of smsTargets) {
       if (!c.phone) continue;
       const cleanPhone = normalizePhoneNumber(c.phone);
 
@@ -15935,6 +15953,12 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       }
     }
 
+    // Plafond de pack : on rend au pack les SMS réservés mais non envoyés (échec ou contact ignoré).
+    if (packSmsAllowed !== null && packSmsAllowed > smsSentCount) {
+      await packEntRef.update({ smsUsed: FieldValue.increment(-(packSmsAllowed - smsSentCount)) }).catch(() => {});
+    }
+    const packSmsCapReached = packSmsAllowed !== null && packSmsAllowed < contacts.length;
+
     const isCeilingAlertActive = reservedMonthlyCount >= (effectiveMonthlyLimit * 0.8);
 
     // 11. Finalize SOS Alert Document with SMS delivery statuses
@@ -15965,9 +15989,12 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       sentCount: smsSentCount,
       inAppNotifiedCount: inAppNotifiedUserIds.length,
       inAppNotifiedUserIds,
+      packSmsCapReached,
       message: smsSentCount > 0
-        ? `${smsSentCount} SMS envoyé(s) avec succès par le serveur.`
-        : "Alerte SOS maintenue, mais l'envoi SMS aux contacts a échoué.",
+        ? `${smsSentCount} SMS envoyé(s) avec succès par le serveur.${packSmsCapReached ? " Le plafond de SMS de ton pack est atteint : envoie aussi le SOS depuis ton propre téléphone." : ""}`
+        : (packSmsCapReached
+            ? "Alerte SOS maintenue. Le plafond de SMS de ton pack est atteint : envoie le SOS depuis ton propre téléphone (gratuit)."
+            : "Alerte SOS maintenue, mais l'envoi SMS aux contacts a échoué."),
       warningAt80: isCeilingAlertActive
     });
   } catch (err: any) {
@@ -19385,7 +19412,8 @@ async function startServer() {
         specialOfferLabel,
         offerEndsAt,
         active,
-        sortOrder
+        sortOrder,
+        totalSmsCap
       } = req.body || {};
 
       const cleanId = String(id || "").trim();
@@ -19411,6 +19439,12 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "maxAutoContacts doit être un entier compris entre 1 et 5." });
       }
 
+      // Plafond total de SMS serveur du pack (0 / vide = pas de plafond)
+      const numTotalSmsCap = (totalSmsCap === undefined || totalSmsCap === null || totalSmsCap === "") ? 0 : Number(totalSmsCap);
+      if (!Number.isInteger(numTotalSmsCap) || numTotalSmsCap < 0 || numTotalSmsCap > 100000) {
+        return res.status(400).json({ success: false, error: "totalSmsCap doit être un entier compris entre 0 et 100000 (0 = sans plafond)." });
+      }
+
       const parsedOrigPrice = (originalPriceXof === null || originalPriceXof === undefined || originalPriceXof === "")
         ? null
         : Number(originalPriceXof);
@@ -19428,6 +19462,7 @@ async function startServer() {
         durationDays: numDurationDays,
         dailySosSmsLimit: numDailyLimit,
         maxAutoContacts: numMaxContacts,
+        totalSmsCap: numTotalSmsCap,
         badge: badge ? String(badge).trim() : null,
         popular: Boolean(popular),
         isSpecialOffer: Boolean(isSpecialOffer || (validOrigPrice && validOrigPrice > numPriceXof)),
