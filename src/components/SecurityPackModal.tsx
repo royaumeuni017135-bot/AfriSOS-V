@@ -686,7 +686,9 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                       <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
                         <span>• SMS sur toute la durée :</span>
                         <span className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
-                          jusqu'à {totalPeriodSms} (plafond, pas une obligation)
+                          {Number(pack.totalSmsCap) > 0
+                            ? `${pack.totalSmsCap} SMS inclus`
+                            : `jusqu'à ${totalPeriodSms} (plafond, pas une obligation)`}
                         </span>
                       </div>
                     </div>

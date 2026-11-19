@@ -729,6 +729,20 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
 
             <div>
               <label className="block text-[10px] font-mono font-bold text-gray-700 dark:text-gray-300 mb-1">
+                Total de SMS inclus (0 = sans plafond)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100000}
+                value={newPack.totalSmsCap ?? 0}
+                onChange={(e) => setNewPack({ ...newPack, totalSmsCap: Number(e.target.value) })}
+                className="w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-amber-700 dark:text-[#D4AF37] font-mono font-black text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-mono font-bold text-gray-700 dark:text-gray-300 mb-1">
                 Ordre d'affichage (sortOrder)
               </label>
               <input
@@ -1030,6 +1044,20 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
                     max={5}
                     value={pack.maxAutoContacts}
                     onChange={(e) => updateLocalPack(pack.id, { maxAutoContacts: Number(e.target.value) })}
+                    className="w-full p-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-amber-700 dark:text-[#D4AF37] font-mono font-black text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[9px] font-mono font-bold text-amber-700 dark:text-[#D4AF37] mb-0.5">
+                    Total SMS inclus (0 = sans plafond)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100000}
+                    value={pack.totalSmsCap ?? 0}
+                    onChange={(e) => updateLocalPack(pack.id, { totalSmsCap: Number(e.target.value) })}
                     className="w-full p-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-amber-700 dark:text-[#D4AF37] font-mono font-black text-xs"
                   />
                 </div>
