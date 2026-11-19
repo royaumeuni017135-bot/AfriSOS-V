@@ -13383,6 +13383,23 @@ export function __setMockAuthUserForTests(
 }
 
 // Secure token verification helper using Firebase Admin SDK
+// Contrôle serveur « mot de passe » : un compte qui possède un mot de passe ne doit pas utiliser une session ouverte
+// uniquement avec Google. Après l'étape mot de passe de l'application, le jeton est renouvelé et porte « password ».
+// ENFORCE_PASSWORD_ON_GOOGLE_SESSIONS : absent = désactivé ; "log" = journal seulement (test) ; "true" = refus effectif.
+const passwordProviderCache = new Map<string, { has: boolean; at: number }>();
+async function accountHasPasswordProvider(uid: string): Promise<boolean> {
+  const cached = passwordProviderCache.get(uid);
+  if (cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.has;
+  try {
+    const rec = await adminAuth!.getUser(uid);
+    const has = (rec.providerData || []).some((p) => p?.providerId === "password");
+    passwordProviderCache.set(uid, { has, at: Date.now() });
+    return has;
+  } catch {
+    return false; // en cas de doute on ne bloque personne
+  }
+}
+
 async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; picture?: string; token?: string; email_verified?: boolean; supremeFounder?: boolean } | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -13406,6 +13423,16 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
         if (uSnap.exists && uSnap.data()?.accountStatus === 'PENDING_DELETION') {
           console.warn(`[Auth Verification] Accès refusé pour compte en cours de suppression UID: ${decodedToken.uid}`);
           return null;
+        }
+      }
+      const enforceMode = process.env.ENFORCE_PASSWORD_ON_GOOGLE_SESSIONS;
+      if (!isFounder && (enforceMode === "true" || enforceMode === "log") && (decodedToken as any).firebase?.sign_in_provider === "google.com") {
+        if (await accountHasPasswordProvider(decodedToken.uid)) {
+          if (enforceMode === "true") {
+            console.warn(`[Auth Verification] Session Google refusée (mot de passe requis) UID: ${decodedToken.uid}`);
+            return null;
+          }
+          console.warn(`[Auth Verification][log] Session Google d'un compte à mot de passe (serait refusée) UID: ${decodedToken.uid}`);
         }
       }
       return {
