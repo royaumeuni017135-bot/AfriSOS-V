@@ -75,6 +75,8 @@ export async function addPasswordToCurrentAccount(emailInput: string, password: 
     } catch { /* sans gravité : le renvoi reste possible depuis l'app */ }
   }
   try { await u.reload(); } catch { /* sans gravité */ }
+  // Le serveur enregistre que ce mot de passe vient d'être confirmé pour la session en cours (sinon la session serait refusée).
+  try { await confirmPasswordStepOnServer(password); } catch { /* sans gravité : l'étape sera redemandée */ }
   return { verificationSent };
 }
 
@@ -93,4 +95,35 @@ export async function sendOwnPasswordReset(): Promise<void> {
   if (!u || !u.email) throw new Error('Compte introuvable.');
   auth.languageCode = 'fr';
   await sendPasswordResetEmail(auth, u.email, { url: 'https://afrisos.online', handleCodeInApp: false });
+}
+
+export const PW_STEP_OK_KEY = 'afrisos_pw_step_ok';
+
+/** Mémorise (sur cet appareil) que le mot de passe a été confirmé pour la session Google en cours. */
+export async function markPasswordStepOk(u: FirebaseUser | null | undefined): Promise<void> {
+  try {
+    if (!u) return;
+    const r = await u.getIdTokenResult();
+    localStorage.setItem(PW_STEP_OK_KEY, `${u.uid}:${r.claims?.auth_time}`);
+  } catch { /* sans gravité */ }
+}
+
+/** Le SERVEUR vérifie le mot de passe auprès de Firebase pour la session Google en cours. */
+export async function confirmPasswordStepOnServer(password: string): Promise<void> {
+  const u = auth?.currentUser;
+  if (!u) throw new Error('Tu dois être connecté.');
+  const token = await u.getIdToken();
+  const res = await fetch('/api/auth/password-step', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ password }),
+  });
+  if (res.ok) {
+    await markPasswordStepOk(u);
+    return;
+  }
+  const data = await res.json().catch(() => null);
+  if (res.status === 403) throw Object.assign(new Error('Mot de passe incorrect.'), { code: 'auth/wrong-password' });
+  if (res.status === 429) throw Object.assign(new Error(data?.error || 'Trop de tentatives.'), { code: 'auth/too-many-requests' });
+  throw new Error(data?.error || 'Vérification impossible, réessaie.');
 }
