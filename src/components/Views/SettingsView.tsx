@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { InfoBubble } from '../ui/InfoBubble';
+import { AccountPasswordSection } from '../shared/AccountPasswordSection';
 import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
 import { 
   ArrowLeft, 
@@ -1306,6 +1307,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className="space-y-2.5">
+          <AccountPasswordSection />
+
           <div className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/50 light:border-[#E5E0D5]/50 text-xs space-y-1">
             <p className="font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />

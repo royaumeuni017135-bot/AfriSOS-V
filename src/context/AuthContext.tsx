@@ -17,6 +17,8 @@ import {
   ConfirmationResult
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
+import { PasswordChallengeModal } from '../components/modals/PasswordChallengeModal';
+import { getAccountPasswordInfo } from '../services/AccountPasswordService';
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore, getFirebaseConfigStatus } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
@@ -255,6 +257,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
   const [showSignOutModal, setShowSignOutModal] = useState<boolean>(false);
   const [pendingSignOutCallback, setPendingSignOutCallback] = useState<(() => void) | null>(null);
+  // Étape « mot de passe » après une connexion Google, pour les comptes qui ont ajouté un mot de passe de protection.
+  const PW_CHALLENGE_KEY = 'afrisos_pw_challenge_uid';
+  const [pendingPasswordChallenge, setPendingPasswordChallenge] = useState<boolean>(false);
+  useEffect(() => {
+    try {
+      const pendingUid = sessionStorage.getItem(PW_CHALLENGE_KEY);
+      setPendingPasswordChallenge(Boolean(firebaseUser && pendingUid && pendingUid === firebaseUser.uid));
+    } catch {
+      setPendingPasswordChallenge(false);
+    }
+  }, [firebaseUser]);
   
   // Ref to track if ensurePublicPseudo has been called in the current session to avoid loops
   const ensurePseudoCalledInSession = useRef<string | null>(null);
@@ -937,14 +950,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Handle redirect result if any
   useEffect(() => {
     if (auth) {
-      getRedirectResult(auth).then((res) => {
+      getRedirectResult(auth).then(async (res) => {
         if (res && res.user) {
           console.log('[Auth] Redirect result user found:', res.user.email);
-          if ((res.providerId || '').includes('google') && (res.user.providerData || []).some((p) => p?.providerId === 'password')) {
-            // Compte à mot de passe : connexion Google refusée (voir signInWithGoogle).
-            try { if (auth) firebaseSignOut(auth).catch(() => {}); } catch { /* sans gravité */ }
-            setFirebaseUser(null);
-            setAuthError("Ce compte a été créé avec une adresse e-mail et un mot de passe. Connecte-toi avec ton e-mail et ton mot de passe, pas avec Google.");
+          if ((res.providerId || '').includes('google') && (await rejectGoogleForPasswordAccount(res.user))) {
             return;
           }
           setFirebaseUser(res.user);
@@ -970,8 +979,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const GOOGLE_BLOCKED_FOR_PASSWORD_MESSAGE = "Ce compte a été créé avec une adresse e-mail et un mot de passe. Connecte-toi avec ton e-mail et ton mot de passe, pas avec Google.";
   const rejectGoogleForPasswordAccount = async (u: FirebaseUser | null | undefined): Promise<boolean> => {
     try {
-      const hasPassword = (u?.providerData || []).some((p) => p?.providerId === 'password');
-      if (!hasPassword) return false;
+      const info = getAccountPasswordInfo(u);
+      if (!info.hasPassword) return false;
+      if (!info.createdWithPassword) {
+        // Compte d'origine Google qui a ajouté un mot de passe : connexion permise, mais le mot de passe est demandé avant d'ouvrir l'app.
+        try { if (u) sessionStorage.setItem(PW_CHALLENGE_KEY, u.uid); } catch { /* sans gravité */ }
+        setPendingPasswordChallenge(true);
+        return false;
+      }
       try { if (auth) await firebaseSignOut(auth); } catch { /* sans gravité */ }
       setFirebaseUser(null);
       setAuthError(GOOGLE_BLOCKED_FOR_PASSWORD_MESSAGE);
@@ -1882,6 +1897,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }}
     >
       {children}
+      {pendingPasswordChallenge && firebaseUser && (
+        <PasswordChallengeModal
+          email={firebaseUser.email || ''}
+          onSuccess={() => {
+            try { sessionStorage.removeItem(PW_CHALLENGE_KEY); } catch { /* sans gravité */ }
+            setPendingPasswordChallenge(false);
+          }}
+          onCancel={() => {
+            try { sessionStorage.removeItem(PW_CHALLENGE_KEY); } catch { /* sans gravité */ }
+            setPendingPasswordChallenge(false);
+            executeSignOut().catch(() => {});
+          }}
+        />
+      )}
     </AuthContext.Provider>
   );
 };
