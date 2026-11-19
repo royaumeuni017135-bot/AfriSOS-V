@@ -16011,6 +16011,8 @@ export interface UserTrustRecord {
   confirmedCount: number;
   contestedCount: number;
   falseCount: number;
+  /** Nombre de signalements pris en compte sur la fenêtre (pour la part confirmée). */
+  reportsCount?: number;
   dailyReferenceScore?: number;
   dailyReferenceDate?: string;
 }
@@ -16096,6 +16098,7 @@ export async function computeUserTrust(
   let confirmedCount = 0;
   let contestedCount = 0;
   let falseCount = 0;
+  let reportsCount = 0;
 
   for (const inc of authorIncidents) {
     if (!inc) continue;
@@ -16112,6 +16115,8 @@ export async function computeUserTrust(
     }
 
     // Votes des AUTRES citoyens distincts (un auteur ne peut jamais confirmer ses propres signalements)
+    reportsCount += 1;
+
     // Règle « sur place » (activée par le serveur sur le signalement) : seuls les votes vérifiés comptent.
     const onSiteRuleOn = inc.onSiteRule === true;
     const verifiedConfirmSet = new Set<string>(Array.isArray(inc.verifiedConfirmerIds) ? inc.verifiedConfirmerIds : []);
@@ -16253,7 +16258,8 @@ export async function computeUserTrust(
     updatedAt: nowIso,
     confirmedCount,
     contestedCount,
-    falseCount
+    falseCount,
+    reportsCount
   };
 
   // 5. Persistance dans userTrust/{uid}
@@ -16418,7 +16424,8 @@ export async function handleGetMyTrust(req: express.Request, res: express.Respon
       updatedAt: record.updatedAt,
       confirmedCount: record.confirmedCount ?? 0,
       contestedCount: record.contestedCount ?? 0,
-      falseCount: record.falseCount ?? 0
+      falseCount: record.falseCount ?? 0,
+      reportsCount: typeof record.reportsCount === "number" ? record.reportsCount : null
     });
   } catch (err: any) {
     console.error("[GET /api/trust/me Error]:", err?.message || err);
@@ -16427,6 +16434,44 @@ export async function handleGetMyTrust(req: express.Request, res: express.Respon
 }
 
 app.get("/api/trust/me", handleGetMyTrust);
+
+// Route publique (connecté) : indicateurs de confiance affichables sur le profil public d'un auteur.
+// Ne renvoie que des chiffres agrégés : indice de fiabilité /100 et part de signalements confirmés.
+app.get("/api/trust/public/:uid", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser?.uid) return res.status(401).json({ error: "Authentification requise." });
+    const targetUid = String(req.params?.uid || "").trim().slice(0, 128);
+    if (!targetUid) return res.status(400).json({ error: "Identifiant requis." });
+    // Le Fondateur est affiché à 99 sur les deux indicateurs.
+    if (targetUid === FOUNDER_UID) {
+      return res.json({ exists: true, founder: true, reliability: 99, communityPct: 99, confirmedCount: null, contestedCount: null, reportsCount: null });
+    }
+    if (!adminDb) return res.json({ exists: false });
+    try {
+      const rl = await consumeFirestoreRateLimit({ scope: "trust_public", subject: authUser.uid, max: 120, windowMs: 60 * 60 * 1000 } as any);
+      if (!rl.allowed) return res.status(429).json({ error: "Trop de demandes." });
+    } catch { /* anti-abus indisponible : on continue sans bloquer la lecture */ }
+    const snap = await adminDb.collection("userTrust").doc(targetUid).get();
+    if (!snap.exists) return res.json({ exists: false });
+    const r = snap.data() as UserTrustRecord;
+    const reports = typeof r.reportsCount === "number" ? r.reportsCount : null;
+    const confirmed = r.confirmedCount ?? 0;
+    const communityPct = reports && reports > 0 ? Math.max(0, Math.min(100, Math.round((confirmed / reports) * 100))) : null;
+    return res.json({
+      exists: typeof r.score === "number",
+      founder: false,
+      reliability: typeof r.score === "number" ? r.score : null,
+      communityPct,
+      confirmedCount: confirmed,
+      contestedCount: r.contestedCount ?? 0,
+      reportsCount: reports
+    });
+  } catch (err: any) {
+    console.error("[GET /api/trust/public Error]:", err?.message || err);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
 
 // Route 2 : GET /api/admin/trust/:uid (réservé au fondateur)
 export async function handleGetAdminUserTrust(req: express.Request, res: express.Response) {
