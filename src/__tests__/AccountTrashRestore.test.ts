@@ -20,3 +20,9 @@ describe('Corbeille de comptes : suppression et restauration', () => {
     expect(auth).toContain('uSnap.metadata?.fromCache');
   });
 });
+
+describe('Connexion Google : même règle « mot de passe » côté serveur et côté application', () => {
+  it("un compte créé avec mot de passe n'est pas bloqué par l'étape mot de passe", () => {
+    expect(server).toContain('providers.includes("password") && providers[0] !== "password"');
+  });
+});
