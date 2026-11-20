@@ -10846,6 +10846,16 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       return citizenSkills[skillId] === true;
     };
 
+    // Boutons liés à une compétence : le serveur refuse tant que la compétence n'est pas débloquée (Fondateur exempté)
+    if (imageBase64 && !hasCitizenSkill('visual_analysis')) {
+      res.status(403).json({ error: "L'analyse de photo n'est pas encore débloquée. Débloque la compétence « Vision des Preuves » pour l'utiliser.", code: "SKILL_LOCKED", skillId: "visual_analysis" });
+      return;
+    }
+    if (req.body?.liveMode === true && !hasCitizenSkill('voice_live')) {
+      res.status(403).json({ error: "Le mode Live n'est pas encore débloqué. Débloque la compétence « Compagnon de nuit » pour l'utiliser.", code: "SKILL_LOCKED", skillId: "voice_live" });
+      return;
+    }
+
     const sanitizeGpsForLog = (loc: any) => {
       if (!loc || typeof loc !== 'object') return null;
       if (typeof loc.lat === 'number' && typeof loc.lng === 'number') {

@@ -37,6 +37,7 @@ export interface CopilotQueryContext {
   unlockedSkills?: Record<string, boolean>;
   imageBase64?: string;
   imageMimeType?: string;
+  liveMode?: boolean;
   signal?: AbortSignal;
 }
 
@@ -318,10 +319,26 @@ export class CopilotService {
             disabledModules: disabledModulesList,
             imageBase64: context.imageBase64,
             imageMimeType: context.imageMimeType,
+            liveMode: context.liveMode === true,
             guestId,
             sessionId
           })
         });
+
+        if (res.status === 403) {
+          const lockedData = await res.json().catch(() => null);
+          if (lockedData?.code === 'SKILL_LOCKED') {
+            return {
+              message: {
+                id: `copilot_${Date.now()}`,
+                sender: 'copilot',
+                text: lockedData.error || "Cette fonction n'est pas encore débloquée.",
+                timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+              } as CopilotMessage,
+              useLocalEngine: false
+            };
+          }
+        }
 
         if (res.ok) {
           const data = await res.json();

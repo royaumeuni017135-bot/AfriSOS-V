@@ -1690,6 +1690,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         unlockedSkills: progress?.skills,
         imageBase64: attachedImage?.base64,
         imageMimeType: attachedImage?.mimeType,
+        liveMode: isLiveRef.current,
         signal: controller.signal
       });
 
