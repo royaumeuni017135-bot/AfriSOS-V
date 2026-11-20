@@ -1,0 +1,58 @@
+import { auth } from '../config/firebase';
+
+export interface GateRiddle { id: string; title: string; text: string }
+export interface GateStatus {
+  armed: boolean;
+  configured: boolean;
+  setupOpen: boolean;
+  passed: boolean;
+  trapped: boolean;
+  riddles: GateRiddle[];
+}
+
+async function call(path: string, method: 'GET' | 'POST', body?: any): Promise<{ status: number; data: any }> {
+  const token = await auth?.currentUser?.getIdToken();
+  const res = await fetch(path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+
+export const FounderGateService = {
+  async status(): Promise<GateStatus | null> {
+    try {
+      const { status, data } = await call('/api/founder-gate/status', 'GET');
+      if (status !== 200) return null;
+      return data as GateStatus;
+    } catch {
+      return null;
+    }
+  },
+  async attempt(answer: string): Promise<{ ok: boolean; trap?: boolean; error?: string; remaining?: number }> {
+    try {
+      const { data } = await call('/api/founder-gate/attempt', 'POST', { answer });
+      return data;
+    } catch {
+      return { ok: false, error: 'Connexion impossible. Réessaie.' };
+    }
+  },
+  async setup(secret: string): Promise<{ ok?: boolean; recoveryCode?: string; error?: string }> {
+    try {
+      const { data } = await call('/api/founder-gate/setup', 'POST', { secret });
+      return data;
+    } catch {
+      return { error: 'Connexion impossible. Réessaie.' };
+    }
+  },
+  async recover(recoveryCode: string, newSecret: string): Promise<{ ok?: boolean; recoveryCode?: string; error?: string }> {
+    try {
+      const { data } = await call('/api/founder-gate/recover', 'POST', { recoveryCode, newSecret });
+      return data;
+    } catch {
+      return { error: 'Connexion impossible. Réessaie.' };
+    }
+  },
+};
