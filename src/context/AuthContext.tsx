@@ -1196,7 +1196,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return "Aucun compte trouvé avec cette adresse e-mail. Vous pouvez créer votre compte.";
     }
     if (code === 'auth/invalid-credential') {
-      return "Identifiants invalides ou compte inexistant.";
+      return "E-mail ou mot de passe incorrect. Si ton compte a été créé avec Google, utilise le bouton Google. Sinon, touche « Mot de passe oublié ».";
     }
     if (code === 'auth/email-already-in-use') {
       return "Cette adresse e-mail est déjà utilisée. Connectez-vous avec votre mot de passe ou utilisez « Mot de passe oublié ».";
@@ -1347,6 +1347,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const email = validateEmailFormat(rawEmail);
     if (!isFirebaseConfigured || !auth) {
       throw new Error("Configuration Firebase non disponible.");
+    }
+
+    // Chemin 1 : e-mail envoyé par AfriSOS (expéditeur « AfriSOS »). Secours : e-mail Firebase.
+    const neutralMessage = "Si ce compte existe, un e-mail vient d'être envoyé avec les instructions pour réinitialiser le mot de passe.";
+    try {
+      const resp = await fetch('/api/auth/password-reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      if (resp.ok) {
+        return { success: true, message: neutralMessage };
+      }
+      if (resp.status === 429) {
+        return { success: true, message: "Une demande vient d'être faite. Patiente quelques minutes avant de recommencer, et regarde aussi dans tes spams." };
+      }
+    } catch {
+      // serveur inaccessible : on utilise l'e-mail Firebase ci-dessous
     }
 
     try {

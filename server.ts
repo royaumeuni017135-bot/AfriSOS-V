@@ -22157,6 +22157,8 @@ async function startServer() {
 
   // 11b. POST /api/auth/send-verification-email : Envoi souverain de l'e-mail de validation d'adresse via Resend
   app.post("/api/auth/send-verification-email", handleSendVerificationEmail);
+  // 11c. POST /api/auth/password-reset : e-mail de réinitialisation du mot de passe avec expéditeur « AfriSOS » (secours : Firebase)
+  app.post("/api/auth/password-reset", handlePasswordResetEmail);
 
   // 3c. User: Équiper ou déséquiper un cosmétique (cadre, aura, accessoire, avatar)
   app.post("/api/avatars/equip", async (req, res) => {
@@ -25944,6 +25946,93 @@ function buildAfriSOSVerificationEmailContent(verificationLink: string): { html:
   ].join("\n");
 
   return { html, text };
+}
+
+function buildAfriSOSPasswordResetEmailContent(resetLink: string): { html: string; text: string } {
+  const base = buildAfriSOSVerificationEmailContent(resetLink);
+  const html = base.html
+    .split("Bienvenue sur AfriSOS").join("Réinitialise ton mot de passe")
+    .replace(
+      "Tu viens de créer ton compte AfriSOS, l'application qui veille sur ta sécurité et celle de ta communauté. Confirme ton adresse e-mail pour l'activer.",
+      "Tu as demandé à réinitialiser ton mot de passe AfriSOS. Touche le bouton ci-dessous pour en choisir un nouveau."
+    )
+    .replace("Valider mon adresse", "Choisir un nouveau mot de passe")
+    .replace(
+      "Pas reçu ou le lien ne marche pas ? Regarde aussi dans tes spams, puis demande un nouvel e-mail depuis l'application.",
+      "Pas reçu ou le lien ne marche pas ? Regarde aussi dans tes spams, puis refais la demande depuis l'application."
+    )
+    .replace(
+      "Si tu n'as pas créé de compte AfriSOS, ignore simplement ce message.",
+      "Si tu n'es pas à l'origine de cette demande, ignore simplement ce message : ton mot de passe ne change pas."
+    );
+  const text = [
+    "AfriSOS",
+    "",
+    "Réinitialise ton mot de passe",
+    "",
+    "Tu as demandé à réinitialiser ton mot de passe AfriSOS. Ouvre ce lien pour en choisir un nouveau :",
+    resetLink,
+    "",
+    "Si tu n'es pas à l'origine de cette demande, ignore simplement ce message : ton mot de passe ne change pas.",
+    "",
+    "L'équipe AfriSOS"
+  ].join("\n");
+  return { html, text };
+}
+
+// POST /api/auth/password-reset : e-mail de réinitialisation envoyé par AfriSOS (expéditeur « AfriSOS »), réponse toujours neutre.
+export async function handlePasswordResetEmail(req: express.Request, res: express.Response) {
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      return res.status(400).json({ success: false, error: "INVALID_EMAIL" });
+    }
+    if (!adminAuth || !adminDb) return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+
+    const ipRl = await consumeFirestoreRateLimit({ scope: "auth_pwreset_ip", subject: getClientIpAddress(req), max: 20, windowMs: 60 * 60 * 1000 } as any);
+    const emailHash = crypto.createHash("sha256").update(email).digest("hex").slice(0, 32);
+    const mailRl = await consumeFirestoreRateLimit({ scope: "auth_pwreset_email", subject: emailHash, max: 3, windowMs: 60 * 60 * 1000 } as any);
+    if (!ipRl.allowed || !mailRl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED" });
+    }
+
+    const resendApiKey = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
+    if (!resendApiKey || typeof adminAuth.generatePasswordResetLink !== "function") {
+      return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+    }
+
+    let link = "";
+    try {
+      const generated = await adminAuth.generatePasswordResetLink(email, { url: "https://afrisos.online", handleCodeInApp: false });
+      const oobCode = (new URL(generated).searchParams.get("oobCode") || "").trim();
+      if (!oobCode) return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+      link = `https://afrisos.online/auth/action?mode=resetPassword&oobCode=${encodeURIComponent(oobCode)}&continueUrl=https%3A%2F%2Fafrisos.online&lang=fr`;
+    } catch (e: any) {
+      // Compte inexistant : réponse neutre (aucune fuite sur l'existence d'une adresse)
+      if (e?.code === "auth/user-not-found" || e?.errorInfo?.code === "auth/user-not-found") {
+        return res.status(200).json({ success: true });
+      }
+      return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+    }
+
+    const { html, text } = buildAfriSOSPasswordResetEmailContent(link);
+    const resp = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: "AfriSOS <noreply@afrisos.online>",
+        reply_to: "afrisos.app@gmail.com",
+        to: email,
+        subject: "Réinitialise ton mot de passe AfriSOS",
+        html,
+        text
+      })
+    });
+    if (!resp.ok) return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+    return res.status(200).json({ success: true });
+  } catch {
+    return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+  }
 }
 
 export async function handleSendVerificationEmail(req: express.Request, res: express.Response) {

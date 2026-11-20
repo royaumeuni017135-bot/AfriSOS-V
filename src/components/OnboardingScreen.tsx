@@ -542,6 +542,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onOpenLegalT
                   id="onboardingPasswordInput"
                   name="password"
                   type={showPassword ? 'text' : 'password'}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => {

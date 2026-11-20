@@ -36,3 +36,21 @@ describe('SOS envoyés aux contacts par le serveur avec Orange', () => {
     expect(server).toContain('new EmptySmsProvider()');
   });
 });
+
+describe('Réinitialisation du mot de passe envoyée par AfriSOS', () => {
+  it('le serveur envoie l\'e-mail avec l\'expéditeur AfriSOS et répond de façon neutre', () => {
+    expect(server).toContain('"/api/auth/password-reset"');
+    expect(server).toContain('generatePasswordResetLink');
+    expect(server).toContain('auth_pwreset_email');
+    expect(server).toContain('Réinitialise ton mot de passe AfriSOS');
+  });
+  it('l\'application essaie le serveur puis retombe sur Firebase', () => {
+    expect(auth).toContain("/api/auth/password-reset");
+    expect(auth).toContain('sendPasswordResetEmail(auth, email');
+  });
+  it('les champs mot de passe n\'ont ni majuscule automatique ni correction', () => {
+    const modal = readFileSync(resolve(__dirname, '../components/AuthRequiredModal.tsx'), 'utf-8');
+    expect(modal).toContain('autoCapitalize="off"');
+    expect(modal).toContain('autoCorrect="off"');
+  });
+});
