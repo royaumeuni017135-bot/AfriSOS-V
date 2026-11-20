@@ -392,6 +392,9 @@ export const AuthRequiredModal: React.FC = () => {
                 <input
                   id="modalPasswordInput"
                   type={showPassword ? 'text' : 'password'}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => {
