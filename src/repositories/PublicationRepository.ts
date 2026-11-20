@@ -1,3 +1,4 @@
+import { explainWriteDenied } from '../utils/writeDeniedExplainer';
 import { CitizenPublication, CitizenPublicationComment, PublicationDeliveryStatus } from '../types';
 import { auth, db } from '../config/firebase';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
@@ -734,7 +735,8 @@ export class PublicationRepository {
 
       let userError = "Échec de l'enregistrement sur les serveurs AfriSOS.";
       if (err?.code === 'permission-denied' || err?.message?.includes('permission')) {
-        userError = "Autorisation refusée par Firestore (veuillez vérifier votre connexion ou votre session).";
+        const explained = await explainWriteDenied(err);
+        userError = explained.message;
       } else if (err?.code === 'deadline-exceeded' || err?.message?.includes('timeout') || err?.message?.includes('Délai')) {
         userError = "La connexion est lente. La synchronisation continue en arrière-plan.";
       } else if (err?.message) {

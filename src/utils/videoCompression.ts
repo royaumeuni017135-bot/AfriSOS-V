@@ -60,6 +60,37 @@ export async function getVideoDimensions(file: File): Promise<{ width: number; h
   });
 }
 
+/**
+ * Vie privée : retire les métadonnées (dont la position GPS de tournage) SANS ré-encoder la vidéo.
+ * Si le nettoyage est impossible, on renvoie la vidéo d'origine (l'envoi ne doit jamais être cassé).
+ */
+export async function stripVideoMetadata(file: File): Promise<File> {
+  try {
+    const ffmpeg = await loadFFmpeg();
+    const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+    const inName = 'strip_in_' + Date.now() + '.' + ext;
+    const outName = 'strip_out_' + Date.now() + '.mp4';
+    await ffmpeg.writeFile(inName, await fetchFile(file));
+    const code = await ffmpeg.exec([
+      '-i', inName,
+      '-c', 'copy',
+      '-map_metadata', '-1',
+      '-map_chapters', '-1',
+      '-movflags', '+faststart',
+      outName
+    ]);
+    const data: any = code === 0 ? await ffmpeg.readFile(outName) : null;
+    try { await ffmpeg.deleteFile(inName); } catch {}
+    try { await ffmpeg.deleteFile(outName); } catch {}
+    if (!data || data.length < 1024) return file;
+    const base = file.name.substring(0, file.name.lastIndexOf('.')) || 'video';
+    return new File([data as BlobPart], `${base}.mp4`, { type: 'video/mp4', lastModified: Date.now() });
+  } catch (e) {
+    console.warn('[VideoCompression] Nettoyage des métadonnées impossible, vidéo d\'origine conservée :', e);
+    return file;
+  }
+}
+
 export async function compressVideoBeforeUpload(
   file: File,
   onProgress?: (percent: number, statusText: string) => void,
@@ -77,8 +108,10 @@ export async function compressVideoBeforeUpload(
 
     // Si la vidéo fait déjà la résolution demandée ou moins ET moins de 15 Mo, ne pas compresser
     if (dims.height <= maxH && dims.width <= maxW && sizeMb < 15) {
+      onProgress?.(95, 'Protection de ta vie privée...');
+      const cleanedSmall = await stripVideoMetadata(file);
       onProgress?.(100, 'Vidéo déjà optimisée.');
-      return file;
+      return cleanedSmall;
     }
 
     onProgress?.(5, 'Initialisation du compresseur...');
@@ -123,6 +156,8 @@ export async function compressVideoBeforeUpload(
       '-pix_fmt', 'yuv420p',
       '-c:a', 'aac',
       '-b:a', '96k',
+      '-map_metadata', '-1',
+      '-map_chapters', '-1',
       '-movflags', '+faststart',
       outputName
     ]);
@@ -145,8 +180,10 @@ export async function compressVideoBeforeUpload(
 
     // Jamais plus lourd que l'original : on garde alors la vidéo d'origine (qualité et espace préservés).
     if (compressedFile.size >= file.size) {
+      onProgress?.(97, 'Protection de ta vie privée...');
+      const cleanedOriginal = await stripVideoMetadata(file);
       onProgress?.(100, 'Vidéo déjà optimisée.');
-      return file;
+      return cleanedOriginal;
     }
 
     onProgress?.(100, 'Compression terminée !');
@@ -203,6 +240,8 @@ export async function trimVideoFile(
         '-t', length.toFixed(3),
         '-c', 'copy',
         '-avoid_negative_ts', 'make_zero',
+        '-map_metadata', '-1',
+        '-map_chapters', '-1',
         '-movflags', '+faststart',
         copyName
       ]);
@@ -235,6 +274,8 @@ export async function trimVideoFile(
         '-pix_fmt', 'yuv420p',
         '-c:a', 'aac',
         '-b:a', '96k',
+        '-map_metadata', '-1',
+        '-map_chapters', '-1',
         '-movflags', '+faststart',
         encName
       ]);
