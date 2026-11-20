@@ -1954,6 +1954,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email={firebaseUser.email || ''}
           onSuccess={() => {
             setPendingPasswordChallenge(false);
+            // Les écrans qui ont reçu « Authentification requise » avant cette étape se rechargent
+            try { window.dispatchEvent(new Event('afrisos:password-step-ok')); } catch { /* ignore */ }
           }}
           onCancel={() => {
             setPendingPasswordChallenge(false);

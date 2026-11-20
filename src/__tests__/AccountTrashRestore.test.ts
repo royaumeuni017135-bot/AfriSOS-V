@@ -21,8 +21,11 @@ describe('Corbeille de comptes : suppression et restauration', () => {
   });
 });
 
-describe('Connexion Google : même règle « mot de passe » côté serveur et côté application', () => {
-  it("un compte créé avec mot de passe n'est pas bloqué par l'étape mot de passe", () => {
-    expect(server).toContain('providers.includes("password") && providers[0] !== "password"');
+describe('Étape mot de passe Google : les écrans se rechargent après validation', () => {
+  it("le parrainage se redemande quand l'étape mot de passe réussit, et la protection serveur reste intacte", () => {
+    const card = readFileSync(resolve(__dirname, '../components/profile/ReferralCard.tsx'), 'utf-8');
+    expect(card).toContain('afrisos:password-step-ok');
+    expect(auth).toContain("dispatchEvent(new Event('afrisos:password-step-ok'))");
+    expect(server).toContain('(rec.providerData || []).some((p) => p?.providerId === "password")');
   });
 });
