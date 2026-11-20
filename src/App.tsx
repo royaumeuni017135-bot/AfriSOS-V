@@ -1069,22 +1069,23 @@ function MainAppContent() {
   const founderViewActive = Boolean(isSuperFounder && (isFounderRoute || secondaryView === 'founder'));
   useEffect(() => {
     if (!founderViewActive) {
-      if (founderGateState !== 'idle') setFounderGateState('idle');
+      setFounderGateState('idle');
       return;
     }
-    if (founderGateState !== 'idle') return;
     let cancelled = false;
     setFounderGateState('checking');
-    FounderGateService.status().then((st) => {
+    // Si le serveur ne répond pas en 8 s, on ne laisse pas l'écran noir : le Fondateur n'est jamais enfermé par une panne
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000));
+    Promise.race([FounderGateService.status(), timeout]).then((st) => {
       if (cancelled) return;
-      if (!st) { setFounderGateState('open'); return; } // service injoignable : pas de blocage du Fondateur
+      if (!st) { setFounderGateState('open'); return; }
       setFounderGateStatus(st);
       if (st.trapped && st.armed) setFounderGateState('trap');
       else if (st.setupOpen || (st.armed && !st.passed)) setFounderGateState('locked');
       else setFounderGateState('open');
     });
     return () => { cancelled = true; };
-  }, [founderViewActive, founderGateState]);
+  }, [founderViewActive]);
 
   const openFounderDashboard = (initialTab: FounderTab = 'overview') => {
     if (!isSuperFounder) return;
