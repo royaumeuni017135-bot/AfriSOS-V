@@ -126,6 +126,9 @@ import { lazyView } from './utils/lazyView';
 // Écrans secondaires chargés à la demande (démarrage plus rapide)
 const SuperFounderDashboardView = lazyView(() => import('./components/Views/SuperFounderDashboardView').then((m) => ({ default: m.SuperFounderDashboardView })));
 const SovereignReportView = lazyView(() => import('./components/founder/SovereignReportView').then((m) => ({ default: m.SovereignReportView })));
+import { FounderRiddleGate } from './components/founder/FounderRiddleGate';
+import { FounderTrapView } from './components/founder/FounderTrapView';
+import { FounderGateService, type GateStatus } from './services/FounderGateService';
 const FounderStandalonePage = lazyView(() => import('./components/founder/FounderStandalonePage').then((m) => ({ default: m.FounderStandalonePage })));
 const UpdatesView = lazyView(() => import('./components/Views/UpdatesView').then((m) => ({ default: m.UpdatesView })));
 const LegalTextView = lazyView(() => import('./components/Views/LegalTextView').then((m) => ({ default: m.LegalTextView })));
@@ -1060,6 +1063,29 @@ function MainAppContent() {
   const [founderTargetFeedbackId, setFounderTargetFeedbackId] = useState<string | null>(null);
   const [founderInitialDeploymentTab, setFounderInitialDeploymentTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'audit'>('preview');
 
+  // Porte d'entrée du tableau Fondateur (énigmes + mot secret, vérifiés par le serveur)
+  const [founderGateState, setFounderGateState] = useState<'idle' | 'checking' | 'locked' | 'trap' | 'open'>('idle');
+  const [founderGateStatus, setFounderGateStatus] = useState<GateStatus | null>(null);
+  const founderViewActive = Boolean(isSuperFounder && (isFounderRoute || secondaryView === 'founder'));
+  useEffect(() => {
+    if (!founderViewActive) {
+      if (founderGateState !== 'idle') setFounderGateState('idle');
+      return;
+    }
+    if (founderGateState !== 'idle') return;
+    let cancelled = false;
+    setFounderGateState('checking');
+    FounderGateService.status().then((st) => {
+      if (cancelled) return;
+      if (!st) { setFounderGateState('open'); return; } // service injoignable : pas de blocage du Fondateur
+      setFounderGateStatus(st);
+      if (st.trapped && st.armed) setFounderGateState('trap');
+      else if (st.setupOpen || (st.armed && !st.passed)) setFounderGateState('locked');
+      else setFounderGateState('open');
+    });
+    return () => { cancelled = true; };
+  }, [founderViewActive, founderGateState]);
+
   const openFounderDashboard = (initialTab: FounderTab = 'overview') => {
     if (!isSuperFounder) return;
     setFounderAppOnlyMode(false);
@@ -1246,6 +1272,24 @@ function MainAppContent() {
       unsubscribeAlerts();
     };
   }, [firebaseUser?.uid]);
+
+  // PORTE FONDATEUR : tant que l'énigme n'est pas passée, aucun écran du tableau n'est affiché
+  if (founderViewActive && founderGateState !== 'open') {
+    if (founderGateState === 'locked' && founderGateStatus) {
+      return (
+        <FounderRiddleGate
+          status={founderGateStatus}
+          onPassed={() => setFounderGateState('open')}
+          onTrap={() => setFounderGateState('trap')}
+          onBack={closeFounderDashboard}
+        />
+      );
+    }
+    if (founderGateState === 'trap') {
+      return <FounderTrapView onBack={closeFounderDashboard} />;
+    }
+    return <div className="fixed inset-0 z-[500] bg-[#0B0B10]" />;
+  }
 
   // EXCLUSIVE RENDERING FOR FOUNDER STANDALONE PAGE (MOBILE ONLY)
   if (isFounderRoute && !isDesktop) {
