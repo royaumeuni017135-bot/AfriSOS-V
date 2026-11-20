@@ -38,7 +38,7 @@ import {
 import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
 import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
 import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
-import { registerFounderGateRoutes } from "./server/security/founderGate";
+import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/security/founderGate";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
@@ -369,6 +369,16 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json({ limit: "1mb" }));
+
+// Porte Fondateur : les routes /api/admin/* et /api/founder/* exigent que l'énigme ait été passée (aucun effet avant la création du mot secret)
+app.use(
+  ["/api/admin", "/api/founder"],
+  createFounderGateEnforcer({
+    getAdminDb: () => adminDb,
+    verifyIdToken: (t: string) => adminAuth.verifyIdToken(t),
+    founderUid: FOUNDER_UID,
+  })
+);
 
 // ==================== HEALTH & ENVIRONMENT DIAGNOSTIC ====================
 app.get("/api/health", (_req, res) => {
