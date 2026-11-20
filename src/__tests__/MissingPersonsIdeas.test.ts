@@ -42,3 +42,23 @@ describe('Parrainage : nouveaux comptes seulement', () => {
     expect(profile).toContain('profile-token-balance-locked');
   });
 });
+
+describe('Accueil : petites simplifications', () => {
+  const read = (p: string) => readFileSync(resolve(__dirname, p), 'utf-8');
+  it("l'ancienneté est masquée pour les publications officielles sans date de fin", () => {
+    const feed = read('../components/shared/FeedCard.tsx');
+    expect(feed).toContain('!(pub.isOfficial && !pub.validUntil)');
+  });
+  it("le slogan change dans l'en-tête seulement", () => {
+    expect(read('../components/Navigation/Header.tsx')).toContain('Alertes de ton quartier');
+    expect(read('../components/Navigation/LeftDrawer.tsx')).toContain('Le SOS à portée de main');
+  });
+  it('le bouton SOS flottant est un peu plus petit mais garde son contenu', () => {
+    const home = read('../components/Views/HomeView.tsx');
+    const i = home.indexOf('floating-sos-button');
+    const seg = home.slice(i, home.indexOf('</button>', i));
+    expect(seg).toContain('w-12 h-12');
+    expect(seg).toContain('ShieldAlert');
+    expect(seg).toContain('SOS');
+  });
+});
