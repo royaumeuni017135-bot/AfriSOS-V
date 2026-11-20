@@ -24978,6 +24978,25 @@ async function startServer() {
         console.warn(`[Account Delete Request] Remarque désactivation Auth pour ${authUser.uid}:`, authDisableErr?.message || authDisableErr);
       }
 
+      // 5. Le code de parrainage disparaît immédiatement (il sera recréé si le compte est restauré)
+      try {
+        const ownerRef = adminDb.collection("referralOwners").doc(authUser.uid);
+        const ownerSnap = await ownerRef.get();
+        const refCode = ownerSnap.exists ? String(ownerSnap.data()?.code || "") : "";
+        if (refCode) {
+          const codeRef = adminDb.collection("referralCodes").doc(refCode);
+          const codeSnap = await codeRef.get();
+          await adminDb.collection("accountTrash").doc(authUser.uid).set(
+            { referralCode: refCode, referralCount: Number(codeSnap.data()?.count || 0) },
+            { merge: true }
+          );
+          await codeRef.delete();
+          await ownerRef.delete();
+        }
+      } catch (refErr) {
+        console.warn("[Account Delete Request] Retrait du code de parrainage:", refErr);
+      }
+
       console.log(`[Account Delete Request] Compte ${authUser.uid} mis en corbeille jusqu'au ${scheduledFor}`);
       return res.json({
         success: true,
@@ -25049,11 +25068,19 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "Identifiant uid obligatoire." });
       }
 
-      // 1. Réactiver le compte dans Auth
+      // 1. Réactiver le compte dans Auth (si cela échoue, on le dit : sinon le citoyen ne pourrait pas se reconnecter)
       try {
         await adminAuth.updateUser(uid, { disabled: false });
+        const verif = await adminAuth.getUser(uid);
+        if (verif.disabled) throw new Error("Le compte est toujours désactivé.");
       } catch (authEnableErr: any) {
-        console.warn(`[Founder Trash Restore] Remarque réactivation Auth pour ${uid}:`, authEnableErr?.message || authEnableErr);
+        console.error(`[Founder Trash Restore] Échec réactivation Auth pour ${uid}:`, authEnableErr?.message || authEnableErr);
+        return res.status(500).json({
+          success: false,
+          error: authEnableErr?.code === 'auth/user-not-found'
+            ? "Ce compte n'existe plus dans le système de connexion : la restauration est impossible."
+            : "Impossible de réactiver la connexion de ce compte. Réessaie dans un instant."
+        });
       }
 
       // 2. Réinitialiser la fiche utilisateur
@@ -25064,6 +25091,22 @@ async function startServer() {
         deletionScheduledFor: null,
         updatedAt: new Date().toISOString()
       }, { merge: true });
+
+      // 2 bis. Rendre son code de parrainage (s'il n'a pas été repris entre-temps)
+      try {
+        const trashSnap = await adminDb.collection("accountTrash").doc(uid).get();
+        const savedCode = String(trashSnap.data()?.referralCode || "");
+        if (savedCode) {
+          const codeRef = adminDb.collection("referralCodes").doc(savedCode);
+          if (!(await codeRef.get()).exists) {
+            const nowIso = new Date().toISOString();
+            await codeRef.set({ ownerUid: uid, count: Number(trashSnap.data()?.referralCount || 0), createdAt: nowIso });
+            await adminDb.collection("referralOwners").doc(uid).set({ code: savedCode, createdAt: nowIso });
+          }
+        }
+      } catch (refErr) {
+        console.warn("[Founder Trash Restore] Code de parrainage:", refErr);
+      }
 
       // 3. Supprimer de la corbeille
       await adminDb.collection("accountTrash").doc(uid).delete();

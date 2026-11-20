@@ -16,7 +16,7 @@ import {
   RecaptchaVerifier,
   ConfirmationResult
 } from 'firebase/auth';
-import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocFromServer, deleteDoc, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 import { PasswordChallengeModal } from '../components/modals/PasswordChallengeModal';
 import { getAccountPasswordInfo, PW_STEP_OK_KEY } from '../services/AccountPasswordService';
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore, getFirebaseConfigStatus } from '../config/firebase';
@@ -802,7 +802,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 ensureServerProfile(fUser).then(() => ensurePublicPseudo(fUser));
               }
 
-              if (!isSupreme && (uData?.accountStatus === 'PENDING_DELETION' || uData?.isDeleted === true)) {
+              const looksDeleted = uData?.accountStatus === 'PENDING_DELETION' || uData?.isDeleted === true;
+              // Copie gardée dans le téléphone (cache) : elle peut être périmée, par exemple après une restauration
+              // du compte par le Fondateur. On ne déconnecte qu'après avoir relu la vraie valeur sur le serveur.
+              if (!isSupreme && looksDeleted && uSnap.metadata?.fromCache) {
+                getDocFromServer(userRef).then((fresh) => {
+                  const fd: any = fresh.exists() ? fresh.data() : null;
+                  if (fd && (fd.accountStatus === 'PENDING_DELETION' || fd.isDeleted === true)) {
+                    setAuthError("Ce compte est désactivé et placé dans la corbeille de suppression (30 jours). Son accès est bloqué. Contactez le support.");
+                    firebaseSignOut(auth).catch(() => {});
+                    setFirebaseUser(null);
+                    setUser(GUEST_USER);
+                    setIsGuest(true);
+                    UserRepository.clear();
+                    localStorage.setItem(AUTH_MODE_KEY, 'guest');
+                  }
+                }).catch(() => { /* hors ligne : le serveur refusera de toute façon les actions */ });
+                return;
+              }
+              if (!isSupreme && looksDeleted) {
                 console.warn('[AuthContext] Compte en cours de suppression. Déconnexion immédiate.');
                 setAuthError("Ce compte est désactivé et placé dans la corbeille de suppression (30 jours). Son accès est bloqué. Contactez le support dans les 30 jours pour le restaurer.");
                 firebaseSignOut(auth).catch(() => {});
