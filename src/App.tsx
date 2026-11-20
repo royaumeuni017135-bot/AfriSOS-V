@@ -124,10 +124,10 @@ import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
 
 // Écrans secondaires chargés à la demande (démarrage plus rapide)
+const FounderTrapView = lazyView(() => import('./components/founder/FounderTrapView').then((m) => ({ default: m.FounderTrapView })));
 const SuperFounderDashboardView = lazyView(() => import('./components/Views/SuperFounderDashboardView').then((m) => ({ default: m.SuperFounderDashboardView })));
 const SovereignReportView = lazyView(() => import('./components/founder/SovereignReportView').then((m) => ({ default: m.SovereignReportView })));
 import { FounderRiddleGate } from './components/founder/FounderRiddleGate';
-import { FounderTrapView } from './components/founder/FounderTrapView';
 import { FounderGateService, type GateStatus } from './services/FounderGateService';
 const FounderStandalonePage = lazyView(() => import('./components/founder/FounderStandalonePage').then((m) => ({ default: m.FounderStandalonePage })));
 const UpdatesView = lazyView(() => import('./components/Views/UpdatesView').then((m) => ({ default: m.UpdatesView })));
@@ -1086,6 +1086,21 @@ function MainAppContent() {
     });
     return () => { cancelled = true; };
   }, [founderViewActive]);
+
+  // Retour dans l'application après une longue pause : si la session de la porte a expiré, l'énigme est redemandée
+  useEffect(() => {
+    if (!founderViewActive || founderGateState !== 'open') return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      FounderGateService.status().then((st) => {
+        if (!st || !st.armed) return;
+        if (st.trapped) { setFounderGateStatus(st); setFounderGateState('trap'); return; }
+        if (!st.passed) { setFounderGateStatus(st); setFounderGateState('locked'); }
+      });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [founderViewActive, founderGateState]);
 
   const openFounderDashboard = (initialTab: FounderTab = 'overview') => {
     if (!isSuperFounder) return;

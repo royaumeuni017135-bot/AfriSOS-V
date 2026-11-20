@@ -73,6 +73,87 @@ const LOCK_MS = 10 * 60 * 1000;
 const isGateDisabledByEnv = () => String(process.env.FOUNDER_GATE_DISABLED || "").toLowerCase() === "true";
 const isSetupOpen = () => String(process.env.FOUNDER_GATE_SETUP_OPEN || "").toLowerCase() === "true";
 
+// Fausses portes (utilisées aussi par le contrôle d'accès pour ne pas les masquer)
+export const FOUNDER_HONEYPOTS = ["/api/founder/secret-export", "/api/admin/dump-database", "/api/founder/god-mode", "/api/admin/backdoor", "/api/founder/master-key"];
+
+// Actions Fondateur faites depuis l'application normale (hors tableau) : elles ne demandent pas la porte
+const ENFORCE_ALLOWLIST: RegExp[] = [
+  /^\/api\/admin\/incidents\/[^/]+\/mark-false$/,
+  /^\/api\/admin\/engine\/config$/,
+];
+
+export interface FounderGateEnforcerDeps {
+  getAdminDb: () => any;
+  verifyIdToken: (token: string) => Promise<any>;
+  founderUid: string;
+}
+
+/**
+ * Contrôle serveur : tant que la porte n'est pas passée (pour CETTE connexion, dans les dernières 12 h), les routes
+ * /api/admin/* et /api/founder/* sont refusées au compte Fondateur. Un compte piégé est refusé aussi.
+ * Aucun effet tant que le mot secret n'est pas créé. Interrupteurs : FOUNDER_GATE_DISABLED=true (tout) ou FOUNDER_GATE_ENFORCE=off (ce contrôle seul).
+ */
+export function createFounderGateEnforcer(deps: FounderGateEnforcerDeps) {
+  let armedCache: { at: number; armed: boolean } | null = null;
+  const okCache = new Map<string, number>();
+  const extendedAt = new Map<string, number>();
+
+  const isArmed = async (): Promise<boolean> => {
+    if (armedCache && Date.now() - armedCache.at < 30_000) return armedCache.armed;
+    let armed = false;
+    try {
+      const db = deps.getAdminDb();
+      const snap = db ? await db.collection("founderGate").doc("config").get() : null;
+      armed = Boolean(snap && snap.exists && snap.data()?.secretHash);
+    } catch { armed = false; }
+    armedCache = { at: Date.now(), armed };
+    return armed;
+  };
+
+  return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+      if (isGateDisabledByEnv() || String(process.env.FOUNDER_GATE_ENFORCE || "").toLowerCase() === "off") return next();
+      const path = req.baseUrl ? `${req.baseUrl}${req.path}` : req.path;
+      if (FOUNDER_HONEYPOTS.includes(path) || ENFORCE_ALLOWLIST.some((re) => re.test(path))) return next();
+      const header = String(req.headers.authorization || "");
+      if (!header.startsWith("Bearer ")) return next();
+      if (!(await isArmed())) return next();
+      let decoded: any = null;
+      try { decoded = await deps.verifyIdToken(header.slice(7).trim()); } catch { return next(); }
+      if (!decoded) return next();
+      const isFounderToken = decoded.supremeFounder === true || decoded.uid === deps.founderUid;
+      if (!isFounderToken) return next(); // les autres comptes sont refusés par les routes elles-mêmes
+      const uid = String(decoded.uid);
+      const authTime = Number(decoded.auth_time) || 0;
+      const key = `${uid}:${authTime}`;
+      if ((okCache.get(key) || 0) > Date.now()) return next();
+      const db = deps.getAdminDb();
+      if (!db) return next();
+      const snap = await db.collection("founderGate").doc(`session_${uid}`).get();
+      const s: any = snap.exists ? snap.data() : null;
+      const valid = Boolean(s && s.authTime === authTime && Number(s.expiresAt) > Date.now());
+      if (valid && s.trapped) {
+        await new Promise((r) => setTimeout(r, 3000 + Math.random() * 3000));
+        return res.status(403).json({ error: "Accès refusé." });
+      }
+      if (valid && s.passed) {
+        okCache.set(key, Date.now() + 10_000);
+        // Session glissante : tant qu'il travaille, elle se prolonge (au plus une écriture toutes les 30 min)
+        if (Number(s.expiresAt) - Date.now() < 6 * 60 * 60 * 1000 && Date.now() - (extendedAt.get(key) || 0) > 30 * 60 * 1000) {
+          extendedAt.set(key, Date.now());
+          db.collection("founderGate").doc(`session_${uid}`).set({ expiresAt: Date.now() + SESSION_MS }, { merge: true }).catch(() => {});
+        }
+        return next();
+      }
+      return res.status(403).json({ error: "Porte Fondateur requise : passe l'énigme pour continuer.", code: "FOUNDER_GATE_REQUIRED" });
+    } catch (err: any) {
+      // En cas de souci technique interne, on ne bloque pas le Fondateur (les routes gardent leur propre contrôle)
+      console.error("[founder-gate/enforcer]", err?.message || err);
+      return next();
+    }
+  };
+}
+
 export function registerFounderGateRoutes(app: express.Express, deps: FounderGateDeps) {
   const col = () => deps.getAdminDb()?.collection("founderGate");
 
@@ -319,7 +400,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
   });
 
   // Fausses portes : toute personne connectée qui les touche déclenche les alertes (les robots anonymes sont seulement notés dans les journaux)
-  const HONEYPOTS = ["/api/founder/secret-export", "/api/admin/dump-database", "/api/founder/god-mode", "/api/admin/backdoor", "/api/founder/master-key"];
+  const HONEYPOTS = FOUNDER_HONEYPOTS;
   app.all(HONEYPOTS, async (req, res) => {
     try {
       const hasToken = String(req.headers.authorization || "").startsWith("Bearer ");
