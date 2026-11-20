@@ -13636,7 +13636,11 @@ async function accountHasPasswordProvider(uid: string): Promise<boolean> {
   if (cached && Date.now() - cached.at < 2 * 60 * 1000) return cached.has;
   try {
     const rec = await adminAuth!.getUser(uid);
-    const has = (rec.providerData || []).some((p) => p?.providerId === "password");
+    // Même règle que l'application (AccountPasswordService.getAccountPasswordInfo) :
+    // un compte CRÉÉ avec e-mail + mot de passe (premier fournisseur) n'a pas d'étape « mot de passe » à passer
+    // après une connexion Google ; seul un compte Google/téléphone qui a AJOUTÉ un mot de passe de protection y est soumis.
+    const providers = (rec.providerData || []).map((p) => p?.providerId || "");
+    const has = providers.includes("password") && providers[0] !== "password";
     passwordProviderCache.set(uid, { has, at: Date.now() });
     return has;
   } catch {
