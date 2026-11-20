@@ -17,13 +17,20 @@ export const ReferralCard: React.FC<Props> = ({ onOpenMore }) => {
   const [redeemMsg, setRedeemMsg] = useState('');
   const [redeeming, setRedeeming] = useState(false);
 
+  const [reloadKey, setReloadKey] = useState(0);
+  // Si le code a été demandé avant la fin de l'étape « mot de passe », on le redemande dès qu'elle est validée.
+  useEffect(() => {
+    const again = () => { setError(''); setReloadKey((k) => k + 1); };
+    window.addEventListener('afrisos:password-step-ok', again);
+    return () => window.removeEventListener('afrisos:password-step-ok', again);
+  }, []);
   useEffect(() => {
     let cancelled = false;
     CommunityService.myReferral()
-      .then((r) => { if (!cancelled) setInfo(r); })
+      .then((r) => { if (!cancelled) { setInfo(r); setError(''); } })
       .catch((e) => { if (!cancelled) setError(e?.message || 'Parrainage indisponible.'); });
     return () => { cancelled = true; };
-  }, []);
+  }, [reloadKey]);
 
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
   const text = info ? `Rejoins-moi sur AfriSOS, l'application de sécurité citoyenne. Utilise mon code de parrainage ${info.code} à l'inscription : ${appUrl}` : '';

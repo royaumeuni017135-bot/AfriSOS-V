@@ -26,7 +26,7 @@ import {
   REPORTED_BADGE_IDS, 
   SERVER_ATTRIBUTABLE_BADGE_IDS 
 } from "./src/shared/badges";
-import { FOUNDER_UID } from "./src/config/founder";
+import { FOUNDER_UID, isFounderEmailHash } from "./src/config/founder";
 import { PHYSICAL_SAFETY_SKILL_IDS } from "./shared/physicalSafetySkills";
 import { 
   handleUssd, 
@@ -10878,7 +10878,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         (authUser as any).supremeFounder === true ||
         (authUser.email_verified === true &&
           authUser.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' &&
-          authUser.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com')
+          isFounderEmailHash(authUser.email))
       )
     );
 
@@ -13672,11 +13672,11 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
     // Verify token using Admin SDK with checkRevoked = true
     const decodedToken = await adminAuth.verifyIdToken(token, true);
     if (decodedToken) {
-      // Seul le claim supremeFounder compte (ou au minimum email_verified === true avec l'UID Fondateur strict kdeTDfUnE9PlbxzXAA4o5d4gcVw2)
+      // Seul le claim supremeFounder compte (ou au minimum email_verified === true avec l'UID Fondateur strict)
       const isFounder = decodedToken.supremeFounder === true || (
         decodedToken.email_verified === true &&
         decodedToken.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' &&
-        decodedToken.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com'
+        isFounderEmailHash(decodedToken.email)
       );
       if (!isFounder && adminDb) {
         const uSnap = await adminDb.collection('users').doc(decodedToken.uid).get();
@@ -13779,7 +13779,7 @@ async function sendFounderIntrusionAlerts(alert: { title: string; body: string; 
   const update: any = {};
   if (alert.email && now - Number(state.lastEmailAt || 0) > 10 * 60 * 1000) {
     const key = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
-    const to = (process.env.FOUNDER_ALERT_EMAIL || "jhs.kmj7@gmail.com").trim();
+    const to = (process.env.FOUNDER_ALERT_EMAIL || process.env.FOUNDER_EMAIL || process.env.SUPER_FOUNDER_EMAIL || "").trim();
     if (key && to) {
       try {
         const r = await fetch("https://api.resend.com/emails", {
@@ -23191,7 +23191,7 @@ async function startServer() {
       userData.isFounder === true ||
       userData.role === 'SUPER_FOUNDER' ||
       userData.role === 'FOUNDER' ||
-      (userData.email && userData.email.toLowerCase() === 'jhs.kmj7@gmail.com')
+      (userData.email && isFounderEmailHash(userData.email))
     ) {
       return { success: false, error: "PROTECTION SOUVERAINE : Le compte Fondateur ne peut pas être supprimé." };
     }
@@ -24928,7 +24928,7 @@ async function startServer() {
         userData.isFounder === true ||
         userData.role === 'SUPER_FOUNDER' ||
         userData.role === 'FOUNDER' ||
-        (authUser.email && authUser.email.toLowerCase() === 'jhs.kmj7@gmail.com')
+        (authUser.email && isFounderEmailHash(authUser.email))
       ) {
         return res.status(403).json({ success: false, error: "Le compte Fondateur ne peut pas être mis en corbeille ni supprimé." });
       }
@@ -24976,6 +24976,25 @@ async function startServer() {
         await adminAuth.revokeRefreshTokens(authUser.uid);
       } catch (authDisableErr: any) {
         console.warn(`[Account Delete Request] Remarque désactivation Auth pour ${authUser.uid}:`, authDisableErr?.message || authDisableErr);
+      }
+
+      // 5. Le code de parrainage disparaît immédiatement (il sera recréé si le compte est restauré)
+      try {
+        const ownerRef = adminDb.collection("referralOwners").doc(authUser.uid);
+        const ownerSnap = await ownerRef.get();
+        const refCode = ownerSnap.exists ? String(ownerSnap.data()?.code || "") : "";
+        if (refCode) {
+          const codeRef = adminDb.collection("referralCodes").doc(refCode);
+          const codeSnap = await codeRef.get();
+          await adminDb.collection("accountTrash").doc(authUser.uid).set(
+            { referralCode: refCode, referralCount: Number(codeSnap.data()?.count || 0) },
+            { merge: true }
+          );
+          await codeRef.delete();
+          await ownerRef.delete();
+        }
+      } catch (refErr) {
+        console.warn("[Account Delete Request] Retrait du code de parrainage:", refErr);
       }
 
       console.log(`[Account Delete Request] Compte ${authUser.uid} mis en corbeille jusqu'au ${scheduledFor}`);
@@ -25049,11 +25068,19 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "Identifiant uid obligatoire." });
       }
 
-      // 1. Réactiver le compte dans Auth
+      // 1. Réactiver le compte dans Auth (si cela échoue, on le dit : sinon le citoyen ne pourrait pas se reconnecter)
       try {
         await adminAuth.updateUser(uid, { disabled: false });
+        const verif = await adminAuth.getUser(uid);
+        if (verif.disabled) throw new Error("Le compte est toujours désactivé.");
       } catch (authEnableErr: any) {
-        console.warn(`[Founder Trash Restore] Remarque réactivation Auth pour ${uid}:`, authEnableErr?.message || authEnableErr);
+        console.error(`[Founder Trash Restore] Échec réactivation Auth pour ${uid}:`, authEnableErr?.message || authEnableErr);
+        return res.status(500).json({
+          success: false,
+          error: authEnableErr?.code === 'auth/user-not-found'
+            ? "Ce compte n'existe plus dans le système de connexion : la restauration est impossible."
+            : "Impossible de réactiver la connexion de ce compte. Réessaie dans un instant."
+        });
       }
 
       // 2. Réinitialiser la fiche utilisateur
@@ -25064,6 +25091,22 @@ async function startServer() {
         deletionScheduledFor: null,
         updatedAt: new Date().toISOString()
       }, { merge: true });
+
+      // 2 bis. Rendre son code de parrainage (s'il n'a pas été repris entre-temps)
+      try {
+        const trashSnap = await adminDb.collection("accountTrash").doc(uid).get();
+        const savedCode = String(trashSnap.data()?.referralCode || "");
+        if (savedCode) {
+          const codeRef = adminDb.collection("referralCodes").doc(savedCode);
+          if (!(await codeRef.get()).exists) {
+            const nowIso = new Date().toISOString();
+            await codeRef.set({ ownerUid: uid, count: Number(trashSnap.data()?.referralCount || 0), createdAt: nowIso });
+            await adminDb.collection("referralOwners").doc(uid).set({ code: savedCode, createdAt: nowIso });
+          }
+        }
+      } catch (refErr) {
+        console.warn("[Founder Trash Restore] Code de parrainage:", refErr);
+      }
 
       // 3. Supprimer de la corbeille
       await adminDb.collection("accountTrash").doc(uid).delete();

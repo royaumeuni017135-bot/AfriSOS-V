@@ -811,10 +811,13 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-gray-600 dark:text-gray-400 mt-0.5 min-w-0">
-              <span className="flex items-center gap-1 whitespace-nowrap shrink-0">
-                <Clock className="w-3 h-3 shrink-0" />
-                <span>{pub.createdAt ? formatTimeAgo(pub.createdAt) : "À l'instant"}</span>
-              </span>
+              {/* Publications officielles du Fondateur sans date de fin : aucune ancienneté affichée */}
+              {!(pub.isOfficial && !pub.validUntil) && (
+                <span className="flex items-center gap-1 whitespace-nowrap shrink-0">
+                  <Clock className="w-3 h-3 shrink-0" />
+                  <span>{pub.createdAt ? formatTimeAgo(pub.createdAt) : "À l'instant"}</span>
+                </span>
+              )}
               {(() => {
                 const zoneText = pub.location?.district
                   ? (pub.location.city ? `${pub.location.district}, ${pub.location.city}` : pub.location.district)
@@ -1072,7 +1075,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
                     </span>
                   ))}
 
-                  {pub.statusUpdatedAt && (
+                  {pub.statusUpdatedAt && !(pub.isOfficial && !pub.validUntil) && (
                     <span className="text-gray-500 dark:text-gray-400 text-[9.5px] font-mono ml-auto">
                       Mis à jour {formatTimeAgo(pub.statusUpdatedAt)} {pub.statusUpdatedBy ? `par ${pub.statusUpdatedBy}` : ''}
                     </span>

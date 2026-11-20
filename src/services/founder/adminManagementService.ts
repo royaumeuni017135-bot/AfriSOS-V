@@ -130,7 +130,7 @@ const INITIAL_ADMINS: AdminUser[] = [
     status: 'ACTIVE',
     permissions: { ...DEFAULT_ADMIN_PERMISSIONS, 'intelligence.manage': true },
     promotedAt: new Date(Date.now() - 14 * 86400000).toISOString(),
-    promotedBy: `Fondateur Suprême (${FOUNDER_EMAIL})`,
+    promotedBy: 'Fondateur Suprême',
     isFirestoreDoc: false
   }
 ];

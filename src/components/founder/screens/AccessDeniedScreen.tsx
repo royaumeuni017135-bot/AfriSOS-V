@@ -46,8 +46,8 @@ export const AccessDeniedScreen: React.FC<AccessDeniedScreenProps> = ({
           </h1>
           <p className="text-xs text-gray-300 leading-relaxed max-w-sm mx-auto font-medium">
             {isUserLoggedIn 
-              ? `Ce centre est réservé exclusivement au Fondateur AfriSOS (${SUPER_FOUNDER_EMAIL}).`
-              : `Authentification requise avec le compte Fondateur officiel (${SUPER_FOUNDER_EMAIL}).`}
+              ? `Ce centre est réservé exclusivement au Fondateur AfriSOS.`
+              : `Authentification requise avec le compte Fondateur officiel.`}
           </p>
         </div>
 
@@ -59,7 +59,7 @@ export const AccessDeniedScreen: React.FC<AccessDeniedScreenProps> = ({
             </span>
           </div>
           <p className="text-[11px] text-gray-400 italic pt-1">
-            Connexion Firebase officielle requise avec l'adresse du Fondateur ({SUPER_FOUNDER_EMAIL}).
+            Connexion Firebase officielle requise avec le compte du Fondateur.
           </p>
         </div>
 

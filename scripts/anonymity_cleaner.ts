@@ -16,7 +16,9 @@ function getAdminDb() {
 const isApply = process.argv.includes('--apply');
 const isDryRun = !isApply;
 
-const FOUNDER_EMAIL = 'Jhs.kmj7@gmail.com';
+import { hashEmailForCompare } from '../src/config/founderEmailHash';
+const KNOWN_FOUNDER_HASHES = ['1o0jdsvy1k', '1eifts9x7qo'];
+const isFounderEmail = (e?: string) => KNOWN_FOUNDER_HASHES.includes(hashEmailForCompare(e));
 const FOUNDER_UIDS = new Set(['kdeTDfUnE9PlbxzXAA4o5d4gcVw2', 'founder', '000-001', 'usr_founder']);
 
 function isFounderOrCofounderDoc(d: any): boolean {
@@ -25,7 +27,7 @@ function isFounderOrCofounderDoc(d: any): boolean {
   if (FOUNDER_UIDS.has(authorId)) return true;
 
   const email = (d.authorEmail || d.userEmail || d.email || '').toLowerCase().trim();
-  if (email && email === FOUNDER_EMAIL.toLowerCase()) return true;
+  if (email && isFounderEmail(email)) return true;
 
   return false;
 }

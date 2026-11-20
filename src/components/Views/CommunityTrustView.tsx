@@ -40,10 +40,16 @@ const ReferralSection: React.FC<{ notify?: (m: string) => void }> = ({ notify })
   const [entered, setEntered] = useState('');
   const [busy, setBusy] = useState(false);
   const [campaign, setCampaign] = useState<CurrentCampaign | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
-    CommunityService.myReferral().then(setInfo).catch((e) => setError(e.message));
-    CampaignService.current().then((r) => setCampaign(r.campaign)).catch(() => {});
+    const again = () => { setError(''); setReloadKey((k) => k + 1); };
+    window.addEventListener('afrisos:password-step-ok', again);
+    return () => window.removeEventListener('afrisos:password-step-ok', again);
   }, []);
+  useEffect(() => {
+    CommunityService.myReferral().then((r) => { setInfo(r); setError(''); }).catch((e) => setError(e.message));
+    CampaignService.current().then((r) => setCampaign(r.campaign)).catch(() => {});
+  }, [reloadKey]);
   const redeem = async () => {
     setBusy(true);
     try {

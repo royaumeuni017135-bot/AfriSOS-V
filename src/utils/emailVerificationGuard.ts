@@ -1,5 +1,5 @@
 import { auth } from '../config/firebase';
-import { isSupremeFounder, FOUNDER_UID, SUPER_FOUNDER_EMAIL } from '../config/founder';
+import { isSupremeFounder, FOUNDER_UID, isFounderEmailHash } from '../config/founder';
 
 export const UNVERIFIED_EMAIL_ACTION_MESSAGE =
   'Confirme ton adresse e-mail pour utiliser cette fonction. Ouvre ta boîte Gmail (regarde aussi les spams), puis clique sur « Valider mon adresse ».';
@@ -66,7 +66,7 @@ function isFounderCandidate(candidate?: EmailVerificationCandidate | null): bool
     return true;
   }
   const email = typeof candidate.email === 'string' ? candidate.email.trim().toLowerCase() : '';
-  if (email && email === SUPER_FOUNDER_EMAIL.toLowerCase()) {
+  if (email && isFounderEmailHash(email)) {
     return true;
   }
   return isSupremeFounder(candidate as any);
