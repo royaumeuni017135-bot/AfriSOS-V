@@ -19,7 +19,7 @@ const FOUNDER_EMAIL_HASHES: readonly string[] = ['1o0jdsvy1k'];
 const BLACKLISTED_EMAIL_HASHES: readonly string[] = ['1eifts9x7qo'];
 
 /** Vrai si l'adresse est celle du Fondateur (comparaison par empreinte). */
-export function isFounderEmail(email?: unknown): boolean {
+export function isFounderEmailHash(email?: unknown): boolean {
   const h = hashEmailForCompare(email);
   return !!h && FOUNDER_EMAIL_HASHES.includes(h);
 }

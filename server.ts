@@ -26,7 +26,7 @@ import {
   REPORTED_BADGE_IDS, 
   SERVER_ATTRIBUTABLE_BADGE_IDS 
 } from "./src/shared/badges";
-import { FOUNDER_UID, isFounderEmail } from "./src/config/founder";
+import { FOUNDER_UID, isFounderEmailHash } from "./src/config/founder";
 import { PHYSICAL_SAFETY_SKILL_IDS } from "./shared/physicalSafetySkills";
 import { 
   handleUssd, 
@@ -10878,7 +10878,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         (authUser as any).supremeFounder === true ||
         (authUser.email_verified === true &&
           authUser.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' &&
-          isFounderEmail(authUser.email))
+          isFounderEmailHash(authUser.email))
       )
     );
 
@@ -13676,7 +13676,7 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
       const isFounder = decodedToken.supremeFounder === true || (
         decodedToken.email_verified === true &&
         decodedToken.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' &&
-        isFounderEmail(decodedToken.email)
+        isFounderEmailHash(decodedToken.email)
       );
       if (!isFounder && adminDb) {
         const uSnap = await adminDb.collection('users').doc(decodedToken.uid).get();
@@ -23191,7 +23191,7 @@ async function startServer() {
       userData.isFounder === true ||
       userData.role === 'SUPER_FOUNDER' ||
       userData.role === 'FOUNDER' ||
-      (userData.email && isFounderEmail(userData.email))
+      (userData.email && isFounderEmailHash(userData.email))
     ) {
       return { success: false, error: "PROTECTION SOUVERAINE : Le compte Fondateur ne peut pas être supprimé." };
     }
@@ -24928,7 +24928,7 @@ async function startServer() {
         userData.isFounder === true ||
         userData.role === 'SUPER_FOUNDER' ||
         userData.role === 'FOUNDER' ||
-        (authUser.email && isFounderEmail(authUser.email))
+        (authUser.email && isFounderEmailHash(authUser.email))
       ) {
         return res.status(403).json({ success: false, error: "Le compte Fondateur ne peut pas être mis en corbeille ni supprimé." });
       }
