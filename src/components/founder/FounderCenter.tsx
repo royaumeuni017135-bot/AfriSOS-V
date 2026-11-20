@@ -192,7 +192,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     {
       id: 'log-1',
       timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-      action: `Session du Trône initialisée avec privilèges Fondateur Suprême (${FOUNDER_EMAIL})`,
+      action: `Session du Trône initialisée avec privilèges Fondateur Suprême`,
       category: 'security'
     },
     {

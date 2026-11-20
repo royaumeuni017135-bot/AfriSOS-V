@@ -695,7 +695,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
           Accès Refusé
         </h1>
         <p className={`text-xs max-w-xs mb-8 ${isDark ? 'text-gray-400' : 'text-[#57524D]'}`}>
-          Votre compte Google ({firebaseUser?.email || user?.email || 'inconnu'}) n'a pas les privilèges Fondateur requis ({AUTHORIZED_EMAIL}).
+          Votre compte Google ({firebaseUser?.email || user?.email || 'inconnu'}) n'a pas les privilèges Fondateur requis.
         </p>
         <div className={`w-full max-w-xs h-1 rounded-full overflow-hidden ${
           isDark ? 'bg-gray-900' : 'bg-gray-200'
@@ -738,7 +738,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
               Connexion Fondateur
             </h1>
             <p className={`text-xs mt-1.5 max-w-xs ${isDark ? 'text-gray-400' : 'text-[#57524D]'}`}>
-              Vérification stricte de l'identité officielle ({AUTHORIZED_EMAIL}).
+              Vérification stricte de l'identité officielle.
             </p>
           </div>
 
@@ -775,7 +775,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
             <p className={`text-center text-[10px] font-medium pt-2 ${
               isDark ? 'text-gray-500' : 'text-[#78716C]'
             }`}>
-              Seule l'adresse {AUTHORIZED_EMAIL} est habilitée à ouvrir ce portail.
+              Seul le compte Fondateur est habilité à ouvrir ce portail.
             </p>
           </div>
         </div>
