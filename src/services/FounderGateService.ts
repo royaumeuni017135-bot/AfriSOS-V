@@ -1,6 +1,6 @@
 import { auth } from '../config/firebase';
 
-export interface GateRiddle { id: string; title: string; text: string }
+export interface GateRiddle { id: string; text: string }
 export interface GateStatus {
   armed: boolean;
   configured: boolean;

@@ -87,8 +87,7 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
                 onClick={() => { setRiddle(r); setAnswer(''); setMode('answer'); }}
                 className="text-left p-4 rounded-2xl bg-white/5 border border-white/10 hover:border-[#D4AF37]/50 active:scale-[0.99] transition cursor-pointer"
               >
-                <div className="text-[11px] font-mono uppercase tracking-widest text-[#D4AF37]">Énigme {r.id}</div>
-                <div className="text-sm font-bold mt-0.5">{r.title}</div>
+                <div className="text-sm font-extrabold tracking-widest text-[#D4AF37]">Énigme {r.id}</div>
               </button>
             ))}
             {status.configured && (
@@ -102,7 +101,7 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
         {mode === 'answer' && riddle && (
           <form onSubmit={submitAnswer} className="flex flex-col gap-3">
             <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
-              <div className="text-[11px] font-mono uppercase tracking-widest text-[#D4AF37]">Énigme {riddle.id} · {riddle.title}</div>
+              <div className="text-[11px] font-mono uppercase tracking-widest text-[#D4AF37]">Énigme {riddle.id}</div>
               <p className="mt-2 text-[13px] leading-relaxed text-gray-200">{riddle.text}</p>
             </div>
             <input
