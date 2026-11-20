@@ -7280,6 +7280,8 @@ export function sanitizeMissingPersonPublicDoc(id: string, data: Record<string, 
     createdAt: data.createdAt || null,
     updatedAt: data.updatedAt || null,
     resolvedAt: data.resolvedAt || null,
+    // Indique seulement qu'une plainte existe (jamais le numéro)
+    policeReportFiled: data.policeReportFiled === true,
   };
 }
 
@@ -7714,6 +7716,7 @@ export async function handleCreateMissingPerson(req: express.Request, res: expre
     createdAt: nowIso,
     updatedAt: nowIso,
     resolvedAt: null,
+    policeReportFiled: policeReportNumber.length > 0,
   };
 
   // 2. Document privé missingPersons/{id}/private/data : uid du déclarant, lien de parenté, numéro de plainte, notes de modération, motif de refus
@@ -8280,11 +8283,14 @@ export async function handleFounderModerateMissingPerson(req: express.Request, r
     const resolvedAt =
       nextStatus === "FOUND" || nextStatus === "ARCHIVED" ? nowIso : null;
 
-    await docRef.update({
+    const docUpdates: Record<string, any> = {
       status: nextStatus,
       updatedAt: nowIso,
       resolvedAt,
-    });
+    };
+    // « Retrouvés grâce à la communauté » : uniquement avec l'accord de la famille, décidé par le Fondateur
+    if (action === "MARK_FOUND") docUpdates.wallConsent = req.body?.showOnWall === true;
+    await docRef.update(docUpdates);
 
     const privUpdates: Record<string, any> = {
       updatedAt: nowIso,
@@ -8296,6 +8302,10 @@ export async function handleFounderModerateMissingPerson(req: express.Request, r
       privUpdates.moderationNotes = moderationNotes.slice(0, 1000);
     }
     await privRef.set(privUpdates, { merge: true });
+
+    if (action === "APPROVE") {
+      void notifyCommuneSubscribersOfMissingPerson(db, missingId, pubData).catch(() => {});
+    }
 
     await db.collection("adminAuditLogs").add({
       action: `MISSING_PERSON_${action}`,
@@ -8320,6 +8330,213 @@ export async function handleFounderModerateMissingPerson(req: express.Request, r
     });
   }
 }
+
+
+// ───────────────────────── Personnes disparues : options (tout désactivé par défaut) ─────────────────────────
+const MISSING_CONFIG_DEFAULT = {
+  guideEnabled: false,
+  posterEnabled: false,
+  alertsEnabled: false,
+  wallEnabled: false,
+  remindersEnabled: false,
+  guideSteps: [
+    "Reste calme et note l'heure et le lieu où la personne a été vue pour la dernière fois.",
+    "Appelle ses proches, ses voisins, son école ou son lieu de travail.",
+    "Va au commissariat ou à la gendarmerie le plus proche pour déposer une plainte ou une main courante.",
+    "Prépare une photo récente et une description (vêtements, signes particuliers).",
+    "Déclare l'avis sur AfriSOS : il sera vérifié avant d'être publié.",
+  ] as string[],
+  guideNumbers: [] as Array<{ label: string; number: string }>,
+};
+
+async function readMissingPersonsConfig(db: any) {
+  try {
+    const snap = await db.collection("missingPersonsConfig").doc("main").get();
+    const d = snap.exists ? snap.data() || {} : {};
+    return {
+      guideEnabled: d.guideEnabled === true,
+      posterEnabled: d.posterEnabled === true,
+      alertsEnabled: d.alertsEnabled === true,
+      wallEnabled: d.wallEnabled === true,
+      remindersEnabled: d.remindersEnabled === true,
+      guideSteps: Array.isArray(d.guideSteps) && d.guideSteps.length > 0
+        ? d.guideSteps.filter((x: any) => typeof x === "string").slice(0, 12).map((x: string) => x.slice(0, 300))
+        : MISSING_CONFIG_DEFAULT.guideSteps,
+      guideNumbers: Array.isArray(d.guideNumbers)
+        ? d.guideNumbers
+            .filter((x: any) => x && typeof x.label === "string" && typeof x.number === "string")
+            .slice(0, 8)
+            .map((x: any) => ({ label: x.label.slice(0, 60), number: x.number.slice(0, 30) }))
+        : [],
+    };
+  } catch {
+    return { ...MISSING_CONFIG_DEFAULT };
+  }
+}
+
+function missingZoneKey(s: string): string {
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+}
+
+export async function notifyCommuneSubscribersOfMissingPerson(db: any, missingId: string, pub: Record<string, any>) {
+  const cfg = await readMissingPersonsConfig(db);
+  if (!cfg.alertsEnabled) return 0;
+  const cityKey = missingZoneKey(pub.city);
+  if (!cityKey) return 0;
+  const priv = await db.collection("missingPersons").doc(missingId).collection("private").doc("data").get();
+  const reporterUid = priv.exists ? String((priv.data() || {}).reporterUid || "") : "";
+  const subs = await db.collection("missingAlertSubs").where("enabled", "==", true).limit(1000).get();
+  let sent = 0;
+  const nowIso = new Date().toISOString();
+  for (const sub of subs.docs) {
+    if (sent >= 300) break;
+    const uid = sub.id;
+    const ck = String((sub.data() || {}).communeKey || "");
+    if (!ck || uid === reporterUid) continue;
+    if (!(cityKey === ck || cityKey.includes(ck) || ck.includes(cityKey))) continue;
+    const notifId = `notif_missing_${missingId}_${uid}`.slice(0, 140);
+    try {
+      await db.collection("users").doc(uid).collection("notifications").doc(notifId).set({
+        id: notifId,
+        title: "Avis de recherche dans ta commune",
+        message: `${String(pub.firstNameOrUnknown || "Une personne")} (${String(pub.approxAge || "")}) est recherchée à ${String(pub.city || "")}. Ouvre « Personnes disparues » pour voir la fiche.`,
+        type: "missing_person",
+        read: false,
+        createdAt: nowIso,
+        metadata: { view: "missing_persons", missingId },
+      });
+      sent++;
+    } catch {
+      /* on continue */
+    }
+  }
+  return sent;
+}
+
+export async function runMissingPersonsWeeklyReminders(db: any): Promise<number> {
+  const cfg = await readMissingPersonsConfig(db);
+  if (!cfg.remindersEnabled) return 0;
+  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+  const snap = await db.collection("missingPersons").where("status", "==", "APPROVED").limit(300).get();
+  let sent = 0;
+  for (const doc of snap.docs) {
+    const d = doc.data() || {};
+    const last = Date.parse(String(d.lastReminderAt || d.updatedAt || d.createdAt || "")) || 0;
+    if (last > weekAgo) continue;
+    const priv = await doc.ref.collection("private").doc("data").get();
+    const uid = priv.exists ? String((priv.data() || {}).reporterUid || "") : "";
+    if (!uid) continue;
+    const nowIso = new Date().toISOString();
+    const notifId = `notif_missing_rem_${doc.id}_${Date.now()}`.slice(0, 140);
+    await db.collection("users").doc(uid).collection("notifications").doc(notifId).set({
+      id: notifId,
+      title: "Ta fiche de recherche est toujours active",
+      message: "Est-ce toujours d'actualité ? Si la personne est retrouvée, préviens-nous pour retirer la fiche. Sinon, garde espoir : elle reste visible.",
+      type: "missing_person",
+      read: false,
+      createdAt: nowIso,
+      metadata: { view: "missing_persons", missingId: doc.id },
+    });
+    await doc.ref.update({ lastReminderAt: nowIso });
+    sent++;
+  }
+  return sent;
+}
+
+if (!isBackgroundJobsDisabled && !process.env.VITEST) {
+  setInterval(() => {
+    runMissingPersonsWeeklyReminders(adminDb).catch(() => {});
+  }, 6 * 60 * 60 * 1000);
+}
+
+app.get("/api/missing-persons/config", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) return res.json({ success: true, config: { ...MISSING_CONFIG_DEFAULT } });
+  return res.json({ success: true, config: await readMissingPersonsConfig(db) });
+});
+
+app.post("/api/admin/missing-persons/config", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser || !isSupremeFounderUid(authUser.uid)) {
+    return res.status(403).json({ success: false, error: "FORBIDDEN", message: "Accès réservé au Fondateur." });
+  }
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) return res.status(503).json({ success: false, error: "DB_UNAVAILABLE" });
+  const b = req.body || {};
+  const update: Record<string, any> = { updatedAt: new Date().toISOString() };
+  for (const k of ["guideEnabled", "posterEnabled", "alertsEnabled", "wallEnabled", "remindersEnabled"]) {
+    if (typeof b[k] === "boolean") update[k] = b[k];
+  }
+  if (Array.isArray(b.guideSteps)) {
+    update.guideSteps = b.guideSteps.filter((x: any) => typeof x === "string" && x.trim()).slice(0, 12).map((x: string) => x.trim().slice(0, 300));
+  }
+  if (Array.isArray(b.guideNumbers)) {
+    update.guideNumbers = b.guideNumbers
+      .filter((x: any) => x && typeof x.label === "string" && typeof x.number === "string" && x.label.trim() && x.number.trim())
+      .slice(0, 8)
+      .map((x: any) => ({ label: x.label.trim().slice(0, 60), number: x.number.trim().slice(0, 30) }));
+  }
+  await db.collection("missingPersonsConfig").doc("main").set(update, { merge: true });
+  return res.json({ success: true, config: await readMissingPersonsConfig(db) });
+});
+
+// Abonnement (facultatif) aux avis vérifiés de sa commune — aucune position GPS, juste le nom de la commune choisie
+app.get("/api/missing-persons/alert-subscription", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) return res.json({ success: true, enabled: false, commune: "" });
+  const snap = await db.collection("missingAlertSubs").doc(authUser.uid).get();
+  const d = snap.exists ? snap.data() || {} : {};
+  return res.json({ success: true, enabled: d.enabled === true, commune: String(d.commune || "") });
+});
+
+app.post("/api/missing-persons/alert-subscription", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+  if (rejectIfEmailUnverified(res, authUser)) return;
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) return res.status(503).json({ success: false, error: "DB_UNAVAILABLE" });
+  const cfg = await readMissingPersonsConfig(db);
+  if (!cfg.alertsEnabled) {
+    return res.status(403).json({ success: false, error: "FEATURE_OFF", message: "Cette option n'est pas encore disponible." });
+  }
+  const enabled = req.body?.enabled === true;
+  const commune = String(req.body?.commune || "").trim().slice(0, 80);
+  if (enabled && missingZoneKey(commune).length < 2) {
+    return res.status(400).json({ success: false, error: "COMMUNE_REQUIRED", message: "Choisis ta commune." });
+  }
+  await db.collection("missingAlertSubs").doc(authUser.uid).set(
+    { enabled, commune, communeKey: missingZoneKey(commune), updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  return res.json({ success: true, enabled, commune });
+});
+
+// Mur « Retrouvés grâce à la communauté » : seulement les fiches clôturées avec l'accord de la famille, sans photo
+app.get("/api/missing-persons/wall", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) return res.json({ success: true, enabled: false, count: 0, items: [] });
+  const cfg = await readMissingPersonsConfig(db);
+  if (!cfg.wallEnabled) return res.json({ success: true, enabled: false, count: 0, items: [] });
+  const snap = await db.collection("missingPersons").where("status", "==", "FOUND").limit(500).get();
+  const shown = snap.docs
+    .map((d: any) => ({ id: d.id, ...(d.data() || {}) }))
+    .filter((d: any) => d.wallConsent === true)
+    .sort((a: any, b: any) => String(b.resolvedAt || "").localeCompare(String(a.resolvedAt || "")))
+    .slice(0, 30)
+    .map((d: any) => ({
+      id: d.id,
+      firstNameOrUnknown: String(d.firstNameOrUnknown || "").slice(0, 40),
+      city: String(d.city || ""),
+      resolvedAt: d.resolvedAt || null,
+    }));
+  return res.json({ success: true, enabled: true, count: shown.length, items: shown });
+});
 
 app.get("/api/missing-persons", handleListMissingPersons);
 app.get("/api/missing-persons/photo-signed-url", handleGetMissingPersonPhotoUrl);

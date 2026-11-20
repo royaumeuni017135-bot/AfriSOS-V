@@ -21,6 +21,9 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 import { MediaUploadService } from '../../services/MediaUploadService';
+import { CITY_PRESETS } from '../../data/locations';
+import { missingSinceLabel } from '../../utils/missingPosterCanvas';
+import { FirstHoursGuide, CommuneAlertCard, FoundWall, PosterButton, MissingPersonsConfig } from './MissingPersonsExtras';
 
 export type MissingPersonCategory =
   | 'ENFANT_MINEUR'
@@ -53,6 +56,7 @@ export interface MissingPersonPublicItem {
   createdAt: string | null;
   updatedAt: string | null;
   resolvedAt?: string | null;
+  policeReportFiled?: boolean;
   myDeclaration?: {
     relationship: MissingPersonRelationship;
     rejectionReason: string;
@@ -148,6 +152,10 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
   const [activeTab, setActiveTab] = useState<'public' | 'mine' | 'declare'>('public');
+  const [cfg, setCfg] = useState<MissingPersonsConfig>({
+    guideEnabled: false, posterEnabled: false, alertsEnabled: false, wallEnabled: false, remindersEnabled: false,
+    guideSteps: [], guideNumbers: []
+  });
   const [cityFilter, setCityFilter] = useState<string>('');
   const [items, setItems] = useState<MissingPersonPublicItem[]>([]);
   const [myItems, setMyItems] = useState<MissingPersonPublicItem[]>([]);
@@ -231,6 +239,18 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     fetchFiches();
   }, [fetchFiches]);
 
+  useEffect(() => {
+    if (isGuest || !firebaseUser) return;
+    (async () => {
+      try {
+        const t = await getToken(); if (!t) return;
+        const r = await fetch('/api/missing-persons/config', { headers: { Authorization: `Bearer ${t}` } });
+        const d = await r.json().catch(() => ({}));
+        if (d?.success && d.config) setCfg(d.config);
+      } catch { /* options désactivées par défaut */ }
+    })();
+  }, [isGuest, firebaseUser, getToken]);
+
   const handleOpenDeclareTab = () => {
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal('Connecte-toi pour déclarer une personne disparue.');
@@ -305,8 +325,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           gender,
           category,
           description,
-          city,
-          district,
+          city: city.trim(),
+          district: district.trim(),
           lastSeenDate,
           relationship,
           policeReportNumber,
@@ -574,6 +594,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             {/* ONGLET 1 : LISTE PUBLIQUE DES FICHES APPROUVÉES (filtre par commune uniquement, pas de recherche par nom) */}
             {activeTab === 'public' && (
               <div className="space-y-4">
+                <FirstHoursGuide cfg={cfg} />
+                <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} />
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
                     <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -647,6 +669,10 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                             <Calendar className="w-3.5 h-3.5 text-amber-400" />
                             Vu(e) le : {item.lastSeenDate}
                           </span>
+                          <span className="font-bold text-red-400">{missingSinceLabel(item.lastSeenDate)}</span>
+                          {item.policeReportFiled && (
+                            <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-bold">Plainte déposée</span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
@@ -664,6 +690,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                             <Flag className="w-3.5 h-3.5" />
                             Signaler cette fiche
                           </button>
+                          {cfg.posterEnabled && <PosterButton item={item} getToken={getToken} />}
                         </div>
                       </div>
                     ))}
@@ -671,6 +698,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 )}
               </div>
             )}
+
+            {activeTab === 'public' && <FoundWall cfg={cfg} getToken={getToken} />}
 
             {/* ONGLET 2 : MES DÉCLARATIONS (avec bouton "Retirer ma fiche") */}
             {activeTab === 'mine' && (
@@ -844,29 +873,45 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
                       Commune / Ville *
                     </label>
-                    <input
-                      type="text"
+                    <select
                       required
-                      maxLength={80}
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      placeholder="Ex: Abidjan - Yopougon"
+                      value={CITY_PRESETS.some(c => c.name === city) ? city : (city ? '__autre' : '')}
+                      onChange={(e) => { const v = e.target.value; setDistrict(''); setCity(v === '__autre' ? ' ' : v); }}
                       className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
-                    />
+                    >
+                      <option value="">Choisir…</option>
+                      {CITY_PRESETS.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                      <option value="__autre">Autre (je l&apos;écris)</option>
+                    </select>
+                    {city && !CITY_PRESETS.some(c => c.name === city) && (
+                      <input
+                        type="text" required maxLength={80} value={city.trim() ? city : ''}
+                        onChange={(e) => setCity(e.target.value || ' ')}
+                        placeholder="Nom de la commune ou ville"
+                        className="mt-2 w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                      />
+                    )}
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
                       Quartier uniquement (sans adresse précise ni GPS) *
                     </label>
-                    <input
-                      type="text"
-                      required
-                      maxLength={80}
-                      value={district}
-                      onChange={(e) => setDistrict(e.target.value)}
-                      placeholder="Ex: Maroc / Niangon"
-                      className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
-                    />
+                    {(CITY_PRESETS.find(c => c.name === city)?.districts.length || 0) > 0 ? (
+                      <select
+                        required value={district} onChange={(e) => setDistrict(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                      >
+                        <option value="">Choisir…</option>
+                        {CITY_PRESETS.find(c => c.name === city)!.districts.map(d => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                    ) : (
+                      <input
+                        type="text" required maxLength={80} value={district}
+                        onChange={(e) => setDistrict(e.target.value)}
+                        placeholder="Ex: Maroc / Niangon"
+                        className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                      />
+                    )}
                   </div>
                 </div>
 
