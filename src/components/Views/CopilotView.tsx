@@ -265,6 +265,28 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   // --- CONTRÔLE D'ABORT ET ÉTATS DU FLUX IA ---
   const abortControllerRef = useRef<AbortController | null>(null);
   const isVoiceModeRef = useRef<boolean>(false);
+  // --- MODE LIVE (conversation vocale continue) + messages visibles pour micro / photo ---
+  const [isLive, setIsLive] = useState<boolean>(false);
+  const isLiveRef = useRef<boolean>(false);
+  const isListeningRef = useRef<boolean>(false);
+  const toggleListeningRef = useRef<() => void>(() => {});
+  const rearmPendingRef = useRef<boolean>(false);
+  const rearmLive = (delay: number) => {
+    if (!isLiveRef.current || rearmPendingRef.current) return;
+    rearmPendingRef.current = true;
+    setTimeout(() => {
+      rearmPendingRef.current = false;
+      if (isLiveRef.current && !isListeningRef.current && !isTypingRef.current) toggleListeningRef.current();
+    }, delay);
+  };
+  const isTypingRef = useRef<boolean>(false);
+  const [chatNotice, setChatNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<any>(null);
+  const showNotice = (msg: string) => {
+    setChatNotice(msg);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setChatNotice(null), 7000);
+  };
 
   // --- RECONNAISSANCE VOCALE (Web Speech API - SpeechRecognition) ---
   const [isListening, setIsListening] = useState<boolean>(false);
@@ -555,53 +577,50 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
+    // Permet de re-choisir la même photo plus tard
+    const resetInput = () => { try { input.value = ''; } catch {} };
 
-    if (file.type.startsWith('image/')) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          let width = img.width;
-          let height = img.height;
-          const maxDim = 1024;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx?.drawImage(img, 0, 0, width, height);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-          setAttachedImage({
-            base64: dataUrl,
-            mimeType: 'image/jpeg'
-          });
-        };
-        img.src = event.target?.result as string;
-      };
-      reader.readAsDataURL(file);
-    } else {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const dataUrl = event.target?.result as string;
-        if (dataUrl) {
-          setAttachedImage({
-            base64: dataUrl,
-            mimeType: file.type || 'application/octet-stream'
-          });
-        }
-      };
-      reader.readAsDataURL(file);
+    if (!file.type.startsWith('image/')) {
+      showNotice("Pour l'instant, Raphaël analyse seulement les photos (pas les vidéos ni les documents).");
+      resetInput();
+      return;
     }
+    const reader = new FileReader();
+    reader.onerror = () => { showNotice("Impossible de lire cette photo. Essaie-en une autre."); resetInput(); };
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onerror = () => { showNotice("Cette photo n'a pas pu être ouverte. Essaie-en une autre."); resetInput(); };
+      img.onload = () => {
+        try {
+          // Compression progressive : le serveur n'accepte pas les envois trop lourds (1 Mo au total)
+          const attempts: Array<[number, number]> = [[1024, 0.85], [800, 0.7], [640, 0.6], [480, 0.5]];
+          let dataUrl = '';
+          for (const [maxDim, quality] of attempts) {
+            let width = img.width;
+            let height = img.height;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) { height = Math.round((height * maxDim) / width); width = maxDim; }
+              else { width = Math.round((width * maxDim) / height); height = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d')?.drawImage(img, 0, 0, width, height);
+            dataUrl = canvas.toDataURL('image/jpeg', quality);
+            if (dataUrl.length < 450000) break;
+          }
+          setAttachedImage({ base64: dataUrl, mimeType: 'image/jpeg' });
+        } catch {
+          showNotice("Cette photo n'a pas pu être préparée. Essaie-en une autre.");
+        }
+        resetInput();
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
   };
 
   const speechQueueRef = useRef<{ text: string; delay: number; hasEmphasis: boolean }[]>([]);
@@ -829,6 +848,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     if (index >= queue.length) {
       setPlayingMessageId(null);
       setIsSpeaking(false);
+      if (isLiveRef.current && !isSpeakingCancelledRef.current) {
+        rearmLive(400);
+      }
       return;
     }
 
@@ -898,9 +920,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           setIsSpeaking(false);
 
           // Réarmement automatique de la capture vocale "Live" si le mode vocal est actif
-          if (isVoiceModeRef.current && isSpeechRecognitionSupported && !isListening) {
-            speechTimeoutRef.current = setTimeout(() => {
-              toggleListening();
+          if ((isVoiceModeRef.current || isLiveRef.current) && isSpeechRecognitionSupported && !isListeningRef.current) {
+            if (isLiveRef.current) rearmLive(300);
+            else speechTimeoutRef.current = setTimeout(() => {
+              if (!isListeningRef.current) toggleListeningRef.current();
             }, 300);
           }
         }
@@ -908,6 +931,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
       utterance.onerror = (err) => {
         console.warn('[Copilot SpeechSynthesis] Erreur segment:', err);
+        if ((err as any)?.error === 'not-allowed') {
+          showNotice("Le son est bloqué par ton téléphone. Touche l'écran puis réessaie, et vérifie que le volume média n'est pas à zéro.");
+        }
         currentQueueIndexRef.current++;
         playNextSegment(messageId);
       };
@@ -949,8 +975,23 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   };
 
   // Déclencher ou arrêter la dictée vocale
+  const unlockSpeech = () => {
+    // Certains téléphones bloquent la voix tant qu'elle n'a pas été « réveillée » par un geste de l'utilisateur
+    try {
+      if (isSpeechSynthesisSupported) {
+        const u = new SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        window.speechSynthesis.speak(u);
+      }
+    } catch {}
+  };
+
   const toggleListening = () => {
-    if (!isSpeechRecognitionSupported) return;
+    if (!isSpeechRecognitionSupported) {
+      showNotice("La dictée vocale n'est pas disponible sur ce navigateur. Essaie avec Google Chrome.");
+      return;
+    }
+    unlockSpeech();
 
     // Coupure automatique de la synthèse vocale au clic sur le micro
     stopSpeaking();
@@ -961,6 +1002,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
 
     if (isListening) {
+      // Un appui sur le micro pendant l'écoute arrête aussi le mode Live
+      isLiveRef.current = false;
+      setIsLive(false);
       shouldAutoSendVoiceRef.current = false;
       if (recognitionRef.current) {
         try {
@@ -978,6 +1022,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       // Mémorise le texte déjà existant dans le champ avant de commencer à parler
       baseQueryRef.current = inputQuery.trim();
       isVoiceModeRef.current = true;
+      isSpeakingCancelledRef.current = false;
 
       const recognition = new SpeechRecognition();
       recognition.lang = 'fr-FR';
@@ -1036,6 +1081,22 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         if (event.error !== 'no-speech') {
           console.warn('[Copilot SpeechRecognition] Erreur de reconnaissance:', event.error);
         }
+        const err = event.error;
+        if (err === 'not-allowed' || err === 'service-not-allowed') {
+          isLiveRef.current = false;
+          setIsLive(false);
+          showNotice("Le micro est bloqué. Autorise le micro pour AfriSOS dans les réglages de ton téléphone ou du navigateur, puis réessaie.");
+        } else if (err === 'audio-capture') {
+          isLiveRef.current = false;
+          setIsLive(false);
+          showNotice("Aucun micro n'a été détecté sur cet appareil.");
+        } else if (err === 'network') {
+          isLiveRef.current = false;
+          setIsLive(false);
+          showNotice("La reconnaissance vocale a besoin d'internet. Vérifie ta connexion et réessaie.");
+        } else if (err === 'language-not-supported') {
+          showNotice("La reconnaissance vocale en français n'est pas disponible sur cet appareil.");
+        }
         if (silenceTimerRef.current) {
           clearTimeout(silenceTimerRef.current);
           silenceTimerRef.current = null;
@@ -1051,6 +1112,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         }
         setIsListening(false);
         recognitionRef.current = null;
+
+        // Mode Live : si rien n'a été dit, on réécoute tout de suite (sans envoyer)
+        const hadText = Boolean(latestQueryRef.current.trim()) && shouldAutoSendVoiceRef.current;
+        if (isLiveRef.current && !hadText) rearmLive(500);
 
         // Envoi automatique si la dictée s'est terminée naturellement avec un texte transcrit
         if (shouldAutoSendVoiceRef.current) {
@@ -1075,9 +1140,37 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
   };
 
+  toggleListeningRef.current = toggleListening;
+  useEffect(() => { isListeningRef.current = isListening; }, [isListening]);
+  useEffect(() => { isTypingRef.current = isTyping; }, [isTyping]);
+
+  // Bouton « Live » : conversation vocale continue (écoute, envoi, réponse parlée, réécoute)
+  const toggleLive = () => {
+    if (isLiveRef.current) {
+      isLiveRef.current = false;
+      setIsLive(false);
+      isVoiceModeRef.current = false;
+      shouldAutoSendVoiceRef.current = false;
+      if (recognitionRef.current) { try { recognitionRef.current.stop(); } catch {} }
+      setIsListening(false);
+      stopSpeaking();
+      return;
+    }
+    if (!isSpeechRecognitionSupported) {
+      showNotice("Le mode Live a besoin de la dictée vocale, indisponible sur ce navigateur. Essaie avec Google Chrome.");
+      return;
+    }
+    unlockSpeech();
+    isLiveRef.current = true;
+    setIsLive(true);
+    showNotice("Mode Live activé : parle, Raphaël te répond à voix haute. Touche Live pour arrêter.");
+    if (!isListeningRef.current) toggleListening();
+  };
+
   // Arrêter l'audio et le micro au démontage du composant
   useEffect(() => {
     return () => {
+      isLiveRef.current = false;
       stopSpeaking();
       if (silenceTimerRef.current) {
         clearTimeout(silenceTimerRef.current);
@@ -2712,12 +2805,22 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   </div>
                 )}
 
+                {chatNotice && (
+                  <div
+                    role="status"
+                    onClick={() => setChatNotice(null)}
+                    className="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 light:text-amber-800 text-xs leading-snug cursor-pointer"
+                  >
+                    {chatNotice}
+                  </div>
+                )}
+
                 <div className="flex items-end gap-1.5 sm:gap-2 w-full">
                   <input 
                     type="file" 
                     ref={fileInputRef} 
                     onChange={handleImageSelect} 
-                    accept="image/*,video/*,application/pdf" 
+                    accept="image/*" 
                     className="hidden" 
                   />
 
@@ -2728,7 +2831,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isTyping}
                       className="h-10 w-10 rounded-xl bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C7322] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"
-                      title="Joindre un fichier (galerie, photo, document)"
+                      title="Joindre une photo"
                     >
                       <Paperclip className="w-4 h-4" />
                     </button>
@@ -2809,6 +2912,23 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       title={isListening ? "Arrêter l'écoute vocale" : "Parler à Raphaël (reconnaissance vocale en français)"}
                     >
                       {isListening ? <MicOff className="w-4 h-4 text-white" /> : <Mic className="w-4 h-4 text-[#D4AF37] light:text-[#8C7322]" />}
+                    </button>
+                  )}
+
+                  {/* Bouton Live : conversation vocale continue */}
+                  {!isTyping && (
+                    <button
+                      type="button"
+                      onClick={toggleLive}
+                      className={`h-10 px-2.5 rounded-xl border transition-all active:scale-95 flex items-center justify-center gap-1 shrink-0 cursor-pointer text-[11px] font-extrabold ${
+                        isLive
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500 shadow-md shadow-emerald-600/40 animate-pulse'
+                          : 'bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C7322] border-[#2A2A2A] light:border-[#E5DFD5]'
+                      }`}
+                      title={isLive ? 'Arrêter le mode Live' : 'Passer en mode Live (conversation vocale)'}
+                    >
+                      <Radio className="w-4 h-4" />
+                      <span>{isLive ? 'Stop Live' : 'Live'}</span>
                     </button>
                   )}
 
