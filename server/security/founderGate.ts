@@ -76,7 +76,7 @@ const isSetupOpen = () => String(process.env.FOUNDER_GATE_SETUP_OPEN || "").toLo
 export function registerFounderGateRoutes(app: express.Express, deps: FounderGateDeps) {
   const col = () => deps.getAdminDb()?.collection("founderGate");
 
-  async function getFounder(req: express.Request): Promise<{ uid: string; authTime: number } | null> {
+  async function getFounder(req: express.Request): Promise<{ uid: string; authTime: number; launchId: string } | null> {
     const auth = await deps.authenticateFirebaseRequest(req);
     if (!auth) return null;
     const f = await deps.verifyFounderAuth(req);
@@ -88,7 +88,9 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64").toString("utf8"));
       authTime = Number(payload.auth_time) || 0;
     } catch { /* sans gravité */ }
-    return { uid: f.uid, authTime };
+    // launchId : identifiant tiré au hasard à chaque ouverture de l'application. Fermer puis rouvrir l'application = nouvelle énigme.
+    const launchId = String(req.headers["x-gate-launch"] || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 64);
+    return { uid: f.uid, authTime, launchId };
   }
 
   async function loadConfig() {
@@ -122,7 +124,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       const session = await loadSession(founder.uid);
       const valid = sessionValid(session, founder.authTime);
       const trapped = Boolean(valid && session.trapped);
-      const passed = Boolean(valid && session.passed);
+      const passed = Boolean(valid && session.passed && session.launchId === founder.launchId);
       return res.json({
         armed,
         configured,
@@ -151,7 +153,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       const session = await loadSession(founder.uid);
       const valid = sessionValid(session, founder.authTime);
       if (valid && session.trapped) return res.json({ ok: false, trap: true });
-      if (valid && session.passed) return res.json({ ok: true });
+      if (valid && session.passed && session.launchId === founder.launchId) return res.json({ ok: true });
 
       const attemptsRef = col().doc(`attempts_${founder.uid}`);
       const aSnap = await attemptsRef.get();
@@ -176,7 +178,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       // 2. Le mot secret du Fondateur
       const good = safeEqualHex(scryptHash(norm, config.secretSalt), config.secretHash);
       if (good) {
-        await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: true, trapped: false, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
+        await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: true, trapped: false, launchId: founder.launchId, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
         await attemptsRef.set({ count: 0, windowStart: Date.now(), lockedUntil: 0 });
         return res.json({ ok: true });
       }
@@ -224,7 +226,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
         configuredAt: new Date().toISOString(),
         configuredBy: founder.uid,
       });
-      await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: true, trapped: false, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
+      await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: true, trapped: false, launchId: founder.launchId, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
       return res.json({ ok: true, recoveryCode: recovery });
     } catch (err: any) {
       console.error("[founder-gate/setup]", err?.message || err);
@@ -274,7 +276,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       await attemptsRef.set({ count: 0, windowStart: Date.now(), lockedUntil: 0 });
       // Le secours efface aussi le blocage des mauvaises réponses : le Fondateur peut entrer tout de suite avec son nouveau mot
       await col().doc(`attempts_${founder.uid}`).set({ count: 0, windowStart: Date.now(), lockedUntil: 0 });
-      await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: true, trapped: false, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
+      await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: true, trapped: false, launchId: founder.launchId, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
       await deps.sendAlerts({ title: "🔑 AfriSOS : mot secret refait", body: "Le mot secret Fondateur vient d'être changé avec le code de secours. Si ce n'est pas toi, agis tout de suite.", email: true, sms: false });
       return res.json({ ok: true, recoveryCode: recovery });
     } catch (err: any) {

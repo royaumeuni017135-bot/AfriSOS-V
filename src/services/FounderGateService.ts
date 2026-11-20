@@ -10,11 +10,14 @@ export interface GateStatus {
   riddles: GateRiddle[];
 }
 
+// Tiré au hasard à chaque ouverture de l'application : fermer puis rouvrir l'application redemande l'énigme.
+const LAUNCH_ID: string = (typeof crypto !== 'undefined' && (crypto as any).randomUUID) ? (crypto as any).randomUUID() : `l${Date.now()}${Math.random().toString(36).slice(2)}`;
+
 async function call(path: string, method: 'GET' | 'POST', body?: any): Promise<{ status: number; data: any }> {
   const token = await auth?.currentUser?.getIdToken();
   const res = await fetch(path, {
     method,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'Content-Type': 'application/json', 'x-gate-launch': LAUNCH_ID, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
