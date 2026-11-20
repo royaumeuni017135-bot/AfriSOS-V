@@ -20,3 +20,12 @@ describe('Corbeille de comptes : suppression et restauration', () => {
     expect(auth).toContain('uSnap.metadata?.fromCache');
   });
 });
+
+describe('Étape mot de passe Google : les écrans se rechargent après validation', () => {
+  it("le parrainage se redemande quand l'étape mot de passe réussit, et la protection serveur reste intacte", () => {
+    const card = readFileSync(resolve(__dirname, '../components/profile/ReferralCard.tsx'), 'utf-8');
+    expect(card).toContain('afrisos:password-step-ok');
+    expect(auth).toContain("dispatchEvent(new Event('afrisos:password-step-ok'))");
+    expect(server).toContain('(rec.providerData || []).some((p) => p?.providerId === "password")');
+  });
+});
