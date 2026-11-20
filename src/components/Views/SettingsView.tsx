@@ -693,15 +693,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setIsConfirmingClearCache(true);
   };
 
-  const handleConfirmClearCache = () => {
-    if ('caches' in window) {
-      caches.keys().then((names) => {
-        names.forEach((name) => caches.delete(name));
-      });
+  const handleConfirmClearCache = async () => {
+    try {
+      if ('caches' in window) {
+        const names = await caches.keys();
+        await Promise.all(names.map((name) => caches.delete(name)));
+      }
+      // Retire l'ancien service worker : il sera réinstallé proprement au rechargement.
+      // La session (connexion) et les préférences ne sont pas touchées.
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {
+      /* on continue : le rechargement reste utile */
     }
     setIsConfirmingClearCache(false);
     setCacheCleared(true);
-    setTimeout(() => setCacheCleared(false), 3000);
+    setTimeout(() => {
+      try { window.location.reload(); } catch { setCacheCleared(false); }
+    }, 900);
   };
 
   // Gestion du profil citoyen
