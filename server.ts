@@ -13490,7 +13490,8 @@ app.post("/api/auth/password-step", async (req, res) => {
     const decoded: any = await adminAuth.verifyIdToken(token, true);
     const uid = String(decoded.uid);
     const password = String(req.body?.password || "");
-    if (!password || password.length > 200) return res.status(400).json({ success: false, error: "Mot de passe manquant." });
+    const hasProof = Boolean(req.body?.proofToken);
+    if ((!password && !hasProof) || password.length > 200) return res.status(400).json({ success: false, error: "Mot de passe manquant." });
     try {
       const rl = await consumeFirestoreRateLimit({ scope: "pw_step", subject: uid, max: 8, windowMs: 15 * 60 * 1000 } as any);
       if (!rl.allowed) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
@@ -13501,13 +13502,32 @@ app.post("/api/auth/password-step", async (req, res) => {
     const hasPassword = (rec.providerData || []).some((p) => p?.providerId === "password");
     const email = rec.email || "";
     if (!hasPassword || !email) return res.status(400).json({ success: false, error: "Ce compte n'a pas de mot de passe." });
-    const apiKey = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
-    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, returnSecureToken: false }),
-    });
-    if (!r.ok) return res.status(403).json({ success: false, error: "Mot de passe incorrect." });
+    const proofToken = String(req.body?.proofToken || "");
+    if (proofToken) {
+      // Preuve fournie par l'appareil : l'application a elle-même connecté le compte avec e-mail + mot de passe (clé Firebase de l'app),
+      // le serveur vérifie la signature du jeton, le compte, la méthode « password » et la fraîcheur.
+      let proof: any;
+      try { proof = await adminAuth.verifyIdToken(proofToken); } catch { return res.status(403).json({ success: false, error: "Mot de passe incorrect." }); }
+      const freshMs = Date.now() - (Number(proof.auth_time) || 0) * 1000;
+      if (String(proof.uid) !== uid || proof.firebase?.sign_in_provider !== "password" || freshMs > 5 * 60 * 1000) {
+        return res.status(403).json({ success: false, error: "Mot de passe incorrect." });
+      }
+    } else {
+      const apiKey = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
+      const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, returnSecureToken: false }),
+      });
+      if (!r.ok) {
+        const body: any = await r.json().catch(() => null);
+        const code = String(body?.error?.message || "");
+        console.error("[password-step] refus Firebase:", r.status, code);
+        if (/INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND/.test(code)) return res.status(403).json({ success: false, error: "Mot de passe incorrect." });
+        if (/TOO_MANY_ATTEMPTS/.test(code)) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
+        return res.status(502).json({ success: false, error: "Vérification momentanément indisponible, réessaie." });
+      }
+    }
     const authTime = Number(decoded.auth_time) || 0;
     passwordStepCache.set(uid, authTime);
     passwordProviderCache.set(uid, { has: true, at: Date.now() });

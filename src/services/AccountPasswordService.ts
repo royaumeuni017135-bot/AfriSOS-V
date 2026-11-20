@@ -1,5 +1,10 @@
+import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   EmailAuthProvider,
+  getAuth,
+  initializeAuth,
+  inMemoryPersistence,
+  signInWithEmailAndPassword,
   linkWithCredential,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
@@ -113,10 +118,30 @@ export async function confirmPasswordStepOnServer(password: string): Promise<voi
   const u = auth?.currentUser;
   if (!u) throw new Error('Tu dois être connecté.');
   const token = await u.getIdToken();
+  // Preuve : connexion e-mail + mot de passe faite par l'app sur une session à part (la session Google n'est pas touchée).
+  let proofToken = '';
+  if (u.email) {
+    try {
+      const NAME = 'pw-proof';
+      const proofApp = getApps().some((a) => a.name === NAME) ? getApp(NAME) : initializeApp(auth.app.options, NAME);
+      let proofAuth;
+      try { proofAuth = initializeAuth(proofApp, { persistence: inMemoryPersistence }); } catch { proofAuth = getAuth(proofApp); }
+      const cred = await signInWithEmailAndPassword(proofAuth, u.email, password);
+      proofToken = await cred.user.getIdToken();
+      try { await proofAuth.signOut(); } catch { /* sans gravité */ }
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials' || code === 'auth/user-not-found') {
+        throw Object.assign(new Error('Mot de passe incorrect.'), { code: 'auth/wrong-password' });
+      }
+      if (code === 'auth/too-many-requests') throw Object.assign(new Error('Trop de tentatives.'), { code: 'auth/too-many-requests' });
+      // autre souci technique : on laisse le serveur essayer lui-même
+    }
+  }
   const res = await fetch('/api/auth/password-step', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ password }),
+    body: JSON.stringify(proofToken ? { proofToken } : { password }),
   });
   if (res.ok) {
     await markPasswordStepOk(u);
