@@ -191,11 +191,14 @@ export const AuthActionView: React.FC<AuthActionViewProps> = ({ onGoHome, onOpen
       return;
     }
 
+    if (!auth) {
+      setFormError("Service indisponible pour le moment. Réessaie dans un instant.");
+      return;
+    }
+
     setIsSubmittingReset(true);
     try {
-      if (auth) {
-        await confirmPasswordReset(auth, savedOobCodeRef.current, newPassword);
-      }
+      await confirmPasswordReset(auth, savedOobCodeRef.current, newPassword);
       setStatus('reset_success');
     } catch (err: any) {
       setFormError(translateAuthActionError(err, 'resetPassword'));

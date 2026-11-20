@@ -139,12 +139,9 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
 
           setConversations(list);
 
-          setSelectedConvId((prev) => {
-            if (prev && list.some(c => c.id === prev)) {
-              return prev;
-            }
-            return list.length > 0 ? list[0].id : null;
-          });
+          // Ne jamais ouvrir une conversation tout seul : le fondateur clique lui-même.
+          // On garde la sélection seulement si la conversation existe encore.
+          setSelectedConvId((prev) => (prev && list.some(c => c.id === prev) ? prev : null));
         },
         (err) => {
           console.warn('[SupportCenter] Firestore supportConversations error:', err);

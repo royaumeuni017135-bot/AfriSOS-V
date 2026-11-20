@@ -8933,6 +8933,128 @@ app.post("/api/founder/ussd/simulate", async (req, res) => {
   }
 });
 
+// ─── Connexion par téléphone : code envoyé par Orange (commandée par l'interrupteur « Connexion Téléphone ») ───
+async function isPhoneLoginEnabledServer(): Promise<boolean> {
+  try {
+    if (!adminDb) return false;
+    const snap = await adminDb.collection("publicConfig").doc("system").get();
+    return Boolean(snap.exists && snap.data()?.phoneLoginEnabled === true);
+  } catch {
+    return false;
+  }
+}
+
+app.post("/api/auth/phone/request", async (req, res) => {
+  try {
+    if (!(await isPhoneLoginEnabledServer())) {
+      return res.status(403).json({ success: false, error: "PHONE_LOGIN_DISABLED", message: "La connexion par téléphone est désactivée." });
+    }
+    const raw = String(req.body?.phone || "");
+    const phone = normalizePhoneNumber(raw);
+    if (!/^\+225\d{10}$/.test(phone)) {
+      return res.status(400).json({ success: false, error: "INVALID_PHONE", message: "Numéro ivoirien invalide (+225 suivi de 10 chiffres)." });
+    }
+    const phoneHash = hashPhoneNumber(phone);
+    const ipRl = await consumeFirestoreRateLimit({ scope: "phone_login_req_ip", subject: getClientIpAddress(req), max: 20, windowMs: 60 * 60 * 1000 } as any);
+    const phoneRl = await consumeFirestoreRateLimit({ scope: "phone_login_req_phone", subject: phoneHash, max: 5, windowMs: 60 * 60 * 1000 } as any);
+    if (!ipRl.allowed || !phoneRl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes de code. Réessayez plus tard." });
+    }
+    if (!adminDb) return res.status(500).json({ success: false, error: "DB_UNAVAILABLE", message: "Service indisponible." });
+
+    const ref = adminDb.collection("phoneLoginChallenges").doc(phoneHash);
+    const existing = await ref.get();
+    if (existing.exists) {
+      const createdMs = new Date(String(existing.data()?.createdAt || 0)).getTime();
+      if (Date.now() - createdMs < 60 * 1000) {
+        return res.status(429).json({ success: false, error: "COOLDOWN_ACTIVE", message: "Patientez 60 secondes avant de redemander un code." });
+      }
+    }
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const now = Date.now();
+    await ref.set({
+      otpHash: hashOtp(otp),
+      attempts: 0,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + 5 * 60 * 1000).toISOString()
+    });
+    const outcome = await sendOtpBySms(phone, otp, { forLogin: true });
+    if (!outcome.sent) {
+      await ref.delete().catch(() => {});
+      // L'application bascule alors sur l'ancien chemin (Firebase) si disponible.
+      return res.status(200).json({ success: false, error: "SMS_UNAVAILABLE", message: outcome.reason || "Envoi du SMS indisponible." });
+    }
+    return res.json({ success: true, expiresInSec: 300, message: "Code envoyé par SMS. Il est valable 5 minutes." });
+  } catch (err: any) {
+    console.error("[Phone Login Request] Erreur:", err?.message || err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Une erreur est survenue. Réessayez." });
+  }
+});
+
+app.post("/api/auth/phone/verify", async (req, res) => {
+  try {
+    if (!(await isPhoneLoginEnabledServer())) {
+      return res.status(403).json({ success: false, error: "PHONE_LOGIN_DISABLED", message: "La connexion par téléphone est désactivée." });
+    }
+    const phone = normalizePhoneNumber(String(req.body?.phone || ""));
+    const code = String(req.body?.code || "").trim();
+    if (!/^\+225\d{10}$/.test(phone) || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ success: false, error: "INVALID_INPUT", message: "Numéro ou code invalide." });
+    }
+    const ipRl = await consumeFirestoreRateLimit({ scope: "phone_login_verify_ip", subject: getClientIpAddress(req), max: 40, windowMs: 60 * 60 * 1000 } as any);
+    if (!ipRl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de tentatives. Réessayez plus tard." });
+    }
+    if (!adminDb || !adminAuth) return res.status(500).json({ success: false, error: "AUTH_UNAVAILABLE", message: "Service indisponible." });
+
+    const phoneHash = hashPhoneNumber(phone);
+    const ref = adminDb.collection("phoneLoginChallenges").doc(phoneHash);
+    const verdict: "OK" | "NONE" | "EXPIRED" | "TOO_MANY" | "BAD" = await adminDb.runTransaction(async (tx: any) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return "NONE";
+      const c: any = snap.data() || {};
+      if (new Date(String(c.expiresAt || 0)).getTime() < Date.now()) { tx.delete(ref); return "EXPIRED"; }
+      const attempts = Number(c.attempts || 0);
+      if (attempts >= 5) { tx.delete(ref); return "TOO_MANY"; }
+      const a = Buffer.from(hashOtp(code), "utf8");
+      const b = Buffer.from(String(c.otpHash || ""), "utf8");
+      const match = a.length === b.length && crypto.timingSafeEqual(a, b);
+      if (!match) { tx.update(ref, { attempts: attempts + 1 }); return "BAD"; }
+      tx.delete(ref); // code à usage unique
+      return "OK";
+    });
+    if (verdict === "NONE" || verdict === "EXPIRED") {
+      return res.status(400).json({ success: false, error: "OTP_EXPIRED", message: "Code expiré ou introuvable. Demandez un nouveau code." });
+    }
+    if (verdict === "TOO_MANY") {
+      return res.status(429).json({ success: false, error: "TOO_MANY_ATTEMPTS", message: "Trop d'essais. Demandez un nouveau code." });
+    }
+    if (verdict === "BAD") {
+      return res.status(400).json({ success: false, error: "INVALID_OTP", message: "Code incorrect." });
+    }
+
+    // Code valide : retrouver le compte de ce numéro (anciens comptes Firebase inclus) ou le créer.
+    let record: any;
+    try {
+      record = await adminAuth.getUserByPhoneNumber(phone);
+    } catch (e: any) {
+      if (e?.code === "auth/user-not-found") {
+        record = await adminAuth.createUser({ phoneNumber: phone });
+      } else {
+        throw e;
+      }
+    }
+    if (record?.disabled) {
+      return res.status(403).json({ success: false, error: "ACCOUNT_DISABLED", message: "Ce compte est suspendu." });
+    }
+    const customToken = await adminAuth.createCustomToken(record.uid);
+    return res.json({ success: true, customToken });
+  } catch (err: any) {
+    console.error("[Phone Login Verify] Erreur:", err?.message || err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Une erreur est survenue. Réessayez." });
+  }
+});
+
 // Liaisons citoyennes (utilisateurs authentifiés via token Firebase)
 app.post("/api/phone/link/request", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
@@ -14055,11 +14177,12 @@ class HttpSmsProvider implements SmsProvider {
 
 
 /** Envoie le code de vérification par SMS via le fournisseur configuré (variables SMS_* + interrupteur smsServerEnabled). */
-async function sendOtpBySms(normalizedPhone: string, otp: string): Promise<{ sent: boolean; reason?: string }> {
+async function sendOtpBySms(normalizedPhone: string, otp: string, opts?: { forLogin?: boolean }): Promise<{ sent: boolean; reason?: string }> {
   try {
     if (!adminDb) return { sent: false, reason: "Base de données indisponible." };
     const cfgSnap = await adminDb.collection("publicConfig").doc("system").get();
-    const smsEnabled = Boolean(cfgSnap.exists ? cfgSnap.data()?.smsServerEnabled : false);
+    // Connexion par téléphone : c'est l'interrupteur « Connexion Téléphone » qui commande (vérifié par la route), pas smsServerEnabled.
+    const smsEnabled = opts?.forLogin ? true : Boolean(cfgSnap.exists ? cfgSnap.data()?.smsServerEnabled : false);
     const providerEnv = process.env.SMS_PROVIDER;
     const apiUrlEnv = process.env.SMS_API_URL;
     const apiKeyEnv = process.env.SMS_API_KEY;
@@ -15570,7 +15693,11 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const smsEnabled = Boolean(configData?.smsServerEnabled);
 
     // 4. Verification if SMS Server is enabled and environment variables are present
-    if (!smsEnabled || !providerEnv || !apiUrlEnv || !apiKeyEnv || !senderIdEnv) {
+    // (Orange : ORANGE_SMS_AUTH suffit ; autre fournisseur HTTP : URL + clé + expéditeur)
+    const smsProviderReady = providerEnv === "ORANGE"
+      ? Boolean(process.env.ORANGE_SMS_AUTH)
+      : Boolean(apiUrlEnv && apiKeyEnv && senderIdEnv);
+    if (!smsEnabled || !providerEnv || !smsProviderReady) {
       // Même si le serveur SMS est désactivé, les contacts VERIFIED qui ont un compte AfriSOS
       // reçoivent leur notification in-app + WebPush (dans la limite du plafond par destinataire).
       const { getUtcDateString: getUtcDateStrDisabled } = await import("./src/config/securityPacks");
@@ -15634,7 +15761,8 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     // 5. Compute effective Security Pack / Free limits (dailySosSmsLimit, maxAutoContacts)
     const {
       computeEffectiveSecurityLimits,
-      getUtcDateString
+      getUtcDateString,
+      isSecurityPackEntitlementActive: isPackEntActive
     } = await import("./src/config/securityPacks");
     const [entitlementSnap, secSettingsSnap] = await Promise.all([
       adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get().catch(() => null),
@@ -15708,17 +15836,21 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const dayEndMs = Date.parse(`${utcDateStr}T23:59:59.999Z`) + 24 * 60 * 60 * 1000;
     const counterDocRef = adminDb.collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`);
     const rateLimitDocRef = adminDb.collection("rateLimits").doc(`sos_notify_${authUser.uid}_${utcDateStr}`);
+    const packEntRef = adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack");
 
     let reservedMonthlyCount = 0;
     let effectiveMonthlyLimit = 1000;
+    // null = pas de plafond de pack ; sinon nombre de SMS serveur autorisés pour ce SOS (peut être 0)
+    let packSmsAllowed: number | null = null;
 
     try {
       await adminDb.runTransaction(async (t) => {
-        const [freshSosSnap, freshConfigSnap, counterSnap, rateSnap] = await Promise.all([
+        const [freshSosSnap, freshConfigSnap, counterSnap, rateSnap, packEntSnap] = await Promise.all([
           t.get(sosDocRef),
           t.get(configDocRef),
           t.get(counterDocRef),
-          t.get(rateLimitDocRef)
+          t.get(rateLimitDocRef),
+          t.get(packEntRef)
         ]);
 
         if (!freshSosSnap.exists) {
@@ -15755,6 +15887,18 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
         }
 
         reservedMonthlyCount = smsMonthlyCount + contacts.length;
+
+        // Plafond TOTAL de SMS du pack (si le pack en définit un) : on réserve avant l'envoi, jamais de dépassement.
+        const packEntData: any = packEntSnap && packEntSnap.exists ? packEntSnap.data() : null;
+        const packCapTotal = packEntData && isPackEntActive(packEntData, nowDate.getTime()) ? Number(packEntData.smsCapTotal || 0) : 0;
+        if (packCapTotal > 0) {
+          const packUsed = Math.max(0, Number(packEntData.smsUsed || 0));
+          const packRemaining = Math.max(0, packCapTotal - packUsed);
+          packSmsAllowed = Math.min(contacts.length, packRemaining);
+          if (packSmsAllowed > 0) {
+            t.set(packEntRef, { smsUsed: packUsed + packSmsAllowed, updatedAt: reservedAtIso }, { merge: true });
+          }
+        }
 
         // WRITE PHASE: Réservation atomique avant l'envoi SMS
         t.set(sosDocRef, {
@@ -15851,10 +15995,12 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       allowedVerifiedContactsForInApp
     );
 
-    // 9. Choose SmsProvider
-    const smsProvider: SmsProvider = providerEnv === 'HTTP' 
-      ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
-      : new EmptySmsProvider();
+    // 9. Choose SmsProvider (Orange ou HTTP ; jamais de faux succès avec un fournisseur inconnu)
+    const smsProvider: SmsProvider = providerEnv === 'ORANGE' && process.env.ORANGE_SMS_AUTH
+      ? new OrangeSmsProvider(process.env.ORANGE_SMS_AUTH, process.env.ORANGE_SMS_SENDER || "tel:+2250000", senderIdEnv || undefined)
+      : providerEnv === 'HTTP' && apiUrlEnv && apiKeyEnv && senderIdEnv
+        ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
+        : new EmptySmsProvider();
 
     // Clean text for optimal characters count & removing accents
     const firstName = (sosData?.userName || "Un proche").split(' ')[0];
@@ -15877,7 +16023,8 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       ok: boolean;
     }> = [];
 
-    for (const c of allowedContactsForSms) {
+    const smsTargets = packSmsAllowed === null ? allowedContactsForSms : allowedContactsForSms.slice(0, packSmsAllowed);
+    for (const c of smsTargets) {
       if (!c.phone) continue;
       const cleanPhone = normalizePhoneNumber(c.phone);
 
@@ -15922,6 +16069,12 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       }
     }
 
+    // Plafond de pack : on rend au pack les SMS réservés mais non envoyés (échec ou contact ignoré).
+    if (packSmsAllowed !== null && packSmsAllowed > smsSentCount) {
+      await packEntRef.update({ smsUsed: FieldValue.increment(-(packSmsAllowed - smsSentCount)) }).catch(() => {});
+    }
+    const packSmsCapReached = packSmsAllowed !== null && packSmsAllowed < contacts.length;
+
     const isCeilingAlertActive = reservedMonthlyCount >= (effectiveMonthlyLimit * 0.8);
 
     // 11. Finalize SOS Alert Document with SMS delivery statuses
@@ -15952,9 +16105,12 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       sentCount: smsSentCount,
       inAppNotifiedCount: inAppNotifiedUserIds.length,
       inAppNotifiedUserIds,
+      packSmsCapReached,
       message: smsSentCount > 0
-        ? `${smsSentCount} SMS envoyé(s) avec succès par le serveur.`
-        : "Alerte SOS maintenue, mais l'envoi SMS aux contacts a échoué.",
+        ? `${smsSentCount} SMS envoyé(s) avec succès par le serveur.${packSmsCapReached ? " Le plafond de SMS de ton pack est atteint : envoie aussi le SOS depuis ton propre téléphone." : ""}`
+        : (packSmsCapReached
+            ? "Alerte SOS maintenue. Le plafond de SMS de ton pack est atteint : envoie le SOS depuis ton propre téléphone (gratuit)."
+            : "Alerte SOS maintenue, mais l'envoi SMS aux contacts a échoué."),
       warningAt80: isCeilingAlertActive
     });
   } catch (err: any) {
@@ -19372,7 +19528,8 @@ async function startServer() {
         specialOfferLabel,
         offerEndsAt,
         active,
-        sortOrder
+        sortOrder,
+        totalSmsCap
       } = req.body || {};
 
       const cleanId = String(id || "").trim();
@@ -19398,6 +19555,12 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "maxAutoContacts doit être un entier compris entre 1 et 5." });
       }
 
+      // Plafond total de SMS serveur du pack (0 / vide = pas de plafond)
+      const numTotalSmsCap = (totalSmsCap === undefined || totalSmsCap === null || totalSmsCap === "") ? 0 : Number(totalSmsCap);
+      if (!Number.isInteger(numTotalSmsCap) || numTotalSmsCap < 0 || numTotalSmsCap > 100000) {
+        return res.status(400).json({ success: false, error: "totalSmsCap doit être un entier compris entre 0 et 100000 (0 = sans plafond)." });
+      }
+
       const parsedOrigPrice = (originalPriceXof === null || originalPriceXof === undefined || originalPriceXof === "")
         ? null
         : Number(originalPriceXof);
@@ -19415,6 +19578,7 @@ async function startServer() {
         durationDays: numDurationDays,
         dailySosSmsLimit: numDailyLimit,
         maxAutoContacts: numMaxContacts,
+        totalSmsCap: numTotalSmsCap,
         badge: badge ? String(badge).trim() : null,
         popular: Boolean(popular),
         isSpecialOffer: Boolean(isSpecialOffer || (validOrigPrice && validOrigPrice > numPriceXof)),
@@ -22013,6 +22177,8 @@ async function startServer() {
 
   // 11b. POST /api/auth/send-verification-email : Envoi souverain de l'e-mail de validation d'adresse via Resend
   app.post("/api/auth/send-verification-email", handleSendVerificationEmail);
+  // 11c. POST /api/auth/password-reset : e-mail de réinitialisation du mot de passe avec expéditeur « AfriSOS » (secours : Firebase)
+  app.post("/api/auth/password-reset", handlePasswordResetEmail);
 
   // 3c. User: Équiper ou déséquiper un cosmétique (cadre, aura, accessoire, avatar)
   app.post("/api/avatars/equip", async (req, res) => {
@@ -25800,6 +25966,93 @@ function buildAfriSOSVerificationEmailContent(verificationLink: string): { html:
   ].join("\n");
 
   return { html, text };
+}
+
+function buildAfriSOSPasswordResetEmailContent(resetLink: string): { html: string; text: string } {
+  const base = buildAfriSOSVerificationEmailContent(resetLink);
+  const html = base.html
+    .split("Bienvenue sur AfriSOS").join("Réinitialise ton mot de passe")
+    .replace(
+      "Tu viens de créer ton compte AfriSOS, l'application qui veille sur ta sécurité et celle de ta communauté. Confirme ton adresse e-mail pour l'activer.",
+      "Tu as demandé à réinitialiser ton mot de passe AfriSOS. Touche le bouton ci-dessous pour en choisir un nouveau."
+    )
+    .replace("Valider mon adresse", "Choisir un nouveau mot de passe")
+    .replace(
+      "Pas reçu ou le lien ne marche pas ? Regarde aussi dans tes spams, puis demande un nouvel e-mail depuis l'application.",
+      "Pas reçu ou le lien ne marche pas ? Regarde aussi dans tes spams, puis refais la demande depuis l'application."
+    )
+    .replace(
+      "Si tu n'as pas créé de compte AfriSOS, ignore simplement ce message.",
+      "Si tu n'es pas à l'origine de cette demande, ignore simplement ce message : ton mot de passe ne change pas."
+    );
+  const text = [
+    "AfriSOS",
+    "",
+    "Réinitialise ton mot de passe",
+    "",
+    "Tu as demandé à réinitialiser ton mot de passe AfriSOS. Ouvre ce lien pour en choisir un nouveau :",
+    resetLink,
+    "",
+    "Si tu n'es pas à l'origine de cette demande, ignore simplement ce message : ton mot de passe ne change pas.",
+    "",
+    "L'équipe AfriSOS"
+  ].join("\n");
+  return { html, text };
+}
+
+// POST /api/auth/password-reset : e-mail de réinitialisation envoyé par AfriSOS (expéditeur « AfriSOS »), réponse toujours neutre.
+export async function handlePasswordResetEmail(req: express.Request, res: express.Response) {
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      return res.status(400).json({ success: false, error: "INVALID_EMAIL" });
+    }
+    if (!adminAuth || !adminDb) return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+
+    const ipRl = await consumeFirestoreRateLimit({ scope: "auth_pwreset_ip", subject: getClientIpAddress(req), max: 20, windowMs: 60 * 60 * 1000 } as any);
+    const emailHash = crypto.createHash("sha256").update(email).digest("hex").slice(0, 32);
+    const mailRl = await consumeFirestoreRateLimit({ scope: "auth_pwreset_email", subject: emailHash, max: 3, windowMs: 60 * 60 * 1000 } as any);
+    if (!ipRl.allowed || !mailRl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED" });
+    }
+
+    const resendApiKey = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
+    if (!resendApiKey || typeof adminAuth.generatePasswordResetLink !== "function") {
+      return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+    }
+
+    let link = "";
+    try {
+      const generated = await adminAuth.generatePasswordResetLink(email, { url: "https://afrisos.online", handleCodeInApp: false });
+      const oobCode = (new URL(generated).searchParams.get("oobCode") || "").trim();
+      if (!oobCode) return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+      link = `https://afrisos.online/auth/action?mode=resetPassword&oobCode=${encodeURIComponent(oobCode)}&continueUrl=https%3A%2F%2Fafrisos.online&lang=fr`;
+    } catch (e: any) {
+      // Compte inexistant : réponse neutre (aucune fuite sur l'existence d'une adresse)
+      if (e?.code === "auth/user-not-found" || e?.errorInfo?.code === "auth/user-not-found") {
+        return res.status(200).json({ success: true });
+      }
+      return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+    }
+
+    const { html, text } = buildAfriSOSPasswordResetEmailContent(link);
+    const resp = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: "AfriSOS <noreply@afrisos.online>",
+        reply_to: "afrisos.app@gmail.com",
+        to: email,
+        subject: "Réinitialise ton mot de passe AfriSOS",
+        html,
+        text
+      })
+    });
+    if (!resp.ok) return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+    return res.status(200).json({ success: true });
+  } catch {
+    return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+  }
 }
 
 export async function handleSendVerificationEmail(req: express.Request, res: express.Response) {

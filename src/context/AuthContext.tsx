@@ -12,6 +12,7 @@ import {
   sendPasswordResetEmail,
   fetchSignInMethodsForEmail,
   signInWithPhoneNumber,
+  signInWithCustomToken,
   RecaptchaVerifier,
   ConfirmationResult
 } from 'firebase/auth';
@@ -1195,7 +1196,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return "Aucun compte trouvé avec cette adresse e-mail. Vous pouvez créer votre compte.";
     }
     if (code === 'auth/invalid-credential') {
-      return "Identifiants invalides ou compte inexistant.";
+      return "E-mail ou mot de passe incorrect. Si ton compte a été créé avec Google, utilise le bouton Google. Sinon, touche « Mot de passe oublié ».";
     }
     if (code === 'auth/email-already-in-use') {
       return "Cette adresse e-mail est déjà utilisée. Connectez-vous avec votre mot de passe ou utilisez « Mot de passe oublié ».";
@@ -1346,6 +1347,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const email = validateEmailFormat(rawEmail);
     if (!isFirebaseConfigured || !auth) {
       throw new Error("Configuration Firebase non disponible.");
+    }
+
+    // Chemin 1 : e-mail envoyé par AfriSOS (expéditeur « AfriSOS »). Secours : e-mail Firebase.
+    const neutralMessage = "Si ce compte existe, un e-mail vient d'être envoyé avec les instructions pour réinitialiser le mot de passe.";
+    try {
+      const resp = await fetch('/api/auth/password-reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      if (resp.ok) {
+        return { success: true, message: neutralMessage };
+      }
+      if (resp.status === 429) {
+        return { success: true, message: "Une demande vient d'être faite. Patiente quelques minutes avant de recommencer, et regarde aussi dans tes spams." };
+      }
+    } catch {
+      // serveur inaccessible : on utilise l'e-mail Firebase ci-dessous
     }
 
     try {
@@ -1517,6 +1536,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const dailyCount = Number(localStorage.getItem(dailyKey) || '0');
     if (dailyCount >= 5) {
       throw new Error("Limite journalière d'envois de SMS atteinte pour cet appareil (5/jour max).");
+    }
+
+    // Chemin 1 : code envoyé par notre serveur via Orange (commandé par l'interrupteur « Connexion Téléphone »).
+    // Si le serveur SMS n'est pas disponible, on retombe sur l'ancien chemin Firebase ci-dessous.
+    let serverRefusal: string | null = null;
+    try {
+      const resp = await fetch('/api/auth/phone/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: normalized })
+      });
+      const data: any = await resp.json().catch(() => ({}));
+      if (resp.ok && data?.success) {
+        localStorage.setItem(lastSentKey, String(Date.now()));
+        localStorage.setItem(dailyKey, String(dailyCount + 1));
+        const orangeConfirmation = {
+          verificationId: 'server-otp',
+          confirm: async (code: string) => {
+            const r = await fetch('/api/auth/phone/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ phone: normalized, code })
+            });
+            const d: any = await r.json().catch(() => ({}));
+            if (!r.ok || !d?.success || !d?.customToken) {
+              throw new Error(d?.message || 'Code incorrect. Vérifiez et réessayez.');
+            }
+            return await signInWithCustomToken(auth!, d.customToken);
+          }
+        } as unknown as ConfirmationResult;
+        return orangeConfirmation;
+      }
+      // Limites ou refus explicites : on les affiche tels quels (pas de bascule).
+      if (resp.status === 429 || resp.status === 400) {
+        serverRefusal = data?.message || 'Demande refusée. Réessayez plus tard.';
+      }
+      // SMS_UNAVAILABLE, 403, 5xx… : on bascule sur Firebase.
+    } catch {
+      // serveur inaccessible : on continue vers Firebase
+    }
+    if (serverRefusal) {
+      setAuthError(serverRefusal);
+      throw new Error(serverRefusal);
     }
 
     try {
