@@ -30,3 +30,15 @@ describe('Personnes disparues : 6 idées', () => {
     expect(view).toContain('CITY_PRESETS');
   });
 });
+
+describe('Parrainage : nouveaux comptes seulement', () => {
+  it('refuse les comptes anciens et les échanges de codes', () => {
+    expect(server).toContain('NOT_NEW_ACCOUNT');
+    expect(server).toContain('REFERRAL_NEW_ACCOUNT_DAYS = 7');
+    expect(server).toContain('result === "RECIPROCAL"');
+  });
+  it('le solde de jetons reste visible dans le profil même sans Wallet', () => {
+    const profile = readFileSync(resolve(__dirname, '../components/Views/ProfileView.tsx'), 'utf-8');
+    expect(profile).toContain('profile-token-balance-locked');
+  });
+});
