@@ -226,6 +226,17 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     return progress.skills[id] === true;
   };
 
+  // Les boutons liés à une compétence disparaissent quand la compétence n'est pas utilisable
+  // (page Compétences désactivée, compétence non débloquée ou pas encore disponible). Le Fondateur garde tout.
+  const canUseSkill = (id: string) => {
+    if (isFounderUser) return true;
+    if (skillsMode !== 'ACTIVE') return false;
+    if (!hasSkill(id)) return false;
+    const node = skillNodes.find((n) => n.id === id);
+    return !node || node.enabled !== false;
+  };
+  const [showToolsMenu, setShowToolsMenu] = useState<boolean>(false);
+
   const fetchProgress = async () => {
     setIsLoadingProgress(true);
     try {
@@ -2795,6 +2806,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       </span>
                       <span className="font-bold text-[11px] sm:text-xs">🎙️ Raphaël vous écoute... Parlez en continu</span>
                     </div>
+                    <button type="button" onClick={toggleListening} className="px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer">Arrêter</button>
                     {/* Ondes sonores animées */}
                     <div className="flex items-center gap-0.5 h-3">
                       <span className="w-0.5 h-full bg-rose-400 rounded-full animate-pulse" style={{ animationDuration: '400ms' }}></span>
@@ -2824,25 +2836,62 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     className="hidden" 
                   />
 
-                  {/* Bouton Trombone pour joindre une photo / fichier depuis la galerie */}
-                  {raphaelConfig.photoAnalysisEnabled && (
+                  <div className="relative flex-1">
+                    {/* Petit bouton flottant : ouvre les outils (micro, photo, live) */}
                     <button
                       type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={isTyping}
-                      className="h-10 w-10 rounded-xl bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C7322] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"
-                      title="Joindre une photo"
+                      onClick={() => setShowToolsMenu((v) => !v)}
+                      aria-label="Outils : micro, photo, live"
+                      className={`absolute -top-3.5 left-2 z-10 h-7 w-7 rounded-full border shadow-md flex items-center justify-center transition-all active:scale-90 cursor-pointer ${
+                        showToolsMenu || isListening || isLive
+                          ? 'bg-[#D4AF37] border-[#D4AF37] text-black'
+                          : 'bg-[#141414] light:bg-[#FFFDF8] border-[#D4AF37]/60 text-[#D4AF37] light:text-[#8C7322]'
+                      }`}
                     >
-                      <Paperclip className="w-4 h-4" />
+                      <span className={`text-lg leading-none font-bold transition-transform ${showToolsMenu ? 'rotate-45' : ''}`}>+</span>
                     </button>
-                  )}
-
-                  <div className="relative flex-1">
+                    {showToolsMenu && (
+                      <>
+                        <div className="fixed inset-0 z-20" onClick={() => setShowToolsMenu(false)} />
+                        <div className="absolute bottom-full left-0 mb-5 z-30 w-56 rounded-2xl bg-[#141414] light:bg-white border border-[#D4AF37]/40 shadow-2xl p-1.5 flex flex-col gap-1 animate-in fade-in slide-in-from-bottom-1">
+                          <button
+                            type="button"
+                            onClick={() => { setShowToolsMenu(false); toggleListening(); }}
+                            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-sm font-bold text-gray-200 light:text-gray-800 hover:bg-[#D4AF37]/15 cursor-pointer"
+                          >
+                            <Mic className="w-4 h-4 text-[#D4AF37] light:text-[#8C7322] shrink-0" />
+                            {isListening ? 'Arrêter la dictée' : 'Dicter un message'}
+                          </button>
+                          {raphaelConfig.photoAnalysisEnabled && canUseSkill('visual_analysis') && (
+                            <button
+                              type="button"
+                              onClick={() => { setShowToolsMenu(false); fileInputRef.current?.click(); }}
+                              disabled={isTyping}
+                              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-sm font-bold text-gray-200 light:text-gray-800 hover:bg-[#D4AF37]/15 cursor-pointer disabled:opacity-40"
+                            >
+                              <Paperclip className="w-4 h-4 text-[#D4AF37] light:text-[#8C7322] shrink-0" />
+                              Joindre une photo
+                            </button>
+                          )}
+                          {canUseSkill('voice_live') && (
+                            <button
+                              type="button"
+                              onClick={() => { setShowToolsMenu(false); toggleLive(); }}
+                              disabled={isTyping}
+                              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-sm font-bold text-gray-200 light:text-gray-800 hover:bg-[#D4AF37]/15 cursor-pointer disabled:opacity-40"
+                            >
+                              <Radio className="w-4 h-4 text-[#D4AF37] light:text-[#8C7322] shrink-0" />
+                              {isLive ? 'Arrêter le Live' : 'Passer en Live'}
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    )}
                     <textarea
                       ref={textareaRef}
                       rows={1}
                       enterKeyHint="enter"
-                      placeholder={isListening ? "🎙️ Écoute en direct..." : "Posez une question ou discutez avec Raphaël..."}
+                      placeholder={isListening ? "🎙️ Écoute en direct..." : "Écrire à Raphaël…"}
                       value={inputQuery}
                       onChange={(e) => {
                         setInputQuery(e.target.value);
@@ -2875,7 +2924,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                         }
                       }}
                       disabled={isTyping}
-                      className={`w-full py-2.5 pl-3.5 pr-8 rounded-xl bg-[#141414] light:bg-[#F3EFE6] border transition-colors text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none resize-none min-h-[40px] max-h-[140px] overflow-y-auto no-scrollbar leading-relaxed ${
+                      className={`w-full py-3 pl-3.5 pr-8 rounded-xl bg-[#141414] light:bg-[#F3EFE6] border transition-colors text-sm sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none resize-none min-h-[48px] max-h-[140px] overflow-y-auto no-scrollbar leading-relaxed ${
                         isListening
                           ? 'border-rose-500 ring-2 ring-rose-500/30'
                           : 'border-[#2A2A2A] light:border-[#E5DFD5] focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]'
@@ -2888,7 +2937,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                           setInputQuery('');
                           latestQueryRef.current = '';
                           if (textareaRef.current) {
-                            textareaRef.current.style.height = '40px';
+                            textareaRef.current.style.height = '48px';
                           }
                         }}
                         className="absolute right-2.5 top-2.5 text-gray-400 hover:text-white p-1 text-xs"
@@ -2898,46 +2947,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     )}
                   </div>
 
-                  {/* Bouton Microphone */}
-                  {isSpeechRecognitionSupported && !isTyping && !isSpeaking && (
-                    <button
-                      type="button"
-                      onClick={toggleListening}
-                      disabled={isTyping}
-                      className={`h-10 w-10 rounded-xl border transition-all active:scale-95 flex items-center justify-center shrink-0 cursor-pointer ${
-                        isListening
-                          ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500 shadow-md shadow-rose-600/40 animate-pulse'
-                          : 'bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] border-[#2A2A2A] light:border-[#E5DFD5]'
-                      }`}
-                      title={isListening ? "Arrêter l'écoute vocale" : "Parler à Raphaël (reconnaissance vocale en français)"}
-                    >
-                      {isListening ? <MicOff className="w-4 h-4 text-white" /> : <Mic className="w-4 h-4 text-[#D4AF37] light:text-[#8C7322]" />}
-                    </button>
-                  )}
-
-                  {/* Bouton Live : conversation vocale continue */}
-                  {!isTyping && (
-                    <button
-                      type="button"
-                      onClick={toggleLive}
-                      className={`h-10 px-2.5 rounded-xl border transition-all active:scale-95 flex items-center justify-center gap-1 shrink-0 cursor-pointer text-[11px] font-extrabold ${
-                        isLive
-                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500 shadow-md shadow-emerald-600/40 animate-pulse'
-                          : 'bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C7322] border-[#2A2A2A] light:border-[#E5DFD5]'
-                      }`}
-                      title={isLive ? 'Arrêter le mode Live' : 'Passer en mode Live (conversation vocale)'}
-                    >
-                      <Radio className="w-4 h-4" />
-                      <span>{isLive ? 'Stop Live' : 'Live'}</span>
-                    </button>
-                  )}
-
                   {/* Bouton d'Arrêt d'urgence (Stop / Couper la parole) quand Raphaël répond ou parle */}
                   {(isTyping || isSpeaking) ? (
                     <button
                       type="button"
                       onClick={stopGeneration}
-                      className="h-10 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold shadow-md shadow-red-600/30 transition-all active:scale-95 flex items-center gap-1.5 shrink-0 cursor-pointer animate-in fade-in"
+                      className="h-12 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold shadow-md shadow-red-600/30 transition-all active:scale-95 flex items-center gap-1.5 shrink-0 cursor-pointer animate-in fade-in"
                       title="Arrêter la réponse et couper la parole"
                     >
                       <Square className="w-3.5 h-3.5 fill-current" />
@@ -2947,7 +2962,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     <button
                       type="submit"
                       disabled={(!inputQuery.trim() && !attachedImage)}
-                      className="h-10 w-10 rounded-xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-sm shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"
+                      className="h-12 w-12 rounded-xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-sm shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"
                       title="Envoyer le message"
                     >
                       <Send className="w-4 h-4" />
@@ -2959,6 +2974,52 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           </footer>
         </>
       )}
+
+      {/* Écran LIVE : conversation vocale en direct, sans fil de discussion */}
+      {isLive && (() => {
+        const lastReply = [...messages].reverse().find((m) => m.sender === 'copilot');
+        const status = isListening ? 'Je t’écoute…' : isTyping ? 'Je réfléchis…' : isSpeaking ? 'Raphaël te parle' : 'Un instant…';
+        const tone = isListening ? 'rose' : isSpeaking ? 'amber' : 'sky';
+        const ring = tone === 'rose' ? 'bg-rose-500' : tone === 'amber' ? 'bg-[#D4AF37]' : 'bg-sky-400';
+        return (
+          <div className="fixed inset-0 z-[320] flex flex-col items-center justify-between px-6 py-10 bg-gradient-to-b from-[#0B0B10] via-[#14110A] to-[#0B0B10] text-white animate-in fade-in">
+            <div className="text-center">
+              <div className="text-[11px] font-mono uppercase tracking-[0.3em] text-[#D4AF37]">Raphaël AI · Live</div>
+              <div className="mt-1 text-xs text-gray-400">Conversation vocale en direct</div>
+            </div>
+
+            <div className="flex flex-col items-center gap-8 w-full max-w-md">
+              <div className="relative flex items-center justify-center h-52 w-52">
+                <span className={`absolute inline-flex h-full w-full rounded-full opacity-20 animate-ping ${ring}`} style={{ animationDuration: isListening ? '1.4s' : '2.4s' }} />
+                <span className={`absolute inline-flex h-40 w-40 rounded-full opacity-30 animate-pulse ${ring}`} />
+                <span className={`relative flex h-28 w-28 items-center justify-center rounded-full shadow-2xl ${ring}`}>
+                  {isListening ? <Mic className="w-10 h-10 text-white" /> : isSpeaking ? <Volume2 className="w-10 h-10 text-black" /> : <Radio className="w-10 h-10 text-white" />}
+                </span>
+              </div>
+
+              <div className="text-xl font-extrabold tracking-wide">{status}</div>
+
+              <div className="w-full min-h-[84px] text-center">
+                {isListening && inputQuery.trim() ? (
+                  <p className="text-base text-rose-200 leading-relaxed">« {inputQuery.trim()} »</p>
+                ) : lastReply?.text ? (
+                  <p className="text-sm text-gray-300 leading-relaxed line-clamp-5">{lastReply.text}</p>
+                ) : (
+                  <p className="text-sm text-gray-500">Parle naturellement, je te réponds à voix haute.</p>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleLive}
+              className="h-14 px-8 rounded-full bg-red-600 hover:bg-red-700 text-white font-extrabold text-sm shadow-lg shadow-red-600/40 active:scale-95 cursor-pointer"
+            >
+              Terminer le Live
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Fenêtres modales de retour (Bug / Suggestion) */}
       {feedbackModal?.isOpen && feedbackModal.type === 'BUG' && (
