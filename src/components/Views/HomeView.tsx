@@ -2318,12 +2318,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 data-testid="floating-sos-button"
                 onClick={onOpenSOS}
-                className="relative flex flex-col items-center justify-center w-14 h-14 rounded-full bg-gradient-to-tr from-red-700 via-red-600 to-amber-600 text-white shadow-2xl shadow-red-950/60 border-2 border-red-400/50 hover:scale-105 active:scale-95 transition-all group focus:outline-none cursor-pointer"
+                className="relative flex flex-col items-center justify-center w-12 h-12 rounded-full bg-gradient-to-tr from-red-700 via-red-600 to-amber-600 text-white shadow-2xl shadow-red-950/60 border-2 border-red-400/50 hover:scale-105 active:scale-95 transition-all group focus:outline-none cursor-pointer"
                 title="Déclencher SOS Urgence Vitale"
                 aria-label="Déclencher SOS Urgence Vitale"
               >
                 <span className="absolute -inset-1 rounded-full bg-red-600/30 animate-ping pointer-events-none" />
-                <ShieldAlert className="w-6 h-6 text-white drop-shadow group-hover:scale-110 transition-transform" />
+                <ShieldAlert className="w-5 h-5 text-white drop-shadow group-hover:scale-110 transition-transform" />
                 <span className="absolute -bottom-1 px-1.5 py-0.5 rounded-full bg-black/95 border border-red-500/60 text-[8px] font-black tracking-wider text-red-400 uppercase shadow-md">
                   SOS
                 </span>
