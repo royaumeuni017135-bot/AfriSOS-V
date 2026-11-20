@@ -131,7 +131,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
         setupOpen,
         passed,
         trapped,
-        riddles: armed && !passed ? shuffled(FOUNDER_RIDDLES).map(({ id, title, text }) => ({ id, title, text })) : [],
+        riddles: armed && !passed ? shuffled(FOUNDER_RIDDLES).map(({ id, text }) => ({ id, text })) : [],
       });
     } catch (err: any) {
       console.error("[founder-gate/status]", err?.message || err);
