@@ -125,16 +125,48 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       const valid = sessionValid(session, founder.authTime);
       const trapped = Boolean(valid && session.trapped);
       const passed = Boolean(valid && session.passed && session.launchId === founder.launchId);
+      // Énigme déjà choisie pour cette connexion : on ne montre que celle-là (aucun retour en arrière)
+      const choiceSnap = armed && !passed ? await col().doc(`choice_${founder.uid}`).get() : null;
+      const choice: any = choiceSnap && choiceSnap.exists ? choiceSnap.data() : null;
+      const chosenId: string | null = choice && choice.authTime === founder.authTime && FOUNDER_RIDDLES.some((r) => r.id === choice.riddleId) ? choice.riddleId : null;
       return res.json({
         armed,
         configured,
         setupOpen,
         passed,
         trapped,
-        riddles: armed && !passed ? shuffled(FOUNDER_RIDDLES).map(({ id, text }) => ({ id, text })) : [],
+        chosenId,
+        riddles: armed && !passed
+          ? (chosenId ? FOUNDER_RIDDLES.filter((r) => r.id === chosenId) : shuffled(FOUNDER_RIDDLES)).map(({ id, text }) => ({ id, text }))
+          : [],
       });
     } catch (err: any) {
       console.error("[founder-gate/status]", err?.message || err);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  // Choix de l'énigme : définitif pour cette connexion tant que l'énigme n'est pas résolue
+  app.post("/api/founder-gate/choose", async (req, res) => {
+    try {
+      const founder = await getFounder(req);
+      if (!founder) return res.status(404).json({ error: "Introuvable." });
+      const config = await loadConfig();
+      if (!config?.secretHash || isGateDisabledByEnv()) return res.json({ ok: true, riddle: null });
+      const wanted = String(req.body?.riddleId || "");
+      const ref = col().doc(`choice_${founder.uid}`);
+      const snap = await ref.get();
+      let choice: any = snap.exists ? snap.data() : null;
+      if (!(choice && choice.authTime === founder.authTime && FOUNDER_RIDDLES.some((r) => r.id === choice.riddleId))) {
+        const picked = FOUNDER_RIDDLES.find((r) => r.id === wanted);
+        if (!picked) return res.status(400).json({ error: "Énigme inconnue." });
+        choice = { authTime: founder.authTime, riddleId: picked.id, at: new Date().toISOString() };
+        await ref.set(choice);
+      }
+      const r = FOUNDER_RIDDLES.find((x) => x.id === choice.riddleId)!;
+      return res.json({ ok: true, riddle: { id: r.id, text: r.text } });
+    } catch (err: any) {
+      console.error("[founder-gate/choose]", err?.message || err);
       return res.status(500).json({ error: "Erreur serveur." });
     }
   });
@@ -180,6 +212,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       if (good) {
         await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: true, trapped: false, launchId: founder.launchId, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
         await attemptsRef.set({ count: 0, windowStart: Date.now(), lockedUntil: 0 });
+        await col().doc(`choice_${founder.uid}`).set({ authTime: 0 });
         return res.json({ ok: true });
       }
 
