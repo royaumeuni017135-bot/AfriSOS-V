@@ -272,6 +272,8 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
         recoveredAt: new Date().toISOString(),
       });
       await attemptsRef.set({ count: 0, windowStart: Date.now(), lockedUntil: 0 });
+      // Le secours efface aussi le blocage des mauvaises réponses : le Fondateur peut entrer tout de suite avec son nouveau mot
+      await col().doc(`attempts_${founder.uid}`).set({ count: 0, windowStart: Date.now(), lockedUntil: 0 });
       await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: true, trapped: false, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
       await deps.sendAlerts({ title: "🔑 AfriSOS : mot secret refait", body: "Le mot secret Fondateur vient d'être changé avec le code de secours. Si ce n'est pas toi, agis tout de suite.", email: true, sms: false });
       return res.json({ ok: true, recoveryCode: recovery });
