@@ -7,6 +7,7 @@ export interface GateStatus {
   setupOpen: boolean;
   passed: boolean;
   trapped: boolean;
+  chosenId?: string | null;
   riddles: GateRiddle[];
 }
 
@@ -30,6 +31,14 @@ export const FounderGateService = {
       const { status, data } = await call('/api/founder-gate/status', 'GET');
       if (status !== 200) return null;
       return data as GateStatus;
+    } catch {
+      return null;
+    }
+  },
+  async choose(riddleId: string): Promise<GateRiddle | null> {
+    try {
+      const { data } = await call('/api/founder-gate/choose', 'POST', { riddleId });
+      return data?.riddle || null;
     } catch {
       return null;
     }

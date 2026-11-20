@@ -13,8 +13,10 @@ type Mode = 'choose' | 'answer' | 'setup' | 'recoveryShown' | 'recover';
 
 /** Porte d'entrée du tableau Fondateur : choisir une énigme, répondre. Tout est vérifié par le serveur. */
 export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, onBack }) => {
-  const [mode, setMode] = useState<Mode>(status.setupOpen ? 'setup' : 'choose');
-  const [riddle, setRiddle] = useState<GateRiddle | null>(null);
+  // Énigme déjà choisie (choix définitif) : on repart directement sur elle
+  const alreadyChosen = status.chosenId ? status.riddles.find((r) => r.id === status.chosenId) || null : null;
+  const [mode, setMode] = useState<Mode>(status.setupOpen ? 'setup' : alreadyChosen ? 'answer' : 'choose');
+  const [riddle, setRiddle] = useState<GateRiddle | null>(alreadyChosen);
   const [answer, setAnswer] = useState('');
   const [secret, setSecret] = useState('');
   const [secret2, setSecret2] = useState('');
@@ -84,7 +86,16 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
               <button
                 key={r.id}
                 type="button"
-                onClick={() => { setRiddle(r); setAnswer(''); setMode('answer'); }}
+                onClick={async () => {
+                  if (busy) return;
+                  setBusy(true);
+                  // Le serveur enregistre le choix : impossible d'en changer ensuite
+                  const chosen = await FounderGateService.choose(r.id);
+                  setBusy(false);
+                  setRiddle(chosen || r);
+                  setAnswer('');
+                  setMode('answer');
+                }}
                 className="text-left p-4 rounded-2xl bg-white/5 border border-white/10 hover:border-[#D4AF37]/50 active:scale-[0.99] transition cursor-pointer"
               >
                 <div className="text-sm font-extrabold tracking-widest text-[#D4AF37]">Énigme {r.id}</div>
@@ -117,7 +128,11 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
             />
             {msg && <div className="text-xs text-rose-300">{msg}</div>}
             <button type="submit" disabled={busy || !answer.trim()} className={btnCls}>{busy ? 'Vérification…' : 'Valider'}</button>
-            <button type="button" onClick={() => { setMode('choose'); setMsg(null); }} className="text-[11px] text-gray-500 hover:text-gray-300 underline self-center cursor-pointer">Choisir une autre énigme</button>
+            {status.configured && (
+              <button type="button" onClick={() => { setSecret(''); setSecret2(''); setRecoveryCode(''); setMode('recover'); }} className="text-[11px] text-gray-500 hover:text-gray-300 underline self-center cursor-pointer">
+                J'ai perdu mon accès
+              </button>
+            )}
           </form>
         )}
 
@@ -144,7 +159,7 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
             <input type="password" value={secret2} onChange={(e) => setSecret2(e.target.value)} autoComplete="off" autoCapitalize="none" placeholder="Répète-le" className={inputCls} />
             {msg && <div className="text-xs text-rose-300">{msg}</div>}
             <button type="submit" disabled={busy || !recoveryCode.trim() || secret.length < 6} className={btnCls}>{busy ? 'Vérification…' : 'Récupérer mon accès'}</button>
-            <button type="button" onClick={() => setMode('choose')} className="text-[11px] text-gray-500 hover:text-gray-300 underline self-center cursor-pointer">Annuler</button>
+            <button type="button" onClick={() => setMode(riddle ? 'answer' : 'choose')} className="text-[11px] text-gray-500 hover:text-gray-300 underline self-center cursor-pointer">Annuler</button>
           </form>
         )}
 
