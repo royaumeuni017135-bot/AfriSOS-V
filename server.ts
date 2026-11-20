@@ -38,6 +38,7 @@ import {
 import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
 import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
 import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
+import { registerFounderGateRoutes } from "./server/security/founderGate";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
@@ -13766,6 +13767,53 @@ app.post("/api/auth/password-step", async (req, res) => {
   }
 });
 
+
+// Alertes d'intrusion Fondateur : notification toujours, e-mail (max 1 / 10 min) et SMS (max 1 / 30 min) pour ne pas être inondé.
+async function sendFounderIntrusionAlerts(alert: { title: string; body: string; email: boolean; sms: boolean }): Promise<void> {
+  try { await sendFounderPushNotification(alert.title, alert.body, { route: "founder_security", tag: "afrisos_intrusion", type: "SECURITY" }); } catch (e: any) { console.error("[intrusion] push", e?.message || e); }
+  if (!adminDb) return;
+  const ref = adminDb.collection("founderGate").doc("alerts");
+  let state: any = {};
+  try { const snap = await ref.get(); state = snap.exists ? snap.data() : {}; } catch { /* sans gravité */ }
+  const now = Date.now();
+  const update: any = {};
+  if (alert.email && now - Number(state.lastEmailAt || 0) > 10 * 60 * 1000) {
+    const key = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
+    const to = (process.env.FOUNDER_ALERT_EMAIL || "jhs.kmj7@gmail.com").trim();
+    if (key && to) {
+      try {
+        const r = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ from: "AfriSOS Sécurité <noreply@afrisos.online>", to: [to], subject: alert.title, text: `${alert.body}\n\nDate : ${new Date().toISOString()}` }),
+        });
+        if (r.ok) update.lastEmailAt = now; else console.error("[intrusion] e-mail HTTP", r.status);
+      } catch (e: any) { console.error("[intrusion] e-mail", e?.message || e); }
+    }
+  }
+  if (alert.sms && now - Number(state.lastSmsAt || 0) > 30 * 60 * 1000) {
+    try {
+      let phone = (process.env.FOUNDER_ALERT_PHONE || "").trim();
+      if (!phone) {
+        const u = await adminDb.collection("users").doc(FOUNDER_UID).get();
+        phone = String(u.data()?.phone || u.data()?.phoneNumber || "").trim();
+      }
+      const providerEnv = process.env.SMS_PROVIDER;
+      let provider: SmsProvider | null = null;
+      if (providerEnv === "ORANGE" && process.env.ORANGE_SMS_AUTH) {
+        provider = new OrangeSmsProvider(process.env.ORANGE_SMS_AUTH, process.env.ORANGE_SMS_SENDER || "tel:+2250000", process.env.SMS_SENDER_ID || undefined);
+      } else if (providerEnv === "HTTP" && process.env.SMS_API_URL && process.env.SMS_API_KEY && process.env.SMS_SENDER_ID) {
+        provider = new HttpSmsProvider(process.env.SMS_API_URL, process.env.SMS_API_KEY, process.env.SMS_SENDER_ID);
+      }
+      if (provider && phone) {
+        const result = await provider.send(normalizePhoneNumber(phone), cleanSmsText(`AfriSOS ALERTE: ${alert.body}`).slice(0, 300), { type: "FOUNDER_INTRUSION" } as any);
+        if (result.status !== "échec") update.lastSmsAt = now;
+      }
+    } catch (e: any) { console.error("[intrusion] sms", e?.message || e); }
+  }
+  if (Object.keys(update).length) { try { await ref.set(update, { merge: true }); } catch { /* sans gravité */ } }
+}
+
 // Helper function to send VAPID Push Notification to Founder device(s)
 async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false, currentAuthUser?: any) {
   let foundersFound = 0;
@@ -18360,6 +18408,12 @@ async function startServer() {
     consumeFirestoreRateLimit,
     founderUid: FOUNDER_UID,
     pushFounder: (title, body, data) => { sendFounderPushNotification(title, body, data).catch(() => {}); }
+  });
+  registerFounderGateRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticateFirebaseRequest,
+    verifyFounderAuth,
+    sendAlerts: sendFounderIntrusionAlerts,
   });
   registerGamificationRoutes(app, gamificationDeps);
   registerDirectoryRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth });
