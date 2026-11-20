@@ -9,6 +9,7 @@ import { sanitizeForFirestore } from './PublicationRepository';
 import { UserRepository } from './UserRepository';
 import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo, isSimplePublicAvatarUrl, getPublicAuthorName } from '../utils/publicIdentity';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
+import { explainWriteDenied, isPermissionDenied } from '../utils/writeDeniedExplainer';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
 const INCIDENTS_FEED_PAGE = 50;
@@ -422,6 +423,15 @@ export class IncidentRepository {
       .catch((err: any) => {
         clearTimeout(timer);
         console.warn(`[IncidentRepository] Erreur écriture Firestore pour ${incident.id}:`, err);
+        if (isPermissionDenied(err)) {
+          // Refus de droits : on explique la vraie cause (e-mail, pseudo, session) au lieu d'un message trompeur
+          void explainWriteDenied(err).then((r) => {
+            try {
+              NotificationRepository.add({ title: 'Action bloquée', message: r.message, type: 'system', iconName: 'AlertTriangle' });
+            } catch { /* ignore */ }
+          });
+          return { synced: false, timedOut: false, error: err?.message };
+        }
         this.handleSyncFailure(incident);
         return { synced: false, timedOut: false, error: err?.message };
       });

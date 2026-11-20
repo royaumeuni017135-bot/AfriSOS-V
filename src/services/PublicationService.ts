@@ -1,3 +1,4 @@
+import { explainWriteDenied } from '../utils/writeDeniedExplainer';
 import { CitizenPublication, CitizenPublicationComment, CitizenPublicationStatus, CreatePublicationInput, Incident } from '../types';
 import { PublicationRepository } from '../repositories/PublicationRepository';
 import { calculateDistanceKm } from '../data/locations';
@@ -884,10 +885,8 @@ export class PublicationService {
             error: 'Permission refusée. Vous devez être connecté avec un compte Google vérifié pour commenter.'
           };
         }
-        return {
-          success: false,
-          error: "Ce commentaire n'a pas pu être publié (accès refusé par le serveur). Réessayez plus tard."
-        };
+        const explained = await explainWriteDenied(err);
+        return { success: false, error: explained.message };
       }
       return { 
         success: false, 
