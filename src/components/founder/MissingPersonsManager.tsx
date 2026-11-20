@@ -19,6 +19,7 @@ import {
   MissingPersonPublicItem,
   PrivateMissingPersonPhoto
 } from '../Views/MissingPersonsView';
+import { MissingPersonsOptionsPanel } from './MissingPersonsOptionsPanel';
 
 export interface FounderMissingPersonItem extends MissingPersonPublicItem {
   privateData: {
@@ -107,7 +108,8 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
   const handleModerate = async (
     id: string,
     action: 'APPROVE' | 'REJECT' | 'MARK_FOUND' | 'ARCHIVE' | 'DELETE',
-    reason = ''
+    reason = '',
+    showOnWall = false
   ) => {
     setFeedback(null);
     try {
@@ -121,6 +123,7 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
         body: JSON.stringify({
           action,
           reason,
+          showOnWall,
           moderationNotes: notesById[id] || ''
         })
       });
@@ -152,6 +155,7 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
 
   return (
     <div className="space-y-4">
+      <MissingPersonsOptionsPanel onNotify={onNotify} />
       <div className="p-4 rounded-2xl bg-[#111318] border border-white/10 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400">
@@ -351,6 +355,13 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
                   className="px-3 py-1.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-300 text-xs font-bold flex items-center gap-1"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" /> Marquer RETROUVÉ(E)
+                </button>
+                <button
+                  onClick={() => handleModerate(item.id, 'MARK_FOUND', '', true)}
+                  title="À utiliser seulement si la famille est d'accord"
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Retrouvé(e) + mur (accord famille)
                 </button>
                 <button
                   onClick={() => handleModerate(item.id, 'ARCHIVE')}
