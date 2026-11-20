@@ -1990,6 +1990,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </button>
               </div>
             )}
+            {/* Solde visible même si le Wallet est éteint : consultable, mais pas utilisable */}
+            {!isGuest && !(isAvatarShopActiveAndVisible && showWallet) && userTokenBalance > 0 && (
+              <div className="flex items-center gap-2 mt-1.5 pt-1.5 border-t border-gray-100 dark:border-gray-800">
+                <div
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#8A6A12] dark:text-[#FFE58F] font-mono font-bold text-[10.5px]"
+                  title="Tes jetons sont gardés. Ils seront utilisables à l'ouverture du Wallet."
+                  data-testid="profile-token-balance-locked"
+                >
+                  <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>🪙 {userTokenBalance.toLocaleString('fr-FR')} jetons · bientôt utilisables</span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

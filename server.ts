@@ -23321,11 +23321,21 @@ async function startServer() {
       if (!/^AFRI-[A-Z0-9]{6}$/.test(code)) return res.status(400).json({ success: false, error: "Code invalide." });
       const codeRef = adminDb.collection("referralCodes").doc(code);
       const redemptionRef = adminDb.collection("referralRedemptions").doc(authUser.uid);
+      // Le parrainage est réservé aux NOUVEAUX comptes (créés il y a moins de 7 jours).
+      const REFERRAL_NEW_ACCOUNT_DAYS = 7;
+      const authRecord = adminAuth ? await adminAuth.getUser(authUser.uid).catch(() => null) : null;
+      const createdMs = authRecord?.metadata?.creationTime ? Date.parse(authRecord.metadata.creationTime) : NaN;
+      if (Number.isFinite(createdMs) && Date.now() - createdMs > REFERRAL_NEW_ACCOUNT_DAYS * 24 * 3600 * 1000) {
+        return res.status(403).json({ success: false, error: "Le code de parrainage est réservé aux nouveaux comptes (créés depuis moins de 7 jours).", code: "NOT_NEW_ACCOUNT" });
+      }
       const result = await adminDb.runTransaction(async (tx) => {
         const [codeSnap, redSnap] = await Promise.all([tx.get(codeRef), tx.get(redemptionRef)]);
         if (!codeSnap.exists) return "INVALID";
         if (redSnap.exists) return "ALREADY";
         if (codeSnap.data()?.ownerUid === authUser.uid) return "SELF";
+        // Anti-échange : si le parrain a lui-même utilisé un code de CE compte, on refuse.
+        const ownerRed = await tx.get(adminDb!.collection("referralRedemptions").doc(String(codeSnap.data()?.ownerUid)));
+        if (ownerRed.exists && ownerRed.data()?.referrerUid === authUser.uid) return "RECIPROCAL";
         tx.set(redemptionRef, {
           referrerUid: codeSnap.data()?.ownerUid,
           code,
@@ -23337,6 +23347,7 @@ async function startServer() {
       });
       if (result === "INVALID") return res.status(404).json({ success: false, error: "Ce code n'existe pas." });
       if (result === "ALREADY") return res.status(409).json({ success: false, error: "Tu as déjà utilisé un code de parrainage." });
+      if (result === "RECIPROCAL") return res.status(409).json({ success: false, error: "Échange de codes refusé : ce compte t'a déjà utilisé comme parrain." });
       if (result === "SELF") return res.status(400).json({ success: false, error: "Tu ne peux pas utiliser ton propre code." });
       const granted = await processReferralRewards(authUser.uid);
       return res.status(200).json({ success: true, welcomeTokens: granted.welcomeTokens });
