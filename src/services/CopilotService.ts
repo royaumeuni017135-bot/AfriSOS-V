@@ -48,6 +48,8 @@ export interface CopilotResponseResult {
   useLocalEngine: boolean;
   userMessageId?: string;
   assistantMessageId?: string;
+  /** Questions restantes aujourd'hui (gratuites + bonus), si le serveur l'indique */
+  quotaRemaining?: number;
 }
 
 export class CopilotService {
@@ -402,8 +404,10 @@ export class CopilotService {
               }
             };
 
+            const remHeader = res.headers.get('x-raphael-remaining');
             return { 
               message: aiMessage, 
+              quotaRemaining: remHeader !== null && remHeader !== '' ? Number(remHeader) : undefined,
               userMessageId: data.userMessageId,
               assistantMessageId: data.assistantMessageId,
               useLocalEngine: false 

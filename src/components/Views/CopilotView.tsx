@@ -1696,6 +1696,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       });
 
       setAttachedImage(null);
+      if (typeof response.quotaRemaining === 'number' && response.quotaRemaining >= 0 && response.quotaRemaining <= 3) {
+        showNotice(response.quotaRemaining === 0 ? "C'était ta dernière question gratuite d'aujourd'hui." : `Il te reste ${response.quotaRemaining} question${response.quotaRemaining > 1 ? 's' : ''} aujourd'hui.`);
+      }
 
       // Si le serveur a renvoyé userMessageId, remplacer tempUserId par userMessageId
       const realUserMsgId = (response as any)?.userMessageId;
