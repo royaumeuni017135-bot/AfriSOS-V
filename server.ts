@@ -1,3 +1,4 @@
+import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
 import express from "express";
 import { proximity as proximityOf } from "./src/shared/partnerMatching";
 import { canonicalZone, outagePostId, outagePostContent } from "./src/shared/outageZones";
@@ -10946,6 +10947,30 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
           useLocalEngine: true,
           timings: { tAuth, tFirestoreReads: 0, tContextBuild: 0, tAiCall: 0, tTotal }
         });
+      }
+    }
+
+    // QUOTA : 15 questions gratuites par jour (les urgences sont déjà passées plus haut et ne comptent pas). Fondateur illimité.
+    if (!isUserFounder && adminDb) {
+      const quotaKey = isAuth ? verifiedUserId : `g_${String(guestId || 'guest').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`;
+      const quota = await consumeRaphaelQuota(adminDb, quotaKey);
+      res.setHeader('x-raphael-remaining', String(quota.freeLeft + quota.bonus));
+      if (!quota.allowed) {
+        const quotaText = "Tu as utilisé tes 15 questions gratuites d'aujourd'hui. Elles reviennent demain matin. Tu peux aussi prendre des requêtes en plus dans la boutique de Raphaël. (Si c'est une urgence, écris-le-moi : les urgences sont toujours gratuites.)";
+        res.status(200).json({
+          success: true,
+          text: quotaText,
+          reply: quotaText,
+          code: 'QUOTA_EXCEEDED',
+          modelUsed: 'quota_exceeded',
+          fallbackUsed: false,
+          useLocalEngine: false,
+          actions: [],
+          clientActions: [],
+          allowClientActions: false,
+          tokenUsage: { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 }
+        });
+        return;
       }
     }
 
