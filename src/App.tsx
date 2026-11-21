@@ -1067,8 +1067,16 @@ function MainAppContent() {
   const [founderGateState, setFounderGateState] = useState<'idle' | 'checking' | 'locked' | 'trap' | 'open'>('idle');
   const [founderGateStatus, setFounderGateStatus] = useState<GateStatus | null>(null);
   const founderViewActive = Boolean(isSuperFounder && (isFounderRoute || secondaryView === 'founder'));
+  const founderLockPromiseRef = React.useRef<Promise<void> | null>(null);
+  const founderGateWasOpenRef = React.useRef<boolean>(false);
+  useEffect(() => { founderGateWasOpenRef.current = founderGateState === 'open'; }, [founderGateState]);
   useEffect(() => {
     if (!founderViewActive) {
+      // Le Fondateur quitte le tableau : la porte se referme, l'énigme sera redemandée à la prochaine entrée
+      if (founderGateWasOpenRef.current) {
+        founderGateWasOpenRef.current = false;
+        founderLockPromiseRef.current = FounderGateService.lock();
+      }
       setFounderGateState('idle');
       return;
     }
@@ -1076,7 +1084,8 @@ function MainAppContent() {
     setFounderGateState('checking');
     // Si le serveur ne répond pas en 8 s, on ne laisse pas l'écran noir : le Fondateur n'est jamais enfermé par une panne
     const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000));
-    Promise.race([FounderGateService.status(), timeout]).then((st) => {
+    const afterLock = founderLockPromiseRef.current || Promise.resolve();
+    Promise.race([afterLock.then(() => FounderGateService.status()), timeout]).then((st) => {
       if (cancelled) return;
       if (!st) { setFounderGateState('open'); return; }
       setFounderGateStatus(st);

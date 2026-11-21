@@ -35,6 +35,9 @@ export const FounderGateService = {
       return null;
     }
   },
+  async lock(): Promise<void> {
+    try { await call('/api/founder-gate/lock', 'POST', {}); } catch { /* sans gravité */ }
+  },
   async choose(riddleId: string): Promise<GateRiddle | null> {
     try {
       const { data } = await call('/api/founder-gate/choose', 'POST', { riddleId });
