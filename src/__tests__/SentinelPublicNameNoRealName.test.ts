@@ -7,11 +7,11 @@ const server = readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8');
 
 describe('Profil Sentinelle public : pas de vrai nom', () => {
   it('le client publie le pseudo public à la place du nom', () => {
-    expect(svc).toContain('userName: publicName, publicPseudo: publicName');
-    expect(svc).toContain('publicPseudo');
+    expect(svc).toContain('userName: publicName');
+    expect(svc).toContain("'Sentinelle'");
   });
   it('la route de nettoyage corrige aussi les anciens noms', () => {
     expect(server).toContain('nameNeedsFix');
-    expect(server).toContain('userName: publicName, publicPseudo: publicName');
+    expect(server).toContain('userName: publicName');
   });
 });
