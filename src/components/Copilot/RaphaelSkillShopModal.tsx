@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, 
   ShoppingBag, 
@@ -18,8 +18,7 @@ import {
   isPhysicalSafetySkill,
   PHYSICAL_SAFETY_SKILL_IDS 
 } from '../../types/raphaelProgress';
-import { useWalletBalance } from '../../hooks/useWalletBalance';
-import { purchaseRaphaelSkillWithWallet, purchaseRaphaelRequestsWithWallet } from '../../services/walletService';
+import { buyFromRaphaelShop, subscribeToTokenWallet } from '../../services/walletService';
 import { RAPHAEL_REQUEST_PACKS } from '../../shared/raphaelShopGrid';
 import { auth } from '../../config/firebase';
 
@@ -39,7 +38,16 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
   onPurchaseSuccess
 }) => {
   const currentUserId = auth.currentUser?.uid || progress?.userId || '';
-  const { balance, formattedBalance, currency, loading: loadingWallet } = useWalletBalance(currentUserId);
+  // Les compétences et requêtes s'achètent en JETONS (sacoche), pas avec le portefeuille en francs
+  const [balance, setBalance] = useState<number>(0);
+  const [loadingWallet, setLoadingWallet] = useState<boolean>(true);
+  const currency = 'jetons';
+  useEffect(() => {
+    if (!isOpen || !currentUserId) return;
+    setLoadingWallet(true);
+    const unsub = subscribeToTokenWallet(currentUserId, (b) => { setBalance(b); setLoadingWallet(false); }, () => setLoadingWallet(false));
+    return () => unsub();
+  }, [isOpen, currentUserId]);
 
   const [selectedSkillForConfirm, setSelectedSkillForConfirm] = useState<RaphaelSkillNode | null>(null);
   const [purchasing, setPurchasing] = useState<boolean>(false);
@@ -115,7 +123,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
     }
     setBuyingPackId(packId);
     try {
-      const res = await purchaseRaphaelRequestsWithWallet(packId, `req_buy_${packId}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`);
+      const res = await buyFromRaphaelShop('requests', packId, `req_buy_${packId}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`);
       if (res.success) setPackMessage(`${label} ajoutées. Elles ne s'effacent pas à minuit.`);
       else setErrorMessage(res.error || "Échec de l'achat.");
     } catch (err: any) {
@@ -142,11 +150,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
     const idempotencyKey = `skill_buy_${selectedSkillForConfirm.id}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
     try {
-      const res = await purchaseRaphaelSkillWithWallet(
-        currentUserId,
-        selectedSkillForConfirm.id,
-        idempotencyKey
-      );
+      const res = await buyFromRaphaelShop('skill', selectedSkillForConfirm.id, idempotencyKey);
 
       if (res.success) {
         setPurchaseSuccessItem(selectedSkillForConfirm);
@@ -210,7 +214,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
         <div className="sm:hidden shrink-0 px-5 py-2.5 bg-black/60 light:bg-gray-50 border-b border-[#2A2A2A] light:border-[#E5DFD5] flex items-center justify-between text-xs font-mono">
           <div className="flex items-center gap-2 text-gray-400">
             <Wallet className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span>Votre Solde Wallet :</span>
+            <span>Votre solde de jetons :</span>
           </div>
           <strong className="text-[#D4AF37]">
             {loadingWallet ? '...' : `${balance.toLocaleString('fr-FR')} ${currency}`}
@@ -259,7 +263,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
         {/* CORPS DE LA BOUTIQUE */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           <p className="text-xs text-[#57524D] dark:text-gray-400 leading-relaxed">
-            Débloquez des techniques cognitives ou d'analyse avancées directement avec vos crédits Wallet, sans attendre les paliers de niveau ou d'XP. Les fonctions vitales de secours restent gratuites et libres pour tous.
+            Débloquez des techniques cognitives ou d'analyse avancées directement avec vos jetons (sacoche), sans attendre les paliers de niveau ou d'XP. Les fonctions vitales de secours restent gratuites et libres pour tous.
           </p>
 
           {/* REQUÊTES EN PLUS */}
@@ -275,11 +279,11 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
                   key={p.id}
                   type="button"
                   disabled={Boolean(buyingPackId)}
-                  onClick={() => handleBuyPack(p.id, p.priceXof, p.label)}
+                  onClick={() => handleBuyPack(p.id, p.priceTokens, p.label)}
                   className="p-2.5 rounded-xl bg-[#141414] light:bg-white border border-[#D4AF37]/40 hover:border-[#D4AF37] text-center cursor-pointer disabled:opacity-50"
                 >
                   <div className="text-sm font-black text-[#D4AF37]">{p.label}</div>
-                  <div className="text-[11px] text-gray-400">{buyingPackId === p.id ? '…' : `${p.priceXof.toLocaleString('fr-FR')} ${currency}`}</div>
+                  <div className="text-[11px] text-gray-400">{buyingPackId === p.id ? '…' : `${p.priceTokens} ${currency}`}</div>
                 </button>
               ))}
             </div>

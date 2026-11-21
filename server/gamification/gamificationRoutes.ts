@@ -351,7 +351,7 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
     const snapshot = snapshotMetrics(state, progress);
     const toView = (m: MissionDef, claimed: boolean) => {
       const value = metricValue(snapshot, m.metric);
-      return { id: m.id, kind: m.kind, title: m.title, description: m.description, target: m.target, value: Math.min(value, m.target), done: value >= m.target, claimed, xp: m.xp, tokens: m.tokens };
+      return { id: m.id, kind: m.kind, title: m.title, description: m.description, target: m.target, value: Math.min(value, m.target), done: value >= m.target, claimed, xp: m.xp, tokens: m.tokens, requests: m.requests || 0 };
     };
     const daily = pickDailyMissions(state.daily.date, cfg).map(m => toView(m, state.daily.claimed.includes(m.id)));
     const rest = allMissions(cfg).filter(m => m.kind !== "daily")
@@ -485,7 +485,8 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
         const cfgRef = c.db.collection("gamification").doc("config");
         const mainRef = c.db.collection("users").doc(c.uid).collection("tokenWallet").doc("main");
         const curRef = c.db.collection("users").doc(c.uid).collection("tokenWallet").doc("current");
-        const [sSnap, pSnap, cfgSnap, mSnap, cuSnap] = await Promise.all([tx.get(sRef), tx.get(progressRef(c.db, c.uid)), tx.get(cfgRef), tx.get(mainRef), tx.get(curRef)]);
+        const quotaRef = c.db.collection("raphaelQuota").doc(c.uid);
+        const [sSnap, pSnap, cfgSnap, mSnap, cuSnap, qSnap] = await Promise.all([tx.get(sRef), tx.get(progressRef(c.db, c.uid)), tx.get(cfgRef), tx.get(mainRef), tx.get(curRef), tx.get(quotaRef)]);
         const st = readState(sSnap.exists ? sSnap.data() : null);
         const progress: any = pSnap.exists ? pSnap.data() : {};
         const already = mission.kind === "daily" ? st.daily.claimed.includes(missionId) : st.claimedLong.includes(missionId);
@@ -509,16 +510,21 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
             tx.set(cfgRef, { tokensGranted: granted + tokens }, { merge: true });
           }
         }
+        const requests = Math.max(0, Math.round(mission.requests || 0));
+        if (requests > 0) {
+          const prevBonus = qSnap.exists ? Math.max(0, Number(qSnap.data()?.bonus) || 0) : 0;
+          tx.set(quotaRef, { bonus: prevBonus + requests, updatedAt: nowIso }, { merge: true });
+        }
         if (mission.xp > 0) await applyXp(c.db, deps, tx, c.uid, mission.xp, pSnap);
         const nextDaily = mission.kind === "daily" ? { ...st.daily, claimed: [...st.daily.claimed, missionId] } : st.daily;
         tx.set(
           sRef,
           { likesReceived: st.likesReceived, validationsGiven: st.validationsGiven, claimedLong: mission.kind === "daily" ? st.claimedLong : [...st.claimedLong, missionId], daily: nextDaily, updatedAt: nowIso }
         );
-        return { status: 200, xp: mission.xp, tokens };
+        return { status: 200, xp: mission.xp, tokens, requests };
       });
       if (outcome.status !== 200) return res.status(outcome.status).json({ success: false, error: outcome.error });
-      return res.json({ success: true, xp: outcome.xp, tokens: outcome.tokens });
+      return res.json({ success: true, xp: outcome.xp, tokens: outcome.tokens, requests: outcome.requests });
     } catch (err: any) {
       console.error("[gamification/claim]", err?.message || err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
@@ -547,7 +553,7 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
     return res.json({
       success: true,
       config: cfg,
-      catalog: allMissions(cfg).map(m => ({ id: m.id, kind: m.kind, title: m.title, xp: m.xp, tokens: m.tokens, target: m.target, custom: m.id.startsWith("c_") })),
+      catalog: allMissions(cfg).map(m => ({ id: m.id, kind: m.kind, title: m.title, xp: m.xp, tokens: m.tokens, requests: m.requests || 0, target: m.target, custom: m.id.startsWith("c_") })),
       metrics: MISSION_METRIC_LABELS,
     });
   });
