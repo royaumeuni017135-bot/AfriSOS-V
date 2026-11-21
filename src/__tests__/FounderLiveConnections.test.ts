@@ -573,3 +573,359 @@ describe('Délai de modification du dossier réglable par le Fondateur', () => {
     expect(read('src/components/founder/PartnerApplicationsCenter.tsx')).toContain('partner-edit-window');
   });
 });
+
+describe('Trois fonctions branchées, cachées par défaut (interrupteurs Fondateur)', () => {
+  it('modules déclarés Masqués par défaut', () => {
+    const src = read('src/config/defaultModules.ts');
+    for (const id of ['outage_radar_card', 'report_scam_hint', 'partner_reputation']) {
+      const i = src.indexOf(`id: '${id}'`);
+      expect(i).toBeGreaterThan(0);
+      expect(src.slice(i, i + 700)).toContain("status: 'HIDDEN'");
+    }
+    expect(read('src/components/Views/ProfileView.tsx')).toContain("'outage_radar_card', 'report_scam_hint', 'partner_reputation'");
+  });
+  it('radar des coupures : lecture serveur protégée par le module + carte sur l\'accueil', () => {
+    expect(read('server.ts')).toContain('/api/outage/status');
+    expect(read('server.ts')).toContain('"outage_radar_card", "Radar des coupures"');
+    expect(read('src/components/Views/HomeView.tsx')).toContain("isModuleVisible('outage_radar_card')");
+  });
+  it('alerte anti-arnaque dans le signalement, analyse locale', () => {
+    const src = read('src/components/Views/ReportView.tsx');
+    expect(src).toContain("report_scam_hint");
+    expect(src).toContain('analyzeScamInput');
+  });
+  it('réputation évolutive côté client', () => {
+    expect(read('src/shared/partnerDossier.ts')).toContain('computeReputation');
+    expect(read('src/components/Views/ServicesView.tsx')).toContain("isModuleVisible('partner_reputation')");
+  });
+});
+
+describe('Test de bout en bout prestataire (Fondateur, simulation)', () => {
+  it('affiché seulement au Fondateur, sans écriture en base', () => {
+    const view = read('src/components/Partner/PartnerSpaceView.tsx');
+    expect(view).toContain('showE2E && <PartnerE2ETest />');
+    expect(view).toContain('FounderSandboxService.isFounder');
+    const e2e = read('src/components/Partner/PartnerE2ETest.tsx');
+    expect(e2e).toContain('partner-e2e-test');
+    expect(e2e).toContain('PARTNER_JOB_TRANSITIONS');
+    expect(e2e).not.toContain('fetch(');
+    expect(e2e).not.toContain('setDoc');
+  });
+});
+
+describe('Règles Firestore : le prestataire ne peut pas se donner son propre badge', () => {
+  it('dossierTier et cancellationRate sont protégés', () => {
+    const rules = read('firestore.rules');
+    expect(rules).toContain("'cancellationRate', 'dossierTier'");
+  });
+});
+
+describe('Bac à sable prestataire, reprise vidéo après Agrandir, barre de date Expirées', () => {
+  it('interrupteur de test sur la page prestataires, comme Sentinelles', () => {
+    expect(read('src/components/founder/FounderTestSwitch.tsx')).toContain("'partner'");
+    const v = read('src/components/Partner/PartnerSpaceView.tsx');
+    expect(v).toContain('partner-sandbox-switch');
+    expect(v).toContain('<FounderTestSwitch page="partner"');
+  });
+  it('le fil reprend la lecture à la position atteinte dans l\'agrandissement', () => {
+    expect(read('src/components/shared/MediaZoomViewer.tsx')).toContain('afrisos:zoom-closed');
+    expect(read('src/components/shared/FeedCard.tsx')).toContain('afrisos:zoom-closed');
+  });
+  it('la barre de date des Expirées se place sous l\'en-tête, zone sûre comprise', () => {
+    expect(read('src/components/Views/ExpiredView.tsx')).toContain("calc(68px + var(--safe-top, 0px))");
+  });
+});
+
+describe('Candidatures prestataires : onglet dédié + notifications temps réel', () => {
+  it('onglet Fondateur avec compteur rouge, plus de section enfouie en bas de page', () => {
+    const src = read('src/components/founder/FounderServicesCenter.tsx');
+    expect(src).toContain('founder-partner-applications-tab');
+    expect(src).toContain("activeSubTab === 'partners' && <PartnerApplicationsCenter />");
+    expect(src).toContain('usePendingPartnerApplications');
+  });
+  it('le Fondateur et le candidat sont notifiés à l\'envoi du dossier', () => {
+    const src = read('server/partner/partnerRoutes.ts');
+    expect(src).toContain('Nouvelle candidature prestataire');
+    expect(src).toContain('Candidature reçue');
+  });
+  it('les prestataires actifs de la catégorie sont notifiés d\'une nouvelle demande client', () => {
+    expect(read('server/partner/partnerChoice.ts')).toContain('partner_new_request');
+  });
+  it('le bouton bac à sable est dans l\'en-tête de la page prestataires', () => {
+    expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('rightAction={isFounderUser');
+  });
+});
+
+describe('Simulation prestataire : envoi contrôlé + délai affiché', () => {
+  it('refuse un dossier incomplet et affiche le délai sur la page d\'attente', () => {
+    const src = read('src/utils/partnerSimulation.ts');
+    expect(src).toContain('classifyDossier');
+    expect(src).toContain("Ajoutez votre pièce d'identité (recto) et un selfie");
+    expect(src).toContain('editableUntil: new Date(submittedAt');
+    expect(src).toContain("return { success: true, application: rest }");
+  });
+});
+
+describe('Proximité des demandes de service', () => {
+  it('filtre et trie les demandes par distance, et ne notifie que les prestataires dont la zone couvre le client', () => {
+    expect(read('server/partner/partnerRoutes.ts')).toContain('proximity(partner.data.location, r.location)');
+    expect(read('server/partner/partnerRoutes.ts')).toContain('.filter(x => x.px.inRange)');
+    expect(read('server/partner/partnerChoice.ts')).toContain('proximity(d.location, request.location)');
+    expect(read('src/shared/partnerMatching.ts')).toContain('inRange: d <= partnerRadiusKm');
+  });
+});
+
+describe('Choix du client + contacts après acceptation', () => {
+  it('envoie le prestataire choisi et la vraie position, et ne montre les numéros qu\'après acceptation', () => {
+    const view = read('src/components/Views/ServicesView.tsx');
+    expect(view).not.toContain('lat: useGpsLocation ? 5.30966');
+    expect(view).not.toContain('preferredPartnerId');
+    expect(view).toContain('partner-whatsapp');
+    const routes = read('server/partner/partnerRoutes.ts');
+    expect(routes).not.toContain('preferredUntil');
+    expect(routes).toContain('partnerPhone: partnerPhoneForClient');
+    expect(routes).toContain('clientPhone: ["ACCEPTED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"]');
+    expect(read('server/partner/partnerChoice.ts')).toContain('proximity(d.location, request.location)');
+    expect(read('src/components/shared/PartnerProfileCard.tsx')).toContain('partner-contact-note');
+  });
+});
+
+describe('Services : modèle VTC (tous les proches reçoivent, le premier accepte)', () => {
+  it("n'a plus de choix par carte, met en avant les offres payantes, garde les scores", () => {
+    const view = read('src/components/Views/ServicesView.tsx');
+    expect(view).not.toContain('Sélectionner ce partenaire');
+    expect(view).toContain('send-to-nearby');
+    expect(view).toContain('partner-recommended');
+    expect(view).toContain('acceptedMatch');
+    expect(view).toContain('Trust Score');
+  });
+});
+
+describe('Choix payant du prestataire (jetons) + messagerie + mode client', () => {
+  it('prix à 4 F le jeton avec ancien prix barré, délais 10 / 3 min', async () => {
+    const m = await import('../shared/partnerChoice');
+    const d = m.DEFAULT_CHOICE_SETTINGS;
+    expect(d.enabled).toBe(false);
+    expect([d.prices.NEW.tokens, d.prices.RELIABLE.tokens, d.prices.EXCELLENT.tokens]).toEqual([125, 175, 250]);
+    expect([d.prices.NEW.crossedTokens, d.prices.RELIABLE.crossedTokens, d.prices.EXCELLENT.crossedTokens]).toEqual([150, 200, 300]);
+    expect(m.choiceWindowMs('NORMAL', d)).toBe(10 * 60 * 1000);
+    expect(m.choiceWindowMs('CRITICAL', d)).toBe(3 * 60 * 1000);
+    expect(m.choicePriceFor('VERY_RELIABLE', d).tokens).toBe(175);
+    expect(m.choiceSecondsLeft(new Date(Date.now() - 5000).toISOString())).toBe(0);
+  });
+  it('le serveur débite les jetons, ne rend rien, limite la messagerie aux deux participants et cache le choix aux autres', () => {
+    const srv = read('server/partner/partnerChoice.ts');
+    expect(srv).toContain('INSUFFICIENT_TOKENS');
+    expect(srv).toContain('tx.set(reqRef, full)');
+    expect(srv).toContain('partner_choice');
+    expect(srv).not.toMatch(/refund|rembours[ée]s? automatiquement/i);
+    expect(srv).toContain('Messagerie non disponible pour cette demande');
+    expect(srv).toContain('/api/services/choice/refuse');
+    expect(read('server/partner/partnerRoutes.ts')).toContain('r.choiceStatus === "PENDING"');
+    expect(read('server.ts')).toContain('applyChoiceAndCreate');
+  });
+  it('l\'option est cachée par défaut et réglable par le Fondateur', () => {
+    expect(read('src/config/defaultModules.ts')).toContain("id: 'partner_choice'");
+    expect(read('src/components/founder/FounderServicesCenter.tsx')).toContain('PartnerChoiceSettingsPanel');
+    expect(read('src/components/Views/ServicesView.tsx')).toContain("isModuleVisible('partner_choice')");
+  });
+  it('le client voit Suivi + Messagerie et le Fondateur a un mode client de test', () => {
+    expect(read('src/components/Services/ChoiceTrackingPanel.tsx')).toContain('track-tab-');
+    expect(read('src/components/Services/ClientChoiceSimulation.tsx')).toContain('sim-accept');
+    expect(read('src/components/Views/ServicesView.tsx')).toContain('client-sim-switch-header');
+    expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('refuse-choice');
+  });
+});
+
+describe('Règles du prestataire + suivi Fondateur du choix payant', () => {
+  it('affiche les règles à l\'inscription et prévient le Fondateur à chaque choix payé', () => {
+    expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('partner-rules');
+    expect(read('src/shared/partnerChoice.ts')).toContain('en dehors de l\\\'application est interdit');
+    expect(read('server/partner/partnerChoice.ts')).toContain('partner_choice_paid');
+  });
+});
+
+describe('Mode client : envoi gratuit à tous les prestataires proches', () => {
+  it('propose l\'envoi gratuit à tous, puis l\'acceptation avec numéro et messagerie', () => {
+    const sim = read('src/components/Services/ClientChoiceSimulation.tsx');
+    expect(sim).toContain('sim-send-all');
+    expect(sim).toContain('sim-open-accept');
+    expect(read('src/components/Services/ChoiceTrackingPanel.tsx')).toContain('(chosen || accepted)');
+  });
+});
+
+describe('Annuaire de la Métropole (Fondateur) + page Explorer', () => {
+  it('le Fondateur gère les fiches, le public ne lit que les actives, Explorer n\'affiche plus de faux numéros', async () => {
+    const dir = await import('../shared/directory');
+    expect(dir.sanitizeDirectoryInput({ category: 'pharmacie', name: 'Pharmacie Test', cityId: 'cocody', phone: '+225 27 22 00 12' }).ok).toBe(true);
+    expect(dir.sanitizeDirectoryInput({ category: 'inconnu', name: 'X', cityId: 'cocody' }).ok).toBe(false);
+    expect(dir.sanitizeDirectoryInput({ category: 'pharmacie', name: 'Ph', cityId: 'cocody', phone: '12' }).ok).toBe(false);
+    expect(dir.isOnDutyNow({ onDuty: true, dutyUntil: '2000-01-01' }, '2026-11-18')).toBe(false);
+    expect(dir.isOnDutyNow({ onDuty: true, dutyUntil: '' }, '2026-11-18')).toBe(true);
+    const routes = read('server/directory/directoryRoutes.ts');
+    expect(routes).toContain('e.active !== false');
+    expect(routes.match(/verifyFounderAuth/g)!.length).toBeGreaterThanOrEqual(4);
+    const explore = read('src/components/Views/ExploreView.tsx');
+    expect(explore).not.toContain('+225 07 00 00 11');
+    expect(explore).not.toContain('+225 01 02 03 04');
+    expect(explore).toContain('/api/directory?cityId=');
+    expect(explore).toContain('services-empty');
+    expect(read('src/components/founder/FounderServicesCenter.tsx')).toContain('DirectoryManager');
+    expect(read('server.ts')).toContain('directoryEntries');
+  });
+});
+
+describe('Annuaire : import en lot et rappel Fondateur', () => {
+  const fs = require('fs');
+  const mgr = fs.readFileSync('src/components/founder/DirectoryManager.tsx', 'utf8');
+  const routes = fs.readFileSync('server/directory/directoryRoutes.ts', 'utf8');
+  it('rappel et import sont dans le tableau Fondateur uniquement', () => {
+    expect(mgr).toContain('duty-reminder');
+    expect(mgr).toContain('bulk-panel');
+    expect(routes).toContain('/api/admin/directory/bulk');
+    const explore = fs.readFileSync('src/components/Views/ExploreView.tsx', 'utf8');
+    expect(explore).not.toContain('dutyReminder');
+  });
+  it('import protégé Fondateur et limité à 100 lignes', () => {
+    const i = routes.indexOf('/api/admin/directory/bulk');
+    expect(routes.slice(i, i + 400)).toContain('verifyFounderAuth');
+    expect(routes).toContain('slice(0, 100)');
+  });
+});
+
+describe('En-têtes uniformes', () => {
+  const fs = require('fs');
+  const rd = (p: string) => fs.readFileSync(p, 'utf8');
+  it('la largeur de l\'en-tête suit la marge réelle de l\'écran', () => {
+    expect(rd('src/components/Navigation/ViewScrollContainer.tsx')).toContain('--page-pad');
+    const h = rd('src/components/Navigation/PageHeader.tsx');
+    expect(h).toContain('var(--page-pad, 0px)');
+    expect(h).toContain('min-h-[44px]');
+  });
+  it('tous les écrans passent par l\'en-tête commun et ont une icône', () => {
+    expect(rd('src/components/Views/ExpiredView.tsx')).toContain('<PageHeader');
+    for (const f of ['UpdatesView', 'AnnouncementDetailView', 'MyPublicationsView']) expect(rd(`src/components/Views/${f}.tsx`)).toMatch(/icon=\{/);
+  });
+  it('onglets Fondateur : retour à la ligne, plus de bouton hors écran', () => {
+    const s = rd('src/components/founder/FounderServicesCenter.tsx');
+    expect(s).toContain('flex flex-wrap items-center gap-2 bg-[#000000]');
+  });
+});
+
+describe('Radar des coupures : listes, position, panneau Fondateur', () => {
+  const fs = require('fs');
+  const rd = (p: string) => fs.readFileSync(p, 'utf8');
+  it('formulaire par listes + position', () => {
+    const c = rd('src/components/shared/OutageRadarCard.tsx');
+    expect(c).toContain('outage-commune');
+    expect(c).toContain('outage-district');
+    expect(c).toContain('outage-use-position');
+  });
+  it('serveur : module fermé = pas de signalement, zones normalisées, routes Fondateur', () => {
+    const s = rd('server.ts');
+    const i = s.indexOf('app.post("/api/outage/report"');
+    expect(s.slice(i, i + 1200)).toContain('assertModuleOperationalForCitizen');
+    expect(s).toContain('canonicalZone(');
+    expect(s).toContain('/api/admin/outage/delete');
+    expect(rd('src/components/founder/ModerationCenter.tsx')).toContain('OutageAdminPanel');
+  });
+  it('pop-ups : croix à droite et retour au menu latéral', () => {
+    expect(rd('src/components/Navigation/PopupHeader.tsx')).toContain('popup-close');
+    const app = rd('src/App.tsx');
+    expect(app).toContain('monetizationFromDrawerRef');
+    expect(app).toContain('setIsDailySummaryOpen(false); setIsDrawerOpen(true)');
+    for (const f of ['modals/DailySummaryModal', 'MonetizationDrawer', 'SubscriptionPlansModal']) expect(rd(`src/components/${f}.tsx`)).toContain('<PopupHeader');
+  });
+});
+
+describe('Alerte automatique de coupure dans le fil (serveur)', () => {
+  const fs = require('fs');
+  const s = fs.readFileSync('server.ts', 'utf8');
+  it('désactivée par défaut, 2 personnes minimum, sans doublon', () => {
+    const i = s.indexOf('outageFeedSettings');
+    const seg = s.slice(i, i + 2500);
+    expect(seg).toContain('enabled === true');
+    expect(seg).toContain('reporters.size >= 2');
+    expect(seg).toContain('.create(');
+    expect(seg).toContain('commentsDisabled: true');
+    expect(seg).toContain('validUntil');
+  });
+  it('le Fondateur peut activer et supprimer (alerte comprise)', () => {
+    expect(s).toContain('/api/admin/outage/settings');
+    expect(fs.readFileSync('src/components/founder/OutageAdminPanel.tsx', 'utf8')).toContain('outage-feed-toggle');
+  });
+});
+
+describe('Aide contextuelle uniforme (bulle / pop-up centré)', () => {
+  const fs = require('fs');
+  const rd = (p: string) => fs.readFileSync(p, 'utf8');
+  it('composant commun avec flèche et couleurs du thème', () => {
+    const c = rd('src/components/ui/InfoBubble.tsx');
+    expect(c).toContain('InfoDialog');
+    expect(c).toContain('InfoRow');
+    expect(c).toContain('var(--card)');
+    expect(c).toContain('var(--gold)');
+    expect(c).not.toMatch(/bg-black(?!\/)/);
+  });
+  it.each([
+    'src/components/shared/MissionsPanel.tsx',
+    'src/components/SecurityPackModal.tsx',
+    'src/components/Views/IntelligenceView.tsx',
+    'src/components/Views/HelpSupportView.tsx',
+    'src/components/Views/ScamReportView.tsx',
+    'src/components/Views/SettingsView.tsx',
+    'src/components/Wallet/CosmeticTokenSatchelModal.tsx',
+    'src/components/TokenTermsNotice.tsx',
+    'src/components/founder/PartnerApplicationsCenter.tsx',
+    'src/components/founder/PartnerChoiceSettingsPanel.tsx',
+  ])('%s utilise la bulle', (f) => {
+    expect(rd(f)).toMatch(/InfoBubble|InfoRow|InfoDialog/);
+  });
+  it('plus de dépliants « Comment ça marche » dans la page', () => {
+    expect(rd('src/components/SecurityPackModal.tsx')).not.toContain('<details');
+    expect(rd('src/components/shared/MissionsPanel.tsx')).not.toContain('setShowHelp');
+    expect(rd('src/components/TokenTermsNotice.tsx')).not.toContain('setOpen');
+  });
+});
+
+describe('Missions : notice « comment faire » au toucher', () => {
+  const fs = require('fs');
+  const rd = (p: string) => fs.readFileSync(p, 'utf8');
+  it('chaque mission du catalogue a un guide précis', () => {
+    const ids = [...rd('server/gamification/missions.ts').matchAll(/\{ id: "([a-z]_[a-z0-9]+)"/g)].map((m: any) => m[1]);
+    expect(ids.length).toBeGreaterThan(10);
+    const g = rd('src/shared/missionGuide.ts');
+    for (const id of ids) {
+      const known = /^d_vote|^d_chat|^d_summary$|^d_safety$|^d_recv1$|^l_recv|^g_recv|^l_val50$|^l_days7$|^g_days30$/.test(id);
+      expect(known, id).toBe(true);
+    }
+    expect(g).toContain('missionGuide');
+    expect(rd('src/components/shared/MissionsPanel.tsx')).toContain('InfoAnchor');
+  });
+});
+
+describe('Bouton « Continuer avec mon numéro » lisible dans les deux thèmes', () => {
+  const fs = require('fs');
+  it('couleurs explicites clair/sombre et règle CSS limitée aux boutons à teinte pleine', () => {
+    for (const f of ['src/components/AuthRequiredModal.tsx', 'src/components/OnboardingScreen.tsx']) {
+      const s = fs.readFileSync(f, 'utf8');
+      expect(s).toContain('light:text-[#065F46]');
+      expect(s).not.toContain('bg-emerald-50 dark:bg-emerald-950/40');
+    }
+    const css = fs.readFileSync('src/index.css', 'utf8');
+    expect(css).not.toContain('.light button[class*="bg-emerald-"],');
+    expect(css).toContain('.light button[class*="bg-emerald-600"]:not([class*="bg-emerald-600/"])');
+  });
+});
+
+describe('Bulles d\'aide : ouverture directe, sans saut', () => {
+  const src = readFileSync(resolve(__dirname, '../components/ui/InfoBubble.tsx'), 'utf-8');
+  it('mesure avec la vraie largeur et n\'utilise plus de recalcul différé', () => {
+    expect(src).toContain('const width = typeof window');
+    expect(src).not.toContain('setTimeout(compute');
+  });
+  it('en haut, la bulle est ancrée par le bas (indépendante de sa hauteur) et reste cachée avant d\'être placée', () => {
+    expect(src).toContain('bottom: vh - r.top + GAP');
+    expect(src).toContain("visibility: pos ? 'visible' : 'hidden'");
+  });
+});

@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { analyzeScamInput } from '../../shared/scamEngine';
 import { 
   AlertTriangle, 
   MapPin, 
@@ -25,12 +27,15 @@ import {
   AlertCircle, 
   Info, 
   Settings,
-  Loader2
+  Loader2,
+  Aperture
 } from 'lucide-react';
 import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint, MediaItem } from '../../types';
 import { getExpirationDurationHours } from '../../config/expirationConfig';
 import { addIncident, AddIncidentResult } from '../../utils/storage';
 import { MediaJobQueue } from '../../services/MediaJobQueue';
+import { VideoTrimModal } from '../shared/VideoTrimModal';
+import { trimVideoFile } from '../../utils/videoCompression';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
@@ -150,6 +155,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [district, setDistrict] = useState(initialDraft?.district || '');
   const [addressName, setAddressName] = useState(initialDraft?.addressName || '');
   const [description, setDescription] = useState(initialDraft?.description || initialDescription || '');
+  const { isModuleVisible: reportRegistryVisible } = useModuleRegistry();
+  // Alerte anti-arnaque (module « report_scam_hint ») : analyse locale, rien n'est envoyé.
+  const scamHint = React.useMemo(() => {
+    if (!reportRegistryVisible('report_scam_hint') || description.trim().length < 15) return null;
+    const a = analyzeScamInput(description);
+    return a.level === 'PEU_DE_SIGNAUX' ? null : { level: a.level, signals: (a.signals || []).map((x: any) => String(x.label || x)) };
+  }, [description, reportRegistryVisible]);
   const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>(
     (initialDraft?.severity as any) || 'modere'
   );
@@ -171,6 +183,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   }, [initialDraft]);
 
   const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>([]);
+  // Découpe de vidéo (fenêtre « choisissez la partie à garder »)
+  const [trimTarget, setTrimTarget] = useState<{ file: File; duration: number; mediaId?: string } | null>(null);
+  const [trimBusy, setTrimBusy] = useState(false);
+  const [trimProgress, setTrimProgress] = useState(0);
+  const [trimError, setTrimError] = useState<string | null>(null);
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
 
   const initialDraftLat = (initialDraft as any)?.latitude ?? (initialDraft as any)?.lat;
@@ -306,6 +323,15 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setShowSearchModal(false);
   };
 
+  // Durée d'une vidéo (0 si illisible : on ne bloque jamais l'utilisateur pour cela).
+  const safeVideoDuration = async (file: File): Promise<number> => {
+    try {
+      return await MediaUploadService.readVideoDuration(file);
+    } catch {
+      return 0;
+    }
+  };
+
   const processFiles = async (files: File[]) => {
     for (const file of files) {
       const isVideo = file.type.startsWith('video/');
@@ -314,10 +340,20 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       const mediaType = isVideo ? 'VIDEO' : 'PHOTO';
       const existingCount = selectedMedia.filter(m => m.type === mediaType).length;
-      const maxCount = isVideo ? 2 : 6;
+      const maxCount = isVideo ? 1 : 6;
       if (existingCount >= maxCount) {
-        alert(`Maximum ${maxCount} ${isVideo ? 'vidéos' : 'photos'} autorisé(s).`);
+        alert(isVideo ? 'Une seule vidéo par signalement (60 secondes maximum).' : `Maximum ${maxCount} photos autorisées.`);
         continue;
+      }
+      if (isVideo) {
+        const seconds = await safeVideoDuration(file);
+        if (seconds > 60.5) {
+          // Trop longue : on propose de choisir la partie à garder (60 secondes maximum).
+          setTrimError(null);
+          setTrimProgress(0);
+          setTrimTarget({ file, duration: seconds });
+          continue;
+        }
       }
 
       const id = `media_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
@@ -352,6 +388,44 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       }
     }
   };
+
+  const handleTrimConfirm = async (startSec: number, endSec: number) => {
+    const target = trimTarget;
+    if (!target || trimBusy) return;
+    setTrimBusy(true);
+    setTrimError(null);
+    setTrimProgress(0);
+    try {
+      const trimmed = await trimVideoFile(target.file, startSec, endSec, (p) => setTrimProgress(p));
+      setTrimTarget(null);
+      if (target.mediaId) {
+        // Modification d'une vidéo déjà choisie : on remplace le fichier et l'aperçu.
+        const newPreview = URL.createObjectURL(trimmed);
+        setSelectedMedia(prev => prev.map(m => m.id === target.mediaId ? { ...m, file: trimmed, preview: newPreview, status: 'PENDING', progress: 100 } : m));
+      } else {
+        // Nouvelle vidéo trop longue : la partie gardée suit le chemin normal d'ajout.
+        await processFiles([trimmed]);
+      }
+    } catch (err: any) {
+      console.warn('[ReportView] Découpe vidéo échouée :', err);
+      setTrimError(err?.message || 'La découpe a échoué. Réessayez dans un instant.');
+    } finally {
+      setTrimBusy(false);
+    }
+  };
+
+  const handleEditVideo = async (media: SelectedMedia) => {
+    const seconds = await safeVideoDuration(media.file);
+    if (!(seconds > 0)) {
+      alert('Impossible de lire cette vidéo pour la modifier. Supprimez-la et choisissez-en une autre.');
+      return;
+    }
+    setTrimError(null);
+    setTrimProgress(0);
+    setTrimTarget({ file: media.file, duration: seconds, mediaId: media.id });
+  };
+
+  const [showCameraMenu, setShowCameraMenu] = useState(false);
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -405,18 +479,35 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   };
 
   const handleAnalyzeWithAi = async () => {
-    if (!description.trim()) return;
+    if (!description.trim()) {
+      setAiAnalysis({
+        summary: "Écrivez d'abord la description de l'incident (quelques mots suffisent), puis relancez l'analyse.",
+        suggestedType: type,
+        suggestedSeverity: severity,
+        confidenceScore: 0
+      });
+      return;
+    }
     setIsAnalyzingAi(true);
     try {
       // 1) Analyse par l'IA du serveur (comprend le sens de la phrase)
       try {
         const token = await (firebaseUser as any)?.getIdToken?.();
         if (token) {
-          const r = await fetch('/api/report/analyze', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ description })
-          });
+          // Si le serveur tarde (plus de 9 s), on bascule sur l'analyse locale au lieu de rester bloqué.
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 9000);
+          let r: Response;
+          try {
+            r = await fetch('/api/report/analyze', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ description }),
+              signal: ctrl.signal
+            });
+          } finally {
+            clearTimeout(timer);
+          }
           const j = await r.json().catch(() => ({}));
           if (r.ok && j.success && j.type && j.severity) {
             setType(j.type as IncidentType);
@@ -846,6 +937,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             rows={4}
             className="w-full p-3.5 rounded-2xl bg-[#0E0E10] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] focus:border-[#D4AF37] text-sm text-white light:text-[#171513] placeholder-gray-400 light:placeholder-[#8C867E] focus:outline-none transition-all resize-none font-sans"
           />
+          {scamHint && (
+            <div data-testid="report-scam-hint" className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-[11px] text-amber-300 light:text-amber-800">
+              ⚠️ <b>Ce texte ressemble à une arnaque.</b> {scamHint.signals[0] ? `(${scamHint.signals[0]}) ` : ''}
+              Si c'est une arnaque, utilisez plutôt « Signaler une arnaque » dans l'application. Ne partagez aucun code ni numéro de carte.
+            </div>
+          )}
           <div className="flex items-center justify-between text-[10px] px-1">
             <span className={description.trim().length >= 10 ? 'text-emerald-400 font-bold' : 'text-gray-300'}>
               {description.trim().length >= 10 ? '✓ Description valide (≥ 10 caractères)' : `${description.trim().length} / 10 min. caractères`}
@@ -883,6 +980,16 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                       </div>
                     </div>
                   )}
+                  {media.type === 'VIDEO' && (
+                    <button
+                      type="button"
+                      onClick={() => handleEditVideo(media)}
+                      className="absolute bottom-1 left-1 px-2 py-1 rounded-lg bg-black/75 text-[#D4AF37] text-[10px] font-extrabold hover:bg-[#D4AF37] hover:text-black transition-colors cursor-pointer z-10"
+                      title="Choisir la partie de la vidéo à garder"
+                    >
+                      ✂ Modifier
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -907,6 +1014,19 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           </div>
         )}
 
+        {trimTarget && (
+          <VideoTrimModal
+            file={trimTarget.file}
+            duration={trimTarget.duration}
+            maxSeconds={60}
+            busy={trimBusy}
+            progress={trimProgress}
+            error={trimError}
+            onCancel={() => { if (!trimBusy) { setTrimTarget(null); setTrimError(null); } }}
+            onConfirm={handleTrimConfirm}
+          />
+        )}
+
         {/* 5. SUGGESTIONS RAPIDES & AFRISOS INTELLIGENCE */}
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between">
@@ -917,7 +1037,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             <button
               type="button"
               onClick={handleAnalyzeWithAi}
-              disabled={!descSub.active || isAnalyzingAi || !description.trim()}
+              disabled={!descSub.active || isAnalyzingAi}
               className="px-2.5 py-1 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D1F] border border-[#D4AF37]/40 text-[10px] font-extrabold hover:bg-[#D4AF37] hover:text-black transition-all cursor-pointer flex items-center gap-1 active:scale-95 disabled:opacity-50"
             >
               <Sparkles className="w-3 h-3" />
@@ -1105,12 +1225,50 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* 7. BARRE COLLÉE EN BAS ("AJOUTER À VOTRE SIGNALEMENT") */}
       <div className="p-3 bg-[#0E0E10] light:bg-[#FFFFFF] border-t border-gray-800 light:border-[#E5E0D5] shrink-0 z-20 safe-pb afrisos-composer">
-        <div className="p-2.5 rounded-2xl bg-white/5 light:bg-black/5 border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between gap-2">
+        <div className="relative p-2.5 rounded-2xl bg-white/5 light:bg-black/5 border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-stretch gap-2">
           <span className="text-xs font-bold text-gray-300 light:text-[#171513] truncate px-1">
             Ajouter à votre signalement :
           </span>
+          {showCameraMenu && (
+            <div className="absolute bottom-full left-2 mb-2 flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#17171B] light:bg-[#FFFFFF] border border-[#D4AF37]/40 shadow-xl z-30" data-testid="report-camera-menu">
+              <label
+                className={`px-3 py-2 rounded-xl border flex items-center gap-1.5 text-[11px] font-bold cursor-pointer min-h-[36px] ${photoSub.active ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'opacity-40 bg-gray-800 text-gray-500 border-transparent'}`}
+                title="Prendre une photo"
+              >
+                <Camera className="w-4 h-4" />
+                <span>Photo</span>
+                <input type="file" accept="image/*" capture="environment" disabled={!photoSub.active} onChange={(e) => { handlePhotoSelect(e); setShowCameraMenu(false); }} className="hidden" />
+              </label>
+              <label
+                className={`px-3 py-2 rounded-xl border flex items-center gap-1.5 text-[11px] font-bold cursor-pointer min-h-[36px] ${videoSub.active ? 'bg-purple-500/10 text-purple-400 border-purple-500/30' : 'opacity-40 bg-gray-800 text-gray-500 border-transparent'}`}
+                title="Filmer une vidéo"
+              >
+                <Video className="w-4 h-4" />
+                <span>Vidéo</span>
+                <input type="file" accept="video/*" capture="environment" disabled={!videoSub.active} onChange={(e) => { handleVideoSelect(e); setShowCameraMenu(false); }} className="hidden" />
+              </label>
+              <button type="button" onClick={() => setShowCameraMenu(false)} className="p-2 rounded-xl text-gray-400 cursor-pointer" aria-label="Fermer"><X className="w-4 h-4" /></button>
+            </div>
+          )}
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1 w-full min-w-0 justify-start overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x [&>*]:shrink-0" data-testid="report-media-buttons">
+            {/* Caméra : un seul bouton, au choix photo ou vidéo en direct */}
+            <button
+              type="button"
+              onClick={() => setShowCameraMenu(v => !v)}
+              disabled={!photoSub.active && !videoSub.active}
+              className={`p-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center min-w-[36px] min-h-[36px] ${
+                photoSub.active || videoSub.active
+                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500 hover:text-black'
+                  : 'opacity-40 cursor-not-allowed bg-gray-800 text-gray-500'
+              }`}
+              title="Caméra : prendre une photo ou filmer"
+              aria-label="Caméra : prendre une photo ou filmer"
+              data-testid="report-camera-btn"
+            >
+              <Aperture className="w-4 h-4" />
+            </button>
+
             {/* Photo input */}
             <label
               className={`p-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center min-w-[36px] min-h-[36px] ${

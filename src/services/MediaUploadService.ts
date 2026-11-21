@@ -13,7 +13,8 @@ export type R2Folder =
   | 'announcements/images'
   | 'announcements/videos'
   | 'missing-persons'
-  | 'partners/applications';
+  | 'partners/applications'
+  | 'partners/portfolio';
 
 export interface UploadResult {
   success: boolean;
@@ -42,10 +43,38 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 const MAX_IMAGE_SIZE = 25 * 1024 * 1024; // 25 MB
-const MAX_VIDEO_SIZE = 150 * 1024 * 1024; // 150 MB (Nouveau)
+const MAX_VIDEO_SIZE = 80 * 1024 * 1024; // 80 Mo (vidéo envoyée, donc après compression)
 const MAX_VIDEO_DURATION_SEC = 60; // 60 secondes max (Nouveau)
 
 export class MediaUploadService {
+  /**
+   * Durée d'une vidéo en secondes (0 si impossible à lire : on ne bloque alors pas l'utilisateur).
+   */
+  static readVideoDuration(file: File): Promise<number> {
+    return new Promise((resolve) => {
+      try {
+        if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return resolve(0);
+        if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) return resolve(0);
+        const url = URL.createObjectURL(file);
+        const video = document.createElement('video');
+        let done = false;
+        const finish = (d: number) => {
+          if (done) return;
+          done = true;
+          try { URL.revokeObjectURL(url); } catch { /* sans gravité */ }
+          resolve(Number.isFinite(d) && d > 0 ? d : 0);
+        };
+        video.preload = 'metadata';
+        video.onloadedmetadata = () => finish(video.duration);
+        video.onerror = () => finish(0);
+        setTimeout(() => finish(0), 4000);
+        video.src = url;
+      } catch {
+        resolve(0);
+      }
+    });
+  }
+
   /**
    * Détecte et normalise de façon robuste le type MIME du fichier.
    */
@@ -111,7 +140,7 @@ export class MediaUploadService {
         return {
           success: false,
           error: isVideo 
-            ? "Vidéo trop lourde (max 150 Mo)" 
+            ? "Vidéo trop lourde (max 80 Mo) : raccourcissez-la ou filmez en qualité normale." 
             : isWalletProof 
               ? "Reçu trop volumineux (maximum 5 Mo)." 
               : isMissingPersonPhoto
@@ -136,6 +165,15 @@ export class MediaUploadService {
         };
       }
 
+      // 2 bis. Durée maximale d'une vidéo (60 s) : le serveur est prévenu de la durée mesurée.
+      let videoDurationSec = 0;
+      if (isVideo && !isWalletProof && !isMissingPersonPhoto) {
+        videoDurationSec = await this.readVideoDuration(file);
+        if (videoDurationSec > MAX_VIDEO_DURATION_SEC + 0.5) {
+          return { success: false, error: `Vidéo trop longue (maximum ${MAX_VIDEO_DURATION_SEC} secondes).` };
+        }
+      }
+
       // 3. Compression et optimisation (photos & vidéos) avec indicateurs explicites
       let processedFile = file;
       if (initialContentType.startsWith('image/')) {
@@ -147,8 +185,8 @@ export class MediaUploadService {
           processedFile = await this.compressImage(file, maxDim, qual);
           console.log('[MEDIA] Compression photo terminée avec succès.');
         } catch (e) {
-          console.warn('[MEDIA] Échec compression photo, utilisation du fichier original:', e);
-          processedFile = file;
+          console.warn('[MEDIA] Échec compression photo, envoi après retrait des métadonnées:', e);
+          processedFile = await this.stripJpegMetadata(file);
         }
       } else if (initialContentType.startsWith('video/')) {
         // [AUDIO & QUALITÉ PRÉSERVÉS]
@@ -238,7 +276,8 @@ export class MediaUploadService {
               fileName: processedFile.name || `media_${Date.now()}.${isVideo ? 'webm' : 'jpg'}`,
               contentType: finalContentType,
               folder: folder,
-              fileSize: processedFile.size
+              fileSize: processedFile.size,
+              ...(videoDurationSec > 0 ? { durationSec: Math.round(videoDurationSec * 10) / 10 } : {})
             })
           });
         } catch (fetchErr: any) {
@@ -458,15 +497,44 @@ export class MediaUploadService {
 
 
 
+  /**
+   * Retire les blocs de métadonnées (EXIF / GPS, XMP, IPTC) d'un fichier JPEG sans toucher à l'image.
+   * Utilisé quand le redessin de la photo échoue : on n'envoie jamais l'original avec sa position.
+   */
+  static async stripJpegMetadata(file: File): Promise<File> {
+    try {
+      if (!/jpe?g/i.test(file.type || '') && !/\.jpe?g$/i.test(file.name || '')) return file;
+      const buf = new Uint8Array(await file.arrayBuffer());
+      if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return file;
+      const out: number[] = [0xff, 0xd8];
+      let i = 2;
+      while (i + 4 <= buf.length) {
+        if (buf[i] !== 0xff) break;
+        const marker = buf[i + 1];
+        if (marker === 0xda) break; // début des données image
+        const len = (buf[i + 2] << 8) | buf[i + 3];
+        if (len < 2 || i + 2 + len > buf.length) return file;
+        const isMeta = marker === 0xe1 || marker === 0xed || marker === 0xfe; // APP1 (EXIF/XMP), APP13 (IPTC), commentaire
+        if (!isMeta) for (let k = 0; k < len + 2; k++) out.push(buf[i + k]);
+        i += 2 + len;
+      }
+      const head = Uint8Array.from(out);
+      return new File([head, buf.subarray(i)], file.name, { type: 'image/jpeg' });
+    } catch {
+      return file;
+    }
+  }
+
   static async compressImage(file: File, maxDimension = 1920, quality = 0.8): Promise<File> {
     return new Promise((resolve) => {
       const img = new Image();
       const objectUrl = URL.createObjectURL(file);
-      
+      const fallback = () => { void MediaUploadService.stripJpegMetadata(file).then(resolve); };
+
       // Safety timeout (5 seconds) to prevent infinite loading
       const timeout = setTimeout(() => {
         URL.revokeObjectURL(objectUrl);
-        resolve(file);
+        fallback();
       }, 5000);
 
       img.onload = () => {
@@ -495,7 +563,7 @@ export class MediaUploadService {
           if (blob) {
             resolve(new File([blob], file.name, { type: 'image/jpeg' }));
           } else {
-            resolve(file);
+            fallback();
           }
         }, 'image/jpeg', quality);
       };
@@ -503,7 +571,7 @@ export class MediaUploadService {
       img.onerror = () => {
         clearTimeout(timeout);
         URL.revokeObjectURL(objectUrl);
-        resolve(file);
+        fallback();
       };
 
       img.src = objectUrl;

@@ -37,7 +37,10 @@ export interface CopilotQueryContext {
   unlockedSkills?: Record<string, boolean>;
   imageBase64?: string;
   imageMimeType?: string;
+  liveMode?: boolean;
   signal?: AbortSignal;
+  /** interne : une seule relance automatique si le serveur n'a pas réussi à répondre */
+  _retried?: boolean;
 }
 
 export interface CopilotResponseResult {
@@ -45,6 +48,8 @@ export interface CopilotResponseResult {
   useLocalEngine: boolean;
   userMessageId?: string;
   assistantMessageId?: string;
+  /** Questions restantes aujourd'hui (gratuites + bonus), si le serveur l'indique */
+  quotaRemaining?: number;
 }
 
 export class CopilotService {
@@ -318,13 +323,33 @@ export class CopilotService {
             disabledModules: disabledModulesList,
             imageBase64: context.imageBase64,
             imageMimeType: context.imageMimeType,
+            liveMode: context.liveMode === true,
             guestId,
             sessionId
           })
         });
 
+        if (res.status === 403) {
+          const lockedData = await res.json().catch(() => null);
+          if (lockedData?.code === 'SKILL_LOCKED') {
+            return {
+              message: {
+                id: `copilot_${Date.now()}`,
+                sender: 'copilot',
+                text: lockedData.error || "Cette fonction n'est pas encore débloquée.",
+                timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+              } as CopilotMessage,
+              useLocalEngine: false
+            };
+          }
+        }
+
         if (res.ok) {
           const data = await res.json();
+          // Le serveur n'a pas réussi à répondre à temps : on relance une fois, sans montrer l'échec
+          if (data?.modelUsed === 'fallback_timeout' && !context._retried && !context.signal?.aborted) {
+            return CopilotService.query({ ...context, _retried: true });
+          }
           if (data.success && data.text) {
             let derivedActions = this.deriveSmartActions(prompt, cityIncidents, activeAlerts);
             let finalText = data.text;
@@ -379,8 +404,10 @@ export class CopilotService {
               }
             };
 
+            const remHeader = res.headers.get('x-raphael-remaining');
             return { 
               message: aiMessage, 
+              quotaRemaining: remHeader !== null && remHeader !== '' ? Number(remHeader) : undefined,
               userMessageId: data.userMessageId,
               assistantMessageId: data.assistantMessageId,
               useLocalEngine: false 

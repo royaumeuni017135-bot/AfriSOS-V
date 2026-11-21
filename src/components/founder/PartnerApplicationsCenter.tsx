@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { InfoBubble } from '../ui/InfoBubble';
 import { Briefcase, CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { auth } from '../../config/firebase';
 import { DOSSIER_DOCS, ID_TYPES, LEGAL_FORMS, TIER_LABELS, type DossierTier } from '../../shared/partnerDossier';
@@ -55,13 +56,8 @@ const VerifyGuide: React.FC<{ a: any }> = ({ a }) => {
     ['Téléphone', a.phone || ''],
   ];
   return (
-    <div className="rounded-lg border border-[#D4AF37]/40" data-testid="partner-verify-guide">
-      <button type="button" onClick={() => setOpen(o => !o)} className="w-full flex items-center justify-between px-3 py-2 text-[11px] font-extrabold text-[#D4AF37] cursor-pointer">
-        <span>🔎 Comment vérifier ce RCCM ?</span>
-        <span>{open ? '▲ Replier' : '▼ Déplier'}</span>
-      </button>
-      {open && (
-        <div className="px-3 pb-3 space-y-2 text-[11px]">
+    <div data-testid="partner-verify-guide">
+      <InfoBubble label="🔎 Comment vérifier ce RCCM ?" title="Vérifier un RCCM" long testId="rccm-help">
           <ol className="list-decimal pl-4 space-y-1">
             <li><b>Extrait récent</b> : ouvrez « Voir : Extrait RCCM ». Il doit avoir moins de 3 mois, un cachet et une signature du greffe / CEPICI. Photo floue ou numéro seul : refusez.</li>
             <li><b>Confirmer auprès du greffe / CEPICI</b> : donnez le n° RCCM et le nom (boutons « Copier » ci-dessous) par guichet, e-mail ou téléphone. Un vrai RCCM est retrouvé tout de suite.</li>
@@ -88,8 +84,7 @@ const VerifyGuide: React.FC<{ a: any }> = ({ a }) => {
             ))}
           </div>
           <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">Les sites officiels ouvrent dans un nouvel onglet : ils refusent en général d'être affichés dans une autre application.</p>
-        </div>
-      )}
+      </InfoBubble>
     </div>
   );
 };
@@ -184,6 +179,25 @@ const DossierDetails: React.FC<{ a: any; viewDoc: (k: string) => void; onSaveMar
   );
 };
 
+/** Nombre de candidatures en attente (mis à jour toutes les 20 s) pour le compteur de l'onglet. */
+export function usePendingPartnerApplications(): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      api('/api/admin/partner/applications?status=PENDING')
+        .then(d => alive && d?.success && setN((d.applications || []).length))
+        .catch(() => {});
+    load();
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 20000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, []);
+  return n;
+}
+
 export const PartnerApplicationsCenter: React.FC = () => {
   const [status, setStatus] = useState<'PENDING' | 'APPROVED' | 'REJECTED'>('PENDING');
   const [apps, setApps] = useState<any[]>([]);
@@ -195,6 +209,32 @@ export const PartnerApplicationsCenter: React.FC = () => {
   const [pendingCount, setPendingCount] = useState<number | null>(null);
 
   const [editHours, setEditHours] = useState<number | null>(null);
+
+  // Confidentialité : nettoyage unique des numéros de téléphone restés dans les fiches partenaires publiques.
+  // Ne supprime AUCUN partenaire : le numéro est seulement déplacé dans la partie privée de la fiche.
+  // Silencieux, sans danger si relancé ; une seule fois par appareil.
+  useEffect(() => {
+    const FLAG = 'afrisos_partner_contact_migration_v1';
+    try {
+      if (localStorage.getItem(FLAG) === 'done') return;
+    } catch {}
+    (async () => {
+      try {
+        const idToken = await auth?.currentUser?.getIdToken();
+        if (!idToken) return;
+        const res = await fetch('/api/founder/migrate-partners-contact', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}` }
+        });
+        if (res.ok) {
+          try { localStorage.setItem(FLAG, 'done'); } catch {}
+        }
+      } catch {
+        // Réessayé à la prochaine ouverture
+      }
+    })();
+  }, []);
+
   useEffect(() => {
     api('/api/admin/partner/settings').then((d: any) => d?.success && setEditHours(d.editWindowHours)).catch(() => {});
   }, []);
@@ -377,6 +417,7 @@ export const PartnerApplicationsCenter: React.FC = () => {
 
       <ActivePartnersPanel setMsg={setMsg} />
       <CommissionsPanel setMsg={setMsg} />
+      <ReportsPanel setMsg={setMsg} />
 
       {config && (
         <div className={`${box} space-y-3`}>
@@ -408,6 +449,10 @@ export const PartnerApplicationsCenter: React.FC = () => {
                       value={p.maxActiveJobs ?? ''}
                       onChange={e => updatePlan(id, 'maxActiveJobs', e.target.value === '' ? null : Number(e.target.value))}
                     />
+                  </label>
+                  <label className="text-[10px]">
+                    Interventions non confirmées tolérées
+                    <input className={field} type="number" min={1} max={50} value={p.maxUnconfirmedJobs ?? 1} onChange={e => updatePlan(id, 'maxUnconfirmedJobs', Number(e.target.value))} />
                   </label>
                   <label className="text-[10px]">
                     Avantage de classement (0 à 100)
@@ -460,6 +505,16 @@ const ActivePartnersPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({
     setBusy(null);
   };
 
+  const moderate = async (partnerId: string, action: 'REMOVE_PHOTO' | 'CLEAR_PROFILE', photoId?: string) => {
+    const q = action === 'CLEAR_PROFILE' ? 'Vider tout le profil public de ce prestataire ?' : 'Retirer cette photo du portfolio ?';
+    if (!window.confirm(q)) return;
+    setBusy(partnerId);
+    const d = await api('/api/admin/partner/profile-moderate', { method: 'POST', body: { partnerId, action, photoId } });
+    setMsg(d.success ? 'Profil modéré. Le prestataire est prévenu.' : d.error || 'Action impossible.');
+    await load();
+    setBusy(null);
+  };
+
   const setPlan = async (partnerId: string, planId: string) => {
     setBusy(partnerId);
     const d = await api('/api/admin/partner/set-plan', { method: 'POST', body: { partnerId, planId } });
@@ -504,6 +559,33 @@ const ActivePartnersPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({
                 </button>
               )}
             </div>
+            <ReviewsModeration partnerId={p.partnerId} setMsg={setMsg} />
+            {p.profile && ((p.profile.portfolio || []).length > 0 || p.profile.bio || p.profile.tagline) && (
+              <details className="rounded-lg border border-[#181818] light:border-[#D8D0C2] p-2">
+                <summary className="text-[11px] font-bold cursor-pointer">
+                  Profil public et portfolio ({(p.profile.portfolio || []).length} photo(s))
+                </summary>
+                <div className="mt-2 space-y-2">
+                  {p.profile.tagline && <p className="text-[11px] font-bold">{p.profile.tagline}</p>}
+                  {p.profile.bio && <p className="text-[11px] whitespace-pre-line">{p.profile.bio}</p>}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(p.profile.portfolio || []).map((ph: any) => (
+                      <div key={ph.id} className="space-y-1">
+                        <a href={ph.url} target="_blank" rel="noreferrer" className="block aspect-square rounded-lg overflow-hidden bg-black/20">
+                          <img src={ph.url} alt={ph.caption || 'Réalisation'} loading="lazy" className="w-full h-full object-cover" />
+                        </a>
+                        <button type="button" disabled={busy === p.partnerId} onClick={() => moderate(p.partnerId, 'REMOVE_PHOTO', ph.id)} className="w-full py-1 rounded-md border border-red-500/40 text-red-400 text-[10px] font-extrabold disabled:opacity-50 cursor-pointer">
+                          Retirer
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <button type="button" disabled={busy === p.partnerId} onClick={() => moderate(p.partnerId, 'CLEAR_PROFILE')} className="w-full py-1.5 rounded-lg border border-red-500/40 text-red-400 text-[10px] font-extrabold disabled:opacity-50 cursor-pointer">
+                    Vider tout le profil public
+                  </button>
+                </div>
+              </details>
+            )}
           </div>
         ))
       )}
@@ -514,6 +596,134 @@ const ActivePartnersPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({
 // ---------------------------------------------------------------------------
 // Commissions : à confirmer, contestées, réglées
 // ---------------------------------------------------------------------------
+const ReviewsModeration: React.FC<{ partnerId: string; setMsg: (m: string | null) => void }> = ({ partnerId, setMsg }) => {
+  const [items, setItems] = useState<any[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const d = await api(`/api/admin/partner/reviews?partnerId=${encodeURIComponent(partnerId)}`);
+    if (d.success) setItems(d.items || []);
+    else setMsg(d.error || 'Chargement impossible.');
+  }, [partnerId, setMsg]);
+
+  const toggle = async (requestId: string, hidden: boolean) => {
+    setBusy(requestId);
+    const d = await api('/api/admin/partner/review-hide', { method: 'POST', body: { requestId, hidden } });
+    setMsg(d.success ? (hidden ? 'Commentaire masqué aux clients.' : 'Commentaire de nouveau visible.') : d.error || 'Action impossible.');
+    await load();
+    setBusy(null);
+  };
+
+  return (
+    <details className="rounded-lg border border-[#181818] light:border-[#D8D0C2] p-2" onToggle={e => { if ((e.currentTarget as HTMLDetailsElement).open && items === null) load(); }}>
+      <summary className="text-[11px] font-bold cursor-pointer">Commentaires des clients</summary>
+      <div className="mt-2 space-y-1.5">
+        {items === null ? (
+          <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37]" />
+        ) : items.length === 0 ? (
+          <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Aucun commentaire.</p>
+        ) : (
+          items.map(i => (
+            <div key={i.requestId} className="p-2 rounded-lg border border-[#181818] light:border-[#D8D0C2] text-[11px] space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <b>★ {i.stars}/5</b>
+                <span className={i.hidden ? 'text-red-400 font-bold' : 'opacity-60'}>{i.hidden ? 'Masqué' : 'Visible'}</span>
+              </div>
+              <p className="italic">« {i.comment} »</p>
+              <button type="button" disabled={busy === i.requestId} onClick={() => toggle(i.requestId, !i.hidden)} className="px-2 py-1 rounded-md border border-red-500/40 text-red-400 text-[10px] font-extrabold disabled:opacity-50 cursor-pointer">
+                {i.hidden ? 'Rendre visible' : 'Masquer'}
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+    </details>
+  );
+};
+
+const REPORT_REASON_LABELS: Record<string, string> = {
+  NO_SHOW: "Ne s'est pas présenté",
+  OVERCHARGE: 'Prix abusif',
+  BAD_BEHAVIOR: 'Comportement irrespectueux',
+  POOR_WORK: 'Travail mal fait',
+  FRAUD: 'Arnaque ou fraude',
+  OTHER: 'Autre',
+};
+
+const ReportsPanel: React.FC<{ setMsg: (m: string | null) => void }> = ({ setMsg }) => {
+  const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const d = await api('/api/admin/partner/reports');
+    if (d.success) setItems(d.items || []);
+    else setMsg(d.error || 'Chargement impossible.');
+    setLoading(false);
+  }, [setMsg]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const decide = async (reportId: string, decision: 'RESOLVED' | 'DISMISSED') => {
+    setBusy(reportId);
+    const d = await api('/api/admin/partner/reports/resolve', { method: 'POST', body: { reportId, decision } });
+    setMsg(d.success ? 'Signalement classé.' : d.error || 'Action impossible.');
+    await load();
+    setBusy(null);
+  };
+
+  const suspend = async (partnerId: string) => {
+    if (!window.confirm('Suspendre ce prestataire ? Il ne recevra plus de demandes tant que tu ne le réactives pas.')) return;
+    setBusy(partnerId);
+    const d = await api('/api/admin/partner/status', { method: 'POST', body: { partnerId, status: 'SUSPENDED' } });
+    setMsg(d.success ? 'Prestataire suspendu. Il est prévenu.' : d.error || 'Action impossible.');
+    setBusy(null);
+  };
+
+  const open = items.filter(i => i.status === 'OPEN');
+  return (
+    <div className={`${box} space-y-3`}>
+      <h4 className="text-xs font-black">Signalements de prestataires ({open.length} à traiter)</h4>
+      <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">
+        Un client peut signaler un prestataire après une intervention. Tu peux suspendre le prestataire directement ici. Pour bloquer un citoyen, utilise « Utilisateurs » avec son compte indiqué.
+      </p>
+      {loading ? (
+        <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37]" />
+      ) : items.length === 0 ? (
+        <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Aucun signalement.</p>
+      ) : (
+        items.map(i => (
+          <div key={i.reportId} className="p-3 rounded-xl border border-[#181818] light:border-[#D8D0C2] space-y-1.5 text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-black">{i.businessName || 'Prestataire'}</span>
+              <span className={i.status === 'OPEN' ? 'text-amber-400 font-bold' : 'text-[#B8B3A5]'}>
+                {i.status === 'OPEN' ? 'À traiter' : i.status === 'RESOLVED' ? 'Traité' : 'Classé sans suite'}
+              </span>
+            </div>
+            <div>Motif : <b>{REPORT_REASON_LABELS[i.reason] || i.reason}</b>{i.partnerReportCount > 1 ? ` · ${i.partnerReportCount} signalements pour ce prestataire` : ''}</div>
+            {i.details && <div className="italic opacity-90">« {i.details} »</div>}
+            <div className="opacity-60">{i.createdAt ? new Date(i.createdAt).toLocaleString('fr-FR') : ''} · compte client : {String(i.clientUid || '').slice(0, 8)}…</div>
+            {i.partnerId && (
+              <button type="button" disabled={busy === i.partnerId} onClick={() => suspend(i.partnerId)} className="px-2.5 py-1.5 rounded-lg border border-red-500/40 text-red-400 text-[10px] font-extrabold disabled:opacity-50 cursor-pointer">
+                Suspendre ce prestataire
+              </button>
+            )}
+            {i.status === 'OPEN' && (
+              <div className="flex gap-2 pt-1">
+                <button type="button" disabled={busy === i.reportId} onClick={() => decide(i.reportId, 'RESOLVED')} className={gold}>Traité</button>
+                <button type="button" disabled={busy === i.reportId} onClick={() => decide(i.reportId, 'DISMISSED')} className="px-3 py-2 rounded-lg border border-[#D4AF37]/40 text-[11px] font-extrabold disabled:opacity-50 cursor-pointer">Sans suite</button>
+              </div>
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  );
+};
+
 const COMMISSION_TABS: Array<[string, string]> = [
   ['PENDING_CONFIRMATION', 'À confirmer'],
   ['DISPUTED', 'Contestées'],

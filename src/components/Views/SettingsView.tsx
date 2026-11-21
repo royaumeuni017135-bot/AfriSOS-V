@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { InfoBubble } from '../ui/InfoBubble';
+import { AccountPasswordSection } from '../shared/AccountPasswordSection';
 import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
 import { 
   ArrowLeft, 
@@ -691,15 +693,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setIsConfirmingClearCache(true);
   };
 
-  const handleConfirmClearCache = () => {
-    if ('caches' in window) {
-      caches.keys().then((names) => {
-        names.forEach((name) => caches.delete(name));
-      });
+  const handleConfirmClearCache = async () => {
+    try {
+      if ('caches' in window) {
+        const names = await caches.keys();
+        await Promise.all(names.map((name) => caches.delete(name)));
+      }
+      // Retire l'ancien service worker : il sera réinstallé proprement au rechargement.
+      // La session (connexion) et les préférences ne sont pas touchées.
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {
+      /* on continue : le rechargement reste utile */
     }
     setIsConfirmingClearCache(false);
     setCacheCleared(true);
-    setTimeout(() => setCacheCleared(false), 3000);
+    setTimeout(() => {
+      try { window.location.reload(); } catch { setCacheCleared(false); }
+    }, 900);
   };
 
   // Gestion du profil citoyen
@@ -1040,15 +1053,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
 
-        {/* Pourquoi AfriSOS utilise votre position */}
-        <div className="p-3.5 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/50 light:border-[#E5E0D5]/50 text-xs space-y-1.5">
-          <p className="font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
-            <MapPin className="w-4 h-4 text-[#D4AF37]" />
-            <span>Pourquoi AfriSOS utilise votre position</span>
-          </p>
-          <p className="text-gray-400 light:text-[#57524D] leading-relaxed text-[11px]">
+        {/* Pourquoi AfriSOS utilise votre position (bulle) */}
+        <div className="flex">
+          <InfoBubble label="Pourquoi AfriSOS utilise votre position" title="Votre position" long testId="position-help">
+            <p>
             Votre position géographique est sollicitée pour les fonctionnalités qui dépendent d'un repère territorial précis : transmission immédiate des coordonnées d'urgence lors d'un déclenchement SOS, alerte des sentinelles à proximité et réception des bulletins officiels de vigilance propres à votre secteur. AfriSOS n'enregistre aucune position permanente à des fins commerciales.
           </p>
+          </InfoBubble>
         </div>
       </div>
 
@@ -1307,6 +1318,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className="space-y-2.5">
+          <AccountPasswordSection />
+
           <div className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/50 light:border-[#E5E0D5]/50 text-xs space-y-1">
             <p className="font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />

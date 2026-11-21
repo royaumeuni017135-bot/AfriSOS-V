@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { PartnerTierBadge } from '../shared/PartnerTierBadge';
+import React, { useState, useEffect, useRef } from 'react';
+import { PartnerTierBadge, PartnerReputationBadge } from '../shared/PartnerTierBadge';
+import { PartnerProfileCard, partnerProfileHasContent } from '../shared/PartnerProfileCard';
 import { 
   ArrowLeft, 
   Search, 
@@ -52,6 +53,14 @@ import { ServiceDiscoveryService } from '../../services/ServiceDiscoveryService'
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { ServiceCatalogService } from '../../services/ServiceCatalogService';
 import { PartnerService } from '../../services/PartnerService';
+import ChoiceRulesModal from '../Services/ChoiceRulesModal';
+import ClientChoiceSimulation from '../Services/ClientChoiceSimulation';
+import { useAuth } from '../../context/AuthContext';
+import { FounderSandboxService } from '../../utils/founderSandbox';
+import ChoiceTrackingPanel, { TrackTab } from '../Services/ChoiceTrackingPanel';
+import { PartnerChoiceSettings, choicePriceFor, choiceWindowMs, isUrgentLevel, URGENCY_NOTICE } from '../../shared/partnerChoice';
+import { computeReputation } from '../../shared/partnerDossier';
+import { DEFAULT_PARTNER_PLANS, normalizePartnerPlansConfig, resolveEffectivePlanId } from '../../shared/partnerPlans';
 import { purchaseWithWallet } from '../../services/walletService';
 import { useWalletBalance } from '../../hooks/useWalletBalance';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
@@ -153,18 +162,18 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const [selectedMatch, setSelectedMatch] = useState<PartnerMatchScore | null>(null);
   const [partnerContactPhone, setPartnerContactPhone] = useState<string | null>(null);
   const [expandedPartnerId, setExpandedPartnerId] = useState<string | null>(null);
+  // Choix payant du prestataire (caché tant que le Fondateur ne l'active pas)
+  const [choiceCfg, setChoiceCfg] = useState<{ enabled: boolean; settings: PartnerChoiceSettings; balance: number } | null>(null);
+  const [choiceTarget, setChoiceTarget] = useState<PartnerMatchScore | null>(null);
+  const [choiceBusy, setChoiceBusy] = useState(false);
+  const [choiceError, setChoiceError] = useState<string | null>(null);
+  const [trackTab, setTrackTab] = useState<TrackTab>('suivi');
+  const { user: simUser, firebaseUser: simFirebaseUser } = useAuth();
+  const isFounderViewer = FounderSandboxService.isFounder(simUser, simFirebaseUser);
+  const [showClientSim, setShowClientSim] = useState(false);
+  const [profileOpenId, setProfileOpenId] = useState<string | null>(null);
+  const [partnerReviews, setPartnerReviews] = useState<Record<string, Array<{ stars: number; comment: string }>>>({});
 
-  useEffect(() => {
-    if (selectedMatch?.partner?.partnerId) {
-      PartnerService.getPartnerContactPhone(selectedMatch.partner.partnerId)
-        .then((phone) => {
-          setPartnerContactPhone(phone || null);
-        })
-        .catch(() => setPartnerContactPhone(null));
-    } else {
-      setPartnerContactPhone(null);
-    }
-  }, [selectedMatch?.partner?.partnerId]);
 
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
 
@@ -177,13 +186,23 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     };
   }, []);
 
-  const rawPhone = (partnerContactPhone || contactSettings?.phone || '').trim();
-  const hasRealPhone = Boolean(rawPhone && rawPhone.replace(/\D/g, '').length >= 8 && !rawPhone.includes('01 02 03') && !rawPhone.includes('010203'));
-  const realSupportPhone = hasRealPhone ? rawPhone : '';
 
   // Request & Wallet State
   const [activeRequest, setActiveRequest] = useState<ServiceRequest | null>(null);
   const [requestHistory, setRequestHistory] = useState<ServiceRequest[]>([]);
+  const [reportingId, setReportingId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportMsg, setReportMsg] = useState<Record<string, string>>({});
+
+  // Le numéro du prestataire n'apparaît qu'une fois la demande acceptée dans AfriSOS (sinon : numéro du support).
+  const partnerAccepted = Boolean(activeRequest && ['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(activeRequest.status));
+  // Le prestataire qui a accepté (le premier à avoir répondu), retrouvé dans la liste des proches.
+  const acceptedMatch = matchingResult?.matches.find(m => m.partner.partnerId === (activeRequest?.assignedPartnerId || (activeRequest as any)?.chosenPartnerId)) || null;
+  const rawPhone = ((partnerAccepted ? ((activeRequest as any)?.partnerPhone || partnerContactPhone) : null) || contactSettings?.phone || '').trim();
+  const hasRealPhone = Boolean(rawPhone && rawPhone.replace(/\D/g, '').length >= 8 && !rawPhone.includes('01 02 03') && !rawPhone.includes('010203'));
+  const realSupportPhone = hasRealPhone ? rawPhone : '';
   const userId = user?.id || 'demo_user';
   const { balance: userWalletBalance } = useWalletBalance(userId);
   const [isLoading, setIsLoading] = useState(false);
@@ -255,14 +274,29 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     setViewState('DESCRIPTION');
   };
 
+  // Vraie position du client (plus de coordonnées fixes) : sert à chercher les prestataires proches.
+  const getRealPosition = (): Promise<{ lat: number; lng: number } | null> =>
+    new Promise(resolve => {
+      if (!useGpsLocation || typeof navigator === 'undefined' || !('geolocation' in navigator)) return resolve(null);
+      navigator.geolocation.getCurrentPosition(
+        pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => resolve(null),
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+      );
+    });
+  const clientPosRef = useRef<{ lat: number; lng: number } | null>(null);
+
   // Step 2: Proceed from Description to Matching Engine
   const executeMatchingEngine = async () => {
     if (!selectedService) return;
     setIsLoading(true);
     setViewState('MATCHES');
 
-    const lat = useGpsLocation ? 5.30966 : undefined;
-    const lng = useGpsLocation ? -4.01266 : undefined;
+    ServiceRequestService.authedCall('/api/services/choice/config').then(c => { if (c?.success) setChoiceCfg({ enabled: c.enabled, settings: c.settings, balance: c.balance }); }).catch(() => {});
+    const pos = await getRealPosition();
+    clientPosRef.current = pos;
+    const lat = pos?.lat;
+    const lng = pos?.lng;
 
     const result = await ServiceDiscoveryService.discoverSmartPartnersForService(
       selectedService.category,
@@ -284,6 +318,59 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     setViewState('RECAP');
   };
 
+  const choiceVisible = isModuleVisible('partner_choice') && Boolean(choiceCfg?.enabled);
+
+  const openChoice = async (match: PartnerMatchScore) => {
+    setChoiceError(null);
+    const cfg = await ServiceRequestService.authedCall('/api/services/choice/config').catch(() => null);
+    if (cfg?.success) setChoiceCfg({ enabled: cfg.enabled, settings: cfg.settings, balance: cfg.balance });
+    setChoiceTarget(match);
+  };
+
+  // Choix payant : on crée la demande avec le prestataire choisi (jetons débités côté serveur).
+  const handleChooseAndPay = async () => {
+    if (!choiceTarget || !selectedService) return;
+    const unconfirmedPrev = [activeRequest, ...requestHistory].some(
+      r => r && r.status === 'COMPLETED' && (r as any).partnerCommission?.status === 'PENDING_CONFIRMATION'
+    );
+    if (unconfirmedPrev) {
+      setChoiceError("Confirmez d'abord votre intervention précédente avant de faire une nouvelle demande.");
+      return;
+    }
+    setChoiceBusy(true);
+    setChoiceError(null);
+    const res = await ServiceRequestService.createRequest({
+      serviceId: selectedService.serviceId,
+      category: selectedService.category,
+      urgency,
+      location: {
+        lat: clientPosRef.current?.lat,
+        lng: clientPosRef.current?.lng,
+        address: customAddress,
+        locationAvailable: Boolean(useGpsLocation && clientPosRef.current)
+      },
+      description: descriptionText.trim() || undefined,
+      contactPhone: ((user as any)?.phone || (user as any)?.phoneNumber || '') || undefined,
+      chosenPartnerId: choiceTarget.partner.partnerId,
+      acceptChoiceRules: true
+    });
+    setChoiceBusy(false);
+    if (res.success && res.request) {
+      setChoiceTarget(null);
+      setActiveRequest(res.request);
+      setTrackTab('suivi');
+      setViewState('TRACKING');
+      ServiceRequestService.subscribeToRequest(res.request.requestId, (req) => {
+        if (req) {
+          setActiveRequest(req);
+          if (req.status === 'COMPLETED') setViewState('EVALUATION');
+        }
+      });
+    } else {
+      setChoiceError(res.error || 'Choix impossible pour le moment.');
+    }
+  };
+
   // Step 4: Confirm Request & Debit / Hold Wallet
   const handleConfirmRequest = async () => {
     if (!quoteSub.active) {
@@ -300,6 +387,14 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       return;
     }
 
+    const unconfirmedPrev = [activeRequest, ...requestHistory].some(
+      r => r && r.status === 'COMPLETED' && (r as any).partnerCommission?.status === 'PENDING_CONFIRMATION'
+    );
+    if (unconfirmedPrev) {
+      alert("Confirmez d'abord votre intervention précédente (travail fait ? accord ?) avant de faire une nouvelle demande.");
+      return;
+    }
+
     setIsLoading(true);
 
     // Hold/Deduct via Wallet Service (bouchon local)
@@ -311,12 +406,13 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       category: selectedService.category,
       urgency,
       location: {
-        lat: useGpsLocation ? 5.30966 : undefined,
-        lng: useGpsLocation ? -4.01266 : undefined,
+        lat: clientPosRef.current?.lat,
+        lng: clientPosRef.current?.lng,
         address: customAddress,
-        locationAvailable: useGpsLocation
+        locationAvailable: Boolean(useGpsLocation && clientPosRef.current)
       },
-      description: descriptionText.trim() || undefined
+      description: descriptionText.trim() || undefined,
+      contactPhone: ((user as any)?.phone || (user as any)?.phoneNumber || '') || undefined
     });
 
     if (res.success && res.request) {
@@ -439,6 +535,33 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     setIsLoading(false);
   };
 
+  // Signaler un prestataire (motif obligatoire, examiné par le Fondateur)
+  const handleReportPartner = async (requestId: string) => {
+    if (!reportReason) {
+      setReportMsg(m => ({ ...m, [requestId]: 'Choisissez un motif.' }));
+      return;
+    }
+    setReportBusy(true);
+    try {
+      const token = await (auth.currentUser as any)?.getIdToken?.();
+      const r = await fetch('/api/services/request/report-partner', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ requestId, reason: reportReason, details: reportDetails })
+      });
+      const j = await r.json().catch(() => ({}));
+      setReportMsg(m => ({ ...m, [requestId]: j.success ? 'Merci. AfriSOS examine votre signalement.' : (j.error || 'Envoi impossible. Réessayez.') }));
+      if (j.success) {
+        setReportingId(null);
+        setReportReason('');
+        setReportDetails('');
+      }
+    } catch {
+      setReportMsg(m => ({ ...m, [requestId]: 'Connexion impossible. Réessayez.' }));
+    }
+    setReportBusy(false);
+  };
+
   // Navigation: Logical Back
   const handleLogicalBack = () => {
     if (viewState === 'HISTORY') setViewState('CATEGORIES');
@@ -482,10 +605,11 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       
       {/* ------------------- HEADER PARTAGÉ ------------------- */}
       <PageHeader
+        className="mx-0 mt-0 rounded-none mb-0 shrink-0"
         title={
           viewState === 'CATEGORIES' ? 'Services & Dépannage' :
           viewState === 'DESCRIPTION' ? (selectedService?.name || 'Demande de Service') :
-          viewState === 'MATCHES' ? 'Partenaires Recommandés' :
+          viewState === 'MATCHES' ? 'Prestataires proches' :
           viewState === 'RECAP' ? 'Confirmation de la Demande' :
           viewState === 'SEARCHING' ? 'Recherche en cours...' :
           viewState === 'TRACKING' ? 'Suivi en Temps Réel' :
@@ -495,7 +619,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         subtitle={
           viewState === 'CATEGORIES' ? 'Numéros d\'urgence & secours 24/7' :
           viewState === 'DESCRIPTION' ? 'Étape 2 : Description & Localisation' :
-          viewState === 'MATCHES' ? 'Étape 3 : Sélection du Partenaire' :
+          viewState === 'MATCHES' ? 'Étape 3 : Votre demande part à tous' :
           viewState === 'RECAP' ? 'Étape 4 : Vérification Solde & Envoi' :
           viewState === 'SEARCHING' ? 'Mise en relation sécurisée' :
           viewState === 'TRACKING' ? `Réf: ${activeRequest?.requestId || 'SOS'}` :
@@ -507,6 +631,18 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         className="mx-0 mt-0 rounded-none mb-0"
         rightAction={
           viewState === 'CATEGORIES' ? (
+            <div className="flex items-center gap-2">
+              {isFounderViewer && (
+                <button
+                  type="button"
+                  data-testid="client-sim-switch-header"
+                  onClick={() => setShowClientSim(true)}
+                  className="h-[30px] px-[10px] rounded-[10px] bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-[10px] font-extrabold flex items-center gap-1"
+                  title="Mode client (test Fondateur)"
+                >
+                  🧪 <span>Mode client</span>
+                </button>
+              )}
             <button
               onClick={() => {
                 loadRequestHistory();
@@ -518,6 +654,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               <History className="w-[14px] h-[14px] shrink-0" />
               <span className="hidden sm:inline">Historique</span>
             </button>
+            </div>
           ) : viewState === 'MATCHES' ? (
             <button 
               onClick={executeMatchingEngine}
@@ -536,6 +673,16 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         {/* ------------------- STATE 1: CATEGORIES ------------------- */}
         {viewState === 'CATEGORIES' && (
           <div className="space-y-4 animate-in fade-in duration-200">
+            {isFounderViewer && (
+              <button
+                type="button"
+                data-testid="client-sim-switch"
+                onClick={() => setShowClientSim(true)}
+                className="w-full py-2.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-extrabold"
+              >
+                🧪 Mode client (test Fondateur) : essayer le choix du prestataire
+              </button>
+            )}
             
             {/* Search Input */}
             <div className="relative">
@@ -721,6 +868,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                     );
                   })}
                 </div>
+                {choiceVisible && <p data-testid="urgency-notice" className="text-[10px] text-[#B8B3A5] light:text-[#756F66] mt-2 leading-snug">{URGENCY_NOTICE}</p>}
               </div>
 
               {/* Location Config */}
@@ -838,6 +986,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                               {match.recommendedTag}
                             </span>
                           )}
+                          {['PRO', 'PREMIUM'].includes(resolveEffectivePlanId(partner as any, normalizePartnerPlansConfig(DEFAULT_PARTNER_PLANS))) && (
+                            <span data-testid="partner-recommended" className="inline-block ml-1 px-2 py-0.5 rounded-md text-[9px] font-extrabold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">⭐ Recommandé</span>
+                          )}
                           <h3 className="font-extrabold text-[#F5F1E6] light:text-[#2D2821] text-sm truncate">{partner.displayName}</h3>
                           <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] font-mono">{partner.businessName}</p>
                         </div>
@@ -873,6 +1024,51 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                         </span>
                       </div>
 
+                      {partnerProfileHasContent((partner as any).profile) && (
+                        <div className="mt-3 pt-3 border-t border-[#181818] light:border-[#D8D0C2]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const opening = profileOpenId !== partner.partnerId;
+                              setProfileOpenId(opening ? partner.partnerId : null);
+                              if (opening && partnerReviews[partner.partnerId] === undefined) {
+                                const pid = partner.partnerId;
+                                (async () => {
+                                  try {
+                                    const token = await (auth.currentUser as any)?.getIdToken?.();
+                                    const r = await fetch(`/api/services/partner-reviews?partnerId=${encodeURIComponent(pid)}`, { headers: { Authorization: `Bearer ${token}` } });
+                                    const j = await r.json().catch(() => ({}));
+                                    setPartnerReviews(m => ({ ...m, [pid]: j.success && Array.isArray(j.reviews) ? j.reviews : [] }));
+                                  } catch {
+                                    setPartnerReviews(m => ({ ...m, [pid]: [] }));
+                                  }
+                                })();
+                              }
+                            }}
+                            className="w-full flex items-center justify-between text-[11px] font-bold text-[#D4AF37] hover:underline cursor-pointer"
+                          >
+                            <span>Voir le profil et les réalisations</span>
+                            <span className="font-mono text-[9px]">{profileOpenId === partner.partnerId ? 'Masquer' : 'Afficher'}</span>
+                          </button>
+                          {profileOpenId === partner.partnerId && (
+                            <>
+                            <PartnerProfileCard profile={(partner as any).profile} jobs={(partner as any).completedJobsCount} className="mt-2.5 text-[#F5F1E6] light:text-[#2D2821]" />
+                            {(partnerReviews[partner.partnerId] || []).length > 0 && (
+                              <div className="mt-2.5 space-y-1.5">
+                                <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#B8B3A5] light:text-[#756F66]">Avis des clients</p>
+                                {(partnerReviews[partner.partnerId] || []).map((rv, idx) => (
+                                  <div key={idx} className="p-2 rounded-lg bg-[#14110f] light:bg-[#F5F1E6] border border-[#181818] light:border-[#D8D0C2] text-[11px] text-[#F5F1E6] light:text-[#2D2821]">
+                                    <span className="font-black text-[#D4AF37] light:text-[#8C6D1F]">{'★'.repeat(Math.max(0, Math.min(5, rv.stars)))}</span>
+                                    <span className="italic ml-1.5">« {rv.comment} »</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            </>
+                          )}
+                        </div>
+                      )}
+
                       {/* Explanations Accordion */}
                       {matchingSub.active && (
                         <div className={`mt-3 pt-3 border-t border-[#181818] light:border-[#D8D0C2]`}>
@@ -906,17 +1102,35 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                         </div>
                       )}
 
-                      {/* Select Button */}
-                      <button 
-                        onClick={() => handleSelectMatch(match)}
-                        className="w-full mt-3 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs transition-all active:scale-[0.98] shadow-sm flex items-center justify-center gap-1.5 min-h-[44px]"
-                      >
-                        <span>Sélectionner ce partenaire</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
+                      {choiceVisible && choiceCfg && (partner as any).availability === 'AVAILABLE' && (() => {
+                        const price = choicePriceFor(computeReputation(partner as any).level, choiceCfg.settings);
+                        return (
+                          <button
+                            type="button"
+                            data-testid="choose-partner"
+                            onClick={() => openChoice(match)}
+                            className="w-full mt-2 py-2 rounded-xl border border-[#D4AF37]/50 text-[#D4AF37] text-[11px] font-extrabold active:scale-[0.98]"
+                          >
+                            ⭐ Choisir ce prestataire · {price.crossedTokens > 0 && <s className="opacity-60 mr-1">{price.crossedTokens}</s>}{price.tokens} jetons
+                          </button>
+                        );
+                      })()}
+
                     </div>
                   );
                 })}
+                <p data-testid="matches-info" className="text-[11px] text-[#B8B3A5] light:text-[#756F66] px-1">
+                  Vous ne choisissez pas : votre demande est envoyée à tous ces prestataires proches et disponibles, et le premier qui accepte la prend. Les prestataires « ⭐ Recommandé » sont mis en avant.
+                </p>
+                <button
+                  type="button"
+                  data-testid="send-to-nearby"
+                  onClick={() => handleSelectMatch(matchingResult.matches[0])}
+                  className="w-full py-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs transition-all active:scale-[0.98] shadow-sm flex items-center justify-center gap-1.5 min-h-[44px]"
+                >
+                  <span>Envoyer ma demande aux prestataires proches</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
 
             )}
@@ -941,7 +1155,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 </p>
                 <p className="flex justify-between">
                   <span className="text-[#B8B3A5] light:text-[#756F66]">Partenaire Recommandé :</span>
-                  <span className="font-bold text-[#D4AF37]">{selectedMatch.partner.displayName}</span>
+                  <span className="font-bold text-[#D4AF37]">{acceptedMatch.partner.displayName}</span>
                 </p>
                 <p className="flex justify-between">
                   <span className="text-[#B8B3A5] light:text-[#756F66]">Niveau d'Urgence :</span>
@@ -1037,7 +1251,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 Recherche d'un partenaire...
               </h3>
               <p className="text-xs text-[#B8B3A5] light:text-[#756F66]">
-                AfriSOS Intelligence transmet votre demande prioritaire à <strong className="text-[#D4AF37]">{selectedMatch?.partner.displayName || 'notre partenaire'}</strong>.
+                AfriSOS Intelligence transmet votre demande prioritaire à <strong className="text-[#D4AF37]">{acceptedMatch?.partner.displayName || 'notre partenaire'}</strong>.
               </p>
             </div>
 
@@ -1063,7 +1277,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
 
         {/* ------------------- STATE 6: TRACKING (REAL-TIME STEP MACHINE) ------------------- */}
         {viewState === 'TRACKING' && activeRequest && (
-          <div className="space-y-4 animate-in fade-in duration-200">
+          <>
+          <ChoiceTrackingPanel request={activeRequest} tab={trackTab} setTab={setTrackTab} call={ServiceRequestService.authedCall} />
+          <div className={trackTab === 'chat' && ((activeRequest as any).chosenPartnerId || (activeRequest as any).assignedPartnerId) ? 'hidden' : 'space-y-4 animate-in fade-in duration-200'}>
             
             {/* Status Progress Timeline */}
             <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-4">
@@ -1129,13 +1345,16 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 <span className="text-[10px] text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-800 font-bold">
                   Prestataire Partenaire
                 </span>
-                <PartnerTierBadge tier={(selectedMatch?.partner as any)?.dossierTier} />
+                <PartnerTierBadge tier={(acceptedMatch?.partner as any)?.dossierTier} />
+                {acceptedMatch?.partner && isModuleVisible('partner_reputation') && (
+                  <PartnerReputationBadge partner={acceptedMatch.partner as any} />
+                )}
               </div>
 
               <div className="flex items-center justify-between pt-1">
                 <div>
                   <h3 className="text-sm font-extrabold text-[#F5F1E6] light:text-[#2D2821]">
-                    {selectedMatch?.partner.displayName || activeRequest.assignedPartnerId || 'Partenaire AfriSOS'}
+                    {acceptedMatch?.partner.displayName || activeRequest.assignedPartnerId || 'Partenaire AfriSOS'}
                   </h3>
                   <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] font-mono">
                     {hasRealPhone 
@@ -1153,6 +1372,17 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                     <span className="hidden sm:inline">Appeler</span>
                   </a>
                 )}
+                {hasRealPhone && partnerAccepted && (
+                  <a
+                    href={`https://wa.me/${realSupportPhone.replace(/\D/g, '')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="partner-whatsapp"
+                    className="p-2.5 rounded-xl bg-emerald-600 text-white font-extrabold text-xs flex items-center gap-1.5 active:scale-95 transition-transform shadow-sm"
+                  >
+                    <span>WhatsApp</span>
+                  </a>
+                )}
               </div>
 
               {/* Real-Time Location Status (Strict Distinction: Available vs Unavailable) */}
@@ -1163,7 +1393,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 </div>
                 {activeRequest.location.locationAvailable ? (
                   <p className="text-emerald-400 font-bold pl-5">
-                    Actif • Zone 4, Abidjan (à {selectedMatch?.distanceKm || '2.4'} km)
+                    Actif • Zone 4, Abidjan (à {acceptedMatch?.distanceKm || '2.4'} km)
                   </p>
                 ) : (
                   <p className="text-amber-400 font-bold pl-5">
@@ -1184,6 +1414,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             )}
 
           </div>
+          </>
         )}
 
         {/* ------------------- STATE 7: EVALUATION / RATING ------------------- */}
@@ -1335,6 +1566,48 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                       {new Date(req.createdAt).toLocaleString('fr-FR')}
                     </p>
 
+                    {req.assignedPartnerId && (
+                      <div className="pt-1 space-y-1.5">
+                        {reportMsg[req.requestId] && (
+                          <p className="text-[11px] font-bold text-[#D4AF37] light:text-[#8C6D1F]">{reportMsg[req.requestId]}</p>
+                        )}
+                        {reportingId === req.requestId ? (
+                          <div className="space-y-1.5">
+                            <select
+                              value={reportReason}
+                              onChange={e => setReportReason(e.target.value)}
+                              className="w-full p-2 rounded-lg text-[11px] bg-[#14110f] text-[#F5F1E6] light:bg-[#EFE9DD] light:text-[#2D2821] border border-[#D4AF37]/40"
+                            >
+                              <option value="">Motif du signalement…</option>
+                              <option value="NO_SHOW">Ne s'est pas présenté</option>
+                              <option value="OVERCHARGE">Prix abusif</option>
+                              <option value="BAD_BEHAVIOR">Comportement irrespectueux</option>
+                              <option value="POOR_WORK">Travail mal fait</option>
+                              <option value="FRAUD">Arnaque ou fraude</option>
+                              <option value="OTHER">Autre</option>
+                            </select>
+                            <textarea
+                              value={reportDetails}
+                              onChange={e => setReportDetails(e.target.value.slice(0, 500))}
+                              rows={2}
+                              placeholder="Expliquez en quelques mots (facultatif sauf « Autre »)"
+                              className="w-full p-2 rounded-lg text-[11px] bg-[#14110f] text-[#F5F1E6] light:bg-[#EFE9DD] light:text-[#2D2821] border border-[#D4AF37]/40"
+                            />
+                            <div className="grid grid-cols-2 gap-2">
+                              <button type="button" disabled={reportBusy} onClick={() => setReportingId(null)} className="py-2 rounded-lg bg-[#2A2622] text-[#F5F1E6] border border-[#D4AF37]/40 light:bg-[#EFE9DD] light:text-[#2D2821] light:border-[#D8D0C2] text-[11px] font-extrabold disabled:opacity-40 cursor-pointer">Annuler</button>
+                              <button type="button" disabled={reportBusy} onClick={() => handleReportPartner(req.requestId)} className="py-2 rounded-lg bg-[#D4AF37] text-black text-[11px] font-extrabold disabled:opacity-40 cursor-pointer">{reportBusy ? 'Envoi…' : 'Envoyer'}</button>
+                            </div>
+                          </div>
+                        ) : (
+                          !reportMsg[req.requestId]?.startsWith('Merci') && (
+                            <button type="button" onClick={() => { setReportingId(req.requestId); setReportReason(''); setReportDetails(''); }} className="text-[11px] font-bold text-rose-400 light:text-rose-700 underline cursor-pointer">
+                              Signaler le prestataire
+                            </button>
+                          )
+                        )}
+                      </div>
+                    )}
+
                     {req.rating && (
                       <div className="flex items-center gap-1 text-xs text-[#D4AF37] pt-1">
                         <Star className="w-3.5 h-3.5 fill-[#D4AF37]" />
@@ -1354,6 +1627,20 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         )}
 
       </div>
+      {showClientSim && <ClientChoiceSimulation onClose={() => setShowClientSim(false)} />}
+      {choiceTarget && choiceCfg && (
+        <ChoiceRulesModal
+          partnerName={choiceTarget.partner.displayName}
+          price={choicePriceFor(computeReputation(choiceTarget.partner as any).level, choiceCfg.settings)}
+          balance={choiceCfg.balance}
+          urgent={isUrgentLevel(urgency)}
+          windowMin={Math.round(choiceWindowMs(urgency, choiceCfg.settings) / 60000)}
+          busy={choiceBusy}
+          error={choiceError}
+          onConfirm={handleChooseAndPay}
+          onClose={() => setChoiceTarget(null)}
+        />
+      )}
     </div>
   );
 };

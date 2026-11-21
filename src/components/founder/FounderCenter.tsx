@@ -62,6 +62,7 @@ import { LanguageManagerCenter } from './LanguageManagerCenter';
 import { MissingPersonsManager } from './MissingPersonsManager';
 import { CommunityTrustCenter } from './CommunityTrustCenter';
 import { CampaignsCenter } from './CampaignsCenter';
+import { GamificationCenter } from './GamificationCenter';
 import { StyleShopAdmin } from './StyleShopAdmin';
 import { WheelAdmin } from './WheelAdmin';
 import { FounderLiveConnections } from './FounderLiveConnections';
@@ -191,7 +192,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     {
       id: 'log-1',
       timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-      action: `Session du Trône initialisée avec privilèges Fondateur Suprême (${FOUNDER_EMAIL})`,
+      action: `Session du Trône initialisée avec privilèges Fondateur Suprême`,
       category: 'security'
     },
     {
@@ -722,7 +723,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           </ErrorBoundary>
         </ViewScrollContainer>
 
-        <ViewScrollContainer viewKey="founder-map" isActive={activeTab === 'map'} padding={false} className="h-full w-full pb-20 md:pb-0" scrollable={false}>
+        <ViewScrollContainer viewKey="founder-map" isActive={activeTab === 'map'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FounderMapCenter 
             incidents={incidents}
             user={user}
@@ -846,6 +847,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         <ViewScrollContainer viewKey="founder-community-trust" isActive={activeTab === 'community-trust'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <CommunityTrustCenter />
           <div className="mt-6"><CampaignsCenter /></div>
+          <div className="mt-6"><GamificationCenter /></div>
           <div className="mt-6"><StyleShopAdmin /></div>
           <div className="mt-6"><WheelAdmin /></div>
         </ViewScrollContainer>

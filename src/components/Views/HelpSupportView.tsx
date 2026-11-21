@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { InfoRow } from '../ui/InfoBubble';
 import { 
   ArrowLeft, 
   HelpCircle, 
@@ -654,36 +655,11 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
                     </div>
 
                     <div className="space-y-2">
-                      {category.items.map((item, idx) => {
-                        const key = `${category.id}-${idx}`;
-                        const isOpen = openItemKey === key;
-                        return (
-                          <div 
-                            key={key}
-                            className="rounded-2xl bg-[#FAF7F0] dark:bg-[#111114] border border-[#E5E0D5] dark:border-gray-800/80 overflow-hidden transition-all"
-                          >
-                            <button
-                              onClick={() => toggleItem(key)}
-                              className="w-full p-3.5 text-left flex items-center justify-between gap-3 hover:bg-[#EFECE3] dark:hover:bg-white/5 transition-colors cursor-pointer"
-                            >
-                              <span className="text-xs font-bold text-[#171513] dark:text-white leading-snug">
-                                {item.question}
-                              </span>
-                              {isOpen ? (
-                                <ChevronUp className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                              ) : (
-                                <ChevronDown className="w-4 h-4 text-[#6B6661] dark:text-gray-400 shrink-0" />
-                              )}
-                            </button>
-
-                            {isOpen && (
-                              <div className="px-3.5 pb-3.5 pt-1 text-[11px] text-[#57524D] dark:text-gray-300 leading-relaxed border-t border-[#E5E0D5] dark:border-gray-800/60 animate-in fade-in duration-150">
-                                {item.answer}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                      {category.items.map((item, idx) => (
+                        <InfoRow key={`${category.id}-${idx}`} question={item.question} testId={`faq-${category.id}-${idx}`}>
+                          <p>{item.answer}</p>
+                        </InfoRow>
+                      ))}
                     </div>
                   </div>
                 ))

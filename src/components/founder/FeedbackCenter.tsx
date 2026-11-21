@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { X as CloseX } from 'lucide-react';
 import { 
   Bug, 
   Lightbulb, 
@@ -506,7 +508,9 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
         {/* Right Col: Detail & Action Panel */}
         <div className="lg:col-span-5">
           {selectedItem ? (
-            <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 space-y-4 sticky top-4 shadow-xl">
+            createPortal(
+            <div data-desktop-overlay="true" className="fixed inset-0 z-[400] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in" role="dialog" aria-modal="true" onClick={() => setSelectedItem(null)}>
+            <div onClick={(e) => e.stopPropagation()} className="p-5 rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 space-y-4 shadow-2xl w-full sm:max-w-lg max-h-[92dvh] sm:max-h-[85vh] overflow-y-auto">
               
               <div className="flex items-center justify-between pb-3 border-b border-[#E5E0D5] dark:border-gray-800">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -535,6 +539,14 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                   title="Supprimer"
                 >
                   <Trash2 className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setSelectedItem(null)}
+                  className="p-1.5 rounded-full bg-black/5 dark:bg-white/10 text-[#171513] dark:text-white cursor-pointer"
+                  title="Fermer"
+                  aria-label="Fermer"
+                >
+                  <CloseX className="w-4 h-4" />
                 </button>
               </div>
 
@@ -693,6 +705,9 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
               </div>
 
             </div>
+            </div>,
+            document.body
+            )
           ) : (
             <div className="p-8 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 text-center text-[#6B6661] dark:text-gray-400 text-xs font-mono">
               Sélectionnez un signalement dans la liste pour consulter ses détails et modifier son statut.

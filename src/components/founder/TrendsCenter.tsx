@@ -1552,6 +1552,23 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
                     />
                     <span className="text-[11px] font-sans">Inclure le Message Éditorial Souverain</span>
                   </label>
+
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-sans font-bold">Message du jour (page « Sommaire du jour »)</span>
+                    <textarea
+                      key={String(config.dailySummaryMessage || '')}
+                      defaultValue={String(config.dailySummaryMessage || '')}
+                      maxLength={300}
+                      rows={2}
+                      placeholder="Ex : Fortes pluies attendues ce soir, évitez les routes inondables."
+                      onBlur={(e) => {
+                        const v = e.target.value.trim();
+                        if (v !== String(config.dailySummaryMessage || '')) handleSaveConfig({ dailySummaryMessage: v });
+                      }}
+                      className="w-full p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-[11px] text-[#171513] dark:text-white"
+                    />
+                    <span className="text-[10px] opacity-60 block">Laisse vide pour ne rien afficher. S'enregistre quand tu quittes le champ.</span>
+                  </div>
                 </div>
               </div>
             </div>

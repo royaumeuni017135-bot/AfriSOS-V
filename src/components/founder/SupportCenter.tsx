@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   MessageSquare, 
   Search, 
@@ -19,7 +20,8 @@ import {
   Archive,
   ArchiveRestore,
   HelpCircle,
-  Crown
+  Crown,
+  X as CloseX
 } from 'lucide-react';
 import { FaqAdminManager } from './FaqAdminManager';
 import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
@@ -74,6 +76,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
   // État Assistance Humaine synchronisé Firestore
   const [conversations, setConversations] = useState<FirestoreSupportConversation[]>([]);
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
+  const msgEndRef = useRef<HTMLDivElement | null>(null);
   const [activeMessages, setActiveMessages] = useState<FirestoreSupportMessage[]>([]);
   const [replyText, setReplyText] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | SupportStatus>('all');
@@ -136,12 +139,9 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
 
           setConversations(list);
 
-          setSelectedConvId((prev) => {
-            if (prev && list.some(c => c.id === prev)) {
-              return prev;
-            }
-            return list.length > 0 ? list[0].id : null;
-          });
+          // Ne jamais ouvrir une conversation tout seul : le fondateur clique lui-même.
+          // On garde la sélection seulement si la conversation existe encore.
+          setSelectedConvId((prev) => (prev && list.some(c => c.id === prev) ? prev : null));
         },
         (err) => {
           console.warn('[SupportCenter] Firestore supportConversations error:', err);
@@ -211,6 +211,10 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
   }, []);
 
   const selectedConv = conversations.find(c => c.id === selectedConvId);
+  useEffect(() => {
+    const el = msgEndRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [activeMessages, selectedConvId]);
 
   // Marquer conversation comme lue côté serveur avec le token Firebase et mettre à jour le badge
   const markConversationAsRead = async (convId: string) => {
@@ -523,7 +527,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 h-[620px]">
           
           {/* Colonne Gauche : Liste des Utilisateurs */}
-          <div className="lg:col-span-4 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 shadow-xs flex flex-col overflow-hidden">
+          <div className="lg:col-span-12 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 shadow-xs flex flex-col overflow-hidden">
             <div className="p-3.5 border-b border-[#E5E0D5] dark:border-gray-800 space-y-2">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#6B6661] dark:text-gray-400" />
@@ -613,7 +617,9 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
           </div>
 
           {/* Colonne Droite : Fil de discussion */}
-          <div className="lg:col-span-8 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 shadow-xs flex flex-col overflow-hidden">
+          {selectedConv && createPortal(
+          <div data-desktop-overlay="true" className="fixed inset-0 z-[400] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in" role="dialog" aria-modal="true" onClick={() => setSelectedConvId(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full sm:max-w-2xl h-[92dvh] sm:h-[80vh] rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 shadow-2xl flex flex-col overflow-hidden">
             {selectedConv ? (
               <>
                 <div className="p-3.5 border-b border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between gap-3 bg-[#FAF7F0] dark:bg-white/5">
@@ -654,10 +660,18 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                         Clôturée
                       </span>
                     )}
+                    <button
+                      onClick={() => setSelectedConvId(null)}
+                      className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 flex items-center justify-center text-[#171513] dark:text-white cursor-pointer"
+                      title="Fermer"
+                      aria-label="Fermer la conversation"
+                    >
+                      <CloseX className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                <div ref={msgEndRef} className="flex-1 overflow-y-auto p-4 space-y-3">
                   {activeMessages.length === 0 ? (
                     <div className="p-8 text-center text-[#6B6661] dark:text-gray-400 text-xs">
                       Aucun message dans cette conversation.
@@ -703,14 +717,11 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                   </button>
                 </div>
               </>
-            ) : (
-              <div className="flex-1 flex flex-col items-center justify-center text-center text-[#6B6661] dark:text-gray-400 space-y-2">
-                <MessageSquare className="w-8 h-8 text-[#D4AF37] opacity-50" />
-                <p className="text-xs font-bold text-[#171513] dark:text-white">Sélectionnez une demande citoyenne</p>
-                <p className="text-[11px] text-[#6B6661] dark:text-gray-400">Cliquez sur une conversation à gauche pour afficher les échanges.</p>
-              </div>
-            )}
+            ) : null}
           </div>
+          </div>,
+          document.body
+          )}
 
         </div>
       )}

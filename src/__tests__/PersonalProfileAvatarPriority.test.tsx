@@ -209,14 +209,14 @@ describe('Personal Profile Avatar Priority & Sovereignty', () => {
       })
     ).toBe(mockGooglePhoto);
 
-    // AFRICAN_DEFAULT_AVATAR dans avatarPrivate -> ignoré au profit de la photo Google
+    // « Homme Africain » (galerie) enregistré dans avatarPrivate = vrai choix de l'utilisateur -> conservé devant la photo Google
     expect(
       resolvePrivateAvatarPriority({
         firestoreAvatarPrivate: AFRICAN_DEFAULT_AVATAR,
         localAvatarPrivate: AFRICAN_DEFAULT_AVATAR,
         googlePhotoUrl: mockGooglePhoto
       })
-    ).toBe(mockGooglePhoto);
+    ).toBe(AFRICAN_DEFAULT_AVATAR);
   });
 
   it('(7) cas « robot de la grille AVATARS_3D choisi » dans avatarPrivate -> conservé en priorité 1 devant la photo Google', async () => {

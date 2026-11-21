@@ -1,16 +1,28 @@
 import { useState, useEffect } from 'react';
 import { onIdTokenChanged, User as FirebaseUser } from 'firebase/auth';
 import { auth } from './firebase';
+import { hashEmailForCompare } from './founderEmailHash';
 
 /**
  * Source unique de vérité pour le Fondateur Suprême basée exclusivement sur le custom claim Firebase `supremeFounder`.
  * Aucune adresse e-mail n'est stockée ni comparée dans le code.
  */
-export const FOUNDER_EMAIL = 'Jhs.kmj7@gmail.com';
+// Aucune adresse e-mail en clair ici : le code est lisible dans le navigateur de n'importe qui.
+// Les adresses sont remplacées par des empreintes (voir founderEmailHash.ts).
+export const FOUNDER_EMAIL = '';
 export const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
 export const FOUNDER_UID = 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2';
-export const SUPREME_FOUNDER_EMAILS: readonly string[] = ['Jhs.kmj7@gmail.com'];
-export const BLACKLISTED_FOUNDER_EMAILS: readonly string[] = ['royaumeuni017135@gmail.com'];
+export const SUPREME_FOUNDER_EMAILS: readonly string[] = [];
+export const BLACKLISTED_FOUNDER_EMAILS: readonly string[] = [];
+
+const FOUNDER_EMAIL_HASHES: readonly string[] = ['1o0jdsvy1k'];
+const BLACKLISTED_EMAIL_HASHES: readonly string[] = ['1eifts9x7qo'];
+
+/** Vrai si l'adresse est celle du Fondateur (comparaison par empreinte). */
+export function isFounderEmailHash(email?: unknown): boolean {
+  const h = hashEmailForCompare(email);
+  return !!h && FOUNDER_EMAIL_HASHES.includes(h);
+}
 
 export function isBlacklistedFounderEmail(subject?: any): boolean {
   if (!subject) return false;
@@ -18,7 +30,8 @@ export function isBlacklistedFounderEmail(subject?: any): boolean {
     ? subject
     : (subject.email || subject.authorEmail || subject.userEmail || '');
   if (!rawEmail || typeof rawEmail !== 'string') return false;
-  return BLACKLISTED_FOUNDER_EMAILS.includes(rawEmail.toLowerCase().trim());
+  const h = hashEmailForCompare(rawEmail);
+  return !!h && BLACKLISTED_EMAIL_HASHES.includes(h);
 }
 
 let cachedSupremeFounderClaim = false;
@@ -89,7 +102,7 @@ export async function refreshSupremeFounderClaim(): Promise<boolean> {
 }
 
 /**
- * Vérifie synchrone/asynchrone si l'utilisateur courant est le Fondateur Suprême (Jhs.kmj7@gmail.com STRICTEMENT).
+ * Vérifie synchrone/asynchrone si l'utilisateur courant est le Fondateur Suprême (identité vérifiée par le serveur).
  */
 export function isSupremeFounder(subject?: any): boolean {
   const currentUser = auth?.currentUser;
@@ -163,7 +176,7 @@ export function isOfficialPinnedPublication(pub?: { isPinned?: boolean; authorId
 }
 
 /**
- * Hook React réactif qui retourne `true` uniquement si l'utilisateur courant est Jhs.kmj7@gmail.com.
+ * Hook React réactif qui retourne `true` uniquement si l'utilisateur courant est le Fondateur.
  */
 export function useSupremeFounderClaim(): boolean {
   const [hasClaim, setHasClaim] = useState<boolean>(() => isSupremeFounder());

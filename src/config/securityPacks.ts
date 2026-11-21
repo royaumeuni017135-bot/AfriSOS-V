@@ -12,6 +12,8 @@ export interface SecurityPackConfig {
   durationDays: number;
   dailySosSmsLimit: number;
   maxAutoContacts: number;
+  /** Plafond TOTAL de SMS serveur inclus dans le pack (0 ou absent = pas de plafond, ancien comportement). */
+  totalSmsCap?: number;
   badge?: string | null;
   popular?: boolean;
   isSpecialOffer?: boolean;
@@ -41,6 +43,10 @@ export interface SecurityPackEntitlement {
   startsAt: string;
   expiresAt: string;
   updatedAt: string;
+  /** Total de SMS serveur autorisés par les packs achetés (absent/0 = sans plafond). */
+  smsCapTotal?: number;
+  /** SMS serveur déjà consommés sur ce total. */
+  smsUsed?: number;
 }
 
 export const TRIAL_PACK_ID = 'trial';
@@ -172,7 +178,10 @@ export function computeEffectiveSecurityLimits(params: {
         maxAutoContacts,
         startsAt: String(entitlement.startsAt || new Date(now).toISOString()),
         expiresAt: String(entitlement.expiresAt),
-        updatedAt: String(entitlement.updatedAt || new Date(now).toISOString())
+        updatedAt: String(entitlement.updatedAt || new Date(now).toISOString()),
+        ...(Number(entitlement.smsCapTotal) > 0
+          ? { smsCapTotal: Number(entitlement.smsCapTotal), smsUsed: Math.max(0, Number(entitlement.smsUsed) || 0) }
+          : {})
       },
       effective: {
         plan: 'pack',
@@ -322,6 +331,24 @@ export function evaluateSecurityPackPurchaseTx(params: {
     ? Math.max(Number(existingEntitlement?.maxAutoContacts || 0), packMaxContacts)
     : packMaxContacts;
 
+  // Plafond total de SMS : seulement si le pack acheté en définit un (sinon on conserve l'existant tel quel).
+  const packSmsCap = Number.isInteger(Number(packData.totalSmsCap)) && Number(packData.totalSmsCap) > 0
+    ? Number(packData.totalSmsCap)
+    : 0;
+  const existingCapped = isExistingActive && Number(existingEntitlement?.smsCapTotal) > 0;
+  let smsCapFields: { smsCapTotal?: number; smsUsed?: number } = {};
+  if (packSmsCap > 0) {
+    smsCapFields = {
+      smsCapTotal: (existingCapped ? Number(existingEntitlement!.smsCapTotal) : 0) + packSmsCap,
+      smsUsed: existingCapped ? Math.max(0, Number(existingEntitlement!.smsUsed) || 0) : 0
+    };
+  } else if (existingCapped) {
+    smsCapFields = {
+      smsCapTotal: Number(existingEntitlement!.smsCapTotal),
+      smsUsed: Math.max(0, Number(existingEntitlement!.smsUsed) || 0)
+    };
+  }
+
   const newEntitlement: SecurityPackEntitlement = {
     packId,
     label: packLabel,
@@ -329,7 +356,8 @@ export function evaluateSecurityPackPurchaseTx(params: {
     maxAutoContacts: finalMaxContacts,
     startsAt,
     expiresAt: newExpiresAt,
-    updatedAt: nowIso
+    updatedAt: nowIso,
+    ...smsCapFields
   };
 
   const ledgerDescription = `Achat Pack Sécurité (${packLabel})`;

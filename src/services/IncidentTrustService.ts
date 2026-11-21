@@ -18,8 +18,18 @@ export interface TrustEvaluation {
 }
 
 export function calculateIncidentTrust(incident: Incident): TrustEvaluation {
-  const confirms = incident.confirmationsCount ?? 0;
-  const contests = incident.contestationsCount || 0;
+  let confirms = incident.confirmationsCount ?? 0;
+  let contests = incident.contestationsCount || 0;
+
+  // Règle « sur place » : quand le serveur l'a activée pour ce signalement, seuls les votes vérifiés
+  // (confirmations des Sentinelles incluses) comptent dans le taux de confiance.
+  if (incident.onSiteRule === true) {
+    const okConfirm = new Set(incident.verifiedConfirmerIds || []);
+    const sentinels = new Set(incident.sentinelConfirmerIds || []);
+    const okContest = new Set(incident.verifiedContesterIds || []);
+    confirms = (incident.confirmerIds || []).filter(id => okConfirm.has(id) || sentinels.has(id)).length;
+    contests = (incident.contesterIds || []).filter(id => okContest.has(id)).length;
+  }
 
   // 1. Base Score from net confirmations
   let baseScore = 30; // Base score upon creation

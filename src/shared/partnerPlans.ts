@@ -15,6 +15,8 @@ export interface PartnerPlan {
   commissionRate: number;
   /** Nombre maximum d'interventions en cours en même temps. null = illimité. */
   maxActiveJobs: number | null;
+  /** Interventions terminées non encore confirmées par le client : au-delà, plus d'acceptation. */
+  maxUnconfirmedJobs: number;
   /** Points ajoutés au classement quand un citoyen cherche un prestataire. */
   rankingBoost: number;
   badge: string | null;
@@ -39,9 +41,10 @@ export const DEFAULT_PARTNER_PLANS: PartnerPlansConfig = {
       priceXof: 0,
       commissionRate: 15,
       maxActiveJobs: 2,
+      maxUnconfirmedJobs: 1,
       rankingBoost: 0,
       badge: null,
-      perks: ['Recevoir des demandes dans vos catégories', '2 interventions en même temps', 'Fiche visible des citoyens'],
+      perks: ['Recevoir des demandes dans vos catégories', 'Fiche visible des citoyens'],
       enabled: true,
     },
     PRO: {
@@ -49,10 +52,11 @@ export const DEFAULT_PARTNER_PLANS: PartnerPlansConfig = {
       name: 'Pro',
       priceXof: 5000,
       commissionRate: 10,
-      maxActiveJobs: 5,
+      maxActiveJobs: 4,
+      maxUnconfirmedJobs: 3,
       rankingBoost: 10,
       badge: 'Pro',
-      perks: ['Commission réduite à 10 %', '5 interventions en même temps', 'Badge Pro sur votre fiche', 'Meilleure place dans les résultats', 'Statistiques détaillées'],
+      perks: ['Badge Pro sur votre fiche', 'Meilleure place dans les résultats', 'Statistiques détaillées'],
       enabled: true,
     },
     PREMIUM: {
@@ -60,10 +64,11 @@ export const DEFAULT_PARTNER_PLANS: PartnerPlansConfig = {
       name: 'Premium',
       priceXof: 15000,
       commissionRate: 6,
-      maxActiveJobs: null,
+      maxActiveJobs: 8,
+      maxUnconfirmedJobs: 5,
       rankingBoost: 25,
       badge: 'Premium',
-      perks: ['Commission la plus basse : 6 %', 'Interventions illimitées', 'Badge Premium et mise en avant', 'Toujours en tête des résultats', 'Support prioritaire'],
+      perks: ['Badge Premium et mise en avant', 'Toujours en tête des résultats', 'Support prioritaire'],
       enabled: true,
     },
   },
@@ -113,6 +118,7 @@ export function normalizePartnerPlansConfig(raw: any): PartnerPlansConfig {
       commissionRate: clampNumber(src.commissionRate, 0, 50, def.commissionRate),
       maxActiveJobs:
         maxJobsRaw === null ? null : maxJobsRaw === undefined ? def.maxActiveJobs : Math.round(clampNumber(maxJobsRaw, 1, 1000, def.maxActiveJobs ?? 1)),
+      maxUnconfirmedJobs: Math.round(clampNumber(src.maxUnconfirmedJobs, 1, 50, def.maxUnconfirmedJobs)),
       rankingBoost: clampNumber(src.rankingBoost, 0, 100, def.rankingBoost),
       badge: typeof src.badge === 'string' ? (src.badge.trim().slice(0, 20) || null) : def.badge,
       perks: Array.isArray(src.perks)

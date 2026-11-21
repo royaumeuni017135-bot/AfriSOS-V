@@ -19,6 +19,8 @@ import {
   MissingPersonPublicItem,
   PrivateMissingPersonPhoto
 } from '../Views/MissingPersonsView';
+import { MissingPersonsOptionsPanel } from './MissingPersonsOptionsPanel';
+import { computeMissingStats } from '../../utils/missingPersonsFilters';
 
 export interface FounderMissingPersonItem extends MissingPersonPublicItem {
   privateData: {
@@ -53,6 +55,9 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
   const [items, setItems] = useState<FounderMissingPersonItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [search, setSearch] = useState('');
+  const [communeFilter, setCommuneFilter] = useState('');
+  const [sortBy, setSortBy] = useState<'NEW' | 'OLD' | 'TIPS'>('NEW');
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
   const [notesById, setNotesById] = useState<Record<string, string>>({});
@@ -107,7 +112,8 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
   const handleModerate = async (
     id: string,
     action: 'APPROVE' | 'REJECT' | 'MARK_FOUND' | 'ARCHIVE' | 'DELETE',
-    reason = ''
+    reason = '',
+    showOnWall = false
   ) => {
     setFeedback(null);
     try {
@@ -121,6 +127,7 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
         body: JSON.stringify({
           action,
           reason,
+          showOnWall,
           moderationNotes: notesById[id] || ''
         })
       });
@@ -139,11 +146,25 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
     }
   };
 
-  const filteredItems = items.filter((it) => {
-    if (statusFilter === 'ALL') return true;
-    if (statusFilter === 'STALE_90D') return Boolean(it.needsArchivalReview);
-    return it.status === statusFilter;
-  });
+  const normTxt = (v: string) => (v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const communes = Array.from(new Set(items.map((i) => i.city).filter(Boolean))).sort();
+  const sq = normTxt(search.trim());
+  const filteredItems = items
+    .filter((it) => {
+      if (communeFilter && it.city !== communeFilter) return false;
+      if (sq && !normTxt(`${it.firstNameOrUnknown} ${it.description} ${it.city} ${it.district} ${it.id}`).includes(sq)) return false;
+      if (statusFilter === 'ALL') return true;
+      if (statusFilter === 'STALE_90D') return Boolean(it.needsArchivalReview);
+      return it.status === statusFilter;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'TIPS') return (b.tips?.length || 0) - (a.tips?.length || 0);
+      const d = (Date.parse(b.lastSeenDate) || 0) - (Date.parse(a.lastSeenDate) || 0);
+      return sortBy === 'NEW' ? d : -d;
+    });
+  const stats = computeMissingStats(items);
+  const totalTips = items.reduce((n, i) => n + (i.tips?.length || 0), 0);
+  const totalReports = items.reduce((n, i) => n + (i.reports?.length || 0), 0);
 
   const pendingCount = items.filter((i) => i.status === 'PENDING').length;
   const approvedCount = items.filter((i) => i.status === 'APPROVED').length;
@@ -152,6 +173,7 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
 
   return (
     <div className="space-y-4">
+      <MissingPersonsOptionsPanel onNotify={onNotify} />
       <div className="p-4 rounded-2xl bg-[#111318] border border-white/10 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400">
@@ -173,6 +195,44 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
           <RefreshCw className="w-3.5 h-3.5" />
           Actualiser
         </button>
+      </div>
+
+      {/* Tableau de bord */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" data-testid="missing-stats">
+        {[
+          { l: 'À valider', v: stats.pending, c: 'text-amber-300' },
+          { l: 'Actives', v: stats.approved, c: 'text-emerald-300' },
+          { l: 'Retrouvé(e)s', v: stats.found, c: 'text-sky-300' },
+          { l: 'Infos reçues', v: totalTips, c: 'text-white' },
+          { l: 'Signalements', v: totalReports, c: 'text-red-300' },
+          { l: 'Inactives +90j', v: staleCount, c: 'text-gray-300' },
+          { l: 'Refusées', v: stats.rejected, c: 'text-gray-300' },
+          { l: 'Archivées', v: stats.archived, c: 'text-gray-300' }
+        ].map((t) => (
+          <div key={t.l} className="p-3 rounded-2xl bg-[#111318] border border-white/10">
+            <div className={`text-xl font-black ${t.c}`}>{t.v}</div>
+            <div className="text-[10px] uppercase tracking-wide text-gray-400">{t.l}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Chercher (nom, mot, quartier, n° de fiche)"
+          className="flex-1 min-w-[180px] px-3 py-2 rounded-xl bg-[#111318] border border-white/10 text-xs text-white min-h-[40px]"
+        />
+        <select aria-label="Commune" value={communeFilter} onChange={(e) => setCommuneFilter(e.target.value)} className="px-3 py-2 rounded-xl bg-[#111318] border border-white/10 text-xs text-white min-h-[40px]">
+          <option value="">Toutes les communes</option>
+          {communes.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <select aria-label="Tri" value={sortBy} onChange={(e) => setSortBy(e.target.value as 'NEW' | 'OLD' | 'TIPS')} className="px-3 py-2 rounded-xl bg-[#111318] border border-white/10 text-xs text-white min-h-[40px]">
+          <option value="NEW">Disparus récemment</option>
+          <option value="OLD">Disparus depuis longtemps</option>
+          <option value="TIPS">Plus d'infos reçues</option>
+        </select>
       </div>
 
       {/* Compteurs et filtres */}
@@ -351,6 +411,13 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
                   className="px-3 py-1.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-300 text-xs font-bold flex items-center gap-1"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" /> Marquer RETROUVÉ(E)
+                </button>
+                <button
+                  onClick={() => handleModerate(item.id, 'MARK_FOUND', '', true)}
+                  title="À utiliser seulement si la famille est d'accord"
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Retrouvé(e) + mur (accord famille)
                 </button>
                 <button
                   onClick={() => handleModerate(item.id, 'ARCHIVE')}

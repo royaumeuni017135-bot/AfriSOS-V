@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 interface MediaZoomViewerProps {
@@ -13,6 +13,22 @@ interface MediaZoomViewerProps {
 export default function MediaZoomViewer({ url, type, onClose, startTime, autoPlay }: MediaZoomViewerProps) {
   const defaultRatio = type === 'VIDEO' ? 9 / 16 : 4 / 3;
   const [ratio, setRatio] = useState<number>(defaultRatio);
+  const zoomVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  // À la fermeture, on prévient le fil : il reprend la lecture à la position atteinte dans l'agrandissement.
+  const closeAndResume = () => {
+    const v = zoomVideoRef.current;
+    if (type === 'VIDEO' && v) {
+      try {
+        window.dispatchEvent(
+          new CustomEvent('afrisos:zoom-closed', {
+            detail: { url, time: Number.isFinite(v.currentTime) ? v.currentTime : 0, playing: !v.paused && !v.ended },
+          })
+        );
+      } catch { /* sans effet sur la fermeture */ }
+    }
+    onClose();
+  };
 
   useEffect(() => {
     setRatio(defaultRatio);
@@ -25,7 +41,7 @@ export default function MediaZoomViewer({ url, type, onClose, startTime, autoPla
   return (
     <div
       data-desktop-overlay="true"
-      onClick={onClose}
+      onClick={closeAndResume}
       className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-3 animate-in fade-in duration-200"
     >
       <div
@@ -35,7 +51,7 @@ export default function MediaZoomViewer({ url, type, onClose, startTime, autoPla
         style={{ width: `min(96vw, calc(88dvh * ${ratio}))`, aspectRatio: String(ratio) }}
       >
         <button
-          onClick={onClose}
+          onClick={closeAndResume}
           title="Fermer"
           className="absolute top-3 right-3 z-10 p-1.5 rounded-full bg-black/50 hover:bg-black/70 text-white backdrop-blur-sm transition-colors border border-white/10"
         >
@@ -43,6 +59,7 @@ export default function MediaZoomViewer({ url, type, onClose, startTime, autoPla
         </button>
         {type === 'VIDEO' ? (
           <video
+            ref={zoomVideoRef}
             src={url}
             controls
             playsInline

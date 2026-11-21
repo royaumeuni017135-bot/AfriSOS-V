@@ -66,7 +66,34 @@ export interface AboutPageSettings {
   founderMessage?: string;
   founderPhotoUrl?: string;
   photoStyle?: Partial<AboutPhotoStyle>;
+  /** Sous-éléments de la page : tous éteints par défaut, le Fondateur les active un par un. */
+  showEmergency?: boolean;
+  /** Une ligne par numéro, au format « Libellé : numéro ». Vide = numéros par défaut. */
+  emergencyNumbers?: string;
+  showShare?: boolean;
+  showReport?: boolean;
+  showVersion?: boolean;
   updatedAt?: string;
+}
+
+export interface EmergencyNumber { label: string; number: string }
+
+export const DEFAULT_EMERGENCY_NUMBERS_TEXT = 'Police secours : 110\nPompiers : 180\nSAMU : 185';
+
+/** Transforme le texte du Fondateur en liste sûre (6 numéros max, chiffres, +, espaces uniquement). */
+export function parseEmergencyNumbers(text?: string): EmergencyNumber[] {
+  const src = (text || '').trim() ? (text as string) : DEFAULT_EMERGENCY_NUMBERS_TEXT;
+  const out: EmergencyNumber[] = [];
+  for (const line of src.split('\n')) {
+    const i = line.lastIndexOf(':');
+    if (i < 1) continue;
+    const label = line.slice(0, i).trim().slice(0, 40);
+    const number = line.slice(i + 1).trim();
+    if (!label || !/^\+?[0-9 ]{2,20}$/.test(number)) continue;
+    out.push({ label, number });
+    if (out.length >= 6) break;
+  }
+  return out;
 }
 
 export const ABOUT_LIMITS = {
@@ -113,6 +140,11 @@ export async function saveAboutSettings(settings: AboutPageSettings): Promise<vo
       founderMessage: (settings.founderMessage || '').trim(),
       founderPhotoUrl: (settings.founderPhotoUrl || '').trim(),
       photoStyle: normalizePhotoStyle(settings.photoStyle),
+      showEmergency: settings.showEmergency === true,
+      emergencyNumbers: (settings.emergencyNumbers || '').trim().slice(0, 400),
+      showShare: settings.showShare === true,
+      showReport: settings.showReport === true,
+      showVersion: settings.showVersion === true,
       updatedAt: new Date().toISOString()
     },
     { merge: true }

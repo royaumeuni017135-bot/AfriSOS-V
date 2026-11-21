@@ -19,7 +19,8 @@ import {
   PHYSICAL_SAFETY_SKILL_IDS 
 } from '../../types/raphaelProgress';
 import { useWalletBalance } from '../../hooks/useWalletBalance';
-import { purchaseRaphaelSkillWithWallet } from '../../services/walletService';
+import { purchaseRaphaelSkillWithWallet, purchaseRaphaelRequestsWithWallet } from '../../services/walletService';
+import { RAPHAEL_REQUEST_PACKS } from '../../shared/raphaelShopGrid';
 import { auth } from '../../config/firebase';
 
 interface RaphaelSkillShopModalProps {
@@ -98,6 +99,28 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
     }
     setErrorMessage(null);
     setSelectedSkillForConfirm(skill);
+  };
+
+  const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
+  const [packMessage, setPackMessage] = useState<string | null>(null);
+  const handleBuyPack = async (packId: string, priceXof: number, label: string) => {
+    if (buyingPackId) return;
+    setPackMessage(null);
+    setErrorMessage(null);
+    if (balance < priceXof) {
+      setErrorMessage(`Solde insuffisant. Il te faut ${priceXof.toLocaleString('fr-FR')} ${currency} pour ${label}.`);
+      return;
+    }
+    setBuyingPackId(packId);
+    try {
+      const res = await purchaseRaphaelRequestsWithWallet(packId, `req_buy_${packId}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`);
+      if (res.success) setPackMessage(`${label} ajoutées. Elles ne s'effacent pas à minuit.`);
+      else setErrorMessage(res.error || "Échec de l'achat.");
+    } catch (err: any) {
+      setErrorMessage(`Erreur réseau : ${err?.message || err}`);
+    } finally {
+      setBuyingPackId(null);
+    }
   };
 
   const handleConfirmPurchase = async () => {
@@ -236,6 +259,29 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
           <p className="text-xs text-[#57524D] dark:text-gray-400 leading-relaxed">
             Débloquez des techniques cognitives ou d'analyse avancées directement avec vos crédits Wallet, sans attendre les paliers de niveau ou d'XP. Les fonctions vitales de secours restent gratuites et libres pour tous.
           </p>
+
+          {/* REQUÊTES EN PLUS */}
+          <div className="p-4 rounded-2xl bg-[#D4AF37]/8 border border-[#D4AF37]/30 space-y-3">
+            <div>
+              <h3 className="text-sm font-bold text-[#171513] dark:text-white">Requêtes en plus pour Raphaël</h3>
+              <p className="text-[11px] text-gray-500">Tu as 15 questions gratuites par jour. Les urgences sont toujours gratuites. Ces requêtes en plus servent après les 15 gratuites et restent d'un jour à l'autre.</p>
+            </div>
+            {packMessage && <p className="text-[11px] font-bold text-emerald-500">{packMessage}</p>}
+            <div className="grid grid-cols-3 gap-2">
+              {RAPHAEL_REQUEST_PACKS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={Boolean(buyingPackId)}
+                  onClick={() => handleBuyPack(p.id, p.priceXof, p.label)}
+                  className="p-2.5 rounded-xl bg-[#141414] light:bg-white border border-[#D4AF37]/40 hover:border-[#D4AF37] text-center cursor-pointer disabled:opacity-50"
+                >
+                  <div className="text-sm font-black text-[#D4AF37]">{p.label}</div>
+                  <div className="text-[11px] text-gray-400">{buyingPackId === p.id ? '…' : `${p.priceXof.toLocaleString('fr-FR')} ${currency}`}</div>
+                </button>
+              ))}
+            </div>
+          </div>
 
           {purchasableSkills.length === 0 ? (
             <div className="p-10 text-center rounded-3xl bg-[#141414] light:bg-[#FAF8F5] border border-dashed border-[#2A2A2A] light:border-[#E5DFD5] space-y-3">

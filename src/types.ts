@@ -90,6 +90,10 @@ export interface Incident {
   validUntil?: string;
   confirmerIds?: string[];
   sentinelConfirmerIds?: string[];
+  /** Écrit par le serveur : active la règle « seuls les votes faits sur place comptent » pour ce signalement. */
+  onSiteRule?: boolean;
+  verifiedConfirmerIds?: string[];
+  verifiedContesterIds?: string[];
   contesterIds?: string[];
   likesDisabled?: boolean;
   commentsDisabled?: boolean;
@@ -293,6 +297,8 @@ export interface SentinelleUser {
   avatar: string;
   avatarPrivate?: string;
   publicAvatar?: string;
+  /** Avatar anonyme choisi par un compte officiel (Fondateur) : sa vraie photo reste séparée */
+  anonymousAvatar?: string;
   city: string;
   district: string;
   level: SentinelleLevel;
@@ -745,6 +751,28 @@ export type PartnerStatus = 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'REJ
 export type VerificationStatus = 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type AvailabilityStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
 
+export interface PartnerProfileFacts {
+  experienceYears?: number;
+  languages?: string[];
+  payments?: string[];
+  providerType?: string;
+  memberSince?: string;
+}
+
+export interface PartnerProfile {
+  /** Photo de profil ou logo (URL https). */
+  photo?: string;
+  /** Faits issus du dossier validé : fixés par le serveur, non modifiables par le prestataire. */
+  facts?: PartnerProfileFacts;
+  tagline?: string;
+  bio?: string;
+  specialties?: string[];
+  prices?: { label: string; price: number }[];
+  hours?: string;
+  zones?: string;
+  portfolio?: { id: string; url: string; caption?: string }[];
+}
+
 export interface Partner {
   partnerId: string;
   userId: string;
@@ -773,6 +801,8 @@ export interface Partner {
   planId?: 'BASIC' | 'PRO' | 'PREMIUM';
   planExpiresAt?: string | null;
   contactPhone?: string;
+  /** Présentation et réalisations du prestataire (écrites par le serveur). */
+  profile?: PartnerProfile;
   isDemo?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -1569,6 +1599,8 @@ export interface TrendsConfig {
   hidden: string[];
   includeRaphaelSummary?: boolean;
   includeEditorial?: boolean;
+  /** Message du jour écrit par le Fondateur, affiché en haut de la page « Sommaire du jour ». */
+  dailySummaryMessage?: string;
   updatedAt: string;
   updatedBy: string;
 }

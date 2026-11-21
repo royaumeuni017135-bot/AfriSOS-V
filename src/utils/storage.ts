@@ -16,6 +16,7 @@ import { SentinelService } from '../services/SentinelService';
 import { NotificationService } from '../services/NotificationService';
 import { PublicationService } from '../services/PublicationService';
 import { AuthorReactionNotificationService } from '../services/AuthorReactionNotificationService';
+import { reportVoteLocation } from '../services/VoteLocationService';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from './emailVerificationGuard';
 
 export function getPersonalVotes(userId: string): Record<string, 'confirm' | 'contest'> {
@@ -884,6 +885,20 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
       type: 'community',
       incidentId
     });
+  }
+
+  // Confirmation d'un signalement physique : vérification discrète de la présence sur place (pour l'XP de l'auteur).
+  if (targetIncident && newUserVote === voteType) {
+    reportVoteLocation(incidentId).then((onSite) => {
+      if (onSite === false) {
+        NotificationRepository.add({
+          title: voteType === 'confirm' ? 'ℹ️ Confirmation enregistrée, sans XP' : 'ℹ️ Contestation enregistrée, sans effet',
+          message: "Pour que ton vote compte (XP et taux de confiance), tu dois être sur place (à moins de 500 m du signalement).",
+          type: 'system',
+          incidentId
+        });
+      }
+    }).catch(() => {});
   }
 
   // Update author stats if vote is confirm

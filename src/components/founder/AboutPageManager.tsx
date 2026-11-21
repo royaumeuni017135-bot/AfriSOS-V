@@ -15,6 +15,7 @@ import {
   normalizePhotoStyle,
   ABOUT_LIMITS,
   DEFAULT_ABOUT_SETTINGS,
+  DEFAULT_EMERGENCY_NUMBERS_TEXT,
   saveAboutSettings,
   subscribeToAboutSettings,
   validateAboutSettings
@@ -51,6 +52,11 @@ export const AboutPageManager: React.FC<AboutPageManagerProps> = ({ onNotify }) 
         founderMessage: data?.founderMessage || '',
         founderPhotoUrl: data?.founderPhotoUrl || '',
         photoStyle: normalizePhotoStyle(data?.photoStyle),
+        showEmergency: data?.showEmergency === true,
+        emergencyNumbers: data?.emergencyNumbers || '',
+        showShare: data?.showShare === true,
+        showReport: data?.showReport === true,
+        showVersion: data?.showVersion === true,
         updatedAt: data?.updatedAt
       };
       setSavedSnapshot(next);
@@ -69,6 +75,11 @@ export const AboutPageManager: React.FC<AboutPageManagerProps> = ({ onNotify }) 
   }, [settings.founderPhotoUrl]);
 
   const isDirty =
+    (settings.showEmergency === true) !== (savedSnapshot.showEmergency === true) ||
+    (settings.emergencyNumbers || '') !== (savedSnapshot.emergencyNumbers || '') ||
+    (settings.showShare === true) !== (savedSnapshot.showShare === true) ||
+    (settings.showReport === true) !== (savedSnapshot.showReport === true) ||
+    (settings.showVersion === true) !== (savedSnapshot.showVersion === true) ||
     (settings.founderName || '') !== (savedSnapshot.founderName || '') ||
     (settings.founderTitle || '') !== (savedSnapshot.founderTitle || '') ||
     (settings.founderMessage || '') !== (savedSnapshot.founderMessage || '') ||
@@ -276,6 +287,48 @@ export const AboutPageManager: React.FC<AboutPageManagerProps> = ({ onNotify }) 
             <p className="text-[11px] text-[#57524D] dark:text-gray-400 mt-1 text-right">
               {(settings.founderMessage || '').length} / {ABOUT_LIMITS.message}
             </p>
+          </div>
+
+          {/* Sous-éléments de la page (tous éteints par défaut) */}
+          <div className="space-y-2" data-testid="about-extras">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300">
+              Éléments de la page (tu peux les activer ou les cacher)
+            </div>
+            {([
+              { key: 'showEmergency', label: 'Numéros d\'urgence', help: 'Police, pompiers, SAMU, avec bouton appeler.' },
+              { key: 'showShare', label: 'Bouton « Partager AfriSOS sur WhatsApp »', help: 'Les gens recommandent l\'appli à leurs contacts.' },
+              { key: 'showReport', label: 'Bloc « Signaler un problème »', help: 'Ouvre ton WhatsApp avec un message prêt (il faut un WhatsApp dans Contact).' },
+              { key: 'showVersion', label: 'Version et date de mise à jour', help: 'Petite ligne en bas de la page, utile pour le support.' }
+            ] as const).map((o) => (
+              <label key={o.key} className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings[o.key] === true}
+                  onChange={(e) => setSettings({ ...settings, [o.key]: e.target.checked })}
+                  className="mt-0.5 w-5 h-5 accent-[#D4AF37]"
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-[#171513] dark:text-white">{o.label}</span>
+                  <span className="block text-[11px] text-[#57524D] dark:text-gray-400">{o.help}</span>
+                </span>
+              </label>
+            ))}
+            {settings.showEmergency === true && (
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                  Numéros (une ligne par numéro : Libellé : numéro)
+                </label>
+                <textarea
+                  rows={4}
+                  maxLength={400}
+                  value={settings.emergencyNumbers || ''}
+                  onChange={(e) => setSettings({ ...settings, emergencyNumbers: e.target.value })}
+                  placeholder={DEFAULT_EMERGENCY_NUMBERS_TEXT}
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-sm text-[#171513] dark:text-white"
+                />
+                <p className="text-[11px] text-[#57524D] dark:text-gray-400 mt-1">Vérifie bien les numéros avant d'activer. Laisse vide pour les numéros par défaut.</p>
+              </div>
+            )}
           </div>
 
           {status && (

@@ -1,3 +1,5 @@
+import PartnerChoiceSettingsPanel from './PartnerChoiceSettingsPanel';
+import DirectoryManager from './DirectoryManager';
 import React, { useState, useEffect } from 'react';
 import { 
   Wrench, 
@@ -42,7 +44,7 @@ import { ServiceCatalogService } from '../../services/ServiceCatalogService';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { PartnerService } from '../../services/PartnerService';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
-import { PartnerApplicationsCenter } from './PartnerApplicationsCenter';
+import { PartnerApplicationsCenter, usePendingPartnerApplications } from './PartnerApplicationsCenter';
 
 interface FounderServicesCenterProps {
   currentUserEmail?: string;
@@ -70,7 +72,8 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
   currentUserEmail = 'SUPREME_FOUNDER',
   triggerQuickAction
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'catalog' | 'requests'>('catalog');
+  const [activeSubTab, setActiveSubTab] = useState<'catalog' | 'requests' | 'partners' | 'directory'>('catalog');
+  const pendingPartnerApplications = usePendingPartnerApplications();
   
   // Catalog State
   const [services, setServices] = useState<ServiceModel[]>([]);
@@ -253,10 +256,10 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
         </div>
 
         {/* SUB-TABS SELECTOR */}
-        <div className="flex items-center gap-2 bg-[#000000] light:bg-[#EDE7DA] p-1 rounded-xl border border-[#181818] light:border-[#D8D0C2] self-stretch md:self-auto">
+        <div className="flex flex-wrap items-center gap-2 bg-[#000000] light:bg-[#EDE7DA] p-1 rounded-xl border border-[#181818] light:border-[#D8D0C2] self-stretch md:self-auto">
           <button
             onClick={() => setActiveSubTab('catalog')}
-            className={`flex-1 md:flex-initial px-4 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 min-w-[44%] md:min-w-0 md:flex-initial px-3 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
               activeSubTab === 'catalog'
                 ? 'bg-[#D4AF37] text-black shadow-sm'
                 : 'text-[#B8B3A5] light:text-[#756F66] hover:text-[#F5F1E6]'
@@ -268,7 +271,7 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
           
           <button
             onClick={() => setActiveSubTab('requests')}
-            className={`flex-1 md:flex-initial px-4 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 min-w-[44%] md:min-w-0 md:flex-initial px-3 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
               activeSubTab === 'requests'
                 ? 'bg-[#D4AF37] text-black shadow-sm'
                 : 'text-[#B8B3A5] light:text-[#756F66] hover:text-[#F5F1E6]'
@@ -277,8 +280,39 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
             <Zap className="w-3.5 h-3.5" />
             <span>Demandes Citoyennes ({requests.length})</span>
           </button>
+
+          <button
+            data-testid="founder-partner-applications-tab"
+            onClick={() => setActiveSubTab('partners')}
+            className={`flex-1 min-w-[44%] md:min-w-0 md:flex-initial px-3 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+              activeSubTab === 'partners'
+                ? 'bg-[#D4AF37] text-black shadow-sm'
+                : 'text-[#B8B3A5] light:text-[#756F66] hover:text-[#F5F1E6]'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Candidatures prestataires</span>
+            {pendingPartnerApplications > 0 && (
+              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">
+                {pendingPartnerApplications}
+              </span>
+            )}
+          </button>
+          <button
+            data-testid="founder-directory-tab"
+            onClick={() => setActiveSubTab('directory')}
+            className={`flex-1 min-w-[44%] md:min-w-0 md:flex-initial px-3 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+              activeSubTab === 'directory'
+                ? 'bg-[#D4AF37] text-black shadow-sm'
+                : 'text-[#B8B3A5] light:text-[#756F66] hover:text-[#F5F1E6]'
+            }`}
+          >
+            <span>📍 Annuaire métropole</span>
+          </button>
         </div>
       </div>
+
+      {activeSubTab === 'directory' && <DirectoryManager />}
 
       {/* ======================= SUB-TAB 1: CATALOGUE ======================= */}
       {activeSubTab === 'catalog' && (
@@ -793,8 +827,13 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
         </div>
       )}
 
-      {/* Candidatures prestataires & offres d'abonnement */}
-      <PartnerApplicationsCenter />
+      {/* Candidatures prestataires, validation / rejet avec motif, offres d'abonnement */}
+      {activeSubTab === 'partners' && (
+          <div className="space-y-4">
+            <PartnerChoiceSettingsPanel />
+            <PartnerApplicationsCenter />
+          </div>
+        )}
 
     </div>
   );

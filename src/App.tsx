@@ -46,6 +46,7 @@ import { ShareIncidentModal } from './components/ShareIncidentModal';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
 import { LeftDrawer } from './components/Navigation/LeftDrawer';
 import { ZoneSelectorModal } from './components/modals/ZoneSelectorModal';
+import { DailySummaryModal } from './components/modals/DailySummaryModal';
 import { VersionUpdateBanner } from './components/VersionUpdateBanner';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
@@ -123,8 +124,11 @@ import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
 
 // Écrans secondaires chargés à la demande (démarrage plus rapide)
+const FounderTrapView = lazyView(() => import('./components/founder/FounderTrapView').then((m) => ({ default: m.FounderTrapView })));
 const SuperFounderDashboardView = lazyView(() => import('./components/Views/SuperFounderDashboardView').then((m) => ({ default: m.SuperFounderDashboardView })));
 const SovereignReportView = lazyView(() => import('./components/founder/SovereignReportView').then((m) => ({ default: m.SovereignReportView })));
+import { FounderRiddleGate } from './components/founder/FounderRiddleGate';
+import { FounderGateService, type GateStatus } from './services/FounderGateService';
 const FounderStandalonePage = lazyView(() => import('./components/founder/FounderStandalonePage').then((m) => ({ default: m.FounderStandalonePage })));
 const UpdatesView = lazyView(() => import('./components/Views/UpdatesView').then((m) => ({ default: m.UpdatesView })));
 const LegalTextView = lazyView(() => import('./components/Views/LegalTextView').then((m) => ({ default: m.LegalTextView })));
@@ -379,6 +383,9 @@ function MainAppContent() {
   const [isMonetizationOpen, setIsMonetizationOpen] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isZoneModalOpen, setIsZoneModalOpen] = useState(false);
+  const [isDailySummaryOpen, setIsDailySummaryOpen] = useState(false);
+  // Pop-ups ouverts depuis le menu latéral : la croix ramène au menu latéral (pas à l'accueil).
+  const monetizationFromDrawerRef = React.useRef(false);
   const [supportChatPrefix, setSupportChatPrefix] = useState<string | undefined>(undefined);
   const [openProfileEditRequested, setOpenProfileEditRequested] = useState(false);
   const [copilotInitialQuery, setCopilotInitialQuery] = useState<string | undefined>(undefined);
@@ -721,6 +728,11 @@ function MainAppContent() {
     }
     if (isMonetizationOpen) {
       setIsMonetizationOpen(false);
+      if (monetizationFromDrawerRef.current) {
+        monetizationFromDrawerRef.current = false;
+        window.history.pushState({ modal: 'drawer' }, '');
+        setIsDrawerOpen(true);
+      }
       return;
     }
 
@@ -878,6 +890,7 @@ function MainAppContent() {
   const openMonetizationFromDrawer = () => {
     setIsDrawerOpen(false);
     window.history.pushState({ modal: 'monetization' }, '');
+    monetizationFromDrawerRef.current = true;
     setIsMonetizationOpen(true);
   };
 
@@ -945,6 +958,12 @@ function MainAppContent() {
           setSecondaryView('support-chat');
         } else if (targetRoute === 'founder_finance' || targetRoute === 'topup_request') {
           setFounderInitialTab('finance');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'founder_support') {
+          setFounderInitialTab('support');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'founder_partners') {
+          setFounderInitialTab('services');
           setSecondaryView('founder');
         } else if (targetRoute === 'founder_feedback' || targetRoute === 'founder-feedback') {
           const fbId = urlParams.get('feedbackId') || urlParams.get('id') || urlParams.get('suggestionId');
@@ -1020,6 +1039,12 @@ function MainAppContent() {
           } else if (route === 'founder_finance' || route === 'topup_request') {
             setFounderInitialTab('finance');
             setSecondaryView('founder');
+          } else if (route === 'founder_support') {
+            setFounderInitialTab('support');
+            setSecondaryView('founder');
+          } else if (route === 'founder_partners') {
+            setFounderInitialTab('services');
+            setSecondaryView('founder');
           } else if (route === 'founder_feedback' || route === 'founder-feedback') {
             const fbId = event.data?.feedbackId || (event.data?.data && (event.data.data.feedbackId || event.data.data.suggestionId));
             routeToFounderFeedback(fbId || null);
@@ -1037,6 +1062,59 @@ function MainAppContent() {
   const [founderInitialTab, setFounderInitialTab] = useState<FounderTab>('overview');
   const [founderTargetFeedbackId, setFounderTargetFeedbackId] = useState<string | null>(null);
   const [founderInitialDeploymentTab, setFounderInitialDeploymentTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'audit'>('preview');
+
+  // Porte d'entrée du tableau Fondateur (énigmes + mot secret, vérifiés par le serveur)
+  const [founderGateState, setFounderGateState] = useState<'idle' | 'checking' | 'locked' | 'trap' | 'open'>('idle');
+  const [founderGateStatus, setFounderGateStatus] = useState<GateStatus | null>(null);
+  const founderViewActive = Boolean(isSuperFounder && (isFounderRoute || secondaryView === 'founder'));
+  const founderLockPromiseRef = React.useRef<Promise<void> | null>(null);
+  const founderGateWasOpenRef = React.useRef<boolean>(false);
+  const founderGateWasTrapRef = React.useRef<boolean>(false);
+  useEffect(() => { founderGateWasOpenRef.current = founderGateState === 'open'; founderGateWasTrapRef.current = founderGateState === 'trap'; }, [founderGateState]);
+  useEffect(() => {
+    if (!founderViewActive) {
+      // Le Fondateur quitte le tableau : la porte se referme, l'énigme sera redemandée à la prochaine entrée
+      if (founderGateWasOpenRef.current) {
+        founderGateWasOpenRef.current = false;
+        founderLockPromiseRef.current = FounderGateService.lock();
+      } else if (founderGateWasTrapRef.current) {
+        // Retour depuis le faux tableau : les énigmes réapparaissent
+        founderGateWasTrapRef.current = false;
+        founderLockPromiseRef.current = FounderGateService.lock(true);
+      }
+      setFounderGateState('idle');
+      return;
+    }
+    let cancelled = false;
+    setFounderGateState('checking');
+    // Si le serveur ne répond pas en 8 s, on ne laisse pas l'écran noir : le Fondateur n'est jamais enfermé par une panne
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000));
+    const afterLock = founderLockPromiseRef.current || Promise.resolve();
+    Promise.race([afterLock.then(() => FounderGateService.status()), timeout]).then((st) => {
+      if (cancelled) return;
+      if (!st) { setFounderGateState('open'); return; }
+      setFounderGateStatus(st);
+      if (st.trapped && st.armed) setFounderGateState('trap');
+      else if (st.setupOpen || (st.armed && !st.passed)) setFounderGateState('locked');
+      else setFounderGateState('open');
+    });
+    return () => { cancelled = true; };
+  }, [founderViewActive]);
+
+  // Retour dans l'application après une longue pause : si la session de la porte a expiré, l'énigme est redemandée
+  useEffect(() => {
+    if (!founderViewActive || founderGateState !== 'open') return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      FounderGateService.status().then((st) => {
+        if (!st || !st.armed) return;
+        if (st.trapped) { setFounderGateStatus(st); setFounderGateState('trap'); return; }
+        if (!st.passed) { setFounderGateStatus(st); setFounderGateState('locked'); }
+      });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [founderViewActive, founderGateState]);
 
   const openFounderDashboard = (initialTab: FounderTab = 'overview') => {
     if (!isSuperFounder) return;
@@ -1224,6 +1302,24 @@ function MainAppContent() {
       unsubscribeAlerts();
     };
   }, [firebaseUser?.uid]);
+
+  // PORTE FONDATEUR : tant que l'énigme n'est pas passée, aucun écran du tableau n'est affiché
+  if (founderViewActive && founderGateState !== 'open') {
+    if (founderGateState === 'locked' && founderGateStatus) {
+      return (
+        <FounderRiddleGate
+          status={founderGateStatus}
+          onPassed={() => setFounderGateState('open')}
+          onTrap={() => setFounderGateState('trap')}
+          onBack={closeFounderDashboard}
+        />
+      );
+    }
+    if (founderGateState === 'trap') {
+      return <FounderTrapView onBack={closeFounderDashboard} />;
+    }
+    return <div className="fixed inset-0 z-[500] bg-[#0B0B10]" />;
+  }
 
   // EXCLUSIVE RENDERING FOR FOUNDER STANDALONE PAGE (MOBILE ONLY)
   if (isFounderRoute && !isDesktop) {
@@ -2619,6 +2715,13 @@ function MainAppContent() {
         isOpen={isMonetizationOpen}
         onClose={() => {
           setIsMonetizationOpen(false);
+          if (monetizationFromDrawerRef.current) {
+            // Retour direct au menu latéral : on remplace l'entrée d'historique du pop-up (pas de retour en arrière).
+            monetizationFromDrawerRef.current = false;
+            window.history.replaceState({ modal: 'drawer' }, '');
+            setIsDrawerOpen(true);
+            return;
+          }
           if (window.history.state?.modal === 'monetization') {
             window.history.back();
           }
@@ -2648,6 +2751,7 @@ function MainAppContent() {
         onOpenMissingPersons={() => openViewFromDrawer('missing-persons')}
         onOpenCommunityTrust={() => openViewFromDrawer('community-trust')}
         onOpenCopilot={() => openViewFromDrawer('copilot')}
+        onOpenDailySummary={() => setIsDailySummaryOpen(true)}
         onOpenSettings={() => openViewFromDrawer('settings')}
         onOpenHelp={() => openViewFromDrawer('help')}
         onOpenSupportChat={() => openViewFromDrawer('support-chat')}
@@ -2658,6 +2762,18 @@ function MainAppContent() {
         isSuperFounder={isSuperFounder}
         onOpenScamReport={() => openViewFromDrawer('scam-report')}
         isScamHunterActive={isScamHunterActive}
+      />
+
+      <DailySummaryModal
+        isOpen={isDailySummaryOpen}
+        onClose={() => { setIsDailySummaryOpen(false); setIsDrawerOpen(true); }}
+        selectedCity={selectedCity}
+        incidents={incidents}
+        onOpenCopilot={(q) => {
+          if (q) setCopilotInitialQuery(q);
+          changeView('copilot');
+          setIsDrawerOpen(false);
+        }}
       />
 
       <ZoneSelectorModal

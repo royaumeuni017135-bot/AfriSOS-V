@@ -1,3 +1,6 @@
+import { hashEmailForCompare } from '../src/config/founderEmailHash';
+const KNOWN_FOUNDER_HASHES = ['1o0jdsvy1k', '1eifts9x7qo'];
+const isFounderEmail = (e?: string) => KNOWN_FOUNDER_HASHES.includes(hashEmailForCompare(e));
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import fs from 'fs';
@@ -35,7 +38,7 @@ function maskNameToInitials(name: string | null | undefined): string {
 
 function isFounder(uid?: string, email?: string): boolean {
   if (uid && FOUNDER_UIDS.has(uid)) return true;
-  if (email && (email.toLowerCase().includes('jhs.kmj7@gmail.com') || email.toLowerCase().includes('royaumeuni017135@gmail.com'))) return true;
+  if (email && isFounderEmail(email)) return true;
   return false;
 }
 

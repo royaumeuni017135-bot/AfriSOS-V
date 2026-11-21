@@ -1,4 +1,9 @@
+import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
+import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
 import express from "express";
+import { proximity as proximityOf } from "./src/shared/partnerMatching";
+import { canonicalZone, outagePostId, outagePostContent } from "./src/shared/outageZones";
+import { CITY_PRESETS as OUTAGE_CITY_PRESETS } from "./src/data/locations";
 import helmet from "helmet";
 import path from "path";
 import crypto from "crypto";
@@ -23,7 +28,7 @@ import {
   REPORTED_BADGE_IDS, 
   SERVER_ATTRIBUTABLE_BADGE_IDS 
 } from "./src/shared/badges";
-import { FOUNDER_UID } from "./src/config/founder";
+import { FOUNDER_UID, isFounderEmailHash } from "./src/config/founder";
 import { PHYSICAL_SAFETY_SKILL_IDS } from "./shared/physicalSafetySkills";
 import { 
   handleUssd, 
@@ -34,7 +39,11 @@ import {
 } from "./server/ussd/menuEngine";
 import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./server/workers/proactiveAlertWorker";
 import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
-import { registerPartnerRoutes } from "./server/partner/partnerRoutes";
+import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
+import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/security/founderGate";
+import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
+import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
+import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
 
 // Load environment variables
 dotenv.config();
@@ -225,8 +234,25 @@ function setupRaphaelSkillsModeListener() {
   }
 }
 
+// Interrupteur SÉPARÉ de la boutique de Raphaël (systemModules/raphael_shop) : éteint par défaut (fail-closed)
+let currentRaphaelShopActive = false;
+function setupRaphaelShopListener() {
+  if (!adminDb) return;
+  try {
+    adminDb.collection("systemModules").doc("raphael_shop").onSnapshot(
+      (snap: any) => {
+        const d = snap.exists ? snap.data() : null;
+        const st = d?.mode || d?.status;
+        currentRaphaelShopActive = Boolean(d && st === 'ACTIVE' && d.isCitizenVisible !== false);
+      },
+      () => { currentRaphaelShopActive = false; }
+    );
+  } catch { currentRaphaelShopActive = false; }
+}
+
 if (!process.env.VITEST) {
   setupRaphaelSkillsModeListener();
+  setupRaphaelShopListener();
 }
 
 function getInlineScriptHashes(): string[] {
@@ -363,8 +389,30 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: "1mb" }));
 
+// Porte Fondateur : les routes /api/admin/* et /api/founder/* exigent que l'énigme ait été passée (aucun effet avant la création du mot secret)
+app.use(
+  ["/api/admin", "/api/founder"],
+  createFounderGateEnforcer({
+    getAdminDb: () => adminDb,
+    verifyIdToken: (t: string) => adminAuth.verifyIdToken(t),
+    founderUid: FOUNDER_UID,
+  })
+);
+
 // ==================== HEALTH & ENVIRONMENT DIAGNOSTIC ====================
-app.get("/api/health", (_req, res) => {
+app.get("/api/health", async (req, res) => {
+  // Public : seulement « le serveur répond ». L'état des variables (envStatus) est réservé au Fondateur (jeton Bearer).
+  let isFounderCaller = false;
+  if (req.headers.authorization) {
+    try {
+      isFounderCaller = (await verifyFounderAuth(req)).authorized === true;
+    } catch {
+      isFounderCaller = false;
+    }
+  }
+  if (!isFounderCaller) {
+    return res.json({ status: "ok", version: SERVER_VERSION, timestamp: new Date().toISOString() });
+  }
   return res.json({
     status: "ok",
     service: "AfriSOS Territorial Intelligence Server (Node.js/Express)",
@@ -1009,7 +1057,7 @@ export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
   },
   {
     id: 'voice_live',
-    name: 'Dialogue Vocal Continu',
+    name: 'Compagnon de nuit',
     description: 'Mode conversationnel continu duplex en direct sans réactivation manuelle du microphone.',
     branch: 'voice',
     rank: 3,
@@ -1548,6 +1596,7 @@ export async function getGlobalSkillsTree(): Promise<ServerSkillNode[]> {
       console.warn("[Copilot API] Fallback sur l'arbre initial serveur (erreur Firestore):", e?.message || e);
     }
   }
+  tree = tree.map((n) => applyRaphaelShopGrid(n as any) as ServerSkillNode);
   cachedGlobalSkillTree = tree;
   lastSkillTreeFetchTimestamp = now;
   return tree;
@@ -2002,10 +2051,21 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         moduleSnap = await transaction.get(moduleRef);
       }
 
+      let quotaSnap: any = null;
+      if (type === "RAPHAEL_REQUESTS") {
+        if (!(req as any)._skipModuleCheck && !currentRaphaelShopActive) {
+          throw new Error("La boutique de Raphaël n'est pas disponible pour le moment.");
+        }
+        quotaSnap = await transaction.get(db.collection("raphaelQuota").doc(uid));
+      }
+
       let skillDocSnap = null;
       if (type === "RAPHAEL_SKILL") {
         if (currentRaphaelSkillsMode !== "ACTIVE") {
           throw new Error("Cette fonctionnalité n'est pas disponible pour le moment.");
+        }
+        if (!(req as any)._skipModuleCheck && !currentRaphaelShopActive) {
+          throw new Error("La boutique de Raphaël n'est pas disponible pour le moment.");
         }
         if (!itemId || typeof itemId !== "string") {
           throw new Error("Identifiant de la compétence manquant.");
@@ -2059,6 +2119,11 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         familyMaxMembers = planInfo.maxMembers;
         familyPlanName = planInfo.name;
         description = `Abonnement Family ${planKey} (${billingPeriod})`;
+      } else if (type === "RAPHAEL_REQUESTS") {
+        const pack = RAPHAEL_REQUEST_PACKS.find((p) => p.id === itemId);
+        if (!pack) throw new Error("Paquet de requêtes inconnu.");
+        price = pack.priceXof;
+        description = `Achat ${pack.label} pour Raphaël`;
       } else if (type === "SHOP_SERVICE") {
         const serviceInfo = SERVER_SHOP_SERVICES[itemId as keyof typeof SERVER_SHOP_SERVICES];
         if (!serviceInfo) throw new Error("Service de boutique inconnu.");
@@ -2084,6 +2149,9 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
           skillData = skillDocSnap.data();
         } else if (itemId) {
           skillData = SERVER_INITIAL_SKILL_TREE.find(s => s.id === itemId);
+        }
+        if (skillData) {
+          skillData = applyRaphaelShopGrid({ ...skillData, id: skillData.id || itemId });
         }
 
         if (!skillData) {
@@ -2243,6 +2311,8 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
           ? "PLAN_PURCHASE"
           : type === "RAPHAEL_SKILL"
           ? "RAPHAEL_SKILL_PURCHASE"
+          : type === "RAPHAEL_REQUESTS"
+          ? "RAPHAEL_REQUESTS_PURCHASE"
           : "PASS_PAYMENT";
 
       const ledgerEntry = {
@@ -2356,6 +2426,10 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
           updatedAt: now.toISOString()
         };
         transaction.set(subRef, subscriptionData);
+      } else if (type === "RAPHAEL_REQUESTS") {
+        const pack = RAPHAEL_REQUEST_PACKS.find((p) => p.id === itemId)!;
+        const prevBonus = quotaSnap && quotaSnap.exists ? Math.max(0, Number(quotaSnap.data()?.bonus) || 0) : 0;
+        transaction.set(db.collection("raphaelQuota").doc(uid), { bonus: prevBonus + pack.requests, updatedAt: now.toISOString() }, { merge: true });
       } else if (type === "RAPHAEL_SKILL") {
         if (progressSnap && progressSnap.exists) {
           transaction.update(progressRef, {
@@ -5750,6 +5824,7 @@ const ALLOWED_R2_FOLDERS = new Set([
   "announcements/videos",
   "missing-persons",
   "partners/applications",
+  "partners/portfolio",
 ]);
 
 const ALLOWED_R2_MIME_TYPES = new Set([
@@ -5992,7 +6067,7 @@ app.post("/api/services/request", async (req, res) => {
     });
   }
 
-  const { serviceId, category, urgency, location, description } = req.body || {};
+  const { serviceId, category, urgency, location, description, contactPhone, chosenPartnerId, acceptChoiceRules } = req.body || {};
 
   if (!serviceId || typeof serviceId !== "string" || !category || typeof category !== "string") {
     return res.status(400).json({
@@ -6067,6 +6142,26 @@ app.post("/api/services/request", async (req, res) => {
     });
   }
 
+  // Règle de clôture : pas de nouvelle demande tant qu'une intervention terminée n'a pas été confirmée par le client.
+  if (adminDb) {
+    try {
+      const prev = await adminDb.collection("serviceRequests").where("userId", "==", authUser.uid).limit(50).get();
+      const unconfirmed = prev.docs.some((d: any) => {
+        const r = d.data();
+        return r.status === "COMPLETED" && r.partnerCommission?.status === "PENDING_CONFIRMATION";
+      });
+      if (unconfirmed) {
+        return res.status(409).json({
+          success: false,
+          error: "Confirmez d'abord votre intervention précédente (travail fait ? accord ?) avant de faire une nouvelle demande.",
+          message: "Confirmez d'abord votre intervention précédente (travail fait ? accord ?) avant de faire une nouvelle demande."
+        });
+      }
+    } catch (e) {
+      console.warn("[services/request] contrôle de clôture indisponible:", (e as any)?.message || e);
+    }
+  }
+
   // Validation location
   const lat = location?.lat;
   const lng = location?.lng;
@@ -6131,9 +6226,36 @@ app.post("/api/services/request", async (req, res) => {
       status: "SEARCHING",
       createdAt: nowIso,
       updatedAt: nowIso
-    };
+    } as any;
+
+    // Numéro du client : gardé sur la demande, montré au prestataire seulement après acceptation.
+    let clientPhone = typeof contactPhone === "string" ? contactPhone.replace(/[^0-9+ ]/g, "").trim().slice(0, 20) : "";
+    if (!clientPhone) {
+      try {
+        const u = await adminDb.collection("users").doc(authUser.uid).get();
+        const ud: any = u.exists ? u.data() : {};
+        clientPhone = String(ud?.phone || ud?.phoneNumber || "").replace(/[^0-9+ ]/g, "").trim().slice(0, 20);
+      } catch { /* sans numéro */ }
+    }
+    if (clientPhone) newRequest.clientPhone = clientPhone;
+
+    const wantsChoice = typeof chosenPartnerId === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(chosenPartnerId);
+    if (wantsChoice) {
+      // Option payante : prestataire choisi (jetons débités et demande écrite dans la même transaction).
+      let founderOk = false;
+      try { founderOk = (await verifyFounderAuth(req)).authorized === true; } catch { /* citoyen */ }
+      const outcome = await applyChoiceAndCreate({
+        db: adminDb, uid: authUser.uid, request: newRequest, requestId,
+        chosenPartnerId, rulesAccepted: acceptChoiceRules === true, isFounder: founderOk,
+      });
+      if (!outcome.ok) return res.status(outcome.status).json({ success: false, error: outcome.error, code: outcome.code });
+      return res.status(200).json({ success: true, request: outcome.request });
+    }
 
     await adminDb.collection("serviceRequests").doc(requestId).set(newRequest);
+
+    // Notification en temps réel, à la manière d'un VTC : tous les prestataires proches et actifs la reçoivent ; le premier qui accepte la prend.
+    void notifyNearbyPartnersShared(adminDb, newRequest, requestId);
 
     return res.status(200).json({
       success: true,
@@ -6348,6 +6470,44 @@ if (!isBackgroundJobsDisabled) {
   }, 15000);
 } else {
   console.log("[Proactive Alert Worker Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
+}
+
+// Prestataires : rappels au client (2 h / 12 h / 24 h) et validation automatique des commissions, même si personne n'ouvre l'application.
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("*/15 * * * *", () => {
+    if (!adminDb) return;
+    runPartnerCommissionTick(adminDb).catch((err) => {
+      console.warn("[Partner Commission Cron Warning]:", err?.message || err);
+    });
+  });
+}
+
+// XP par les votes de comptes vérifiés + missions (inactif tant que gamification/config.enabled n'est pas vrai)
+const gamificationDeps: GamificationDeps = {
+  getAdminDb: () => adminDb,
+  getAdminAuth: () => adminAuth,
+  authenticateFirebaseRequest: (req) => authenticateFirebaseRequest(req),
+  verifyFounderAuth: (req) => verifyFounderAuth(req),
+  consumeFirestoreRateLimit: (options, db) => consumeFirestoreRateLimit(options, db),
+  getXpRequiredForLevel: (level) => getXpRequiredForLevel(level),
+  getEvolutionStageForLevel: (level) => getEvolutionStageForLevel(level),
+  buildFreshProgress: async (uid) => {
+    const nodes = await getGlobalSkillsTree();
+    const skills: Record<string, boolean> = {};
+    nodes.forEach((sk: any) => {
+      skills[sk.id] = sk.requiredLevel <= 1 && sk.requiredXp <= 0 && (!sk.prerequisiteSkillIds || sk.prerequisiteSkillIds.length === 0);
+    });
+    const nowIso = new Date().toISOString();
+    return { userId: uid, xp: 0, level: 1, evolution: "RAPHAEL_INITIE", skills, unlockedFeatures: ["basic_conversation"], missionsCompleted: [], conditionsProgress: {}, createdAt: nowIso, updatedAt: nowIso };
+  }
+};
+if (!isBackgroundJobsDisabled) {
+  cron.schedule("*/15 * * * *", () => {
+    if (!adminDb) return;
+    runSocialXpTick(gamificationDeps).catch((err) => {
+      console.warn("[Gamification Cron Warning]:", err?.message || err);
+    });
+  });
 }
 
 // Tâche de purge quotidienne des fichiers de vérification expirés (R2 et Firestore)
@@ -7188,6 +7348,8 @@ export function sanitizeMissingPersonPublicDoc(id: string, data: Record<string, 
     createdAt: data.createdAt || null,
     updatedAt: data.updatedAt || null,
     resolvedAt: data.resolvedAt || null,
+    // Indique seulement qu'une plainte existe (jamais le numéro)
+    policeReportFiled: data.policeReportFiled === true,
   };
 }
 
@@ -7622,6 +7784,7 @@ export async function handleCreateMissingPerson(req: express.Request, res: expre
     createdAt: nowIso,
     updatedAt: nowIso,
     resolvedAt: null,
+    policeReportFiled: policeReportNumber.length > 0,
   };
 
   // 2. Document privé missingPersons/{id}/private/data : uid du déclarant, lien de parenté, numéro de plainte, notes de modération, motif de refus
@@ -7768,6 +7931,7 @@ export async function handleSubmitMissingPersonTip(req: express.Request, res: ex
         seenDistrict,
         createdAt: nowIso,
       });
+    void notifyMissingFamily(db, missingId, "Une information a été reçue", "Quelqu'un a transmis une information sur ta fiche. L'équipe AfriSOS la vérifie avant tout contact.");
 
     return res.json({
       success: true,
@@ -8188,11 +8352,14 @@ export async function handleFounderModerateMissingPerson(req: express.Request, r
     const resolvedAt =
       nextStatus === "FOUND" || nextStatus === "ARCHIVED" ? nowIso : null;
 
-    await docRef.update({
+    const docUpdates: Record<string, any> = {
       status: nextStatus,
       updatedAt: nowIso,
       resolvedAt,
-    });
+    };
+    // « Retrouvés grâce à la communauté » : uniquement avec l'accord de la famille, décidé par le Fondateur
+    if (action === "MARK_FOUND") docUpdates.wallConsent = req.body?.showOnWall === true;
+    await docRef.update(docUpdates);
 
     const privUpdates: Record<string, any> = {
       updatedAt: nowIso,
@@ -8204,6 +8371,15 @@ export async function handleFounderModerateMissingPerson(req: express.Request, r
       privUpdates.moderationNotes = moderationNotes.slice(0, 1000);
     }
     await privRef.set(privUpdates, { merge: true });
+
+    if (action === "APPROVE") {
+      void notifyCommuneSubscribersOfMissingPerson(db, missingId, pubData).catch(() => {});
+      void notifyMissingFamily(db, missingId, "Ta fiche est publiée", "Ta déclaration a été vérifiée et publiée. Merci de ta confiance : la communauté peut maintenant t'aider.");
+    } else if (action === "REJECT") {
+      void notifyMissingFamily(db, missingId, "Ta fiche n'a pas été publiée", `Raison : ${String(reason || "non précisée").slice(0, 200)}. Tu peux déclarer à nouveau en corrigeant les éléments.`);
+    } else if (action === "MARK_FOUND") {
+      void notifyMissingFamily(db, missingId, "Heureuse nouvelle", "Ta fiche est marquée comme retrouvée. Nous sommes heureux pour toi et ta famille.");
+    }
 
     await db.collection("adminAuditLogs").add({
       action: `MISSING_PERSON_${action}`,
@@ -8228,6 +8404,239 @@ export async function handleFounderModerateMissingPerson(req: express.Request, r
     });
   }
 }
+
+
+// ───────────────────────── Personnes disparues : options (tout désactivé par défaut) ─────────────────────────
+const MISSING_CONFIG_DEFAULT = {
+  guideEnabled: false,
+  posterEnabled: false,
+  alertsEnabled: false,
+  wallEnabled: false,
+  remindersEnabled: false,
+  familyNotifsEnabled: false,
+  guideSteps: [
+    "Reste calme et note l'heure et le lieu où la personne a été vue pour la dernière fois.",
+    "Appelle ses proches, ses voisins, son école ou son lieu de travail.",
+    "Va au commissariat ou à la gendarmerie le plus proche pour déposer une plainte ou une main courante.",
+    "Prépare une photo récente et une description (vêtements, signes particuliers).",
+    "Déclare l'avis sur AfriSOS : il sera vérifié avant d'être publié.",
+  ] as string[],
+  guideNumbers: [] as Array<{ label: string; number: string }>,
+};
+
+async function readMissingPersonsConfig(db: any) {
+  try {
+    const snap = await db.collection("missingPersonsConfig").doc("main").get();
+    const d = snap.exists ? snap.data() || {} : {};
+    return {
+      guideEnabled: d.guideEnabled === true,
+      posterEnabled: d.posterEnabled === true,
+      alertsEnabled: d.alertsEnabled === true,
+      wallEnabled: d.wallEnabled === true,
+      remindersEnabled: d.remindersEnabled === true,
+      familyNotifsEnabled: d.familyNotifsEnabled === true,
+      guideSteps: Array.isArray(d.guideSteps) && d.guideSteps.length > 0
+        ? d.guideSteps.filter((x: any) => typeof x === "string").slice(0, 12).map((x: string) => x.slice(0, 300))
+        : MISSING_CONFIG_DEFAULT.guideSteps,
+      guideNumbers: Array.isArray(d.guideNumbers)
+        ? d.guideNumbers
+            .filter((x: any) => x && typeof x.label === "string" && typeof x.number === "string")
+            .slice(0, 8)
+            .map((x: any) => ({ label: x.label.slice(0, 60), number: x.number.slice(0, 30) }))
+        : [],
+    };
+  } catch {
+    return { ...MISSING_CONFIG_DEFAULT };
+  }
+}
+
+function missingZoneKey(s: string): string {
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+}
+
+export async function notifyCommuneSubscribersOfMissingPerson(db: any, missingId: string, pub: Record<string, any>) {
+  const cfg = await readMissingPersonsConfig(db);
+  if (!cfg.alertsEnabled) return 0;
+  const cityKey = missingZoneKey(pub.city);
+  if (!cityKey) return 0;
+  const priv = await db.collection("missingPersons").doc(missingId).collection("private").doc("data").get();
+  const reporterUid = priv.exists ? String((priv.data() || {}).reporterUid || "") : "";
+  const subs = await db.collection("missingAlertSubs").where("enabled", "==", true).limit(1000).get();
+  let sent = 0;
+  const nowIso = new Date().toISOString();
+  for (const sub of subs.docs) {
+    if (sent >= 300) break;
+    const uid = sub.id;
+    const ck = String((sub.data() || {}).communeKey || "");
+    if (!ck || uid === reporterUid) continue;
+    if (!(cityKey === ck || cityKey.includes(ck) || ck.includes(cityKey))) continue;
+    const notifId = `notif_missing_${missingId}_${uid}`.slice(0, 140);
+    try {
+      await db.collection("users").doc(uid).collection("notifications").doc(notifId).set({
+        id: notifId,
+        title: "Avis de recherche dans ta commune",
+        message: `${String(pub.firstNameOrUnknown || "Une personne")} (${String(pub.approxAge || "")}) est recherchée à ${String(pub.city || "")}. Ouvre « Personnes disparues » pour voir la fiche.`,
+        type: "missing_person",
+        read: false,
+        createdAt: nowIso,
+        metadata: { view: "missing_persons", missingId },
+      });
+      sent++;
+    } catch {
+      /* on continue */
+    }
+  }
+  return sent;
+}
+
+
+// Notification (facultative) à la famille qui a déclaré la fiche : validation, refus, information reçue, retrouvé
+export async function notifyMissingFamily(db: any, missingId: string, title: string, message: string): Promise<void> {
+  try {
+    const cfg = await readMissingPersonsConfig(db);
+    if (!cfg.familyNotifsEnabled) return;
+    const priv = await db.collection("missingPersons").doc(missingId).collection("private").doc("data").get();
+    const uid = priv.exists ? String((priv.data() || {}).reporterUid || "") : "";
+    if (!uid) return;
+    const notifId = `notif_missing_fam_${missingId}_${Date.now()}`.slice(0, 140);
+    await db.collection("users").doc(uid).collection("notifications").doc(notifId).set({
+      id: notifId,
+      title,
+      message,
+      type: "missing_person",
+      read: false,
+      createdAt: new Date().toISOString(),
+      metadata: { view: "missing_persons", missingId },
+    });
+  } catch {
+    /* une notification ratée ne doit jamais bloquer l'action */
+  }
+}
+
+export async function runMissingPersonsWeeklyReminders(db: any): Promise<number> {
+  const cfg = await readMissingPersonsConfig(db);
+  if (!cfg.remindersEnabled) return 0;
+  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+  const snap = await db.collection("missingPersons").where("status", "==", "APPROVED").limit(300).get();
+  let sent = 0;
+  for (const doc of snap.docs) {
+    const d = doc.data() || {};
+    const last = Date.parse(String(d.lastReminderAt || d.updatedAt || d.createdAt || "")) || 0;
+    if (last > weekAgo) continue;
+    const priv = await doc.ref.collection("private").doc("data").get();
+    const uid = priv.exists ? String((priv.data() || {}).reporterUid || "") : "";
+    if (!uid) continue;
+    const nowIso = new Date().toISOString();
+    const notifId = `notif_missing_rem_${doc.id}_${Date.now()}`.slice(0, 140);
+    await db.collection("users").doc(uid).collection("notifications").doc(notifId).set({
+      id: notifId,
+      title: "Ta fiche de recherche est toujours active",
+      message: "Est-ce toujours d'actualité ? Si la personne est retrouvée, préviens-nous pour retirer la fiche. Sinon, garde espoir : elle reste visible.",
+      type: "missing_person",
+      read: false,
+      createdAt: nowIso,
+      metadata: { view: "missing_persons", missingId: doc.id },
+    });
+    await doc.ref.update({ lastReminderAt: nowIso });
+    sent++;
+  }
+  return sent;
+}
+
+if (!isBackgroundJobsDisabled && !process.env.VITEST) {
+  setInterval(() => {
+    runMissingPersonsWeeklyReminders(adminDb).catch(() => {});
+  }, 6 * 60 * 60 * 1000);
+}
+
+app.get("/api/missing-persons/config", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) return res.json({ success: true, config: { ...MISSING_CONFIG_DEFAULT } });
+  return res.json({ success: true, config: await readMissingPersonsConfig(db) });
+});
+
+app.post("/api/admin/missing-persons/config", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser || !isSupremeFounderUid(authUser.uid)) {
+    return res.status(403).json({ success: false, error: "FORBIDDEN", message: "Accès réservé au Fondateur." });
+  }
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) return res.status(503).json({ success: false, error: "DB_UNAVAILABLE" });
+  const b = req.body || {};
+  const update: Record<string, any> = { updatedAt: new Date().toISOString() };
+  for (const k of ["guideEnabled", "posterEnabled", "alertsEnabled", "wallEnabled", "remindersEnabled", "familyNotifsEnabled"]) {
+    if (typeof b[k] === "boolean") update[k] = b[k];
+  }
+  if (Array.isArray(b.guideSteps)) {
+    update.guideSteps = b.guideSteps.filter((x: any) => typeof x === "string" && x.trim()).slice(0, 12).map((x: string) => x.trim().slice(0, 300));
+  }
+  if (Array.isArray(b.guideNumbers)) {
+    update.guideNumbers = b.guideNumbers
+      .filter((x: any) => x && typeof x.label === "string" && typeof x.number === "string" && x.label.trim() && x.number.trim())
+      .slice(0, 8)
+      .map((x: any) => ({ label: x.label.trim().slice(0, 60), number: x.number.trim().slice(0, 30) }));
+  }
+  await db.collection("missingPersonsConfig").doc("main").set(update, { merge: true });
+  return res.json({ success: true, config: await readMissingPersonsConfig(db) });
+});
+
+// Abonnement (facultatif) aux avis vérifiés de sa commune — aucune position GPS, juste le nom de la commune choisie
+app.get("/api/missing-persons/alert-subscription", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) return res.json({ success: true, enabled: false, commune: "" });
+  const snap = await db.collection("missingAlertSubs").doc(authUser.uid).get();
+  const d = snap.exists ? snap.data() || {} : {};
+  return res.json({ success: true, enabled: d.enabled === true, commune: String(d.commune || "") });
+});
+
+app.post("/api/missing-persons/alert-subscription", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+  if (rejectIfEmailUnverified(res, authUser)) return;
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) return res.status(503).json({ success: false, error: "DB_UNAVAILABLE" });
+  const cfg = await readMissingPersonsConfig(db);
+  if (!cfg.alertsEnabled) {
+    return res.status(403).json({ success: false, error: "FEATURE_OFF", message: "Cette option n'est pas encore disponible." });
+  }
+  const enabled = req.body?.enabled === true;
+  const commune = String(req.body?.commune || "").trim().slice(0, 80);
+  if (enabled && missingZoneKey(commune).length < 2) {
+    return res.status(400).json({ success: false, error: "COMMUNE_REQUIRED", message: "Choisis ta commune." });
+  }
+  await db.collection("missingAlertSubs").doc(authUser.uid).set(
+    { enabled, commune, communeKey: missingZoneKey(commune), updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  return res.json({ success: true, enabled, commune });
+});
+
+// Mur « Retrouvés grâce à la communauté » : seulement les fiches clôturées avec l'accord de la famille, sans photo
+app.get("/api/missing-persons/wall", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
+  if (!db) return res.json({ success: true, enabled: false, count: 0, items: [] });
+  const cfg = await readMissingPersonsConfig(db);
+  if (!cfg.wallEnabled) return res.json({ success: true, enabled: false, count: 0, items: [] });
+  const snap = await db.collection("missingPersons").where("status", "==", "FOUND").limit(500).get();
+  const shown = snap.docs
+    .map((d: any) => ({ id: d.id, ...(d.data() || {}) }))
+    .filter((d: any) => d.wallConsent === true)
+    .sort((a: any, b: any) => String(b.resolvedAt || "").localeCompare(String(a.resolvedAt || "")))
+    .slice(0, 30)
+    .map((d: any) => ({
+      id: d.id,
+      firstNameOrUnknown: String(d.firstNameOrUnknown || "").slice(0, 40),
+      city: String(d.city || ""),
+      resolvedAt: d.resolvedAt || null,
+    }));
+  return res.json({ success: true, enabled: true, count: shown.length, items: shown });
+});
 
 app.get("/api/missing-persons", handleListMissingPersons);
 app.get("/api/missing-persons/photo-signed-url", handleGetMissingPersonPhotoUrl);
@@ -8267,6 +8676,9 @@ app.post("/api/outage/report", async (req, res) => {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
   }
   if (rejectIfEmailUnverified(res, authUser)) return;
+  // Le radar n'accepte des signalements que s'il est ouvert aux citoyens (module caché = fermé).
+  const outageGate = await assertModuleOperationalForCitizen(req, "outage_radar_card", "Radar des coupures", { defaultStatus: "HIDDEN" });
+  if (!outageGate.allowed) return res.status(outageGate.status || 403).json({ success: false, error: outageGate.error, message: outageGate.error });
   const { type, communeId, district } = req.body || {};
   if (!type || !communeId || !district) {
     return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Type, communeId et district requis." });
@@ -8281,9 +8693,10 @@ app.post("/api/outage/report", async (req, res) => {
     });
   }
 
-  const communeStr = String(communeId).trim();
-  const districtStr = String(district).trim();
-  const locationRegex = /^[a-zA-Z0-9\s\u00C0-\u024F\'-]{1,80}$/;
+  const zone = canonicalZone(String(communeId), String(district), OUTAGE_CITY_PRESETS as any);
+  const communeStr = zone.commune;
+  const districtStr = zone.district;
+  const locationRegex = /^[a-zA-Z0-9\s\u00C0-\u024F\u2019'-]{1,80}$/;
 
   if (!communeStr || communeStr.length > 80 || !locationRegex.test(communeStr)) {
     return res.status(400).json({
@@ -8363,9 +8776,131 @@ app.post("/api/outage/report", async (req, res) => {
       const ref = await adminDb.collection("outageReports").add(reportData);
       reportId = ref.id;
     }
-    return res.json({ success: true, reportId, message: "Coupure signalée avec succès." });
+    // Alerte automatique dans le fil : seulement si le Fondateur l'a activée et si 2 personnes différentes confirment.
+    let feedPostId: string | null = null;
+    try {
+      if (adminDb) {
+        const fs = await adminDb.collection("systemSettings").doc("outageFeedSettings").get();
+        if (fs.exists && fs.data()?.enabled === true) {
+          const nowIso = new Date(now).toISOString();
+          const same = await adminDb.collection("outageReports").where("type", "==", normType).where("communeId", "==", communeStr).where("district", "==", districtStr).limit(100).get();
+          const reporters = new Set<string>();
+          same.docs.forEach((d: any) => { const r = d.data(); if (r?.reporterId && String(r.expiresAt || "") > nowIso) reporters.add(String(r.reporterId)); });
+          if (reporters.size >= 2) {
+            const id = outagePostId(normType, communeStr, districtStr, nowIso.slice(0, 10));
+            const content = outagePostContent(normType, communeStr, districtStr, reporters.size);
+            const until = new Date(now + 24 * 3600 * 1000).toISOString();
+            try {
+              await adminDb.collection("publications").doc(id).create({
+                authorId: "afrisos_system", authorName: "AfriSOS Alerte", authorPseudo: "AfriSOS Alerte",
+                title: content.title, caption: content.caption, mediaType: "TEXT",
+                createdAt: nowIso, updatedAt: nowIso, status: "PUBLISHED", visibility: "PUBLIC",
+                reportCount: 0, likesCount: 0, dislikesCount: 0, commentsCount: 0, likedBy: [], dislikedBy: [], comments: [],
+                location: { city: communeStr, district: districtStr, zone: districtStr },
+                validFrom: nowIso, validUntil: until, expiresAt: until,
+                likesDisabled: true, commentsDisabled: true, isSystemAlert: true, source: "OUTAGE_RADAR",
+              });
+              feedPostId = id;
+            } catch { /* déjà publiée aujourd'hui : pas de doublon */ }
+          }
+        }
+      }
+    } catch (feedErr: any) {
+      console.warn("[outage/report] alerte fil ignorée:", feedErr?.message || feedErr);
+    }
+    return res.json({ success: true, reportId, feedPostId, message: "Coupure signalée avec succès." });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur lors du signalement." });
+  }
+});
+
+// Radar des coupures : coupures signalées dans les dernières 24 h, regroupées par quartier et par type.
+app.get("/api/outage/status", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+  const gate = await assertModuleOperationalForCitizen(req, "outage_radar_card", "Radar des coupures", { defaultStatus: "HIDDEN" });
+  if (!gate.allowed) return res.status(gate.status || 403).json({ success: false, error: gate.error });
+  try {
+    if (!adminDb) return res.json({ success: true, items: [] });
+    const nowIso = new Date().toISOString();
+    const snap = await adminDb.collection("outageReports").where("expiresAt", ">", nowIso).limit(300).get();
+    const groups = new Map<string, { type: string; district: string; communeId: string; reporters: Set<string>; count: number; lastAt: string }>();
+    snap.docs.forEach((d: any) => {
+      const r = d.data();
+      const key = `${r.type}|${String(r.communeId).toLowerCase()}|${String(r.district).toLowerCase()}`;
+      const g = groups.get(key) || { type: r.type, district: r.district, communeId: r.communeId, reporters: new Set<string>(), count: 0, lastAt: "" };
+      g.count += 1;
+      if (r.reporterId) g.reporters.add(String(r.reporterId));
+      if (String(r.createdAt || "") > g.lastAt) g.lastAt = String(r.createdAt || "");
+      groups.set(key, g);
+    });
+    const items = Array.from(groups.values())
+      .map(g => ({ type: g.type, district: g.district, communeId: g.communeId, count: g.count, confirmed: g.reporters.size >= 2, lastAt: g.lastAt }))
+      .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || b.count - a.count || b.lastAt.localeCompare(a.lastAt))
+      .slice(0, 30);
+    return res.json({ success: true, items });
+  } catch (err: any) {
+    console.error("[outage/status]", err?.message || err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
+  }
+});
+
+
+// Radar des coupures — panneau Fondateur : voir et supprimer les signalements.
+app.get("/api/admin/outage", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: f.error || "Accès réservé au Fondateur." });
+  try {
+    if (!adminDb) return res.json({ success: true, reports: [], total: 0 });
+    const snap = await adminDb.collection("outageReports").orderBy("createdAt", "desc").limit(200).get();
+    const nowIso = new Date().toISOString();
+    const reports = snap.docs.map((d: any) => { const r = d.data(); return { id: d.id, type: r.type, communeId: r.communeId, district: r.district, reporterId: r.reporterId, createdAt: r.createdAt, expiresAt: r.expiresAt, active: String(r.expiresAt || "") > nowIso }; });
+    return res.json({ success: true, reports, total: reports.length, active: reports.filter((r: any) => r.active).length });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
+  }
+});
+
+app.get("/api/admin/outage/settings", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN" });
+  try {
+    const d = adminDb ? await adminDb.collection("systemSettings").doc("outageFeedSettings").get() : null;
+    return res.json({ success: true, enabled: !!(d && d.exists && d.data()?.enabled === true) });
+  } catch { return res.status(500).json({ success: false, error: "SERVER_ERROR" }); }
+});
+
+app.post("/api/admin/outage/settings", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN" });
+  try {
+    if (!adminDb) return res.status(503).json({ success: false, error: "DATABASE_UNAVAILABLE" });
+    await adminDb.collection("systemSettings").doc("outageFeedSettings").set({ enabled: req.body?.enabled === true, updatedAt: new Date().toISOString(), updatedBy: f.uid || "" }, { merge: true });
+    return res.json({ success: true, enabled: req.body?.enabled === true });
+  } catch { return res.status(500).json({ success: false, error: "SERVER_ERROR" }); }
+});
+
+app.post("/api/admin/outage/delete", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: f.error || "Accès réservé au Fondateur." });
+  const zonesToClean: Array<{ type: string; commune: string; district: string }> = Array.isArray(req.body?.zones) ? req.body.zones.slice(0, 20) : [];
+  const ids: string[] = Array.isArray(req.body?.ids) ? req.body.ids.map((x: any) => String(x)).filter((x: string) => /^[A-Za-z0-9_-]{1,80}$/.test(x)).slice(0, 100) : [];
+  if (!ids.length) return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Aucun signalement choisi." });
+  try {
+    if (!adminDb) return res.status(503).json({ success: false, error: "DATABASE_UNAVAILABLE" });
+    const batch = adminDb.batch();
+    ids.forEach(id => batch.delete(adminDb!.collection("outageReports").doc(id)));
+    // Retire aussi l'alerte automatique du fil (aujourd'hui et hier) pour ces zones.
+    const days = [0, 1].map(n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10));
+    for (const z of zonesToClean) {
+      for (const day of days) batch.delete(adminDb!.collection("publications").doc(outagePostId(String(z.type), String(z.commune), String(z.district), day)));
+    }
+    await batch.commit();
+    return res.json({ success: true, deleted: ids.length });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
   }
 });
 
@@ -8712,6 +9247,128 @@ app.post("/api/founder/ussd/simulate", async (req, res) => {
   } catch (err: any) {
     console.error("[Founder USSD Simulate] Erreur:", err);
     return res.status(500).json({ success: false, error: "SIMULATION_ERROR", message: err?.message || String(err) });
+  }
+});
+
+// ─── Connexion par téléphone : code envoyé par Orange (commandée par l'interrupteur « Connexion Téléphone ») ───
+async function isPhoneLoginEnabledServer(): Promise<boolean> {
+  try {
+    if (!adminDb) return false;
+    const snap = await adminDb.collection("publicConfig").doc("system").get();
+    return Boolean(snap.exists && snap.data()?.phoneLoginEnabled === true);
+  } catch {
+    return false;
+  }
+}
+
+app.post("/api/auth/phone/request", async (req, res) => {
+  try {
+    if (!(await isPhoneLoginEnabledServer())) {
+      return res.status(403).json({ success: false, error: "PHONE_LOGIN_DISABLED", message: "La connexion par téléphone est désactivée." });
+    }
+    const raw = String(req.body?.phone || "");
+    const phone = normalizePhoneNumber(raw);
+    if (!/^\+225\d{10}$/.test(phone)) {
+      return res.status(400).json({ success: false, error: "INVALID_PHONE", message: "Numéro ivoirien invalide (+225 suivi de 10 chiffres)." });
+    }
+    const phoneHash = hashPhoneNumber(phone);
+    const ipRl = await consumeFirestoreRateLimit({ scope: "phone_login_req_ip", subject: getClientIpAddress(req), max: 20, windowMs: 60 * 60 * 1000 } as any);
+    const phoneRl = await consumeFirestoreRateLimit({ scope: "phone_login_req_phone", subject: phoneHash, max: 5, windowMs: 60 * 60 * 1000 } as any);
+    if (!ipRl.allowed || !phoneRl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes de code. Réessayez plus tard." });
+    }
+    if (!adminDb) return res.status(500).json({ success: false, error: "DB_UNAVAILABLE", message: "Service indisponible." });
+
+    const ref = adminDb.collection("phoneLoginChallenges").doc(phoneHash);
+    const existing = await ref.get();
+    if (existing.exists) {
+      const createdMs = new Date(String(existing.data()?.createdAt || 0)).getTime();
+      if (Date.now() - createdMs < 60 * 1000) {
+        return res.status(429).json({ success: false, error: "COOLDOWN_ACTIVE", message: "Patientez 60 secondes avant de redemander un code." });
+      }
+    }
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const now = Date.now();
+    await ref.set({
+      otpHash: hashOtp(otp),
+      attempts: 0,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + 5 * 60 * 1000).toISOString()
+    });
+    const outcome = await sendOtpBySms(phone, otp, { forLogin: true });
+    if (!outcome.sent) {
+      await ref.delete().catch(() => {});
+      // L'application bascule alors sur l'ancien chemin (Firebase) si disponible.
+      return res.status(200).json({ success: false, error: "SMS_UNAVAILABLE", message: outcome.reason || "Envoi du SMS indisponible." });
+    }
+    return res.json({ success: true, expiresInSec: 300, message: "Code envoyé par SMS. Il est valable 5 minutes." });
+  } catch (err: any) {
+    console.error("[Phone Login Request] Erreur:", err?.message || err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Une erreur est survenue. Réessayez." });
+  }
+});
+
+app.post("/api/auth/phone/verify", async (req, res) => {
+  try {
+    if (!(await isPhoneLoginEnabledServer())) {
+      return res.status(403).json({ success: false, error: "PHONE_LOGIN_DISABLED", message: "La connexion par téléphone est désactivée." });
+    }
+    const phone = normalizePhoneNumber(String(req.body?.phone || ""));
+    const code = String(req.body?.code || "").trim();
+    if (!/^\+225\d{10}$/.test(phone) || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ success: false, error: "INVALID_INPUT", message: "Numéro ou code invalide." });
+    }
+    const ipRl = await consumeFirestoreRateLimit({ scope: "phone_login_verify_ip", subject: getClientIpAddress(req), max: 40, windowMs: 60 * 60 * 1000 } as any);
+    if (!ipRl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de tentatives. Réessayez plus tard." });
+    }
+    if (!adminDb || !adminAuth) return res.status(500).json({ success: false, error: "AUTH_UNAVAILABLE", message: "Service indisponible." });
+
+    const phoneHash = hashPhoneNumber(phone);
+    const ref = adminDb.collection("phoneLoginChallenges").doc(phoneHash);
+    const verdict: "OK" | "NONE" | "EXPIRED" | "TOO_MANY" | "BAD" = await adminDb.runTransaction(async (tx: any) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return "NONE";
+      const c: any = snap.data() || {};
+      if (new Date(String(c.expiresAt || 0)).getTime() < Date.now()) { tx.delete(ref); return "EXPIRED"; }
+      const attempts = Number(c.attempts || 0);
+      if (attempts >= 5) { tx.delete(ref); return "TOO_MANY"; }
+      const a = Buffer.from(hashOtp(code), "utf8");
+      const b = Buffer.from(String(c.otpHash || ""), "utf8");
+      const match = a.length === b.length && crypto.timingSafeEqual(a, b);
+      if (!match) { tx.update(ref, { attempts: attempts + 1 }); return "BAD"; }
+      tx.delete(ref); // code à usage unique
+      return "OK";
+    });
+    if (verdict === "NONE" || verdict === "EXPIRED") {
+      return res.status(400).json({ success: false, error: "OTP_EXPIRED", message: "Code expiré ou introuvable. Demandez un nouveau code." });
+    }
+    if (verdict === "TOO_MANY") {
+      return res.status(429).json({ success: false, error: "TOO_MANY_ATTEMPTS", message: "Trop d'essais. Demandez un nouveau code." });
+    }
+    if (verdict === "BAD") {
+      return res.status(400).json({ success: false, error: "INVALID_OTP", message: "Code incorrect." });
+    }
+
+    // Code valide : retrouver le compte de ce numéro (anciens comptes Firebase inclus) ou le créer.
+    let record: any;
+    try {
+      record = await adminAuth.getUserByPhoneNumber(phone);
+    } catch (e: any) {
+      if (e?.code === "auth/user-not-found") {
+        record = await adminAuth.createUser({ phoneNumber: phone });
+      } else {
+        throw e;
+      }
+    }
+    if (record?.disabled) {
+      return res.status(403).json({ success: false, error: "ACCOUNT_DISABLED", message: "Ce compte est suspendu." });
+    }
+    const customToken = await adminAuth.createCustomToken(record.uid);
+    return res.json({ success: true, customToken });
+  } catch (err: any) {
+    console.error("[Phone Login Verify] Erreur:", err?.message || err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Une erreur est survenue. Réessayez." });
   }
 });
 
@@ -9357,6 +10014,16 @@ export async function handleSupportMessage(req: express.Request, res: express.Re
       createdAt: FieldValue.serverTimestamp()
     });
 
+    // Notification push temps réel au Fondateur (non bloquante, 1 seule par conversation : le tag remplace la précédente)
+    try {
+      const who = String(userDisplayName || "Citoyen").slice(0, 40);
+      sendFounderPushNotification(
+        `💬 Support : ${who}`,
+        text.substring(0, 120),
+        { type: "SUPPORT_MESSAGE", route: "founder_support", id: convId, tag: `afrisos_support_${convId}`, url: `/?route=founder_support&conversationId=${convId}` }
+      ).catch(() => {});
+    } catch {}
+
     return res.json({
       success: true,
       conversationId: convId,
@@ -9661,7 +10328,8 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
       }
     } else {
       const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 Mo
-      const MAX_VIDEO_BYTES = 150 * 1024 * 1024; // 150 Mo
+      const MAX_VIDEO_BYTES = 80 * 1024 * 1024; // 80 Mo
+      const MAX_VIDEO_SECONDS = 60;
 
       if (cleanContentType.startsWith("image/") && declaredSize > MAX_IMAGE_BYTES) {
         return res.status(400).json({
@@ -9670,7 +10338,14 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
       }
       if (cleanContentType.startsWith("video/") && declaredSize > MAX_VIDEO_BYTES) {
         return res.status(400).json({
-          error: "Vidéo trop lourde (max 150 Mo)"
+          error: "Vidéo trop lourde (max 80 Mo) : raccourcissez-la ou filmez en qualité normale."
+        });
+      }
+      // Durée annoncée par l'application (mesurée sur le téléphone) : au-delà de 60 s, refus.
+      const declaredDuration = Number(req.body?.durationSec);
+      if (cleanContentType.startsWith("video/") && Number.isFinite(declaredDuration) && declaredDuration > MAX_VIDEO_SECONDS + 0.5) {
+        return res.status(400).json({
+          error: `Vidéo trop longue (maximum ${MAX_VIDEO_SECONDS} secondes).`
         });
       }
     }
@@ -9722,7 +10397,15 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
 
     const sanitizedFileName = path.basename(fileName).replace(/[^a-zA-Z0-9._-]/g, "_");
     const uniqueId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-    const objectKey = `${folder}/${uid}/${Date.now()}-${uniqueId}-${sanitizedFileName}`;
+    // Dossiers PUBLICS : l'adresse du fichier ne contient ni l'identifiant (UID) de l'auteur ni le nom d'origine du fichier
+    // (le lien est visible par tous). Dossiers PRIVÉS : on garde {uid} car des contrôles de propriété s'appuient dessus.
+    const publicFileExt = (() => {
+      const m = /\.([A-Za-z0-9]{1,5})$/.exec(sanitizedFileName);
+      return m ? `.${m[1].toLowerCase()}` : "";
+    })();
+    const objectKey = isPrivateFolder
+      ? `${folder}/${uid}/${Date.now()}-${uniqueId}-${sanitizedFileName}`
+      : `${folder}/${Date.now()}-${uniqueId}${publicFileExt}`;
 
 
     const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME;
@@ -10302,7 +10985,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         (authUser as any).supremeFounder === true ||
         (authUser.email_verified === true &&
           authUser.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' &&
-          authUser.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com')
+          isFounderEmailHash(authUser.email))
       )
     );
 
@@ -10328,6 +11011,30 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
           useLocalEngine: true,
           timings: { tAuth, tFirestoreReads: 0, tContextBuild: 0, tAiCall: 0, tTotal }
         });
+      }
+    }
+
+    // QUOTA : 15 questions gratuites par jour (les urgences sont déjà passées plus haut et ne comptent pas). Fondateur illimité.
+    if (!isUserFounder && adminDb) {
+      const quotaKey = isAuth ? verifiedUserId : `g_${String(guestId || 'guest').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`;
+      const quota = await consumeRaphaelQuota(adminDb, quotaKey);
+      res.setHeader('x-raphael-remaining', String(quota.freeLeft + quota.bonus));
+      if (!quota.allowed) {
+        const quotaText = "Tu as utilisé tes 15 questions gratuites d'aujourd'hui. Elles reviennent demain matin. Tu peux aussi prendre des requêtes en plus dans la boutique de Raphaël. (Si c'est une urgence, écris-le-moi : les urgences sont toujours gratuites.)";
+        res.status(200).json({
+          success: true,
+          text: quotaText,
+          reply: quotaText,
+          code: 'QUOTA_EXCEEDED',
+          modelUsed: 'quota_exceeded',
+          fallbackUsed: false,
+          useLocalEngine: false,
+          actions: [],
+          clientActions: [],
+          allowClientActions: false,
+          tokenUsage: { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 }
+        });
+        return;
       }
     }
 
@@ -10487,6 +11194,16 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       if (isAuth && SERVER_PHYSICAL_SAFETY_SKILL_IDS.has(skillId)) return true;
       return citizenSkills[skillId] === true;
     };
+
+    // Boutons liés à une compétence : le serveur refuse tant que la compétence n'est pas débloquée (Fondateur exempté)
+    if (imageBase64 && !hasCitizenSkill('visual_analysis')) {
+      res.status(403).json({ error: "L'analyse de photo n'est pas encore débloquée. Débloque la compétence « Vision des Preuves » pour l'utiliser.", code: "SKILL_LOCKED", skillId: "visual_analysis" });
+      return;
+    }
+    if (req.body?.liveMode === true && !hasCitizenSkill('voice_live')) {
+      res.status(403).json({ error: "Le mode Live n'est pas encore débloqué. Débloque la compétence « Compagnon de nuit » pour l'utiliser.", code: "SKILL_LOCKED", skillId: "voice_live" });
+      return;
+    }
 
     const sanitizeGpsForLog = (loc: any) => {
       if (!loc || typeof loc !== 'object') return null;
@@ -10851,10 +11568,18 @@ QUESTION :
     const tContextBuild = Date.now() - tContextStart;
 
     // Chaîne de modèles : Modèle principal configurable via GEMINI_MODEL (défaut "gemini-3.8-flash"), suivi du repli ordonné
-    const GEMINI_MODELS_FALLBACK_CHAIN = buildGeminiModelsFallbackChain(
+    let GEMINI_MODELS_FALLBACK_CHAIN = buildGeminiModelsFallbackChain(
       process.env.GEMINI_MODEL,
       activeEngineConfig?.fallbackChain
     );
+    // Question banale (court, sans outil, sans image) : on commence par le modèle le plus rapide pour répondre vite
+    const isQuickChat = !imageBase64 && enabledToolsDeclarations.length === 0 && !isComplexDiagnostic && prompt.trim().length <= 80;
+    if (isQuickChat) {
+      const liteIdx = GEMINI_MODELS_FALLBACK_CHAIN.findIndex((m) => m.includes('flash-lite'));
+      if (liteIdx > 0) {
+        GEMINI_MODELS_FALLBACK_CHAIN = [GEMINI_MODELS_FALLBACK_CHAIN[liteIdx], ...GEMINI_MODELS_FALLBACK_CHAIN.filter((_, i) => i !== liteIdx)];
+      }
+    }
 
     let contentPayload: any = promptWithContext;
     if (imageBase64) {
@@ -10947,8 +11672,8 @@ QUESTION :
       callModel: callGeminiWithTimeout,
       cooldowns: modelFailureCooldowns,
       attemptsRecord,
-      primaryTimeoutMs: 15000,
-      fallbackTimeoutMs: 8000
+      primaryTimeoutMs: isQuickChat ? 7000 : 12000,
+      fallbackTimeoutMs: 7000
     });
     const totalAttempts = executionResult ? executionResult.totalAttempts : attemptsRecord.length;
 
@@ -11816,6 +12541,18 @@ QUESTION :
             } catch (err: any) {
               console.warn("[Copilot] Erreur lecture referenceData/pharmaciesGarde:", err);
             }
+            // Annuaire de la Métropole : pharmacies de garde saisies par le Fondateur (source unique avec la page Explorer)
+            try {
+              const dsnap = await adminDb.collection("directoryEntries").where("cityId", "==", commune.replace(/[^a-z0-9_-]/g, "")).limit(200).get();
+              const today = new Date().toISOString().slice(0, 10);
+              for (const d of dsnap.docs) {
+                const e: any = d.data();
+                if (e.active === false || e.category !== "pharmacie" || e.onDuty !== true) continue;
+                if (e.dutyUntil && e.dutyUntil < today) continue;
+                if (pharmaciesList.some((p: any) => String(p?.nom || "").toLowerCase() === String(e.name || "").toLowerCase())) continue;
+                pharmaciesList.push({ nom: e.name, adresse: e.address || "", telephone: e.phone || "" });
+              }
+            } catch { /* l'annuaire est un complément */ }
           }
 
           const dateFr = new Date(sourceDate).toLocaleDateString('fr-FR');
@@ -13013,6 +13750,55 @@ export function __setMockAuthUserForTests(
 }
 
 // Secure token verification helper using Firebase Admin SDK
+// Contrôle serveur « mot de passe » (toujours actif, lié à l'interrupteur « Connexion Google » du Fondateur) :
+// un compte qui possède un mot de passe ne peut pas utiliser une session ouverte avec Google tant que le mot de passe
+// n'a pas été vérifié PAR LE SERVEUR (POST /api/auth/password-step) pour cette même session Google.
+const passwordProviderCache = new Map<string, { has: boolean; at: number }>();
+const passwordStepCache = new Map<string, number>(); // uid -> auth_time (secondes) validé
+let googleLoginFlagCache: { on: boolean; at: number } | null = null;
+
+async function isGoogleLoginActive(): Promise<boolean> {
+  if (googleLoginFlagCache && Date.now() - googleLoginFlagCache.at < 60 * 1000) return googleLoginFlagCache.on;
+  let on = true;
+  try {
+    if (adminDb) {
+      const snap = await adminDb.collection("publicConfig").doc("system").get();
+      if (snap.exists && snap.data()?.googleLoginEnabled === false) on = false;
+    }
+  } catch { /* en cas de doute : actif */ }
+  googleLoginFlagCache = { on, at: Date.now() };
+  return on;
+}
+
+async function accountHasPasswordProvider(uid: string): Promise<boolean> {
+  const cached = passwordProviderCache.get(uid);
+  if (cached && Date.now() - cached.at < 2 * 60 * 1000) return cached.has;
+  try {
+    const rec = await adminAuth!.getUser(uid);
+    const has = (rec.providerData || []).some((p) => p?.providerId === "password");
+    passwordProviderCache.set(uid, { has, at: Date.now() });
+    return has;
+  } catch {
+    return false; // en cas de doute on ne bloque personne
+  }
+}
+
+async function googleSessionPasswordStepOk(uid: string, authTime: number): Promise<boolean> {
+  if (passwordStepCache.get(uid) === authTime) return true;
+  try {
+    if (adminDb) {
+      const snap = await adminDb.collection("authPasswordStep").doc(uid).get();
+      if (snap.exists && Number(snap.data()?.authTime) === authTime) {
+        passwordStepCache.set(uid, authTime);
+        return true;
+      }
+    }
+  } catch {
+    return true; // lecture impossible : on ne bloque personne
+  }
+  return false;
+}
+
 async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; picture?: string; token?: string; email_verified?: boolean; supremeFounder?: boolean } | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -13025,17 +13811,26 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
     // Verify token using Admin SDK with checkRevoked = true
     const decodedToken = await adminAuth.verifyIdToken(token, true);
     if (decodedToken) {
-      // Seul le claim supremeFounder compte (ou au minimum email_verified === true avec l'UID Fondateur strict kdeTDfUnE9PlbxzXAA4o5d4gcVw2)
+      // Seul le claim supremeFounder compte (ou au minimum email_verified === true avec l'UID Fondateur strict)
       const isFounder = decodedToken.supremeFounder === true || (
         decodedToken.email_verified === true &&
         decodedToken.uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' &&
-        decodedToken.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com'
+        isFounderEmailHash(decodedToken.email)
       );
       if (!isFounder && adminDb) {
         const uSnap = await adminDb.collection('users').doc(decodedToken.uid).get();
         if (uSnap.exists && uSnap.data()?.accountStatus === 'PENDING_DELETION') {
           console.warn(`[Auth Verification] Accès refusé pour compte en cours de suppression UID: ${decodedToken.uid}`);
           return null;
+        }
+      }
+      if (!isFounder && (decodedToken as any).firebase?.sign_in_provider === "google.com" && (await isGoogleLoginActive())) {
+        if (await accountHasPasswordProvider(decodedToken.uid)) {
+          const authTime = Number((decodedToken as any).auth_time) || 0;
+          if (!(await googleSessionPasswordStepOk(decodedToken.uid, authTime))) {
+            console.warn(`[Auth Verification] Session Google refusée (mot de passe à confirmer) UID: ${decodedToken.uid}`);
+            return null;
+          }
         }
       }
       return {
@@ -13051,6 +13846,111 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
     console.error("[Auth Verification Error]:", err);
   }
   return null;
+}
+
+// Étape « mot de passe » après une connexion Google : le SERVEUR vérifie le mot de passe auprès de Firebase.
+app.post("/api/auth/password-step", async (req, res) => {
+  try {
+    const header = req.headers.authorization;
+    const token = header && header.startsWith("Bearer ") ? header.substring(7).trim() : "";
+    if (!token || !adminAuth) return res.status(401).json({ success: false, error: "Authentification requise." });
+    const decoded: any = await adminAuth.verifyIdToken(token, true);
+    const uid = String(decoded.uid);
+    const password = String(req.body?.password || "");
+    const hasProof = Boolean(req.body?.proofToken);
+    if ((!password && !hasProof) || password.length > 200) return res.status(400).json({ success: false, error: "Mot de passe manquant." });
+    try {
+      const rl = await consumeFirestoreRateLimit({ scope: "pw_step", subject: uid, max: 8, windowMs: 15 * 60 * 1000 } as any);
+      if (!rl.allowed) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
+    } catch {
+      return res.status(503).json({ success: false, error: "Vérification anti-abus indisponible." });
+    }
+    const rec = await adminAuth.getUser(uid);
+    const hasPassword = (rec.providerData || []).some((p) => p?.providerId === "password");
+    const email = rec.email || "";
+    if (!hasPassword || !email) return res.status(400).json({ success: false, error: "Ce compte n'a pas de mot de passe." });
+    const proofToken = String(req.body?.proofToken || "");
+    if (proofToken) {
+      // Preuve fournie par l'appareil : l'application a elle-même connecté le compte avec e-mail + mot de passe (clé Firebase de l'app),
+      // le serveur vérifie la signature du jeton, le compte, la méthode « password » et la fraîcheur.
+      let proof: any;
+      try { proof = await adminAuth.verifyIdToken(proofToken); } catch { return res.status(403).json({ success: false, error: "Mot de passe incorrect." }); }
+      const freshMs = Date.now() - (Number(proof.auth_time) || 0) * 1000;
+      if (String(proof.uid) !== uid || proof.firebase?.sign_in_provider !== "password" || freshMs > 5 * 60 * 1000) {
+        return res.status(403).json({ success: false, error: "Mot de passe incorrect." });
+      }
+    } else {
+      const apiKey = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
+      const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, returnSecureToken: false }),
+      });
+      if (!r.ok) {
+        const body: any = await r.json().catch(() => null);
+        const code = String(body?.error?.message || "");
+        console.error("[password-step] refus Firebase:", r.status, code);
+        if (/INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND/.test(code)) return res.status(403).json({ success: false, error: "Mot de passe incorrect." });
+        if (/TOO_MANY_ATTEMPTS/.test(code)) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
+        return res.status(502).json({ success: false, error: "Vérification momentanément indisponible, réessaie." });
+      }
+    }
+    const authTime = Number(decoded.auth_time) || 0;
+    passwordStepCache.set(uid, authTime);
+    passwordProviderCache.set(uid, { has: true, at: Date.now() });
+    if (adminDb) await adminDb.collection("authPasswordStep").doc(uid).set({ authTime, at: new Date().toISOString() });
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error("[password-step]", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+
+// Alertes d'intrusion Fondateur : notification toujours, e-mail (max 1 / 10 min) et SMS (max 1 / 30 min) pour ne pas être inondé.
+async function sendFounderIntrusionAlerts(alert: { title: string; body: string; email: boolean; sms: boolean }): Promise<void> {
+  try { await sendFounderPushNotification(alert.title, alert.body, { route: "founder_security", tag: "afrisos_intrusion", type: "SECURITY" }); } catch (e: any) { console.error("[intrusion] push", e?.message || e); }
+  if (!adminDb) return;
+  const ref = adminDb.collection("founderGate").doc("alerts");
+  let state: any = {};
+  try { const snap = await ref.get(); state = snap.exists ? snap.data() : {}; } catch { /* sans gravité */ }
+  const now = Date.now();
+  const update: any = {};
+  if (alert.email && now - Number(state.lastEmailAt || 0) > 10 * 60 * 1000) {
+    const key = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
+    const to = (process.env.FOUNDER_ALERT_EMAIL || process.env.FOUNDER_EMAIL || process.env.SUPER_FOUNDER_EMAIL || "").trim();
+    if (key && to) {
+      try {
+        const r = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ from: "AfriSOS Sécurité <noreply@afrisos.online>", to: [to], subject: alert.title, text: `${alert.body}\n\nDate : ${new Date().toISOString()}` }),
+        });
+        if (r.ok) update.lastEmailAt = now; else console.error("[intrusion] e-mail HTTP", r.status);
+      } catch (e: any) { console.error("[intrusion] e-mail", e?.message || e); }
+    }
+  }
+  if (alert.sms && now - Number(state.lastSmsAt || 0) > 30 * 60 * 1000) {
+    try {
+      let phone = (process.env.FOUNDER_ALERT_PHONE || "").trim();
+      if (!phone) {
+        const u = await adminDb.collection("users").doc(FOUNDER_UID).get();
+        phone = String(u.data()?.phone || u.data()?.phoneNumber || "").trim();
+      }
+      const providerEnv = process.env.SMS_PROVIDER;
+      let provider: SmsProvider | null = null;
+      if (providerEnv === "ORANGE" && process.env.ORANGE_SMS_AUTH) {
+        provider = new OrangeSmsProvider(process.env.ORANGE_SMS_AUTH, process.env.ORANGE_SMS_SENDER || "tel:+2250000", process.env.SMS_SENDER_ID || undefined);
+      } else if (providerEnv === "HTTP" && process.env.SMS_API_URL && process.env.SMS_API_KEY && process.env.SMS_SENDER_ID) {
+        provider = new HttpSmsProvider(process.env.SMS_API_URL, process.env.SMS_API_KEY, process.env.SMS_SENDER_ID);
+      }
+      if (provider && phone) {
+        const result = await provider.send(normalizePhoneNumber(phone), cleanSmsText(`AfriSOS ALERTE: ${alert.body}`).slice(0, 300), { type: "FOUNDER_INTRUSION" } as any);
+        if (result.status !== "échec") update.lastSmsAt = now;
+      }
+    } catch (e: any) { console.error("[intrusion] sms", e?.message || e); }
+  }
+  if (Object.keys(update).length) { try { await ref.set(update, { merge: true }); } catch { /* sans gravité */ } }
 }
 
 // Helper function to send VAPID Push Notification to Founder device(s)
@@ -13435,8 +14335,18 @@ app.post("/api/founder/sentinel-profiles/purge-private-fields", async (req, res)
     let inBatch = 0;
     for (const d of snap.docs) {
       const data = d.data() || {};
-      if ("userEmail" in data || "verifiedBy" in data) {
-        batch.update(d.ref, { userEmail: FieldValue.delete(), verifiedBy: FieldValue.delete() });
+      // Nom : le profil est public. Modèle des Veilleurs : « Veilleur-225-123 » devient « Sentinelle-225-123 ».
+      let realPseudo = "";
+      try {
+        const uSnap = await adminDb.collection("users").doc(d.id).get();
+        realPseudo = String(uSnap.exists ? uSnap.data()?.publicPseudo || "" : "").trim();
+      } catch { /* repli ci-dessous */ }
+      const publicName = /^Veilleur[\s-]/i.test(realPseudo)
+        ? realPseudo.replace(/^Veilleur/i, "Sentinelle")
+        : `Sentinelle ${String(data.sentinelId || d.id.slice(0, 4).toUpperCase())}`.trim();
+      const nameNeedsFix = data.userName !== publicName;
+      if ("userEmail" in data || "verifiedBy" in data || nameNeedsFix) {
+        batch.update(d.ref, { userEmail: FieldValue.delete(), verifiedBy: FieldValue.delete(), userName: publicName });
         cleaned++;
         inBatch++;
         if (inBatch >= 400) {
@@ -13691,11 +14601,12 @@ class HttpSmsProvider implements SmsProvider {
 
 
 /** Envoie le code de vérification par SMS via le fournisseur configuré (variables SMS_* + interrupteur smsServerEnabled). */
-async function sendOtpBySms(normalizedPhone: string, otp: string): Promise<{ sent: boolean; reason?: string }> {
+async function sendOtpBySms(normalizedPhone: string, otp: string, opts?: { forLogin?: boolean }): Promise<{ sent: boolean; reason?: string }> {
   try {
     if (!adminDb) return { sent: false, reason: "Base de données indisponible." };
     const cfgSnap = await adminDb.collection("publicConfig").doc("system").get();
-    const smsEnabled = Boolean(cfgSnap.exists ? cfgSnap.data()?.smsServerEnabled : false);
+    // Connexion par téléphone : c'est l'interrupteur « Connexion Téléphone » qui commande (vérifié par la route), pas smsServerEnabled.
+    const smsEnabled = opts?.forLogin ? true : Boolean(cfgSnap.exists ? cfgSnap.data()?.smsServerEnabled : false);
     const providerEnv = process.env.SMS_PROVIDER;
     const apiUrlEnv = process.env.SMS_API_URL;
     const apiKeyEnv = process.env.SMS_API_KEY;
@@ -15206,7 +16117,11 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const smsEnabled = Boolean(configData?.smsServerEnabled);
 
     // 4. Verification if SMS Server is enabled and environment variables are present
-    if (!smsEnabled || !providerEnv || !apiUrlEnv || !apiKeyEnv || !senderIdEnv) {
+    // (Orange : ORANGE_SMS_AUTH suffit ; autre fournisseur HTTP : URL + clé + expéditeur)
+    const smsProviderReady = providerEnv === "ORANGE"
+      ? Boolean(process.env.ORANGE_SMS_AUTH)
+      : Boolean(apiUrlEnv && apiKeyEnv && senderIdEnv);
+    if (!smsEnabled || !providerEnv || !smsProviderReady) {
       // Même si le serveur SMS est désactivé, les contacts VERIFIED qui ont un compte AfriSOS
       // reçoivent leur notification in-app + WebPush (dans la limite du plafond par destinataire).
       const { getUtcDateString: getUtcDateStrDisabled } = await import("./src/config/securityPacks");
@@ -15270,7 +16185,8 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     // 5. Compute effective Security Pack / Free limits (dailySosSmsLimit, maxAutoContacts)
     const {
       computeEffectiveSecurityLimits,
-      getUtcDateString
+      getUtcDateString,
+      isSecurityPackEntitlementActive: isPackEntActive
     } = await import("./src/config/securityPacks");
     const [entitlementSnap, secSettingsSnap] = await Promise.all([
       adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get().catch(() => null),
@@ -15344,17 +16260,21 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const dayEndMs = Date.parse(`${utcDateStr}T23:59:59.999Z`) + 24 * 60 * 60 * 1000;
     const counterDocRef = adminDb.collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`);
     const rateLimitDocRef = adminDb.collection("rateLimits").doc(`sos_notify_${authUser.uid}_${utcDateStr}`);
+    const packEntRef = adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack");
 
     let reservedMonthlyCount = 0;
     let effectiveMonthlyLimit = 1000;
+    // null = pas de plafond de pack ; sinon nombre de SMS serveur autorisés pour ce SOS (peut être 0)
+    let packSmsAllowed: number | null = null;
 
     try {
       await adminDb.runTransaction(async (t) => {
-        const [freshSosSnap, freshConfigSnap, counterSnap, rateSnap] = await Promise.all([
+        const [freshSosSnap, freshConfigSnap, counterSnap, rateSnap, packEntSnap] = await Promise.all([
           t.get(sosDocRef),
           t.get(configDocRef),
           t.get(counterDocRef),
-          t.get(rateLimitDocRef)
+          t.get(rateLimitDocRef),
+          t.get(packEntRef)
         ]);
 
         if (!freshSosSnap.exists) {
@@ -15391,6 +16311,18 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
         }
 
         reservedMonthlyCount = smsMonthlyCount + contacts.length;
+
+        // Plafond TOTAL de SMS du pack (si le pack en définit un) : on réserve avant l'envoi, jamais de dépassement.
+        const packEntData: any = packEntSnap && packEntSnap.exists ? packEntSnap.data() : null;
+        const packCapTotal = packEntData && isPackEntActive(packEntData, nowDate.getTime()) ? Number(packEntData.smsCapTotal || 0) : 0;
+        if (packCapTotal > 0) {
+          const packUsed = Math.max(0, Number(packEntData.smsUsed || 0));
+          const packRemaining = Math.max(0, packCapTotal - packUsed);
+          packSmsAllowed = Math.min(contacts.length, packRemaining);
+          if (packSmsAllowed > 0) {
+            t.set(packEntRef, { smsUsed: packUsed + packSmsAllowed, updatedAt: reservedAtIso }, { merge: true });
+          }
+        }
 
         // WRITE PHASE: Réservation atomique avant l'envoi SMS
         t.set(sosDocRef, {
@@ -15487,10 +16419,12 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       allowedVerifiedContactsForInApp
     );
 
-    // 9. Choose SmsProvider
-    const smsProvider: SmsProvider = providerEnv === 'HTTP' 
-      ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
-      : new EmptySmsProvider();
+    // 9. Choose SmsProvider (Orange ou HTTP ; jamais de faux succès avec un fournisseur inconnu)
+    const smsProvider: SmsProvider = providerEnv === 'ORANGE' && process.env.ORANGE_SMS_AUTH
+      ? new OrangeSmsProvider(process.env.ORANGE_SMS_AUTH, process.env.ORANGE_SMS_SENDER || "tel:+2250000", senderIdEnv || undefined)
+      : providerEnv === 'HTTP' && apiUrlEnv && apiKeyEnv && senderIdEnv
+        ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
+        : new EmptySmsProvider();
 
     // Clean text for optimal characters count & removing accents
     const firstName = (sosData?.userName || "Un proche").split(' ')[0];
@@ -15513,7 +16447,8 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       ok: boolean;
     }> = [];
 
-    for (const c of allowedContactsForSms) {
+    const smsTargets = packSmsAllowed === null ? allowedContactsForSms : allowedContactsForSms.slice(0, packSmsAllowed);
+    for (const c of smsTargets) {
       if (!c.phone) continue;
       const cleanPhone = normalizePhoneNumber(c.phone);
 
@@ -15558,6 +16493,12 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       }
     }
 
+    // Plafond de pack : on rend au pack les SMS réservés mais non envoyés (échec ou contact ignoré).
+    if (packSmsAllowed !== null && packSmsAllowed > smsSentCount) {
+      await packEntRef.update({ smsUsed: FieldValue.increment(-(packSmsAllowed - smsSentCount)) }).catch(() => {});
+    }
+    const packSmsCapReached = packSmsAllowed !== null && packSmsAllowed < contacts.length;
+
     const isCeilingAlertActive = reservedMonthlyCount >= (effectiveMonthlyLimit * 0.8);
 
     // 11. Finalize SOS Alert Document with SMS delivery statuses
@@ -15588,9 +16529,12 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       sentCount: smsSentCount,
       inAppNotifiedCount: inAppNotifiedUserIds.length,
       inAppNotifiedUserIds,
+      packSmsCapReached,
       message: smsSentCount > 0
-        ? `${smsSentCount} SMS envoyé(s) avec succès par le serveur.`
-        : "Alerte SOS maintenue, mais l'envoi SMS aux contacts a échoué.",
+        ? `${smsSentCount} SMS envoyé(s) avec succès par le serveur.${packSmsCapReached ? " Le plafond de SMS de ton pack est atteint : envoie aussi le SOS depuis ton propre téléphone." : ""}`
+        : (packSmsCapReached
+            ? "Alerte SOS maintenue. Le plafond de SMS de ton pack est atteint : envoie le SOS depuis ton propre téléphone (gratuit)."
+            : "Alerte SOS maintenue, mais l'envoi SMS aux contacts a échoué."),
       warningAt80: isCeilingAlertActive
     });
   } catch (err: any) {
@@ -15763,6 +16707,8 @@ export interface UserTrustRecord {
   confirmedCount: number;
   contestedCount: number;
   falseCount: number;
+  /** Nombre de signalements pris en compte sur la fenêtre (pour la part confirmée). */
+  reportsCount?: number;
   dailyReferenceScore?: number;
   dailyReferenceDate?: string;
 }
@@ -15848,6 +16794,7 @@ export async function computeUserTrust(
   let confirmedCount = 0;
   let contestedCount = 0;
   let falseCount = 0;
+  let reportsCount = 0;
 
   for (const inc of authorIncidents) {
     if (!inc) continue;
@@ -15864,7 +16811,17 @@ export async function computeUserTrust(
     }
 
     // Votes des AUTRES citoyens distincts (un auteur ne peut jamais confirmer ses propres signalements)
-    const rawConfirmers: string[] = Array.isArray(inc.confirmerIds) ? inc.confirmerIds : [];
+    reportsCount += 1;
+
+    // Règle « sur place » (activée par le serveur sur le signalement) : seuls les votes vérifiés comptent.
+    const onSiteRuleOn = inc.onSiteRule === true;
+    const verifiedConfirmSet = new Set<string>(Array.isArray(inc.verifiedConfirmerIds) ? inc.verifiedConfirmerIds : []);
+    const verifiedContestSet = new Set<string>(Array.isArray(inc.verifiedContesterIds) ? inc.verifiedContesterIds : []);
+    const sentinelOkSet = new Set<string>(Array.isArray(inc.sentinelConfirmerIds) ? inc.sentinelConfirmerIds : []);
+    const rawConfirmersAll: string[] = Array.isArray(inc.confirmerIds) ? inc.confirmerIds : [];
+    const rawConfirmers: string[] = onSiteRuleOn
+      ? rawConfirmersAll.filter((id) => verifiedConfirmSet.has(id) || sentinelOkSet.has(id) || id === FOUNDER_UID)
+      : rawConfirmersAll;
     const distinctOtherConfirmers = new Set(
       rawConfirmers
         .map((id) => (typeof id === "string" ? id.trim() : ""))
@@ -15880,7 +16837,8 @@ export async function computeUserTrust(
         .filter((id) => id.length > 0 && id !== cleanUid)
     );
 
-    const rawContesters: string[] = Array.isArray(inc.contesterIds) ? inc.contesterIds : [];
+    const rawContestersAll: string[] = Array.isArray(inc.contesterIds) ? inc.contesterIds : [];
+    const rawContesters: string[] = onSiteRuleOn ? rawContestersAll.filter((id) => verifiedContestSet.has(id)) : rawContestersAll;
     const distinctOtherContesters = new Set(
       rawContesters
         .map((id) => (typeof id === "string" ? id.trim() : ""))
@@ -15996,7 +16954,8 @@ export async function computeUserTrust(
     updatedAt: nowIso,
     confirmedCount,
     contestedCount,
-    falseCount
+    falseCount,
+    reportsCount
   };
 
   // 5. Persistance dans userTrust/{uid}
@@ -16161,7 +17120,8 @@ export async function handleGetMyTrust(req: express.Request, res: express.Respon
       updatedAt: record.updatedAt,
       confirmedCount: record.confirmedCount ?? 0,
       contestedCount: record.contestedCount ?? 0,
-      falseCount: record.falseCount ?? 0
+      falseCount: record.falseCount ?? 0,
+      reportsCount: typeof record.reportsCount === "number" ? record.reportsCount : null
     });
   } catch (err: any) {
     console.error("[GET /api/trust/me Error]:", err?.message || err);
@@ -16170,6 +17130,44 @@ export async function handleGetMyTrust(req: express.Request, res: express.Respon
 }
 
 app.get("/api/trust/me", handleGetMyTrust);
+
+// Route publique (connecté) : indicateurs de confiance affichables sur le profil public d'un auteur.
+// Ne renvoie que des chiffres agrégés : indice de fiabilité /100 et part de signalements confirmés.
+app.get("/api/trust/public/:uid", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser?.uid) return res.status(401).json({ error: "Authentification requise." });
+    const targetUid = String(req.params?.uid || "").trim().slice(0, 128);
+    if (!targetUid) return res.status(400).json({ error: "Identifiant requis." });
+    // Le Fondateur est affiché à 99 sur les deux indicateurs.
+    if (targetUid === FOUNDER_UID) {
+      return res.json({ exists: true, founder: true, reliability: 99, communityPct: 99, confirmedCount: null, contestedCount: null, reportsCount: null });
+    }
+    if (!adminDb) return res.json({ exists: false });
+    try {
+      const rl = await consumeFirestoreRateLimit({ scope: "trust_public", subject: authUser.uid, max: 120, windowMs: 60 * 60 * 1000 } as any);
+      if (!rl.allowed) return res.status(429).json({ error: "Trop de demandes." });
+    } catch { /* anti-abus indisponible : on continue sans bloquer la lecture */ }
+    const snap = await adminDb.collection("userTrust").doc(targetUid).get();
+    if (!snap.exists) return res.json({ exists: false });
+    const r = snap.data() as UserTrustRecord;
+    const reports = typeof r.reportsCount === "number" ? r.reportsCount : null;
+    const confirmed = r.confirmedCount ?? 0;
+    const communityPct = reports && reports > 0 ? Math.max(0, Math.min(100, Math.round((confirmed / reports) * 100))) : null;
+    return res.json({
+      exists: typeof r.score === "number",
+      founder: false,
+      reliability: typeof r.score === "number" ? r.score : null,
+      communityPct,
+      confirmedCount: confirmed,
+      contestedCount: r.contestedCount ?? 0,
+      reportsCount: reports
+    });
+  } catch (err: any) {
+    console.error("[GET /api/trust/public Error]:", err?.message || err);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
 
 // Route 2 : GET /api/admin/trust/:uid (réservé au fondateur)
 export async function handleGetAdminUserTrust(req: express.Request, res: express.Response) {
@@ -17551,6 +18549,24 @@ async function startServer() {
 
   // Espace prestataire : candidature, validation Fondateur, interventions, offres d'abonnement
   registerPartnerRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticateFirebaseRequest,
+    rejectIfEmailUnverified,
+    assertModuleOperationalForCitizen,
+    verifyFounderAuth,
+    consumeFirestoreRateLimit,
+    founderUid: FOUNDER_UID,
+    pushFounder: (title, body, data) => { sendFounderPushNotification(title, body, data).catch(() => {}); }
+  });
+  registerFounderGateRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticateFirebaseRequest,
+    verifyFounderAuth,
+    sendAlerts: sendFounderIntrusionAlerts,
+  });
+  registerGamificationRoutes(app, gamificationDeps);
+  registerDirectoryRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth });
+  registerPartnerChoiceRoutes(app, {
     getAdminDb: () => adminDb,
     authenticateFirebaseRequest,
     rejectIfEmailUnverified,
@@ -18942,7 +19958,8 @@ async function startServer() {
         specialOfferLabel,
         offerEndsAt,
         active,
-        sortOrder
+        sortOrder,
+        totalSmsCap
       } = req.body || {};
 
       const cleanId = String(id || "").trim();
@@ -18968,6 +19985,12 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "maxAutoContacts doit être un entier compris entre 1 et 5." });
       }
 
+      // Plafond total de SMS serveur du pack (0 / vide = pas de plafond)
+      const numTotalSmsCap = (totalSmsCap === undefined || totalSmsCap === null || totalSmsCap === "") ? 0 : Number(totalSmsCap);
+      if (!Number.isInteger(numTotalSmsCap) || numTotalSmsCap < 0 || numTotalSmsCap > 100000) {
+        return res.status(400).json({ success: false, error: "totalSmsCap doit être un entier compris entre 0 et 100000 (0 = sans plafond)." });
+      }
+
       const parsedOrigPrice = (originalPriceXof === null || originalPriceXof === undefined || originalPriceXof === "")
         ? null
         : Number(originalPriceXof);
@@ -18985,6 +20008,7 @@ async function startServer() {
         durationDays: numDurationDays,
         dailySosSmsLimit: numDailyLimit,
         maxAutoContacts: numMaxContacts,
+        totalSmsCap: numTotalSmsCap,
         badge: badge ? String(badge).trim() : null,
         popular: Boolean(popular),
         isSpecialOffer: Boolean(isSpecialOffer || (validOrigPrice && validOrigPrice > numPriceXof)),
@@ -21583,6 +22607,8 @@ async function startServer() {
 
   // 11b. POST /api/auth/send-verification-email : Envoi souverain de l'e-mail de validation d'adresse via Resend
   app.post("/api/auth/send-verification-email", handleSendVerificationEmail);
+  // 11c. POST /api/auth/password-reset : e-mail de réinitialisation du mot de passe avec expéditeur « AfriSOS » (secours : Firebase)
+  app.post("/api/auth/password-reset", handlePasswordResetEmail);
 
   // 3c. User: Équiper ou déséquiper un cosmétique (cadre, aura, accessoire, avatar)
   app.post("/api/avatars/equip", async (req, res) => {
@@ -22314,7 +23340,7 @@ async function startServer() {
       userData.isFounder === true ||
       userData.role === 'SUPER_FOUNDER' ||
       userData.role === 'FOUNDER' ||
-      (userData.email && userData.email.toLowerCase() === 'jhs.kmj7@gmail.com')
+      (userData.email && isFounderEmailHash(userData.email))
     ) {
       return { success: false, error: "PROTECTION SOUVERAINE : Le compte Fondateur ne peut pas être supprimé." };
     }
@@ -22498,11 +23524,21 @@ async function startServer() {
       if (!/^AFRI-[A-Z0-9]{6}$/.test(code)) return res.status(400).json({ success: false, error: "Code invalide." });
       const codeRef = adminDb.collection("referralCodes").doc(code);
       const redemptionRef = adminDb.collection("referralRedemptions").doc(authUser.uid);
+      // Le parrainage est réservé aux NOUVEAUX comptes (créés il y a moins de 7 jours).
+      const REFERRAL_NEW_ACCOUNT_DAYS = 7;
+      const authRecord = adminAuth ? await adminAuth.getUser(authUser.uid).catch(() => null) : null;
+      const createdMs = authRecord?.metadata?.creationTime ? Date.parse(authRecord.metadata.creationTime) : NaN;
+      if (Number.isFinite(createdMs) && Date.now() - createdMs > REFERRAL_NEW_ACCOUNT_DAYS * 24 * 3600 * 1000) {
+        return res.status(403).json({ success: false, error: "Le code de parrainage est réservé aux nouveaux comptes (créés depuis moins de 7 jours).", code: "NOT_NEW_ACCOUNT" });
+      }
       const result = await adminDb.runTransaction(async (tx) => {
         const [codeSnap, redSnap] = await Promise.all([tx.get(codeRef), tx.get(redemptionRef)]);
         if (!codeSnap.exists) return "INVALID";
         if (redSnap.exists) return "ALREADY";
         if (codeSnap.data()?.ownerUid === authUser.uid) return "SELF";
+        // Anti-échange : si le parrain a lui-même utilisé un code de CE compte, on refuse.
+        const ownerRed = await tx.get(adminDb!.collection("referralRedemptions").doc(String(codeSnap.data()?.ownerUid)));
+        if (ownerRed.exists && ownerRed.data()?.referrerUid === authUser.uid) return "RECIPROCAL";
         tx.set(redemptionRef, {
           referrerUid: codeSnap.data()?.ownerUid,
           code,
@@ -22514,6 +23550,7 @@ async function startServer() {
       });
       if (result === "INVALID") return res.status(404).json({ success: false, error: "Ce code n'existe pas." });
       if (result === "ALREADY") return res.status(409).json({ success: false, error: "Tu as déjà utilisé un code de parrainage." });
+      if (result === "RECIPROCAL") return res.status(409).json({ success: false, error: "Échange de codes refusé : ce compte t'a déjà utilisé comme parrain." });
       if (result === "SELF") return res.status(400).json({ success: false, error: "Tu ne peux pas utiliser ton propre code." });
       const granted = await processReferralRewards(authUser.uid);
       return res.status(200).json({ success: true, welcomeTokens: granted.welcomeTokens });
@@ -24040,7 +25077,7 @@ async function startServer() {
         userData.isFounder === true ||
         userData.role === 'SUPER_FOUNDER' ||
         userData.role === 'FOUNDER' ||
-        (authUser.email && authUser.email.toLowerCase() === 'jhs.kmj7@gmail.com')
+        (authUser.email && isFounderEmailHash(authUser.email))
       ) {
         return res.status(403).json({ success: false, error: "Le compte Fondateur ne peut pas être mis en corbeille ni supprimé." });
       }
@@ -24088,6 +25125,25 @@ async function startServer() {
         await adminAuth.revokeRefreshTokens(authUser.uid);
       } catch (authDisableErr: any) {
         console.warn(`[Account Delete Request] Remarque désactivation Auth pour ${authUser.uid}:`, authDisableErr?.message || authDisableErr);
+      }
+
+      // 5. Le code de parrainage disparaît immédiatement (il sera recréé si le compte est restauré)
+      try {
+        const ownerRef = adminDb.collection("referralOwners").doc(authUser.uid);
+        const ownerSnap = await ownerRef.get();
+        const refCode = ownerSnap.exists ? String(ownerSnap.data()?.code || "") : "";
+        if (refCode) {
+          const codeRef = adminDb.collection("referralCodes").doc(refCode);
+          const codeSnap = await codeRef.get();
+          await adminDb.collection("accountTrash").doc(authUser.uid).set(
+            { referralCode: refCode, referralCount: Number(codeSnap.data()?.count || 0) },
+            { merge: true }
+          );
+          await codeRef.delete();
+          await ownerRef.delete();
+        }
+      } catch (refErr) {
+        console.warn("[Account Delete Request] Retrait du code de parrainage:", refErr);
       }
 
       console.log(`[Account Delete Request] Compte ${authUser.uid} mis en corbeille jusqu'au ${scheduledFor}`);
@@ -24161,11 +25217,19 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "Identifiant uid obligatoire." });
       }
 
-      // 1. Réactiver le compte dans Auth
+      // 1. Réactiver le compte dans Auth (si cela échoue, on le dit : sinon le citoyen ne pourrait pas se reconnecter)
       try {
         await adminAuth.updateUser(uid, { disabled: false });
+        const verif = await adminAuth.getUser(uid);
+        if (verif.disabled) throw new Error("Le compte est toujours désactivé.");
       } catch (authEnableErr: any) {
-        console.warn(`[Founder Trash Restore] Remarque réactivation Auth pour ${uid}:`, authEnableErr?.message || authEnableErr);
+        console.error(`[Founder Trash Restore] Échec réactivation Auth pour ${uid}:`, authEnableErr?.message || authEnableErr);
+        return res.status(500).json({
+          success: false,
+          error: authEnableErr?.code === 'auth/user-not-found'
+            ? "Ce compte n'existe plus dans le système de connexion : la restauration est impossible."
+            : "Impossible de réactiver la connexion de ce compte. Réessaie dans un instant."
+        });
       }
 
       // 2. Réinitialiser la fiche utilisateur
@@ -24176,6 +25240,22 @@ async function startServer() {
         deletionScheduledFor: null,
         updatedAt: new Date().toISOString()
       }, { merge: true });
+
+      // 2 bis. Rendre son code de parrainage (s'il n'a pas été repris entre-temps)
+      try {
+        const trashSnap = await adminDb.collection("accountTrash").doc(uid).get();
+        const savedCode = String(trashSnap.data()?.referralCode || "");
+        if (savedCode) {
+          const codeRef = adminDb.collection("referralCodes").doc(savedCode);
+          if (!(await codeRef.get()).exists) {
+            const nowIso = new Date().toISOString();
+            await codeRef.set({ ownerUid: uid, count: Number(trashSnap.data()?.referralCount || 0), createdAt: nowIso });
+            await adminDb.collection("referralOwners").doc(uid).set({ code: savedCode, createdAt: nowIso });
+          }
+        }
+      } catch (refErr) {
+        console.warn("[Founder Trash Restore] Code de parrainage:", refErr);
+      }
 
       // 3. Supprimer de la corbeille
       await adminDb.collection("accountTrash").doc(uid).delete();
@@ -25370,6 +26450,93 @@ function buildAfriSOSVerificationEmailContent(verificationLink: string): { html:
   ].join("\n");
 
   return { html, text };
+}
+
+function buildAfriSOSPasswordResetEmailContent(resetLink: string): { html: string; text: string } {
+  const base = buildAfriSOSVerificationEmailContent(resetLink);
+  const html = base.html
+    .split("Bienvenue sur AfriSOS").join("Réinitialise ton mot de passe")
+    .replace(
+      "Tu viens de créer ton compte AfriSOS, l'application qui veille sur ta sécurité et celle de ta communauté. Confirme ton adresse e-mail pour l'activer.",
+      "Tu as demandé à réinitialiser ton mot de passe AfriSOS. Touche le bouton ci-dessous pour en choisir un nouveau."
+    )
+    .replace("Valider mon adresse", "Choisir un nouveau mot de passe")
+    .replace(
+      "Pas reçu ou le lien ne marche pas ? Regarde aussi dans tes spams, puis demande un nouvel e-mail depuis l'application.",
+      "Pas reçu ou le lien ne marche pas ? Regarde aussi dans tes spams, puis refais la demande depuis l'application."
+    )
+    .replace(
+      "Si tu n'as pas créé de compte AfriSOS, ignore simplement ce message.",
+      "Si tu n'es pas à l'origine de cette demande, ignore simplement ce message : ton mot de passe ne change pas."
+    );
+  const text = [
+    "AfriSOS",
+    "",
+    "Réinitialise ton mot de passe",
+    "",
+    "Tu as demandé à réinitialiser ton mot de passe AfriSOS. Ouvre ce lien pour en choisir un nouveau :",
+    resetLink,
+    "",
+    "Si tu n'es pas à l'origine de cette demande, ignore simplement ce message : ton mot de passe ne change pas.",
+    "",
+    "L'équipe AfriSOS"
+  ].join("\n");
+  return { html, text };
+}
+
+// POST /api/auth/password-reset : e-mail de réinitialisation envoyé par AfriSOS (expéditeur « AfriSOS »), réponse toujours neutre.
+export async function handlePasswordResetEmail(req: express.Request, res: express.Response) {
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      return res.status(400).json({ success: false, error: "INVALID_EMAIL" });
+    }
+    if (!adminAuth || !adminDb) return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+
+    const ipRl = await consumeFirestoreRateLimit({ scope: "auth_pwreset_ip", subject: getClientIpAddress(req), max: 20, windowMs: 60 * 60 * 1000 } as any);
+    const emailHash = crypto.createHash("sha256").update(email).digest("hex").slice(0, 32);
+    const mailRl = await consumeFirestoreRateLimit({ scope: "auth_pwreset_email", subject: emailHash, max: 3, windowMs: 60 * 60 * 1000 } as any);
+    if (!ipRl.allowed || !mailRl.allowed) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED" });
+    }
+
+    const resendApiKey = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
+    if (!resendApiKey || typeof adminAuth.generatePasswordResetLink !== "function") {
+      return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+    }
+
+    let link = "";
+    try {
+      const generated = await adminAuth.generatePasswordResetLink(email, { url: "https://afrisos.online", handleCodeInApp: false });
+      const oobCode = (new URL(generated).searchParams.get("oobCode") || "").trim();
+      if (!oobCode) return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+      link = `https://afrisos.online/auth/action?mode=resetPassword&oobCode=${encodeURIComponent(oobCode)}&continueUrl=https%3A%2F%2Fafrisos.online&lang=fr`;
+    } catch (e: any) {
+      // Compte inexistant : réponse neutre (aucune fuite sur l'existence d'une adresse)
+      if (e?.code === "auth/user-not-found" || e?.errorInfo?.code === "auth/user-not-found") {
+        return res.status(200).json({ success: true });
+      }
+      return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+    }
+
+    const { html, text } = buildAfriSOSPasswordResetEmailContent(link);
+    const resp = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: "AfriSOS <noreply@afrisos.online>",
+        reply_to: "afrisos.app@gmail.com",
+        to: email,
+        subject: "Réinitialise ton mot de passe AfriSOS",
+        html,
+        text
+      })
+    });
+    if (!resp.ok) return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+    return res.status(200).json({ success: true });
+  } catch {
+    return res.status(503).json({ success: false, error: "UNAVAILABLE" });
+  }
 }
 
 export async function handleSendVerificationEmail(req: express.Request, res: express.Response) {

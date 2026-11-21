@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
+import { MissionsPanel } from '../shared/MissionsPanel';
+import { InfoBubble } from '../ui/InfoBubble';
 import { resetViewScrollPosition } from '../Navigation/ViewScrollContainer';
 import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
@@ -334,7 +336,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const showProgression = checkVisible('profile_progression');
   const showMyPublications = checkVisible('profile_my_publications') && checkVisible('publications');
   // Le parrainage fonctionne seul (module referral_share) ou via la Communauté de confiance
-  const showReferralShortcut = checkVisible('referral_share') || (checkVisible('community_trust') && checkVisible('referral'));
+  const showReferralShortcut = !isGuest && Boolean(firebaseUser) && (checkVisible('referral_share') || (checkVisible('community_trust') && checkVisible('referral')));
   const showStyleShopShortcut = checkVisible('style_shop');
   const showWheelShortcut = checkVisible('wheel_fortune');
   const equippedNameColor = getStyleItem((user as any)?.styleNameColor)?.value;
@@ -405,6 +407,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Score de confiance citoyen (mesure uniquement — userTrust/{uid})
   const [citizenReliabilityScore, setCitizenReliabilityScore] = useState<number | null>(null);
+  const [citizenTrustCounts, setCitizenTrustCounts] = useState<{ confirmed: number; contested: number; reports: number | null } | null>(null);
+  const communityPctOwn: number | null = citizenTrustCounts && citizenTrustCounts.reports ? Math.max(0, Math.min(100, Math.round((citizenTrustCounts.confirmed / citizenTrustCounts.reports) * 100))) : null;
 
   useEffect(() => {
     if (isGuest) {
@@ -426,6 +430,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             if (!cancelled) {
               setCitizenReliabilityScore(
                 typeof data?.score === 'number' ? data.score : null
+              );
+              setCitizenTrustCounts(
+                typeof data?.score === 'number'
+                  ? { confirmed: Number(data.confirmedCount) || 0, contested: Number(data.contestedCount) || 0, reports: typeof data.reportsCount === 'number' ? data.reportsCount : null }
+                  : null
               );
               return;
             }
@@ -539,13 +548,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editAvatar, setEditAvatar] = useState(effectivePrivateAvatar || '');
   const [avatarChangedInForm, setAvatarChangedInForm] = useState(false);
   const [editPublicAvatar, setEditPublicAvatar] = useState<string>(() =>
-    isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
-      ? user.publicAvatar!
+    isSimplePublicAvatarUrl((user as any).anonymousAvatar || user.publicAvatar) && ((user as any).anonymousAvatar || user.publicAvatar) !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
+      ? ((user as any).anonymousAvatar || user.publicAvatar)!
       : ''
   );
   const [publicAvatarChangedInForm, setPublicAvatarChangedInForm] = useState(false);
   const [savedPublicAvatar, setSavedPublicAvatar] = useState<string | null>(null);
-  const effectivePublicAvatar = savedPublicAvatar || user.publicAvatar;
+  const effectivePublicAvatar = savedPublicAvatar || (user as any).anonymousAvatar || user.publicAvatar;
   const [purchasedPublicPseudo, setPurchasedPublicPseudo] = useState<string | null>(null);
   const stablePublicAnonymousName = useMemo(() => {
     const candidate = (purchasedPublicPseudo || user.publicPseudo || '').trim();
@@ -1981,6 +1990,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </button>
               </div>
             )}
+            {/* Solde visible même si le Wallet est éteint : consultable, mais pas utilisable */}
+            {!isGuest && !(isAvatarShopActiveAndVisible && showWallet) && userTokenBalance > 0 && (
+              <div className="flex items-center gap-2 mt-1.5 pt-1.5 border-t border-gray-100 dark:border-gray-800">
+                <div
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#8A6A12] dark:text-[#FFE58F] font-mono font-bold text-[10.5px]"
+                  title="Tes jetons sont gardés. Ils seront utilisables à l'ouverture du Wallet."
+                  data-testid="profile-token-balance-locked"
+                >
+                  <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>🪙 {userTokenBalance.toLocaleString('fr-FR')} jetons · bientôt utilisables</span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -2064,9 +2086,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1">
                 Score de Confiance Communautaire
+                <InfoBubble variant="icon" title="Deux notes différentes" long>
+                  <p><b>Confiance communautaire (en %)</b> : la part de tes signalements que d'autres citoyens ont confirmés. 7 confirmés sur 10 = 70 %.</p>
+                  <p><b>Indice de fiabilité (sur 100)</b> : une note qui part de 50 et monte quand tes signalements sont confirmés par des citoyens présents sur place, et baisse quand ils sont contestés ou jugés faux. Calculée sur les 90 derniers jours, elle ne bouge pas de plus de 10 points par jour.</p>
+                  <p>Les votes faits de chez soi, sans être sur place, ne comptent pas dans ces deux notes.</p>
+                </InfoBubble>
               </span>
               <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono text-sm">
-                {isFounder ? 99 : (user.trustScore || 50)} / 100
+                {isFounder ? '99 %' : (communityPctOwn !== null ? `${communityPctOwn} %` : 'Pas encore calculé')}
               </span>
             </div>
 
@@ -2074,20 +2101,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="w-full h-2.5 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden p-0.5 border border-gray-300 dark:border-gray-700/50">
               <div 
                 className="h-full rounded-full bg-gradient-to-r from-[#A98720] via-[#D4AF37] to-emerald-400 transition-all duration-500"
-                style={{ width: `${Math.min(100, Math.max(10, isFounder ? 99 : (user.trustScore || 50)))}%` }}
+                style={{ width: `${isFounder ? 99 : Math.max(0, Math.min(100, communityPctOwn ?? 0))}%` }}
               />
             </div>
 
             <p className="text-[10px] text-gray-500 dark:text-gray-400 flex items-center gap-1.5 pt-0.5 leading-normal">
               <Info className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-              <span>Calculé automatiquement selon vos confirmations fiables et validations de terrain.</span>
+              <span>{isFounder ? 'Compte Fondateur.' : (citizenTrustCounts && citizenTrustCounts.reports ? `${citizenTrustCounts.confirmed} signalement(s) confirmé(s) par d'autres citoyens sur ${citizenTrustCounts.reports}.` : 'Part de vos signalements confirmés par d\'autres citoyens.')}</span>
             </p>
 
             <p
               data-testid="profile-reliability-index"
               className="text-[11px] text-gray-500 dark:text-gray-400 font-mono pt-1 border-t border-gray-200/60 dark:border-gray-800/60"
             >
-              Indice de fiabilité : {citizenReliabilityScore !== null ? `${citizenReliabilityScore}/100` : 'Pas encore calculé'}
+              Indice de fiabilité : {isFounder ? '99/100' : (citizenReliabilityScore !== null ? `${citizenReliabilityScore}/100` : 'Pas encore calculé')}
             </p>
           </div>
         )}
@@ -2612,6 +2639,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </span>
               </div>
             </div>
+
+            <MissionsPanel />
 
             {/* Sections par catégorie */}
             {CATEGORY_ORDER.map(({ key: catKey, title, icon }) => {
@@ -3149,7 +3178,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       />
 
       {/* Roue Fondateur : activer / masquer la Boutique de style depuis le profil */}
-      <FounderModuleGear ids={['referral_share', 'style_shop', 'wheel_fortune']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨) et Roue à jetons (bouton 🎡) : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
+      <FounderModuleGear ids={['referral_share', 'style_shop', 'wheel_fortune', 'outage_radar_card', 'report_scam_hint', 'partner_reputation', 'partner_choice']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨), Roue à jetons (bouton 🎡), Radar des coupures (accueil), Alerte anti-arnaque (signalement) et Réputation des prestataires : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
 
       {/* Boutique de style Modal */}
       <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} onChanged={() => { if (onUserDataChanged) onUserDataChanged(); }} />

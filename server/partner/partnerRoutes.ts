@@ -1,3 +1,4 @@
+import { proximity } from "../../src/shared/partnerMatching";
 import express from "express";
 import {
   DEFAULT_PARTNER_PLANS,
@@ -32,6 +33,10 @@ export interface PartnerRoutesDeps {
   ) => Promise<{ allowed: boolean; status?: number; error?: string }>;
   verifyFounderAuth: (req: express.Request) => Promise<{ authorized: boolean; uid?: string; email?: string; error?: string }>;
   consumeFirestoreRateLimit?: (options: any, db?: any) => Promise<{ allowed: boolean }>;
+  /** Identifiant du Fondateur : reçoit les notifications de modération (signalements, avis). */
+  founderUid?: string;
+  /** Push temps réel au Fondateur (non bloquant). */
+  pushFounder?: (title: string, body: string, data: any) => void;
 }
 
 const APPLICATION_FOLDER = "partners/applications";
@@ -54,6 +59,8 @@ async function loadPlansConfig(db: any): Promise<PartnerPlansConfig> {
   }
   return normalizePartnerPlansConfig(DEFAULT_PARTNER_PLANS);
 }
+
+const FOUNDER_NOTIFY_UID = "kdeTDfUnE9PlbxzXAA4o5d4gcVw2";
 
 async function notifyUser(db: any, uid: string, title: string, message: string, metadata?: Record<string, unknown>) {
   if (!uid) return;
@@ -225,7 +232,45 @@ function jobView(id: string, r: any, forOpenList: boolean) {
     lat: r.location?.lat ?? null,
     lng: r.location?.lng ?? null,
     commission: r.partnerCommission || null,
+    // Le numéro du client n'apparaît qu'une fois l'intervention acceptée.
+    clientPhone: ["ACCEPTED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(String(r.status)) ? cleanText(r.clientPhone, 24) : null,
   };
+}
+
+/**
+ * Passage automatique (toutes les 15 min, lancé par server.ts) : rappels au client à 2 h / 12 h / 24 h,
+ * puis validation automatique à 24 h. Même logique que le déclenchement à l'ouverture de l'espace prestataire
+ * (les rappels déjà envoyés sont mémorisés, donc rien n'est envoyé deux fois).
+ */
+export async function runPartnerCommissionTick(db: any): Promise<{ reminded: number; settled: number }> {
+  let reminded = 0;
+  let settled = 0;
+  const snap = await db.collection("serviceRequests").where("partnerCommission.status", "==", "PENDING_CONFIRMATION").limit(100).get();
+  const nowMs = Date.now();
+  for (const d of snap.docs) {
+    const r: any = d.data();
+    const pc = r.partnerCommission;
+    if (!pc) continue;
+    try {
+      if (r.completedAt && r.userId) {
+        const age = (nowMs - Date.parse(r.completedAt)) / 3600000;
+        const sent: string[] = Array.isArray(pc.remindersSent) ? pc.remindersSent : [];
+        const due = [2, 12, 24].filter(h => age >= h && !sent.includes(`h${h}`));
+        if (due.length) {
+          await d.ref.update({ "partnerCommission.remindersSent": [...sent, ...due.map(h => `h${h}`)] });
+          await notifyUser(db, r.userId, "Votre intervention est-elle terminée ?", "Confirmez dans Services : le travail a-t-il été fait ? Sans réponse, elle sera validée automatiquement 24 h après la fin.", { requestId: d.id, reminder: `h${due[due.length - 1]}` });
+          reminded += 1;
+        }
+      }
+      if (pc.dueAt && Date.parse(pc.dueAt) <= nowMs) {
+        const sr = await settleCommission(db, d.id, "AUTO_24H");
+        if (sr.ok) settled += 1;
+      }
+    } catch (e: any) {
+      console.warn("[partner tick]", d.id, e?.message || e);
+    }
+  }
+  return { reminded, settled };
 }
 
 export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesDeps) {
@@ -236,6 +281,8 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
     assertModuleOperationalForCitizen,
     verifyFounderAuth,
     consumeFirestoreRateLimit,
+    founderUid,
+    pushFounder,
   } = deps;
 
   /** Identification + e-mail vérifié + module « services » actif + base disponible. */
@@ -520,6 +567,18 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         submittedAt: prevApp?.status === "PENDING" ? prevApp.submittedAt || nowIso : nowIso,
         lastEditedAt: prevApp?.status === "PENDING" ? nowIso : null,
       });
+      // Notifications en temps réel : le Fondateur est prévenu, le candidat reçoit un accusé de réception.
+      const isEdit = prevApp?.status === "PENDING";
+      await notifyUser(
+        db,
+        FOUNDER_NOTIFY_UID,
+        isEdit ? "Candidature prestataire modifiée" : "Nouvelle candidature prestataire",
+        `${businessName} (${fullName}) — classement ${classification.tier}, ${classification.score}/100.${classification.flags.length ? ` ⚠ ${classification.flags[0]}` : ""}`,
+        { kind: "partner_application", applicantUid: authUser.uid, tier: classification.tier }
+      );
+      if (!isEdit) {
+        await notifyUser(db, authUser.uid, "Candidature reçue", "Votre dossier est bien arrivé. Vous serez prévenu dès qu'il aura été examiné.", { kind: "partner_application_received" });
+      }
       return res.json({ success: true, message: "Candidature envoyée. Elle sera examinée par l'équipe AfriSOS." });
     } catch (err: any) {
       console.error("[partner/apply]", err?.message || err);
@@ -577,14 +636,45 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       const open = openSnap.docs
         .map((d: any) => ({ id: d.id, ...d.data() }))
         .filter((r: any) => (r.createdAt || "") >= cutoffIso && !(r.rejectedPartnerIds || []).includes(partner.id))
-        .sort((a: any, b: any) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        // Demande réservée à un prestataire choisi (payant) : les autres la voient seulement à la fin du délai.
+        .filter((r: any) => !(r.chosenPartnerId && r.chosenPartnerId !== partner.id && r.choiceStatus === "PENDING" && String(r.choiceExpiresAt || "") > new Date().toISOString()))
+        .map((r: any) => ({ r, px: proximity(partner.data.location, r.location) }))
+        // Proximité d'abord : on n'affiche pas une demande située hors de la zone du prestataire.
+        .filter(x => x.px.inRange)
+        .sort((a: any, b: any) => {
+          const da = a.px.distanceKm, db2 = b.px.distanceKm;
+          if (da !== null && db2 !== null && da !== db2) return da - db2;
+          if ((da === null) !== (db2 === null)) return da === null ? 1 : -1;
+          return String(b.r.createdAt).localeCompare(String(a.r.createdAt));
+        })
         .slice(0, 20)
-        .map((r: any) => jobView(r.id, r, true));
+        .map((x: any) => ({
+          ...jobView(x.r.id, x.r, true),
+          distanceKm: x.px.distanceKm,
+          chosenForMe: x.r.chosenPartnerId === partner.id && x.r.choiceStatus === "PENDING" && String(x.r.choiceExpiresAt || "") > new Date().toISOString(),
+          choiceExpiresAt: x.r.chosenPartnerId === partner.id ? x.r.choiceExpiresAt || null : null,
+        }));
 
       // Règlement automatique : commissions non contestées 24 h après la fin de l'intervention.
       const nowMs = Date.now();
       for (const d of mineSnap.docs) {
         const pc = (d.data() as any).partnerCommission;
+        // Rappels au client (2 h, 12 h, 24 h après la fin) tant qu'il n'a pas confirmé.
+        if (pc && pc.status === "PENDING_CONFIRMATION" && (d.data() as any).completedAt) {
+          try {
+            const age = (nowMs - Date.parse((d.data() as any).completedAt)) / 3600000;
+            const sent: string[] = Array.isArray(pc.remindersSent) ? pc.remindersSent : [];
+            const due = [2, 12, 24].filter(h => age >= h && !sent.includes(`h${h}`));
+            const citizen = (d.data() as any).userId;
+            if (due.length && citizen) {
+              const key = `h${due[due.length - 1]}`;
+              await d.ref.update({ "partnerCommission.remindersSent": [...sent, ...due.map(h => `h${h}`)] });
+              await notifyUser(db, citizen, "Votre intervention est-elle terminée ?", "Confirmez dans Services : le travail a-t-il été fait ? Sans réponse, elle sera validée automatiquement 24 h après la fin.", { requestId: d.id, reminder: key });
+            }
+          } catch (e: any) {
+            console.warn("[partner] rappel client", e?.message || e);
+          }
+        }
         if (pc && pc.status === "PENDING_CONFIRMATION" && pc.dueAt && Date.parse(pc.dueAt) <= nowMs) {
           try {
             const sr = await settleCommission(db, d.id, "AUTO_24H");
@@ -662,13 +752,22 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           .where("status", "in", PARTNER_ACTIVE_STATUSES)
           .limit(50)
           .get();
-        activeCount = activeSnap.size;
+        // Seules les interventions réellement acceptées comptent (pas les demandes simplement envoyées).
+        activeCount = activeSnap.docs.filter((d: any) => !['SENT', 'MATCHED'].includes(String(d.data()?.status))).length;
         if (activeCount >= plan.maxActiveJobs) {
           return res.status(409).json({
             success: false,
             error: `Limite atteinte : votre offre ${plan.name} permet ${plan.maxActiveJobs} intervention(s) en même temps. Terminez-en une ou passez à une offre supérieure.`,
           });
         }
+      }
+
+      let partnerPhoneForClient = "";
+      if (action === "ACCEPT") {
+        try {
+          const cs = await db.collection("partners").doc(partner.id).collection("private").doc("contact").get();
+          partnerPhoneForClient = cs.exists ? String((cs.data() as any)?.contactPhone || "").slice(0, 24) : "";
+        } catch { /* sans numéro : le client passera par AfriSOS */ }
       }
 
       let citizenToNotify: string | null = null;
@@ -692,7 +791,45 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           if (r.assignedPartnerId && r.assignedPartnerId !== partner.id) {
             return { status: 409, body: { success: false, error: "Un autre prestataire l'a déjà prise." } };
           }
-          tx.update(reqRef, { status: t.to, assignedPartnerId: partner.id, acceptedAt: nowIso, updatedAt: nowIso });
+          // Garde-fou final, DANS la transaction : le solde doit couvrir la commission de cette
+          // intervention + celles déjà acceptées + celles terminées mais pas encore prélevées.
+          // Deux clics rapides sur deux demandes ne peuvent donc pas passer ensemble.
+          const accRefTx = db.collection("creditAccounts").doc(authUser.uid);
+          const activeQ = db.collection("serviceRequests").where("assignedPartnerId", "==", partner.id).where("status", "in", PARTNER_ACTIVE_STATUSES).limit(50);
+          const [partnerTx, accTx, activeTx] = await Promise.all([tx.get(partnerRef), tx.get(accRefTx), tx.get(activeQ)]);
+          void partnerTx; // lecture volontaire : sert de verrou entre deux acceptations simultanées
+          let reserved = 0;
+          let acceptedCount = 0;
+          for (const d of activeTx.docs) {
+            const x: any = d.data();
+            if (d.id === requestId || ["SENT", "MATCHED"].includes(String(x.status))) continue;
+            acceptedCount += 1;
+            reserved += computePartnerCommission(Number(x.estimatedPrice) || 0, plan.commissionRate).commission;
+          }
+          let unconfirmedCount = 0;
+          try {
+            const pendQ = db.collection("serviceRequests").where("assignedPartnerId", "==", partner.id).where("partnerCommission.status", "in", ["PENDING_CONFIRMATION", "DISPUTED"]).limit(50);
+            const pendTx = await tx.get(pendQ);
+            for (const d of pendTx.docs) {
+              reserved += Number((d.data() as any).partnerCommission?.commissionXof) || 0;
+              if ((d.data() as any).partnerCommission?.status === "PENDING_CONFIRMATION") unconfirmedCount += 1;
+            }
+          } catch (e) {
+            console.warn("[partner] lecture commissions en attente impossible:", (e as any)?.message || e);
+          }
+          if (plan.maxActiveJobs !== null && acceptedCount >= plan.maxActiveJobs) {
+            return { status: 409, body: { success: false, error: `Limite atteinte : votre offre ${plan.name} permet ${plan.maxActiveJobs} intervention(s) en même temps. Terminez-en une ou passez à une offre supérieure.` } };
+          }
+          if (unconfirmedCount >= plan.maxUnconfirmedJobs) {
+            return { status: 409, body: { success: false, error: `Vous avez ${unconfirmedCount} intervention(s) terminée(s) en attente de confirmation du client. Votre offre ${plan.name} en permet ${plan.maxUnconfirmedJobs}. Dès qu'un client confirme (ou après 24 h), vous pourrez accepter une nouvelle demande, ou passez à une offre supérieure.` } };
+          }
+          const thisCommission = computePartnerCommission(Number(r.estimatedPrice) || 0, plan.commissionRate).commission;
+          const needed = reserved + thisCommission;
+          const walletNow = Number((accTx.data() as any)?.availableCredits) || 0;
+          if (thisCommission > 0 && walletNow < needed) {
+            return { status: 402, body: { success: false, error: `Solde insuffisant : gardez au moins ${needed.toLocaleString()} FCFA dans votre Wallet pour couvrir les commissions de vos interventions en cours (vous avez ${walletNow.toLocaleString()} FCFA).` } };
+          }
+          tx.update(reqRef, { status: t.to, assignedPartnerId: partner.id, acceptedAt: nowIso, updatedAt: nowIso, ...(partnerPhoneForClient ? { partnerPhone: partnerPhoneForClient } : {}) });
           return { status: 200, body: { success: true, status: t.to } };
         }
 
@@ -757,6 +894,151 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
   // ---------------------------------------------------------------------------
   // Abonnement à une offre payante (débit des crédits AfriSOS)
   // ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
+  // Profil public & portfolio du prestataire
+  // ---------------------------------------------------------------------------
+  function sanitizeProfile(raw: any) {
+    const list = (v: unknown, max: number, len: number) =>
+      (Array.isArray(v) ? v : []).map(x => cleanText(x, len)).filter(Boolean).slice(0, max);
+    const prices = (Array.isArray(raw?.prices) ? raw.prices : [])
+      .map((x: any) => ({ label: cleanText(x?.label, 60), price: Math.max(0, Math.min(10_000_000, Math.round(Number(x?.price) || 0))) }))
+      .filter((x: any) => x.label)
+      .slice(0, 10);
+    const portfolio = (Array.isArray(raw?.portfolio) ? raw.portfolio : [])
+      .map((x: any, i: number) => ({
+        id: cleanText(x?.id, 40) || `p${Date.now().toString(36)}${i}`,
+        url: String(x?.url || "").trim().slice(0, 600),
+        caption: cleanText(x?.caption, 120),
+      }))
+      .filter((x: any) => /^https:\/\//i.test(x.url))
+      .slice(0, 12);
+    const photo = String(raw?.photo || "").trim().slice(0, 600);
+    return {
+      photo: /^https:\/\//i.test(photo) ? photo : "",
+      tagline: cleanText(raw?.tagline, 80),
+      bio: cleanText(raw?.bio, 600),
+      specialties: list(raw?.specialties, 8, 40),
+      prices,
+      hours: cleanText(raw?.hours, 120),
+      zones: cleanText(raw?.zones, 120),
+      portfolio,
+    };
+  }
+
+  // Faits issus du dossier (non modifiables par le prestataire) : expérience, langues, paiements acceptés…
+  async function loadFacts(db: any, uid: string, partnerData: any) {
+    try {
+      const a: any = (await db.collection("partnerApplications").doc(uid).get()).data() || {};
+      return {
+        experienceYears: Math.max(0, Math.round(Number(a.experienceYears) || 0)),
+        languages: Array.isArray(a.languages) ? a.languages.map((x: unknown) => cleanText(x, 20)).filter(Boolean).slice(0, 8) : [],
+        payments: Array.isArray(a.payments) ? a.payments.map((x: unknown) => cleanText(x, 20)).filter(Boolean).slice(0, 8) : [],
+        providerType: cleanText(a.providerType, 20),
+        memberSince: String(partnerData?.createdAt || ""),
+      };
+    } catch {
+      return { memberSince: String(partnerData?.createdAt || "") };
+    }
+  }
+
+  app.get("/api/partner/profile", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    try {
+      const partner = await findPartnerByUid(db, authUser.uid);
+      if (!partner || partner.data.status !== "ACTIVE") {
+        return res.status(403).json({ success: false, error: "Espace réservé aux prestataires validés." });
+      }
+      return res.json({ success: true, profile: { ...sanitizeProfile(partner.data.profile || {}), facts: await loadFacts(db, authUser.uid, partner.data) } });
+    } catch (err: any) {
+      console.error("[partner/profile:get]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/api/partner/profile", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    if (await rateLimited(res, "partner_profile_user", authUser.uid, 40, 60 * 60 * 1000)) return;
+    try {
+      const partner = await findPartnerByUid(db, authUser.uid);
+      if (!partner || partner.data.status !== "ACTIVE") {
+        return res.status(403).json({ success: false, error: "Espace réservé aux prestataires validés." });
+      }
+      const profile = { ...sanitizeProfile(req.body || {}), facts: await loadFacts(db, authUser.uid, partner.data), updatedAt: new Date().toISOString() };
+      await db.collection("partners").doc(partner.id).update({ profile, updatedAt: profile.updatedAt });
+      return res.json({ success: true, profile });
+    } catch (err: any) {
+      console.error("[partner/profile:set]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Statistiques du prestataire (calculées à partir de ses interventions)
+  // ---------------------------------------------------------------------------
+  app.get("/api/partner/stats", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    try {
+      const partner = await findPartnerByUid(db, authUser.uid);
+      if (!partner || partner.data.status !== "ACTIVE") {
+        return res.status(403).json({ success: false, error: "Espace réservé aux prestataires validés." });
+      }
+      const snap = await db.collection("serviceRequests").where("assignedPartnerId", "==", partner.id).limit(300).get();
+      const since30 = Date.now() - 30 * 24 * 3600 * 1000;
+      let completed = 0;
+      let inProgress = 0;
+      let last30 = 0;
+      let earnedNet = 0;
+      let commissionPaid = 0;
+      let commissionPending = 0;
+      const reviews: any[] = [];
+      for (const d of snap.docs) {
+        const r: any = d.data();
+        if (PARTNER_ACTIVE_STATUSES.includes(r.status) && !["SENT", "MATCHED"].includes(r.status)) inProgress += 1;
+        if (r.status === "COMPLETED") {
+          completed += 1;
+          if (Date.parse(r.completedAt || "") >= since30) last30 += 1;
+          const pc = r.partnerCommission;
+          if (pc && !["WAIVED", "REFUNDED"].includes(pc.status)) {
+            earnedNet += Number(pc.partnerNetXof) || 0;
+            if (pc.status === "CHARGED" || pc.status === "PARTIAL") commissionPaid += Number(pc.chargedXof) || 0;
+            if (pc.status === "PENDING_CONFIRMATION" || pc.status === "DISPUTED") commissionPending += Number(pc.commissionXof) || 0;
+          }
+        }
+        if (r.rating?.stars) {
+          reviews.push({ stars: Number(r.rating.stars) || 0, comment: cleanText(r.rating.comment, 300), createdAt: r.rating.createdAt || "" });
+        }
+      }
+      reviews.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      const sums = partner.data.ratingSums || { n: 0 };
+      const n = Number(sums.n) || 0;
+      const avg = (k: string) => (n > 0 ? Math.round(((Number(sums[k]) || 0) / n) * 10) / 10 : 0);
+      return res.json({
+        success: true,
+        stats: {
+          completed,
+          inProgress,
+          last30,
+          earnedNet,
+          commissionPaid,
+          commissionPending,
+          rating: Number(partner.data.rating) || 0,
+          reviewCount: Number(partner.data.reviewCount) || 0,
+          criteria: { punctuality: avg("punctuality"), quality: avg("quality"), price: avg("price"), courtesy: avg("courtesy") },
+          reviews: reviews.slice(0, 10),
+        },
+      });
+    } catch (err: any) {
+      console.error("[partner/stats]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
   app.post("/api/partner/plan/subscribe", async (req, res) => {
     const g = await guard(req, res);
     if (!g) return;
@@ -1126,9 +1408,174 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       });
       if (out.status !== 200) return res.status(out.status).json({ success: false, error: out.error });
       await notifyUser(db, out.partnerUid, "Nouvelle note reçue", `Un client vous a donné ${stars}/5.${comment ? ` « ${comment} »` : ""}`, { requestId });
+      if (founderUid && comment) {
+        await notifyUser(db, founderUid, "Nouveau commentaire sur un prestataire", `${stars}/5 : « ${comment.slice(0, 140)} »`, { kind: "partner_review", requestId });
+        try { pushFounder?.("⭐ Nouvel avis prestataire", `${stars}/5 : ${comment.slice(0, 100)}`, { type: "PARTNER_REVIEW", route: "founder_partners", tag: `afrisos_review_${requestId}`, url: "/?route=founder_partners" }); } catch {}
+      }
       return res.json({ success: true });
     } catch (err: any) {
       console.error("[services/request/rate]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Client : signaler un prestataire (un seul signalement par intervention)
+  // ---------------------------------------------------------------------------
+  const REPORT_REASONS = ["NO_SHOW", "OVERCHARGE", "BAD_BEHAVIOR", "POOR_WORK", "FRAUD", "OTHER"];
+  app.post("/api/services/request/report-partner", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    const requestId = cleanText(req.body?.requestId, 80);
+    const reason = cleanText(req.body?.reason, 30);
+    const details = cleanText(req.body?.details, 500);
+    if (!requestId || !REPORT_REASONS.includes(reason)) {
+      return res.status(400).json({ success: false, error: "Choisissez le motif du signalement." });
+    }
+    if (reason === "OTHER" && details.length < 10) {
+      return res.status(400).json({ success: false, error: "Expliquez en quelques mots (10 caractères minimum)." });
+    }
+    if (await rateLimited(res, "partner_report_user", authUser.uid, 10, 24 * 60 * 60 * 1000)) return;
+    try {
+      const rs = await db.collection("serviceRequests").doc(requestId).get();
+      if (!rs.exists) return res.status(404).json({ success: false, error: "Demande introuvable." });
+      const r: any = rs.data();
+      if (r.userId !== authUser.uid) return res.status(403).json({ success: false, error: "Cette demande n'est pas la vôtre." });
+      if (!r.assignedPartnerId) return res.status(409).json({ success: false, error: "Aucun prestataire n'est lié à cette demande." });
+      const ref = db.collection("partnerReports").doc(requestId);
+      if ((await ref.get()).exists) return res.status(409).json({ success: false, error: "Vous avez déjà signalé ce prestataire pour cette demande." });
+      const ps = await db.collection("partners").doc(r.assignedPartnerId).get();
+      const pd: any = ps.exists ? ps.data() : {};
+      await ref.set({
+        requestId,
+        partnerId: r.assignedPartnerId,
+        partnerUid: pd.userId || null,
+        businessName: pd.businessName || pd.displayName || "",
+        clientUid: authUser.uid,
+        category: r.category || "",
+        reason,
+        details: details || null,
+        status: "OPEN",
+        createdAt: new Date().toISOString(),
+      });
+      if (founderUid) {
+        const label = ({ NO_SHOW: "ne s'est pas présenté", OVERCHARGE: "prix abusif", BAD_BEHAVIOR: "comportement irrespectueux", POOR_WORK: "travail mal fait", FRAUD: "arnaque ou fraude", OTHER: "autre motif" } as Record<string, string>)[reason] || reason;
+        await notifyUser(db, founderUid, "Signalement d'un prestataire", `${pd.businessName || pd.displayName || "Un prestataire"} : ${label}.${details ? ` « ${details.slice(0, 120)} »` : ""}`, { kind: "partner_report", requestId, partnerId: r.assignedPartnerId });
+        try { pushFounder?.("🚩 Prestataire signalé", `${pd.businessName || pd.displayName || "Un prestataire"} : ${label}`, { type: "PARTNER_REPORT", route: "founder_partners", tag: `afrisos_report_${requestId}`, url: "/?route=founder_partners" }); } catch {}
+      }
+      return res.json({ success: true, message: "Merci. AfriSOS examine votre signalement." });
+    } catch (err: any) {
+      console.error("[services/request/report-partner]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Avis publics : les 5 derniers commentaires (anonymes, numéros et liens masqués)
+  // ---------------------------------------------------------------------------
+  const maskContacts = (t: string) =>
+    String(t || "")
+      .replace(/https?:\/\/\S+|www\.\S+/gi, "[lien masqué]")
+      .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[e-mail masqué]")
+      .replace(/\+?\d(?:[\s.\-]?\d){5,}/g, "[numéro masqué]");
+
+  app.get("/api/services/partner-reviews", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    const partnerId = cleanText(req.query?.partnerId, 80);
+    if (!partnerId) return res.status(400).json({ success: false, error: "Prestataire manquant." });
+    if (await rateLimited(res, "partner_reviews_user", authUser.uid, 120, 60 * 60 * 1000)) return;
+    try {
+      const snap = await db.collection("serviceRequests").where("assignedPartnerId", "==", partnerId).limit(300).get();
+      const reviews: any[] = [];
+      for (const d of snap.docs) {
+        const r: any = d.data();
+        const rt = r.rating;
+        if (!rt?.stars || !rt.comment || rt.hidden === true) continue;
+        const comment = maskContacts(cleanText(rt.comment, 300));
+        if (!comment.trim()) continue;
+        reviews.push({ stars: Number(rt.stars) || 0, comment, createdAt: rt.createdAt || "" });
+      }
+      reviews.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      return res.json({ success: true, reviews: reviews.slice(0, 5) });
+    } catch (err: any) {
+      console.error("[services/partner-reviews]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.get("/api/admin/partner/reviews", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const partnerId = cleanText(req.query?.partnerId, 80);
+    if (!partnerId) return res.status(400).json({ success: false, error: "Prestataire manquant." });
+    try {
+      const snap = await f.db.collection("serviceRequests").where("assignedPartnerId", "==", partnerId).limit(300).get();
+      const items: any[] = [];
+      for (const d of snap.docs) {
+        const rt: any = (d.data() as any).rating;
+        if (!rt?.stars || !rt.comment) continue;
+        items.push({ requestId: d.id, stars: Number(rt.stars) || 0, comment: cleanText(rt.comment, 300), createdAt: rt.createdAt || "", hidden: rt.hidden === true });
+      }
+      items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      return res.json({ success: true, items: items.slice(0, 30) });
+    } catch (err: any) {
+      console.error("[admin/partner/reviews]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Chargement impossible." });
+    }
+  });
+
+  app.post("/api/admin/partner/review-hide", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const requestId = cleanText(req.body?.requestId, 80);
+    const hidden = req.body?.hidden === true;
+    if (!requestId) return res.status(400).json({ success: false, error: "Avis introuvable." });
+    try {
+      const ref = f.db.collection("serviceRequests").doc(requestId);
+      const rs = await ref.get();
+      if (!rs.exists || !(rs.data() as any)?.rating) return res.status(404).json({ success: false, error: "Avis introuvable." });
+      await ref.update({ "rating.hidden": hidden });
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[admin/partner/review-hide]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.get("/api/admin/partner/reports", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    try {
+      const snap = await f.db.collection("partnerReports").limit(200).get();
+      const items = snap.docs.map((d: any) => ({ reportId: d.id, ...d.data() }));
+      items.sort((a: any, b: any) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      const counts: Record<string, number> = {};
+      for (const i of items) counts[i.partnerId] = (counts[i.partnerId] || 0) + 1;
+      return res.json({ success: true, items: items.map((i: any) => ({ ...i, partnerReportCount: counts[i.partnerId] || 1 })) });
+    } catch (err: any) {
+      console.error("[admin/partner/reports]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Chargement impossible." });
+    }
+  });
+
+  app.post("/api/admin/partner/reports/resolve", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const reportId = cleanText(req.body?.reportId, 80);
+    const decision = cleanText(req.body?.decision, 20);
+    if (!reportId || !["RESOLVED", "DISMISSED"].includes(decision)) {
+      return res.status(400).json({ success: false, error: "Décision invalide." });
+    }
+    try {
+      const ref = f.db.collection("partnerReports").doc(reportId);
+      if (!(await ref.get()).exists) return res.status(404).json({ success: false, error: "Signalement introuvable." });
+      await ref.update({ status: decision, resolvedAt: new Date().toISOString(), resolvedBy: f.uid || f.email || "founder" });
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[admin/partner/reports/resolve]", err?.message || err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
     }
   });
@@ -1158,6 +1605,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           planExpiresAt: p.planExpiresAt || null,
           commissionOwedXof: p.commissionOwedXof || 0,
           city: p.location?.city || "",
+          profile: p.profile ? { tagline: p.profile.tagline || "", bio: p.profile.bio || "", portfolio: Array.isArray(p.profile.portfolio) ? p.profile.portfolio : [] } : null,
         }));
       return res.json({ success: true, partners });
     } catch (err: any) {
@@ -1195,6 +1643,47 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       return res.json({ success: true, status });
     } catch (err: any) {
       console.error("[admin/partner/status]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // Modération du portfolio : retirer une photo abusive, ou vider tout le profil public.
+  app.post("/api/admin/partner/profile-moderate", async (req, res) => {
+    const f = await founderOnly(req, res);
+    if (!f) return;
+    const partnerId = cleanText(req.body?.partnerId, 128);
+    const action = String(req.body?.action || "");
+    const photoId = cleanText(req.body?.photoId, 60);
+    if (!partnerId || !["REMOVE_PHOTO", "CLEAR_PROFILE"].includes(action) || (action === "REMOVE_PHOTO" && !photoId)) {
+      return res.status(400).json({ success: false, error: "Requête invalide." });
+    }
+    try {
+      const ref = f.db.collection("partners").doc(partnerId);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "Prestataire introuvable." });
+      const nowIso = new Date().toISOString();
+      const current = snap.data()?.profile || {};
+      const next =
+        action === "CLEAR_PROFILE"
+          ? { photo: "", facts: current.facts || null, tagline: "", bio: "", specialties: [], prices: [], hours: "", zones: "", portfolio: [], updatedAt: nowIso, moderatedAt: nowIso }
+          : { ...current, portfolio: (Array.isArray(current.portfolio) ? current.portfolio : []).filter((x: any) => x?.id !== photoId), updatedAt: nowIso, moderatedAt: nowIso };
+      await ref.update({ profile: next, updatedAt: nowIso });
+      try {
+        await f.db.collection("adminAuditLogs").add({ action: `PARTNER_PROFILE_${action}`, targetPartnerId: partnerId, photoId: photoId || null, by: f.uid || f.email || "founder", at: nowIso });
+      } catch {
+        /* journal facultatif */
+      }
+      const owner = snap.data()?.userId;
+      if (owner) {
+        try {
+          await notifyUser(f.db, owner, "Votre profil a été modifié", action === "CLEAR_PROFILE" ? "AfriSOS a retiré le contenu de votre profil public car il ne respecte pas les règles." : "AfriSOS a retiré une photo de votre portfolio car elle ne respecte pas les règles.");
+        } catch {
+          /* notification facultative */
+        }
+      }
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error("[admin/partner/profile-moderate]", err?.message || err);
       return res.status(500).json({ success: false, error: "Erreur serveur." });
     }
   });

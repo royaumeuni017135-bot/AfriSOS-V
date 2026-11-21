@@ -185,6 +185,7 @@ export const ViewScrollContainer: React.FC<ViewScrollContainerProps> = ({
       className={`h-full min-h-0 max-h-full w-full ${
         scrollable ? 'overflow-y-auto overflow-x-hidden no-scrollbar' : 'overflow-hidden'
       } ${padding ? 'px-3 py-3' : ''} ${isActive ? 'block' : 'hidden'} ${className}`}
+      style={{ ['--page-pad' as any]: padding ? '12px' : '0px' }}
       id={`view-scroll-container-${viewKey}`}
     >
       {children}
