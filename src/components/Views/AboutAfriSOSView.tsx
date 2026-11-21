@@ -11,14 +11,18 @@ import {
   Mail,
   Clock,
   Globe,
-  ChevronRight
+  ChevronRight,
+  Phone,
+  Share2,
+  Flag
 } from 'lucide-react';
 import {
   AppContactSettings,
   subscribeToContactSettings,
   getWhatsAppLink
 } from '../../services/contactConfigService';
-import { AboutPageSettings, subscribeToAboutSettings, normalizePhotoStyle, PHOTO_SIZE_PX } from '../../services/aboutPageService';
+import { AboutPageSettings, subscribeToAboutSettings, normalizePhotoStyle, PHOTO_SIZE_PX, parseEmergencyNumbers } from '../../services/aboutPageService';
+import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
 import { FounderPhoto } from '../shared/FounderPhoto';
 import { PageHeader } from '../Navigation/PageHeader';
 import { getAuth } from 'firebase/auth';
@@ -75,6 +79,21 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
   const facebookUrl = (contact?.facebookUrl || '').trim();
   const tiktokUrl = (contact?.tiktokUrl || '').trim();
   const hasContact = Boolean(whatsappLink || email || hours || facebookUrl || tiktokUrl);
+
+  const emergencyList = about?.showEmergency === true ? parseEmergencyNumbers(about?.emergencyNumbers) : [];
+  const shareLink = (() => {
+    try {
+      const url = typeof window !== 'undefined' ? window.location.origin : '';
+      return `https://wa.me/?text=${encodeURIComponent(`Je te recommande AfriSOS, l'appli d'alertes et d'entraide de ton quartier : ${url}`)}`;
+    } catch {
+      return '';
+    }
+  })();
+  const reportLink = getWhatsAppLink(contact?.whatsapp, 'Bonjour, je veux signaler un problème sur AfriSOS : ');
+  const buildDate = (() => {
+    const d = new Date(BUILD_TIME);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  })();
 
   const commitments = [
     {
@@ -228,6 +247,43 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
           </p>
         </div>
 
+        {/* Numéros d'urgence (activable par le Fondateur) */}
+        {emergencyList.length > 0 && (
+          <div data-testid="about-emergency" className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl p-5 shadow-md space-y-3">
+            <div className="flex items-center gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
+              <Phone className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+              <h3 className="text-sm font-black uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37]">Numéros d'urgence</h3>
+            </div>
+            <ul className="space-y-2">
+              {emergencyList.map((n) => (
+                <li key={`${n.label}-${n.number}`}>
+                  <a href={`tel:${n.number.replace(/\s/g, '')}`} className="flex items-center justify-between gap-3 px-3 py-3 min-h-[44px] rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-sm font-bold text-[#171513] dark:text-white">
+                    <span>{n.label}</span>
+                    <span className="text-[#8A6A12] dark:text-[#D4AF37]">{n.number}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[11px] text-[#57524D] dark:text-slate-400">AfriSOS complète les secours, elle ne les remplace pas.</p>
+          </div>
+        )}
+
+        {/* Partager / Signaler (activables par le Fondateur) */}
+        {((about?.showShare === true && shareLink) || (about?.showReport === true && reportLink)) && (
+          <div className="grid gap-2 sm:grid-cols-2" data-testid="about-actions">
+            {about?.showShare === true && shareLink && (
+              <a href={shareLink} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] text-sm font-extrabold">
+                <Share2 className="w-4 h-4" /> Partager AfriSOS sur WhatsApp
+              </a>
+            )}
+            {about?.showReport === true && reportLink && (
+              <a href={reportLink} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 text-[#171513] dark:text-white text-sm font-extrabold">
+                <Flag className="w-4 h-4" /> Signaler un problème
+              </a>
+            )}
+          </div>
+        )}
+
         {/* Contact */}
         {hasContact && (
           <div className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl p-5 sm:p-7 shadow-md space-y-3">
@@ -306,6 +362,11 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
             </span>
             <ChevronRight className="w-4 h-4 text-[#57524D] dark:text-slate-400 shrink-0" />
           </button>
+        )}
+        {about?.showVersion === true && (
+          <p data-testid="about-version" className="text-center text-[11px] text-[#57524D] dark:text-slate-500">
+            Version {APP_VERSION}{buildDate ? ` • mise à jour le ${buildDate}` : ''}
+          </p>
         )}
       </div>
     </div>
