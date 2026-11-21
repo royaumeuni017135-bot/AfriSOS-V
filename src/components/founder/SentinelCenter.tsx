@@ -155,10 +155,10 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
     loadData();
   }, [activeTab]);
 
-  // Confidentialité : nettoyage unique des e-mails restés dans les profils Sentinelles publics.
+  // Confidentialité : nettoyage unique des e-mails et des vrais noms restés dans les profils Sentinelles publics.
   // Silencieux, sans danger si relancé ; ne s'exécute qu'une fois par appareil.
   useEffect(() => {
-    const FLAG = 'afrisos_sentinel_private_purge_v1';
+    const FLAG = 'afrisos_sentinel_private_purge_v2';
     try {
       if (localStorage.getItem(FLAG) === 'done') return;
     } catch {}
