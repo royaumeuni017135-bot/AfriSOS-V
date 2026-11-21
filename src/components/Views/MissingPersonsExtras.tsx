@@ -5,7 +5,7 @@ import { drawMissingPoster } from '../../utils/missingPosterCanvas';
 
 export interface MissingPersonsConfig {
   guideEnabled: boolean; posterEnabled: boolean; alertsEnabled: boolean;
-  wallEnabled: boolean; remindersEnabled: boolean;
+  wallEnabled: boolean; remindersEnabled: boolean; familyNotifsEnabled?: boolean;
   guideSteps: string[]; guideNumbers: Array<{ label: string; number: string }>;
 }
 
@@ -39,13 +39,13 @@ export const FirstHoursGuide: React.FC<{ cfg: MissingPersonsConfig }> = ({ cfg }
   );
 };
 
-export const CommuneAlertCard: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; onNotify?: (m: string) => void }> = ({ cfg, getToken, onNotify }) => {
+export const CommuneAlertCard: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; onNotify?: (m: string) => void; simulate?: boolean }> = ({ simulate, cfg, getToken, onNotify }) => {
   const [enabled, setEnabled] = useState(false);
   const [commune, setCommune] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!cfg.alertsEnabled) return;
+    if (!cfg.alertsEnabled || simulate) return;
     (async () => {
       try {
         const t = await getToken(); if (!t) return;
@@ -57,6 +57,11 @@ export const CommuneAlertCard: React.FC<{ cfg: MissingPersonsConfig; getToken: (
   }, [cfg.alertsEnabled, getToken]);
 
   const save = async (nextEnabled: boolean, nextCommune: string) => {
+    if (simulate) {
+      setEnabled(nextEnabled); setCommune(nextCommune);
+      onNotify?.('TEST : alerte simulée, rien n\'est enregistré.');
+      return;
+    }
     setBusy(true);
     try {
       const t = await getToken(); if (!t) return;
@@ -90,9 +95,10 @@ export const CommuneAlertCard: React.FC<{ cfg: MissingPersonsConfig; getToken: (
   );
 };
 
-export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null> }> = ({ cfg, getToken }) => {
+export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; simulate?: boolean }> = ({ cfg, getToken, simulate }) => {
   const [items, setItems] = useState<Array<{ id: string; firstNameOrUnknown: string; city: string }>>([]);
   useEffect(() => {
+    if (simulate) { setItems([{ id: 's1', firstNameOrUnknown: 'Exemple (test)', city: 'Abidjan' }, { id: 's2', firstNameOrUnknown: 'Exemple (test)', city: 'Bouaké' }]); return; }
     if (!cfg.wallEnabled) return;
     (async () => {
       try {
@@ -102,7 +108,7 @@ export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Pr
         if (d?.success && Array.isArray(d.items)) setItems(d.items);
       } catch { /* silencieux */ }
     })();
-  }, [cfg.wallEnabled, getToken]);
+  }, [cfg.wallEnabled, getToken, simulate]);
   if (!cfg.wallEnabled || items.length === 0) return null;
   return (
     <div className={card}>
@@ -150,3 +156,10 @@ export const PosterButton: React.FC<{
     </button>
   );
 };
+
+export const ScamWarning: React.FC = () => (
+  <div role="note" className="p-3 rounded-2xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/40 text-[11px] leading-relaxed text-amber-200 light:text-[#6B4E00]">
+    <strong className="block text-xs font-black">⚠ Attention aux arnaques</strong>
+    Ne donne jamais d'argent, de code reçu par SMS ni de pièce d'identité à quelqu'un qui dit « savoir où est la personne ». Une vraie information se transmet ici, en privé, ou à la police.
+  </div>
+);

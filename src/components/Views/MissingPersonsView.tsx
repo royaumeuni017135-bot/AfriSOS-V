@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { PageHeader } from '../Navigation/PageHeader';
 import {
   UserSearch,
@@ -23,7 +23,11 @@ import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { CITY_PRESETS } from '../../data/locations';
 import { missingSinceLabel } from '../../utils/missingPosterCanvas';
-import { FirstHoursGuide, CommuneAlertCard, FoundWall, PosterButton, MissingPersonsConfig } from './MissingPersonsExtras';
+import { FirstHoursGuide, CommuneAlertCard, FoundWall, PosterButton, ScamWarning, MissingPersonsConfig } from './MissingPersonsExtras';
+import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/FounderTestSwitch';
+import { MissingPersonsTestBar, TestVerdict } from '../founder/MissingPersonsTestBar';
+import { FounderSandboxService } from '../../utils/founderSandbox';
+import { filterAndSortMissing, buildSimulatedMissing, DEFAULT_MISSING_FILTERS, MissingFilters } from '../../utils/missingPersonsFilters';
 
 export type MissingPersonCategory =
   | 'ENFANT_MINEUR'
@@ -150,13 +154,27 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   defaultCity = '',
   onNotify
 }) => {
-  const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
+  const { isGuest, firebaseUser, triggerAuthRequiredModal, user } = useAuth();
   const [activeTab, setActiveTab] = useState<'public' | 'mine' | 'declare'>('public');
-  const [cfg, setCfg] = useState<MissingPersonsConfig>({
+  const [serverCfg, setCfg] = useState<MissingPersonsConfig>({
     guideEnabled: false, posterEnabled: false, alertsEnabled: false, wallEnabled: false, remindersEnabled: false,
     guideSteps: [], guideNumbers: []
   });
   const [cityFilter, setCityFilter] = useState<string>('');
+  const [filters, setFilters] = useState<MissingFilters>(DEFAULT_MISSING_FILTERS);
+  const [detailItem, setDetailItem] = useState<MissingPersonPublicItem | null>(null);
+  const isFounderUser = FounderSandboxService.isFounder(user, firebaseUser);
+  const [testOn, setTestOn] = useState<boolean>(() => getFounderTestModeForPage('missing'));
+  const [verdicts, setVerdicts] = useState<Record<string, TestVerdict>>({});
+  const isTestMode = isFounderUser && testOn;
+  const cfg: MissingPersonsConfig = isTestMode
+    ? {
+        ...serverCfg,
+        guideEnabled: true, posterEnabled: true, alertsEnabled: true, wallEnabled: true, remindersEnabled: true, familyNotifsEnabled: true,
+        guideSteps: serverCfg.guideSteps.length ? serverCfg.guideSteps : ['Appelle la police ou la gendarmerie sans attendre.', 'Prépare une photo récente et la description.', 'Déclare la fiche ici pour qu\'elle soit vérifiée.'],
+        guideNumbers: serverCfg.guideNumbers.length ? serverCfg.guideNumbers : [{ label: 'Police secours', number: '111' }]
+      }
+    : serverCfg;
   const [items, setItems] = useState<MissingPersonPublicItem[]>([]);
   const [myItems, setMyItems] = useState<MissingPersonPublicItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
@@ -189,6 +207,15 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [reportTarget, setReportTarget] = useState<MissingPersonPublicItem | null>(null);
   const [reportReason, setReportReason] = useState('');
   const [sendingReport, setSendingReport] = useState(false);
+
+  const shownItems = useMemo(
+    () => filterAndSortMissing<MissingPersonPublicItem>(
+      (isTestMode ? (buildSimulatedMissing() as unknown as MissingPersonPublicItem[]) : items),
+      filters
+    ),
+    [isTestMode, items, filters]
+  );
+  const hasActiveFilter = !!(filters.category || filters.query.trim() || cityFilter.trim());
 
   const getToken = useCallback(async (): Promise<string | null> => {
     if (!firebaseUser) return null;
@@ -385,7 +412,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       triggerAuthRequiredModal('Connecte-toi pour transmettre une information.');
       return;
     }
-    if (!assertEmailVerifiedForAction()) return;
+    if (!item.id.startsWith('sim-') && !assertEmailVerifiedForAction()) return;
     setTipTarget(item);
     setTipMessage('');
     setTipDistrict('');
@@ -396,6 +423,11 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     if (!tipTarget) return;
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal('Connecte-toi pour transmettre une information.');
+      return;
+    }
+    if (tipTarget.id.startsWith('sim-')) {
+      setTipTarget(null);
+      onNotify?.('TEST : information simulée, rien n\'est envoyé.');
       return;
     }
     if (!assertEmailVerifiedForAction()) return;
@@ -435,7 +467,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       triggerAuthRequiredModal('Connecte-toi pour signaler une fiche.');
       return;
     }
-    if (!assertEmailVerifiedForAction()) return;
+    if (!item.id.startsWith('sim-') && !assertEmailVerifiedForAction()) return;
     setReportTarget(item);
     setReportReason('');
   };
@@ -445,6 +477,11 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     if (!reportTarget) return;
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal('Connecte-toi pour signaler une fiche.');
+      return;
+    }
+    if (reportTarget.id.startsWith('sim-')) {
+      setReportTarget(null);
+      onNotify?.('TEST : signalement simulé, rien n\'est envoyé.');
       return;
     }
     if (!assertEmailVerifiedForAction()) return;
@@ -485,6 +522,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         onBack={onBack}
         className="mx-0"
         rightAction={
+          <div className="flex items-center gap-1">
+          <FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} />
           <button
             onClick={handleOpenDeclareTab}
             className="px-3 py-2 rounded-xl bg-amber-500 text-black font-bold text-xs flex items-center gap-1.5 hover:bg-amber-400 transition-colors"
@@ -492,6 +531,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             <Plus className="w-4 h-4" />
             Déclarer
           </button>
+          </div>
         }
       />
 
@@ -594,8 +634,16 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             {/* ONGLET 1 : LISTE PUBLIQUE DES FICHES APPROUVÉES (filtre par commune uniquement, pas de recherche par nom) */}
             {activeTab === 'public' && (
               <div className="space-y-4">
+                {isTestMode && (
+                  <MissingPersonsTestBar
+                    verdicts={verdicts}
+                    onVerdict={(id, v) => setVerdicts((p) => ({ ...p, [id]: v }))}
+                    onReset={() => setVerdicts({})}
+                    onNotify={onNotify}
+                  />
+                )}
                 <FirstHoursGuide cfg={cfg} />
-                <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} />
+                <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} simulate={isTestMode} />
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
                     <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -609,17 +657,65 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                   </div>
                 </div>
 
-                {loading ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Catégorie"
+                    value={filters.category}
+                    onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}
+                    className="px-3 py-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] min-h-[40px]"
+                  >
+                    <option value="">Toutes les catégories</option>
+                    {Object.entries(CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                  <select
+                    aria-label="Tri"
+                    value={filters.sort}
+                    onChange={(e) => setFilters((f) => ({ ...f, sort: e.target.value as MissingFilters['sort'] }))}
+                    className="px-3 py-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] min-h-[40px]"
+                  >
+                    <option value="RECENT">Disparus récemment</option>
+                    <option value="OLDEST">Disparus depuis longtemps</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={filters.query}
+                    onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
+                    placeholder="Mot de la description (vêtement, signe…)"
+                    className="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] min-h-[40px]"
+                  />
+                </div>
+
+                {loading && !isTestMode ? (
                   <div className="p-8 text-center text-xs text-gray-400 flex items-center justify-center gap-2">
                     <Loader2 className="w-4 h-4 animate-spin" /> Chargement des avis vérifiés...
                   </div>
-                ) : items.length === 0 ? (
-                  <div className="p-8 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-center text-xs text-gray-400">
-                    Aucun avis de recherche actif dans cette zone pour le moment.
+                ) : shownItems.length === 0 ? (
+                  <div className="p-8 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-center text-xs text-gray-400 space-y-3">
+                    <p>
+                      {hasActiveFilter
+                        ? 'Aucune fiche ne correspond à ta recherche. Essaie un autre mot ou enlève un filtre.'
+                        : 'Aucun avis de recherche actif pour le moment. C\'est plutôt une bonne nouvelle.'}
+                    </p>
+                    {hasActiveFilter && (
+                      <button
+                        type="button"
+                        onClick={() => { setFilters(DEFAULT_MISSING_FILTERS); setCityFilter(''); }}
+                        className="px-3 py-2 rounded-xl border border-white/20 light:border-[#E5E0D5] text-xs font-bold min-h-[40px]"
+                      >
+                        Effacer les filtres
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleOpenDeclareTab}
+                      className="px-3 py-2 rounded-xl bg-amber-500 text-black text-xs font-black min-h-[40px]"
+                    >
+                      Déclarer une disparition
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {items.map((item) => (
+                    {shownItems.map((item) => (
                       <div
                         key={item.id}
                         className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-3"
@@ -681,7 +777,13 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                             className="flex-1 py-2 px-3 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-[#D4AF37]/25"
                           >
                             <MessageSquare className="w-3.5 h-3.5" />
-                            J&apos;ai une information
+                            Je l&apos;ai vu(e) / j&apos;ai une info
+                          </button>
+                          <button
+                            onClick={() => setDetailItem(item)}
+                            className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold min-h-[36px]"
+                          >
+                            Voir la fiche
                           </button>
                           <button
                             onClick={() => handleOpenReportModal(item)}
@@ -699,7 +801,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               </div>
             )}
 
-            {activeTab === 'public' && <FoundWall cfg={cfg} getToken={getToken} />}
+            {activeTab === 'public' && <FoundWall cfg={cfg} getToken={getToken} simulate={isTestMode} />}
 
             {/* ONGLET 2 : MES DÉCLARATIONS (avec bouton "Retirer ma fiche") */}
             {activeTab === 'mine' && (
@@ -1028,6 +1130,50 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       </div>
 
       {/* Modale "J'ai une information" */}
+      {detailItem && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setDetailItem(null)}>
+          <div
+            role="dialog"
+            aria-label="Fiche détaillée"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto p-5 rounded-t-3xl sm:rounded-3xl bg-[#141414] light:bg-white border border-white/15 light:border-[#E5E0D5] space-y-3 text-white light:text-[#171513]"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-amber-300 light:text-[#8A6A12]">{CATEGORY_LABELS[detailItem.category] || detailItem.category}</span>
+                <h3 className="text-lg font-black">{detailItem.firstNameOrUnknown} • {detailItem.approxAge}</h3>
+              </div>
+              <button type="button" aria-label="Fermer" onClick={() => setDetailItem(null)} className="w-10 h-10 rounded-full bg-white/10 light:bg-black/5 font-black">✕</button>
+            </div>
+            {detailItem.photoKeys?.length > 0 && (
+              <div className="grid grid-cols-2 gap-2">
+                {detailItem.photoKeys.map((key) => (
+                  <PrivateMissingPersonPhoto key={key} missingId={detailItem.id} photoKey={key} alt={detailItem.firstNameOrUnknown} className="w-full h-40 object-cover rounded-xl" getToken={getToken} />
+                ))}
+              </div>
+            )}
+            <p className="text-sm leading-relaxed">{detailItem.description}</p>
+            <ul className="text-xs space-y-1 text-gray-300 light:text-[#171513]">
+              <li>Sexe : {GENDER_LABELS[detailItem.gender] || detailItem.gender}</li>
+              <li>Lieu : {detailItem.city} — {detailItem.district}</li>
+              <li>Vu(e) pour la dernière fois le : {detailItem.lastSeenDate} ({missingSinceLabel(detailItem.lastSeenDate)})</li>
+              <li>{detailItem.policeReportFiled ? 'Plainte déposée' : 'Plainte non précisée'}</li>
+            </ul>
+            <ScamWarning />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => { const it = detailItem; setDetailItem(null); handleOpenTipModal(it); }}
+                className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] text-[#171513] text-xs font-black"
+              >
+                Je l&apos;ai vu(e) / j&apos;ai une info
+              </button>
+              {cfg.posterEnabled && <PosterButton item={detailItem} getToken={getToken} />}
+            </div>
+          </div>
+        </div>
+      )}
+
       {tipTarget && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <form
@@ -1040,6 +1186,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             <p className="text-[11px] text-gray-400">
               Ton message sera transmis en privé au déclarant et au Fondateur. Tes coordonnées personnelles ne sont jamais affichées publiquement.
             </p>
+            <ScamWarning />
             <input
               type="text"
               maxLength={100}

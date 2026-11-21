@@ -7874,6 +7874,7 @@ export async function handleSubmitMissingPersonTip(req: express.Request, res: ex
         seenDistrict,
         createdAt: nowIso,
       });
+    void notifyMissingFamily(db, missingId, "Une information a été reçue", "Quelqu'un a transmis une information sur ta fiche. L'équipe AfriSOS la vérifie avant tout contact.");
 
     return res.json({
       success: true,
@@ -8316,6 +8317,11 @@ export async function handleFounderModerateMissingPerson(req: express.Request, r
 
     if (action === "APPROVE") {
       void notifyCommuneSubscribersOfMissingPerson(db, missingId, pubData).catch(() => {});
+      void notifyMissingFamily(db, missingId, "Ta fiche est publiée", "Ta déclaration a été vérifiée et publiée. Merci de ta confiance : la communauté peut maintenant t'aider.");
+    } else if (action === "REJECT") {
+      void notifyMissingFamily(db, missingId, "Ta fiche n'a pas été publiée", `Raison : ${String(reason || "non précisée").slice(0, 200)}. Tu peux déclarer à nouveau en corrigeant les éléments.`);
+    } else if (action === "MARK_FOUND") {
+      void notifyMissingFamily(db, missingId, "Heureuse nouvelle", "Ta fiche est marquée comme retrouvée. Nous sommes heureux pour toi et ta famille.");
     }
 
     await db.collection("adminAuditLogs").add({
@@ -8350,6 +8356,7 @@ const MISSING_CONFIG_DEFAULT = {
   alertsEnabled: false,
   wallEnabled: false,
   remindersEnabled: false,
+  familyNotifsEnabled: false,
   guideSteps: [
     "Reste calme et note l'heure et le lieu où la personne a été vue pour la dernière fois.",
     "Appelle ses proches, ses voisins, son école ou son lieu de travail.",
@@ -8370,6 +8377,7 @@ async function readMissingPersonsConfig(db: any) {
       alertsEnabled: d.alertsEnabled === true,
       wallEnabled: d.wallEnabled === true,
       remindersEnabled: d.remindersEnabled === true,
+      familyNotifsEnabled: d.familyNotifsEnabled === true,
       guideSteps: Array.isArray(d.guideSteps) && d.guideSteps.length > 0
         ? d.guideSteps.filter((x: any) => typeof x === "string").slice(0, 12).map((x: string) => x.slice(0, 300))
         : MISSING_CONFIG_DEFAULT.guideSteps,
@@ -8422,6 +8430,30 @@ export async function notifyCommuneSubscribersOfMissingPerson(db: any, missingId
     }
   }
   return sent;
+}
+
+
+// Notification (facultative) à la famille qui a déclaré la fiche : validation, refus, information reçue, retrouvé
+export async function notifyMissingFamily(db: any, missingId: string, title: string, message: string): Promise<void> {
+  try {
+    const cfg = await readMissingPersonsConfig(db);
+    if (!cfg.familyNotifsEnabled) return;
+    const priv = await db.collection("missingPersons").doc(missingId).collection("private").doc("data").get();
+    const uid = priv.exists ? String((priv.data() || {}).reporterUid || "") : "";
+    if (!uid) return;
+    const notifId = `notif_missing_fam_${missingId}_${Date.now()}`.slice(0, 140);
+    await db.collection("users").doc(uid).collection("notifications").doc(notifId).set({
+      id: notifId,
+      title,
+      message,
+      type: "missing_person",
+      read: false,
+      createdAt: new Date().toISOString(),
+      metadata: { view: "missing_persons", missingId },
+    });
+  } catch {
+    /* une notification ratée ne doit jamais bloquer l'action */
+  }
 }
 
 export async function runMissingPersonsWeeklyReminders(db: any): Promise<number> {
@@ -8477,7 +8509,7 @@ app.post("/api/admin/missing-persons/config", async (req, res) => {
   if (!db) return res.status(503).json({ success: false, error: "DB_UNAVAILABLE" });
   const b = req.body || {};
   const update: Record<string, any> = { updatedAt: new Date().toISOString() };
-  for (const k of ["guideEnabled", "posterEnabled", "alertsEnabled", "wallEnabled", "remindersEnabled"]) {
+  for (const k of ["guideEnabled", "posterEnabled", "alertsEnabled", "wallEnabled", "remindersEnabled", "familyNotifsEnabled"]) {
     if (typeof b[k] === "boolean") update[k] = b[k];
   }
   if (Array.isArray(b.guideSteps)) {

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { auth } from '../../config/firebase';
 
 type Cfg = {
-  guideEnabled: boolean; posterEnabled: boolean; alertsEnabled: boolean; wallEnabled: boolean; remindersEnabled: boolean;
+  guideEnabled: boolean; posterEnabled: boolean; alertsEnabled: boolean; wallEnabled: boolean; remindersEnabled: boolean; familyNotifsEnabled: boolean;
   guideSteps: string[]; guideNumbers: Array<{ label: string; number: string }>;
 };
 
@@ -12,6 +12,7 @@ const SWITCHES: Array<{ key: keyof Cfg; label: string; help: string }> = [
   { key: 'alertsEnabled', label: 'Alerte par commune', help: 'Les citoyens inscrits reçoivent une notification à chaque avis vérifié de leur commune.' },
   { key: 'wallEnabled', label: 'Mur « Retrouvés »', help: 'Affiche les fiches clôturées avec l\'accord de la famille (sans photo).' },
   { key: 'remindersEnabled', label: 'Rappel hebdomadaire aux familles', help: 'Une notification par semaine au déclarant tant que la fiche est active.' },
+  { key: 'familyNotifsEnabled', label: 'Notifications aux familles', help: 'Prévient le déclarant quand sa fiche est validée, refusée, retrouvée, ou qu\'une info arrive.' },
 ];
 
 export const MissingPersonsOptionsPanel: React.FC<{ onNotify?: (m: string) => void }> = ({ onNotify }) => {
