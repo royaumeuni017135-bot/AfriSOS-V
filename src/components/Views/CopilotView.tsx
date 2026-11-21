@@ -1613,7 +1613,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
   // Handle sending query
   const handleSend = async (queryToSend?: string, isVoiceInput: boolean = false) => {
-    const query = (queryToSend || inputQuery).trim();
+    let query = (queryToSend || inputQuery).trim();
+    if (query.length > 1000) { query = query.slice(0, 1000); showNotice('Message coupé à 1000 caractères.'); }
     if ((!query && !attachedImage) || isTyping) return;
 
     // Coupure automatique de tout son en cours
@@ -2891,9 +2892,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       enterKeyHint="enter"
                       placeholder={isListening ? "🎙️ Écoute en direct..." : "Écrire à Raphaël…"}
                       value={inputQuery}
+                      maxLength={1000}
                       onChange={(e) => {
-                        setInputQuery(e.target.value);
-                        latestQueryRef.current = e.target.value;
+                        let v = e.target.value;
+                        if (v.length > 1000) { v = v.slice(0, 1000); showNotice('Message limité à 1000 caractères : envoie le reste dans un second message.'); }
+                        setInputQuery(v);
+                        latestQueryRef.current = v;
                       }}
                       onKeyDown={(e) => {
                         // Détection appareil mobile / écran tactile
