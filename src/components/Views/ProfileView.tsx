@@ -336,7 +336,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const showProgression = checkVisible('profile_progression');
   const showMyPublications = checkVisible('profile_my_publications') && checkVisible('publications');
   // Le parrainage fonctionne seul (module referral_share) ou via la Communauté de confiance
-  const showReferralShortcut = checkVisible('referral_share') || (checkVisible('community_trust') && checkVisible('referral'));
+  const showReferralShortcut = !isGuest && Boolean(firebaseUser) && (checkVisible('referral_share') || (checkVisible('community_trust') && checkVisible('referral')));
   const showStyleShopShortcut = checkVisible('style_shop');
   const showWheelShortcut = checkVisible('wheel_fortune');
   const equippedNameColor = getStyleItem((user as any)?.styleNameColor)?.value;
