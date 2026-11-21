@@ -192,6 +192,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const analysisSub = useSubFeature('copilot_analysis');
   const tripSub = useSubFeature('copilot_trip');
   const intelSub = useSubFeature('copilot_intel');
+  // Interrupteur séparé de la boutique (éteint par défaut) : le Fondateur la voit toujours
+  const shopSub = useSubFeature('raphael_shop');
+  const isShopAvailable = isFounderUser || (shopSub.visible && shopSub.active && Boolean(shopSub.module));
 
   const [isShopModalOpen, setIsShopModalOpen] = useState<boolean>(false);
 
@@ -212,10 +215,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
   // Si citoyen et mode non ACTIVE, interdire l'ouverture de la boutique
   useEffect(() => {
-    if (!isFounderUser && skillsMode !== 'ACTIVE' && isShopModalOpen) {
+    if (!isFounderUser && (skillsMode !== 'ACTIVE' || !isShopAvailable) && isShopModalOpen) {
       setIsShopModalOpen(false);
     }
-  }, [isFounderUser, skillsMode, isShopModalOpen]);
+  }, [isFounderUser, skillsMode, isShopModalOpen, isShopAvailable]);
 
   const [progress, setProgress] = useState<RaphaelProgress | null>(null);
   const [skillNodes, setSkillNodes] = useState<RaphaelSkillNode[]>([]);
@@ -2302,8 +2305,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       </button>
                     )}
 
-                    {/* BOUTIQUE DE COMPÉTENCES SOUVERAINE */}
-                    <button
+                    {/* BOUTIQUE DE COMPÉTENCES SOUVERAINE (interrupteur séparé) */}
+                    {isShopAvailable && <button
                       type="button"
                       onClick={() => setIsShopModalOpen(true)}
                       className="min-h-[26px] py-0.5 px-2 rounded-lg bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] flex items-center gap-1 font-mono font-bold text-[9.5px] transition-all active:scale-95 cursor-pointer shrink-0"
@@ -2311,7 +2314,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     >
                       <ShoppingBag className="w-3 h-3 shrink-0" />
                       <span className="hidden xs:inline">Boutique</span>
-                    </button>
+                    </button>}
                   </div>
 
                 </div>

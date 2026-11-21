@@ -1,3 +1,4 @@
+import { applyRaphaelShopGrid } from '../shared/raphaelShopGrid';
 import { db, auth } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { 
@@ -246,7 +247,7 @@ export class RaphaelProgressService {
     }
 
     // 3. Produire la liste ordonnée complète des 26 compétences
-    const fullTree = Array.from(treeMap.values());
+    const fullTree = Array.from(treeMap.values()).map((n) => applyRaphaelShopGrid(n));
     fullTree.sort((a, b) => (a.rank - b.rank) || (a.order - b.order));
 
     // 4. Invalider le vieux cache et enregistrer le nouvel arbre complet versionné
