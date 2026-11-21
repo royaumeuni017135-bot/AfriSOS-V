@@ -106,6 +106,15 @@ export function isAutoAssignedDefaultAvatar(url?: string | null): boolean {
   );
 }
 
+/** Copie de sécurité de la photo choisie (reste dans le navigateur même après déconnexion) */
+const avatarBackupKey = (uid: string) => `afrisos_avatar_choice_${uid}`;
+export function saveAvatarBackup(uid: string, url: string): void {
+  try { if (uid && url) localStorage.setItem(avatarBackupKey(uid), url); } catch { /* sans gravité */ }
+}
+export function loadAvatarBackup(uid: string): string | undefined {
+  try { const v = localStorage.getItem(avatarBackupKey(uid)); return v && v.trim() ? v : undefined; } catch { return undefined; }
+}
+
 /** Pour avatarPrivate : la photo « Homme Africain » de la galerie est un vrai choix possible, on ne l'efface pas. */
 export function isAutoAssignedPrivateDefault(url?: string | null): boolean {
   return isAutoAssignedDefaultAvatar(url) && (url || '').trim() !== AFRICAN_DEFAULT_AVATAR;
@@ -427,7 +436,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         : (existing.avatarPrivate && !isAutoAssignedPrivateDefault(existing.avatarPrivate) ? existing.avatarPrivate : undefined);
 
       const effectiveAvatar = resolvePrivateAvatarPriority({
-        localAvatarPrivate: cleanExistingPrivate,
+        localAvatarPrivate: cleanExistingPrivate || loadAvatarBackup(fUser.uid),
         localAvatar: existing.avatar,
         googlePhotoUrl: fUserGooglePhoto,
         defaultAvatar: ''
@@ -457,7 +466,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ? founderFixedPseudo 
         : generateStablePublicPseudo(fUser.uid, undefined, fUser.displayName, fUser.email);
 
-      const initialAvatar = fUserGooglePhoto || '';
+      const initialAvatar = loadAvatarBackup(fUser.uid) || fUserGooglePhoto || '';
 
       memberProfile = UserRepository.sanitizeUser({
         id: fUser.uid,
@@ -537,7 +546,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               : (memberProfile.avatarPrivate && !isAutoAssignedPrivateDefault(memberProfile.avatarPrivate) ? memberProfile.avatarPrivate : undefined);
             const resolvedAvatar = resolvePrivateAvatarPriority({
               firestoreAvatarPrivate: cleanFsPrivate,
-              localAvatarPrivate: cleanLocalPrivate,
+              localAvatarPrivate: cleanLocalPrivate || loadAvatarBackup(fUser.uid),
               localAvatar: memberProfile.avatar,
               googlePhotoUrl: fUserGooglePhoto,
               firestorePhotoUrl: uData.photoURL,
@@ -545,6 +554,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             });
             if (hasAutoAssignedFsPrivate) {
               setDoc(userRef, { avatarPrivate: null }, { merge: true }).catch(() => {});
+            }
+            // Le serveur n'a plus la photo choisie mais le navigateur l'a gardée : on la remet
+            if (!cleanFsPrivate && resolvedAvatar && resolvedAvatar === loadAvatarBackup(fUser.uid)) {
+              setDoc(userRef, { avatarPrivate: resolvedAvatar }, { merge: true }).catch(() => {});
             }
             memberProfile = UserRepository.sanitizeUser({
               ...memberProfile,
@@ -758,7 +771,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 : (rawSnapshotLocalPrivate && !isAutoAssignedPrivateDefault(rawSnapshotLocalPrivate) ? rawSnapshotLocalPrivate : undefined);
               const resolvedSnapshotAvatar = resolvePrivateAvatarPriority({
                 firestoreAvatarPrivate: cleanSnapshotFsPrivate,
-                localAvatarPrivate: cleanSnapshotLocalPrivate,
+                localAvatarPrivate: cleanSnapshotLocalPrivate || loadAvatarBackup(fUser.uid),
                 localAvatar: currentSaved.avatar || memberProfile.avatar,
                 googlePhotoUrl: fUserSnapshotGooglePhoto,
                 firestorePhotoUrl: uData?.photoURL,
@@ -766,6 +779,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               });
               if (hasAutoAssignedSnapshotPrivate) {
                 setDoc(userRef, { avatarPrivate: null }, { merge: true }).catch(() => {});
+              }
+              if (!cleanSnapshotFsPrivate && resolvedSnapshotAvatar && resolvedSnapshotAvatar === loadAvatarBackup(fUser.uid)) {
+                setDoc(userRef, { avatarPrivate: resolvedSnapshotAvatar }, { merge: true }).catch(() => {});
               }
               const mergedProfile: SentinelleUser = {
                 ...memberProfile,
@@ -1764,6 +1780,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         updatedProfile.avatar = rawNewAvatar;
         updatedProfile.avatarPrivate = rawNewAvatar;
+        if (firebaseUser?.uid) saveAvatarBackup(firebaseUser.uid, rawNewAvatar);
       }
 
       const candidateAvatar = rawNewAvatar;
