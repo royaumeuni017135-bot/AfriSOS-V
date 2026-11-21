@@ -30,6 +30,10 @@ export const FOUNDER_RIDDLES: Array<{ id: string; title: string; text: string }>
   },
 ];
 
+// Les étiquettes A, B, C restent FIXES à l'écran ; c'est le CONTENU qui tourne entre elles à chaque affichage.
+const LABELS = ["A", "B", "C"];
+const riddleById = (id: string) => FOUNDER_RIDDLES.find((r) => r.id === id);
+
 const SALT_TRAP = "afrisos-gate-trap-v1";
 export function normalizeAnswer(raw: unknown): string {
   return String(raw ?? "")
@@ -209,7 +213,20 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       // Énigme déjà choisie pour cette connexion : on ne montre que celle-là (aucun retour en arrière)
       const choiceSnap = armed && !passed ? await col().doc(`choice_${founder.uid}`).get() : null;
       const choice: any = choiceSnap && choiceSnap.exists ? choiceSnap.data() : null;
-      const chosenId: string | null = choice && choice.authTime === founder.authTime && FOUNDER_RIDDLES.some((r) => r.id === choice.riddleId) ? choice.riddleId : null;
+      const choiceLabel: string | null = choice && choice.authTime === founder.authTime ? String(choice.label || choice.riddleId || "") : null;
+      const choiceContent = choiceLabel ? riddleById(String(choice.contentId || choice.riddleId || choiceLabel)) : null;
+      const chosenId: string | null = choiceLabel && LABELS.includes(choiceLabel) && choiceContent ? choiceLabel : null;
+      let shownRiddles: Array<{ id: string; text: string }> = [];
+      if (armed && !passed) {
+        if (chosenId && choiceContent) {
+          shownRiddles = [{ id: chosenId, text: choiceContent.text }];
+        } else {
+          // Nouvelle répartition au hasard du contenu entre A, B et C, mémorisée pour que le choix colle à ce qui est affiché
+          const order = shuffled(FOUNDER_RIDDLES.map((r) => r.id));
+          await col().doc(`perm_${founder.uid}`).set({ authTime: founder.authTime, order, at: Date.now() });
+          shownRiddles = LABELS.map((label, i) => ({ id: label, text: riddleById(order[i])!.text }));
+        }
+      }
       return res.json({
         armed,
         configured,
@@ -217,12 +234,27 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
         passed,
         trapped,
         chosenId,
-        riddles: armed && !passed
-          ? (chosenId ? FOUNDER_RIDDLES.filter((r) => r.id === chosenId) : shuffled(FOUNDER_RIDDLES)).map(({ id, text }) => ({ id, text }))
-          : [],
+        riddles: shownRiddles,
       });
     } catch (err: any) {
       console.error("[founder-gate/status]", err?.message || err);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  // Verrouillage : quand le Fondateur quitte le tableau, la porte se referme (l'énigme sera redemandée à l'entrée suivante)
+  app.post("/api/founder-gate/lock", async (req, res) => {
+    try {
+      const founder = await getFounder(req);
+      if (!founder) return res.status(404).json({ error: "Introuvable." });
+      const session = await loadSession(founder.uid);
+      if (sessionValid(session, founder.authTime) && session.passed) {
+        await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: false, trapped: Boolean(session.trapped), launchId: "", expiresAt: session.expiresAt, at: new Date().toISOString() });
+        await col().doc(`choice_${founder.uid}`).set({ authTime: 0 });
+      }
+      return res.json({ ok: true });
+    } catch (err: any) {
+      console.error("[founder-gate/lock]", err?.message || err);
       return res.status(500).json({ error: "Erreur serveur." });
     }
   });
@@ -238,14 +270,19 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       const ref = col().doc(`choice_${founder.uid}`);
       const snap = await ref.get();
       let choice: any = snap.exists ? snap.data() : null;
-      if (!(choice && choice.authTime === founder.authTime && FOUNDER_RIDDLES.some((r) => r.id === choice.riddleId))) {
-        const picked = FOUNDER_RIDDLES.find((r) => r.id === wanted);
-        if (!picked) return res.status(400).json({ error: "Énigme inconnue." });
-        choice = { authTime: founder.authTime, riddleId: picked.id, at: new Date().toISOString() };
+      const existingLabel = choice && choice.authTime === founder.authTime ? String(choice.label || choice.riddleId || "") : "";
+      if (!(existingLabel && LABELS.includes(existingLabel) && riddleById(String(choice.contentId || choice.riddleId || existingLabel)))) {
+        const idx = LABELS.indexOf(wanted);
+        if (idx < 0) return res.status(400).json({ error: "Énigme inconnue." });
+        const permSnap = await col().doc(`perm_${founder.uid}`).get();
+        const perm: any = permSnap.exists ? permSnap.data() : null;
+        const order: string[] = perm && perm.authTime === founder.authTime && Array.isArray(perm.order) ? perm.order : shuffled(FOUNDER_RIDDLES.map((r) => r.id));
+        choice = { authTime: founder.authTime, label: LABELS[idx], contentId: order[idx], at: new Date().toISOString() };
         await ref.set(choice);
       }
-      const r = FOUNDER_RIDDLES.find((x) => x.id === choice.riddleId)!;
-      return res.json({ ok: true, riddle: { id: r.id, text: r.text } });
+      const label = String(choice.label || choice.riddleId);
+      const content = riddleById(String(choice.contentId || choice.riddleId || label))!;
+      return res.json({ ok: true, riddle: { id: label, text: content.text } });
     } catch (err: any) {
       console.error("[founder-gate/choose]", err?.message || err);
       return res.status(500).json({ error: "Erreur serveur." });
