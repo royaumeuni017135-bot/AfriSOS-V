@@ -85,6 +85,29 @@ export const RaphaelDevCenter: React.FC = () => {
     }
   };
 
+  // Interrupteur SÉPARÉ de la boutique (systemModules/raphael_shop) : éteint par défaut
+  const raphaelShopModule = getModule('raphael_shop');
+  const shopIsActive = ((raphaelShopModule?.mode as any) || (raphaelShopModule?.status as any)) === 'ACTIVE' && raphaelShopModule?.isCitizenVisible !== false;
+  const [isUpdatingShop, setIsUpdatingShop] = useState<boolean>(false);
+  const handleToggleShop = async (turnOn: boolean) => {
+    try {
+      setIsUpdatingShop(true);
+      const ok = await updateModule('raphael_shop', {
+        mode: turnOn ? 'ACTIVE' : 'HIDDEN',
+        status: turnOn ? 'ACTIVE' : 'HIDDEN',
+        isCitizenVisible: turnOn,
+        updatedAt: new Date().toISOString(),
+        updatedBy: currentUserEmail || 'FOUNDER'
+      });
+      if (ok) showToast('success', turnOn ? 'Boutique de Raphaël ACTIVÉE pour les citoyens.' : 'Boutique de Raphaël désactivée.');
+      else showToast('error', "Impossible de changer la boutique. Utilise « Synchroniser les modules manquants » dans les modules, puis réessaie.");
+    } catch (err: any) {
+      showToast('error', `Erreur de mise à jour : ${err?.message || err}`);
+    } finally {
+      setIsUpdatingShop(false);
+    }
+  };
+
   const [skills, setSkills] = useState<RaphaelSkillNode[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -419,6 +442,29 @@ export const RaphaelDevCenter: React.FC = () => {
         </div>
       )}
 
+      {/* 0b. INTERRUPTEUR SÉPARÉ : BOUTIQUE DE RAPHAËL (compétences en vente + requêtes en plus, payées en jetons) */}
+      <div className="p-5 rounded-3xl bg-white dark:bg-[#0B0F19] border-2 border-[#D4AF37] shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span className="text-[10px] font-mono font-black uppercase text-[#8A6A12] dark:text-[#D4AF37] tracking-wider px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/30">
+            Interrupteur Fondateur · Boutique de Raphaël
+          </span>
+          <h2 className="text-base font-black text-[#171513] dark:text-white mt-1">Boutique de Raphaël (jetons)</h2>
+          <p className="text-xs text-[#3B3731] dark:text-gray-300 mt-1 max-w-xl">
+            Compétences en vente et requêtes en plus, payées avec les jetons de la sacoche. Indépendant de l'onglet Compétences. Éteint par défaut. Pour que les citoyens achètent, l'onglet « Compétences & Évolution » doit aussi être ACTIF.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button type="button" disabled={isUpdatingShop} onClick={() => handleToggleShop(true)}
+            className={`min-h-[42px] px-4 rounded-2xl text-xs font-mono font-extrabold border cursor-pointer disabled:opacity-50 ${shopIsActive ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/60 ring-2 ring-emerald-500/50' : 'bg-black/5 dark:bg-white/5 text-gray-600 dark:text-gray-400 border-black/10 dark:border-white/10'}`}>
+            🟢 ACTIVÉE
+          </button>
+          <button type="button" disabled={isUpdatingShop} onClick={() => handleToggleShop(false)}
+            className={`min-h-[42px] px-4 rounded-2xl text-xs font-mono font-extrabold border cursor-pointer disabled:opacity-50 ${!shopIsActive ? 'bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-500/60 ring-2 ring-rose-500/50' : 'bg-black/5 dark:bg-white/5 text-gray-600 dark:text-gray-400 border-black/10 dark:border-white/10'}`}>
+            🙈 DÉSACTIVÉE
+          </button>
+        </div>
+      </div>
+
       {/* 0. BANDEAU INTERRUPTEUR CITOYEN RAPHAËL (4 ÉTATS SOUVERAINS) */}
       <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#0B0F19] border-2 border-[#D4AF37] shadow-xl space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -714,7 +760,7 @@ export const RaphaelDevCenter: React.FC = () => {
                               ? 'bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] hover:bg-[#D4AF37]/30 border border-[#D4AF37]/40 shadow-2xs' 
                               : 'bg-gray-500/10 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 border border-gray-300 dark:border-gray-800'
                           }`}
-                          title={node.purchasable ? `Boutique : Actif (${node.price || 500} XOF) — Cliquer pour retirer` : "Mettre en vente dans la boutique citoyenne"}
+                          title={node.purchasable ? `Boutique : Actif (${node.price || 500} jetons) — Cliquer pour retirer` : "Mettre en vente dans la boutique citoyenne"}
                         >
                           <ShoppingBag className="w-4 h-4" />
                         </button>
@@ -1125,7 +1171,7 @@ export const RaphaelDevCenter: React.FC = () => {
                     <div className="space-y-1.5 pt-2 border-t border-[#E5E0D5] dark:border-gray-800">
                       <div className="flex items-center justify-between">
                         <label className="font-bold text-[#171513] dark:text-white block">
-                          Tarif en Boutique (XOF) *
+                          Tarif en Boutique (jetons) *
                         </label>
                         <span className="text-[10px] font-mono text-[#D4AF37]">Débit Wallet citoyen</span>
                       </div>

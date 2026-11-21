@@ -1992,6 +1992,13 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
     });
   }
 
+  if (type === "RAPHAEL_SKILL" || type === "RAPHAEL_REQUESTS") {
+    return res.status(400).json({
+      success: false,
+      error: "Les compétences et les requêtes de Raphaël s'achètent avec des jetons (sacoche), pas avec le portefeuille."
+    });
+  }
+
   if (!isValidIdempotencyKey(idempotencyKey)) {
     return res.status(400).json({
       success: false,
@@ -2037,14 +2044,6 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       let moduleSnap = null;
       if (type === "SENTINEL_PASS") {
         moduleSnap = await transaction.get(moduleRef);
-      }
-
-      let quotaSnap: any = null;
-      if (type === "RAPHAEL_REQUESTS") {
-        if (!(req as any)._skipModuleCheck && !currentRaphaelShopActive) {
-          throw new Error("La boutique de Raphaël n'est pas disponible pour le moment.");
-        }
-        quotaSnap = await transaction.get(db.collection("raphaelQuota").doc(uid));
       }
 
       let skillDocSnap = null;
@@ -2107,11 +2106,6 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         familyMaxMembers = planInfo.maxMembers;
         familyPlanName = planInfo.name;
         description = `Abonnement Family ${planKey} (${billingPeriod})`;
-      } else if (type === "RAPHAEL_REQUESTS") {
-        const pack = RAPHAEL_REQUEST_PACKS.find((p) => p.id === itemId);
-        if (!pack) throw new Error("Paquet de requêtes inconnu.");
-        price = pack.priceXof;
-        description = `Achat ${pack.label} pour Raphaël`;
       } else if (type === "SHOP_SERVICE") {
         const serviceInfo = SERVER_SHOP_SERVICES[itemId as keyof typeof SERVER_SHOP_SERVICES];
         if (!serviceInfo) throw new Error("Service de boutique inconnu.");
@@ -2299,8 +2293,6 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
           ? "PLAN_PURCHASE"
           : type === "RAPHAEL_SKILL"
           ? "RAPHAEL_SKILL_PURCHASE"
-          : type === "RAPHAEL_REQUESTS"
-          ? "RAPHAEL_REQUESTS_PURCHASE"
           : "PASS_PAYMENT";
 
       const ledgerEntry = {
@@ -2414,10 +2406,6 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
           updatedAt: now.toISOString()
         };
         transaction.set(subRef, subscriptionData);
-      } else if (type === "RAPHAEL_REQUESTS") {
-        const pack = RAPHAEL_REQUEST_PACKS.find((p) => p.id === itemId)!;
-        const prevBonus = quotaSnap && quotaSnap.exists ? Math.max(0, Number(quotaSnap.data()?.bonus) || 0) : 0;
-        transaction.set(db.collection("raphaelQuota").doc(uid), { bonus: prevBonus + pack.requests, updatedAt: now.toISOString() }, { merge: true });
       } else if (type === "RAPHAEL_SKILL") {
         if (progressSnap && progressSnap.exists) {
           transaction.update(progressRef, {
@@ -22269,6 +22257,115 @@ async function startServer() {
   app.post("/api/admin/tokens/credit", handleGrantAvatarTokens);
 
   // 3. User: Achat d'un avatar premium dans la boutique
+  // Boutique de Raphaël : compétences et requêtes en plus, payées en JETONS (sacoche). Interrupteur séparé raphael_shop.
+  app.post("/api/raphael/shop/buy", async (req, res) => {
+    try {
+      const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+      if (!authUser || !authUser.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (rejectIfEmailUnverified(res, authUser)) return;
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+
+      const { kind, itemId, idempotencyKey } = req.body || {};
+      const rawItem = String(itemId || "").trim();
+      const rawKey = String(idempotencyKey || "").trim();
+      if ((kind !== "skill" && kind !== "requests") || !rawItem) return res.status(400).json({ success: false, error: "Demande invalide." });
+      if (!isValidIdempotencyKey(rawKey)) return res.status(400).json({ success: false, error: "Clé de transaction invalide." });
+
+      const uid = authUser.uid;
+      const isFounder = Boolean((authUser as any).supremeFounder === true);
+      if (!isFounder && !currentRaphaelShopActive) {
+        return res.status(403).json({ success: false, error: "La boutique de Raphaël n'est pas disponible pour le moment." });
+      }
+      if (kind === "skill" && !isFounder && currentRaphaelSkillsMode !== "ACTIVE") {
+        return res.status(403).json({ success: false, error: "Cette fonctionnalité n'est pas disponible pour le moment." });
+      }
+
+      const idempotencyRef = adminDb.collection("idempotencyKeys").doc(`raphael_shop_${uid}_${rawKey}`);
+      const walletRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
+      const walletRefFallback = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
+      const progressRef = adminDb.collection("users").doc(uid).collection("raphaelProgress").doc("state");
+      const quotaRef = adminDb.collection("raphaelQuota").doc(uid);
+      const skillDocRef = kind === "skill" ? adminDb.collection("raphaelSkillTree").doc(rawItem) : null;
+      const ledgerRef = adminDb.collection("tokenLedger").doc();
+      const nowIso = new Date().toISOString();
+
+      let result: any = null;
+      await adminDb.runTransaction(async (tx: any) => {
+        // --- LECTURES ---
+        const idemSnap = await tx.get(idempotencyRef);
+        if (idemSnap.exists) { result = idemSnap.data()?.response || { success: true }; return; }
+        const walletSnap = await tx.get(walletRef);
+        const fallbackSnap = walletSnap.exists ? null : await tx.get(walletRefFallback);
+        const balance = walletSnap.exists ? Number(walletSnap.data()?.balance || 0) : (fallbackSnap && fallbackSnap.exists ? Number(fallbackSnap.data()?.balance || 0) : 0);
+        const skillSnap = skillDocRef ? await tx.get(skillDocRef) : null;
+        const progressSnap = kind === "skill" ? await tx.get(progressRef) : null;
+        const quotaSnap = kind === "requests" ? await tx.get(quotaRef) : null;
+
+        // --- RÈGLES ---
+        let price = 0;
+        let label = rawItem;
+        let skillData: any = null;
+        let pack: any = null;
+        if (kind === "skill") {
+          skillData = skillSnap && skillSnap.exists ? skillSnap.data() : SERVER_INITIAL_SKILL_TREE.find((s) => s.id === rawItem);
+          if (!skillData) throw new Error("Compétence introuvable.");
+          skillData = applyRaphaelShopGrid({ ...skillData, id: skillData.id || rawItem });
+          const isSafety = Boolean(
+            skillData.isPhysicalSafety === true || skillData.branch === 'safety' || skillData.impactType === 'physical_safety_feature' ||
+            SERVER_PHYSICAL_SAFETY_SKILL_IDS.has(skillData.id) || SERVER_PHYSICAL_SAFETY_SKILL_IDS.has(rawItem)
+          );
+          if (isSafety) throw new Error("Cette compétence touche à la sécurité physique : elle n'est jamais vendue.");
+          if (skillData.enabled === false) throw new Error("Cette compétence n'est pas encore disponible.");
+          if (skillData.partnershipRequired === true) throw new Error("Cette compétence nécessite un partenariat et ne peut pas être achetée pour l'instant.");
+          if (skillData.purchasable !== true) throw new Error("Cette compétence n'est pas en vente.");
+          if (progressSnap && progressSnap.exists && progressSnap.data()?.skills?.[rawItem] === true) throw new Error("Tu possèdes déjà cette compétence. Aucun jeton n'a été débité.");
+          if (!skillData.price || typeof skillData.price !== "number" || skillData.price <= 0) throw new Error("Le prix de cette compétence n'est pas configuré.");
+          price = Math.round(skillData.price);
+          label = String(skillData.name || rawItem);
+        } else {
+          pack = RAPHAEL_REQUEST_PACKS.find((p) => p.id === rawItem);
+          if (!pack) throw new Error("Paquet de requêtes inconnu.");
+          price = pack.priceTokens;
+          label = pack.label;
+        }
+        if (balance < price) {
+          const e: any = new Error("INSUFFICIENT_BALANCE");
+          e.missing = price - balance;
+          throw e;
+        }
+
+        // --- ÉCRITURES ---
+        const newBalance = balance - price;
+        tx.set(walletRef, { balance: newBalance, updatedAt: nowIso }, { merge: true });
+        tx.set(walletRefFallback, { balance: newBalance, updatedAt: nowIso }, { merge: true });
+        if (kind === "skill") {
+          if (progressSnap && progressSnap.exists) {
+            tx.update(progressRef, { [`skills.${rawItem}`]: true, updatedAt: nowIso });
+          } else {
+            tx.set(progressRef, {
+              userId: uid, xp: 0, level: 1, evolution: "RAPHAEL_INITIE", skills: { [rawItem]: true },
+              unlockedFeatures: ["basic_conversation"], missionsCompleted: [], conditionsProgress: {},
+              createdAt: nowIso, updatedAt: nowIso
+            });
+          }
+        } else {
+          const prevBonus = quotaSnap && quotaSnap.exists ? Math.max(0, Number(quotaSnap.data()?.bonus) || 0) : 0;
+          tx.set(quotaRef, { bonus: prevBonus + pack.requests, updatedAt: nowIso }, { merge: true });
+        }
+        tx.set(ledgerRef, { id: ledgerRef.id, uid, type: 'purchase', amount: -price, item: `raphael_${kind}:${rawItem}`, itemName: label, balanceAfter: newBalance, createdAt: nowIso });
+        result = { success: true, kind, itemId: rawItem, itemName: label, newBalance, message: kind === "skill" ? `Compétence « ${label} » débloquée !` : `${label} ajoutées.` };
+        tx.set(idempotencyRef, { uid, createdAt: nowIso, response: result });
+      });
+
+      return res.json(result);
+    } catch (err: any) {
+      if (err?.message === "INSUFFICIENT_BALANCE") {
+        return res.status(400).json({ success: false, error: `Il te manque ${err.missing || 0} jeton(s). Tu peux en prendre dans la sacoche.` });
+      }
+      return res.status(400).json({ success: false, error: err?.message || "Achat impossible." });
+    }
+  });
+
   app.post("/api/avatars/purchase", async (req, res) => {
     try {
       const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));

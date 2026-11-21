@@ -394,23 +394,24 @@ export async function purchaseRaphaelSkillWithWallet(
 }
 
 /**
- * Achat d'un paquet de requêtes supplémentaires pour Raphaël (débit du portefeuille, requêtes bonus côté serveur).
+ * Achat dans la boutique de Raphaël, payé en JETONS (sacoche) : compétence ou paquet de requêtes.
  */
-export async function purchaseRaphaelRequestsWithWallet(
-  packId: string,
+export async function buyFromRaphaelShop(
+  kind: 'skill' | 'requests',
+  itemId: string,
   idempotencyKey: string
 ): Promise<{ success: boolean; error?: string; newBalance?: number }> {
   if (!assertEmailVerifiedForAction()) return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
   try {
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { success: false, error: 'Session expirée.' };
-    const res = await fetch('/api/wallet/spend', {
+    const res = await fetch('/api/raphael/shop/buy', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-      body: JSON.stringify({ type: 'RAPHAEL_REQUESTS', itemId: packId, idempotencyKey })
+      body: JSON.stringify({ kind, itemId, idempotencyKey })
     });
-    const data = await res.json();
-    if (!res.ok || !data.success) return { success: false, error: data.error || "Échec de l'achat des requêtes." };
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) return { success: false, error: data.error || "Échec de l'achat." };
     return { success: true, newBalance: data.newBalance };
   } catch (error: any) {
     return { success: false, error: `Erreur réseau : ${error.message}` };
