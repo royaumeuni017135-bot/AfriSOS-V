@@ -10385,7 +10385,15 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
 
     const sanitizedFileName = path.basename(fileName).replace(/[^a-zA-Z0-9._-]/g, "_");
     const uniqueId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-    const objectKey = `${folder}/${uid}/${Date.now()}-${uniqueId}-${sanitizedFileName}`;
+    // Dossiers PUBLICS : l'adresse du fichier ne contient ni l'identifiant (UID) de l'auteur ni le nom d'origine du fichier
+    // (le lien est visible par tous). Dossiers PRIVÉS : on garde {uid} car des contrôles de propriété s'appuient dessus.
+    const publicFileExt = (() => {
+      const m = /\.([A-Za-z0-9]{1,5})$/.exec(sanitizedFileName);
+      return m ? `.${m[1].toLowerCase()}` : "";
+    })();
+    const objectKey = isPrivateFolder
+      ? `${folder}/${uid}/${Date.now()}-${uniqueId}-${sanitizedFileName}`
+      : `${folder}/${Date.now()}-${uniqueId}${publicFileExt}`;
 
 
     const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME;
