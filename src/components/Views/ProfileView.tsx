@@ -548,13 +548,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editAvatar, setEditAvatar] = useState(effectivePrivateAvatar || '');
   const [avatarChangedInForm, setAvatarChangedInForm] = useState(false);
   const [editPublicAvatar, setEditPublicAvatar] = useState<string>(() =>
-    isSimplePublicAvatarUrl(user.publicAvatar) && user.publicAvatar !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
-      ? user.publicAvatar!
+    isSimplePublicAvatarUrl((user as any).anonymousAvatar || user.publicAvatar) && ((user as any).anonymousAvatar || user.publicAvatar) !== DEFAULT_NEUTRAL_PUBLIC_AVATAR
+      ? ((user as any).anonymousAvatar || user.publicAvatar)!
       : ''
   );
   const [publicAvatarChangedInForm, setPublicAvatarChangedInForm] = useState(false);
   const [savedPublicAvatar, setSavedPublicAvatar] = useState<string | null>(null);
-  const effectivePublicAvatar = savedPublicAvatar || user.publicAvatar;
+  const effectivePublicAvatar = savedPublicAvatar || (user as any).anonymousAvatar || user.publicAvatar;
   const [purchasedPublicPseudo, setPurchasedPublicPseudo] = useState<string | null>(null);
   const stablePublicAnonymousName = useMemo(() => {
     const candidate = (purchasedPublicPseudo || user.publicPseudo || '').trim();

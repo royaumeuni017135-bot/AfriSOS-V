@@ -572,6 +572,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               styleAmbiance: uData.styleAmbiance ?? null,
               styleWallpaper: uData.styleWallpaper ?? null,
               avatar: resolvedAvatar,
+              anonymousAvatar: uData.anonymousAvatar || (memberProfile as any).anonymousAvatar || undefined,
               avatarPrivate: cleanFsPrivate || cleanLocalPrivate || undefined,
               publicAvatar: getSafePublicAvatar(uData, uData.publicAvatar || memberProfile.publicAvatar),
               city: hasExplicitLocation ? (uData.city || '') : '',
@@ -797,6 +798,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 styleAmbiance: uData?.styleAmbiance ?? null,
                 styleWallpaper: uData?.styleWallpaper ?? null,
                 avatar: resolvedSnapshotAvatar,
+                anonymousAvatar: uData?.anonymousAvatar || (currentSaved as any).anonymousAvatar || undefined,
                 avatarPrivate: cleanSnapshotFsPrivate || cleanSnapshotLocalPrivate || undefined,
                 publicAvatar: getSafePublicAvatar(uData, uData?.publicAvatar || currentSaved.publicAvatar || memberProfile.publicAvatar),
                 city: hasExplicitLoc ? (uData?.city || currentSaved.city || '') : '',
@@ -867,6 +869,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 (updatedProfile as any).isCoFounder = false;
                 UserRepository.save(updatedProfile);
                 setUser(updatedProfile);
+                try { window.dispatchEvent(new CustomEvent('afrisos_user_updated', { detail: updatedProfile })); } catch { /* sans gravité */ }
 
                 // Synchroniser le portfolio public du Fondateur dans publicConfig/founderProfile (lisible par tous)
                 if (isFirestore(db)) {
@@ -879,7 +882,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     bio: updatedProfile.bio || '',
                     city: updatedProfile.city || 'Abidjan',
                     district: updatedProfile.district || 'Cocody',
-                    publicAvatar: updatedProfile.publicAvatar || updatedProfile.avatar || '',
+                    publicAvatar: (updatedProfile.avatar && !updatedProfile.avatar.includes('dicebear') ? updatedProfile.avatar : '') || updatedProfile.publicAvatar || '',
                     trustScore: 99,
                     createdAt: updatedProfile.createdAt || '',
                     updatedAt: new Date().toISOString()
@@ -1739,6 +1742,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       });
 
+      const requestedAnonAvatar = typeof (cleanedData as any).publicAvatar === 'string' ? ((cleanedData as any).publicAvatar as string).trim() : '';
       const baseUser = user || UserRepository.get() || GUEST_USER;
       const isSupremeUser = isSupremeFounder(firebaseUser || baseUser);
       const safePrev: SentinelleUser = {
@@ -1786,6 +1790,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const candidateAvatar = rawNewAvatar;
       const isOfficialUser = isFounderOrCofounder(updatedProfile) || isSupremeUser;
       const previousPublicAvatar = getSafePublicAvatar(safePrev, safePrev.publicAvatar);
+      const newAnonAvatar =
+        isOfficialUser && requestedAnonAvatar && !requestedAnonAvatar.startsWith('data:') && isSimplePublicAvatarUrl(requestedAnonAvatar)
+          ? requestedAnonAvatar
+          : '';
+      if (newAnonAvatar) (updatedProfile as any).anonymousAvatar = newAnonAvatar;
 
       if (isOfficialUser) {
         if (candidateAvatar && !candidateAvatar.startsWith('data:')) {
@@ -1844,6 +1853,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (didPublicAvatarChange) {
           profileToSync.publicAvatar = safePublicAvatar;
         }
+        if (newAnonAvatar) {
+          profileToSync.anonymousAvatar = newAnonAvatar;
+        }
 
         const forbiddenMarker = ['afrisos', 'premium'].join('-');
         if (isOfficialUser && candidateAvatar && !candidateAvatar.includes(forbiddenMarker) && !candidateAvatar.startsWith('data:')) {
@@ -1855,9 +1867,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (isSupremeUser) {
           const founderPublicRef = doc(db, 'publicConfig', 'founderProfile');
           try {
+            // La photo choisie par le Fondateur (même venue de la galerie) est la photo publique de ses publications
             const safeFounderPublicAvatar =
+              (updatedProfile.avatar && !updatedProfile.avatar.includes('dicebear') ? updatedProfile.avatar : '') ||
               (safePublicAvatar && !safePublicAvatar.startsWith('data:') ? safePublicAvatar : '') ||
-              (updatedProfile.avatar && !updatedProfile.avatar.startsWith('data:') ? updatedProfile.avatar : '') ||
               DEFAULT_NEUTRAL_PUBLIC_AVATAR;
             await setDoc(founderPublicRef, {
               uid: firebaseUser.uid,

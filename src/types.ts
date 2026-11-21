@@ -297,6 +297,8 @@ export interface SentinelleUser {
   avatar: string;
   avatarPrivate?: string;
   publicAvatar?: string;
+  /** Avatar anonyme choisi par un compte officiel (Fondateur) : sa vraie photo reste séparée */
+  anonymousAvatar?: string;
   city: string;
   district: string;
   level: SentinelleLevel;
