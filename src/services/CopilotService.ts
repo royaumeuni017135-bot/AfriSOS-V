@@ -39,6 +39,8 @@ export interface CopilotQueryContext {
   imageMimeType?: string;
   liveMode?: boolean;
   signal?: AbortSignal;
+  /** interne : une seule relance automatique si le serveur n'a pas réussi à répondre */
+  _retried?: boolean;
 }
 
 export interface CopilotResponseResult {
@@ -342,6 +344,10 @@ export class CopilotService {
 
         if (res.ok) {
           const data = await res.json();
+          // Le serveur n'a pas réussi à répondre à temps : on relance une fois, sans montrer l'échec
+          if (data?.modelUsed === 'fallback_timeout' && !context._retried && !context.signal?.aborted) {
+            return CopilotService.query({ ...context, _retried: true });
+          }
           if (data.success && data.text) {
             let derivedActions = this.deriveSmartActions(prompt, cityIncidents, activeAlerts);
             let finalText = data.text;

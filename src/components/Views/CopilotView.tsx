@@ -2727,20 +2727,17 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             })}
 
             {isTyping && (
-              <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#59481A] light:border-[#D4AF37] text-xs text-[#D4AF37] w-fit">
-                <RefreshCw className="w-4 h-4 animate-spin text-[#D4AF37] shrink-0" />
-                <div className="space-y-0.5">
-                  <p className="font-semibold">
-                    {isPendingSecurityQuery ? "Analyse territoriale en cours..." : "Raphaël réfléchit..."}
-                  </p>
-                  {showWakingServerMessage ? (
-                    <p className="text-[10px] text-amber-400 light:text-amber-700">
-                      Raphaël met plus de temps que d'habitude à répondre, merci de patienter…
-                    </p>
-                  ) : isPendingSecurityQuery ? (
-                    <p className="text-[10px] text-gray-400">Croisement des données actives de {selectedCity.name}</p>
-                  ) : null}
+              <div className="flex flex-col gap-1.5 w-fit">
+                <div className="flex items-center gap-1.5 px-4 py-3.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#59481A] light:border-[#D4AF37] w-fit" aria-label="Raphaël écrit">
+                  {[0, 1, 2].map((i) => (
+                    <span key={i} className="block w-2 h-2 rounded-full bg-[#D4AF37] animate-bounce" style={{ animationDelay: `${i * 160}ms`, animationDuration: '0.9s' }} />
+                  ))}
                 </div>
+                {showWakingServerMessage && (
+                  <p className="text-[10px] text-amber-400 light:text-amber-700 px-1">
+                    Raphaël met plus de temps que d'habitude à répondre, merci de patienter…
+                  </p>
+                )}
               </div>
             )}
 

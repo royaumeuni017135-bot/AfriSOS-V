@@ -11447,10 +11447,18 @@ QUESTION :
     const tContextBuild = Date.now() - tContextStart;
 
     // Chaîne de modèles : Modèle principal configurable via GEMINI_MODEL (défaut "gemini-3.8-flash"), suivi du repli ordonné
-    const GEMINI_MODELS_FALLBACK_CHAIN = buildGeminiModelsFallbackChain(
+    let GEMINI_MODELS_FALLBACK_CHAIN = buildGeminiModelsFallbackChain(
       process.env.GEMINI_MODEL,
       activeEngineConfig?.fallbackChain
     );
+    // Question banale (court, sans outil, sans image) : on commence par le modèle le plus rapide pour répondre vite
+    const isQuickChat = !imageBase64 && enabledToolsDeclarations.length === 0 && !isComplexDiagnostic && prompt.trim().length <= 80;
+    if (isQuickChat) {
+      const liteIdx = GEMINI_MODELS_FALLBACK_CHAIN.findIndex((m) => m.includes('flash-lite'));
+      if (liteIdx > 0) {
+        GEMINI_MODELS_FALLBACK_CHAIN = [GEMINI_MODELS_FALLBACK_CHAIN[liteIdx], ...GEMINI_MODELS_FALLBACK_CHAIN.filter((_, i) => i !== liteIdx)];
+      }
+    }
 
     let contentPayload: any = promptWithContext;
     if (imageBase64) {
@@ -11543,8 +11551,8 @@ QUESTION :
       callModel: callGeminiWithTimeout,
       cooldowns: modelFailureCooldowns,
       attemptsRecord,
-      primaryTimeoutMs: 15000,
-      fallbackTimeoutMs: 8000
+      primaryTimeoutMs: isQuickChat ? 7000 : 12000,
+      fallbackTimeoutMs: 7000
     });
     const totalAttempts = executionResult ? executionResult.totalAttempts : attemptsRecord.length;
 
