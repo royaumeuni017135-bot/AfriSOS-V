@@ -248,7 +248,11 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       const founder = await getFounder(req);
       if (!founder) return res.status(404).json({ error: "Introuvable." });
       const session = await loadSession(founder.uid);
-      if (sessionValid(session, founder.authTime) && session.passed) {
+      if (sessionValid(session, founder.authTime) && session.trapped && req.body?.clearTrap === true) {
+        // « Retour » depuis le faux tableau : on revient aux énigmes
+        await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: false, trapped: false, launchId: "", expiresAt: session.expiresAt, at: new Date().toISOString() });
+        await col().doc(`choice_${founder.uid}`).set({ authTime: 0 });
+      } else if (sessionValid(session, founder.authTime) && session.passed) {
         await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: false, trapped: Boolean(session.trapped), launchId: "", expiresAt: session.expiresAt, at: new Date().toISOString() });
         await col().doc(`choice_${founder.uid}`).set({ authTime: 0 });
       }
