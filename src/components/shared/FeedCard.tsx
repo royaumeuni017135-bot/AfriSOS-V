@@ -1815,7 +1815,8 @@ const VisibleOnlyVideoThumb: React.FC<{ src: string; onRatio: (ratio: number) =>
  * les hooks, pour que le nombre de hooks ne change jamais entre deux rendus (erreur React #310).
  */
 const FeedCardComponent: React.FC<FeedCardProps> = (props) => {
-  const pub: any = props.pub;
+  const pub: any = props.publication;
+  if (!pub || typeof pub !== 'object') return null; // publication absente : rien à afficher, jamais de plantage
   const hasText = Boolean((pub.caption && pub.caption.trim()) || (pub.title && pub.title.trim()));
   const hasMedia = Boolean(
     (pub.mediaUrl && pub.mediaUrl.trim()) ||
