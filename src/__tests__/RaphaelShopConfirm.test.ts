@@ -23,3 +23,13 @@ describe('Boutique de Raphaël', () => {
     expect(after).not.toMatch(/\buse(State|Effect|Memo|Callback|Ref)\(/);
   });
 });
+
+describe('Prix de la boutique de Raphaël : en jetons partout', () => {
+  const dev = readFileSync(resolve(__dirname, '../components/founder/RaphaelDevCenter.tsx'), 'utf-8');
+  it('le tableau de bord Fondateur n\'affiche plus de prix en XOF', () => {
+    expect(dev).not.toMatch(/\bXOF\b/);
+  });
+  it('la boutique affiche des jetons', () => {
+    expect(src).toContain("const currency = 'jetons'");
+  });
+});
