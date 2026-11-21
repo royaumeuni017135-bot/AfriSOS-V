@@ -1,4 +1,5 @@
 import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
+import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
 import express from "express";
 import { proximity as proximityOf } from "./src/shared/partnerMatching";
 import { canonicalZone, outagePostId, outagePostContent } from "./src/shared/outageZones";
@@ -233,8 +234,25 @@ function setupRaphaelSkillsModeListener() {
   }
 }
 
+// Interrupteur SÉPARÉ de la boutique de Raphaël (systemModules/raphael_shop) : éteint par défaut (fail-closed)
+let currentRaphaelShopActive = false;
+function setupRaphaelShopListener() {
+  if (!adminDb) return;
+  try {
+    adminDb.collection("systemModules").doc("raphael_shop").onSnapshot(
+      (snap: any) => {
+        const d = snap.exists ? snap.data() : null;
+        const st = d?.mode || d?.status;
+        currentRaphaelShopActive = Boolean(d && st === 'ACTIVE' && d.isCitizenVisible !== false);
+      },
+      () => { currentRaphaelShopActive = false; }
+    );
+  } catch { currentRaphaelShopActive = false; }
+}
+
 if (!process.env.VITEST) {
   setupRaphaelSkillsModeListener();
+  setupRaphaelShopListener();
 }
 
 function getInlineScriptHashes(): string[] {
@@ -1566,6 +1584,7 @@ export async function getGlobalSkillsTree(): Promise<ServerSkillNode[]> {
       console.warn("[Copilot API] Fallback sur l'arbre initial serveur (erreur Firestore):", e?.message || e);
     }
   }
+  tree = tree.map((n) => applyRaphaelShopGrid(n as any) as ServerSkillNode);
   cachedGlobalSkillTree = tree;
   lastSkillTreeFetchTimestamp = now;
   return tree;
@@ -2020,10 +2039,21 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         moduleSnap = await transaction.get(moduleRef);
       }
 
+      let quotaSnap: any = null;
+      if (type === "RAPHAEL_REQUESTS") {
+        if (!(req as any)._skipModuleCheck && !currentRaphaelShopActive) {
+          throw new Error("La boutique de Raphaël n'est pas disponible pour le moment.");
+        }
+        quotaSnap = await transaction.get(db.collection("raphaelQuota").doc(uid));
+      }
+
       let skillDocSnap = null;
       if (type === "RAPHAEL_SKILL") {
         if (currentRaphaelSkillsMode !== "ACTIVE") {
           throw new Error("Cette fonctionnalité n'est pas disponible pour le moment.");
+        }
+        if (!(req as any)._skipModuleCheck && !currentRaphaelShopActive) {
+          throw new Error("La boutique de Raphaël n'est pas disponible pour le moment.");
         }
         if (!itemId || typeof itemId !== "string") {
           throw new Error("Identifiant de la compétence manquant.");
@@ -2077,6 +2107,11 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         familyMaxMembers = planInfo.maxMembers;
         familyPlanName = planInfo.name;
         description = `Abonnement Family ${planKey} (${billingPeriod})`;
+      } else if (type === "RAPHAEL_REQUESTS") {
+        const pack = RAPHAEL_REQUEST_PACKS.find((p) => p.id === itemId);
+        if (!pack) throw new Error("Paquet de requêtes inconnu.");
+        price = pack.priceXof;
+        description = `Achat ${pack.label} pour Raphaël`;
       } else if (type === "SHOP_SERVICE") {
         const serviceInfo = SERVER_SHOP_SERVICES[itemId as keyof typeof SERVER_SHOP_SERVICES];
         if (!serviceInfo) throw new Error("Service de boutique inconnu.");
@@ -2102,6 +2137,9 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
           skillData = skillDocSnap.data();
         } else if (itemId) {
           skillData = SERVER_INITIAL_SKILL_TREE.find(s => s.id === itemId);
+        }
+        if (skillData) {
+          skillData = applyRaphaelShopGrid({ ...skillData, id: skillData.id || itemId });
         }
 
         if (!skillData) {
@@ -2261,6 +2299,8 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
           ? "PLAN_PURCHASE"
           : type === "RAPHAEL_SKILL"
           ? "RAPHAEL_SKILL_PURCHASE"
+          : type === "RAPHAEL_REQUESTS"
+          ? "RAPHAEL_REQUESTS_PURCHASE"
           : "PASS_PAYMENT";
 
       const ledgerEntry = {
@@ -2374,6 +2414,10 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
           updatedAt: now.toISOString()
         };
         transaction.set(subRef, subscriptionData);
+      } else if (type === "RAPHAEL_REQUESTS") {
+        const pack = RAPHAEL_REQUEST_PACKS.find((p) => p.id === itemId)!;
+        const prevBonus = quotaSnap && quotaSnap.exists ? Math.max(0, Number(quotaSnap.data()?.bonus) || 0) : 0;
+        transaction.set(db.collection("raphaelQuota").doc(uid), { bonus: prevBonus + pack.requests, updatedAt: now.toISOString() }, { merge: true });
       } else if (type === "RAPHAEL_SKILL") {
         if (progressSnap && progressSnap.exists) {
           transaction.update(progressRef, {

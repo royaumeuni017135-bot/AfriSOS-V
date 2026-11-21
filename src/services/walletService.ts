@@ -394,6 +394,30 @@ export async function purchaseRaphaelSkillWithWallet(
 }
 
 /**
+ * Achat d'un paquet de requêtes supplémentaires pour Raphaël (débit du portefeuille, requêtes bonus côté serveur).
+ */
+export async function purchaseRaphaelRequestsWithWallet(
+  packId: string,
+  idempotencyKey: string
+): Promise<{ success: boolean; error?: string; newBalance?: number }> {
+  if (!assertEmailVerifiedForAction()) return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { success: false, error: 'Session expirée.' };
+    const res = await fetch('/api/wallet/spend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ type: 'RAPHAEL_REQUESTS', itemId: packId, idempotencyKey })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) return { success: false, error: data.error || "Échec de l'achat des requêtes." };
+    return { success: true, newBalance: data.newBalance };
+  } catch (error: any) {
+    return { success: false, error: `Erreur réseau : ${error.message}` };
+  }
+}
+
+/**
  * Achat d'un abonnement Business (Chauffeur, Pro, Enterprise) via le Wallet.
  */
 export async function purchasePlanWithWallet(
