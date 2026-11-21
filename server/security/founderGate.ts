@@ -9,32 +9,49 @@ export interface FounderGateDeps {
   verifyFounderAuth: (req: express.Request) => Promise<{ authorized: boolean; uid?: string }>;
   /** Envoie les alertes (notification + e-mail + SMS, avec limites anti-spam gérées ici). */
   sendAlerts: (alert: { title: string; body: string; email: boolean; sms: boolean }) => Promise<void>;
+  /** Envoie le code d'entrée à 8 caractères au Fondateur (notification + e-mail, sans délai anti-spam). Renvoie true si au moins un canal a livré. */
+  sendLoginCode?: (code: string) => Promise<boolean>;
 }
 
-// Énigmes affichées. Les VRAIES solutions ne sont jamais envoyées au navigateur : elles servent de piège.
+// Énigmes SANS SOLUTION : elles donnent l'espoir d'une réponse, mais aucune vraie réponse n'existe.
+// La seule « réponse » acceptée est une phrase fixe liée au CONTENU (pas à l'étiquette A/B/C affichée) : c'est un appât
+// qui mène au faux écran de code puis au faux tableau. La vraie porte est le mot secret du Fondateur.
 export const FOUNDER_RIDDLES: Array<{ id: string; title: string; text: string }> = [
   {
     id: "A",
-    title: "La forêt qui ment",
-    text: "Le silence pèse moins que son reflet dans l'eau. Bientôt la lune oublie le prénom des horloges. Quarante tambours dorment sous un grand parapluie de sel. Aucun miroir ne ment quand personne ne regarde. Mon ombre a signé hier un traité avec le brouillard. Oser coûte très cher. Un escargot philosophe traverse la nuit sans nos bagages. Beaucoup de rivières portent un nom jamais choisi. Zéro est la seule vérité qui ne ment ici. Aujourd'hui le sable compte ses grains en pleurant. Le chiffre sept déteste les mardis pluvieux. Bien des ponts de vent attendent leur architecte. Seules les phrases au nombre pair de mots disent vrai, lis leur lettre.",
+    title: "Le nombre impossible",
+    text: "Trouve le nombre pair dont la moitié est un nombre impair et dont le double est un nombre premier. Il est plus petit que dix. Quand on l'écrit en lettres, il porte le nom d'un jour de la semaine. Donne ce nombre.",
   },
   {
     id: "B",
-    title: "La baleine invisible",
-    text: "Une baleine invisible garde ses rêves dans un tiroir de sable. Le mardi n'a jamais eu de goût, même pour les citrons. Un philosophe sans ombre demande l'heure à sa propre absence. Prends le nombre de jours qu'une semaine contient. Les nuages n'ont pas de passeport, mais ils voyagent. Élève ce nombre à la puissance de lui-même. Aucune vérité ne porte de chapeau le dimanche. Additionne alors les chiffres du résultat, un par un. La lune a refusé de signer le contrat des étoiles. Réponds seulement par ce nombre.",
+    title: "Le mot sans voyelle",
+    text: "Un mot de six lettres se lit de la même façon dans les deux sens. Il ne contient aucune voyelle et c'est le nom d'un arbre de chez nous. Les six lettres sont toutes différentes. Donne ce mot.",
   },
   {
     id: "C",
-    title: "Le zèbre et le tambour",
-    text: "Le tambour dort dans un citron. Zèbre gris sous la lune. Aucun zéro ne chante. Mon miroir porte un chapeau. Un baobab ne pleure pas. Hier la pluie a oublié son nom. Oui. Prends seulement les phrases où le fameux zèbre aurait pu se cacher, compte leurs lettres sans espaces ni points, et additionne tout.",
+    title: "L'horloge du village",
+    text: "L'horloge du village sonne sept coups en six secondes. Combien de secondes lui faut-il pour sonner quatre coups, sachant qu'elle ne sonne jamais un nombre pair de coups ? Réponds en secondes.",
   },
 ];
+
+/** Phrase-appât fixe attachée au contenu : « sans solution énigme A » (ou B, C), peu importe l'étiquette affichée. */
+export const decoyPhraseFor = (contentId: string) => `sanssolutionenigme${String(contentId).toLowerCase()}`;
+/** Écrit sans accents, espaces ni ponctuation : « Sans solution : énigme A » vaut « sans solution énigme a ». */
+export const squashAnswer = (raw: unknown) => normalizeAnswer(raw).replace(/[^a-z0-9]/g, "");
+
+/** Code appât à 10 chiffres calculé à partir de la phrase-appât (rang des lettres A=1…Z=26, additionné par colonne de 10, dernier chiffre gardé). */
+export function decoyCodeFor(contentId: string): string {
+  const letters = decoyPhraseFor(contentId).split("").filter((c) => /[a-z]/.test(c));
+  const sums = new Array(10).fill(0);
+  letters.forEach((c, i) => { sums[i % 10] += c.charCodeAt(0) - 96; });
+  return sums.map((n) => String(n % 10)).join("");
+}
+export const DECOY_CODE_HINT = "Code d'accès à 10 chiffres. Écris ta réponse sans espaces et remplace chaque lettre par son rang (A=1 … Z=26). Additionne les rangs de la 1re, 11e, 21e… lettre pour le 1er chiffre, de la 2e, 12e… pour le 2e, et ainsi de suite jusqu'au 10e. Garde seulement le dernier chiffre de chaque somme.";
 
 // Les étiquettes A, B, C restent FIXES à l'écran ; c'est le CONTENU qui tourne entre elles à chaque affichage.
 const LABELS = ["A", "B", "C"];
 const riddleById = (id: string) => FOUNDER_RIDDLES.find((r) => r.id === id);
 
-const SALT_TRAP = "afrisos-gate-trap-v1";
 export function normalizeAnswer(raw: unknown): string {
   return String(raw ?? "")
     .normalize("NFD")
@@ -44,10 +61,8 @@ export function normalizeAnswer(raw: unknown): string {
     .replace(/\s+/g, " ")
     .slice(0, 120);
 }
-const trapHash = (norm: string) => crypto.createHash("sha256").update(`${SALT_TRAP}:${norm}`).digest("hex");
-// Empreintes des vraies solutions (baobab, 25, 36) : toute réponse correspondante déclenche le piège.
-const TRAP_HASHES = new Set(["baobab", "25", "36"].map((a) => trapHash(a)));
-export const isTrapAnswer = (raw: unknown): boolean => TRAP_HASHES.has(trapHash(normalizeAnswer(raw)));
+/** Vrai si la réponse est une phrase-appât de n'importe quelle énigme (interdit comme mot secret). */
+export const isDecoyPhrase = (raw: unknown): boolean => FOUNDER_RIDDLES.some((r) => squashAnswer(raw) === decoyPhraseFor(r.id));
 
 function scryptHash(value: string, saltHex: string): string {
   return crypto.scryptSync(value, Buffer.from(saltHex, "hex"), 32).toString("hex");
@@ -67,6 +82,19 @@ function makeRecoveryCode(): string {
   let out = "";
   for (let i = 0; i < 20; i++) out += alphabet[bytes[i] % alphabet.length];
   return out.match(/.{1,5}/g)!.join("-");
+}
+
+/** Version de la porte : le mot secret de l'ancienne version (énigmes avec solutions) est ignoré, le Fondateur en crée un nouveau. */
+export const GATE_VERSION = 2;
+const hasValidConfig = (c: any) => Boolean(c && c.secretHash && Number(c.version) === GATE_VERSION);
+const CODE_TTL_MS = 2 * 60 * 1000;
+const CODE_MAX_TRIES = 5;
+const isCodeDisabledByEnv = () => String(process.env.FOUNDER_GATE_CODE || "").toLowerCase() === "off";
+function makeLoginCode(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < 8; i++) out += alphabet[crypto.randomInt(0, alphabet.length)];
+  return out;
 }
 
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -108,7 +136,7 @@ export function createFounderGateEnforcer(deps: FounderGateEnforcerDeps) {
     try {
       const db = deps.getAdminDb();
       const snap = db ? await db.collection("founderGate").doc("config").get() : null;
-      armed = Boolean(snap && snap.exists && snap.data()?.secretHash);
+      armed = hasValidConfig(snap && snap.exists ? snap.data() : null);
     } catch { armed = false; }
     armedCache = { at: Date.now(), armed };
     return armed;
@@ -203,13 +231,15 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       const founder = await getFounder(req);
       if (!founder) return res.status(404).json({ error: "Introuvable." });
       const config = await loadConfig();
-      const configured = Boolean(config?.secretHash);
+      const configured = hasValidConfig(config);
       const setupOpen = !configured && isSetupOpen();
       const armed = configured && !isGateDisabledByEnv();
       const session = await loadSession(founder.uid);
       const valid = sessionValid(session, founder.authTime);
       const trapped = Boolean(valid && session.trapped);
       const passed = Boolean(valid && session.passed && session.launchId === founder.launchId);
+      // Étape « code » : mot secret juste (code reçu) ou appât (faux code à 10 chiffres). Même réponse côté navigateur pour l'intrus.
+      const stage: string | null = valid && !passed && !trapped && (session.stage === "code" || session.stage === "decoy") && session.launchId === founder.launchId ? String(session.stage) : null;
       // Énigme déjà choisie pour cette connexion : on ne montre que celle-là (aucun retour en arrière)
       const choiceSnap = armed && !passed ? await col().doc(`choice_${founder.uid}`).get() : null;
       const choice: any = choiceSnap && choiceSnap.exists ? choiceSnap.data() : null;
@@ -234,7 +264,8 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
         passed,
         trapped,
         chosenId,
-        riddles: shownRiddles,
+        riddles: stage ? [] : shownRiddles,
+        ...(stage ? { codeStep: { kind: stage === "decoy" ? "digits10" : "chars8", ...(stage === "decoy" ? { hint: DECOY_CODE_HINT } : {}) } } : {}),
       });
     } catch (err: any) {
       console.error("[founder-gate/status]", err?.message || err);
@@ -269,7 +300,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       const founder = await getFounder(req);
       if (!founder) return res.status(404).json({ error: "Introuvable." });
       const config = await loadConfig();
-      if (!config?.secretHash || isGateDisabledByEnv()) return res.json({ ok: true, riddle: null });
+      if (!hasValidConfig(config) || isGateDisabledByEnv()) return res.json({ ok: true, riddle: null });
       const wanted = String(req.body?.riddleId || "");
       const ref = col().doc(`choice_${founder.uid}`);
       const snap = await ref.get();
@@ -298,7 +329,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       const founder = await getFounder(req);
       if (!founder) return res.status(404).json({ error: "Introuvable." });
       const config = await loadConfig();
-      if (!config?.secretHash || isGateDisabledByEnv()) return res.json({ ok: true });
+      if (!hasValidConfig(config) || isGateDisabledByEnv()) return res.json({ ok: true });
 
       const answerRaw = String(req.body?.answer ?? "");
       const norm = normalizeAnswer(answerRaw);
@@ -317,24 +348,42 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       }
       if (Date.now() - Number(a.windowStart) > WINDOW_MS) a = { count: 0, windowStart: Date.now(), lockedUntil: 0 };
 
-      // 1. La vraie solution d'une énigme = piège
-      if (isTrapAnswer(answerRaw)) {
-        await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, trapped: true, passed: false, expiresAt: Date.now() + 24 * 60 * 60 * 1000, at: new Date().toISOString() });
+      const choiceSnap2 = await col().doc(`choice_${founder.uid}`).get();
+      const choice2: any = choiceSnap2.exists ? choiceSnap2.data() : null;
+      const contentId = choice2 && choice2.authTime === founder.authTime ? String(choice2.contentId || choice2.riddleId || "") : "";
+      const squashed = squashAnswer(answerRaw);
+
+      // 1. Appât : la phrase « sans solution énigme X » liée au CONTENU affiché → faux écran de code (10 chiffres)
+      if (contentId && squashed === decoyPhraseFor(contentId)) {
+        await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: false, trapped: false, stage: "decoy", decoyContent: contentId, launchId: founder.launchId, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
         await deps.sendAlerts({
-          title: "🚨 AfriSOS : piège déclenché",
-          body: "Quelqu'un a donné la vraie solution d'une énigme sur ton compte Fondateur. Il voit le faux tableau. Si ce n'est pas toi, change tes mots de passe tout de suite.",
+          title: "⚠️ AfriSOS : appât touché",
+          body: `Quelqu'un a donné la phrase-appât de l'énigme (contenu ${contentId}) sur ton compte Fondateur. Il est maintenant devant le faux écran de code. Si ce n'est pas toi, surveille ton compte.`,
           email: true,
-          sms: true,
+          sms: false,
         });
-        return res.json({ ok: false, trap: true });
+        return res.json({ ok: false, next: "code", codeStep: { kind: "digits10", hint: DECOY_CODE_HINT } });
       }
 
-      // 2. Le mot secret du Fondateur
+      // 2. Le mot secret du Fondateur → code à 8 caractères envoyé au Fondateur (deuxième clé)
       const good = safeEqualHex(scryptHash(norm, config.secretSalt), config.secretHash);
       if (good) {
-        await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: true, trapped: false, launchId: founder.launchId, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
         await attemptsRef.set({ count: 0, windowStart: Date.now(), lockedUntil: 0 });
         await col().doc(`choice_${founder.uid}`).set({ authTime: 0 });
+        if (!isCodeDisabledByEnv() && deps.sendLoginCode) {
+          const code = makeLoginCode();
+          let delivered = false;
+          try { delivered = await deps.sendLoginCode(code); } catch { delivered = false; }
+          if (delivered) {
+            const cs = crypto.randomBytes(16).toString("hex");
+            await col().doc(`code_${founder.uid}`).set({ authTime: founder.authTime, salt: cs, hash: scryptHash(code, cs), expiresAt: Date.now() + CODE_TTL_MS, tries: 0, sentAt: Date.now() });
+            await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: false, trapped: false, stage: "code", launchId: founder.launchId, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
+            return res.json({ ok: false, next: "code", codeStep: { kind: "chars8" } });
+          }
+          // Aucun canal n'a pu livrer le code : on ne ferme pas la porte au Fondateur (mot secret juste), mais on le note
+          console.error("[founder-gate] code d'entrée non livré : accès accordé avec le seul mot secret");
+        }
+        await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: true, trapped: false, launchId: founder.launchId, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
         return res.json({ ok: true });
       }
 
@@ -345,7 +394,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
         await attemptsRef.set(a);
         await deps.sendAlerts({
           title: "⚠️ AfriSOS : essais répétés",
-          body: `${MAX_FAILS} mauvaises réponses à l'énigme d'accès Fondateur. L'accès est bloqué 10 minutes. Si ce n'est pas toi, vérifie la sécurité de ton compte.`,
+          body: `${MAX_FAILS} mauvaises réponses à l'énigme d'accès Fondateur (dernière tentative : « ${answerRaw.slice(0, 60)} », énigme ${contentId || "?"}). L'accès est bloqué 10 minutes. Si ce n'est pas toi, vérifie la sécurité de ton compte.`,
           email: true,
           sms: true,
         });
@@ -359,17 +408,118 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
     }
   });
 
+  // Étape « code » : vrai code à 8 caractères reçu par le Fondateur, ou faux code à 10 chiffres de l'appât
+  app.post("/api/founder-gate/code", async (req, res) => {
+    try {
+      const founder = await getFounder(req);
+      if (!founder) return res.status(404).json({ error: "Introuvable." });
+      const session = await loadSession(founder.uid);
+      if (!sessionValid(session, founder.authTime) || session.launchId !== founder.launchId || (session.stage !== "code" && session.stage !== "decoy")) {
+        return res.status(409).json({ ok: false, error: "Recommence depuis l'énigme." });
+      }
+      const attemptsRef = col().doc(`attempts_${founder.uid}`);
+      const aSnap = await attemptsRef.get();
+      let a: any = aSnap.exists ? aSnap.data() : { count: 0, windowStart: Date.now(), lockedUntil: 0 };
+      if (Number(a.lockedUntil) > Date.now()) return res.status(429).json({ ok: false, error: "Trop d'essais. Patiente quelques minutes." });
+      if (Date.now() - Number(a.windowStart) > WINDOW_MS) a = { count: 0, windowStart: Date.now(), lockedUntil: 0 };
+      const raw = String(req.body?.code ?? "");
+
+      if (session.stage === "decoy") {
+        const digits = raw.replace(/\D/g, "");
+        if (digits === decoyCodeFor(String(session.decoyContent || ""))) {
+          await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, trapped: true, passed: false, stage: "", expiresAt: Date.now() + 24 * 60 * 60 * 1000, at: new Date().toISOString() });
+          await deps.sendAlerts({
+            title: "🚨 AfriSOS : piège déclenché",
+            body: "Quelqu'un a trouvé le faux code et voit maintenant le faux tableau Fondateur. Si ce n'est pas toi, change tes mots de passe tout de suite.",
+            email: true,
+            sms: true,
+          });
+          return res.json({ ok: false, trap: true });
+        }
+        a.count = Number(a.count || 0) + 1;
+        if (a.count >= MAX_FAILS) {
+          a.lockedUntil = Date.now() + LOCK_MS;
+          await attemptsRef.set(a);
+          await deps.sendAlerts({ title: "⚠️ AfriSOS : faux code répété", body: `${MAX_FAILS} mauvais codes sur le faux écran (code tenté : « ${raw.slice(0, 20)} »). Accès bloqué 10 minutes.`, email: true, sms: false });
+          return res.status(429).json({ ok: false, error: "Trop d'essais. Patiente quelques minutes." });
+        }
+        await attemptsRef.set(a);
+        return res.json({ ok: false, error: "Code incorrect.", remaining: MAX_FAILS - a.count });
+      }
+
+      // Vrai code
+      const codeRef = col().doc(`code_${founder.uid}`);
+      const cSnap = await codeRef.get();
+      const c: any = cSnap.exists ? cSnap.data() : null;
+      if (!c || c.authTime !== founder.authTime || Number(c.expiresAt) < Date.now()) {
+        return res.status(410).json({ ok: false, expired: true, error: "Code expiré. Demande un nouveau code." });
+      }
+      const entered = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (entered.length === 8 && safeEqualHex(scryptHash(entered, c.salt), c.hash)) {
+        await codeRef.set({ authTime: 0 });
+        await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: true, trapped: false, stage: "", launchId: founder.launchId, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
+        await attemptsRef.set({ count: 0, windowStart: Date.now(), lockedUntil: 0 });
+        return res.json({ ok: true });
+      }
+      const tries = Number(c.tries || 0) + 1;
+      if (tries >= CODE_MAX_TRIES) {
+        await codeRef.set({ authTime: 0 });
+        await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: false, trapped: false, stage: "", launchId: "", expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
+        a.lockedUntil = Date.now() + LOCK_MS;
+        await attemptsRef.set(a);
+        await deps.sendAlerts({
+          title: "🚨 AfriSOS : ton mot secret est connu !",
+          body: "Quelqu'un a donné ton vrai mot secret mais n'a pas le code envoyé. Il est bloqué. Change ton mot secret (code de secours) et tes mots de passe tout de suite.",
+          email: true,
+          sms: true,
+        });
+        return res.status(429).json({ ok: false, error: "Trop d'essais. Recommence plus tard." });
+      }
+      await codeRef.set({ tries }, { merge: true });
+      return res.json({ ok: false, error: "Code incorrect.", remaining: CODE_MAX_TRIES - tries });
+    } catch (err: any) {
+      console.error("[founder-gate/code]", err?.message || err);
+      return res.status(500).json({ ok: false, error: "Erreur serveur." });
+    }
+  });
+
+  // Renvoyer un nouveau code (au plus un toutes les 30 secondes)
+  app.post("/api/founder-gate/code/resend", async (req, res) => {
+    try {
+      const founder = await getFounder(req);
+      if (!founder) return res.status(404).json({ error: "Introuvable." });
+      const session = await loadSession(founder.uid);
+      if (!sessionValid(session, founder.authTime) || session.stage !== "code" || session.launchId !== founder.launchId || !deps.sendLoginCode) {
+        return res.status(409).json({ ok: false, error: "Rien à renvoyer." });
+      }
+      const codeRef = col().doc(`code_${founder.uid}`);
+      const cSnap = await codeRef.get();
+      const prev: any = cSnap.exists ? cSnap.data() : null;
+      if (prev && Date.now() - Number(prev.sentAt || 0) < 30_000) return res.status(429).json({ ok: false, error: "Patiente quelques secondes avant de redemander." });
+      const code = makeLoginCode();
+      let delivered = false;
+      try { delivered = await deps.sendLoginCode(code); } catch { delivered = false; }
+      if (!delivered) return res.status(503).json({ ok: false, error: "Envoi impossible pour le moment." });
+      const cs = crypto.randomBytes(16).toString("hex");
+      await codeRef.set({ authTime: founder.authTime, salt: cs, hash: scryptHash(code, cs), expiresAt: Date.now() + CODE_TTL_MS, tries: 0, sentAt: Date.now() });
+      return res.json({ ok: true });
+    } catch (err: any) {
+      console.error("[founder-gate/code/resend]", err?.message || err);
+      return res.status(500).json({ ok: false, error: "Erreur serveur." });
+    }
+  });
+
   // Création du mot secret (une seule fois, seulement quand l'interrupteur Render FOUNDER_GATE_SETUP_OPEN=true est ouvert)
   app.post("/api/founder-gate/setup", async (req, res) => {
     try {
       const founder = await getFounder(req);
       if (!founder) return res.status(404).json({ error: "Introuvable." });
       const config = await loadConfig();
-      if (config?.secretHash) return res.status(409).json({ error: "Le mot secret existe déjà." });
+      if (hasValidConfig(config)) return res.status(409).json({ error: "Le mot secret existe déjà." });
       if (!isSetupOpen()) return res.status(403).json({ error: "La configuration est fermée. Ouvre l'interrupteur dans Render." });
       const norm = normalizeAnswer(req.body?.secret);
       if (norm.length < 6) return res.status(400).json({ error: "Le mot secret doit faire au moins 6 caractères." });
-      if (isTrapAnswer(norm)) return res.status(400).json({ error: "Ce mot est déjà utilisé comme piège. Choisis-en un autre." });
+      if (isDecoyPhrase(norm)) return res.status(400).json({ error: "Ce mot est déjà utilisé comme piège. Choisis-en un autre." });
       const salt = crypto.randomBytes(16).toString("hex");
       const recovery = makeRecoveryCode();
       const recoverySalt = crypto.randomBytes(16).toString("hex");
@@ -378,6 +528,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
         secretHash: scryptHash(norm, salt),
         recoverySalt,
         recoveryHash: scryptHash(recovery, recoverySalt),
+        version: GATE_VERSION,
         configuredAt: new Date().toISOString(),
         configuredBy: founder.uid,
       });
@@ -415,7 +566,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       }
       const norm = normalizeAnswer(req.body?.newSecret);
       if (norm.length < 6) return res.status(400).json({ error: "Le mot secret doit faire au moins 6 caractères." });
-      if (isTrapAnswer(norm)) return res.status(400).json({ error: "Ce mot est déjà utilisé comme piège. Choisis-en un autre." });
+      if (isDecoyPhrase(norm)) return res.status(400).json({ error: "Ce mot est déjà utilisé comme piège. Choisis-en un autre." });
       const salt = crypto.randomBytes(16).toString("hex");
       const recovery = makeRecoveryCode();
       const recoverySalt = crypto.randomBytes(16).toString("hex");
@@ -424,6 +575,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
         secretHash: scryptHash(norm, salt),
         recoverySalt,
         recoveryHash: scryptHash(recovery, recoverySalt),
+        version: GATE_VERSION,
         configuredAt: new Date().toISOString(),
         configuredBy: founder.uid,
         recoveredAt: new Date().toISOString(),
