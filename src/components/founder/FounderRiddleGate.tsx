@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, KeyRound, ArrowLeft, Copy, ShieldCheck } from 'lucide-react';
-import { FounderGateService, GateRiddle, GateStatus } from '../../services/FounderGateService';
+import { FounderGateService, GateRiddle, GateStatus, CodeStep } from '../../services/FounderGateService';
 
 interface Props {
   status: GateStatus;
@@ -9,13 +9,13 @@ interface Props {
   onBack: () => void;
 }
 
-type Mode = 'choose' | 'answer' | 'setup' | 'recoveryShown' | 'recover';
+type Mode = 'choose' | 'answer' | 'code' | 'setup' | 'recoveryShown' | 'recover';
 
 /** Porte d'entrée du tableau Fondateur : choisir une énigme, répondre. Tout est vérifié par le serveur. */
 export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, onBack }) => {
   // Énigme déjà choisie (choix définitif) : on repart directement sur elle
   const alreadyChosen = status.chosenId ? status.riddles.find((r) => r.id === status.chosenId) || null : null;
-  const [mode, setMode] = useState<Mode>(status.setupOpen ? 'setup' : alreadyChosen ? 'answer' : 'choose');
+  const [mode, setMode] = useState<Mode>(status.setupOpen ? 'setup' : status.codeStep ? 'code' : alreadyChosen ? 'answer' : 'choose');
   const [riddle, setRiddle] = useState<GateRiddle | null>(alreadyChosen);
   const [answer, setAnswer] = useState('');
   const [secret, setSecret] = useState('');
@@ -24,6 +24,9 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
   const [shownCode, setShownCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [codeStep, setCodeStep] = useState<CodeStep | null>(status.codeStep || null);
+  const [codeValue, setCodeValue] = useState('');
+  const [info, setInfo] = useState<string | null>(null);
 
   useEffect(() => { setMsg(null); }, [mode]);
 
@@ -36,8 +39,32 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
     setBusy(false);
     if (r.trap) { onTrap(); return; }
     if (r.ok) { onPassed(); return; }
+    if (r.next === 'code' && r.codeStep) { setCodeStep(r.codeStep); setCodeValue(''); setInfo(null); setMode('code'); return; }
     setAnswer('');
     setMsg(r.error || 'Réponse incorrecte.');
+  };
+
+  const submitCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy || !codeValue.trim()) return;
+    setBusy(true);
+    setMsg(null);
+    const r = await FounderGateService.code(codeValue);
+    setBusy(false);
+    if (r.trap) { onTrap(); return; }
+    if (r.ok) { onPassed(); return; }
+    setCodeValue('');
+    if (r.expired) { setMsg('Code expiré. Demande un nouveau code.'); return; }
+    setMsg(r.error || 'Code incorrect.');
+  };
+
+  const resendCode = async () => {
+    if (busy) return;
+    setBusy(true);
+    setMsg(null);
+    const r = await FounderGateService.resend();
+    setBusy(false);
+    if (r.ok) { setInfo('Nouveau code envoyé.'); setCodeValue(''); } else setMsg(r.error || 'Envoi impossible.');
   };
 
   const submitSetup = async (e: React.FormEvent) => {
@@ -133,6 +160,35 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
                 J'ai perdu mon accès
               </button>
             )}
+          </form>
+        )}
+
+        {mode === 'code' && codeStep && (
+          <form onSubmit={submitCode} className="flex flex-col gap-3">
+            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 text-[13px] leading-relaxed text-gray-200">
+              {codeStep.kind === 'digits10'
+                ? (codeStep.hint || 'Entre le code à 10 chiffres.')
+                : 'Un code à 8 caractères vient de t\'être envoyé (notification et e-mail). Il est valable 2 minutes.'}
+            </div>
+            <input
+              type="text"
+              value={codeValue}
+              onChange={(e) => setCodeValue(e.target.value)}
+              inputMode={codeStep.kind === 'digits10' ? 'numeric' : 'text'}
+              maxLength={codeStep.kind === 'digits10' ? 24 : 12}
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder={codeStep.kind === 'digits10' ? 'Code à 10 chiffres' : 'Code à 8 caractères'}
+              className={inputCls + ' tracking-widest text-center font-mono'}
+            />
+            {info && <div className="text-xs text-emerald-300">{info}</div>}
+            {msg && <div className="text-xs text-rose-300">{msg}</div>}
+            <button type="submit" disabled={busy || !codeValue.trim()} className={btnCls}>{busy ? 'Vérification…' : 'Valider le code'}</button>
+            <button type="button" onClick={resendCode} disabled={busy} className="text-[11px] text-gray-500 hover:text-gray-300 underline self-center cursor-pointer">
+              Renvoyer un code
+            </button>
           </form>
         )}
 

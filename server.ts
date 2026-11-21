@@ -13889,6 +13889,29 @@ async function sendFounderIntrusionAlerts(alert: { title: string; body: string; 
   if (Object.keys(update).length) { try { await ref.set(update, { merge: true }); } catch { /* sans gravité */ } }
 }
 
+// Code d'entrée à usage unique du Fondateur (porte d'accès) : notification + e-mail, sans délai de répétition. Vrai si au moins un canal a livré.
+async function sendFounderLoginCode(code: string): Promise<boolean> {
+  let delivered = false;
+  const spaced = `${code.slice(0, 4)} ${code.slice(4)}`;
+  try {
+    await sendFounderPushNotification("🔑 Ton code d'entrée AfriSOS", `Code : ${spaced} (valable 2 minutes). Ne le donne à personne.`, { route: "founder_security", tag: "afrisos_login_code", type: "SECURITY" });
+    delivered = true;
+  } catch (e: any) { console.error("[login-code] push", e?.message || e); }
+  const key = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
+  const to = (process.env.FOUNDER_ALERT_EMAIL || process.env.FOUNDER_EMAIL || process.env.SUPER_FOUNDER_EMAIL || "").trim();
+  if (key && to) {
+    try {
+      const r = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from: "AfriSOS Sécurité <noreply@afrisos.online>", to: [to], subject: "Ton code d'entrée AfriSOS", text: `Ton code d'entrée Fondateur : ${spaced}\n\nValable 2 minutes. Si ce n'est pas toi qui essaies d'entrer, change ton mot secret.` }),
+      });
+      if (r.ok) delivered = true; else console.error("[login-code] e-mail HTTP", r.status);
+    } catch (e: any) { console.error("[login-code] e-mail", e?.message || e); }
+  }
+  return delivered;
+}
+
 // Helper function to send VAPID Push Notification to Founder device(s)
 async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false, currentAuthUser?: any) {
   let foundersFound = 0;
@@ -18489,6 +18512,7 @@ async function startServer() {
     authenticateFirebaseRequest,
     verifyFounderAuth,
     sendAlerts: sendFounderIntrusionAlerts,
+    sendLoginCode: sendFounderLoginCode,
   });
   registerGamificationRoutes(app, gamificationDeps);
   registerDirectoryRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth });

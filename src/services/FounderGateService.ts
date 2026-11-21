@@ -9,7 +9,9 @@ export interface GateStatus {
   trapped: boolean;
   chosenId?: string | null;
   riddles: GateRiddle[];
+  codeStep?: CodeStep;
 }
+export interface CodeStep { kind: 'chars8' | 'digits10'; hint?: string }
 
 // Tiré au hasard à chaque ouverture de l'application : fermer puis rouvrir l'application redemande l'énigme.
 const LAUNCH_ID: string = (typeof crypto !== 'undefined' && (crypto as any).randomUUID) ? (crypto as any).randomUUID() : `l${Date.now()}${Math.random().toString(36).slice(2)}`;
@@ -46,9 +48,25 @@ export const FounderGateService = {
       return null;
     }
   },
-  async attempt(answer: string): Promise<{ ok: boolean; trap?: boolean; error?: string; remaining?: number }> {
+  async attempt(answer: string): Promise<{ ok: boolean; trap?: boolean; error?: string; remaining?: number; next?: 'code'; codeStep?: CodeStep }> {
     try {
       const { data } = await call('/api/founder-gate/attempt', 'POST', { answer });
+      return data;
+    } catch {
+      return { ok: false, error: 'Connexion impossible. Réessaie.' };
+    }
+  },
+  async code(code: string): Promise<{ ok: boolean; trap?: boolean; expired?: boolean; error?: string; remaining?: number }> {
+    try {
+      const { data } = await call('/api/founder-gate/code', 'POST', { code });
+      return data;
+    } catch {
+      return { ok: false, error: 'Connexion impossible. Réessaie.' };
+    }
+  },
+  async resend(): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const { data } = await call('/api/founder-gate/code/resend', 'POST', {});
       return data;
     } catch {
       return { ok: false, error: 'Connexion impossible. Réessaie.' };
