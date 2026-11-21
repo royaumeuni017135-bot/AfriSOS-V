@@ -501,7 +501,14 @@ export class SentinelService {
         // On n'y écrit JAMAIS l'e-mail de la personne ni l'e-mail de celui qui l'a validée,
         // et on retire ceux qui auraient été enregistrés avant.
         const { userEmail: _privateEmail, verifiedBy: _privateVerifier, ...publicProfile } = profile as any;
-        await setDoc(ref, { ...publicProfile, userEmail: deleteField(), verifiedBy: deleteField() }, { merge: true });
+        // Même règle pour le nom : jamais le vrai nom (nom Google, début d'e-mail). On publie le pseudo public.
+        let publicName = '';
+        try {
+          const uSnap = await getDoc(doc(db, 'users', userId));
+          publicName = String((uSnap.exists() ? uSnap.data()?.publicPseudo : '') || '').trim();
+        } catch { /* pas de pseudo lisible : repli ci-dessous */ }
+        if (!publicName) publicName = `Sentinelle ${String(publicProfile.sentinelId || '').trim()}`.trim();
+        await setDoc(ref, { ...publicProfile, userName: publicName, publicPseudo: publicName, userEmail: deleteField(), verifiedBy: deleteField() }, { merge: true });
 
         // Update user role document in /users/{uid} as well
         const userRef = doc(db, 'users', userId);
