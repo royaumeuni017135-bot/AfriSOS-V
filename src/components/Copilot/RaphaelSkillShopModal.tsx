@@ -93,6 +93,10 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
       });
   }, [skillNodes]);
 
+  // Tous les hooks doivent rester AVANT le return conditionnel (sinon erreur React #310 à l'ouverture)
+  const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
+  const [packMessage, setPackMessage] = useState<string | null>(null);
+
   if (!isOpen) return null;
 
   const handleStartPurchase = (skill: RaphaelSkillNode) => {
@@ -109,8 +113,6 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
     setSelectedSkillForConfirm(skill);
   };
 
-  const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
-  const [packMessage, setPackMessage] = useState<string | null>(null);
   const handleBuyPack = async (packId: string, priceXof: number, label: string) => {
     if (buyingPackId) return;
     setPackMessage(null);
