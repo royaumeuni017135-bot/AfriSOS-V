@@ -14246,8 +14246,16 @@ app.post("/api/founder/sentinel-profiles/purge-private-fields", async (req, res)
     let inBatch = 0;
     for (const d of snap.docs) {
       const data = d.data() || {};
-      if ("userEmail" in data || "verifiedBy" in data) {
-        batch.update(d.ref, { userEmail: FieldValue.delete(), verifiedBy: FieldValue.delete() });
+      // Nom : le profil est public, on y met le pseudo public (jamais le vrai nom / le début d'e-mail).
+      let publicName = "";
+      try {
+        const uSnap = await adminDb.collection("users").doc(d.id).get();
+        publicName = String(uSnap.exists ? uSnap.data()?.publicPseudo || "" : "").trim();
+      } catch { /* repli ci-dessous */ }
+      if (!publicName) publicName = `Sentinelle ${String(data.sentinelId || d.id.slice(0, 4).toUpperCase())}`.trim();
+      const nameNeedsFix = data.userName !== publicName || data.publicPseudo !== publicName;
+      if ("userEmail" in data || "verifiedBy" in data || nameNeedsFix) {
+        batch.update(d.ref, { userEmail: FieldValue.delete(), verifiedBy: FieldValue.delete(), userName: publicName, publicPseudo: publicName });
         cleaned++;
         inBatch++;
         if (inBatch >= 400) {
