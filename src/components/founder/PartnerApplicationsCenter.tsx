@@ -209,6 +209,32 @@ export const PartnerApplicationsCenter: React.FC = () => {
   const [pendingCount, setPendingCount] = useState<number | null>(null);
 
   const [editHours, setEditHours] = useState<number | null>(null);
+
+  // Confidentialité : nettoyage unique des numéros de téléphone restés dans les fiches partenaires publiques.
+  // Ne supprime AUCUN partenaire : le numéro est seulement déplacé dans la partie privée de la fiche.
+  // Silencieux, sans danger si relancé ; une seule fois par appareil.
+  useEffect(() => {
+    const FLAG = 'afrisos_partner_contact_migration_v1';
+    try {
+      if (localStorage.getItem(FLAG) === 'done') return;
+    } catch {}
+    (async () => {
+      try {
+        const idToken = await auth?.currentUser?.getIdToken();
+        if (!idToken) return;
+        const res = await fetch('/api/founder/migrate-partners-contact', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}` }
+        });
+        if (res.ok) {
+          try { localStorage.setItem(FLAG, 'done'); } catch {}
+        }
+      } catch {
+        // Réessayé à la prochaine ouverture
+      }
+    })();
+  }, []);
+
   useEffect(() => {
     api('/api/admin/partner/settings').then((d: any) => d?.success && setEditHours(d.editWindowHours)).catch(() => {});
   }, []);
