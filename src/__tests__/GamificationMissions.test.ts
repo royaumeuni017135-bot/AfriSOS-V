@@ -20,6 +20,9 @@ describe('Missions et XP par les votes', () => {
     expect(effectiveMission(MISSION_CATALOG.find(m => m.id === 'd_vote2')!, cfg)!.tokens).toBe(0);
     expect(effectiveMission(MISSION_CATALOG.find(m => m.id === 'g_recv100')!, cfg)!.tokens).toBe(40);
     for (const m of MISSION_CATALOG.filter(x => x.kind !== 'legendary')) expect(m.tokens).toBe(0);
+    // les requêtes en plus pour Raphaël peuvent venir de toutes les missions
+    expect(MISSION_CATALOG.some(m => m.requests > 0)).toBe(true);
+    expect(effectiveMission(MISSION_CATALOG.find(m => m.id === 'l_days14')!, cfg)!.requests).toBe(5);
   });
 
   it('tire des missions du jour stables dans la journée, sans doublon de groupe', () => {

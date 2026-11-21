@@ -15,6 +15,7 @@ interface MissionView {
   claimed: boolean;
   xp: number;
   tokens: number;
+  requests?: number;
 }
 
 interface MissionsData {
@@ -64,7 +65,7 @@ export const MissionsPanel: React.FC = () => {
       });
       const j = await r.json().catch(() => ({}));
       if (j?.success) {
-        setMsg(`Bravo ! +${j.xp} XP${j.tokens ? ` et +${j.tokens} jeton(s)` : ''}.`);
+        setMsg(`Bravo ! +${j.xp} XP${j.tokens ? `, +${j.tokens} jeton(s)` : ''}${j.requests ? `, +${j.requests} requête(s) pour Raphaël` : ''}.`);
         await load();
       } else {
         setMsg(j?.error || 'Récupération impossible. Réessaie.');
@@ -98,7 +99,7 @@ export const MissionsPanel: React.FC = () => {
       </div>
 
       {tab === 'daily' && <p className={`text-[10px] ${muted}`}>Ces missions changent chaque jour et disparaissent à minuit.</p>}
-      {tab === 'legendary' && <p className={`text-[10px] ${muted}`}>Les missions rares : les seules qui donnent des jetons.</p>}
+      {tab === 'legendary' && <p className={`text-[10px] ${muted}`}>Les missions rares : les seules qui donnent des jetons, avec beaucoup de requêtes pour Raphaël.</p>}
       {msg && <p className="text-[11px] font-bold text-[#D4AF37] light:text-[#8C6D1F]">{msg}</p>}
 
       {list.length === 0 ? (
@@ -117,7 +118,7 @@ export const MissionsPanel: React.FC = () => {
                     <>
                       <ol className="list-decimal pl-4 space-y-1">{g.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>
                       {g.tip && <p className="pt-1 font-semibold text-[var(--text-primary)]">💡 {g.tip}</p>}
-                      <p className="pt-1">🎁 Récompense : +{m.xp} XP{m.tokens > 0 ? ` et ${m.tokens} jeton(s)` : ''}. Quand la barre est pleine, touche « Récupérer ».</p>
+                      <p className="pt-1">🎁 Récompense : +{m.xp} XP{m.tokens > 0 ? `, ${m.tokens} jeton(s)` : ''}{(m.requests || 0) > 0 ? `, +${m.requests} requête(s) pour Raphaël` : ''}. Quand la barre est pleine, touche « Récupérer ».</p>
                     </>
                   );
                 })()}
@@ -130,6 +131,9 @@ export const MissionsPanel: React.FC = () => {
                 +{m.xp} XP
                 {m.tokens > 0 && (
                   <span className="flex items-center justify-end gap-0.5"><Coins className="w-3 h-3" />{m.tokens}</span>
+                )}
+                {(m.requests || 0) > 0 && (
+                  <span className="block">+{m.requests} requête{(m.requests || 0) > 1 ? 's' : ''}</span>
                 )}
               </div>
             </div>
@@ -157,7 +161,7 @@ export const MissionsPanel: React.FC = () => {
           <p>• <b>Dire la vérité compte :</b> si {data.rules.minContestors} comptes vérifiés différents contestent une publication ou un signalement, tu perds {data.rules.dislikePenalty} XP. Tu ne perds jamais un niveau déjà atteint.</p>
           <p>• <b>Confirmer</b> les signalements des autres compte pour tes missions, <b>à condition d'être sur place</b> (à moins de 500 m du lieu, position du téléphone activée). Depuis chez toi, ta confirmation est enregistrée mais ne rapporte pas d'XP.</p>
           <p>• Les gains par les votes sont limités à {data.rules.dailyGainCap} XP par jour.</p>
-          <p>• <b>Missions du jour :</b> elles changent chaque jour et disparaissent à minuit. <b>Missions longues :</b> sans limite de temps. <b>Légendaires :</b> rares, les seules qui donnent des jetons.</p>
+          <p>• <b>Missions du jour :</b> elles changent chaque jour et disparaissent à minuit. <b>Missions longues :</b> sans limite de temps. <b>Légendaires :</b> rares, les seules qui donnent des jetons. Beaucoup de missions donnent aussi des <b>requêtes en plus pour Raphaël</b> (en plus de tes 15 gratuites par jour, elles ne s'effacent pas).</p>
           <p>• Appuie sur « Récupérer » quand une mission est terminée. Ton e-mail ou ton téléphone doit être vérifié.</p>
       </InfoBubble>
     </div>
