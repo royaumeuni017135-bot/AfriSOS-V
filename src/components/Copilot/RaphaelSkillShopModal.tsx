@@ -72,8 +72,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
         if (PHYSICAL_SAFETY_SKILL_IDS.has(node.id)) return false;
         if (node.branch === 'safety') return false;
 
-        // 2. Doit être active
-        if (!node.enabled) return false;
+        // 2. Les compétences pas encore activées restent visibles (« Bientôt disponible », non achetables)
 
         // 3. Doit être mise en vente par le fondateur
         if (node.purchasable !== true) return false;
@@ -84,6 +83,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
         return true;
       })
       .sort((a, b) => {
+        if (Boolean(a.enabled) !== Boolean(b.enabled)) return a.enabled ? -1 : 1;
         const priceA = a.price || 0;
         const priceB = b.price || 0;
         if (priceA !== priceB) {
@@ -96,6 +96,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
   // Tous les hooks doivent rester AVANT le return conditionnel (sinon erreur React #310 à l'ouverture)
   const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
   const [packMessage, setPackMessage] = useState<string | null>(null);
+  const [packToConfirm, setPackToConfirm] = useState<{ id: string; priceTokens: number; label: string } | null>(null);
 
   if (!isOpen) return null;
 
@@ -279,7 +280,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
                   key={p.id}
                   type="button"
                   disabled={Boolean(buyingPackId)}
-                  onClick={() => handleBuyPack(p.id, p.priceTokens, p.label)}
+                  onClick={() => { setPackMessage(null); setErrorMessage(null); setPackToConfirm({ id: p.id, priceTokens: p.priceTokens, label: p.label }); }}
                   className="p-2.5 rounded-xl bg-[#141414] light:bg-white border border-[#D4AF37]/40 hover:border-[#D4AF37] text-center cursor-pointer disabled:opacity-50"
                 >
                   <div className="text-sm font-black text-[#D4AF37]">{p.label}</div>
@@ -360,6 +361,11 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
                           <Check className="w-4 h-4 stroke-[3]" />
                           <span>DÉJÀ ACQUISE</span>
                         </div>
+                      ) : !node.enabled ? (
+                        <div className="min-h-[44px] sm:min-h-[48px] w-full px-3 rounded-xl bg-gray-500/15 border border-gray-500/30 text-gray-500 dark:text-gray-400 font-mono font-bold text-xs flex items-center justify-center gap-2 select-none">
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>BIENTÔT DISPONIBLE</span>
+                        </div>
                       ) : node.partnershipRequired ? (
                         <div className="min-h-[44px] sm:min-h-[48px] w-full px-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-mono font-bold text-xs flex items-center justify-center gap-1.5 cursor-not-allowed">
                           <Lock className="w-3.5 h-3.5" />
@@ -389,6 +395,44 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* CONFIRMATION D'ACHAT DE REQUÊTES : rien n'est débité avant « Confirmer » */}
+        {packToConfirm && (
+          <div data-desktop-overlay="true" className="fixed inset-0 z-60 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+            <div role="dialog" aria-label="Confirmer l'achat de requêtes" className="bg-[#141414] light:bg-white border-2 border-[#D4AF37] rounded-3xl p-5 sm:p-6 max-w-sm w-full space-y-4 shadow-2xl text-xs font-sans">
+              <h3 className="text-base font-black font-serif text-[#171513] dark:text-white">Confirmer l'achat</h3>
+              <p className="text-gray-300 light:text-gray-700 leading-relaxed">
+                Tu veux acheter <strong className="text-[#D4AF37]">{packToConfirm.label}</strong> pour Raphaël ?
+              </p>
+              <div className="p-3 rounded-2xl bg-black/40 light:bg-gray-50 border border-[#D4AF37]/30 space-y-1 font-mono">
+                <div className="flex justify-between"><span className="text-gray-400">Prix :</span><strong className="text-white light:text-black">{packToConfirm.priceTokens.toLocaleString('fr-FR')} {currency}</strong></div>
+                <div className="flex justify-between"><span className="text-gray-400">Ton solde :</span><strong className="text-white light:text-black">{balance.toLocaleString('fr-FR')} {currency}</strong></div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPackToConfirm(null)}
+                  disabled={Boolean(buyingPackId)}
+                  className="min-h-[48px] rounded-xl border border-gray-500/40 text-gray-300 light:text-gray-700 font-bold"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const p = packToConfirm;
+                    await handleBuyPack(p.id, p.priceTokens, p.label);
+                    setPackToConfirm(null);
+                  }}
+                  disabled={Boolean(buyingPackId)}
+                  className="min-h-[48px] rounded-xl bg-gradient-to-r from-[#D4AF37] to-amber-500 text-black font-black disabled:opacity-60"
+                >
+                  {buyingPackId ? '…' : 'Confirmer'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* MODALE DE CONFIRMATION DE DÉPENSE */}
         {selectedSkillForConfirm && (
