@@ -106,6 +106,11 @@ export function isAutoAssignedDefaultAvatar(url?: string | null): boolean {
   );
 }
 
+/** Pour avatarPrivate : la photo « Homme Africain » de la galerie est un vrai choix possible, on ne l'efface pas. */
+export function isAutoAssignedPrivateDefault(url?: string | null): boolean {
+  return isAutoAssignedDefaultAvatar(url) && (url || '').trim() !== AFRICAN_DEFAULT_AVATAR;
+}
+
 export function isRobotOrPlaceholderAvatar(url?: string | null): boolean {
   if (!url || typeof url !== 'string') return false;
   const trimmed = url.trim();
@@ -143,13 +148,12 @@ export function resolvePrivateAvatarPriority(params: {
 
   if (
     fsPrivate &&
-    (!isAutoAssignedDefaultAvatar(fsPrivate) ||
-      (fsPrivate === AFRICAN_DEFAULT_AVATAR && Boolean(locPrivate) && !isAutoAssignedDefaultAvatar(locPrivate)))
+    !isAutoAssignedPrivateDefault(fsPrivate)
   ) {
     return fsPrivate;
   }
 
-  if (locPrivate && !isAutoAssignedDefaultAvatar(locPrivate)) {
+  if (locPrivate && !isAutoAssignedPrivateDefault(locPrivate)) {
     return locPrivate;
   }
 
@@ -420,7 +424,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const cleanExistingPrivate = isFounderUser
         ? existing.avatarPrivate
-        : (existing.avatarPrivate && !isAutoAssignedDefaultAvatar(existing.avatarPrivate) ? existing.avatarPrivate : undefined);
+        : (existing.avatarPrivate && !isAutoAssignedPrivateDefault(existing.avatarPrivate) ? existing.avatarPrivate : undefined);
 
       const effectiveAvatar = resolvePrivateAvatarPriority({
         localAvatarPrivate: cleanExistingPrivate,
@@ -524,13 +528,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               restoreOrInitCloudSettings(fUser.uid, uData.preferences);
             }
             const hasExplicitLocation = Boolean(uData.locationExplicitlySet);
-            const hasAutoAssignedFsPrivate = !isFounderUser && Boolean(uData.avatarPrivate) && isAutoAssignedDefaultAvatar(uData.avatarPrivate);
+            const hasAutoAssignedFsPrivate = !isFounderUser && Boolean(uData.avatarPrivate) && isAutoAssignedPrivateDefault(uData.avatarPrivate);
             const cleanFsPrivate = isFounderUser
               ? uData.avatarPrivate
-              : (uData.avatarPrivate && !isAutoAssignedDefaultAvatar(uData.avatarPrivate) ? uData.avatarPrivate : undefined);
+              : (uData.avatarPrivate && !isAutoAssignedPrivateDefault(uData.avatarPrivate) ? uData.avatarPrivate : undefined);
             const cleanLocalPrivate = isFounderUser
               ? memberProfile.avatarPrivate
-              : (memberProfile.avatarPrivate && !isAutoAssignedDefaultAvatar(memberProfile.avatarPrivate) ? memberProfile.avatarPrivate : undefined);
+              : (memberProfile.avatarPrivate && !isAutoAssignedPrivateDefault(memberProfile.avatarPrivate) ? memberProfile.avatarPrivate : undefined);
             const resolvedAvatar = resolvePrivateAvatarPriority({
               firestoreAvatarPrivate: cleanFsPrivate,
               localAvatarPrivate: cleanLocalPrivate,
@@ -744,14 +748,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               const currentSaved = UserRepository.get() || memberProfile;
               const hasExplicitLoc = Boolean(uData?.locationExplicitlySet || (currentSaved as any)?.locationExplicitlySet);
               const fUserSnapshotGooglePhoto = fUser.photoURL || fUser.providerData?.find((p) => p?.photoURL)?.photoURL;
-              const hasAutoAssignedSnapshotPrivate = !isSupreme && Boolean(uData?.avatarPrivate) && isAutoAssignedDefaultAvatar(uData?.avatarPrivate);
+              const hasAutoAssignedSnapshotPrivate = !isSupreme && Boolean(uData?.avatarPrivate) && isAutoAssignedPrivateDefault(uData?.avatarPrivate);
               const cleanSnapshotFsPrivate = isSupreme
                 ? uData?.avatarPrivate
-                : (uData?.avatarPrivate && !isAutoAssignedDefaultAvatar(uData.avatarPrivate) ? uData.avatarPrivate : undefined);
+                : (uData?.avatarPrivate && !isAutoAssignedPrivateDefault(uData.avatarPrivate) ? uData.avatarPrivate : undefined);
               const rawSnapshotLocalPrivate = currentSaved.avatarPrivate || memberProfile.avatarPrivate;
               const cleanSnapshotLocalPrivate = isSupreme
                 ? rawSnapshotLocalPrivate
-                : (rawSnapshotLocalPrivate && !isAutoAssignedDefaultAvatar(rawSnapshotLocalPrivate) ? rawSnapshotLocalPrivate : undefined);
+                : (rawSnapshotLocalPrivate && !isAutoAssignedPrivateDefault(rawSnapshotLocalPrivate) ? rawSnapshotLocalPrivate : undefined);
               const resolvedSnapshotAvatar = resolvePrivateAvatarPriority({
                 firestoreAvatarPrivate: cleanSnapshotFsPrivate,
                 localAvatarPrivate: cleanSnapshotLocalPrivate,
