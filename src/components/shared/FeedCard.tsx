@@ -265,7 +265,7 @@ export interface FeedCardProps {
   density?: 'home' | 'feed';
 }
 
-const FeedCardComponent: React.FC<FeedCardProps> = ({
+const FeedCardBody: React.FC<FeedCardProps> = ({
   publication: pub,
   currentUser,
   firebaseUser,
@@ -304,9 +304,7 @@ const FeedCardComponent: React.FC<FeedCardProps> = ({
     (Array.isArray(pub.photos) && pub.photos.length > 0 && pub.photos.some(p => p && (p.url || typeof p === 'string')))
   );
 
-  if (!hasCardText && !hasCardMedia) {
-    return null;
-  }
+  // (la carte vide est écartée par FeedCardComponent AVANT de monter ce composant : aucun hook après un return)
 
   // Menu Plus d'options ⋯
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -1810,6 +1808,22 @@ const VisibleOnlyVideoThumb: React.FC<{ src: string; onRatio: (ratio: number) =>
       )}
     </div>
   );
+};
+
+/**
+ * Carte vide = on ne monte rien. Cette vérification est faite ICI, avant le composant qui contient
+ * les hooks, pour que le nombre de hooks ne change jamais entre deux rendus (erreur React #310).
+ */
+const FeedCardComponent: React.FC<FeedCardProps> = (props) => {
+  const pub: any = props.pub;
+  const hasText = Boolean((pub.caption && pub.caption.trim()) || (pub.title && pub.title.trim()));
+  const hasMedia = Boolean(
+    (pub.mediaUrl && pub.mediaUrl.trim()) ||
+    (Array.isArray(pub.media) && pub.media.length > 0 && pub.media.some((m: any) => m && (m.url || typeof m === 'string'))) ||
+    (Array.isArray(pub.photos) && pub.photos.length > 0 && pub.photos.some((p: any) => p && (p.url || typeof p === 'string')))
+  );
+  if (!hasText && !hasMedia) return null;
+  return <FeedCardBody {...props} />;
 };
 
 export const FeedCard = React.memo(FeedCardComponent, areFeedCardPropsEqual);
