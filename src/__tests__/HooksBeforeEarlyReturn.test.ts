@@ -15,6 +15,7 @@ describe('Erreur React #310 : aucun hook après un return conditionnel', () => {
   it('FeedCard écarte la carte vide avant de monter le composant qui contient les hooks', () => {
     const src = read('../components/shared/FeedCard.tsx');
     expect(src).toContain('<FeedCardBody {...props} />');
+    expect(src).toContain('props.publication');
     const body = src.slice(src.indexOf('const FeedCardBody'), src.indexOf('const FeedCardComponent'));
     expect(body).not.toMatch(/if \(!hasCardText && !hasCardMedia\)/);
   });
