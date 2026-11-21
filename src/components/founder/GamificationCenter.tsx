@@ -25,7 +25,7 @@ export const GamificationCenter: React.FC = () => {
   const [cfg, setCfg] = useState<any>(null);
   const [catalog, setCatalog] = useState<any[]>([]);
   const [metrics, setMetrics] = useState<Record<string, string>>({});
-  const [form, setForm] = useState({ kind: 'daily', title: '', description: '', metric: 'validationsToday', target: 3, xp: 10, tokens: 0 });
+  const [form, setForm] = useState({ kind: 'daily', title: '', description: '', metric: 'validationsToday', target: 3, xp: 10, tokens: 0, requests: 0 });
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -56,7 +56,7 @@ export const GamificationCenter: React.FC = () => {
 
   const addMission = async () => {
     setBusy(true);
-    const d = await api('/api/admin/gamification/missions', { method: 'POST', body: { action: 'add', mission: { ...form, tokens: form.kind === 'legendary' ? form.tokens : 0 } } });
+    const d = await api('/api/admin/gamification/missions', { method: 'POST', body: { action: 'add', mission: { ...form, tokens: form.kind === 'legendary' ? form.tokens : 0, requests: form.requests } } });
     setMsg(d.success ? 'Mission ajoutée.' : d.error || 'Ajout impossible.');
     if (d.success) {
       setForm(f => ({ ...f, title: '', description: '' }));
@@ -124,7 +124,7 @@ export const GamificationCenter: React.FC = () => {
       </div>
 
       <div className="space-y-2 pt-2 border-t border-[#181818] light:border-[#D8D0C2]">
-        <p className="text-[11px] font-black">Liste des missions (active / XP / jetons)</p>
+        <p className="text-[11px] font-black">Liste des missions (active / XP / requêtes Raphaël / jetons)</p>
         {(['daily', 'long', 'legendary'] as const).map(kind => (
           <div key={kind} className="space-y-1">
             <p className="text-[10px] font-mono font-bold uppercase text-[#D4AF37]">{KIND_LABELS[kind]}</p>
@@ -133,6 +133,7 @@ export const GamificationCenter: React.FC = () => {
               const enabled = o.enabled !== false;
               const xp = o.xp ?? m.xp;
               const tokens = o.tokens ?? m.tokens;
+              const requests = o.requests ?? (m as any).requests ?? 0;
               return (
                 <div key={m.id} className="flex items-center justify-between gap-2 text-[11px]">
                   <label className="flex items-center gap-1.5 min-w-0 cursor-pointer">
@@ -144,6 +145,7 @@ export const GamificationCenter: React.FC = () => {
                   )}
                   <span className="flex items-center gap-1 shrink-0">
                     <input key={`x${xp}`} type="number" defaultValue={xp} title="XP" onBlur={e => { const n = Math.round(Number(e.target.value)); if (Number.isFinite(n) && n !== xp) save({ missionOverrides: { [m.id]: { xp: n } } }); }} className={field} />
+                    <input key={`r${requests}`} type="number" defaultValue={requests} title="Requêtes en plus pour Raphaël" onBlur={e => { const n = Math.round(Number(e.target.value)); if (Number.isFinite(n) && n !== requests) save({ missionOverrides: { [m.id]: { requests: n } } }); }} className={field} />
                     {kind === 'legendary' && (
                       <input key={`t${tokens}`} type="number" defaultValue={tokens} title="Jetons" onBlur={e => { const n = Math.round(Number(e.target.value)); if (Number.isFinite(n) && n !== tokens) save({ missionOverrides: { [m.id]: { tokens: n } } }); }} className={field} />
                     )}
@@ -153,7 +155,7 @@ export const GamificationCenter: React.FC = () => {
             })}
           </div>
         ))}
-        <p className="text-[10px] opacity-70">Seules les missions légendaires peuvent donner des jetons. Les autres donnent de l'XP seulement.</p>
+        <p className="text-[10px] opacity-70">Seules les missions légendaires peuvent donner des jetons. Toutes peuvent donner des requêtes en plus pour Raphaël (la 2e case).</p>
       </div>
 
       <div className="space-y-1.5 pt-2 border-t border-[#181818] light:border-[#D8D0C2]">
@@ -176,6 +178,7 @@ export const GamificationCenter: React.FC = () => {
         </label>
         <label className="flex items-center justify-between gap-2 text-[11px]"><span>Objectif à atteindre</span><input type="number" value={form.target} min={1} onChange={e => setForm(f => ({ ...f, target: Number(e.target.value) }))} className={field} /></label>
         <label className="flex items-center justify-between gap-2 text-[11px]"><span>Récompense en XP</span><input type="number" value={form.xp} min={0} onChange={e => setForm(f => ({ ...f, xp: Number(e.target.value) }))} className={field} /></label>
+        <label className="flex items-center justify-between gap-2 text-[11px]"><span>Récompense en requêtes pour Raphaël</span><input type="number" value={form.requests} min={0} onChange={e => setForm(f => ({ ...f, requests: Number(e.target.value) }))} className={field} /></label>
         {form.kind === 'legendary' && (
           <label className="flex items-center justify-between gap-2 text-[11px]"><span>Récompense en jetons</span><input type="number" value={form.tokens} min={0} onChange={e => setForm(f => ({ ...f, tokens: Number(e.target.value) }))} className={field} /></label>
         )}
