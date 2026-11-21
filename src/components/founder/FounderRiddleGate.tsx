@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, KeyRound, ArrowLeft, Copy, ShieldCheck } from 'lucide-react';
+import { Lock, KeyRound, ArrowLeft, Copy, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { FounderGateService, GateRiddle, GateStatus, CodeStep } from '../../services/FounderGateService';
 
 interface Props {
@@ -89,6 +89,7 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
     setMsg(r.error || 'Récupération impossible.');
   };
 
+  const [showSecret, setShowSecret] = useState(false);
   const inputCls = 'w-full px-3.5 py-3 rounded-xl bg-[#14110A] border border-[#D4AF37]/30 text-white text-sm focus:outline-none focus:border-[#D4AF37]';
   const btnCls = 'w-full h-12 rounded-xl bg-[#D4AF37] text-black font-extrabold text-sm disabled:opacity-40 active:scale-95 transition cursor-pointer';
 
@@ -198,8 +199,8 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
               <div className="flex items-center gap-2 font-bold mb-1"><KeyRound className="w-4 h-4" /> Création de ton mot secret</div>
               Ce mot est ta vraie réponse, sur n'importe quelle énigme. Il n'a aucun rapport avec les énigmes. Ne l'écris nulle part et ne le dis à personne, pas même à Claude. Au moins 6 caractères.
             </div>
-            <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" autoCapitalize="none" placeholder="Ton mot secret" className={inputCls} />
-            <input type="password" value={secret2} onChange={(e) => setSecret2(e.target.value)} autoComplete="off" autoCapitalize="none" placeholder="Répète-le" className={inputCls} />
+            <div className="relative"><input type={showSecret ? 'text' : 'password'} value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" autoCapitalize="none" placeholder="Ton mot secret" className={inputCls + ' pr-11'} /><button type="button" onClick={() => setShowSecret((v) => !v)} aria-label={showSecret ? 'Masquer' : 'Afficher'} className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-white cursor-pointer">{showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button></div>
+            <div className="relative"><input type={showSecret ? 'text' : 'password'} value={secret2} onChange={(e) => setSecret2(e.target.value)} autoComplete="off" autoCapitalize="none" placeholder="Répète-le" className={inputCls + ' pr-11'} /><button type="button" onClick={() => setShowSecret((v) => !v)} aria-label={showSecret ? 'Masquer' : 'Afficher'} className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-white cursor-pointer">{showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button></div>
             {msg && <div className="text-xs text-rose-300">{msg}</div>}
             <button type="submit" disabled={busy || secret.length < 6} className={btnCls}>{busy ? 'Création…' : 'Créer mon mot secret'}</button>
           </form>
@@ -211,8 +212,8 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
               Tape le code de secours noté sur ton papier, puis choisis un nouveau mot secret.
             </div>
             <input type="text" value={recoveryCode} onChange={(e) => setRecoveryCode(e.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="Code de secours (XXXXX-XXXXX-XXXXX-XXXXX)" className={inputCls} />
-            <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" autoCapitalize="none" placeholder="Nouveau mot secret" className={inputCls} />
-            <input type="password" value={secret2} onChange={(e) => setSecret2(e.target.value)} autoComplete="off" autoCapitalize="none" placeholder="Répète-le" className={inputCls} />
+            <div className="relative"><input type={showSecret ? 'text' : 'password'} value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" autoCapitalize="none" placeholder="Nouveau mot secret" className={inputCls + ' pr-11'} /><button type="button" onClick={() => setShowSecret((v) => !v)} aria-label={showSecret ? 'Masquer' : 'Afficher'} className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-white cursor-pointer">{showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button></div>
+            <div className="relative"><input type={showSecret ? 'text' : 'password'} value={secret2} onChange={(e) => setSecret2(e.target.value)} autoComplete="off" autoCapitalize="none" placeholder="Répète-le" className={inputCls + ' pr-11'} /><button type="button" onClick={() => setShowSecret((v) => !v)} aria-label={showSecret ? 'Masquer' : 'Afficher'} className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-white cursor-pointer">{showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button></div>
             {msg && <div className="text-xs text-rose-300">{msg}</div>}
             <button type="submit" disabled={busy || !recoveryCode.trim() || secret.length < 6} className={btnCls}>{busy ? 'Vérification…' : 'Récupérer mon accès'}</button>
             <button type="button" onClick={() => setMode(riddle ? 'answer' : 'choose')} className="text-[11px] text-gray-500 hover:text-gray-300 underline self-center cursor-pointer">Annuler</button>
