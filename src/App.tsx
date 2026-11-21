@@ -1069,13 +1069,18 @@ function MainAppContent() {
   const founderViewActive = Boolean(isSuperFounder && (isFounderRoute || secondaryView === 'founder'));
   const founderLockPromiseRef = React.useRef<Promise<void> | null>(null);
   const founderGateWasOpenRef = React.useRef<boolean>(false);
-  useEffect(() => { founderGateWasOpenRef.current = founderGateState === 'open'; }, [founderGateState]);
+  const founderGateWasTrapRef = React.useRef<boolean>(false);
+  useEffect(() => { founderGateWasOpenRef.current = founderGateState === 'open'; founderGateWasTrapRef.current = founderGateState === 'trap'; }, [founderGateState]);
   useEffect(() => {
     if (!founderViewActive) {
       // Le Fondateur quitte le tableau : la porte se referme, l'énigme sera redemandée à la prochaine entrée
       if (founderGateWasOpenRef.current) {
         founderGateWasOpenRef.current = false;
         founderLockPromiseRef.current = FounderGateService.lock();
+      } else if (founderGateWasTrapRef.current) {
+        // Retour depuis le faux tableau : les énigmes réapparaissent
+        founderGateWasTrapRef.current = false;
+        founderLockPromiseRef.current = FounderGateService.lock(true);
       }
       setFounderGateState('idle');
       return;
