@@ -400,7 +400,19 @@ app.use(
 );
 
 // ==================== HEALTH & ENVIRONMENT DIAGNOSTIC ====================
-app.get("/api/health", (_req, res) => {
+app.get("/api/health", async (req, res) => {
+  // Public : seulement « le serveur répond ». L'état des variables (envStatus) est réservé au Fondateur (jeton Bearer).
+  let isFounderCaller = false;
+  if (req.headers.authorization) {
+    try {
+      isFounderCaller = (await verifyFounderAuth(req)).authorized === true;
+    } catch {
+      isFounderCaller = false;
+    }
+  }
+  if (!isFounderCaller) {
+    return res.json({ status: "ok", version: SERVER_VERSION, timestamp: new Date().toISOString() });
+  }
   return res.json({
     status: "ok",
     service: "AfriSOS Territorial Intelligence Server (Node.js/Express)",
