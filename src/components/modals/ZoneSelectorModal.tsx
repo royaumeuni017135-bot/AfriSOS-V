@@ -5,8 +5,7 @@ import { IVORIAN_COMMUNES_AND_CITIES, SupportedCountry } from '../../data/locati
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { APP_VERSION } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
-import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
-import { isSupremeFounder } from '../../config/founder';
+import { isCityNotDeployed, notDeployedMessage } from '../../utils/cityAccess';
 
 interface ZoneSelectorModalProps {
   isOpen: boolean;
@@ -52,19 +51,9 @@ export const ZoneSelectorModal: React.FC<ZoneSelectorModalProps> = ({
     setExpandedCountry(prev => prev === country.code ? '' : country.code);
   };
 
-  // Villes pas encore déployées : grisées pour les citoyens (le Fondateur peut tout choisir pour tester)
-  const isCityNotDeployed = (city: CityPreset): boolean => {
-    try {
-      if (isSupremeFounder()) return false;
-      return !TerritoryRegistryRepository.isTerritoryOpen(city.id);
-    } catch {
-      return false;
-    }
-  };
-
   const handleSelectCity = (city: CityPreset) => {
     if (isCityNotDeployed(city)) {
-      setInactiveNotice(`AfriSOS n'est pas encore déployé à ${city.name}. Nous arrivons bientôt, merci de ta patience ! En attendant, tu peux utiliser AfriSOS à Abidjan. 💛`);
+      setInactiveNotice(notDeployedMessage(city.name));
       return;
     }
     setInactiveNotice(null);
