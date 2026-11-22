@@ -53,7 +53,8 @@ const GEMINI_TOOLS = [
   { id: 'getIncidentsNearby', label: '📍 Consultation Incidents Réels (GPS Proximité)' },
   { id: 'getRiskIndex', label: '🛡️ Calcul d\'Indice de Risque (Sécurité territoriale)' },
   { id: 'getActiveRoute', label: '🛣️ Vérification Trajet Protégé (Corridor sécurisé)' },
-  { id: 'getNeighborhoodStatus', label: '🏘️ Statut Sécurité Quartier (Analyse de zone)' }
+  { id: 'getNeighborhoodStatus', label: '🏘️ Statut Sécurité Quartier (Analyse de zone)' },
+  { id: 'getZoneHeat', label: '🔥 Carte de chaleur des zones (signalements 30 jours)' }
 ];
 
 export const RaphaelDevCenter: React.FC = () => {
