@@ -235,6 +235,35 @@ export const PartnerApplicationsCenter: React.FC = () => {
     })();
   }, []);
 
+  // Protection des identités : donne un identifiant public aléatoire aux comptes existants (ne modifie aucun contenu).
+  // Silencieux, sans danger si relancé ; marqué « fait » seulement quand tous les comptes sont traités.
+  useEffect(() => {
+    const FLAG = 'afrisos_public_id_backfill_v1';
+    try {
+      if (localStorage.getItem(FLAG) === 'done') return;
+    } catch {}
+    (async () => {
+      try {
+        for (let i = 0; i < 25; i++) {
+          const idToken = await auth?.currentUser?.getIdToken();
+          if (!idToken) return;
+          const res = await fetch('/api/founder/backfill-public-ids', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${idToken}` }
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data?.finished) {
+            try { localStorage.setItem(FLAG, 'done'); } catch {}
+            return;
+          }
+        }
+      } catch {
+        // Réessayé à la prochaine ouverture
+      }
+    })();
+  }, []);
+
   useEffect(() => {
     api('/api/admin/partner/settings').then((d: any) => d?.success && setEditHours(d.editWindowHours)).catch(() => {});
   }, []);

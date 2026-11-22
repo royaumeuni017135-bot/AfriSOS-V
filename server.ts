@@ -22780,13 +22780,45 @@ async function startServer() {
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
 
       const result = await executeEnsurePublicPseudo(adminDb, authUser);
-      return res.json(result);
+      let publicId = '';
+      try { publicId = await executeEnsurePublicId(adminDb, authUser.uid); } catch (e) { console.warn("[PublicId] attribution différée :", (e as any)?.message || e); }
+      return res.json({ ...result, publicId });
     } catch (err: any) {
       if (err.message === "TX_DOC_MISSING") {
         return res.status(409).json({ success: false, retry: true });
       }
       console.error("[Ensure Public Pseudo Error]:", err);
       return res.status(500).json({ success: false, error: "Impossible d'attribuer le pseudo pour le moment." });
+    }
+  });
+
+  // POST /api/founder/backfill-public-ids : donne un identifiant public aléatoire aux comptes qui n'en ont pas encore (Fondateur uniquement)
+  app.post("/api/founder/backfill-public-ids", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const founderCheck = await verifyFounderAuth(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      let done = 0, skipped = 0, failed = 0;
+      let last: any = null;
+      const startedAt = Date.now();
+      // Pages de 200 comptes ; arrêt prudent avant la limite de temps, le Fondateur peut relancer
+      while (Date.now() - startedAt < 40000) {
+        let q: any = adminDb.collection("users").orderBy("__name__").limit(200);
+        if (last) q = q.startAfter(last);
+        const page = await q.get();
+        if (page.empty) return res.json({ success: true, finished: true, done, skipped, failed });
+        for (const d of page.docs) {
+          last = d;
+          if (typeof d.data()?.publicId === 'string' && d.data().publicId) { skipped++; continue; }
+          try { const id = await executeEnsurePublicId(adminDb, d.id); if (id) done++; else skipped++; } catch { failed++; }
+        }
+      }
+      return res.json({ success: true, finished: false, done, skipped, failed, note: "Relance pour continuer." });
+    } catch (err: any) {
+      console.error("[Backfill Public Ids Error]:", err);
+      return res.status(500).json({ success: false, error: "Rattrapage impossible pour le moment." });
     }
   });
 
@@ -25759,6 +25791,41 @@ export async function executeEnsureUserProfile(
   });
 
   return { success: true, ...result };
+}
+
+/**
+ * Identifiant public aléatoire et stable d'un compte (étape 1 de la protection de l'UID).
+ * - stocké dans users/{uid}.publicId (écrit uniquement par le serveur) ;
+ * - table de correspondance privée publicIdOwners/{publicId} -> { uid } (aucun accès client).
+ * Ne modifie aucun contenu public existant.
+ */
+export async function executeEnsurePublicId(db: any, uid: string): Promise<string> {
+  if (!uid) return '';
+  const userRef = db.collection("users").doc(uid);
+  let result = '';
+  await db.runTransaction(async (tx: any) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) return; // profil pas encore créé : on réessaiera à la prochaine connexion
+    const existing = snap.data()?.publicId;
+    if (typeof existing === 'string' && /^p[0-9a-f]{16}$/.test(existing)) {
+      result = existing;
+      const ownerRef = db.collection("publicIdOwners").doc(existing);
+      const ownerSnap = await tx.get(ownerRef);
+      if (!ownerSnap.exists) tx.set(ownerRef, { uid, createdAt: new Date().toISOString() });
+      return;
+    }
+    let candidate = '';
+    for (let i = 0; i < 5; i++) {
+      const c = 'p' + crypto.randomBytes(8).toString('hex');
+      const ownerSnap = await tx.get(db.collection("publicIdOwners").doc(c));
+      if (!ownerSnap.exists) { candidate = c; break; }
+    }
+    if (!candidate) throw new Error("PUBLIC_ID_COLLISION");
+    tx.update(userRef, { publicId: candidate });
+    tx.set(db.collection("publicIdOwners").doc(candidate), { uid, createdAt: new Date().toISOString() });
+    result = candidate;
+  });
+  return result;
 }
 
 export async function executeEnsurePublicPseudo(
