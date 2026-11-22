@@ -551,10 +551,9 @@ export class RaphaelProgressService {
     try {
       const { doc, setDoc } = await import('firebase/firestore');
       const docRef = doc(db, 'raphaelSkillTree', node.id);
-      await setDoc(docRef, {
-        ...node,
-        updatedAt: new Date().toISOString()
-      }, { merge: true });
+      // Firestore refuse les champs « undefined » : on les retire avant d'enregistrer
+      const clean = JSON.parse(JSON.stringify({ ...node, updatedAt: new Date().toISOString() }));
+      await setDoc(docRef, clean, { merge: true });
       // Invalider le cache local pour rafraîchissement immédiat
       try {
         localStorage.removeItem(SKILLS_STORAGE_KEY);
