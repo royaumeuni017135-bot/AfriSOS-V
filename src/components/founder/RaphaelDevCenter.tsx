@@ -330,7 +330,7 @@ export const RaphaelDevCenter: React.FC = () => {
 
     const res = await RaphaelProgressService.saveSkillNode(updatedNode);
     if (res.success) {
-      showToast('success', `Compétence "${node.name}" ${newPurchasable ? `mise en vente en boutique (${priceToSet} XOF)` : 'retirée de la boutique'} !`);
+      showToast('success', `Compétence "${node.name}" ${newPurchasable ? `mise en vente en boutique (${priceToSet} jetons)` : 'retirée de la boutique'} !`);
       loadSkills();
     } else {
       showToast('error', res.error || 'Erreur lors de la mise à jour');
@@ -726,7 +726,7 @@ export const RaphaelDevCenter: React.FC = () => {
                         {!isPhysical && node.purchasable && (
                           <span className="px-2 py-0.5 rounded-md text-[9px] font-mono font-bold bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1">
                             <ShoppingBag className="w-3 h-3" />
-                            {node.price?.toLocaleString('fr-FR')} XOF
+                            {node.price?.toLocaleString('fr-FR')} jetons
                           </span>
                         )}
 
@@ -1173,7 +1173,7 @@ export const RaphaelDevCenter: React.FC = () => {
                         <label className="font-bold text-[#171513] dark:text-white block">
                           Tarif en Boutique (jetons) *
                         </label>
-                        <span className="text-[10px] font-mono text-[#D4AF37]">Débit Wallet citoyen</span>
+                        <span className="text-[10px] font-mono text-[#D4AF37]">Débit de la sacoche (jetons)</span>
                       </div>
                       <div className="relative">
                         <input
@@ -1186,7 +1186,7 @@ export const RaphaelDevCenter: React.FC = () => {
                           className="w-full min-h-[44px] px-3.5 pr-14 rounded-xl bg-white dark:bg-black border border-[#D4AF37] text-[#171513] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#D4AF37]"
                         />
                         <span className="absolute right-3.5 top-1/2 -translate-y-1/2 font-mono font-bold text-xs text-gray-400">
-                          XOF
+                          jetons
                         </span>
                       </div>
                     </div>
