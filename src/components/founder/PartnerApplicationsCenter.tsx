@@ -264,6 +264,37 @@ export const PartnerApplicationsCenter: React.FC = () => {
     })();
   }, []);
 
+  // Protection des identités (suite) : ajoute l'identifiant public aux anciens contenus. N'enlève rien ; reprise automatique.
+  useEffect(() => {
+    const FLAG = 'afrisos_author_public_id_backfill_v1';
+    try {
+      if (localStorage.getItem(FLAG) === 'done') return;
+    } catch {}
+    (async () => {
+      try {
+        let cursors: Record<string, string> = {};
+        for (let i = 0; i < 60; i++) {
+          const idToken = await auth?.currentUser?.getIdToken();
+          if (!idToken) return;
+          const res = await fetch('/api/founder/backfill-author-public-ids', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cursors })
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data?.finished) {
+            try { localStorage.setItem(FLAG, 'done'); } catch {}
+            return;
+          }
+          cursors = data?.cursors || cursors;
+        }
+      } catch {
+        // Réessayé à la prochaine ouverture
+      }
+    })();
+  }, []);
+
   useEffect(() => {
     api('/api/admin/partner/settings').then((d: any) => d?.success && setEditHours(d.editWindowHours)).catch(() => {});
   }, []);
