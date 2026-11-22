@@ -26,6 +26,59 @@ const iso = (v: any): string => {
   } catch { return ""; }
 };
 
+
+/** Clé d'identité d'un e-mail : minuscules ; pour Gmail, les points et le « +quelquechose » ne comptent pas. */
+export function normalizeEmailKey(email: unknown): string {
+  const e = String(email ?? "").trim().toLowerCase();
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return "";
+  let local = e.slice(0, at);
+  let domain = e.slice(at + 1);
+  if (domain === "googlemail.com") domain = "gmail.com";
+  if (domain === "gmail.com") local = local.split("+")[0].replace(/\./g, "");
+  return local && domain ? `${local}@${domain}` : "";
+}
+
+const SUBCOLLECTIONS = ["tokenWallet", "creditAccount", "avatarInventory", "raphaelChat", "savedRoutes", "favoritePlaces", "raphaelData"];
+
+/** Mise en corbeille (restaurable 30 jours) : même mécanique que la demande de suppression faite par le citoyen. */
+async function trashAccount(db: any, adminAuth: any, uid: string, u: any, requestedBy: string): Promise<{ scheduledFor: string }> {
+  const nowIso = new Date().toISOString();
+  const scheduledFor = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const pseudo = u.displayName || u.name || u.pseudo || (u.email ? String(u.email).split("@")[0] : "Citoyen");
+  await db.collection("users").doc(uid).set({ accountStatus: "PENDING_DELETION", isDeleted: true, deletionRequestedAt: nowIso, deletionScheduledFor: scheduledFor, updatedAt: nowIso }, { merge: true });
+  await db.collection("accountTrash").doc(uid).set({ uid, email: u.email || "", pseudo, requestedAt: nowIso, scheduledFor, requestedBy });
+  try { await adminAuth.updateUser(uid, { disabled: true }); await adminAuth.revokeRefreshTokens(uid); } catch (e: any) { console.warn("[user-trash] auth:", e?.message || e); }
+  try {
+    const ownerRef = db.collection("referralOwners").doc(uid);
+    const ownerSnap = await ownerRef.get();
+    const refCode = ownerSnap.exists ? String(ownerSnap.data()?.code || "") : "";
+    if (refCode) {
+      const codeRef = db.collection("referralCodes").doc(refCode);
+      const codeSnap = await codeRef.get();
+      await db.collection("accountTrash").doc(uid).set({ referralCode: refCode, referralCount: Number(codeSnap.data()?.count || 0) }, { merge: true });
+      await codeRef.delete(); await ownerRef.delete();
+    }
+  } catch { /* sans gravité */ }
+  return { scheduledFor };
+}
+
+/** Supprime les données d'un compte dont le compte de connexion n'existe plus (compte fantôme). */
+async function purgeGhostDocs(db: any, uid: string): Promise<void> {
+  for (const sub of SUBCOLLECTIONS) {
+    const snap = await db.collection("users").doc(uid).collection(sub).get();
+    for (const d of snap.docs) await d.ref.delete();
+  }
+  try {
+    const ownerRef = db.collection("referralOwners").doc(uid);
+    const ownerSnap = await ownerRef.get();
+    const refCode = ownerSnap.exists ? String(ownerSnap.data()?.code || "") : "";
+    if (refCode) { await db.collection("referralCodes").doc(refCode).delete(); await ownerRef.delete(); }
+  } catch { /* sans gravité */ }
+  await db.collection("users").doc(uid).delete();
+  try { await db.collection("accountTrash").doc(uid).delete(); } catch { /* sans gravité */ }
+}
+
 async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   try { return await fn(); } catch { return fallback; }
 }
@@ -57,6 +110,130 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       });
     } catch { /* journal non bloquant */ }
   };
+
+
+  // ---------- Santé de l'annuaire : comptes fantômes + doublons d'e-mail ----------
+  type Row = { uid: string; email: string; name: string; createdAt: string; data: any };
+  const scan = async (db: any, adminAuth: any) => {
+    const snap = await db.collection("users").limit(3000).get();
+    const rows: Row[] = snap.docs.map((d: any) => {
+      const x: any = d.data() || {};
+      return { uid: d.id, email: String(x.email || ""), name: String(x.displayName || x.name || ""), createdAt: iso(x.createdAt), data: x };
+    });
+    // Comptes fantômes : la fiche existe mais le compte de connexion a été supprimé de Firebase
+    const missing = new Set<string>();
+    let authOk = true;
+    for (let i = 0; i < rows.length; i += 100) {
+      const chunk = rows.slice(i, i + 100);
+      try {
+        const r = await adminAuth.getUsers(chunk.map((c) => ({ uid: c.uid })));
+        for (const nf of r.notFound || []) if (nf?.uid) missing.add(String(nf.uid));
+      } catch (e: any) { authOk = false; console.warn("[users-scan] getUsers:", e?.message || e); break; }
+    }
+    const isProt = (r: Row) => deps.isProtectedAccount(r.uid, r.data, r.email);
+    const orphans = authOk ? rows.filter((r) => missing.has(r.uid) && !isProt(r)) : [];
+    const orphanIds = new Set(orphans.map((o) => o.uid));
+    const groups = new Map<string, Row[]>();
+    for (const r of rows) {
+      if (orphanIds.has(r.uid) || isProt(r) || r.data?.accountStatus === "PENDING_DELETION" || r.data?.isDeleted === true) continue;
+      const k = normalizeEmailKey(r.email);
+      if (!k) continue;
+      groups.set(k, [...(groups.get(k) || []), r]);
+    }
+    const dupGroups = [...groups.entries()].filter(([, v]) => v.length > 1).map(([key, v]) => {
+      const sorted = [...v].sort((a, b) => (b.createdAt.localeCompare(a.createdAt)) || b.uid.localeCompare(a.uid));
+      return { key, keep: sorted[0], remove: sorted.slice(1) };
+    });
+    return { authOk, orphans, dupGroups, total: rows.length };
+  };
+
+  const blockers = async (db: any, uid: string) => {
+    const tokens = await safe(async () => {
+      const m = await db.collection("users").doc(uid).collection("tokenWallet").doc("main").get();
+      if (m.exists) return Number(m.data()?.balance || 0);
+      const c = await db.collection("users").doc(uid).collection("tokenWallet").doc("current").get();
+      return c.exists ? Number(c.data()?.balance || 0) : 0;
+    }, 0);
+    const credits = await safe(async () => { const s = await db.collection("creditAccounts").doc(uid).get(); return s.exists ? Number(s.data()?.availableCredits || 0) : 0; }, 0);
+    const subActive = await safe(async () => {
+      const s = await db.collection("subscriptions").doc(uid).get();
+      if (!s.exists) return false;
+      const d: any = s.data() || {};
+      const exp = iso(d.expiresAt || d.expiryDate || d.endDate);
+      return d.status === "ACTIVE" && (!exp || new Date(exp).getTime() > Date.now());
+    }, false);
+    return { tokens, credits, subActive };
+  };
+
+  app.get("/api/admin/users/health", async (req: Request, res: Response) => {
+    const actor = await guard(req, res); if (!actor) return;
+    const db = deps.getAdminDb(); const adminAuth = deps.getAdminAuth();
+    if (!db || !adminAuth) return res.status(503).json({ success: false, error: "Services indisponibles." });
+    try {
+      const { authOk, orphans, dupGroups, total } = await scan(db, adminAuth);
+      const groups = [];
+      for (const g of dupGroups.slice(0, 60)) {
+        const remove = [];
+        for (const r of g.remove) { const b = await blockers(db, r.uid); remove.push({ uid: r.uid, email: r.email, createdAt: r.createdAt, ...b }); }
+        groups.push({ key: g.key, keep: { uid: g.keep.uid, email: g.keep.email, createdAt: g.keep.createdAt }, remove });
+      }
+      return res.json({
+        success: true, authChecked: authOk, total,
+        orphans: orphans.map((o) => ({ uid: o.uid, email: o.email, name: o.name, createdAt: o.createdAt })),
+        duplicateGroups: groups,
+      });
+    } catch (e: any) {
+      console.error("[users-health]", e?.message || e);
+      return res.status(500).json({ success: false, error: "Analyse impossible." });
+    }
+  });
+
+  // Purge des comptes fantômes (recalculés côté serveur : on ne fait jamais confiance à la liste du navigateur)
+  app.post("/api/admin/users/purge-orphans", async (req: Request, res: Response) => {
+    const actor = await guard(req, res); if (!actor) return;
+    const db = deps.getAdminDb(); const adminAuth = deps.getAdminAuth();
+    if (!db || !adminAuth) return res.status(503).json({ success: false, error: "Services indisponibles." });
+    try {
+      const { authOk, orphans } = await scan(db, adminAuth);
+      if (!authOk) return res.status(503).json({ success: false, error: "Impossible de vérifier les comptes de connexion pour le moment. Rien n'a été supprimé." });
+      let purged = 0;
+      for (const o of orphans) {
+        // Dernière vérification individuelle avant toute suppression
+        let gone = false;
+        try { await adminAuth.getUser(o.uid); } catch (e: any) { gone = e?.code === "auth/user-not-found"; }
+        if (!gone) continue;
+        try { await purgeGhostDocs(db, o.uid); purged++; } catch (e: any) { console.warn("[purge-orphans]", o.uid, e?.message || e); }
+      }
+      await audit(db, actor, "*", "USERS_ORPHANS_PURGED", { purged });
+      return res.json({ success: true, purged });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+    }
+  });
+
+  // Fusion des doublons : on garde le compte le plus récent de chaque e-mail, les plus anciens vont en corbeille (restaurable 30 jours)
+  app.post("/api/admin/users/clean-duplicates", async (req: Request, res: Response) => {
+    const actor = await guard(req, res); if (!actor) return;
+    const db = deps.getAdminDb(); const adminAuth = deps.getAdminAuth();
+    if (!db || !adminAuth) return res.status(503).json({ success: false, error: "Services indisponibles." });
+    try {
+      const { dupGroups } = await scan(db, adminAuth);
+      let trashed = 0; const skipped: Array<{ uid: string; email: string; reason: string }> = [];
+      for (const g of dupGroups) {
+        for (const r of g.remove) {
+          const b = await blockers(db, r.uid);
+          const why = b.tokens > 0 ? "a des jetons" : b.credits > 0 ? "a du crédit" : b.subActive ? "a un abonnement actif" : "";
+          if (why) { skipped.push({ uid: r.uid, email: r.email, reason: why }); continue; }
+          try { await trashAccount(db, adminAuth, r.uid, r.data, "FOUNDER_DUPLICATE_CLEAN"); trashed++; }
+          catch (e: any) { skipped.push({ uid: r.uid, email: r.email, reason: "erreur" }); }
+        }
+      }
+      await audit(db, actor, "*", "USERS_DUPLICATES_CLEANED", { trashed, skipped: skipped.length });
+      return res.json({ success: true, trashed, skipped });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+    }
+  });
 
   // ---------- Dossier ----------
   app.get("/api/admin/users/:uid/dossier", async (req: Request, res: Response) => {
@@ -192,24 +369,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       if (String(req.body?.confirm || "").trim().toLowerCase() !== expected) {
         return res.status(400).json({ success: false, error: "La confirmation ne correspond pas." });
       }
-      const nowIso = new Date().toISOString();
-      const scheduledFor = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-      const pseudo = u.displayName || u.name || u.pseudo || (u.email ? String(u.email).split("@")[0] : "Citoyen");
-      await db.collection("users").doc(uid).set({ accountStatus: "PENDING_DELETION", isDeleted: true, deletionRequestedAt: nowIso, deletionScheduledFor: scheduledFor, updatedAt: nowIso }, { merge: true });
-      await db.collection("accountTrash").doc(uid).set({ uid, email: u.email || "", pseudo, requestedAt: nowIso, scheduledFor, requestedBy: "FOUNDER" });
-      try { await adminAuth.updateUser(uid, { disabled: true }); await adminAuth.revokeRefreshTokens(uid); } catch (e: any) { console.warn("[user-trash] auth:", e?.message || e); }
-      // Le code de parrainage disparaît tant que le compte est en corbeille (recréé à la restauration)
-      try {
-        const ownerRef = db.collection("referralOwners").doc(uid);
-        const ownerSnap = await ownerRef.get();
-        const refCode = ownerSnap.exists ? String(ownerSnap.data()?.code || "") : "";
-        if (refCode) {
-          const codeRef = db.collection("referralCodes").doc(refCode);
-          const codeSnap = await codeRef.get();
-          await db.collection("accountTrash").doc(uid).set({ referralCode: refCode, referralCount: Number(codeSnap.data()?.count || 0) }, { merge: true });
-          await codeRef.delete(); await ownerRef.delete();
-        }
-      } catch { /* sans gravité */ }
+      const { scheduledFor } = await trashAccount(db, adminAuth, uid, u, "FOUNDER");
       await audit(db, actor, uid, "USER_TRASHED", { scheduledFor });
       return res.json({ success: true, scheduledFor });
     } catch (e: any) {

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { 
   signInWithPopup, 
   signInWithRedirect,
@@ -224,6 +224,8 @@ export interface AuthContextType {
   isGuest: boolean;
   systemConfig: SystemConfig;
   raphaelConfig: RaphaelConfig;
+  accountNotice: { kind: 'SUSPENDED' | 'TRASHED'; message: string } | null;
+  dismissAccountNotice: () => void;
   signInWithGoogle: () => Promise<void>;
   signInWithApple: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<FirebaseUser>;
@@ -268,6 +270,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [authModalReason, setAuthModalReason] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [accountNotice, setAccountNotice] = useState<{ kind: 'SUSPENDED' | 'TRASHED'; message: string } | null>(null);
+  const dismissAccountNotice = useCallback(() => setAccountNotice(null), []);
   const [showSignOutModal, setShowSignOutModal] = useState<boolean>(false);
   const [pendingSignOutCallback, setPendingSignOutCallback] = useState<(() => void) | null>(null);
   // Étape « mot de passe » après une connexion Google, pour les comptes qui ont ajouté un mot de passe de protection.
@@ -523,7 +527,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (snap) => {
           if (snap.exists()) {
             const uData = snap.data();
+            if (!isFounderUser && uData.status === 'SUSPENDED') {
+              setAccountNotice({ kind: 'SUSPENDED', message: "Votre compte a été suspendu. Pour le réactiver, contactez le service client." });
+              setAuthError("Votre compte a été suspendu. Pour le réactiver, contactez le service client.");
+              firebaseSignOut(auth).catch(() => {});
+              setFirebaseUser(null);
+              setUser(GUEST_USER);
+              setIsGuest(true);
+              UserRepository.clear();
+              localStorage.setItem(AUTH_MODE_KEY, 'guest');
+              return;
+            }
             if (!isFounderUser && (uData.accountStatus === 'PENDING_DELETION' || uData.isDeleted === true)) {
+              setAccountNotice({ kind: 'TRASHED', message: "Ce compte est désactivé et placé dans la corbeille de suppression. Son accès est bloqué. Contactez le service client." });
               setAuthError("Ce compte est désactivé et placé dans la corbeille de suppression (30 jours). Son accès est bloqué. Contactez le support dans les 30 jours pour le restaurer.");
               firebaseSignOut(auth).catch(() => {});
               setFirebaseUser(null);
@@ -824,6 +840,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 ensureServerProfile(fUser).then(() => ensurePublicPseudo(fUser));
               }
 
+              // SUSPENSION EN TEMPS RÉEL : dès que le Fondateur suspend le compte, la personne est déconnectée et voit le message
+              if (!isSupreme && uData?.status === 'SUSPENDED') {
+                const kickSuspended = () => {
+                  setAccountNotice({ kind: 'SUSPENDED', message: "Votre compte a été suspendu. Pour le réactiver, contactez le service client." });
+                  setAuthError("Votre compte a été suspendu. Pour le réactiver, contactez le service client.");
+                  firebaseSignOut(auth).catch(() => {});
+                  setFirebaseUser(null);
+                  setUser(GUEST_USER);
+                  setIsGuest(true);
+                  UserRepository.clear();
+                  localStorage.setItem(AUTH_MODE_KEY, 'guest');
+                  setLoading(false);
+                };
+                if (uSnap.metadata?.fromCache) {
+                  getDocFromServer(userRef).then((fresh) => {
+                    const fd: any = fresh.exists() ? fresh.data() : null;
+                    if (fd && fd.status === 'SUSPENDED') kickSuspended();
+                  }).catch(() => { /* hors ligne : le serveur refusera de toute façon les actions */ });
+                } else {
+                  kickSuspended();
+                }
+                return;
+              }
+
               const looksDeleted = uData?.accountStatus === 'PENDING_DELETION' || uData?.isDeleted === true;
               // Copie gardée dans le téléphone (cache) : elle peut être périmée, par exemple après une restauration
               // du compte par le Fondateur. On ne déconnecte qu'après avoir relu la vraie valeur sur le serveur.
@@ -831,6 +871,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 getDocFromServer(userRef).then((fresh) => {
                   const fd: any = fresh.exists() ? fresh.data() : null;
                   if (fd && (fd.accountStatus === 'PENDING_DELETION' || fd.isDeleted === true)) {
+                    setAccountNotice({ kind: 'TRASHED', message: "Ce compte est désactivé et placé dans la corbeille de suppression. Son accès est bloqué. Contactez le service client." });
                     setAuthError("Ce compte est désactivé et placé dans la corbeille de suppression (30 jours). Son accès est bloqué. Contactez le support.");
                     firebaseSignOut(auth).catch(() => {});
                     setFirebaseUser(null);
@@ -844,6 +885,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               }
               if (!isSupreme && looksDeleted) {
                 console.warn('[AuthContext] Compte en cours de suppression. Déconnexion immédiate.');
+                setAccountNotice({ kind: 'TRASHED', message: "Ce compte est désactivé et placé dans la corbeille de suppression. Son accès est bloqué. Contactez le service client." });
                 setAuthError("Ce compte est désactivé et placé dans la corbeille de suppression (30 jours). Son accès est bloqué. Contactez le support dans les 30 jours pour le restaurer.");
                 firebaseSignOut(auth).catch(() => {});
                 setFirebaseUser(null);
@@ -1110,7 +1152,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       if (err.code === 'auth/user-disabled' || (err.message || '').includes('user-disabled')) {
-        setAuthError("Ce compte est en cours de suppression. Contactez le support dans les 30 jours pour le restaurer.");
+        setAuthError("Ce compte est suspendu ou en cours de suppression. Contactez le service client.");
         return;
       }
       setAuthError(`Impossible de se connecter avec Google : ${err.message} (${err.code || 'unknown'})`);
@@ -1976,6 +2018,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         closeOnboarding,
         authError,
         setAuthError,
+        accountNotice,
+        dismissAccountNotice,
         updateUserProfile,
         updateSystemConfig,
         updateRaphaelConfig,
