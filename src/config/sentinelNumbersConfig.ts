@@ -69,10 +69,10 @@ export function sentinelCategoryLabel(c: WatcherNumberCategory): string {
 
 /** Nom choisi → minuscules sans accents, lettres/chiffres, 2 à 14 caractères. */
 export function normalizeSentinelName(raw: unknown, isFounder = false): { ok: true; name: string } | { ok: false; error: string } {
-  const name = String(raw ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-  if (!/^[a-z]{2,14}$/.test(name)) return { ok: false, error: 'Le nom doit avoir 2 à 14 lettres, sans chiffre, espace ni tiret.' };
+  const name = String(raw ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  if (!/^[A-Za-z]{2,14}$/.test(name)) return { ok: false, error: 'Le nom doit avoir 2 à 14 lettres, sans chiffre, espace ni tiret.' };
   // Seul le Fondateur peut porter un nom réservé (afrisos, fondateur, admin…)
-  if (!isFounder && SENTINEL_FORBIDDEN_NAMES.some(w => name === w || name.includes('admin') || name.includes('afrisos') || name.includes('fondateur'))) {
+  if (!isFounder && SENTINEL_FORBIDDEN_NAMES.some(w => { const l = name.toLowerCase(); return l === w || l.includes('admin') || l.includes('afrisos') || l.includes('fondateur'); })) {
     return { ok: false, error: 'Ce nom est réservé. Choisis-en un autre.' };
   }
   return { ok: true, name };
