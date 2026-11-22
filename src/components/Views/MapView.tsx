@@ -1105,11 +1105,11 @@ export const MapView: React.FC<MapViewProps> = ({
       // 1. Périmètre rouge visible
       const circle = L.circle([tNode.lat, tNode.lng], {
         radius: tNode.type === 'VILLE' ? 3500 : 1800,
-        color: '#DC2626',
-        fillColor: '#EF4444',
-        fillOpacity: 0.18,
-        weight: 2,
-        dashArray: '6, 6'
+        color: '#9CA3AF',
+        fillColor: '#9CA3AF',
+        fillOpacity: 0.10,
+        weight: 1.5,
+        dashArray: '4, 6'
       }).addTo(group);
 
       // 2. Indication / cadenas rouge + X rouge
@@ -1120,9 +1120,10 @@ export const MapView: React.FC<MapViewProps> = ({
           gap: 5px;
           padding: 3px 8px;
           border-radius: 9999px;
-          background: rgba(18, 5, 5, 0.95);
-          border: 1.5px solid #EF4444;
-          box-shadow: 0 4px 14px rgba(220, 38, 38, 0.4);
+          background: rgba(55, 58, 64, 0.88);
+          border: 1px solid #9CA3AF;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+          opacity: 0.9;
           cursor: pointer;
           font-family: monospace;
           font-weight: 800;
@@ -1131,18 +1132,17 @@ export const MapView: React.FC<MapViewProps> = ({
           white-space: nowrap;
           pointer-events: auto;
         ">
-          <span style="font-size: 11px; color: #EF4444;">🔒</span>
-          <span style="font-weight: 900; color: #EF4444;">✕</span>
-          <span style="max-width: 90px; overflow: hidden; text-overflow: ellipsis; color: #FFFFFF;">${tNode.displayName}</span>
+          <span style="font-size: 11px; color: #D1D5DB;">🔒</span>
+          <span style="max-width: 90px; overflow: hidden; text-overflow: ellipsis; color: #E5E7EB;">${tNode.displayName}</span>
           <span style="
             font-size: 8px;
             padding: 1px 4px;
             border-radius: 4px;
             font-weight: 900;
-            background: rgba(239, 68, 68, 0.25);
-            color: #F87171;
-            border: 0.5px solid rgba(239, 68, 68, 0.4);
-          ">VERROUILLÉ</span>
+            background: rgba(156, 163, 175, 0.25);
+            color: #D1D5DB;
+            border: 0.5px solid rgba(156, 163, 175, 0.4);
+          ">BIENTÔT</span>
         </div>
       `;
 
@@ -2452,9 +2452,9 @@ export const MapView: React.FC<MapViewProps> = ({
                     OPEN (ACTIF)
                   </span>
                 ) : (
-                  <span className="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-red-400"></span>
-                    LOCKED (VERROUILLÉ)
+                  <span className="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-full bg-gray-500/20 text-gray-400 border border-gray-500/30 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
+                    {isFounderAuthorized ? 'LOCKED (VERROUILLÉ)' : 'BIENTÔT DISPONIBLE'}
                   </span>
                 )}
               </div>
@@ -2539,7 +2539,9 @@ export const MapView: React.FC<MapViewProps> = ({
                 </p>
               ) : (
                 <p>
-                  🔒 <strong>Zone verrouillée :</strong> Le réseau AfriSOS n'est pas encore déployé sur cette zone lors de la phase de bêta fermée (réservée au Grand Abidjan).
+                  {isFounderAuthorized
+                    ? <>🔒 <strong>Zone verrouillée :</strong> Le réseau AfriSOS n'est pas encore déployé sur cette zone lors de la phase de bêta fermée (réservée au Grand Abidjan).</>
+                    : <>🌍 <strong>AfriSOS arrive bientôt à {selectedTerritoryNode.displayName} !</strong> Nous ne sommes pas encore déployés ici, merci de ta patience. En attendant, tu peux utiliser AfriSOS à Abidjan. 💛</>}
                 </p>
               )}
             </div>
