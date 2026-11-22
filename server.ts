@@ -26972,6 +26972,7 @@ export async function handleSendVerificationEmail(req: express.Request, res: exp
     // 4 & 6. Vérification de RESEND_API_KEY et génération du lien de validation via Admin SDK
     const resendApiKey = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
     if (!resendApiKey) {
+      console.error("[verify-email] RESEND_API_KEY absente sur le serveur : repli sur l'e-mail Firebase");
       return res.status(503).json({
         success: false,
         error: "Service d'envoi d'e-mail temporairement indisponible."
@@ -27029,14 +27030,19 @@ export async function handleSendVerificationEmail(req: express.Request, res: exp
       });
 
       if (!resendResponse.ok) {
+        // Journal de diagnostic (jamais la clé ni le lien) : code + raison donnée par Resend + domaine du destinataire
+        const reason = await resendResponse.text().catch(() => "");
+        console.error("[verify-email] Resend a refusé l'envoi", resendResponse.status, reason.slice(0, 300), "domaine:", accountEmail.split("@")[1] || "?");
         return res.status(503).json({
           success: false,
           error: "Service d'envoi d'e-mail temporairement indisponible."
         });
       }
 
+      console.log("[verify-email] envoyé via Resend, domaine:", accountEmail.split("@")[1] || "?");
       return res.status(200).json({ success: true });
-    } catch {
+    } catch (sendErr: any) {
+      console.error("[verify-email] erreur réseau Resend:", sendErr?.message || sendErr);
       return res.status(503).json({
         success: false,
         error: "Service d'envoi d'e-mail temporairement indisponible."
