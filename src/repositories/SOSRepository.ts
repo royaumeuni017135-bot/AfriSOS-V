@@ -476,7 +476,7 @@ export class SOSRepository {
       ...target,
       status: 'RESOLVED',
       resolvedAt: nowIso,
-      resolvedBy: resolvedBy || user.name,
+      resolvedBy: resolvedBy || user?.name || 'Utilisateur',
       resolutionNote: resolutionNote || 'SOS résolu en sécurité.',
       updatedAt: nowIso
     };
@@ -491,7 +491,7 @@ export class SOSRepository {
         await updateDoc(docRef, {
           status: 'RESOLVED',
           resolvedAt: nowIso,
-          resolvedBy: resolvedBy || user.name,
+          resolvedBy: resolvedBy || user?.name || 'Utilisateur',
           resolutionNote: resolutionNote || 'SOS résolu en sécurité.',
           updatedAt: nowIso
         });
