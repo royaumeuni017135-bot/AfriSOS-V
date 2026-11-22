@@ -30,7 +30,8 @@ import {
   DEFAULT_NEUTRAL_PUBLIC_AVATAR,
   getSafePublicAvatar,
   isSimplePublicAvatarUrl,
-  isFounderOrCofounder
+  isFounderOrCofounder,
+  isCitizenPublicPseudo,
 } from '../utils/publicIdentity';
 import { PublicationService } from '../services/PublicationService';
 import { PublicationRepository } from '../repositories/PublicationRepository';
@@ -592,6 +593,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               styleWallpaper: uData.styleWallpaper ?? null,
               avatar: resolvedAvatar,
               anonymousAvatar: uData.anonymousAvatar || (memberProfile as any).anonymousAvatar || undefined,
+              sentinelAvatar: uData.sentinelAvatar || undefined,
+              avatarDisplayMode: uData.avatarDisplayMode || undefined,
               avatarPrivate: cleanFsPrivate || cleanLocalPrivate || undefined,
               publicAvatar: getSafePublicAvatar(uData, uData.publicAvatar || memberProfile.publicAvatar),
               city: hasExplicitLocation ? (uData.city || '') : '',
@@ -818,6 +821,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 styleWallpaper: uData?.styleWallpaper ?? null,
                 avatar: resolvedSnapshotAvatar,
                 anonymousAvatar: uData?.anonymousAvatar || (currentSaved as any).anonymousAvatar || undefined,
+                sentinelAvatar: uData?.sentinelAvatar || undefined,
+                avatarDisplayMode: uData?.avatarDisplayMode || undefined,
                 avatarPrivate: cleanSnapshotFsPrivate || cleanSnapshotLocalPrivate || undefined,
                 publicAvatar: getSafePublicAvatar(uData, uData?.publicAvatar || currentSaved.publicAvatar || memberProfile.publicAvatar),
                 city: hasExplicitLoc ? (uData?.city || currentSaved.city || '') : '',
@@ -1857,7 +1862,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         // Citoyen : le nom anonyme public est non modifiable
         const stablePublicPseudo =
-          (safePrev.publicPseudo && /^Veilleur[\s-]\d+/i.test(safePrev.publicPseudo.trim()))
+          (safePrev.publicPseudo && isCitizenPublicPseudo(safePrev.publicPseudo.trim()))
             ? safePrev.publicPseudo.trim()
             : generateStablePublicPseudo(updatedProfile.id, updatedProfile.role, updatedProfile.name, updatedProfile.email);
         updatedProfile.publicPseudo = stablePublicPseudo;
@@ -2055,6 +2060,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     </AuthContext.Provider>
   );
 };
+
+/** Comme useAuth, mais sans erreur hors fournisseur (composants d'affichage réutilisables). */
+export const useOptionalAuth = () => useContext(AuthContext);
 
 export const useAuth = () => {
   const context = useContext(AuthContext);

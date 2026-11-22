@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getAuth } from 'firebase/auth';
 import { Shield, Pencil, Check, Coins, X } from 'lucide-react';
-import { AvatarShopModal } from '../Avatars/AvatarShopModal';
+import { PublicAvatarPicker } from './PublicAvatarPicker';
 import { WATCHER_NUMBER_CATEGORIES, type WatcherNumberCategory } from '../../config/watcherNumbersConfig';
 
 interface Identity { name: string; number: string; publicName: string; balance: number; isFounder?: boolean }
-interface AvatarOpt { id: string; label: string; url: string }
 interface ShopItem { number: string; category: WatcherNumberCategory; priceXof: number; priceTokens: number }
 
 async function api(path: string, init?: RequestInit) {
@@ -28,10 +27,6 @@ export const SentinelSpaceCard: React.FC = () => {
   const [msg, setMsg] = useState('');
   const [shopOpen, setShopOpen] = useState(false);
   const [items, setItems] = useState<ShopItem[]>([]);
-  const [robots, setRobots] = useState<AvatarOpt[]>([]);
-  const [owned, setOwned] = useState<{ id: string; name: string; previewUrl: string }[]>([]);
-  const [avatarId, setAvatarId] = useState('none');
-  const [avatarShopOpen, setAvatarShopOpen] = useState(false);
   const [cat, setCat] = useState<WatcherNumberCategory | 'all'>('all');
 
   const load = useCallback(async () => {
@@ -39,18 +34,7 @@ export const SentinelSpaceCard: React.FC = () => {
     if (r.ok) { setId(r.body); setError(''); if (!r.body.name) setEditing(true); }
     else setError(r.body?.error || 'Espace indisponible.');
   }, []);
-  const loadAvatars = useCallback(async () => {
-    const r = await api('/api/sentinel/avatars');
-    if (r.ok) { setRobots(r.body.robots || []); setOwned(r.body.owned || []); setAvatarId(r.body.currentId || 'none'); }
-  }, []);
-  useEffect(() => { load(); loadAvatars(); }, [load, loadAvatars]);
-
-  const pickAvatar = async (aid: string) => {
-    setBusy(true); setMsg('');
-    const r = await api('/api/sentinel/avatar', { method: 'POST', body: JSON.stringify({ avatarId: aid }) });
-    setBusy(false);
-    if (r.ok) { setAvatarId(aid); setMsg('Avatar public enregistré.'); } else setMsg(r.body?.error || 'Erreur.');
-  };
+  useEffect(() => { load(); }, [load]);
 
   const saveName = async () => {
     setBusy(true); setMsg('');
@@ -97,7 +81,7 @@ export const SentinelSpaceCard: React.FC = () => {
 
       {editing && (
         <div className="space-y-2">
-          <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300">Choisis ton nom (2 à 14 lettres/chiffres)</label>
+          <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300">Choisis ton nom (2 à 14 lettres, sans chiffre)</label>
           <div className="flex gap-2">
             <input value={draft} onChange={e => setDraft(e.target.value)} maxLength={14} placeholder="ex. awa"
               className="flex-1 min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-black text-sm" />
@@ -120,19 +104,7 @@ export const SentinelSpaceCard: React.FC = () => {
           <span className="font-bold text-gray-700 dark:text-gray-300">Avatar public de Sentinelle</span>
           <span className="text-[10px] text-gray-400">Jamais ta vraie photo</span>
         </div>
-        <div className="grid grid-cols-4 gap-1.5">
-          {[{ id: 'none', label: 'Aucun', url: '' }, ...robots, ...owned.map(o => ({ id: o.id, label: o.name, url: o.previewUrl }))].map(a => (
-            <button key={a.id} disabled={busy} onClick={() => pickAvatar(a.id)}
-              className={`flex flex-col items-center gap-0.5 p-1.5 rounded-xl border ${avatarId === a.id ? 'bg-[#D4AF37]/20 border-[#D4AF37]' : 'border-gray-200 dark:border-gray-800'}`}>
-              <div className="w-10 h-10 rounded-full overflow-hidden bg-gray-900 flex items-center justify-center text-white text-[10px]">
-                {a.url ? <img src={a.url} alt={a.label} className="w-full h-full object-cover" /> : '∅'}
-              </div>
-              <span className="text-[9px] font-bold text-center leading-tight">{a.label}</span>
-            </button>
-          ))}
-        </div>
-        <button onClick={() => setAvatarShopOpen(true)}
-          className="w-full min-h-[44px] rounded-xl border border-[#D4AF37]/50 font-black flex items-center justify-center gap-1"><Coins className="w-4 h-4" />Acheter un avatar 3D</button>
+        <PublicAvatarPicker scope="sentinel" isFounder={!!id.isFounder} />
       </div>
 
       {msg && <div className="text-[11px] font-bold text-[#D4AF37]">{msg}</div>}
@@ -164,7 +136,6 @@ export const SentinelSpaceCard: React.FC = () => {
           <div className="text-[10px] text-gray-500">Les numéros ordinaires sont gratuits et attribués au hasard. Seuls les favoris s'achètent.</div>
         </div>
       )}
-      <AvatarShopModal isOpen={avatarShopOpen} onClose={() => { setAvatarShopOpen(false); loadAvatars(); }} currentUserId={getAuth().currentUser?.uid || ''} isFounder={!!id.isFounder} />
     </div>
   );
 };

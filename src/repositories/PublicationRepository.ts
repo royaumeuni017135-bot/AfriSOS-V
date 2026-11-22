@@ -2,7 +2,7 @@ import { explainWriteDenied } from '../utils/writeDeniedExplainer';
 import { CitizenPublication, CitizenPublicationComment, PublicationDeliveryStatus } from '../types';
 import { auth, db } from '../config/firebase';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
-import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, getPublicAuthorName, generateStablePublicPseudo } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, getPublicAuthorName, generateStablePublicPseudo, isCitizenPublicPseudo } from '../utils/publicIdentity';
 import { isSupremeFounder, isFounderAuthor } from '../config/founder';
 import { UserRepository } from './UserRepository';
 import { AuthorReactionNotificationService } from '../services/AuthorReactionNotificationService';
@@ -301,7 +301,7 @@ export class PublicationRepository {
       }
       if (!latestCitizenNameByAuthor.has(pub.authorId)) {
         const candidateName = getPublicAuthorName(pub);
-        if (candidateName && /^Veilleur[\s-]\d+/i.test(candidateName)) {
+        if (candidateName && isCitizenPublicPseudo(candidateName)) {
           latestCitizenNameByAuthor.set(pub.authorId, candidateName);
         }
       }
