@@ -53,6 +53,7 @@ import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { OfflineBanner } from './components/OfflineBanner';
 import { SplashScreen } from './components/auth/SplashScreen';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
+import { AccountNoticeOverlay } from './components/AccountNoticeOverlay';
 import { SignOutConfirmationModal } from './components/auth/SignOutConfirmationModal';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
@@ -1756,6 +1757,7 @@ function MainAppContent() {
 
       {/* Auth Required Modal Popup */}
       <AuthRequiredModal />
+      <AccountNoticeOverlay onContact={() => changeView('help')} />
 
       {/* Sign Out Confirmation Modal Popup */}
       <SignOutConfirmationModal />

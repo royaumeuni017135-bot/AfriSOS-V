@@ -800,3 +800,21 @@ export const useSubFeature = (id: string): SubFeatureStatus => {
   }
 };
 
+
+
+/**
+ * Vrai UNIQUEMENT si le Fondateur a coupé cette fonction (module trouvé dans le registre ET désactivé/masqué pour les citoyens).
+ * Pendant le chargement, ou si le module est inconnu, ou pour le Fondateur : jamais bloqué (on ne casse rien par défaut).
+ */
+export const useFeatureBlocked = (id: string): boolean => {
+  const { getModule, isModuleCitizenVisible, isModuleActive, isSuperFounder, loading, hasCache } = useModuleRegistry();
+  if (!id || isSuperFounder) return false;
+  if (loading && !hasCache) return false;
+  try {
+    const mod = getModule(id);
+    if (!mod) return false;
+    return !(isModuleCitizenVisible(id) && isModuleActive(id));
+  } catch {
+    return false;
+  }
+};

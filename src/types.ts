@@ -64,6 +64,7 @@ export interface Incident {
   authorId?: string;
   authorName: string;
   authorPseudo?: string;
+  authorPublicId?: string;
   authorAvatar?: string;
   authorAvatarFrameId?: string;
   authorAvatarAuraId?: string;
@@ -299,6 +300,10 @@ export interface SentinelleUser {
   publicAvatar?: string;
   /** Avatar anonyme choisi par un compte officiel (Fondateur) : sa vraie photo reste séparée */
   anonymousAvatar?: string;
+  /** Avatar public de Sentinelle (espace Sentinelle) */
+  sentinelAvatar?: string;
+  /** Photo affichée dans l'application pour moi seul : 'profile' | 'sentinel' | 'anonymity' (jamais sur les publications) */
+  avatarDisplayMode?: 'profile' | 'sentinel' | 'anonymity';
   city: string;
   district: string;
   level: SentinelleLevel;
@@ -1458,6 +1463,7 @@ export interface CitizenPublicationLocation {
 export interface CitizenPublicationComment {
   id: string;
   authorId: string;
+  authorPublicId?: string;
   authorName: string;
   authorPseudo?: string;
   authorAvatar?: string;
@@ -1476,6 +1482,7 @@ export interface CitizenPublication {
   authorId: string;
   authorName: string;
   authorPseudo?: string;
+  authorPublicId?: string;
   authorAvatar?: string;
   authorAvatarFrameId?: string;
   authorAvatarAuraId?: string;

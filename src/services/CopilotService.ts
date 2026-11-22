@@ -1103,7 +1103,15 @@ export class CopilotService {
     else {
       sourceType = undefined as any;
       confidenceLevel = undefined as any;
-      text = `Je n'ai pas pu répondre, réessaie dans un instant.`;
+      const strictlyOffline = isOffline && typeof navigator !== 'undefined' && !navigator.onLine;
+      if (strictlyOffline && hasSkill('sovereign_autonomy')) {
+        // Autonomie Souveraine : sans réseau, Raphaël reste utile avec les données déjà en mémoire dans l'appareil
+        text = `🛰️ **Autonomie Souveraine (sans réseau)**\n\nJe ne peux pas réfléchir en détail sans connexion, mais voici l'essentiel pour **${selectedCity.name}** :\n\n- Niveau de vigilance (dernières données reçues) : **${generalRisk.label}**\n- Incidents connus en mémoire : **${cityIncidents.length}**\n- Urgences : **Police 110 • Pompiers 180 • SAMU 185**\n\nEn cas de danger, appelle directement ces numéros. Dès que le réseau revient, je pourrai répondre en entier.`;
+        sourceType = 'SYSTEM_ANALYSIS';
+        confidenceLevel = 'MODERATE';
+      } else {
+        text = `Je n'ai pas pu répondre, réessaie dans un instant.`;
+      }
       actions = [];
     }
 

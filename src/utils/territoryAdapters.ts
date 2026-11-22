@@ -36,6 +36,8 @@ export function cityPresetToTerritoryNode(city: ExtendedCityPreset | CityPreset)
   else if (city.country === 'Nigeria') countryCode = 'NG';
 
   const isOpenAbidjan = city.id === 'abidjan' || parentId === 'abidjan' || city.id.toLowerCase().includes('abidjan');
+  // Grandes villes de l'intérieur de la Côte d'Ivoire : ouvertes par défaut (le Fondateur peut toujours les verrouiller).
+  const isOpenIvorianCity = category === 'interior' && countryCode === 'CI';
 
   return {
     id: city.id,
@@ -53,7 +55,7 @@ export function cityPresetToTerritoryNode(city: ExtendedCityPreset | CityPreset)
     status: 'ACTIVE',
     isCitizenVisible: true,
     legacyCityId: city.id,
-    territoryState: isOpenAbidjan ? 'OPEN' : 'LOCKED',
+    territoryState: (isOpenAbidjan || isOpenIvorianCity) ? 'OPEN' : 'LOCKED',
   };
 }
 
