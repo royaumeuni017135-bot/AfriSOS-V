@@ -1,4 +1,3 @@
-import { RaphaelProposalsPanel } from './RaphaelProposalsPanel';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Sparkles, 
@@ -53,8 +52,7 @@ const GEMINI_TOOLS = [
   { id: 'getIncidentsNearby', label: '📍 Consultation Incidents Réels (GPS Proximité)' },
   { id: 'getRiskIndex', label: '🛡️ Calcul d\'Indice de Risque (Sécurité territoriale)' },
   { id: 'getActiveRoute', label: '🛣️ Vérification Trajet Protégé (Corridor sécurisé)' },
-  { id: 'getNeighborhoodStatus', label: '🏘️ Statut Sécurité Quartier (Analyse de zone)' },
-  { id: 'getZoneHeat', label: '🔥 Carte de chaleur des zones (signalements 30 jours)' }
+  { id: 'getNeighborhoodStatus', label: '🏘️ Statut Sécurité Quartier (Analyse de zone)' }
 ];
 
 export const RaphaelDevCenter: React.FC = () => {
@@ -287,14 +285,12 @@ export const RaphaelDevCenter: React.FC = () => {
       updatedAt: new Date().toISOString()
     };
 
-    // Mise à jour immédiate à l'écran, puis enregistrement ; retour en arrière si l'enregistrement échoue
-    setSkills(prev => prev.map(s => s.id === node.id ? { ...s, enabled: newEnabled } : s));
     const res = await RaphaelProgressService.saveSkillNode(updatedNode);
     if (res.success) {
-      showToast('success', `"${node.name}" : ${newEnabled ? 'ACTIVE' : 'Bientôt disponible'} (enregistré)`);
+      showToast('success', `Statut de "${node.name}" mis à jour (${newEnabled ? 'Actif' : 'Bientôt disponible'}) !`);
+      loadSkills();
     } else {
-      setSkills(prev => prev.map(s => s.id === node.id ? { ...s, enabled: node.enabled } : s));
-      showToast('error', `Non enregistré pour "${node.name}" : ${res.error || 'erreur inconnue'}`);
+      showToast('error', res.error || 'Erreur lors de la mise à jour');
     }
   };
 
@@ -425,12 +421,12 @@ export const RaphaelDevCenter: React.FC = () => {
       
       {/* NOTIFICATION BANNER */}
       {notification && (
-        <div role="status" className={`fixed top-3 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[28rem] z-[200] p-4 rounded-2xl text-xs font-mono font-bold flex items-center justify-between gap-3 shadow-xl border ${
+        <div className={`p-4 rounded-2xl text-xs font-mono font-bold flex items-center justify-between gap-3 shadow-md border animate-in slide-in-from-top ${
           notification.type === 'success' 
-            ? 'bg-emerald-50 dark:bg-emerald-950 border-emerald-500/50 text-emerald-800 dark:text-emerald-300' 
+            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300' 
             : notification.type === 'warning'
-            ? 'bg-amber-50 dark:bg-amber-950 border-amber-500/50 text-amber-900 dark:text-amber-300'
-            : 'bg-rose-50 dark:bg-rose-950 border-rose-500/50 text-rose-800 dark:text-rose-300'
+            ? 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-300'
+            : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
         }`}>
           <div className="flex items-center gap-2.5">
             {notification.type === 'success' ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <AlertTriangle className="w-5 h-5 shrink-0" />}
@@ -445,9 +441,6 @@ export const RaphaelDevCenter: React.FC = () => {
           </button>
         </div>
       )}
-
-      {/* PROPOSITIONS DE RAPHAËL (il propose, le Fondateur décide) */}
-      <RaphaelProposalsPanel />
 
       {/* 0b. INTERRUPTEUR SÉPARÉ : BOUTIQUE DE RAPHAËL (compétences en vente + requêtes en plus, payées en jetons) */}
       <div className="p-5 rounded-3xl bg-white dark:bg-[#0B0F19] border-2 border-[#D4AF37] shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">

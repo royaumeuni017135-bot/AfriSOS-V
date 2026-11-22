@@ -173,8 +173,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 5,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
-    impactType: 'gemini_tool',
-    impactDetail: 'getZoneHeat',
+    impactType: 'none',
     purchasable: false,
     price: 600,
     createdAt: new Date().toISOString(),

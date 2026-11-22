@@ -4,7 +4,6 @@ import { Incident, SOSAlertData } from '../../types';
 import { voteIncident, saveIncidents } from '../../utils/storage';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { auth } from '../../config/firebase';
-import { ClosedItemsPanel } from './ClosedItemsPanel';
 
 interface EmergencyCenterProps {
   incidents: Incident[];
@@ -19,7 +18,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
   addAuditLog,
   triggerQuickAction
 }) => {
-  const [activeTab, setActiveTab] = useState<'incidents' | 'sos' | 'closed'>('sos');
+  const [activeTab, setActiveTab] = useState<'incidents' | 'sos'>('sos');
   const [severityFilter, setSeverityFilter] = useState<'all' | 'critique' | 'eleve' | 'moyen' | 'faible'>('all');
   const [search, setSearch] = useState('');
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
@@ -48,34 +47,10 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
   }, []);
 
   const handleResolveSOSAdmin = async (sosId: string) => {
-    const res = await SOSRepository.resolveSOSAsAdmin(sosId, "Clôturé depuis le Centre de Commande AfriSOS", "Centre d'Urgence Admin");
-    if (!res.ok) {
-      triggerQuickAction(`❌ ${res.error || 'Clôture impossible.'}`);
-      return;
-    }
+    await SOSRepository.resolveSOS(sosId, "Clôturé depuis le Centre de Commande AfriSOS", "Centre d'Urgence Admin");
     addAuditLog(`Clôture d'urgence du SOS #${sosId}`, 'security');
-    triggerQuickAction(`✅ Alerte SOS #${sosId.slice(-6)} clôturée.`);
-    setSosAlerts(prev => prev.filter(a => a.id !== sosId));
+    triggerQuickAction(`Alerte SOS #${sosId} résolue et clôturée.`);
     setSelectedSOS(null);
-    fetchSOS();
-  };
-
-  // Clôture en une fois de tous les SOS restés ouverts depuis plus de 24 h (oubliés)
-  const handleResolveStaleSOS = async () => {
-    const limit = Date.now() - 24 * 3600 * 1000;
-    const stale = sosAlerts.filter(a => new Date(a.createdAt || a.timestamp).getTime() < limit);
-    if (stale.length === 0) {
-      triggerQuickAction('Aucun SOS de plus de 24 h à clôturer.');
-      return;
-    }
-    let done = 0;
-    let lastError = '';
-    for (const a of stale) {
-      const r = await SOSRepository.resolveSOSAsAdmin(a.id, 'Clôturé automatiquement : SOS resté ouvert plus de 24 h', "Centre d'Urgence Admin");
-      if (r.ok) done++; else lastError = r.error || '';
-    }
-    addAuditLog(`Clôture groupée de ${done} SOS de plus de 24 h`, 'security');
-    triggerQuickAction(done === stale.length ? `✅ ${done} SOS de plus de 24 h clôturés.` : `⚠️ ${done}/${stale.length} clôturés. ${lastError}`);
     fetchSOS();
   };
 
@@ -167,23 +142,9 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
           <ShieldCheck className="w-4 h-4" />
           <span>MODÉRATION INCIDENTS ({filtered.length})</span>
         </button>
-
-        <button
-          onClick={() => setActiveTab('closed')}
-          className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold font-mono transition-all flex items-center justify-center gap-2 min-h-[44px] cursor-pointer ${
-            activeTab === 'closed'
-              ? 'bg-emerald-600 text-white font-extrabold shadow'
-              : 'text-[#6B6661] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
-          }`}
-        >
-          <CheckCircle2 className="w-4 h-4" />
-          <span>CLÔTURÉS</span>
-        </button>
       </div>
 
-      {activeTab === 'closed' ? (
-        <ClosedItemsPanel triggerQuickAction={triggerQuickAction} />
-      ) : activeTab === 'sos' ? (
+      {activeTab === 'sos' ? (
         /* ADMIN SOS MONITORING PANEL */
         <div className="space-y-3">
           <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between shadow-xs">
@@ -196,16 +157,6 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
               </h3>
               <p className="text-[11px] text-[#6B6661] dark:text-gray-400">Suivi des signaux d'urgence, état batterie, GPS et synchronisation.</p>
             </div>
-
-            {sosAlerts.some(a => new Date(a.createdAt || a.timestamp).getTime() < Date.now() - 24 * 3600 * 1000) && (
-              <button
-                onClick={handleResolveStaleSOS}
-                className="px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] min-h-[44px] cursor-pointer"
-                title="Clôturer tous les SOS restés ouverts depuis plus de 24 h"
-              >
-                Clôturer les SOS de +24 h
-              </button>
-            )}
 
             <button
               onClick={fetchSOS}

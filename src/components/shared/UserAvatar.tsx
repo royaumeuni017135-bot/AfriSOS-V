@@ -1,7 +1,6 @@
 import React from 'react';
 import { INITIAL_AVATAR_CATALOG, sanitizeAvatarSvgUri } from '../../config/avatarShop';
 import { SentinelleUser } from '../../types';
-import { useOptionalAuth } from '../../context/AuthContext';
 
 interface UserAvatarProps {
   src?: string;
@@ -27,15 +26,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
 }) => {
   const [imgError, setImgError] = React.useState(false);
 
-  const authCtx = useOptionalAuth();
-  const me: any = authCtx?.user;
-  let rawSrc = src || user?.avatar || (user as any)?.photoURL || '';
-  // Affichage dans l'application, pour moi seul : si c'est MA photo de profil normal, on montre à la place
-  // mon avatar de Sentinelle ou d'anonymat selon mon choix (les publications ne passent pas par ici pour ça).
-  if (me?.id && (user?.id === me.id || (!user && src && src === me.avatar)) && rawSrc && rawSrc === me.avatar) {
-    if (me.avatarDisplayMode === 'sentinel' && me.sentinelAvatar) rawSrc = me.sentinelAvatar;
-    else if (me.avatarDisplayMode === 'anonymity' && (me.anonymousAvatar || me.publicAvatar)) rawSrc = me.anonymousAvatar || me.publicAvatar;
-  }
+  const rawSrc = src || user?.avatar || (user as any)?.photoURL || '';
   const effectiveSrc = sanitizeAvatarSvgUri(rawSrc);
   const effectiveName = name || user?.name || user?.email || 'Citoyen';
   const initial = effectiveName.charAt(0).toUpperCase();
