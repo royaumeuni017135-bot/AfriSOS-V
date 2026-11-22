@@ -567,27 +567,6 @@ function isIncidentExpired(inc: any): boolean {
   return new Date(inc.expiresAt).getTime() < Date.now();
 }
 
-// Route dédiée de nettoyage d'urgence pour les tests (Authentification Fondateur requise)
-app.post("/api/admin/cleanup-test-dispatches", async (req, res) => {
-  const authUser = await verifyFounderAuth(req);
-  if (!authUser.authorized) {
-    return res.status(403).json({
-      success: false,
-      error: "FORBIDDEN",
-      message: authUser.error || "Accès refusé : Seul le compte Fondateur est autorisé à exécuter ce nettoyage."
-    });
-  }
-
-  const deletedCount = await cleanupTestDispatches();
-  return res.json({ 
-    success: true, 
-    deletedCount, 
-    message: `${deletedCount} alerte(s) de test nettoyée(s) de Firestore /sentinel_dispatches.` 
-  });
-});
-
-
-
 // Note: Les constantes tarifaires SERVER_FAMILY_PLANS, SERVER_SHOP_SERVICES, SERVER_SENTINEL_PASS, SERVER_BUSINESS_PLANS
 // sont désormais importées directement depuis ./api/_lib/config pour garantir une source de vérité unique.
 
@@ -8634,15 +8613,6 @@ app.post("/api/missing-persons/:id/report", handleReportMissingPerson);
 app.post("/api/missing-persons/:id/withdraw", handleWithdrawMissingPerson);
 app.get("/api/admin/missing-persons", handleFounderListMissingPersons);
 app.post("/api/admin/missing-persons/:id/moderate", handleFounderModerateMissingPerson);
-app.post("/api/admin/missing-persons/purge-photos", async (req, res) => {
-  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
-  if (!authUser || !isSupremeFounderUid(authUser.uid)) {
-    return res.status(403).json({ success: false, error: "FORBIDDEN", message: "Accès réservé au Fondateur." });
-  }
-  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
-  const result = await purgeExpiredMissingPersonPhotos(db);
-  return res.json({ success: true, ...result });
-});
 
 const ALLOWED_OUTAGE_TYPES = new Set(['EAU', 'ELECTRICITE', 'RESEAU', 'SODECI', 'CIE', 'COUPURE', 'AUTRE', 'INTERNET', 'TELECOM', 'GAZ']);
 const outageReportGlobalRateLimitMap = new Map<string, number[]>();
@@ -19317,26 +19287,7 @@ async function startServer() {
     }
   });
 
-  // 5. Admin / Founder: Purge manuelle des fichiers de vérification expirés
-  const handlePurgeRequest = async (req: any, res: any) => {
-    try {
-      const auth = await verifyFounderAuth(req);
-      if (!auth.authorized) {
-        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
-      }
-      const result = await purgeExpiredVerificationFiles();
-      return res.json({
-        success: true,
-        message: `Purge effectuée avec succès. Demandes purgées : ${result.purgedRequestsCount}, Fichiers supprimés : ${result.deletedFilesCount}`,
-        ...result
-      });
-    } catch (err: any) {
-      console.error("[Admin Verification Purge Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur de purge." });
-    }
-  };
-  app.post("/api/admin/verification/purge", handlePurgeRequest);
-  app.post("/api/admin/verification/purge-now", handlePurgeRequest);
+  // (La purge des fichiers de vérification expirés est automatique : tous les jours à 03h00.)
 
   // 6. Admin / Founder: Lien signé pour visualiser les pièces d'identité / RCCM dans le bucket privé
   app.get("/api/admin/verification/signed-url", async (req, res) => {
