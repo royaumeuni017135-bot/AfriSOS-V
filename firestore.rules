@@ -155,7 +155,7 @@ service cloud.firestore {
       allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
       allow create: if isAuthenticated() && request.auth.uid == userId && (
         isFounder() || (
-          !request.resource.data.keys().hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
+          !request.resource.data.keys().hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'sentinelNumber', 'sentinelName', 'sentinelPublicName', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
           && (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*'))
           && (!('publicAvatar' in request.resource.data) || request.resource.data.publicAvatar == "" || request.resource.data.publicAvatar.matches('^https://api\\.dicebear\\.com/.*'))
         )
@@ -164,7 +164,7 @@ service cloud.firestore {
         isFounder() || (
           request.auth.uid == userId
           && !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
+              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'sentinelNumber', 'sentinelName', 'sentinelPublicName', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoURL']) || (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*')))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['publicAvatar']) || (request.resource.data.publicAvatar == "" || request.resource.data.publicAvatar.matches('^https://api\\.dicebear\\.com/.*')))
         )
@@ -212,6 +212,11 @@ service cloud.firestore {
 
     // Numéros de veille : lecture Fondateur seulement, écriture via le serveur uniquement
     match /watcherNumbers/{numberId} {
+      allow read: if isFounder();
+      allow write: if false;
+    }
+    // Numéros de Sentinelle (3 chiffres) : lecture Fondateur, écriture serveur uniquement
+    match /sentinelNumbers/{numberId} {
       allow read: if isFounder();
       allow write: if false;
     }
@@ -423,7 +428,7 @@ service cloud.firestore {
         isAuthenticated() 
         && request.auth.uid == userId
         && !request.resource.data.diff(resource.data).affectedKeys()
-            .hasAny(['role', 'rankTitle', 'xp', 'trustScore', 'status', 'founderBadgeGranted'])
+            .hasAny(['role', 'rankTitle', 'xp', 'trustScore', 'status', 'founderBadgeGranted', 'userName', 'sentinelNumber'])
       );
     }
 

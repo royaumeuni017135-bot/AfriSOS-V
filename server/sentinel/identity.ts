@@ -1,0 +1,199 @@
+import type { Express, Request, Response } from "express";
+import {
+  allFavoriteSentinelNumbers, classifySentinelNumber, formatSentinelPublicName, isForbiddenSentinelNumber,
+  normalizeSentinelName, normalizeSentinelNumber, sentinelPriceTokens, sentinelPriceXof,
+} from "../../src/config/sentinelNumbersConfig";
+
+/**
+ * Espace Sentinelle : identité publique « S-<nom>-<NNN> ».
+ * - le NOM se change librement ; le NUMÉRO ne change qu'en payant (jetons) ;
+ * - numéro ordinaire attribué au hasard, gratuit ; numéros favoris payants (prix Veilleur + 30 %) ;
+ * - l'espace est lié au module « sentinel » : actif dès que le Fondateur active la page Sentinelle.
+ */
+interface Deps {
+  getAdminDb: () => any;
+  authenticate: (req: Request) => Promise<{ uid?: string } | null>;
+  verifyFounderAuth: (req: Request) => Promise<{ authorized: boolean }>;
+  isModuleActive?: (db: any, moduleId: string) => Promise<boolean>;
+}
+
+const rate = new Map<string, number[]>();
+function limited(uid: string, max: number): boolean {
+  const now = Date.now();
+  const l = (rate.get(uid) || []).filter(t => now - t < 3600_000);
+  if (l.length >= max) { rate.set(uid, l); return true; }
+  l.push(now); rate.set(uid, l); return false;
+}
+
+async function defaultModuleActive(db: any, id: string): Promise<boolean> {
+  try {
+    const [a, b] = await Promise.all([db.collection("systemModules").doc(id).get(), db.collection("system_modules").doc(id).get()]);
+    const d = a?.exists ? a.data() : b?.exists ? b.data() : null;
+    return !!d && String(d.status || "").toUpperCase() === "ACTIVE" && d.isCitizenVisible !== false;
+  } catch { return false; }
+}
+
+async function categoryPrices(db: any): Promise<any> {
+  try { const s = await db.collection("watcherNumberSettings").doc("categories").get(); return s.exists ? (s.data()?.prices || {}) : {}; } catch { return {}; }
+}
+
+async function readBalance(db: any, uid: string): Promise<number> {
+  const main = await db.collection("users").doc(uid).collection("tokenWallet").doc("main").get();
+  if (main.exists) return Number(main.data()?.balance ?? 0);
+  const cur = await db.collection("users").doc(uid).collection("tokenWallet").doc("current").get();
+  return cur.exists ? Number(cur.data()?.balance ?? 0) : 0;
+}
+
+/** Attribue un numéro ordinaire au hasard (jamais un favori, jamais un numéro pris). */
+export async function assignRandomSentinelNumber(db: any, uid: string): Promise<string> {
+  for (let i = 0; i < 60; i++) {
+    const n = String(Math.floor(Math.random() * 1000)).padStart(3, "0");
+    if (isForbiddenSentinelNumber(n) || classifySentinelNumber(n)) continue;
+    const ref = db.collection("sentinelNumbers").doc(n);
+    try {
+      const ok = await db.runTransaction(async (tx: any) => {
+        const s = await tx.get(ref);
+        if (s.exists) return false;
+        tx.set(ref, { uid, number: n, source: "random_free", assignedAt: new Date().toISOString() });
+        return true;
+      });
+      if (ok) return n;
+    } catch { /* on réessaie un autre numéro */ }
+  }
+  throw new Error("NO_FREE_NUMBER");
+}
+
+export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
+  const moduleActive = deps.isModuleActive || defaultModuleActive;
+
+  /** Retourne { uid, isFounder } si l'appelant a le droit d'utiliser l'espace, sinon répond lui-même. */
+  async function gate(req: Request, res: Response): Promise<{ uid: string; isFounder: boolean; db: any } | null> {
+    const db = deps.getAdminDb();
+    const user = (req as any)._testAuthUser || (await deps.authenticate(req).catch(() => null));
+    if (!user?.uid) { res.status(401).json({ success: false, error: "Authentification requise." }); return null; }
+    if (!db) { res.status(503).json({ success: false, error: "Base de données non disponible." }); return null; }
+    const isFounder = !!(await deps.verifyFounderAuth(req).catch(() => ({ authorized: false }))).authorized;
+    if (isFounder) return { uid: user.uid, isFounder, db };
+    if (!(await moduleActive(db, "sentinel"))) { res.status(403).json({ success: false, error: "L'espace Sentinelle n'est pas encore ouvert." }); return null; }
+    const p = await db.collection("sentinelProfiles").doc(user.uid).get();
+    if (!p.exists || String(p.data()?.status || "") !== "ACTIVE") { res.status(403).json({ success: false, error: "Réservé aux Sentinelles actives." }); return null; }
+    return { uid: user.uid, isFounder, db };
+  }
+
+  async function identityOf(db: any, uid: string) {
+    const u = await db.collection("users").doc(uid).get();
+    const d = u.exists ? u.data() || {} : {};
+    let number = String(d.sentinelNumber || "");
+    if (!/^\d{3}$/.test(number)) {
+      number = await assignRandomSentinelNumber(db, uid);
+      await db.collection("users").doc(uid).set({ sentinelNumber: number }, { merge: true });
+    }
+    const name = String(d.sentinelName || "");
+    return { name, number, publicName: name ? formatSentinelPublicName(name, number) : "" };
+  }
+
+  async function syncProfile(db: any, uid: string, publicName: string, number: string) {
+    await db.collection("users").doc(uid).set({ sentinelPublicName: publicName, sentinelNumber: number, updatedAt: new Date().toISOString() }, { merge: true });
+    const pr = db.collection("sentinelProfiles").doc(uid);
+    const ps = await pr.get();
+    if (ps.exists) await pr.set({ userName: publicName, sentinelNumber: number, updatedAt: new Date().toISOString() }, { merge: true });
+  }
+
+  app.get("/api/sentinel/identity", async (req, res) => {
+    try {
+      const g = await gate(req, res); if (!g) return;
+      const id = await identityOf(g.db, g.uid);
+      res.json({ success: true, ...id, isFounder: g.isFounder, balance: await readBalance(g.db, g.uid) });
+    } catch (e: any) { console.error("[sentinel identity]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
+  });
+
+  app.post("/api/sentinel/identity/name", async (req, res) => {
+    try {
+      const g = await gate(req, res); if (!g) return;
+      if (limited(g.uid, 20)) return res.status(429).json({ success: false, error: "Trop de changements. Réessaie plus tard." });
+      const v = normalizeSentinelName(req.body?.name);
+      if (v.ok === false) return res.status(400).json({ success: false, error: v.error });
+      const id = await identityOf(g.db, g.uid);
+      const publicName = formatSentinelPublicName(v.name, id.number);
+      await g.db.collection("users").doc(g.uid).set({ sentinelName: v.name }, { merge: true });
+      await syncProfile(g.db, g.uid, publicName, id.number);
+      res.json({ success: true, name: v.name, number: id.number, publicName });
+    } catch (e: any) { console.error("[sentinel name]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
+  });
+
+  app.get("/api/sentinel/numbers/shop", async (req, res) => {
+    try {
+      const g = await gate(req, res); if (!g) return;
+      const prices = await categoryPrices(g.db);
+      const taken = new Set<string>((await g.db.collection("sentinelNumbers").get()).docs.map((d: any) => d.id));
+      const items = allFavoriteSentinelNumbers().filter(i => !taken.has(i.number)).map(i => {
+        const priceXof = sentinelPriceXof(i.category, prices);
+        return { number: i.number, category: i.category, priceXof, priceTokens: sentinelPriceTokens(priceXof) };
+      });
+      res.json({ success: true, items, balance: await readBalance(g.db, g.uid) });
+    } catch (e: any) { console.error("[sentinel shop]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
+  });
+
+  app.post("/api/sentinel/numbers/purchase", async (req, res) => {
+    try {
+      const g = await gate(req, res); if (!g) return;
+      if (limited(g.uid, 10)) return res.status(429).json({ success: false, error: "Limite d'achats atteinte. Réessaie plus tard." });
+      const number = normalizeSentinelNumber(req.body?.number);
+      const key = String(req.body?.idempotencyKey || "").trim().slice(0, 100);
+      if (!key) return res.status(400).json({ success: false, error: "Clé d'idempotence obligatoire." });
+      if (!number || isForbiddenSentinelNumber(number)) return res.status(400).json({ success: false, error: "Numéro indisponible." });
+      const category = classifySentinelNumber(number);
+      if (!category) return res.status(400).json({ success: false, error: "Ce numéro est gratuit et attribué au hasard : il ne s'achète pas." });
+      const prices = await categoryPrices(g.db);
+      const priceXof = sentinelPriceXof(category, prices);
+      const priceTokens = sentinelPriceTokens(priceXof);
+      if (req.body?.expectedPriceTokens !== undefined && Number(req.body.expectedPriceTokens) !== priceTokens) {
+        return res.status(409).json({ success: false, error: "Le prix a changé.", priceTokens });
+      }
+      const db = g.db, uid = g.uid, nowIso = new Date().toISOString();
+      const idemRef = db.collection("idempotencyKeys").doc(`sentinel_num_buy_${uid}_${key}`);
+      const numRef = db.collection("sentinelNumbers").doc(number);
+      const userRef = db.collection("users").doc(uid);
+      const mainRef = userRef.collection("tokenWallet").doc("main");
+      const curRef = userRef.collection("tokenWallet").doc("current");
+      const ledgerRef = db.collection("tokenLedger").doc();
+      let payload: any = {};
+      try {
+        await db.runTransaction(async (tx: any) => {
+          const [idem, numSnap, mainS, curS, userS] = await Promise.all([tx.get(idemRef), tx.get(numRef), tx.get(mainRef), tx.get(curRef), tx.get(userRef)]);
+          if (idem.exists) { const e: any = new Error("REPLAY"); e.saved = idem.data()?.response; throw e; }
+          if (numSnap.exists) throw new Error(numSnap.data()?.uid === uid ? "OWN" : "TAKEN");
+          const u = userS.exists ? userS.data() || {} : {};
+          const oldNumber = String(u.sentinelNumber || "");
+          let oldSnap: any = null;
+          const oldRef = /^\d{3}$/.test(oldNumber) ? db.collection("sentinelNumbers").doc(oldNumber) : null;
+          if (oldRef) oldSnap = await tx.get(oldRef);
+          const bal = mainS.exists ? Number(mainS.data()?.balance ?? 0) : curS.exists ? Number(curS.data()?.balance ?? 0) : 0;
+          if (bal < priceTokens) { const e: any = new Error("FUNDS"); e.missing = priceTokens - bal; throw e; }
+          const after = bal - priceTokens;
+          const name = String(u.sentinelName || "");
+          const publicName = name ? formatSentinelPublicName(name, number) : "";
+          tx.set(mainRef, { balance: after, updatedAt: nowIso }, { merge: true });
+          tx.set(curRef, { balance: after, updatedAt: nowIso }, { merge: true });
+          tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "sentinel_number_purchase", amount: -priceTokens, number, category, priceXof, balanceAfter: after, idempotencyKey: key, createdAt: nowIso });
+          tx.set(numRef, { uid, number, source: "purchase", category, assignedAt: nowIso });
+          tx.set(userRef, { sentinelNumber: number, ...(publicName ? { sentinelPublicName: publicName } : {}), updatedAt: nowIso }, { merge: true });
+          if (oldRef && oldSnap?.exists && oldSnap.data()?.uid === uid) tx.delete(oldRef);
+          payload = { success: true, number, publicName, priceTokens, balance: after };
+          tx.set(idemRef, { response: payload, createdAt: nowIso });
+        });
+      } catch (e: any) {
+        if (e?.message === "REPLAY") return res.json(e.saved || { success: true });
+        if (e?.message === "TAKEN") return res.status(409).json({ success: false, error: "Ce numéro vient d'être pris." });
+        if (e?.message === "OWN") return res.status(409).json({ success: false, error: "Ce numéro est déjà le tien." });
+        if (e?.message === "FUNDS") return res.status(402).json({ success: false, error: "Jetons insuffisants.", missingTokens: e.missing, priceTokens });
+        throw e;
+      }
+      if (payload.publicName) {
+        const pr = db.collection("sentinelProfiles").doc(uid);
+        if ((await pr.get()).exists) await pr.set({ userName: payload.publicName, sentinelNumber: number, updatedAt: nowIso }, { merge: true });
+      }
+      res.json(payload);
+    } catch (e: any) { console.error("[sentinel purchase]", e); res.status(500).json({ success: false, error: "Erreur lors de l'achat." }); }
+  });
+}
