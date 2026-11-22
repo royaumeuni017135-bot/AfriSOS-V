@@ -83,7 +83,7 @@ export const SentinelSpaceCard: React.FC = () => {
         <div className="space-y-2">
           <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300">Choisis ton nom (2 à 14 lettres, sans chiffre)</label>
           <div className="flex gap-2">
-            <input value={draft} onChange={e => setDraft(e.target.value)} maxLength={14} placeholder="ex. Awa"
+            <input value={draft} onChange={e => setDraft(e.target.value)} maxLength={30} placeholder="ex. Awa"
               className="flex-1 min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-black text-sm" />
             <button disabled={busy || draft.trim().length < 2} onClick={saveName}
               className="min-h-[44px] px-4 rounded-xl bg-[#D4AF37] text-black font-black flex items-center gap-1 disabled:opacity-50"><Check className="w-4 h-4" />Valider</button>
