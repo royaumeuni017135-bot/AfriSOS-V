@@ -1,3 +1,4 @@
+import { RaphaelProposalsPanel } from './RaphaelProposalsPanel';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Sparkles, 
@@ -441,6 +442,9 @@ export const RaphaelDevCenter: React.FC = () => {
           </button>
         </div>
       )}
+
+      {/* PROPOSITIONS DE RAPHAËL (il propose, le Fondateur décide) */}
+      <RaphaelProposalsPanel />
 
       {/* 0b. INTERRUPTEUR SÉPARÉ : BOUTIQUE DE RAPHAËL (compétences en vente + requêtes en plus, payées en jetons) */}
       <div className="p-5 rounded-3xl bg-white dark:bg-[#0B0F19] border-2 border-[#D4AF37] shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">

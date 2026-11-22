@@ -41,6 +41,7 @@ import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./serve
 import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
 import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
 import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/security/founderGate";
+import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
@@ -18594,6 +18595,12 @@ async function startServer() {
     consumeFirestoreRateLimit,
     founderUid: FOUNDER_UID,
     pushFounder: (title, body, data) => { sendFounderPushNotification(title, body, data).catch(() => {}); }
+  });
+  registerRaphaelProposalRoutes(app, {
+    getAdminDb: () => adminDb,
+    verifyFounderAuth,
+    getGeminiClient,
+    skillTitles: () => SERVER_INITIAL_SKILL_TREE.map((n: any) => String(n.title || n.name || n.id)),
   });
   registerFounderGateRoutes(app, {
     getAdminDb: () => adminDb,
