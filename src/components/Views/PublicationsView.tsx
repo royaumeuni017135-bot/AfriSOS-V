@@ -31,7 +31,7 @@ import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { FeedCard } from '../shared/FeedCard';
 import MediaZoomViewer from '../shared/MediaZoomViewer';
 import { useAuth } from '../../context/AuthContext';
-import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
+import { useModuleRegistry, useSubFeature, useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { auth } from '../../config/firebase';
 import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
@@ -152,6 +152,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
   const { isModuleVisible } = useModuleRegistry();
   const showFeed = isModuleVisible('publications_feed');
+  const photoFeedOff = useFeatureBlocked('publications_photo');
+  const videoFeedOff = useFeatureBlocked('publications_video');
 
   const isSuperFounder = useMemo(() => {
     return PublicationService.isFounder(user.email);
@@ -879,6 +881,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           )}
         </button>
 
+        {!photoFeedOff && (
         <button
           type="button"
           onClick={() => setFilter('PHOTOS')}
@@ -895,7 +898,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
             </span>
           )}
         </button>
+        )}
 
+        {!videoFeedOff && (
         <button
           type="button"
           onClick={() => setFilter('VIDEOS')}
@@ -912,6 +917,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
             </span>
           )}
         </button>
+        )}
 
         <button
           type="button"
