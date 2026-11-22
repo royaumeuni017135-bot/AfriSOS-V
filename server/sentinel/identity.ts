@@ -130,7 +130,7 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
     try {
       const g = await gate(req, res); if (!g) return;
       if (limited(g.uid, 20)) return res.status(429).json({ success: false, error: "Trop de changements. Réessaie plus tard." });
-      const v = normalizeSentinelName(req.body?.name);
+      const v = normalizeSentinelName(req.body?.name, g.isFounder);
       if (v.ok === false) return res.status(400).json({ success: false, error: v.error });
       const id = await identityOf(g.db, g.uid, g.isFounder);
       const publicName = formatSentinelPublicName(v.name, id.number);
