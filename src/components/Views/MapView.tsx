@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { closeOnMap } from '../../services/MapClosureService';
+import { notDeployedMessage } from '../../utils/cityAccess';
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import { getPublicAuthorName, getSafePublicAvatar } from '../../utils/publicIdentity';
@@ -2541,7 +2542,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 <p>
                   {isFounderAuthorized
                     ? <>🔒 <strong>Zone verrouillée :</strong> Le réseau AfriSOS n'est pas encore déployé sur cette zone lors de la phase de bêta fermée (réservée au Grand Abidjan).</>
-                    : <>🌍 <strong>AfriSOS arrive bientôt à {selectedTerritoryNode.displayName} !</strong> Nous ne sommes pas encore déployés ici, merci de ta patience. En attendant, tu peux utiliser AfriSOS à Abidjan. 💛</>}
+                    : <>🌍 {notDeployedMessage(selectedTerritoryNode.displayName)}</>}
                 </p>
               )}
             </div>
