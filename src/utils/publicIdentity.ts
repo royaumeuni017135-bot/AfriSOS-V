@@ -6,7 +6,7 @@ export { BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail, isSupremeFounder
 /** Nom public d'un citoyen : « Veilleur-XXX-XXX » ou, pour une Sentinelle, « S-nom-NNN ». */
 export function isCitizenPublicPseudo(value: unknown): boolean {
   const s = String(value ?? '').trim();
-  return /^Veilleur[\s-]\d+/i.test(s) || /^S-[a-z]{2,14}-\d{3}$/.test(s);
+  return /^Veilleur[\s-]\d+/i.test(s) || /^S-[A-Za-z]{2,14}-\d{3}$/.test(s);
 }
 
 export const FOUNDER_FIXED_CITIZEN_PSEUDO = 'Veilleur-000-001';
