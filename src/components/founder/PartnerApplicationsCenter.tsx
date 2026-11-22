@@ -209,6 +209,50 @@ export const PartnerApplicationsCenter: React.FC = () => {
   const [pendingCount, setPendingCount] = useState<number | null>(null);
 
   const [editHours, setEditHours] = useState<number | null>(null);
+  const [idProtection, setIdProtection] = useState<{ running: boolean; text: string }>({ running: false, text: '' });
+
+  // Bouton manuel « Protection des identités » : lance puis vérifie les deux rattrapages et affiche le résultat
+  const runIdProtection = async () => {
+    if (idProtection.running) return;
+    setIdProtection({ running: true, text: 'En cours…' });
+    try {
+      let accounts = 0;
+      for (let i = 0; i < 25; i++) {
+        const idToken = await auth?.currentUser?.getIdToken();
+        if (!idToken) throw new Error('Connexion requise.');
+        const r = await fetch('/api/founder/backfill-public-ids', { method: 'POST', headers: { Authorization: `Bearer ${idToken}` } });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d?.error || 'Étape comptes impossible.');
+        accounts += d.done || 0;
+        setIdProtection({ running: true, text: `Comptes : ${accounts} traités…` });
+        if (d.finished) break;
+      }
+      let contents = 0;
+      let cursors: Record<string, string> = {};
+      let finished = false;
+      for (let i = 0; i < 60 && !finished; i++) {
+        const idToken = await auth?.currentUser?.getIdToken();
+        if (!idToken) throw new Error('Connexion requise.');
+        const r = await fetch('/api/founder/backfill-author-public-ids', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cursors })
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d?.error || 'Étape contenus impossible.');
+        contents += d.updated || 0;
+        cursors = d.cursors || cursors;
+        finished = Boolean(d.finished);
+        setIdProtection({ running: true, text: `Contenus : ${contents} mis à jour…` });
+      }
+      if (finished) {
+        try { localStorage.setItem('afrisos_public_id_backfill_v1', 'done'); localStorage.setItem('afrisos_author_public_id_backfill_v1', 'done'); } catch {}
+      }
+      setIdProtection({ running: false, text: finished ? `✅ Terminé : ${accounts} comptes et ${contents} contenus mis à jour. Tu peux relancer sans risque.` : `⏳ Pas fini (${contents} contenus). Appuie encore sur le bouton.` });
+    } catch (e: any) {
+      setIdProtection({ running: false, text: `❌ ${e?.message || 'Erreur'}. Réessaie.` });
+    }
+  };
 
   // Confidentialité : nettoyage unique des numéros de téléphone restés dans les fiches partenaires publiques.
   // Ne supprime AUCUN partenaire : le numéro est seulement déplacé dans la partie privée de la fiche.
@@ -401,6 +445,20 @@ export const PartnerApplicationsCenter: React.FC = () => {
       </div>
 
       {msg && <div className="p-3 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-xs">{msg}</div>}
+
+      <div className={`${box} space-y-1.5`} data-testid="public-id-protection">
+        <p className="text-[11px] font-extrabold text-[#D4AF37]">🔐 Protection des identités des auteurs</p>
+        <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Donne un identifiant aléatoire aux comptes et aux anciens contenus. Ne supprime rien. Sans danger si tu le relances.</p>
+        <button
+          type="button"
+          onClick={runIdProtection}
+          disabled={idProtection.running}
+          className="px-3 py-1.5 rounded-lg text-[11px] font-extrabold bg-[#D4AF37] text-black cursor-pointer disabled:opacity-50"
+        >
+          {idProtection.running ? 'En cours…' : 'Lancer / vérifier le rattrapage'}
+        </button>
+        {idProtection.text && <p className="text-[11px] font-bold">{idProtection.text}</p>}
+      </div>
 
       <div className="flex gap-1.5">
         {(['PENDING', 'APPROVED', 'REJECTED'] as const).map(s => (
