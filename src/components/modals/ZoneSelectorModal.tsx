@@ -5,6 +5,8 @@ import { IVORIAN_COMMUNES_AND_CITIES, SupportedCountry } from '../../data/locati
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { APP_VERSION } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
+import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
+import { isSupremeFounder } from '../../config/founder';
 
 interface ZoneSelectorModalProps {
   isOpen: boolean;
@@ -50,7 +52,22 @@ export const ZoneSelectorModal: React.FC<ZoneSelectorModalProps> = ({
     setExpandedCountry(prev => prev === country.code ? '' : country.code);
   };
 
+  // Villes pas encore déployées : grisées pour les citoyens (le Fondateur peut tout choisir pour tester)
+  const isCityNotDeployed = (city: CityPreset): boolean => {
+    try {
+      if (isSupremeFounder()) return false;
+      return !TerritoryRegistryRepository.isTerritoryOpen(city.id);
+    } catch {
+      return false;
+    }
+  };
+
   const handleSelectCity = (city: CityPreset) => {
+    if (isCityNotDeployed(city)) {
+      setInactiveNotice(`AfriSOS n'est pas encore déployé à ${city.name}. Nous arrivons bientôt, merci de ta patience ! En attendant, tu peux utiliser AfriSOS à Abidjan. 💛`);
+      return;
+    }
+    setInactiveNotice(null);
     onCityChange(city);
     onClose();
     setSearchQuery('');
@@ -292,12 +309,16 @@ export const ZoneSelectorModal: React.FC<ZoneSelectorModalProps> = ({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                           {interiorCities.map(city => {
                             const isSelected = selectedCity.id === city.id;
+                            const notDeployed = isCityNotDeployed(city);
                             return (
                               <button
                                 key={city.id}
                                 type="button"
+                                aria-disabled={notDeployed}
                                 onClick={() => handleSelectCity(city)}
                                 className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs text-left transition-all ${
+                                  notDeployed ? 'opacity-50 grayscale' : ''
+                                } ${
                                   isSelected
                                     ? 'bg-[#D4AF37]/20 text-[#D4AF37] font-bold border border-[#D4AF37]/40 shadow-xs'
                                     : 'text-gray-200 light:text-[#171513] hover:bg-white/5 light:hover:bg-[#FAF7F0] border border-transparent'
@@ -311,6 +332,9 @@ export const ZoneSelectorModal: React.FC<ZoneSelectorModalProps> = ({
                                 </div>
                                 {isSelected && (
                                   <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                                )}
+                                {notDeployed && !isSelected && (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-500/20 text-gray-400 shrink-0">Bientôt</span>
                                 )}
                               </button>
                             );
