@@ -3122,22 +3122,53 @@ app.post("/api/family/join", handleFamilyJoinCircle);
 app.post("/api/family/downgrade-free", handleFamilyDowngradeFree);
 app.post("/api/family/sos-broadcast", handleFamilySosBroadcast);
 
+app.get("/api/admin/promo-codes", async (req, res) => {
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error });
+  try {
+    const snap = await adminDb.collection("promoCodes").get();
+    const items = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }))
+      .sort((x: any, y: any) => String(y.createdAt || "").localeCompare(String(x.createdAt || "")));
+    return res.json({ success: true, items });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.post("/api/admin/promo-codes", async (req, res) => {
   const authUser = await verifyFounderAuth(req);
   if (!authUser.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error });
 
-  const { code, discountPercentage, discountXof, maxUses } = req.body;
+  const { code, discountPercentage, discountXof, maxUses, expiresAt } = req.body || {};
   if (!code || typeof code !== 'string') return res.status(400).json({ success: false, error: "Code promo invalide" });
-
   const cleanCode = code.trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,32}$/.test(cleanCode)) return res.status(400).json({ success: false, error: "Le code doit faire 3 à 32 caractères (lettres, chiffres, - ou _)." });
+  const pct = Number(discountPercentage || 0);
+  const fixed = Number(discountXof || 0);
+  if (!Number.isFinite(pct) || !Number.isFinite(fixed) || pct < 0 || pct > 100 || fixed < 0) return res.status(400).json({ success: false, error: "Réduction invalide (pourcentage de 0 à 100, ou montant en francs positif)." });
+  if (!(pct > 0) && !(fixed > 0)) return res.status(400).json({ success: false, error: "Indique une réduction en pourcentage OU en francs." });
+  if (pct > 0 && fixed > 0) return res.status(400).json({ success: false, error: "Choisis soit un pourcentage, soit un montant, pas les deux." });
+  const uses = Number(maxUses || 100);
+  if (!Number.isFinite(uses) || uses < 1 || uses > 1000000) return res.status(400).json({ success: false, error: "Nombre d'utilisations invalide." });
+  let expIso: string | null = null;
+  if (expiresAt) {
+    const t = new Date(String(expiresAt)).getTime();
+    if (!Number.isFinite(t) || t <= Date.now()) return res.status(400).json({ success: false, error: "La date d'expiration doit être dans le futur." });
+    expIso = new Date(t).toISOString();
+  }
+
   try {
-    await adminDb.collection("promoCodes").doc(cleanCode).set({
+    const ref = adminDb.collection("promoCodes").doc(cleanCode);
+    const existing = await ref.get();
+    if (existing.exists) return res.status(409).json({ success: false, error: "Ce code existe déjà." });
+    await ref.set({
       code: cleanCode,
-      discountPercentage: discountPercentage || 0,
-      discountXof: discountXof || 0,
-      maxUses: maxUses || 100,
+      discountPercentage: pct,
+      discountXof: fixed,
+      maxUses: Math.floor(uses),
       usesCount: 0,
       active: true,
+      ...(expIso ? { expiresAt: expIso } : {}),
       createdAt: new Date().toISOString(),
       createdBy: authUser.email || authUser.uid
     });
@@ -3147,21 +3178,46 @@ app.post("/api/admin/promo-codes", async (req, res) => {
   }
 });
 
+app.post("/api/admin/promo-codes/:code/active", async (req, res) => {
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error });
+  const cleanCode = String(req.params.code || "").trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,32}$/.test(cleanCode) || typeof req.body?.active !== "boolean") return res.status(400).json({ success: false, error: "Demande invalide." });
+  try {
+    const ref = adminDb.collection("promoCodes").doc(cleanCode);
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ success: false, error: "Code introuvable." });
+    await ref.set({ active: req.body.active, updatedAt: new Date().toISOString() }, { merge: true });
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.post("/api/admin/commissions", async (req, res) => {
   const authUser = await verifyFounderAuth(req);
   if (!authUser.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error });
 
-  const { partnerId, partnerName, totalAmount, commissionRate } = req.body;
-  if (!partnerId || !totalAmount || totalAmount <= 0) {
+  const { partnerId, partnerName, totalAmount, commissionRate, idempotencyKey } = req.body || {};
+  if (!partnerId || typeof partnerId !== "string" || !totalAmount || !(Number(totalAmount) > 0) || Number(totalAmount) > 100000000) {
     return res.status(400).json({ success: false, error: "Données de commission invalides." });
   }
 
   const rate = commissionRate !== undefined ? Number(commissionRate) : 10;
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+    return res.status(400).json({ success: false, error: "Taux de commission invalide (0 à 100)." });
+  }
   const commissionAmount = (totalAmount * rate) / 100;
   const partnerShare = totalAmount - commissionAmount;
 
   try {
-    const entryId = `cld_comm_${Date.now()}`;
+    // Clé anti-doublon : un double clic ou un renvoi ne peut jamais enregistrer deux fois la même commission
+    const safeKey = typeof idempotencyKey === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(idempotencyKey) ? idempotencyKey : null;
+    const entryId = safeKey ? `cld_comm_${safeKey}` : `cld_comm_${Date.now()}`;
+    if (safeKey) {
+      const dup = await adminDb.collection("creditLedger").doc(entryId).get();
+      if (dup.exists) return res.status(409).json({ success: false, error: "Cette commission a déjà été enregistrée." });
+    }
     const now = new Date().toISOString();
     
     const batch = adminDb.batch();
