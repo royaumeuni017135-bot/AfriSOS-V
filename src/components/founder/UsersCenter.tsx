@@ -6,6 +6,7 @@ import { AdminManagementService } from '../../services/founder/adminManagementSe
 import { FOUNDER_EMAIL, isSupremeFounder, useSupremeFounderClaim } from '../../config/founder';
 import { GrantAvatarTokensModal } from './GrantAvatarTokensModal';
 import { TokenPricingManagerPanel } from './TokenPricingManagerPanel';
+import { UserDossierModal } from './UserDossierModal';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
 
@@ -29,13 +30,23 @@ interface UsersCenterProps {
   triggerQuickAction: (msg: string) => void;
 }
 
-const FALLBACK_MOCK_USERS: PlatformUser[] = [
-  { id: 'usr_01', name: 'Moussa Diop', email: 'moussa.diop', city: 'Yopougon', trustScore: 94, role: 'SENTINEL', status: 'ACTIVE', contributionsCount: 42, isRealDoc: false },
-  { id: 'usr_02', name: 'Awa Koné', email: 'awa.kone', city: 'Cocody', trustScore: 98, role: 'MODERATOR', status: 'ACTIVE', contributionsCount: 89, isRealDoc: false },
-  { id: 'usr_03', name: 'Koffi Mensah', email: 'koffi.mensah', city: 'Marcory', trustScore: 78, role: 'USER', status: 'ACTIVE', contributionsCount: 12, isRealDoc: false },
-  { id: 'usr_04', name: 'Fatou Bamba', email: 'fatou.bamba', city: 'Abidjan', trustScore: 99, role: 'ADMIN', status: 'ACTIVE', contributionsCount: 156, isRealDoc: false },
-  { id: 'usr_05', name: 'Jean-Marc Kouassi', email: 'jm.kouassi', city: 'Plateau', trustScore: 45, role: 'USER', status: 'SUSPENDED', contributionsCount: 3, isRealDoc: false }
-];
+const toIsoSafe = (v: any): string => {
+  try {
+    if (!v) return '';
+    if (typeof v?.toDate === 'function') return v.toDate().toISOString();
+    if (typeof v === 'number') return new Date(v).toISOString();
+    return String(v);
+  } catch { return ''; }
+};
+const fmtShort = (s?: string) => {
+  if (!s) return '';
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+};
+const isRecent = (s?: string, hours = 48) => {
+  const t = s ? new Date(s).getTime() : NaN;
+  return Number.isFinite(t) && Date.now() - t < hours * 3600 * 1000;
+};
 
 export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) => {
   const { getModuleStatus, setModuleStatus } = useModuleRegistry();
@@ -92,14 +103,14 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
   // Synchronisation temps réel Firestore avec la collection /users
   useEffect(() => {
     if (!db) {
-      setUsersList(FALLBACK_MOCK_USERS);
+      setUsersList([]);
       setLoading(false);
       return;
     }
 
     try {
       const usersRef = collection(db, 'users');
-      const q = query(usersRef, limit(200));
+      const q = query(usersRef, limit(500));
 
       const unsubscribe = onSnapshot(
         q,
@@ -125,23 +136,24 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
                 status: data.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
                 contributionsCount: data.contributions || data.contributionsCount || data.contributionsTotal || 0,
                 photoURL: data.photoURL || data.avatar,
-                createdAt: data.createdAt,
-                updatedAt: data.updatedAt,
+                createdAt: toIsoSafe(data.createdAt),
+                updatedAt: toIsoSafe(data.updatedAt),
                 isRealDoc: true
               });
             });
+            fetchedUsers.sort((x, y) => String(y.createdAt || '').localeCompare(String(x.createdAt || '')));
             setUsersList(fetchedUsers);
             setIsLiveConnected(true);
           } else {
             // Aucun utilisateur en base : repli sur les comptes modèles
-            setUsersList(FALLBACK_MOCK_USERS);
+            setUsersList([]);
             setIsLiveConnected(false);
           }
           setLoading(false);
         },
         (error) => {
           console.warn('[UsersCenter] Erreur écoute temps réel Firestore /users:', error?.message || error);
-          setUsersList(FALLBACK_MOCK_USERS);
+          setUsersList([]);
           setIsLiveConnected(false);
           setLoading(false);
         }
@@ -150,44 +162,34 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
       return () => unsubscribe();
     } catch (err: any) {
       console.warn('[UsersCenter] Initialisation écoute échouée:', err);
-      setUsersList(FALLBACK_MOCK_USERS);
+      setUsersList([]);
       setLoading(false);
     }
   }, []);
 
-  // Modification réelle dans Firestore
-  const toggleUserStatus = async (user: PlatformUser) => {
+  // Suspension / réactivation : faite par le serveur (statut + blocage réel de la connexion + journal)
+  const toggleUserStatus = async (user: PlatformUser, reason = ''): Promise<boolean> => {
     const nextStatus: 'ACTIVE' | 'SUSPENDED' = user.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
     const actionLabel = nextStatus === 'SUSPENDED' ? 'suspendu' : 'réactivé';
-
-    // 1. Optimistic update local
-    setUsersList((prev) =>
-      prev.map((u) => (u.id === user.id ? { ...u, status: nextStatus } : u))
-    );
-
-    if (selectedUser?.id === user.id) {
-      setSelectedUser((prev) => (prev ? { ...prev, status: nextStatus } : null));
-    }
-
-    // 2. Écriture réelle Firestore
-    if (db && user.isRealDoc) {
-      try {
-        const userDocRef = doc(db, 'users', user.id);
-        await updateDoc(userDocRef, {
-          status: nextStatus,
-          updatedAt: new Date().toISOString()
-        });
-        triggerQuickAction(`Compte ${user.name} ${actionLabel} avec succès dans Firestore.`);
-      } catch (err: any) {
-        console.error('[UsersCenter] Erreur mise à jour Firestore:', err);
-        // Rollback on failure
-        setUsersList((prev) =>
-          prev.map((u) => (u.id === user.id ? { ...u, status: user.status } : u))
-        );
-        triggerQuickAction(`Échec mise à jour Firestore : ${err?.message || err}`);
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}/suspend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ suspend: nextStatus === 'SUSPENDED', reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        triggerQuickAction(data?.error || 'Échec : le compte n\'a pas été modifié.');
+        return false;
       }
-    } else {
-      triggerQuickAction(`Compte test ${user.name} ${actionLabel} (mode local).`);
+      setUsersList((prev) => prev.map((u) => (u.id === user.id ? { ...u, status: nextStatus } : u)));
+      setSelectedUser((prev) => (prev && prev.id === user.id ? { ...prev, status: nextStatus } : prev));
+      triggerQuickAction(`Compte ${user.name} ${actionLabel}.`);
+      return true;
+    } catch (err: any) {
+      triggerQuickAction(`Échec : ${err?.message || 'connexion impossible'}`);
+      return false;
     }
   };
 
@@ -468,6 +470,23 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
         </div>
       </div>
 
+      {/* Chiffres clés */}
+      {usersList.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {[
+            { n: usersList.length, l: 'Comptes' },
+            { n: usersList.filter((u) => isRecent(u.createdAt, 24)).length, l: 'Nouveaux (24 h)' },
+            { n: usersList.filter((u) => isRecent(u.createdAt, 24 * 7)).length, l: 'Cette semaine' },
+            { n: usersList.filter((u) => u.status === 'SUSPENDED').length, l: 'Suspendus' },
+          ].map((x) => (
+            <div key={x.l} className="p-3 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 text-center">
+              <div className="text-xl font-black text-[#171513] dark:text-white">{x.n}</div>
+              <div className="text-[10px] font-mono uppercase text-[#6B6661] dark:text-gray-400">{x.l}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Users List */}
       <div className="space-y-2.5">
         {loading ? (
@@ -519,14 +538,12 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
                     }`}>
                       {u.status === 'ACTIVE' ? 'Actif' : 'Suspendu'}
                     </span>
-                    {u.isRealDoc && (
-                      <span className="text-[9px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20">
-                        Firestore
-                      </span>
+                    {isRecent(u.createdAt, 48) && (
+                      <span className="text-[9px] font-mono font-black text-black bg-[#D4AF37] px-1.5 py-0.5 rounded">NOUVEAU</span>
                     )}
                   </div>
                   <span className="text-[10px] text-[#6B6661] dark:text-gray-400 font-mono block pt-0.5">
-                    {u.email} • 📍 {u.city} • Indice de confiance : <strong className="text-emerald-600 dark:text-emerald-400">{u.trustScore}%</strong> ({u.contributionsCount} contributions)
+                    {u.email} • 📍 {u.city}{u.createdAt ? ` • inscrit le ${fmtShort(u.createdAt)}` : ''} • Indice de confiance : <strong className="text-emerald-600 dark:text-emerald-400">{u.trustScore}%</strong> ({u.contributionsCount} contributions)
                   </span>
                 </div>
               </div>
@@ -572,98 +589,23 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
         )}
       </div>
 
-      {/* User Detail Modal */}
+      {/* Fiche détaillée de l'utilisateur */}
       {selectedUser && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-[#0C0F17] border border-[#E5E0D5] dark:border-[#D4AF37]/50 rounded-3xl p-6 w-full max-w-md space-y-5 shadow-2xl relative">
-            <button
-              onClick={() => setSelectedUser(null)}
-              className="absolute top-4 right-4 text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white p-1.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] font-black text-base overflow-hidden shrink-0">
-                {selectedUser.photoURL ? (
-                  <img src={selectedUser.photoURL} alt={selectedUser.name} className="w-full h-full object-cover" />
-                ) : (
-                  selectedUser.name.substring(0, 2).toUpperCase()
-                )}
-              </div>
-              <div>
-                <h4 className="text-base font-black text-[#171513] dark:text-white font-serif">{selectedUser.name}</h4>
-                <p className="text-xs text-[#A98720] dark:text-[#D4AF37] font-mono">{selectedUser.email}</p>
-              </div>
-            </div>
-
-            <div className="space-y-2 text-xs font-mono bg-[#FAF7F0] dark:bg-black/50 p-3 rounded-2xl border border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-300">
-              <div className="flex justify-between py-1 border-b border-[#E5E0D5] dark:border-gray-800/80">
-                <span className="text-[#6B6661] dark:text-gray-400">ID Document :</span>
-                <span className="text-[#171513] dark:text-white font-bold">{selectedUser.id}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-[#E5E0D5] dark:border-gray-800/80">
-                <span className="text-[#6B6661] dark:text-gray-400">Rôle RBAC :</span>
-                <span className="text-[#171513] dark:text-white font-bold">
-                  {selectedUser.displayRole === 'COFOUNDER' ? '👑 Cofondateur' : selectedUser.role}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-[#E5E0D5] dark:border-gray-800/80">
-                <span className="text-[#6B6661] dark:text-gray-400">Ville :</span>
-                <span className="text-[#171513] dark:text-white font-bold">{selectedUser.city}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-[#E5E0D5] dark:border-gray-800/80">
-                <span className="text-[#6B6661] dark:text-gray-400">Score de Confiance :</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold">{selectedUser.trustScore}%</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-[#E5E0D5] dark:border-gray-800/80">
-                <span className="text-[#6B6661] dark:text-gray-400">Indice de fiabilité :</span>
-                <span data-testid="founder-user-reliability-index" className="text-[#171513] dark:text-white font-bold">
-                  {selectedUserTrustScore !== null ? `${selectedUserTrustScore}/100` : 'Pas encore calculé'}
-                </span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-[#6B6661] dark:text-gray-400">Contributions Totales :</span>
-                <span className="text-[#171513] dark:text-white font-bold">{selectedUser.contributionsCount} signalements</span>
-              </div>
-            </div>
-
-            {/* Actions de nomination / révocation */}
-            <div className="space-y-2 pt-1">
-              {(selectedUser.role === 'ADMIN' || selectedUser.displayRole === 'COFOUNDER' || (selectedUser.role as string) === 'FOUNDER') && !isSupremeFounder(selectedUser.email) ? (
-                <button
-                  onClick={() => handleRevokeUserRights(selectedUser)}
-                  className="w-full py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all bg-red-600 hover:bg-red-700 text-white flex items-center justify-center gap-2 shadow-sm"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  <span>Révoquer immédiatement les privilèges (Statut Citoyen)</span>
-                </button>
-              ) : !isSupremeFounder(selectedUser.email) ? (
-                <button
-                  onClick={() => handlePromoteCofounder(selectedUser)}
-                  className="w-full py-2.5 rounded-xl font-black text-xs cursor-pointer transition-all bg-gradient-to-r from-[#D4AF37] to-amber-500 hover:from-amber-400 hover:to-amber-500 text-stone-950 flex items-center justify-center gap-2 shadow-md"
-                >
-                  <Crown className="w-4 h-4" />
-                  <span>Nommer Cofondateur (Pleins Pouvoirs)</span>
-                </button>
-              ) : null}
-
-              <button
-                onClick={() => {
-                  toggleUserStatus(selectedUser);
-                  setSelectedUser(null);
-                }}
-                className={`w-full py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all ${
-                  selectedUser.status === 'ACTIVE'
-                    ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 hover:bg-amber-500/30'
-                    : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30'
-                }`}
-              >
-                {selectedUser.status === 'ACTIVE' ? 'Suspendre l\'accès au réseau (Firestore)' : 'Restaurer l\'accès (Firestore)'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <UserDossierModal
+          user={selectedUser}
+          isSupremeTarget={isSupremeFounder(selectedUser.email)}
+          trustIndex={selectedUserTrustScore}
+          onClose={() => setSelectedUser(null)}
+          onToggleSuspend={(reason) => toggleUserStatus(selectedUser, reason)}
+          onTrashed={() => {
+            setUsersList((prev) => prev.filter((u) => u.id !== selectedUser.id));
+            setSelectedUser(null);
+          }}
+          onGrantTokens={() => setShowGrantTokensModal(true)}
+          onPromote={() => handlePromoteCofounder(selectedUser)}
+          onRevoke={() => handleRevokeUserRights(selectedUser)}
+          notify={triggerQuickAction}
+        />
       )}
 
     </div>

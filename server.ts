@@ -42,6 +42,7 @@ import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/flee
 import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
 import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/security/founderGate";
 import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
+import { registerUserDossierRoutes } from "./server/admin/userDossier";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
@@ -18595,6 +18596,18 @@ async function startServer() {
     consumeFirestoreRateLimit,
     founderUid: FOUNDER_UID,
     pushFounder: (title, body, data) => { sendFounderPushNotification(title, body, data).catch(() => {}); }
+  });
+  registerUserDossierRoutes(app, {
+    getAdminDb: () => adminDb,
+    getAdminAuth: () => adminAuth,
+    verifyFounderAuth,
+    isProtectedAccount: (uid: string, userData: any, email?: string | null) =>
+      uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
+      isSupremeFounderUid(uid) ||
+      userData?.isFounder === true ||
+      userData?.role === 'SUPER_FOUNDER' ||
+      userData?.role === 'FOUNDER' ||
+      Boolean(email && isFounderEmailHash(email)),
   });
   registerRaphaelProposalRoutes(app, {
     getAdminDb: () => adminDb,
