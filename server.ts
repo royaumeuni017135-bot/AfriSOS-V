@@ -599,6 +599,7 @@ const SKILL_DIRECTIVE_OVERRIDES: Record<string, string> = {
   itinerary_oracle: "Avant un déplacement, anticipe les congestions et dangers : utilise tes outils (incidents proches, itinéraire actif) puis propose l'heure et le trajet les plus sûrs. Reste factuel, sans promesse.",
   neighborhood_report: "Sur demande, produis un bilan de quartier court (tranquillité, salubrité) à partir des incidents actifs : points forts, points d'attention, un conseil.",
   council_of_elders: "En cas de différend de réputation entre citoyens, donne un avis consultatif neutre et pondéré. Ne tranche jamais, ne sanctionne pas, renvoie vers le support pour toute décision.",
+  voice_live: "En conversation vocale en direct (mode Live), réponds en phrases courtes et naturelles, sans liste ni mise en forme, comme à l'oral. Pour une urgence, donne d'abord l'action immédiate.",
   web_grounding: "Pour la météo et les communiqués officiels, recoupe avec tes outils (météo, alertes) et indique si une information n'a pas pu être vérifiée."
 };
 
@@ -613,6 +614,7 @@ const SKILL_TOOL_DECLARATIONS: Record<string, FunctionDeclaration> = {
   checkScamSignal: { name: "checkScamSignal", description: "Vérifie un numéro, lien ou compte signalé comme arnaque.", parameters: { type: Type.OBJECT, properties: { type: { type: Type.STRING }, valeur: { type: Type.STRING } }, required: ["type", "valeur"] } },
   analyzeSuspiciousMessage: { name: "analyzeSuspiciousMessage", description: "Analyse un SMS ou message suspect (faux message mobile money, hameçonnage).", parameters: { type: Type.OBJECT, properties: { messageText: { type: Type.STRING } }, required: ["messageText"] } },
   getFloodRisk: { name: "getFloodRisk", description: "Risque d'inondation ou d'éboulement actif dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  getZoneHeat: { name: "getZoneHeat", description: "Carte de chaleur : quartiers où le plus de signalements ont eu lieu ces 30 derniers jours (zones de vigilance renforcée).", parameters: { type: Type.OBJECT, properties: { city: { type: Type.STRING } } } },
   getOutageStatus: { name: "getOutageStatus", description: "Coupures d'eau ou d'électricité signalées récemment dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
   estimateCeremonyBudget: { name: "estimateCeremonyBudget", description: "Estimation indicative du budget d'une cérémonie (mariage, baptême, funérailles).", parameters: { type: Type.OBJECT, properties: { region: { type: Type.STRING }, type: { type: Type.STRING } } } },
   getVendorTrust: { name: "getVendorTrust", description: "Indice de confiance communautaire d'un commerçant ou vendeur.", parameters: { type: Type.OBJECT, properties: { name: { type: Type.STRING } }, required: ["name"] } },
@@ -714,7 +716,8 @@ export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
     order: 5,
     enabled: false,
     isPhysicalSafety: false,
-    impactType: 'none',
+    impactType: 'gemini_tool',
+    impactDetail: 'getZoneHeat',
     purchasable: false,
     price: 600
   },
@@ -4556,6 +4559,7 @@ let activePromptConfig: {
     checkScamSignal: true,
     analyzeSuspiciousMessage: true,
     getFloodRisk: true,
+    getZoneHeat: true,
     getOutageStatus: true,
     estimateCeremonyBudget: true,
     getVendorTrust: true,
@@ -5034,6 +5038,7 @@ function subscribeToEnginePromptConfig() {
               checkScamSignal: true,
               analyzeSuspiciousMessage: true,
               getFloodRisk: true,
+    getZoneHeat: true,
               getOutageStatus: true,
               estimateCeremonyBudget: true,
               getVendorTrust: true,
@@ -5707,6 +5712,7 @@ app.post("/api/admin/engine/save-prompt-config", async (req, res) => {
       checkScamSignal: true,
       analyzeSuspiciousMessage: true,
       getFloodRisk: true,
+    getZoneHeat: true,
       getOutageStatus: true,
       estimateCeremonyBudget: true,
       getVendorTrust: true,
@@ -12195,6 +12201,37 @@ QUESTION :
             activeIncidentsCount: activeFloodIncidents.length,
             incidents: activeFloodIncidents,
             message: activeFloodIncidents.length > 0 ? `${activeFloodIncidents.length} risque(s) d'inondation ou d'éboulement actif(s).` : "Aucun risque d'inondation ou d'éboulement actif signalé."
+          };
+
+        } else if (fc.name === "getZoneHeat") {
+          // Carte de chaleur : comptage anonyme des signalements des 30 derniers jours par quartier (aucune donnée personnelle)
+          const zoneCounts: Record<string, number> = {};
+          let totalZoneIncidents = 0;
+          if (adminDb) {
+            const zoneCutoffIso = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+            const zoneSnap = await adminDb.collection("incidents").where("createdAt", ">=", zoneCutoffIso).limit(1500).get();
+            const cityFilter = String(fc.args?.city || '').trim().toLowerCase();
+            zoneSnap.forEach(d => {
+              const data = d.data();
+              const zone = String(data.district || data.communeId || data.city || '').trim();
+              if (!zone) return;
+              if (cityFilter && !String(data.city || data.cityId || zone).toLowerCase().includes(cityFilter)) return;
+              zoneCounts[zone] = (zoneCounts[zone] || 0) + 1;
+              totalZoneIncidents++;
+            });
+          }
+          const hotZones = Object.entries(zoneCounts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5)
+            .map(([zone, count]) => ({ zone, signalements: count, niveau: count >= 10 ? 'vigilance renforcée' : count >= 4 ? 'à surveiller' : 'calme' }));
+          toolOutput = {
+            success: true,
+            periodeJours: 30,
+            totalSignalements: totalZoneIncidents,
+            zones: hotZones,
+            message: hotZones.length > 0
+              ? "Zones classées d'après les signalements citoyens des 30 derniers jours (indicatif, pas une certitude)."
+              : "Aucun signalement récent classé par quartier : pas assez de données pour une carte de chaleur."
           };
 
         } else if (fc.name === "getOutageStatus") {
