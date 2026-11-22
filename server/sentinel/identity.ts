@@ -3,6 +3,7 @@ import {
   allFavoriteSentinelNumbers, classifySentinelNumber, formatSentinelPublicName, isForbiddenSentinelNumber,
   normalizeSentinelName, normalizeSentinelNumber, sentinelPriceTokens, sentinelPriceXof,
 } from "../../src/config/sentinelNumbersConfig";
+import { DEFAULT_NEUTRAL_PUBLIC_AVATAR, PUBLIC_ROBOT_AVATARS } from "../../src/utils/publicIdentity";
 
 /**
  * Espace Sentinelle : identité publique « S-<nom>-<NNN> ».
@@ -195,5 +196,56 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
       }
       res.json(payload);
     } catch (e: any) { console.error("[sentinel purchase]", e); res.status(500).json({ success: false, error: "Erreur lors de l'achat." }); }
+  });
+
+  // Avatar public de la Sentinelle : jamais de vraie photo. Robots gratuits, ou avatars premium déjà achetés.
+  app.get("/api/sentinel/avatars", async (req, res) => {
+    try {
+      const g = await gate(req, res); if (!g) return;
+      const inv = await g.db.collection("users").doc(g.uid).collection("avatarInventory").get();
+      const owned: any[] = [];
+      for (const d of inv.docs) {
+        const c = await g.db.collection("avatarCatalog").doc(d.id).get();
+        const cd = c.exists ? c.data() || {} : null;
+        if (cd && (!cd.type || String(cd.type).toUpperCase() === "AVATAR") && cd.previewUrl) owned.push({ id: d.id, name: String(cd.name || d.id), previewUrl: String(cd.previewUrl) });
+      }
+      const u = await g.db.collection("users").doc(g.uid).get();
+      res.json({
+        success: true,
+        robots: PUBLIC_ROBOT_AVATARS.map(r => ({ id: r.id, label: r.label, url: r.url })),
+        owned,
+        currentId: String(u.data()?.sentinelAvatarId || "none"),
+      });
+    } catch (e: any) { console.error("[sentinel avatars]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
+  });
+
+  app.post("/api/sentinel/avatar", async (req, res) => {
+    try {
+      const g = await gate(req, res); if (!g) return;
+      if (limited(g.uid + ":avatar", 60)) return res.status(429).json({ success: false, error: "Trop de changements. Réessaie plus tard." });
+      const avatarId = String(req.body?.avatarId ?? "").trim();
+      if (!avatarId || avatarId.length > 100 || /[\/:]/.test(avatarId)) return res.status(400).json({ success: false, error: "Avatar invalide." });
+      let value = "";
+      if (avatarId === "none") value = DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+      else {
+        const robot = PUBLIC_ROBOT_AVATARS.find(r => r.id === avatarId);
+        if (robot) value = robot.url;
+        else {
+          const inv = await g.db.collection("users").doc(g.uid).collection("avatarInventory").doc(avatarId).get();
+          if (!inv.exists) return res.status(403).json({ success: false, error: "Tu ne possèdes pas cet avatar. Achète-le d'abord dans la boutique." });
+          const asset = await g.db.collection("avatarPremiumAssets").doc(avatarId).get();
+          const svg = asset.exists ? String(asset.data()?.svg || "") : "";
+          if (!svg) return res.status(500).json({ success: false, error: "Ressource de l'avatar introuvable." });
+          const tag = `<desc>afrisos-premium:${avatarId}</desc>`;
+          const marked = svg.includes(tag) ? svg : svg.replace(/<svg[^>]*>/i, `$&\n  ${tag}`);
+          value = "data:image/svg+xml;utf8," + encodeURIComponent(marked);
+        }
+      }
+      const nowIso = new Date().toISOString();
+      await g.db.collection("users").doc(g.uid).set({ publicAvatar: value, sentinelAvatarId: avatarId, updatedAt: nowIso }, { merge: true });
+      const pr = g.db.collection("sentinelProfiles").doc(g.uid);
+      if ((await pr.get()).exists) await pr.set({ avatar: value, updatedAt: nowIso }, { merge: true });
+      res.json({ success: true, avatarId, avatar: value });
+    } catch (e: any) { console.error("[sentinel avatar]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
   });
 }
