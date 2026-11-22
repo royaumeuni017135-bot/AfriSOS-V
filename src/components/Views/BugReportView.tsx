@@ -16,6 +16,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { UserFeedbackRepository } from '../../repositories/UserFeedbackRepository';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useAuth } from '../../context/AuthContext';
+import { useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 
 export interface BugReportViewProps {
@@ -62,6 +63,7 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
   source
 }) => {
   const { user, isGuest, triggerAuthRequiredModal } = useAuth();
+  const ticketOff = useFeatureBlocked('support_ticket');
   const handleClose = onClose || onBack || (() => {});
   
   const [category, setCategory] = useState<string>(BUG_CATEGORIES[0]);
@@ -364,6 +366,17 @@ export const BugReportView: React.FC<BugReportViewProps> = ({
   };
 
   // Mode MODAL : Feuille du bas flottante via Portail
+  // Fonction coupée par le Fondateur (module « Support — Signalement de Bug & Suggestions »)
+  if (ticketOff) {
+    return (
+      <div className="h-full w-full flex flex-col items-center justify-center gap-4 p-6 text-center bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513]">
+        <Bug className="w-8 h-8 text-[#D4AF37]" />
+        <p className="text-sm font-bold">Le signalement de bugs est momentanément indisponible.</p>
+        <button type="button" onClick={handleClose} className="px-4 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-extrabold cursor-pointer">Retour</button>
+      </div>
+    );
+  }
+
   if (isModal) {
     if (typeof document === 'undefined') return null;
     return createPortal(
