@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Users, Search, ShieldCheck, AlertTriangle, UserX, UserCheck, Award, X, RefreshCw, Database, Clock, Crown, Trash2, Coins, Sparkles, Wrench, ShoppingBag, Tag } from 'lucide-react';
 import { db, auth } from '../../config/firebase';
 import { collection, onSnapshot, doc, updateDoc, query, orderBy, limit } from 'firebase/firestore';
@@ -64,6 +64,51 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
   const [selectedUserTrustScore, setSelectedUserTrustScore] = useState<number | null>(null);
   const [showGrantTokensModal, setShowGrantTokensModal] = useState<boolean>(false);
   const [showTokenPricingManager, setShowTokenPricingManager] = useState<boolean>(false);
+  const [health, setHealth] = useState<any>(null);
+  const [healthBusy, setHealthBusy] = useState<boolean>(false);
+
+  const callAdmin = useCallback(async (method: 'GET' | 'POST', path: string) => {
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      const res = await fetch(path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: method === 'POST' ? '{}' : undefined });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok && data?.success !== false, data };
+    } catch {
+      return { ok: false, data: { error: 'Connexion impossible.' } };
+    }
+  }, []);
+
+  // Santé de l'annuaire : comptes fantômes (supprimés de Firebase) et doublons d'e-mail
+  const loadHealth = useCallback(async () => {
+    const r = await callAdmin('GET', '/api/admin/users/health');
+    if (r.ok) setHealth(r.data);
+  }, [callAdmin]);
+  useEffect(() => { loadHealth(); }, [loadHealth]);
+
+  const orphanIds = useMemo(() => new Set<string>((health?.orphans || []).map((o: any) => o.uid)), [health]);
+  const visibleUsers = useMemo(() => usersList.filter((u) => !orphanIds.has(u.id)), [usersList, orphanIds]);
+
+  const purgeOrphans = async () => {
+    const n = health?.orphans?.length || 0;
+    if (!n || healthBusy) return;
+    if (!window.confirm(`Supprimer définitivement les ${n} fiche(s) dont le compte de connexion n'existe plus dans Firebase ?`)) return;
+    setHealthBusy(true);
+    const r = await callAdmin('POST', '/api/admin/users/purge-orphans');
+    setHealthBusy(false);
+    triggerQuickAction(r.ok ? `${r.data.purged} fiche(s) fantôme(s) supprimée(s).` : (r.data.error || 'Échec de la purge.'));
+    loadHealth();
+  };
+
+  const cleanDuplicates = async () => {
+    const groups = health?.duplicateGroups || [];
+    if (!groups.length || healthBusy) return;
+    if (!window.confirm(`Pour chaque e-mail en double, garder le compte le plus récent et mettre les plus anciens en corbeille (restaurable 30 jours) ? Les comptes avec jetons, crédit ou abonnement actif ne seront pas touchés.`)) return;
+    setHealthBusy(true);
+    const r = await callAdmin('POST', '/api/admin/users/clean-duplicates');
+    setHealthBusy(false);
+    triggerQuickAction(r.ok ? `${r.data.trashed} ancien(s) compte(s) mis en corbeille${r.data.skipped?.length ? `, ${r.data.skipped.length} laissé(s) car ils ont des jetons, du crédit ou un abonnement` : ''}.` : (r.data.error || 'Échec du nettoyage.'));
+    loadHealth();
+  };
 
   useEffect(() => {
     if (!selectedUser?.id) {
@@ -122,6 +167,10 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
               const email = (data.email || '').toLowerCase().trim();
               // Le fondateur suprême unique n'apparaît jamais dans la liste des utilisateurs
               if (isSupremeFounder(email)) {
+                return;
+              }
+              // Comptes en corbeille : gérés dans la « Corbeille des comptes », ils ne s'affichent plus ici
+              if (data.accountStatus === 'PENDING_DELETION' || data.isDeleted === true) {
                 return;
               }
 
@@ -235,7 +284,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
     }
   };
 
-  const filtered = usersList.filter((u) => {
+  const filtered = visibleUsers.filter((u) => {
     if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
     if (statusFilter !== 'ALL' && u.status !== statusFilter) return false;
     if (search.trim()) {
@@ -470,14 +519,33 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
         </div>
       </div>
 
+      {/* Nettoyage de l'annuaire : comptes fantômes + doublons */}
+      {health && ((health.orphans?.length || 0) > 0 || (health.duplicateGroups?.length || 0) > 0) && (
+        <div className="p-4 rounded-3xl bg-amber-50 dark:bg-[#14110A] border-2 border-amber-400/70 dark:border-[#D4AF37]/50 space-y-3">
+          <div className="text-xs font-black font-mono uppercase tracking-wider text-amber-800 dark:text-[#D4AF37]">🧹 Nettoyage de l'annuaire</div>
+          {(health.orphans?.length || 0) > 0 && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <p className="text-xs text-[#3B3731] dark:text-gray-300"><b>{health.orphans.length}</b> compte(s) fantôme(s) : supprimés de Firebase mais encore présents ici. Ils sont déjà masqués de la liste.</p>
+              <button onClick={purgeOrphans} disabled={healthBusy} className="shrink-0 px-4 min-h-[40px] rounded-xl bg-red-600 text-white text-xs font-extrabold disabled:opacity-50 cursor-pointer">{healthBusy ? '…' : 'Purger'}</button>
+            </div>
+          )}
+          {(health.duplicateGroups?.length || 0) > 0 && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <p className="text-xs text-[#3B3731] dark:text-gray-300"><b>{health.duplicateGroups.length}</b> e-mail(s) en double ({health.duplicateGroups.reduce((n: number, g: any) => n + g.remove.length, 0)} ancien(s) compte(s)). On garde le plus récent ; les anciens vont en corbeille, restaurable 30 jours.</p>
+              <button onClick={cleanDuplicates} disabled={healthBusy} className="shrink-0 px-4 min-h-[40px] rounded-xl bg-[#D4AF37] text-black text-xs font-extrabold disabled:opacity-50 cursor-pointer">{healthBusy ? '…' : 'Fusionner les doublons'}</button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Chiffres clés */}
-      {usersList.length > 0 && (
+      {visibleUsers.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {[
-            { n: usersList.length, l: 'Comptes' },
-            { n: usersList.filter((u) => isRecent(u.createdAt, 24)).length, l: 'Nouveaux (24 h)' },
-            { n: usersList.filter((u) => isRecent(u.createdAt, 24 * 7)).length, l: 'Cette semaine' },
-            { n: usersList.filter((u) => u.status === 'SUSPENDED').length, l: 'Suspendus' },
+            { n: visibleUsers.length, l: 'Comptes' },
+            { n: visibleUsers.filter((u) => isRecent(u.createdAt, 24)).length, l: 'Nouveaux (24 h)' },
+            { n: visibleUsers.filter((u) => isRecent(u.createdAt, 24 * 7)).length, l: 'Cette semaine' },
+            { n: visibleUsers.filter((u) => u.status === 'SUSPENDED').length, l: 'Suspendus' },
           ].map((x) => (
             <div key={x.l} className="p-3 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 text-center">
               <div className="text-xl font-black text-[#171513] dark:text-white">{x.n}</div>
