@@ -394,15 +394,16 @@ export class PublicationService {
     recentSubmissionsCache.set(idempotencyKey, now);
 
     // 3. Construction du modèle de publication avec coordonnées unifiées
-    const rawLat = (typeof input.location.lat === 'number' && input.location.lat !== 0)
-      ? input.location.lat
-      : (typeof input.location.latitude === 'number' && input.location.latitude !== 0)
-        ? input.location.latitude
+    const inLoc: any = input.location || {};
+    const rawLat = (typeof inLoc.lat === 'number' && inLoc.lat !== 0)
+      ? inLoc.lat
+      : (typeof inLoc.latitude === 'number' && inLoc.latitude !== 0)
+        ? inLoc.latitude
         : 0;
-    const rawLng = (typeof input.location.lng === 'number' && input.location.lng !== 0)
-      ? input.location.lng
-      : (typeof input.location.longitude === 'number' && input.location.longitude !== 0)
-        ? input.location.longitude
+    const rawLng = (typeof inLoc.lng === 'number' && inLoc.lng !== 0)
+      ? inLoc.lng
+      : (typeof inLoc.longitude === 'number' && inLoc.longitude !== 0)
+        ? inLoc.longitude
         : 0;
 
     const loc = input.location ? {

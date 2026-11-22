@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { closeOnMap } from '../../services/MapClosureService';
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import { getPublicAuthorName, getSafePublicAvatar } from '../../utils/publicIdentity';
@@ -212,6 +213,9 @@ export const MapView: React.FC<MapViewProps> = ({
   const [selectedPublication, setSelectedPublication] = useState<CitizenPublication | null>(null);
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
   const [selectedSOS, setSelectedSOS] = useState<SOSAlertData | null>(null);
+  // Fondateur : éléments clôturés sur la carte (masqués tout de suite) et relance de l'affichage des SOS
+  const [closedLocalIds, setClosedLocalIds] = useState<Set<string>>(() => new Set());
+  const [sosRefreshTick, setSosRefreshTick] = useState(0);
   const [selectedTerritoryNode, setSelectedTerritoryNode] = useState<TerritoryNode | null>(null);
   const [isTogglingTerritory, setIsTogglingTerritory] = useState(false);
   const [territoryRevision, setTerritoryRevision] = useState(0);
@@ -404,9 +408,9 @@ export const MapView: React.FC<MapViewProps> = ({
 
   // Filtrage territorial strict selon la ville sélectionnée
   const cityIncidents = React.useMemo(() => {
-    const raw = filterIncidentsForCity(incidents, selectedCity);
+    const raw = filterIncidentsForCity(incidents, selectedCity).filter(inc => !(inc as any).mapClosedAt && !closedLocalIds.has(inc.id));
     return IncidentRepository.isDemoMode() ? raw : raw.filter(inc => !isMockIncident(inc));
-  }, [incidents, selectedCity]);
+  }, [incidents, selectedCity, closedLocalIds]);
 
   // Liste unifiée des territoires géolocalisés (Communes et Villes avec coordonnées)
   const territoryNodesWithCoords = React.useMemo(() => {
@@ -997,6 +1001,7 @@ export const MapView: React.FC<MapViewProps> = ({
     // 6. PUBLICATIONS CITOYENNES GÉOLOCALISÉES GLOBALES (Communes à tous les utilisateurs & invités)
     if ((viewMode === 'publications' || activeFilter === 'publications' || activeFilter === 'all' || Boolean(focusedPublicationId)) && isModuleActive('map_publications')) {
       publications.forEach((pub) => {
+        if ((pub as any).mapClosedAt || closedLocalIds.has(pub.id)) return;
         if (isPublicationExpired(pub, incidents)) return;
         const pLat = pub.location?.lat ?? pub.location?.latitude;
         const pLng = pub.location?.lng ?? pub.location?.longitude;
@@ -1168,7 +1173,30 @@ export const MapView: React.FC<MapViewProps> = ({
       circle.on('click', handleTerritoryClick);
     });
 
-  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords]);
+  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords, closedLocalIds, sosRefreshTick]);
+
+  // Fondateur : clôturer directement depuis la carte (SOS, publication, incident), sans passer par le tableau Fondateur
+  const handleFounderClose = async (kind: 'sos' | 'publication' | 'incident', id: string) => {
+    if (!isFounderAuthorized || !id) return;
+    setGpsNotification('⏳ Clôture en cours…');
+    let res: { ok: boolean; error?: string };
+    if (kind === 'sos') {
+      res = await SOSRepository.resolveSOSAsAdmin(id, 'Clôturé depuis la carte par le Fondateur', 'Fondateur (carte)');
+    } else {
+      res = await closeOnMap(kind, id);
+    }
+    if (!res.ok) {
+      setGpsNotification(`❌ ${res.error || 'Clôture impossible.'}`);
+      setTimeout(() => setGpsNotification(null), 5000);
+      return;
+    }
+    setClosedLocalIds(prev => { const n = new Set(prev); n.add(id); return n; });
+    if (kind === 'sos') { setSelectedSOS(null); setSosRefreshTick(t => t + 1); }
+    if (kind === 'publication') setSelectedPublication(null);
+    if (kind === 'incident') setSelectedIncident(null);
+    setGpsNotification('✅ Clôturé : retiré de la carte (réactivable dans Centre d\'urgence → Clôturés)');
+    setTimeout(() => setGpsNotification(null), 4000);
+  };
 
   // Recentrage GPS réel via LocationService (Aucun fallback vers Abidjan ni coordonnées inventées)
   const handleRecenter = async () => {
@@ -2071,6 +2099,17 @@ export const MapView: React.FC<MapViewProps> = ({
               </button>
             </div>
           </div>
+
+          {isFounderAuthorized && (
+            <button
+              type="button"
+              id="map-founder-close-incident"
+              onClick={() => handleFounderClose('incident', selectedIncident.id)}
+              className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition-all"
+            >
+              <span>✅ Clôturer (retirer de la carte)</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -2240,6 +2279,17 @@ export const MapView: React.FC<MapViewProps> = ({
               <span>Appeler Secours (180)</span>
             </a>
           </div>
+
+          {isFounderAuthorized && (
+            <button
+              type="button"
+              id="map-founder-close-sos"
+              onClick={() => handleFounderClose('sos', selectedSOS.id)}
+              className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition-all"
+            >
+              <span>✅ Clôturer ce SOS (Fondateur)</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -2290,7 +2340,11 @@ export const MapView: React.FC<MapViewProps> = ({
             </button>
           </div>
 
-          <div className="relative rounded-2xl overflow-hidden bg-black border border-gray-800 light:border-[#E5E0D5] max-h-48 flex items-center justify-center" style={{ backgroundColor: '#09090b' }}>
+          {/* Miniature adaptée au contenu : le média remplit tout le cadre (aucune bande noire ou blanche) */}
+          <div
+            className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] w-full"
+            style={{ aspectRatio: selectedPublication.mediaType === 'PHOTO' ? '4 / 3' : '16 / 10', maxHeight: '11rem' }}
+          >
             {selectedPublication.mediaType === 'PHOTO' ? (
               <img
                 src={selectedPublication.mediaUrl}
@@ -2298,21 +2352,24 @@ export const MapView: React.FC<MapViewProps> = ({
                 draggable={false}
                 onContextMenu={(e) => e.preventDefault()}
                 style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                className="w-full max-h-48 object-cover mx-auto select-none"
+                className="absolute inset-0 w-full h-full object-cover select-none"
                 loading="lazy"
               />
             ) : (
               <video
+                key={selectedPublication.id}
                 src={selectedPublication.mediaUrl.includes('#') ? selectedPublication.mediaUrl : `${selectedPublication.mediaUrl}#t=0.1`}
                 poster={selectedPublication.posterUrl}
+                autoPlay
+                muted
+                loop
                 controls
                 playsInline
-                preload="metadata"
+                preload="auto"
                 controlsList="nodownload noremoteplayback"
                 disablePictureInPicture
                 onContextMenu={(e) => e.preventDefault()}
-                className="w-full max-h-48 bg-black object-contain"
-                style={{ backgroundColor: '#09090b' }}
+                className="absolute inset-0 w-full h-full object-cover"
               />
             )}
           </div>
@@ -2366,6 +2423,17 @@ export const MapView: React.FC<MapViewProps> = ({
               </button>
             )}
           </div>
+
+          {isFounderAuthorized && (
+            <button
+              type="button"
+              id="map-founder-close-publication"
+              onClick={() => handleFounderClose('publication', selectedPublication.id)}
+              className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition-all"
+            >
+              <span>✅ Clôturer (retirer de la carte)</span>
+            </button>
+          )}
         </div>
       )}
 

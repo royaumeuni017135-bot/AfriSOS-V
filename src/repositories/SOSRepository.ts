@@ -476,7 +476,7 @@ export class SOSRepository {
       ...target,
       status: 'RESOLVED',
       resolvedAt: nowIso,
-      resolvedBy: resolvedBy || user.name,
+      resolvedBy: resolvedBy || user?.name || 'Utilisateur',
       resolutionNote: resolutionNote || 'SOS résolu en sécurité.',
       updatedAt: nowIso
     };
@@ -491,7 +491,7 @@ export class SOSRepository {
         await updateDoc(docRef, {
           status: 'RESOLVED',
           resolvedAt: nowIso,
-          resolvedBy: resolvedBy || user.name,
+          resolvedBy: resolvedBy || user?.name || 'Utilisateur',
           resolutionNote: resolutionNote || 'SOS résolu en sécurité.',
           updatedAt: nowIso
         });
@@ -512,6 +512,43 @@ export class SOSRepository {
     });
 
     return resolvedSOS;
+  }
+
+  /**
+   * Clôture d'un SOS par le Fondateur (Centre d'Urgence).
+   * Fonctionne même si le SOS n'est pas enregistré sur cet appareil (SOS d'un autre membre, ou oublié depuis plus de 24 h).
+   * Retourne un résultat clair : ok, ou le message d'erreur à afficher.
+   */
+  static async resolveSOSAsAdmin(sosId: string, resolutionNote?: string, resolvedBy?: string): Promise<{ ok: boolean; error?: string }> {
+    if (!sosId) return { ok: false, error: 'Identifiant du SOS manquant.' };
+    const nowIso = new Date().toISOString();
+    const note = resolutionNote || 'SOS clôturé par le Fondateur.';
+    const by = resolvedBy || "Centre d'Urgence Admin";
+    try {
+      if (!(typeof navigator !== 'undefined' && navigator.onLine && isFirebaseConfigured && db)) {
+        return { ok: false, error: 'Pas de connexion : impossible de clôturer ce SOS pour tout le monde. Réessaie avec le réseau.' };
+      }
+      await updateDoc(doc(db, 'sosAlerts', sosId), {
+        status: 'RESOLVED',
+        resolvedAt: nowIso,
+        resolvedBy: by,
+        resolutionNote: note,
+        updatedAt: nowIso
+      });
+    } catch (err: any) {
+      console.warn('[SOSRepository] Clôture Fondateur refusée:', err);
+      const denied = String(err?.code || '').includes('permission-denied');
+      return { ok: false, error: denied ? "Clôture refusée par la base de données (droits Fondateur manquants)." : `Clôture impossible : ${err?.message || 'erreur inconnue'}` };
+    }
+    // Nettoyage de la copie locale si elle existe sur cet appareil (sans bloquer le résultat)
+    try {
+      const active = this.getActiveSOS();
+      const history = this.getHistory();
+      if ((active && active.id === sosId) || history.some(h => h.id === sosId)) {
+        await this.resolveSOS(sosId, note, by);
+      }
+    } catch {}
+    return { ok: true };
   }
 
   /**

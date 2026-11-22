@@ -9,7 +9,10 @@ interface Props {
 interface State {
   hasError: boolean;
   error: Error | null;
+  copied?: boolean;
 }
+
+const LAST_ERROR_KEY = 'afrisos_last_error_v1';
 
 export class ErrorBoundary extends Component<Props, State> {
   public state: State = {
@@ -23,7 +26,34 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("❌ [ErrorBoundary] Une erreur critique a été interceptée:", error, errorInfo);
+    // On garde la dernière erreur sur l'appareil pour pouvoir la relire même après un rechargement
+    try {
+      localStorage.setItem(LAST_ERROR_KEY, JSON.stringify({
+        time: new Date().toISOString(),
+        message: String(error?.message || error),
+        stack: String(error?.stack || '').slice(0, 1500),
+        componentStack: String(errorInfo?.componentStack || '').slice(0, 1500),
+        page: typeof window !== 'undefined' ? `${window.location.pathname}${window.location.hash}` : ''
+      }));
+    } catch {}
   }
+
+  private buildReport = (): string => {
+    const e = this.state.error;
+    let saved = '';
+    try { saved = localStorage.getItem(LAST_ERROR_KEY) || ''; } catch {}
+    return saved || String(e?.stack || e?.message || e || 'Erreur inconnue');
+  };
+
+  private handleCopy = async () => {
+    const report = this.buildReport();
+    try {
+      await navigator.clipboard.writeText(report);
+      this.setState({ copied: true });
+    } catch {
+      this.setState({ copied: false });
+    }
+  };
 
   private handleReset = () => {
     try {
@@ -71,11 +101,19 @@ export class ErrorBoundary extends Component<Props, State> {
                 <p className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                   Détails techniques :
                 </p>
-                <p className="text-[11px] font-mono text-red-600 dark:text-red-400 mt-1 break-all line-clamp-3">
+                <p className="text-[11px] font-mono text-red-600 dark:text-red-400 mt-1 break-all line-clamp-6">
                   {this.state.error.toString()}
                 </p>
               </div>
             )}
+
+            <button
+              onClick={this.handleCopy}
+              className="w-full py-2 px-4 rounded-xl font-bold text-[11px] uppercase tracking-wider cursor-pointer border"
+              style={{ borderColor: 'rgba(212, 175, 55, 0.5)', color: isDark ? '#F5D061' : '#8A6A12', background: 'transparent' }}
+            >
+              {this.state.copied ? '✔ Erreur copiée' : "Copier l'erreur (pour l'envoyer à Claude)"}
+            </button>
 
             <button
               onClick={this.handleReset}

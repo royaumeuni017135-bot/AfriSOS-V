@@ -155,7 +155,7 @@ service cloud.firestore {
       allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
       allow create: if isAuthenticated() && request.auth.uid == userId && (
         isFounder() || (
-          !request.resource.data.keys().hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'sentinelNumber', 'sentinelName', 'sentinelPublicName', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
+          !request.resource.data.keys().hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'sentinelNumber', 'sentinelName', 'sentinelPublicName', 'publicId', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
           && (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*'))
           && (!('publicAvatar' in request.resource.data) || request.resource.data.publicAvatar == "" || request.resource.data.publicAvatar.matches('^https://api\\.dicebear\\.com/.*'))
         )
@@ -164,7 +164,7 @@ service cloud.firestore {
         isFounder() || (
           request.auth.uid == userId
           && !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'sentinelNumber', 'sentinelName', 'sentinelPublicName', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
+              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'sentinelNumber', 'sentinelName', 'sentinelPublicName', 'publicId', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoURL']) || (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*')))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['publicAvatar']) || (request.resource.data.publicAvatar == "" || request.resource.data.publicAvatar.matches('^https://api\\.dicebear\\.com/.*')))
         )
@@ -249,6 +249,7 @@ service cloud.firestore {
           isModuleActive('report_desc') &&
           request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
           request.resource.data.authorPseudo == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.publicPseudo &&
+          (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', '')) &&
           request.resource.data.get('confirmationsCount', 0) >= 0 &&
           request.resource.data.get('confirmationsCount', 0) <= 1 &&
           request.resource.data.get('contestationsCount', 0) == 0 &&
@@ -269,6 +270,7 @@ service cloud.firestore {
           (
             resource.data.authorId == request.auth.uid &&
             request.resource.data.get('description', '').size() <= 5000 &&
+            (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', '')) &&
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['intelligenceStatus', 'founderVerdict', 'founderVerdictAt', 'confirmationsCount', 'contestationsCount', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds'])
           ) ||
           // Votes & confirmations communautaires (self-only set diff + ±1 compteur)
@@ -296,6 +298,7 @@ service cloud.firestore {
           isModuleActive('publications_feed') &&
           request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
           request.resource.data.authorPseudo == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.publicPseudo &&
+          (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', '')) &&
           request.resource.data.likesCount == 0 &&
           request.resource.data.dislikesCount == 0 &&
           request.resource.data.commentsCount == 0 &&
@@ -319,6 +322,7 @@ service cloud.firestore {
             resource.data.authorId == request.auth.uid &&
             request.resource.data.authorId == resource.data.authorId &&
             request.resource.data.get('caption', '').size() <= 5000 &&
+            (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', '')) &&
             !request.resource.data.diff(resource.data).affectedKeys().hasAny([
               'authorId', 'likesCount', 'dislikesCount', 'likedBy', 'dislikedBy', 'commentsCount'
             ])
@@ -340,6 +344,7 @@ service cloud.firestore {
             isModuleActive('publications_comments') &&
             request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
             request.resource.data.get('content', '').size() <= 2000 &&
+            (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', '')) &&
             (
               (
                 exists(/databases/$(database)/documents/publications/$(publicationId)) &&
@@ -355,7 +360,8 @@ service cloud.firestore {
         );
         allow update: if isFounder() || (
           isAuthenticated() && !hasUnverifiedEmail() && resource.data.authorId == request.auth.uid &&
-          request.resource.data.get('content', '').size() <= 2000
+          request.resource.data.get('content', '').size() <= 2000 &&
+          (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', ''))
         );
         allow delete: if isFounder() || (
           isAuthenticated() && !hasUnverifiedEmail() && resource.data.authorId == request.auth.uid

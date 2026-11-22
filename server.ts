@@ -601,6 +601,7 @@ const SKILL_DIRECTIVE_OVERRIDES: Record<string, string> = {
   itinerary_oracle: "Avant un déplacement, anticipe les congestions et dangers : utilise tes outils (incidents proches, itinéraire actif) puis propose l'heure et le trajet les plus sûrs. Reste factuel, sans promesse.",
   neighborhood_report: "Sur demande, produis un bilan de quartier court (tranquillité, salubrité) à partir des incidents actifs : points forts, points d'attention, un conseil.",
   council_of_elders: "En cas de différend de réputation entre citoyens, donne un avis consultatif neutre et pondéré. Ne tranche jamais, ne sanctionne pas, renvoie vers le support pour toute décision.",
+  voice_live: "En conversation vocale en direct (mode Live), réponds en phrases courtes et naturelles, sans liste ni mise en forme, comme à l'oral. Pour une urgence, donne d'abord l'action immédiate.",
   web_grounding: "Pour la météo et les communiqués officiels, recoupe avec tes outils (météo, alertes) et indique si une information n'a pas pu être vérifiée."
 };
 
@@ -615,6 +616,7 @@ const SKILL_TOOL_DECLARATIONS: Record<string, FunctionDeclaration> = {
   checkScamSignal: { name: "checkScamSignal", description: "Vérifie un numéro, lien ou compte signalé comme arnaque.", parameters: { type: Type.OBJECT, properties: { type: { type: Type.STRING }, valeur: { type: Type.STRING } }, required: ["type", "valeur"] } },
   analyzeSuspiciousMessage: { name: "analyzeSuspiciousMessage", description: "Analyse un SMS ou message suspect (faux message mobile money, hameçonnage).", parameters: { type: Type.OBJECT, properties: { messageText: { type: Type.STRING } }, required: ["messageText"] } },
   getFloodRisk: { name: "getFloodRisk", description: "Risque d'inondation ou d'éboulement actif dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  getZoneHeat: { name: "getZoneHeat", description: "Carte de chaleur : quartiers où le plus de signalements ont eu lieu ces 30 derniers jours (zones de vigilance renforcée).", parameters: { type: Type.OBJECT, properties: { city: { type: Type.STRING } } } },
   getOutageStatus: { name: "getOutageStatus", description: "Coupures d'eau ou d'électricité signalées récemment dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
   estimateCeremonyBudget: { name: "estimateCeremonyBudget", description: "Estimation indicative du budget d'une cérémonie (mariage, baptême, funérailles).", parameters: { type: Type.OBJECT, properties: { region: { type: Type.STRING }, type: { type: Type.STRING } } } },
   getVendorTrust: { name: "getVendorTrust", description: "Indice de confiance communautaire d'un commerçant ou vendeur.", parameters: { type: Type.OBJECT, properties: { name: { type: Type.STRING } }, required: ["name"] } },
@@ -716,7 +718,8 @@ export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
     order: 5,
     enabled: false,
     isPhysicalSafety: false,
-    impactType: 'none',
+    impactType: 'gemini_tool',
+    impactDetail: 'getZoneHeat',
     purchasable: false,
     price: 600
   },
@@ -4558,6 +4561,7 @@ let activePromptConfig: {
     checkScamSignal: true,
     analyzeSuspiciousMessage: true,
     getFloodRisk: true,
+    getZoneHeat: true,
     getOutageStatus: true,
     estimateCeremonyBudget: true,
     getVendorTrust: true,
@@ -5036,6 +5040,7 @@ function subscribeToEnginePromptConfig() {
               checkScamSignal: true,
               analyzeSuspiciousMessage: true,
               getFloodRisk: true,
+    getZoneHeat: true,
               getOutageStatus: true,
               estimateCeremonyBudget: true,
               getVendorTrust: true,
@@ -5709,6 +5714,7 @@ app.post("/api/admin/engine/save-prompt-config", async (req, res) => {
       checkScamSignal: true,
       analyzeSuspiciousMessage: true,
       getFloodRisk: true,
+    getZoneHeat: true,
       getOutageStatus: true,
       estimateCeremonyBudget: true,
       getVendorTrust: true,
@@ -12197,6 +12203,37 @@ QUESTION :
             activeIncidentsCount: activeFloodIncidents.length,
             incidents: activeFloodIncidents,
             message: activeFloodIncidents.length > 0 ? `${activeFloodIncidents.length} risque(s) d'inondation ou d'éboulement actif(s).` : "Aucun risque d'inondation ou d'éboulement actif signalé."
+          };
+
+        } else if (fc.name === "getZoneHeat") {
+          // Carte de chaleur : comptage anonyme des signalements des 30 derniers jours par quartier (aucune donnée personnelle)
+          const zoneCounts: Record<string, number> = {};
+          let totalZoneIncidents = 0;
+          if (adminDb) {
+            const zoneCutoffIso = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+            const zoneSnap = await adminDb.collection("incidents").where("createdAt", ">=", zoneCutoffIso).limit(1500).get();
+            const cityFilter = String(fc.args?.city || '').trim().toLowerCase();
+            zoneSnap.forEach(d => {
+              const data = d.data();
+              const zone = String(data.district || data.communeId || data.city || '').trim();
+              if (!zone) return;
+              if (cityFilter && !String(data.city || data.cityId || zone).toLowerCase().includes(cityFilter)) return;
+              zoneCounts[zone] = (zoneCounts[zone] || 0) + 1;
+              totalZoneIncidents++;
+            });
+          }
+          const hotZones = Object.entries(zoneCounts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5)
+            .map(([zone, count]) => ({ zone, signalements: count, niveau: count >= 10 ? 'vigilance renforcée' : count >= 4 ? 'à surveiller' : 'calme' }));
+          toolOutput = {
+            success: true,
+            periodeJours: 30,
+            totalSignalements: totalZoneIncidents,
+            zones: hotZones,
+            message: hotZones.length > 0
+              ? "Zones classées d'après les signalements citoyens des 30 derniers jours (indicatif, pas une certitude)."
+              : "Aucun signalement récent classé par quartier : pas assez de données pour une carte de chaleur."
           };
 
         } else if (fc.name === "getOutageStatus") {
@@ -22749,13 +22786,112 @@ async function startServer() {
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
 
       const result = await executeEnsurePublicPseudo(adminDb, authUser);
-      return res.json(result);
+      let publicId = '';
+      try { publicId = await executeEnsurePublicId(adminDb, authUser.uid); } catch (e) { console.warn("[PublicId] attribution différée :", (e as any)?.message || e); }
+      return res.json({ ...result, publicId });
     } catch (err: any) {
       if (err.message === "TX_DOC_MISSING") {
         return res.status(409).json({ success: false, retry: true });
       }
       console.error("[Ensure Public Pseudo Error]:", err);
       return res.status(500).json({ success: false, error: "Impossible d'attribuer le pseudo pour le moment." });
+    }
+  });
+
+  // POST /api/founder/backfill-public-ids : donne un identifiant public aléatoire aux comptes qui n'en ont pas encore (Fondateur uniquement)
+  app.post("/api/founder/backfill-public-ids", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const founderCheck = await verifyFounderAuth(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      let done = 0, skipped = 0, failed = 0;
+      let last: any = null;
+      const startedAt = Date.now();
+      // Pages de 200 comptes ; arrêt prudent avant la limite de temps, le Fondateur peut relancer
+      while (Date.now() - startedAt < 40000) {
+        let q: any = adminDb.collection("users").orderBy("__name__").limit(200);
+        if (last) q = q.startAfter(last);
+        const page = await q.get();
+        if (page.empty) return res.json({ success: true, finished: true, done, skipped, failed });
+        for (const d of page.docs) {
+          last = d;
+          if (typeof d.data()?.publicId === 'string' && d.data().publicId) { skipped++; continue; }
+          try { const id = await executeEnsurePublicId(adminDb, d.id); if (id) done++; else skipped++; } catch { failed++; }
+        }
+      }
+      return res.json({ success: true, finished: false, done, skipped, failed, note: "Relance pour continuer." });
+    } catch (err: any) {
+      console.error("[Backfill Public Ids Error]:", err);
+      return res.status(500).json({ success: false, error: "Rattrapage impossible pour le moment." });
+    }
+  });
+
+  // POST /api/founder/backfill-author-public-ids : ajoute authorPublicId (identifiant aléatoire) aux anciens incidents, publications et commentaires.
+  // N'enlève RIEN (authorId reste en place) ; reprise possible grâce aux curseurs renvoyés.
+  app.post("/api/founder/backfill-author-public-ids", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const founderCheck = await verifyFounderAuth(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+
+      const cursorsIn = (req.body && typeof req.body.cursors === 'object' && req.body.cursors) || {};
+      const cursors: Record<string, string> = {
+        incidents: String(cursorsIn.incidents || ''),
+        publications: String(cursorsIn.publications || ''),
+        comments: String(cursorsIn.comments || '')
+      };
+      const finished: Record<string, boolean> = { incidents: false, publications: false, comments: false };
+      const idCache = new Map<string, string>();
+      const resolveId = async (uid: string): Promise<string> => {
+        if (idCache.has(uid)) return idCache.get(uid)!;
+        let id = '';
+        try {
+          const u = await adminDb!.collection("users").doc(uid).get();
+          if (u.exists) {
+            id = typeof u.data()?.publicId === 'string' ? u.data()!.publicId : '';
+            if (!id) id = await executeEnsurePublicId(adminDb, uid);
+          }
+        } catch { id = ''; }
+        idCache.set(uid, id);
+        return id;
+      };
+      const startedAt = Date.now();
+      let updated = 0, skipped = 0;
+      const makeQuery = (name: string) => {
+        let q: any = name === 'comments'
+          ? adminDb!.collectionGroup("comments").orderBy("__name__").limit(200)
+          : adminDb!.collection(name).orderBy("__name__").limit(200);
+        if (cursors[name]) q = q.startAfter(name === 'comments' ? adminDb!.doc(cursors[name]) : cursors[name]);
+        return q;
+      };
+      for (const name of ["incidents", "publications", "comments"]) {
+        while (!finished[name] && Date.now() - startedAt < 35000) {
+          const page = await makeQuery(name).get();
+          if (page.empty) { finished[name] = true; break; }
+          const batch = adminDb.batch();
+          let inBatch = 0;
+          for (const d of page.docs) {
+            cursors[name] = name === 'comments' ? d.ref.path : d.id;
+            const data = d.data();
+            const authorId = typeof data?.authorId === 'string' ? data.authorId : '';
+            if (!authorId || data?.authorPublicId) { skipped++; continue; }
+            const pid = await resolveId(authorId);
+            if (!pid) { skipped++; continue; }
+            batch.update(d.ref, { authorPublicId: pid });
+            inBatch++; updated++;
+          }
+          if (inBatch > 0) await batch.commit();
+        }
+      }
+      const allDone = finished.incidents && finished.publications && finished.comments;
+      return res.json({ success: true, finished: allDone, updated, skipped, cursors });
+    } catch (err: any) {
+      console.error("[Backfill Author Public Ids Error]:", err);
+      return res.status(500).json({ success: false, error: "Rattrapage impossible pour le moment." });
     }
   });
 
@@ -25728,6 +25864,41 @@ export async function executeEnsureUserProfile(
   });
 
   return { success: true, ...result };
+}
+
+/**
+ * Identifiant public aléatoire et stable d'un compte (étape 1 de la protection de l'UID).
+ * - stocké dans users/{uid}.publicId (écrit uniquement par le serveur) ;
+ * - table de correspondance privée publicIdOwners/{publicId} -> { uid } (aucun accès client).
+ * Ne modifie aucun contenu public existant.
+ */
+export async function executeEnsurePublicId(db: any, uid: string): Promise<string> {
+  if (!uid) return '';
+  const userRef = db.collection("users").doc(uid);
+  let result = '';
+  await db.runTransaction(async (tx: any) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) return; // profil pas encore créé : on réessaiera à la prochaine connexion
+    const existing = snap.data()?.publicId;
+    if (typeof existing === 'string' && /^p[0-9a-f]{16}$/.test(existing)) {
+      result = existing;
+      const ownerRef = db.collection("publicIdOwners").doc(existing);
+      const ownerSnap = await tx.get(ownerRef);
+      if (!ownerSnap.exists) tx.set(ownerRef, { uid, createdAt: new Date().toISOString() });
+      return;
+    }
+    let candidate = '';
+    for (let i = 0; i < 5; i++) {
+      const c = 'p' + crypto.randomBytes(8).toString('hex');
+      const ownerSnap = await tx.get(db.collection("publicIdOwners").doc(c));
+      if (!ownerSnap.exists) { candidate = c; break; }
+    }
+    if (!candidate) throw new Error("PUBLIC_ID_COLLISION");
+    tx.update(userRef, { publicId: candidate });
+    tx.set(db.collection("publicIdOwners").doc(candidate), { uid, createdAt: new Date().toISOString() });
+    result = candidate;
+  });
+  return result;
 }
 
 export async function executeEnsurePublicPseudo(

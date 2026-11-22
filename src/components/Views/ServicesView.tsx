@@ -605,7 +605,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       
       {/* ------------------- HEADER PARTAGÉ ------------------- */}
       <PageHeader
-        className="mx-0 mt-0 rounded-none mb-0 shrink-0"
         title={
           viewState === 'CATEGORIES' ? 'Services & Dépannage' :
           viewState === 'DESCRIPTION' ? (selectedService?.name || 'Demande de Service') :

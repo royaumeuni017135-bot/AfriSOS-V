@@ -43,7 +43,7 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
 
   const [about, setAbout] = useState<AboutPageSettings | null>(null);
   const [exportState, setExportState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
-  const canExport = Boolean(getAuth().currentUser);
+  const canExport = (() => { try { return Boolean(getAuth().currentUser); } catch { return false; } })();
   const handleExport = async () => {
     setExportState('loading');
     try {
@@ -64,23 +64,23 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
     };
   }, []);
 
-  const founderName = (about?.founderName || '').trim();
-  const founderTitle = (about?.founderTitle || '').trim();
-  const founderMessage = (about?.founderMessage || '').trim();
-  const founderPhotoUrl = (about?.founderPhotoUrl || '').trim();
+  const founderName = String(about?.founderName ?? '').trim();
+  const founderTitle = String(about?.founderTitle ?? '').trim();
+  const founderMessage = String(about?.founderMessage ?? '').trim();
+  const founderPhotoUrl = String(about?.founderPhotoUrl ?? '').trim();
   const photoStyle = normalizePhotoStyle(about?.photoStyle);
   const showPhoto = Boolean(founderPhotoUrl) && !photoBroken;
   const isSide = showPhoto && photoStyle.layout === 'side';
   const hasFounderBlock = Boolean(founderName || founderMessage || founderPhotoUrl);
 
   const whatsappLink = getWhatsAppLink(contact?.whatsapp, contact?.whatsappMessage);
-  const email = (contact?.email || '').trim();
-  const hours = (contact?.supportHours || '').trim();
-  const facebookUrl = (contact?.facebookUrl || '').trim();
-  const tiktokUrl = (contact?.tiktokUrl || '').trim();
+  const email = String(contact?.email ?? '').trim();
+  const hours = String(contact?.supportHours ?? '').trim();
+  const facebookUrl = String(contact?.facebookUrl ?? '').trim();
+  const tiktokUrl = String(contact?.tiktokUrl ?? '').trim();
   const hasContact = Boolean(whatsappLink || email || hours || facebookUrl || tiktokUrl);
 
-  const emergencyList = about?.showEmergency === true ? parseEmergencyNumbers(about?.emergencyNumbers) : [];
+  const emergencyList = about?.showEmergency === true ? parseEmergencyNumbers(typeof about?.emergencyNumbers === 'string' ? about.emergencyNumbers : undefined) : [];
   const shareLink = (() => {
     try {
       const url = typeof window !== 'undefined' ? window.location.origin : '';

@@ -64,6 +64,7 @@ export interface Incident {
   authorId?: string;
   authorName: string;
   authorPseudo?: string;
+  authorPublicId?: string;
   authorAvatar?: string;
   authorAvatarFrameId?: string;
   authorAvatarAuraId?: string;
@@ -1458,6 +1459,7 @@ export interface CitizenPublicationLocation {
 export interface CitizenPublicationComment {
   id: string;
   authorId: string;
+  authorPublicId?: string;
   authorName: string;
   authorPseudo?: string;
   authorAvatar?: string;
@@ -1476,6 +1478,7 @@ export interface CitizenPublication {
   authorId: string;
   authorName: string;
   authorPseudo?: string;
+  authorPublicId?: string;
   authorAvatar?: string;
   authorAvatarFrameId?: string;
   authorAvatarAuraId?: string;
