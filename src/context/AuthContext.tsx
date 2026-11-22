@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { setCachedPublicId } from '../services/PublicIdService';
 import { 
   signInWithPopup, 
   signInWithRedirect,
@@ -306,6 +307,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Ref to track if ensurePublicPseudo has been called in the current session to avoid loops
   const ensurePseudoCalledInSession = useRef<string | null>(null);
+  const ensurePublicIdCalledInSession = useRef<string | null>(null);
 
   const updateSystemConfig = async (updatedData: Partial<SystemConfig>) => {
     const isBlacklisted = isBlacklistedFounderEmail(firebaseUser?.email || user?.email);
@@ -399,6 +401,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (res.ok) {
         const data = await res.json();
+        if (data && data.publicId) setCachedPublicId(fUser.uid, data.publicId);
         if (data && data.success && data.publicPseudo) {
           const current = UserRepository.get();
           if (current && current.publicPseudo !== data.publicPseudo) {
@@ -833,6 +836,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 acceptedAt: uData?.acceptedAt || currentSaved.acceptedAt
               };
               (mergedProfile as any).locationExplicitlySet = hasExplicitLoc;
+
+              // Identifiant public aléatoire : mémorisé pour signer les nouveaux contenus ; demandé au serveur s'il manque
+              if (uSnap.exists() && uData?.publicId) {
+                setCachedPublicId(fUser.uid, uData.publicId);
+              } else if (uSnap.exists() && uData?.publicPseudo && ensurePublicIdCalledInSession.current !== fUser.uid) {
+                ensurePublicIdCalledInSession.current = fUser.uid;
+                ensurePublicPseudo(fUser);
+              }
 
               // SOUVERAINETÉ : Si le pseudo public manque, on demande l'attribution (UNE SEULE FOIS par session pour ce document)
               if (uSnap.exists() && !uData?.publicPseudo && ensurePseudoCalledInSession.current !== fUser.uid) {

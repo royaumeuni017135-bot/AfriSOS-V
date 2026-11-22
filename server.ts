@@ -22822,6 +22822,73 @@ async function startServer() {
     }
   });
 
+  // POST /api/founder/backfill-author-public-ids : ajoute authorPublicId (identifiant aléatoire) aux anciens incidents, publications et commentaires.
+  // N'enlève RIEN (authorId reste en place) ; reprise possible grâce aux curseurs renvoyés.
+  app.post("/api/founder/backfill-author-public-ids", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const founderCheck = await verifyFounderAuth(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+
+      const cursorsIn = (req.body && typeof req.body.cursors === 'object' && req.body.cursors) || {};
+      const cursors: Record<string, string> = {
+        incidents: String(cursorsIn.incidents || ''),
+        publications: String(cursorsIn.publications || ''),
+        comments: String(cursorsIn.comments || '')
+      };
+      const finished: Record<string, boolean> = { incidents: false, publications: false, comments: false };
+      const idCache = new Map<string, string>();
+      const resolveId = async (uid: string): Promise<string> => {
+        if (idCache.has(uid)) return idCache.get(uid)!;
+        let id = '';
+        try {
+          const u = await adminDb!.collection("users").doc(uid).get();
+          if (u.exists) {
+            id = typeof u.data()?.publicId === 'string' ? u.data()!.publicId : '';
+            if (!id) id = await executeEnsurePublicId(adminDb, uid);
+          }
+        } catch { id = ''; }
+        idCache.set(uid, id);
+        return id;
+      };
+      const startedAt = Date.now();
+      let updated = 0, skipped = 0;
+      const makeQuery = (name: string) => {
+        let q: any = name === 'comments'
+          ? adminDb!.collectionGroup("comments").orderBy("__name__").limit(200)
+          : adminDb!.collection(name).orderBy("__name__").limit(200);
+        if (cursors[name]) q = q.startAfter(name === 'comments' ? adminDb!.doc(cursors[name]) : cursors[name]);
+        return q;
+      };
+      for (const name of ["incidents", "publications", "comments"]) {
+        while (!finished[name] && Date.now() - startedAt < 35000) {
+          const page = await makeQuery(name).get();
+          if (page.empty) { finished[name] = true; break; }
+          const batch = adminDb.batch();
+          let inBatch = 0;
+          for (const d of page.docs) {
+            cursors[name] = name === 'comments' ? d.ref.path : d.id;
+            const data = d.data();
+            const authorId = typeof data?.authorId === 'string' ? data.authorId : '';
+            if (!authorId || data?.authorPublicId) { skipped++; continue; }
+            const pid = await resolveId(authorId);
+            if (!pid) { skipped++; continue; }
+            batch.update(d.ref, { authorPublicId: pid });
+            inBatch++; updated++;
+          }
+          if (inBatch > 0) await batch.commit();
+        }
+      }
+      const allDone = finished.incidents && finished.publications && finished.comments;
+      return res.json({ success: true, finished: allDone, updated, skipped, cursors });
+    } catch (err: any) {
+      console.error("[Backfill Author Public Ids Error]:", err);
+      return res.status(500).json({ success: false, error: "Rattrapage impossible pour le moment." });
+    }
+  });
+
   // 11b. POST /api/auth/send-verification-email : Envoi souverain de l'e-mail de validation d'adresse via Resend
   app.post("/api/auth/send-verification-email", handleSendVerificationEmail);
   // 11c. POST /api/auth/password-reset : e-mail de réinitialisation du mot de passe avec expéditeur « AfriSOS » (secours : Firebase)
