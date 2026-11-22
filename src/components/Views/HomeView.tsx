@@ -91,7 +91,7 @@ import { FeedCard, parseCardText } from '../shared/FeedCard';
 import MediaZoomViewer from '../shared/MediaZoomViewer';
 import { getVoteErrorMessage } from '../VoteButtons';
 import { MediaUploadService } from '../../services/MediaUploadService';
-import { useModuleRegistry, useSubFeature, useFeatureBlocked } from '../../context/ModuleRegistryContext';
+import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { auth } from '../../config/firebase';
@@ -213,7 +213,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     copilotStatus !== 'INACTIVE' &&
     copilotMod?.isCitizenVisible !== false;
   const quickReportSub = useSubFeature('quick_report');
-  const activeAlertsOff = useFeatureBlocked('home_active_alerts');
 
   const [appPrefs, setAppPrefs] = useState(() => getStoredPreferences());
   useEffect(() => {
@@ -1835,7 +1834,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // 4. ALERTE OFFICIELLE EN HAUT DE L'ACCUEIL (uniquement si elle date de moins de 48 h)
   const renderRecentOfficialAlertSection = () => {
-    if (activeAlertsOff || recentOfficialAlerts.length === 0) return null;
+    if (recentOfficialAlerts.length === 0) return null;
     const topAlert = recentOfficialAlerts[0];
     const alertLoc =
       formatAlertTerritory(topAlert) || topAlert.location?.addressName || selectedCity.name;

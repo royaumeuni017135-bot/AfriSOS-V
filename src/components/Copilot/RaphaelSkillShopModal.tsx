@@ -168,7 +168,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
   };
 
   return (
-    <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none">
+    <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none">
       <div className="max-w-2xl w-full max-h-[90vh] flex flex-col rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 shadow-2xl overflow-hidden font-sans afrisos-desktop-modal">
         
         {/* EN-TÊTE MODALE */}
@@ -262,7 +262,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
         )}
 
         {/* CORPS DE LA BOUTIQUE */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4" style={{ WebkitOverflowScrolling: 'touch' }}>
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           <p className="text-xs text-[#57524D] dark:text-gray-400 leading-relaxed">
             Débloquez des techniques cognitives ou d'analyse avancées directement avec vos jetons (sacoche), sans attendre les paliers de niveau ou d'XP. Les fonctions vitales de secours restent gratuites et libres pour tous.
           </p>
@@ -312,8 +312,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
                 return (
                   <div
                     key={node.id}
-                    style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 190px' }}
-                    className={`p-4 rounded-2xl border transition-colors flex flex-col justify-between gap-3 ${
+                    className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
                       isOwned 
                         ? 'bg-emerald-500/5 border-emerald-500/30' 
                         : 'bg-[#141414] light:bg-[#FAF8F5] border-[#2A2A2A] light:border-[#E5DFD5] hover:border-[#D4AF37]/50'
@@ -399,7 +398,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
 
         {/* CONFIRMATION D'ACHAT DE REQUÊTES : rien n'est débité avant « Confirmer » */}
         {packToConfirm && (
-          <div data-desktop-overlay="true" className="fixed inset-0 z-60 bg-black/90 flex items-center justify-center p-4 animate-in fade-in">
+          <div data-desktop-overlay="true" className="fixed inset-0 z-60 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
             <div role="dialog" aria-label="Confirmer l'achat de requêtes" className="bg-[#141414] light:bg-white border-2 border-[#D4AF37] rounded-3xl p-5 sm:p-6 max-w-sm w-full space-y-4 shadow-2xl text-xs font-sans">
               <h3 className="text-base font-black font-serif text-[#171513] dark:text-white">Confirmer l'achat</h3>
               <p className="text-gray-300 light:text-gray-700 leading-relaxed">
@@ -437,7 +436,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
 
         {/* MODALE DE CONFIRMATION DE DÉPENSE */}
         {selectedSkillForConfirm && (
-          <div data-desktop-overlay="true" className="fixed inset-0 z-60 bg-black/90 flex items-center justify-center p-4 animate-in fade-in">
+          <div data-desktop-overlay="true" className="fixed inset-0 z-60 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
             <div className="bg-[#141414] light:bg-white border-2 border-[#D4AF37] rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 shadow-2xl text-xs font-sans">
               <div className="flex items-center gap-3 text-[#D4AF37]">
                 <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center shrink-0">

@@ -84,14 +84,10 @@ import {
   getSafePublicAvatar,
   DEFAULT_NEUTRAL_PUBLIC_AVATAR,
   PUBLIC_ROBOT_AVATARS,
-  isSimplePublicAvatarUrl,
-  isCitizenPublicPseudo,
+  isSimplePublicAvatarUrl
 } from '../../utils/publicIdentity';
 import { isSupremeFounder } from '../../config/founder';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
-import { SentinelSpaceCard } from '../sentinel/SentinelSpaceCard';
-import { PublicAvatarPicker } from '../sentinel/PublicAvatarPicker';
-import { AvatarDisplayChoice } from '../sentinel/AvatarDisplayChoice';
 import { FounderModuleGear } from '../founder/FounderModuleGear';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
@@ -396,7 +392,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   }, []);
 
   // App navigation state
-  const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'sentinel_space' | 'official'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
   const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
   const [realLeaderboard, setRealLeaderboard] = useState<any[]>([]);
@@ -562,7 +558,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [purchasedPublicPseudo, setPurchasedPublicPseudo] = useState<string | null>(null);
   const stablePublicAnonymousName = useMemo(() => {
     const candidate = (purchasedPublicPseudo || user.publicPseudo || '').trim();
-    return candidate && isCitizenPublicPseudo(candidate)
+    return candidate && /^Veilleur[\s-]\d+/i.test(candidate)
       ? candidate
       : generateStablePublicPseudo(user.id, user.role, user.name, user.email);
   }, [purchasedPublicPseudo, user.id, user.publicPseudo, user.role, user.name, user.email]);
@@ -1101,7 +1097,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
 
   // Is current user a sentinel?
-  const isSentinelActive = user.role === 'SENTINEL' || user.role === 'SENIOR_SENTINEL' || user.role === 'LEAD_SENTINEL' || user.role === 'FOUNDER' || (user as any).role === 'SUPER_FOUNDER' || (user as any).isFounder === true || (user as any).isSentinel === true;
+  const isSentinelActive = user.role === 'SENTINEL' || user.role === 'SENIOR_SENTINEL' || user.role === 'LEAD_SENTINEL' || user.role === 'FOUNDER';
 
   // EDIT PROFILE SCREEN (C7.5 Android-First Form)
   if (viewingEditProfile) {
@@ -1253,8 +1249,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
               {/* Sélection d'Avatar Officiel & Boutique */}
               {(() => {
-                // La boutique d'avatars 3D n'est plus dans le profil normal (personne ne le voit) : elle est dans l'anonymat et l'espace Sentinelle.
-                const canUseShopAnd3D = false;
+                const canUseShopAnd3D = showAvatarShop;
 
                 return (
                   <div className="w-full pt-1 space-y-2.5">
@@ -1418,9 +1413,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
-          {/* Espace Sentinelle : entre le profil et l'identité publique (lié au module Sentinelle ; Fondateur le voit toujours) */}
-          {showSentinel && isSentinelActive && <SentinelSpaceCard />}
-
           {/* 2. Public Identity (Nom anonyme lecture seule + Avatar public robot/icône) */}
           <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
@@ -1514,9 +1506,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     </button>
                   );
                 })()}
-
-                {/* Avatars 3D déjà achetés + boutique commune (visibles par les autres, donc ici et non dans le profil normal) */}
-                <div className="col-span-full"><PublicAvatarPicker scope="anonymity" showRobots={false} isFounder={isFounder} /></div>
 
                 {/* Galerie d'avatars simples de style robot/icône */}
                 {PUBLIC_ROBOT_AVATARS.map((item) => {
@@ -1806,8 +1795,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
           </div>
-
-          <AvatarDisplayChoice />
 
           {/* Error Banner above Action Buttons */}
           {saveErrorMessage && (
@@ -2439,7 +2426,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           { id: 'badges', label: 'Badges', visible: showProgression },
           { id: 'favorites', label: 'Favoris', visible: showFavorites },
           { id: 'leaderboard', label: 'Classement', visible: showProgression },
-          { id: 'sentinel_space', label: 'Sentinelle', visible: showSentinel && isSentinelActive },
           { id: 'official', label: 'Officiel', visible: showSentinel }
         ].filter(tab => tab.visible).map((tab) => (
           <button
@@ -2950,11 +2936,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             )}
           </div>
         </div>
-      )}
-
-      {/* Espace Sentinelle (lié au module « sentinel » : s'ouvre dès que la page Sentinelle est activée) */}
-      {activeTab === 'sentinel_space' && showSentinel && isSentinelActive && (
-        <div className="space-y-4 animate-in fade-in duration-150"><SentinelSpaceCard /></div>
       )}
 
       {/* TAB 5: Official Neighborhood Sentinelle (CAREER USER PATH) */}

@@ -1,5 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { setCachedPublicId } from '../services/PublicIdService';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { 
   signInWithPopup, 
   signInWithRedirect,
@@ -30,8 +29,7 @@ import {
   DEFAULT_NEUTRAL_PUBLIC_AVATAR,
   getSafePublicAvatar,
   isSimplePublicAvatarUrl,
-  isFounderOrCofounder,
-  isCitizenPublicPseudo,
+  isFounderOrCofounder
 } from '../utils/publicIdentity';
 import { PublicationService } from '../services/PublicationService';
 import { PublicationRepository } from '../repositories/PublicationRepository';
@@ -226,8 +224,6 @@ export interface AuthContextType {
   isGuest: boolean;
   systemConfig: SystemConfig;
   raphaelConfig: RaphaelConfig;
-  accountNotice: { kind: 'SUSPENDED' | 'TRASHED'; message: string } | null;
-  dismissAccountNotice: () => void;
   signInWithGoogle: () => Promise<void>;
   signInWithApple: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<FirebaseUser>;
@@ -272,8 +268,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [authModalReason, setAuthModalReason] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [accountNotice, setAccountNotice] = useState<{ kind: 'SUSPENDED' | 'TRASHED'; message: string } | null>(null);
-  const dismissAccountNotice = useCallback(() => setAccountNotice(null), []);
   const [showSignOutModal, setShowSignOutModal] = useState<boolean>(false);
   const [pendingSignOutCallback, setPendingSignOutCallback] = useState<(() => void) | null>(null);
   // Étape « mot de passe » après une connexion Google, pour les comptes qui ont ajouté un mot de passe de protection.
@@ -308,7 +302,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Ref to track if ensurePublicPseudo has been called in the current session to avoid loops
   const ensurePseudoCalledInSession = useRef<string | null>(null);
-  const ensurePublicIdCalledInSession = useRef<string | null>(null);
 
   const updateSystemConfig = async (updatedData: Partial<SystemConfig>) => {
     const isBlacklisted = isBlacklistedFounderEmail(firebaseUser?.email || user?.email);
@@ -402,7 +395,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (res.ok) {
         const data = await res.json();
-        if (data && data.publicId) setCachedPublicId(fUser.uid, data.publicId);
         if (data && data.success && data.publicPseudo) {
           const current = UserRepository.get();
           if (current && current.publicPseudo !== data.publicPseudo) {
@@ -531,19 +523,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (snap) => {
           if (snap.exists()) {
             const uData = snap.data();
-            if (!isFounderUser && uData.status === 'SUSPENDED') {
-              setAccountNotice({ kind: 'SUSPENDED', message: "Votre compte a été suspendu. Pour le réactiver, contactez le service client." });
-              setAuthError("Votre compte a été suspendu. Pour le réactiver, contactez le service client.");
-              firebaseSignOut(auth).catch(() => {});
-              setFirebaseUser(null);
-              setUser(GUEST_USER);
-              setIsGuest(true);
-              UserRepository.clear();
-              localStorage.setItem(AUTH_MODE_KEY, 'guest');
-              return;
-            }
             if (!isFounderUser && (uData.accountStatus === 'PENDING_DELETION' || uData.isDeleted === true)) {
-              setAccountNotice({ kind: 'TRASHED', message: "Ce compte est désactivé et placé dans la corbeille de suppression. Son accès est bloqué. Contactez le service client." });
               setAuthError("Ce compte est désactivé et placé dans la corbeille de suppression (30 jours). Son accès est bloqué. Contactez le support dans les 30 jours pour le restaurer.");
               firebaseSignOut(auth).catch(() => {});
               setFirebaseUser(null);
@@ -593,8 +573,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               styleWallpaper: uData.styleWallpaper ?? null,
               avatar: resolvedAvatar,
               anonymousAvatar: uData.anonymousAvatar || (memberProfile as any).anonymousAvatar || undefined,
-              sentinelAvatar: uData.sentinelAvatar || undefined,
-              avatarDisplayMode: uData.avatarDisplayMode || undefined,
               avatarPrivate: cleanFsPrivate || cleanLocalPrivate || undefined,
               publicAvatar: getSafePublicAvatar(uData, uData.publicAvatar || memberProfile.publicAvatar),
               city: hasExplicitLocation ? (uData.city || '') : '',
@@ -821,8 +799,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 styleWallpaper: uData?.styleWallpaper ?? null,
                 avatar: resolvedSnapshotAvatar,
                 anonymousAvatar: uData?.anonymousAvatar || (currentSaved as any).anonymousAvatar || undefined,
-                sentinelAvatar: uData?.sentinelAvatar || undefined,
-                avatarDisplayMode: uData?.avatarDisplayMode || undefined,
                 avatarPrivate: cleanSnapshotFsPrivate || cleanSnapshotLocalPrivate || undefined,
                 publicAvatar: getSafePublicAvatar(uData, uData?.publicAvatar || currentSaved.publicAvatar || memberProfile.publicAvatar),
                 city: hasExplicitLoc ? (uData?.city || currentSaved.city || '') : '',
@@ -842,42 +818,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               };
               (mergedProfile as any).locationExplicitlySet = hasExplicitLoc;
 
-              // Identifiant public aléatoire : mémorisé pour signer les nouveaux contenus ; demandé au serveur s'il manque
-              if (uSnap.exists() && uData?.publicId) {
-                setCachedPublicId(fUser.uid, uData.publicId);
-              } else if (uSnap.exists() && uData?.publicPseudo && ensurePublicIdCalledInSession.current !== fUser.uid) {
-                ensurePublicIdCalledInSession.current = fUser.uid;
-                ensurePublicPseudo(fUser);
-              }
-
               // SOUVERAINETÉ : Si le pseudo public manque, on demande l'attribution (UNE SEULE FOIS par session pour ce document)
               if (uSnap.exists() && !uData?.publicPseudo && ensurePseudoCalledInSession.current !== fUser.uid) {
                 ensurePseudoCalledInSession.current = fUser.uid;
                 ensureServerProfile(fUser).then(() => ensurePublicPseudo(fUser));
-              }
-
-              // SUSPENSION EN TEMPS RÉEL : dès que le Fondateur suspend le compte, la personne est déconnectée et voit le message
-              if (!isSupreme && uData?.status === 'SUSPENDED') {
-                const kickSuspended = () => {
-                  setAccountNotice({ kind: 'SUSPENDED', message: "Votre compte a été suspendu. Pour le réactiver, contactez le service client." });
-                  setAuthError("Votre compte a été suspendu. Pour le réactiver, contactez le service client.");
-                  firebaseSignOut(auth).catch(() => {});
-                  setFirebaseUser(null);
-                  setUser(GUEST_USER);
-                  setIsGuest(true);
-                  UserRepository.clear();
-                  localStorage.setItem(AUTH_MODE_KEY, 'guest');
-                  setLoading(false);
-                };
-                if (uSnap.metadata?.fromCache) {
-                  getDocFromServer(userRef).then((fresh) => {
-                    const fd: any = fresh.exists() ? fresh.data() : null;
-                    if (fd && fd.status === 'SUSPENDED') kickSuspended();
-                  }).catch(() => { /* hors ligne : le serveur refusera de toute façon les actions */ });
-                } else {
-                  kickSuspended();
-                }
-                return;
               }
 
               const looksDeleted = uData?.accountStatus === 'PENDING_DELETION' || uData?.isDeleted === true;
@@ -887,7 +831,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 getDocFromServer(userRef).then((fresh) => {
                   const fd: any = fresh.exists() ? fresh.data() : null;
                   if (fd && (fd.accountStatus === 'PENDING_DELETION' || fd.isDeleted === true)) {
-                    setAccountNotice({ kind: 'TRASHED', message: "Ce compte est désactivé et placé dans la corbeille de suppression. Son accès est bloqué. Contactez le service client." });
                     setAuthError("Ce compte est désactivé et placé dans la corbeille de suppression (30 jours). Son accès est bloqué. Contactez le support.");
                     firebaseSignOut(auth).catch(() => {});
                     setFirebaseUser(null);
@@ -901,7 +844,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               }
               if (!isSupreme && looksDeleted) {
                 console.warn('[AuthContext] Compte en cours de suppression. Déconnexion immédiate.');
-                setAccountNotice({ kind: 'TRASHED', message: "Ce compte est désactivé et placé dans la corbeille de suppression. Son accès est bloqué. Contactez le service client." });
                 setAuthError("Ce compte est désactivé et placé dans la corbeille de suppression (30 jours). Son accès est bloqué. Contactez le support dans les 30 jours pour le restaurer.");
                 firebaseSignOut(auth).catch(() => {});
                 setFirebaseUser(null);
@@ -1168,7 +1110,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       if (err.code === 'auth/user-disabled' || (err.message || '').includes('user-disabled')) {
-        setAuthError("Ce compte est suspendu ou en cours de suppression. Contactez le service client.");
+        setAuthError("Ce compte est en cours de suppression. Contactez le support dans les 30 jours pour le restaurer.");
         return;
       }
       setAuthError(`Impossible de se connecter avec Google : ${err.message} (${err.code || 'unknown'})`);
@@ -1862,7 +1804,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         // Citoyen : le nom anonyme public est non modifiable
         const stablePublicPseudo =
-          (safePrev.publicPseudo && isCitizenPublicPseudo(safePrev.publicPseudo.trim()))
+          (safePrev.publicPseudo && /^Veilleur[\s-]\d+/i.test(safePrev.publicPseudo.trim()))
             ? safePrev.publicPseudo.trim()
             : generateStablePublicPseudo(updatedProfile.id, updatedProfile.role, updatedProfile.name, updatedProfile.email);
         updatedProfile.publicPseudo = stablePublicPseudo;
@@ -2034,8 +1976,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         closeOnboarding,
         authError,
         setAuthError,
-        accountNotice,
-        dismissAccountNotice,
         updateUserProfile,
         updateSystemConfig,
         updateRaphaelConfig,
@@ -2060,9 +2000,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     </AuthContext.Provider>
   );
 };
-
-/** Comme useAuth, mais sans erreur hors fournisseur (composants d'affichage réutilisables). */
-export const useOptionalAuth = () => useContext(AuthContext);
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
