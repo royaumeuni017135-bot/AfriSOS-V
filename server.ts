@@ -43,6 +43,7 @@ import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partne
 import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/security/founderGate";
 import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
 import { registerUserDossierRoutes } from "./server/admin/userDossier";
+import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
@@ -18633,6 +18634,11 @@ async function startServer() {
     consumeFirestoreRateLimit,
     founderUid: FOUNDER_UID,
     pushFounder: (title, body, data) => { sendFounderPushNotification(title, body, data).catch(() => {}); }
+  });
+  registerSentinelIdentityRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticate: (req: any) => authenticateFirebaseRequest(req),
+    verifyFounderAuth,
   });
   registerUserDossierRoutes(app, {
     getAdminDb: () => adminDb,

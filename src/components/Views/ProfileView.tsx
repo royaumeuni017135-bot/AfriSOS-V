@@ -88,6 +88,7 @@ import {
 } from '../../utils/publicIdentity';
 import { isSupremeFounder } from '../../config/founder';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
+import { SentinelSpaceCard } from '../sentinel/SentinelSpaceCard';
 import { FounderModuleGear } from '../founder/FounderModuleGear';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
@@ -392,7 +393,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   }, []);
 
   // App navigation state
-  const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'sentinel_space' | 'official'>('overview');
   const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
   const [realLeaderboard, setRealLeaderboard] = useState<any[]>([]);
@@ -2426,6 +2427,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           { id: 'badges', label: 'Badges', visible: showProgression },
           { id: 'favorites', label: 'Favoris', visible: showFavorites },
           { id: 'leaderboard', label: 'Classement', visible: showProgression },
+          { id: 'sentinel_space', label: 'Sentinelle', visible: showSentinel && isSentinelActive },
           { id: 'official', label: 'Officiel', visible: showSentinel }
         ].filter(tab => tab.visible).map((tab) => (
           <button
@@ -2936,6 +2938,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* Espace Sentinelle (lié au module « sentinel » : s'ouvre dès que la page Sentinelle est activée) */}
+      {activeTab === 'sentinel_space' && showSentinel && isSentinelActive && (
+        <div className="space-y-4 animate-in fade-in duration-150"><SentinelSpaceCard /></div>
       )}
 
       {/* TAB 5: Official Neighborhood Sentinelle (CAREER USER PATH) */}
