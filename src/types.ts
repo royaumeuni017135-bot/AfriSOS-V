@@ -300,6 +300,10 @@ export interface SentinelleUser {
   publicAvatar?: string;
   /** Avatar anonyme choisi par un compte officiel (Fondateur) : sa vraie photo reste séparée */
   anonymousAvatar?: string;
+  /** Avatar public de Sentinelle (espace Sentinelle) */
+  sentinelAvatar?: string;
+  /** Photo affichée dans l'application pour moi seul : 'profile' | 'sentinel' | 'anonymity' (jamais sur les publications) */
+  avatarDisplayMode?: 'profile' | 'sentinel' | 'anonymity';
   city: string;
   district: string;
   level: SentinelleLevel;

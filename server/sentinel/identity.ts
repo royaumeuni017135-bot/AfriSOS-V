@@ -81,11 +81,16 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
     return { uid: user.uid, isFounder, db };
   }
 
-  async function identityOf(db: any, uid: string) {
+  async function identityOf(db: any, uid: string, isFounder = false) {
     const u = await db.collection("users").doc(uid).get();
     const d = u.exists ? u.data() || {} : {};
     let number = String(d.sentinelNumber || "");
-    if (!/^\d{3}$/.test(number)) {
+    if (isFounder && number !== "001") {
+      // Le Fondateur a toujours le numéro 001
+      number = "001";
+      await db.collection("sentinelNumbers").doc("001").set({ uid, number, source: "founder", assignedAt: new Date().toISOString() }, { merge: true });
+      await db.collection("users").doc(uid).set({ sentinelNumber: number }, { merge: true });
+    } else if (!/^\d{3}$/.test(number)) {
       number = await assignRandomSentinelNumber(db, uid);
       await db.collection("users").doc(uid).set({ sentinelNumber: number }, { merge: true });
     }
@@ -93,17 +98,30 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
     return { name, number, publicName: name ? formatSentinelPublicName(name, number) : "" };
   }
 
-  async function syncProfile(db: any, uid: string, publicName: string, number: string) {
-    await db.collection("users").doc(uid).set({ sentinelPublicName: publicName, sentinelNumber: number, updatedAt: new Date().toISOString() }, { merge: true });
+  async function syncProfile(db: any, uid: string, publicName: string, number: string, isFounder = false) {
+    const nowIso = new Date().toISOString();
+    const patch: Record<string, any> = { sentinelPublicName: publicName, sentinelNumber: number, updatedAt: nowIso };
+    if (!isFounder && publicName) {
+      // Une Sentinelle publie sous « S-nom-NNN » : on garde son ancien nom Veilleur de côté.
+      const u = await db.collection("users").doc(uid).get();
+      const cur = String(u.data()?.publicPseudo || "");
+      if (/^Veilleur[\s-]\d+/i.test(cur) && !u.data()?.veilleurPseudo) patch.veilleurPseudo = cur;
+      patch.publicPseudo = publicName;
+    }
+    await db.collection("users").doc(uid).set(patch, { merge: true });
     const pr = db.collection("sentinelProfiles").doc(uid);
     const ps = await pr.get();
-    if (ps.exists) await pr.set({ userName: publicName, sentinelNumber: number, updatedAt: new Date().toISOString() }, { merge: true });
+    if (ps.exists) await pr.set({ userName: publicName, sentinelNumber: number, updatedAt: nowIso }, { merge: true });
   }
 
   app.get("/api/sentinel/identity", async (req, res) => {
     try {
       const g = await gate(req, res); if (!g) return;
-      const id = await identityOf(g.db, g.uid);
+      const id = await identityOf(g.db, g.uid, g.isFounder);
+      if (id.publicName && !g.isFounder) {
+        const cur = String((await g.db.collection("users").doc(g.uid).get()).data()?.publicPseudo || "");
+        if (cur !== id.publicName) await syncProfile(g.db, g.uid, id.publicName, id.number, false);
+      }
       res.json({ success: true, ...id, isFounder: g.isFounder, balance: await readBalance(g.db, g.uid) });
     } catch (e: any) { console.error("[sentinel identity]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
   });
@@ -114,10 +132,10 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
       if (limited(g.uid, 20)) return res.status(429).json({ success: false, error: "Trop de changements. Réessaie plus tard." });
       const v = normalizeSentinelName(req.body?.name);
       if (v.ok === false) return res.status(400).json({ success: false, error: v.error });
-      const id = await identityOf(g.db, g.uid);
+      const id = await identityOf(g.db, g.uid, g.isFounder);
       const publicName = formatSentinelPublicName(v.name, id.number);
       await g.db.collection("users").doc(g.uid).set({ sentinelName: v.name }, { merge: true });
-      await syncProfile(g.db, g.uid, publicName, id.number);
+      await syncProfile(g.db, g.uid, publicName, id.number, g.isFounder);
       res.json({ success: true, name: v.name, number: id.number, publicName });
     } catch (e: any) { console.error("[sentinel name]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
   });
@@ -138,6 +156,7 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
   app.post("/api/sentinel/numbers/purchase", async (req, res) => {
     try {
       const g = await gate(req, res); if (!g) return;
+      if (g.isFounder) return res.status(403).json({ success: false, error: "Ton numéro de Fondateur est le 001. Il ne change pas." });
       if (limited(g.uid, 10)) return res.status(429).json({ success: false, error: "Limite d'achats atteinte. Réessaie plus tard." });
       const number = normalizeSentinelNumber(req.body?.number);
       const key = String(req.body?.idempotencyKey || "").trim().slice(0, 100);
@@ -178,7 +197,7 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
           tx.set(curRef, { balance: after, updatedAt: nowIso }, { merge: true });
           tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "sentinel_number_purchase", amount: -priceTokens, number, category, priceXof, balanceAfter: after, idempotencyKey: key, createdAt: nowIso });
           tx.set(numRef, { uid, number, source: "purchase", category, assignedAt: nowIso });
-          tx.set(userRef, { sentinelNumber: number, ...(publicName ? { sentinelPublicName: publicName } : {}), updatedAt: nowIso }, { merge: true });
+          tx.set(userRef, { sentinelNumber: number, ...(publicName ? { sentinelPublicName: publicName, ...(g.isFounder ? {} : { publicPseudo: publicName }) } : {}), updatedAt: nowIso }, { merge: true });
           if (oldRef && oldSnap?.exists && oldSnap.data()?.uid === uid) tx.delete(oldRef);
           payload = { success: true, number, publicName, priceTokens, balance: after };
           tx.set(idemRef, { response: payload, createdAt: nowIso });
@@ -198,33 +217,47 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
     } catch (e: any) { console.error("[sentinel purchase]", e); res.status(500).json({ success: false, error: "Erreur lors de l'achat." }); }
   });
 
-  // Avatar public de la Sentinelle : jamais de vraie photo. Robots gratuits, ou avatars premium déjà achetés.
-  app.get("/api/sentinel/avatars", async (req, res) => {
+  // Avatar public : jamais de vraie photo. Robots gratuits, ou avatars premium déjà achetés (boutique commune).
+  // Même logique pour l'anonymat (tous les citoyens) et pour l'espace Sentinelle.
+  type GateFn = (req: Request, res: Response) => Promise<{ uid: string; isFounder: boolean; db: any } | null>;
+
+  /** Accès simple : citoyen connecté (anonymat). */
+  const citizenGate: GateFn = async (req, res) => {
+    const db = deps.getAdminDb();
+    const user = (req as any)._testAuthUser || (await deps.authenticate(req).catch(() => null));
+    if (!user?.uid) { res.status(401).json({ success: false, error: "Authentification requise." }); return null; }
+    if (!db) { res.status(503).json({ success: false, error: "Base de données non disponible." }); return null; }
+    return { uid: user.uid, isFounder: false, db };
+  };
+
+  const listHandler = (gateFn: GateFn, sentinel: boolean) => async (req: Request, res: Response) => {
     try {
-      const g = await gate(req, res); if (!g) return;
+      const g = await gateFn(req, res); if (!g) return;
       const inv = await g.db.collection("users").doc(g.uid).collection("avatarInventory").get();
       const owned: any[] = [];
       for (const d of inv.docs) {
         const c = await g.db.collection("avatarCatalog").doc(d.id).get();
         const cd = c.exists ? c.data() || {} : null;
-        if (cd && (!cd.type || String(cd.type).toUpperCase() === "AVATAR") && cd.previewUrl) owned.push({ id: d.id, name: String(cd.name || d.id), previewUrl: String(cd.previewUrl) });
+        if (!cd || (cd.type && String(cd.type).toUpperCase() !== "AVATAR") || !cd.previewUrl) continue;
+        if (cd.sentinelOnly && !sentinel) continue;
+        owned.push({ id: d.id, name: String(cd.name || d.id), previewUrl: String(cd.previewUrl) });
       }
       const u = await g.db.collection("users").doc(g.uid).get();
       res.json({
         success: true,
         robots: PUBLIC_ROBOT_AVATARS.map(r => ({ id: r.id, label: r.label, url: r.url })),
         owned,
-        currentId: String(u.data()?.sentinelAvatarId || "none"),
+        currentId: String((sentinel ? u.data()?.sentinelAvatarId : u.data()?.anonymousAvatarId) || "none"),
       });
-    } catch (e: any) { console.error("[sentinel avatars]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
-  });
+    } catch (e: any) { console.error("[avatars]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
+  };
 
-  app.post("/api/sentinel/avatar", async (req, res) => {
+  const equipHandler = (gateFn: GateFn, sentinel: boolean) => async (req: Request, res: Response) => {
     try {
-      const g = await gate(req, res); if (!g) return;
-      if (limited(g.uid + ":avatar", 60)) return res.status(429).json({ success: false, error: "Trop de changements. Réessaie plus tard." });
+      const g = await gateFn(req, res); if (!g) return;
+      if (limited(g.uid + (sentinel ? ":sav" : ":aav"), 60)) return res.status(429).json({ success: false, error: "Trop de changements. Réessaie plus tard." });
       const avatarId = String(req.body?.avatarId ?? "").trim();
-      if (!avatarId || avatarId.length > 100 || /[\/:]/.test(avatarId)) return res.status(400).json({ success: false, error: "Avatar invalide." });
+      if (!avatarId || avatarId.length > 100 || /[\\/:]/.test(avatarId)) return res.status(400).json({ success: false, error: "Avatar invalide." });
       let value = "";
       if (avatarId === "none") value = DEFAULT_NEUTRAL_PUBLIC_AVATAR;
       else {
@@ -233,6 +266,8 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
         else {
           const inv = await g.db.collection("users").doc(g.uid).collection("avatarInventory").doc(avatarId).get();
           if (!inv.exists) return res.status(403).json({ success: false, error: "Tu ne possèdes pas cet avatar. Achète-le d'abord dans la boutique." });
+          const cat = await g.db.collection("avatarCatalog").doc(avatarId).get();
+          if (cat.exists && cat.data()?.sentinelOnly && !sentinel) return res.status(403).json({ success: false, error: "Cet avatar est réservé aux Sentinelles." });
           const asset = await g.db.collection("avatarPremiumAssets").doc(avatarId).get();
           const svg = asset.exists ? String(asset.data()?.svg || "") : "";
           if (!svg) return res.status(500).json({ success: false, error: "Ressource de l'avatar introuvable." });
@@ -242,10 +277,45 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
         }
       }
       const nowIso = new Date().toISOString();
-      await g.db.collection("users").doc(g.uid).set({ publicAvatar: value, sentinelAvatarId: avatarId, updatedAt: nowIso }, { merge: true });
-      const pr = g.db.collection("sentinelProfiles").doc(g.uid);
-      if ((await pr.get()).exists) await pr.set({ avatar: value, updatedAt: nowIso }, { merge: true });
+      const patch: Record<string, any> = sentinel
+        ? { sentinelAvatar: value, sentinelAvatarId: avatarId, publicAvatar: value, updatedAt: nowIso }
+        : { anonymousAvatar: value, anonymousAvatarId: avatarId, publicAvatar: value, updatedAt: nowIso };
+      if (sentinel && !g.isFounder) {
+        // On garde l'avatar d'anonymat de côté pour pouvoir le réafficher dans l'application
+        const cur = (await g.db.collection("users").doc(g.uid).get()).data() || {};
+        if (!cur.anonymousAvatar && cur.publicAvatar && cur.publicAvatar !== value) patch.anonymousAvatar = cur.publicAvatar;
+      }
+      if (!sentinel) {
+        // Une Sentinelle active publie avec son avatar de Sentinelle : l'avatar d'anonymat ne le remplace pas
+        const cur = (await g.db.collection("users").doc(g.uid).get()).data() || {};
+        if (cur.sentinelAvatar) delete patch.publicAvatar;
+      }
+      await g.db.collection("users").doc(g.uid).set(patch, { merge: true });
+      if (sentinel) {
+        const pr = g.db.collection("sentinelProfiles").doc(g.uid);
+        if ((await pr.get()).exists) await pr.set({ avatar: value, updatedAt: nowIso }, { merge: true });
+      }
       res.json({ success: true, avatarId, avatar: value });
-    } catch (e: any) { console.error("[sentinel avatar]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
+    } catch (e: any) { console.error("[avatar equip]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
+  };
+
+  // Photo affichée dans l'application, pour la personne seule (jamais sur les publications)
+  app.post("/api/avatar-display-mode", async (req, res) => {
+    try {
+      const g = await citizenGate(req, res); if (!g) return;
+      const mode = String(req.body?.mode ?? "");
+      if (!["profile", "sentinel", "anonymity"].includes(mode)) return res.status(400).json({ success: false, error: "Choix invalide." });
+      if (mode === "sentinel") {
+        const u = (await g.db.collection("users").doc(g.uid).get()).data() || {};
+        if (!u.sentinelAvatar) return res.status(400).json({ success: false, error: "Choisis d'abord un avatar dans ton espace Sentinelle." });
+      }
+      await g.db.collection("users").doc(g.uid).set({ avatarDisplayMode: mode, updatedAt: new Date().toISOString() }, { merge: true });
+      res.json({ success: true, mode });
+    } catch (e: any) { console.error("[display mode]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
   });
+
+  app.get("/api/sentinel/avatars", listHandler(gate, true));
+  app.post("/api/sentinel/avatar", equipHandler(gate, true));
+  app.get("/api/anonymity/avatars", listHandler(citizenGate, false));
+  app.post("/api/anonymity/avatar", equipHandler(citizenGate, false));
 }

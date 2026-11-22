@@ -8,7 +8,7 @@ import { DEFAULT_WATCHER_CATEGORY_PRICES, WATCHER_NUMBER_CATEGORIES, WATCHER_TOK
 export const SENTINEL_PRICE_MARKUP = 1.3;
 
 export const SENTINEL_FORBIDDEN_NUMBERS: readonly string[] = [
-  '000', // réservé au Fondateur
+  '000', '001', '002', '003', '004', '005', '006', '007', '008', '009', // 001 = Fondateur ; 000–009 jamais vendus ni attribués
   '110', '170', '180', '185', '112', '911', // urgences
   '444', '666', '069' // connotations interdites
 ];
@@ -70,7 +70,7 @@ export function sentinelCategoryLabel(c: WatcherNumberCategory): string {
 /** Nom choisi → minuscules sans accents, lettres/chiffres, 2 à 14 caractères. */
 export function normalizeSentinelName(raw: unknown): { ok: true; name: string } | { ok: false; error: string } {
   const name = String(raw ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-  if (!/^[a-z0-9]{2,14}$/.test(name)) return { ok: false, error: 'Le nom doit avoir 2 à 14 caractères : lettres et chiffres seulement (sans espace ni tiret).' };
+  if (!/^[a-z]{2,14}$/.test(name)) return { ok: false, error: 'Le nom doit avoir 2 à 14 lettres, sans chiffre, espace ni tiret.' };
   if (SENTINEL_FORBIDDEN_NAMES.some(w => name === w || name.includes('admin') || name.includes('afrisos') || name.includes('fondateur'))) {
     return { ok: false, error: 'Ce nom est réservé. Choisis-en un autre.' };
   }

@@ -4,7 +4,7 @@ import { PublicationRepository } from '../repositories/PublicationRepository';
 import { calculateDistanceKm } from '../data/locations';
 import { auth, db } from '../config/firebase';
 import { doc, setDoc } from 'firebase/firestore';
-import { generateStablePublicPseudo, getSafePublicAvatar } from '../utils/publicIdentity';
+import { generateStablePublicPseudo, getSafePublicAvatar, isCitizenPublicPseudo } from '../utils/publicIdentity';
 import { OfflineReportQueue } from './OfflineReportQueue';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
 import { SUPER_FOUNDER_EMAIL, isSupremeFounder, isBlacklistedFounderEmail } from '../config/founder';
@@ -430,7 +430,7 @@ export class PublicationService {
 
     const isFounderUser = PublicationService.isFounder((input as any).authorEmail || (input as any).email, input);
     const authorPseudo =
-      (input as any).authorPseudo && /^Veilleur[\s-]\d+/i.test(String((input as any).authorPseudo).trim())
+      (input as any).authorPseudo && isCitizenPublicPseudo(String((input as any).authorPseudo).trim())
         ? String((input as any).authorPseudo).trim()
         : generateStablePublicPseudo(input.authorId, undefined, input.authorName);
     const publicAuthorName = isFounderUser ? (input.authorName || 'Fondateur Suprême') : authorPseudo;
@@ -820,9 +820,9 @@ export class PublicationService {
     const authorEmail = (author as any).email || auth?.currentUser?.email;
     const isFounderUser = PublicationService.isFounder(authorEmail, author);
     const publicPseudo =
-      (author as any).publicPseudo && /^Veilleur[\s-]\d+/i.test(String((author as any).publicPseudo).trim())
+      (author as any).publicPseudo && isCitizenPublicPseudo(String((author as any).publicPseudo).trim())
         ? String((author as any).publicPseudo).trim()
-        : (author as any).authorPseudo && /^Veilleur[\s-]\d+/i.test(String((author as any).authorPseudo).trim())
+        : (author as any).authorPseudo && isCitizenPublicPseudo(String((author as any).authorPseudo).trim())
         ? String((author as any).authorPseudo).trim()
         : generateStablePublicPseudo(currentUid || author.id, (author as any).role, author.name, (author as any).email);
     const publicName = isFounderUser ? author.name : publicPseudo;

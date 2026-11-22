@@ -7,7 +7,7 @@ import { collection, doc, setDoc, updateDoc, getDoc, deleteDoc, onSnapshot, getD
 import { NotificationRepository } from './NotificationRepository';
 import { sanitizeForFirestore } from './PublicationRepository';
 import { UserRepository } from './UserRepository';
-import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo, isSimplePublicAvatarUrl, getPublicAuthorName } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo, isSimplePublicAvatarUrl, getPublicAuthorName, isCitizenPublicPseudo } from '../utils/publicIdentity';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 import { stampAuthorPublicId } from '../services/PublicIdService';
 import { explainWriteDenied, isPermissionDenied } from '../utils/writeDeniedExplainer';
@@ -912,7 +912,7 @@ export class IncidentRepository {
       }
       if (!latestCitizenNameByAuthor.has(inc.authorId)) {
         const candidateName = getPublicAuthorName(inc);
-        if (candidateName && /^Veilleur[\s-]\d+/i.test(candidateName)) {
+        if (candidateName && isCitizenPublicPseudo(candidateName)) {
           latestCitizenNameByAuthor.set(inc.authorId, candidateName);
         }
       }

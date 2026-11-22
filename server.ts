@@ -22555,6 +22555,22 @@ async function startServer() {
       const uid = authUser.uid;
       const nowIso = new Date().toISOString();
 
+      // Avatars « Réservé aux Sentinelles » : achat refusé aux autres citoyens (le Fondateur est exempté)
+      try {
+        const sentinelCatSnap = await adminDb.collection("avatarCatalog").doc(cleanAvatarId).get();
+        if (sentinelCatSnap.exists && sentinelCatSnap.data()?.sentinelOnly === true) {
+          const founderOk = (await verifyFounderAuth(req).catch(() => ({ authorized: false }))).authorized;
+          if (!founderOk) {
+            const sp = await adminDb.collection("sentinelProfiles").doc(uid).get();
+            if (!sp.exists || String(sp.data()?.status || "") !== "ACTIVE") {
+              return res.status(403).json({ success: false, error: "Cet avatar est réservé aux Sentinelles." });
+            }
+          }
+        }
+      } catch (e) {
+        console.warn("[avatars/purchase] sentinelOnly check:", e);
+      }
+
       const keyDocId = rawKey ? `avatar_buy_${uid}_${rawKey}` : null;
 
       // Vérification idempotence avant transaction
