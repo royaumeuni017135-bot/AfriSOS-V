@@ -77,6 +77,9 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
   const [reason, setReason] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [chatMsgs, setChatMsgs] = useState<Array<{ sender: string; text: string; timestamp: string }> | null>(null);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatInfo, setChatInfo] = useState('');
   const [localStatus, setLocalStatus] = useState(user.status);
 
   const load = useCallback(async () => {
@@ -110,6 +113,16 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
   const copy = (txt: string) => { try { navigator.clipboard?.writeText(txt); notify('Copié.'); } catch { /* sans gravité */ } };
 
   const btn = 'w-full py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all flex items-center justify-center gap-2 disabled:opacity-40';
+
+  const readRaphaelChat = async () => {
+    const motif = window.prompt('Motif de la lecture (obligatoire, il sera enregistré dans le journal) :');
+    if (!motif || motif.trim().length < 8) { setChatInfo('Motif trop court (8 caractères minimum). Rien n\'a été lu.'); return; }
+    setChatBusy(true); setChatInfo(''); setChatMsgs(null);
+    const r = await api('POST', `/api/admin/users/${encodeURIComponent(user.id)}/raphael-chat`, { reason: motif.trim() });
+    setChatBusy(false);
+    if (r.ok) { setChatMsgs(r.data.messages || []); setChatInfo(r.data.count ? '' : 'Aucune conversation enregistrée.'); }
+    else setChatInfo(r.data?.error || 'Lecture impossible.');
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in">
@@ -197,6 +210,22 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
         )}
 
         {/* Actions */}
+        <Section title="Conversations avec Raphaël (accès tracé)">
+          <p className="text-[11px] text-[#57524D] dark:text-gray-300 mb-2">Lecture privée : tu dois donner un motif, et chaque lecture est enregistrée dans le journal d'audit (10 lectures par heure au maximum).</p>
+          <button onClick={readRaphaelChat} disabled={chatBusy} className={btn + ' bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40'}><MessageCircle className="w-4 h-4" /> {chatBusy ? '…' : 'Lire le chat (avec motif)'}</button>
+          {chatInfo && <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-2">{chatInfo}</p>}
+          {chatMsgs && chatMsgs.length > 0 && (
+            <div className="mt-2 max-h-72 overflow-y-auto space-y-1.5 p-2 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800">
+              {chatMsgs.map((m, i) => (
+                <div key={i} className={`text-[11px] p-2 rounded-lg ${m.sender === 'user' ? 'bg-white dark:bg-white/10' : 'bg-[#D4AF37]/10'}`}>
+                  <div className="text-[9px] uppercase font-bold text-[#6B6661] dark:text-gray-400">{m.sender === 'user' ? 'Citoyen' : 'Raphaël'} · {fmtDate(m.timestamp)}</div>
+                  <div className="whitespace-pre-wrap break-words text-[#171513] dark:text-white">{m.text}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Section>
+
         <Section title="Actions">
           {protectedAcc ? (
             <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2"><ShieldAlert className="w-4 h-4 shrink-0" /> Compte protégé : aucune sanction possible.</div>
