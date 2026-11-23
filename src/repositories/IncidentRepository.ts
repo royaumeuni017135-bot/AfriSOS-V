@@ -7,8 +7,9 @@ import { collection, doc, setDoc, updateDoc, getDoc, deleteDoc, onSnapshot, getD
 import { NotificationRepository } from './NotificationRepository';
 import { sanitizeForFirestore } from './PublicationRepository';
 import { UserRepository } from './UserRepository';
-import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo, isSimplePublicAvatarUrl, getPublicAuthorName } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, generateStablePublicPseudo, isSimplePublicAvatarUrl, getPublicAuthorName, isCitizenPublicPseudo } from '../utils/publicIdentity';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
+import { stampAuthorPublicId } from '../services/PublicIdService';
 import { explainWriteDenied, isPermissionDenied } from '../utils/writeDeniedExplainer';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
@@ -354,14 +355,14 @@ export class IncidentRepository {
     const authorPseudo = incident.authorPseudo || generateStablePublicPseudo(effectiveAuthorId, undefined, incident.authorName);
     const authorName = isFounderUser ? incident.authorName : authorPseudo;
 
-    const finalIncident: Incident = {
+    const finalIncident: Incident = stampAuthorPublicId({
       ...incident,
       authorId: effectiveAuthorId,
       authorName: authorName,
       authorPseudo: authorPseudo,
       authorAvatar: getSafePublicAvatar(incident as any, incident.authorAvatar),
       expiresAt: incident.expiresAt || calculateInitialExpiresAt(incident.createdAt || nowIso, incident.type)
-    };
+    }, currentAuthUid);
 
     const all = this.getAll();
     const filtered = all.filter(i => i.id !== finalIncident.id);
@@ -911,7 +912,7 @@ export class IncidentRepository {
       }
       if (!latestCitizenNameByAuthor.has(inc.authorId)) {
         const candidateName = getPublicAuthorName(inc);
-        if (candidateName && /^Veilleur[\s-]\d+/i.test(candidateName)) {
+        if (candidateName && isCitizenPublicPseudo(candidateName)) {
           latestCitizenNameByAuthor.set(inc.authorId, candidateName);
         }
       }

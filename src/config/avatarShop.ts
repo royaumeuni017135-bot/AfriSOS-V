@@ -18,6 +18,8 @@ export interface AvatarShopItem {
   offerPrice?: number | null;
   offerEndsAt?: string | null;
   priceTokens?: number;
+  /** Avatar réservé aux Sentinelles (invisible et non achetable pour les autres) */
+  sentinelOnly?: boolean;
   originalPriceTokens?: number | null;
   isSpecialOffer?: boolean;
   specialOfferLabel?: string | null;

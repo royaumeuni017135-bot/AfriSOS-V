@@ -41,6 +41,9 @@ import { evaluateProactiveAlerts, notifyWatchedPlacesForIncident } from "./serve
 import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/fleetRoutes";
 import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
 import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/security/founderGate";
+import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
+import { registerUserDossierRoutes } from "./server/admin/userDossier";
+import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
@@ -567,27 +570,6 @@ function isIncidentExpired(inc: any): boolean {
   return new Date(inc.expiresAt).getTime() < Date.now();
 }
 
-// Route dédiée de nettoyage d'urgence pour les tests (Authentification Fondateur requise)
-app.post("/api/admin/cleanup-test-dispatches", async (req, res) => {
-  const authUser = await verifyFounderAuth(req);
-  if (!authUser.authorized) {
-    return res.status(403).json({
-      success: false,
-      error: "FORBIDDEN",
-      message: authUser.error || "Accès refusé : Seul le compte Fondateur est autorisé à exécuter ce nettoyage."
-    });
-  }
-
-  const deletedCount = await cleanupTestDispatches();
-  return res.json({ 
-    success: true, 
-    deletedCount, 
-    message: `${deletedCount} alerte(s) de test nettoyée(s) de Firestore /sentinel_dispatches.` 
-  });
-});
-
-
-
 // Note: Les constantes tarifaires SERVER_FAMILY_PLANS, SERVER_SHOP_SERVICES, SERVER_SENTINEL_PASS, SERVER_BUSINESS_PLANS
 // sont désormais importées directement depuis ./api/_lib/config pour garantir une source de vérité unique.
 
@@ -619,6 +601,7 @@ const SKILL_DIRECTIVE_OVERRIDES: Record<string, string> = {
   itinerary_oracle: "Avant un déplacement, anticipe les congestions et dangers : utilise tes outils (incidents proches, itinéraire actif) puis propose l'heure et le trajet les plus sûrs. Reste factuel, sans promesse.",
   neighborhood_report: "Sur demande, produis un bilan de quartier court (tranquillité, salubrité) à partir des incidents actifs : points forts, points d'attention, un conseil.",
   council_of_elders: "En cas de différend de réputation entre citoyens, donne un avis consultatif neutre et pondéré. Ne tranche jamais, ne sanctionne pas, renvoie vers le support pour toute décision.",
+  voice_live: "En conversation vocale en direct (mode Live), réponds en phrases courtes et naturelles, sans liste ni mise en forme, comme à l'oral. Pour une urgence, donne d'abord l'action immédiate.",
   web_grounding: "Pour la météo et les communiqués officiels, recoupe avec tes outils (météo, alertes) et indique si une information n'a pas pu être vérifiée."
 };
 
@@ -633,6 +616,7 @@ const SKILL_TOOL_DECLARATIONS: Record<string, FunctionDeclaration> = {
   checkScamSignal: { name: "checkScamSignal", description: "Vérifie un numéro, lien ou compte signalé comme arnaque.", parameters: { type: Type.OBJECT, properties: { type: { type: Type.STRING }, valeur: { type: Type.STRING } }, required: ["type", "valeur"] } },
   analyzeSuspiciousMessage: { name: "analyzeSuspiciousMessage", description: "Analyse un SMS ou message suspect (faux message mobile money, hameçonnage).", parameters: { type: Type.OBJECT, properties: { messageText: { type: Type.STRING } }, required: ["messageText"] } },
   getFloodRisk: { name: "getFloodRisk", description: "Risque d'inondation ou d'éboulement actif dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
+  getZoneHeat: { name: "getZoneHeat", description: "Carte de chaleur : quartiers où le plus de signalements ont eu lieu ces 30 derniers jours (zones de vigilance renforcée).", parameters: { type: Type.OBJECT, properties: { city: { type: Type.STRING } } } },
   getOutageStatus: { name: "getOutageStatus", description: "Coupures d'eau ou d'électricité signalées récemment dans un quartier.", parameters: { type: Type.OBJECT, properties: { district: { type: Type.STRING } } } },
   estimateCeremonyBudget: { name: "estimateCeremonyBudget", description: "Estimation indicative du budget d'une cérémonie (mariage, baptême, funérailles).", parameters: { type: Type.OBJECT, properties: { region: { type: Type.STRING }, type: { type: Type.STRING } } } },
   getVendorTrust: { name: "getVendorTrust", description: "Indice de confiance communautaire d'un commerçant ou vendeur.", parameters: { type: Type.OBJECT, properties: { name: { type: Type.STRING } }, required: ["name"] } },
@@ -734,7 +718,8 @@ export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
     order: 5,
     enabled: false,
     isPhysicalSafety: false,
-    impactType: 'none',
+    impactType: 'gemini_tool',
+    impactDetail: 'getZoneHeat',
     purchasable: false,
     price: 600
   },
@@ -3143,22 +3128,53 @@ app.post("/api/family/join", handleFamilyJoinCircle);
 app.post("/api/family/downgrade-free", handleFamilyDowngradeFree);
 app.post("/api/family/sos-broadcast", handleFamilySosBroadcast);
 
+app.get("/api/admin/promo-codes", async (req, res) => {
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error });
+  try {
+    const snap = await adminDb.collection("promoCodes").get();
+    const items = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }))
+      .sort((x: any, y: any) => String(y.createdAt || "").localeCompare(String(x.createdAt || "")));
+    return res.json({ success: true, items });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.post("/api/admin/promo-codes", async (req, res) => {
   const authUser = await verifyFounderAuth(req);
   if (!authUser.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error });
 
-  const { code, discountPercentage, discountXof, maxUses } = req.body;
+  const { code, discountPercentage, discountXof, maxUses, expiresAt } = req.body || {};
   if (!code || typeof code !== 'string') return res.status(400).json({ success: false, error: "Code promo invalide" });
-
   const cleanCode = code.trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,32}$/.test(cleanCode)) return res.status(400).json({ success: false, error: "Le code doit faire 3 à 32 caractères (lettres, chiffres, - ou _)." });
+  const pct = Number(discountPercentage || 0);
+  const fixed = Number(discountXof || 0);
+  if (!Number.isFinite(pct) || !Number.isFinite(fixed) || pct < 0 || pct > 100 || fixed < 0) return res.status(400).json({ success: false, error: "Réduction invalide (pourcentage de 0 à 100, ou montant en francs positif)." });
+  if (!(pct > 0) && !(fixed > 0)) return res.status(400).json({ success: false, error: "Indique une réduction en pourcentage OU en francs." });
+  if (pct > 0 && fixed > 0) return res.status(400).json({ success: false, error: "Choisis soit un pourcentage, soit un montant, pas les deux." });
+  const uses = Number(maxUses || 100);
+  if (!Number.isFinite(uses) || uses < 1 || uses > 1000000) return res.status(400).json({ success: false, error: "Nombre d'utilisations invalide." });
+  let expIso: string | null = null;
+  if (expiresAt) {
+    const t = new Date(String(expiresAt)).getTime();
+    if (!Number.isFinite(t) || t <= Date.now()) return res.status(400).json({ success: false, error: "La date d'expiration doit être dans le futur." });
+    expIso = new Date(t).toISOString();
+  }
+
   try {
-    await adminDb.collection("promoCodes").doc(cleanCode).set({
+    const ref = adminDb.collection("promoCodes").doc(cleanCode);
+    const existing = await ref.get();
+    if (existing.exists) return res.status(409).json({ success: false, error: "Ce code existe déjà." });
+    await ref.set({
       code: cleanCode,
-      discountPercentage: discountPercentage || 0,
-      discountXof: discountXof || 0,
-      maxUses: maxUses || 100,
+      discountPercentage: pct,
+      discountXof: fixed,
+      maxUses: Math.floor(uses),
       usesCount: 0,
       active: true,
+      ...(expIso ? { expiresAt: expIso } : {}),
       createdAt: new Date().toISOString(),
       createdBy: authUser.email || authUser.uid
     });
@@ -3168,21 +3184,46 @@ app.post("/api/admin/promo-codes", async (req, res) => {
   }
 });
 
+app.post("/api/admin/promo-codes/:code/active", async (req, res) => {
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error });
+  const cleanCode = String(req.params.code || "").trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,32}$/.test(cleanCode) || typeof req.body?.active !== "boolean") return res.status(400).json({ success: false, error: "Demande invalide." });
+  try {
+    const ref = adminDb.collection("promoCodes").doc(cleanCode);
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ success: false, error: "Code introuvable." });
+    await ref.set({ active: req.body.active, updatedAt: new Date().toISOString() }, { merge: true });
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.post("/api/admin/commissions", async (req, res) => {
   const authUser = await verifyFounderAuth(req);
   if (!authUser.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error });
 
-  const { partnerId, partnerName, totalAmount, commissionRate } = req.body;
-  if (!partnerId || !totalAmount || totalAmount <= 0) {
+  const { partnerId, partnerName, totalAmount, commissionRate, idempotencyKey } = req.body || {};
+  if (!partnerId || typeof partnerId !== "string" || !totalAmount || !(Number(totalAmount) > 0) || Number(totalAmount) > 100000000) {
     return res.status(400).json({ success: false, error: "Données de commission invalides." });
   }
 
   const rate = commissionRate !== undefined ? Number(commissionRate) : 10;
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+    return res.status(400).json({ success: false, error: "Taux de commission invalide (0 à 100)." });
+  }
   const commissionAmount = (totalAmount * rate) / 100;
   const partnerShare = totalAmount - commissionAmount;
 
   try {
-    const entryId = `cld_comm_${Date.now()}`;
+    // Clé anti-doublon : un double clic ou un renvoi ne peut jamais enregistrer deux fois la même commission
+    const safeKey = typeof idempotencyKey === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(idempotencyKey) ? idempotencyKey : null;
+    const entryId = safeKey ? `cld_comm_${safeKey}` : `cld_comm_${Date.now()}`;
+    if (safeKey) {
+      const dup = await adminDb.collection("creditLedger").doc(entryId).get();
+      if (dup.exists) return res.status(409).json({ success: false, error: "Cette commission a déjà été enregistrée." });
+    }
     const now = new Date().toISOString();
     
     const batch = adminDb.batch();
@@ -4520,6 +4561,7 @@ let activePromptConfig: {
     checkScamSignal: true,
     analyzeSuspiciousMessage: true,
     getFloodRisk: true,
+    getZoneHeat: true,
     getOutageStatus: true,
     estimateCeremonyBudget: true,
     getVendorTrust: true,
@@ -4998,6 +5040,7 @@ function subscribeToEnginePromptConfig() {
               checkScamSignal: true,
               analyzeSuspiciousMessage: true,
               getFloodRisk: true,
+    getZoneHeat: true,
               getOutageStatus: true,
               estimateCeremonyBudget: true,
               getVendorTrust: true,
@@ -5671,6 +5714,7 @@ app.post("/api/admin/engine/save-prompt-config", async (req, res) => {
       checkScamSignal: true,
       analyzeSuspiciousMessage: true,
       getFloodRisk: true,
+    getZoneHeat: true,
       getOutageStatus: true,
       estimateCeremonyBudget: true,
       getVendorTrust: true,
@@ -8634,15 +8678,6 @@ app.post("/api/missing-persons/:id/report", handleReportMissingPerson);
 app.post("/api/missing-persons/:id/withdraw", handleWithdrawMissingPerson);
 app.get("/api/admin/missing-persons", handleFounderListMissingPersons);
 app.post("/api/admin/missing-persons/:id/moderate", handleFounderModerateMissingPerson);
-app.post("/api/admin/missing-persons/purge-photos", async (req, res) => {
-  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
-  if (!authUser || !isSupremeFounderUid(authUser.uid)) {
-    return res.status(403).json({ success: false, error: "FORBIDDEN", message: "Accès réservé au Fondateur." });
-  }
-  const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : adminDb;
-  const result = await purgeExpiredMissingPersonPhotos(db);
-  return res.json({ success: true, ...result });
-});
 
 const ALLOWED_OUTAGE_TYPES = new Set(['EAU', 'ELECTRICITE', 'RESEAU', 'SODECI', 'CIE', 'COUPURE', 'AUTRE', 'INTERNET', 'TELECOM', 'GAZ']);
 const outageReportGlobalRateLimitMap = new Map<string, number[]>();
@@ -9361,6 +9396,13 @@ app.post("/api/auth/phone/verify", async (req, res) => {
 });
 
 // Liaisons citoyennes (utilisateurs authentifiés via token Firebase)
+
+// Un numéro déjà lié une fois à un compte (même délié depuis) ne peut plus jamais être lié à un AUTRE compte.
+const PHONE_RESERVED_MESSAGE = "Ce numéro a déjà été utilisé sur un autre compte. Il ne peut plus être lié à un autre compte.";
+function isPhoneReservedByOtherAccount(linkData: any, uid: string): boolean {
+  return Boolean(linkData && linkData.userId && linkData.userId !== uid);
+}
+
 app.post("/api/phone/link/request", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
@@ -9418,8 +9460,8 @@ app.post("/api/phone/link/request", async (req, res) => {
     const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
     if (existingLinkSnap.exists) {
       const linkData = existingLinkSnap.data();
-      if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== authUser.uid) {
-        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+      if (isPhoneReservedByOtherAccount(linkData, authUser.uid)) {
+        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: PHONE_RESERVED_MESSAGE });
       }
     }
 
@@ -9503,8 +9545,8 @@ app.post("/api/phone/link/verify", async (req, res) => {
     const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
     if (existingLinkSnap.exists) {
       const linkData = existingLinkSnap.data();
-      if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== authUser.uid) {
-        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+      if (isPhoneReservedByOtherAccount(linkData, authUser.uid)) {
+        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: PHONE_RESERVED_MESSAGE });
       }
     }
 
@@ -9514,14 +9556,15 @@ app.post("/api/phone/link/verify", async (req, res) => {
       .where("phoneHash", "==", phoneHash)
       .where("status", "==", "PENDING")
       .orderBy("createdAt", "desc")
-      .limit(1)
+      .limit(5)
       .get();
 
-    if (challengesSnap.empty) {
+    const linkChallengeDoc = challengesSnap.docs.find(d => (d.data() as any).purpose !== "UNLINK");
+    if (!linkChallengeDoc) {
       return res.status(404).json({ success: false, error: "NO_PENDING_CHALLENGE", message: "Aucun défi OTP en cours pour ce numéro." });
     }
 
-    const challengeDoc = challengesSnap.docs[0];
+    const challengeDoc = linkChallengeDoc;
     const challenge = challengeDoc.data() as any;
     const challengeRef = challengeDoc.ref;
 
@@ -9588,25 +9631,123 @@ app.get("/api/phone/link/status", async (req, res) => {
   }
 });
 
+// Déliage d'un numéro : étape 1 — le citoyen retape son numéro, un code est envoyé par SMS à ce numéro.
+app.post("/api/phone/link/unlink-request", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+  if (rejectIfEmailUnverified(res, authUser)) return;
+  if (!adminDb) return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  const { phone } = req.body || {};
+  if (!phone) return res.status(400).json({ success: false, error: "PHONE_REQUIRED", message: "Numéro de téléphone requis." });
+  try {
+    const rl = await consumeFirestoreRateLimit({ scope: "phone_unlink_request_user", subject: authUser.uid, max: 6, windowMs: 60 * 60 * 1000 } as any);
+    if (!rl.allowed) return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes. Réessaie plus tard." });
+  } catch {
+    return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
+  }
+  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const phoneHash = hashPhoneNumber(normalizedPhone);
+  const phoneLast3 = getPhoneLast3(normalizedPhone);
+  try {
+    const linkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
+    const link = linkSnap.exists ? (linkSnap.data() as any) : null;
+    if (!link || link.status !== "ACTIVE" || link.userId !== authUser.uid) {
+      return res.status(400).json({ success: false, error: "NOT_YOUR_NUMBER", message: "Ce numéro n'est pas le numéro lié à ton compte." });
+    }
+    const now = Date.now();
+    const recent = await adminDb.collection("otpChallenges")
+      .where("userId", "==", authUser.uid)
+      .where("phoneHash", "==", phoneHash)
+      .where("createdAt", ">=", new Date(now - 3600 * 1000).toISOString())
+      .get();
+    const sixtySecondsAgo = new Date(now - 60 * 1000).toISOString();
+    if (recent.docs.some(d => { const x: any = d.data(); return x.status === "PENDING" && x.createdAt >= sixtySecondsAgo; })) {
+      return res.status(429).json({ success: false, error: "COOLDOWN_ACTIVE", message: "Veuillez patienter 60 secondes avant de demander un nouveau code." });
+    }
+    if (recent.size >= 3) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes (maximum 3 par heure)." });
+    }
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const challengeId = `${authUser.uid}_${phoneHash}_unlink_${now}`;
+    await adminDb.collection("otpChallenges").doc(challengeId).set({
+      phoneHash,
+      userId: authUser.uid,
+      otpHash: hashOtp(otp),
+      attempts: 0,
+      expiresAt: new Date(now + 5 * 60 * 1000).toISOString(),
+      status: "PENDING",
+      purpose: "UNLINK",
+      createdAt: new Date(now).toISOString()
+    });
+    const founderAuth = await verifyFounderAuth(req);
+    const isTestNumber = activeEngineConfig.otpTestNumbers && activeEngineConfig.otpTestNumbers.includes(normalizedPhone);
+    if (founderAuth.authorized && isTestNumber) {
+      return res.json({ success: true, phoneLast3, testOtp: otp, message: "Code généré (mode test fondateur)." });
+    }
+    const smsOutcome = await sendOtpBySms(normalizedPhone, otp);
+    if (!smsOutcome.sent) {
+      await adminDb.collection("otpChallenges").doc(challengeId).delete().catch(() => {});
+      return res.status(200).json({ success: false, error: "SMS_UNAVAILABLE", message: smsOutcome.reason || "La vérification par SMS n'est pas encore disponible." });
+    }
+    return res.json({ success: true, phoneLast3, smsSent: true, message: "Code envoyé par SMS. Il est valable 5 minutes." });
+  } catch (err: any) {
+    console.error("[Phone Unlink Request] Erreur:", err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+  }
+});
+
+// Déliage d'un numéro : étape 2 — le code SMS est obligatoire. Le numéro reste réservé à ce compte (jamais réutilisable par un autre).
 app.post("/api/phone/link/unlink", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
   }
-
-  if (!adminDb) {
-    return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  if (!adminDb) return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  const { phone, code } = req.body || {};
+  if (!phone || !code) {
+    return res.status(400).json({ success: false, error: "PARAMS_MISSING", message: "Numéro et code reçu par SMS requis." });
   }
-
+  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const phoneHash = hashPhoneNumber(normalizedPhone);
+  const cleanOtp = String(code).trim();
   try {
-    const linksSnap = await adminDb.collection("phoneLinks").where("userId", "==", authUser.uid).get();
-    const batch = adminDb.batch();
-    linksSnap.forEach(doc => {
-      batch.delete(doc.ref);
-    });
-    await batch.commit();
-
-    return res.json({ success: true, message: "Liaisons de téléphone supprimées avec succès." });
+    const linkRef = adminDb.collection("phoneLinks").doc(phoneHash);
+    const linkSnap = await linkRef.get();
+    const link = linkSnap.exists ? (linkSnap.data() as any) : null;
+    if (!link || link.status !== "ACTIVE" || link.userId !== authUser.uid) {
+      return res.status(400).json({ success: false, error: "NOT_YOUR_NUMBER", message: "Ce numéro n'est pas le numéro lié à ton compte." });
+    }
+    const snap = await adminDb.collection("otpChallenges")
+      .where("userId", "==", authUser.uid)
+      .where("phoneHash", "==", phoneHash)
+      .where("status", "==", "PENDING")
+      .orderBy("createdAt", "desc")
+      .limit(5)
+      .get();
+    const doc = snap.docs.find(d => (d.data() as any).purpose === "UNLINK");
+    if (!doc) return res.status(404).json({ success: false, error: "NO_PENDING_CHALLENGE", message: "Aucun code en cours. Demande d'abord un code." });
+    const challenge = doc.data() as any;
+    if (new Date(challenge.expiresAt).getTime() < Date.now()) {
+      await doc.ref.update({ status: "EXPIRED" });
+      return res.status(400).json({ success: false, error: "OTP_EXPIRED", message: "Ce code a expiré. Demande un nouveau code." });
+    }
+    const attempts = challenge.attempts || 0;
+    if (attempts >= 5) {
+      await doc.ref.update({ status: "INVALIDATED" });
+      return res.status(429).json({ success: false, error: "TOO_MANY_ATTEMPTS", message: "Trop d'essais. Demande un nouveau code." });
+    }
+    const a = Buffer.from(hashOtp(cleanOtp), "utf8");
+    const b = Buffer.from(String(challenge.otpHash), "utf8");
+    if (!(a.length === b.length && crypto.timingSafeEqual(a, b))) {
+      await doc.ref.update({ attempts: attempts + 1, ...(attempts + 1 >= 5 ? { status: "INVALIDATED" } : {}) });
+      return res.status(400).json({ success: false, error: "INVALID_OTP", message: "Code incorrect." });
+    }
+    await doc.ref.update({ status: "VERIFIED" });
+    // On garde la trace (réservation du numéro à ce compte) : statut UNLINKED, userId conservé.
+    await linkRef.set({ ...link, status: "UNLINKED", unlinkedAt: new Date().toISOString() });
+    return res.json({ success: true, message: "Numéro délié. Il reste réservé à ton compte." });
   } catch (err: any) {
     console.error("[Phone Link Unlink] Erreur:", err);
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
@@ -9648,8 +9789,8 @@ app.post("/api/founder/ussd/test-link-otp", async (req, res) => {
       const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
       if (existingLinkSnap.exists) {
         const linkData = existingLinkSnap.data();
-        if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== targetUserId) {
-          return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+        if (isPhoneReservedByOtherAccount(linkData, targetUserId)) {
+          return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: PHONE_RESERVED_MESSAGE });
         }
       }
     } catch (e) {}
@@ -9717,8 +9858,8 @@ app.post("/api/founder/ussd/verify-link-otp", async (req, res) => {
     const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
     if (existingLinkSnap.exists) {
       const linkData = existingLinkSnap.data();
-      if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== targetUid) {
-        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+      if (isPhoneReservedByOtherAccount(linkData, targetUid)) {
+        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: PHONE_RESERVED_MESSAGE });
       }
     }
 
@@ -12168,6 +12309,37 @@ QUESTION :
             activeIncidentsCount: activeFloodIncidents.length,
             incidents: activeFloodIncidents,
             message: activeFloodIncidents.length > 0 ? `${activeFloodIncidents.length} risque(s) d'inondation ou d'éboulement actif(s).` : "Aucun risque d'inondation ou d'éboulement actif signalé."
+          };
+
+        } else if (fc.name === "getZoneHeat") {
+          // Carte de chaleur : comptage anonyme des signalements des 30 derniers jours par quartier (aucune donnée personnelle)
+          const zoneCounts: Record<string, number> = {};
+          let totalZoneIncidents = 0;
+          if (adminDb) {
+            const zoneCutoffIso = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+            const zoneSnap = await adminDb.collection("incidents").where("createdAt", ">=", zoneCutoffIso).limit(1500).get();
+            const cityFilter = String(fc.args?.city || '').trim().toLowerCase();
+            zoneSnap.forEach(d => {
+              const data = d.data();
+              const zone = String(data.district || data.communeId || data.city || '').trim();
+              if (!zone) return;
+              if (cityFilter && !String(data.city || data.cityId || zone).toLowerCase().includes(cityFilter)) return;
+              zoneCounts[zone] = (zoneCounts[zone] || 0) + 1;
+              totalZoneIncidents++;
+            });
+          }
+          const hotZones = Object.entries(zoneCounts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5)
+            .map(([zone, count]) => ({ zone, signalements: count, niveau: count >= 10 ? 'vigilance renforcée' : count >= 4 ? 'à surveiller' : 'calme' }));
+          toolOutput = {
+            success: true,
+            periodeJours: 30,
+            totalSignalements: totalZoneIncidents,
+            zones: hotZones,
+            message: hotZones.length > 0
+              ? "Zones classées d'après les signalements citoyens des 30 derniers jours (indicatif, pas une certitude)."
+              : "Aucun signalement récent classé par quartier : pas assez de données pour une carte de chaleur."
           };
 
         } else if (fc.name === "getOutageStatus") {
@@ -18569,6 +18741,29 @@ async function startServer() {
     founderUid: FOUNDER_UID,
     pushFounder: (title, body, data) => { sendFounderPushNotification(title, body, data).catch(() => {}); }
   });
+  registerSentinelIdentityRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticate: (req: any) => authenticateFirebaseRequest(req),
+    verifyFounderAuth,
+  });
+  registerUserDossierRoutes(app, {
+    getAdminDb: () => adminDb,
+    getAdminAuth: () => adminAuth,
+    verifyFounderAuth,
+    isProtectedAccount: (uid: string, userData: any, email?: string | null) =>
+      uid === 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2' ||
+      isSupremeFounderUid(uid) ||
+      userData?.isFounder === true ||
+      userData?.role === 'SUPER_FOUNDER' ||
+      userData?.role === 'FOUNDER' ||
+      Boolean(email && isFounderEmailHash(email)),
+  });
+  registerRaphaelProposalRoutes(app, {
+    getAdminDb: () => adminDb,
+    verifyFounderAuth,
+    getGeminiClient,
+    skillTitles: () => SERVER_INITIAL_SKILL_TREE.map((n: any) => String(n.title || n.name || n.id)),
+  });
   registerFounderGateRoutes(app, {
     getAdminDb: () => adminDb,
     authenticateFirebaseRequest,
@@ -19317,26 +19512,7 @@ async function startServer() {
     }
   });
 
-  // 5. Admin / Founder: Purge manuelle des fichiers de vérification expirés
-  const handlePurgeRequest = async (req: any, res: any) => {
-    try {
-      const auth = await verifyFounderAuth(req);
-      if (!auth.authorized) {
-        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
-      }
-      const result = await purgeExpiredVerificationFiles();
-      return res.json({
-        success: true,
-        message: `Purge effectuée avec succès. Demandes purgées : ${result.purgedRequestsCount}, Fichiers supprimés : ${result.deletedFilesCount}`,
-        ...result
-      });
-    } catch (err: any) {
-      console.error("[Admin Verification Purge Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur de purge." });
-    }
-  };
-  app.post("/api/admin/verification/purge", handlePurgeRequest);
-  app.post("/api/admin/verification/purge-now", handlePurgeRequest);
+  // (La purge des fichiers de vérification expirés est automatique : tous les jours à 03h00.)
 
   // 6. Admin / Founder: Lien signé pour visualiser les pièces d'identité / RCCM dans le bucket privé
   app.get("/api/admin/verification/signed-url", async (req, res) => {
@@ -22485,6 +22661,22 @@ async function startServer() {
       const uid = authUser.uid;
       const nowIso = new Date().toISOString();
 
+      // Avatars « Réservé aux Sentinelles » : achat refusé aux autres citoyens (le Fondateur est exempté)
+      try {
+        const sentinelCatSnap = await adminDb.collection("avatarCatalog").doc(cleanAvatarId).get();
+        if (sentinelCatSnap.exists && sentinelCatSnap.data()?.sentinelOnly === true) {
+          const founderOk = (await verifyFounderAuth(req).catch(() => ({ authorized: false }))).authorized;
+          if (!founderOk) {
+            const sp = await adminDb.collection("sentinelProfiles").doc(uid).get();
+            if (!sp.exists || String(sp.data()?.status || "") !== "ACTIVE") {
+              return res.status(403).json({ success: false, error: "Cet avatar est réservé aux Sentinelles." });
+            }
+          }
+        }
+      } catch (e) {
+        console.warn("[avatars/purchase] sentinelOnly check:", e);
+      }
+
       const keyDocId = rawKey ? `avatar_buy_${uid}_${rawKey}` : null;
 
       // Vérification idempotence avant transaction
@@ -22716,13 +22908,112 @@ async function startServer() {
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
 
       const result = await executeEnsurePublicPseudo(adminDb, authUser);
-      return res.json(result);
+      let publicId = '';
+      try { publicId = await executeEnsurePublicId(adminDb, authUser.uid); } catch (e) { console.warn("[PublicId] attribution différée :", (e as any)?.message || e); }
+      return res.json({ ...result, publicId });
     } catch (err: any) {
       if (err.message === "TX_DOC_MISSING") {
         return res.status(409).json({ success: false, retry: true });
       }
       console.error("[Ensure Public Pseudo Error]:", err);
       return res.status(500).json({ success: false, error: "Impossible d'attribuer le pseudo pour le moment." });
+    }
+  });
+
+  // POST /api/founder/backfill-public-ids : donne un identifiant public aléatoire aux comptes qui n'en ont pas encore (Fondateur uniquement)
+  app.post("/api/founder/backfill-public-ids", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const founderCheck = await verifyFounderAuth(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      let done = 0, skipped = 0, failed = 0;
+      let last: any = null;
+      const startedAt = Date.now();
+      // Pages de 200 comptes ; arrêt prudent avant la limite de temps, le Fondateur peut relancer
+      while (Date.now() - startedAt < 40000) {
+        let q: any = adminDb.collection("users").orderBy("__name__").limit(200);
+        if (last) q = q.startAfter(last);
+        const page = await q.get();
+        if (page.empty) return res.json({ success: true, finished: true, done, skipped, failed });
+        for (const d of page.docs) {
+          last = d;
+          if (typeof d.data()?.publicId === 'string' && d.data().publicId) { skipped++; continue; }
+          try { const id = await executeEnsurePublicId(adminDb, d.id); if (id) done++; else skipped++; } catch { failed++; }
+        }
+      }
+      return res.json({ success: true, finished: false, done, skipped, failed, note: "Relance pour continuer." });
+    } catch (err: any) {
+      console.error("[Backfill Public Ids Error]:", err);
+      return res.status(500).json({ success: false, error: "Rattrapage impossible pour le moment." });
+    }
+  });
+
+  // POST /api/founder/backfill-author-public-ids : ajoute authorPublicId (identifiant aléatoire) aux anciens incidents, publications et commentaires.
+  // N'enlève RIEN (authorId reste en place) ; reprise possible grâce aux curseurs renvoyés.
+  app.post("/api/founder/backfill-author-public-ids", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const founderCheck = await verifyFounderAuth(req);
+      if (!founderCheck.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+
+      const cursorsIn = (req.body && typeof req.body.cursors === 'object' && req.body.cursors) || {};
+      const cursors: Record<string, string> = {
+        incidents: String(cursorsIn.incidents || ''),
+        publications: String(cursorsIn.publications || ''),
+        comments: String(cursorsIn.comments || '')
+      };
+      const finished: Record<string, boolean> = { incidents: false, publications: false, comments: false };
+      const idCache = new Map<string, string>();
+      const resolveId = async (uid: string): Promise<string> => {
+        if (idCache.has(uid)) return idCache.get(uid)!;
+        let id = '';
+        try {
+          const u = await adminDb!.collection("users").doc(uid).get();
+          if (u.exists) {
+            id = typeof u.data()?.publicId === 'string' ? u.data()!.publicId : '';
+            if (!id) id = await executeEnsurePublicId(adminDb, uid);
+          }
+        } catch { id = ''; }
+        idCache.set(uid, id);
+        return id;
+      };
+      const startedAt = Date.now();
+      let updated = 0, skipped = 0;
+      const makeQuery = (name: string) => {
+        let q: any = name === 'comments'
+          ? adminDb!.collectionGroup("comments").orderBy("__name__").limit(200)
+          : adminDb!.collection(name).orderBy("__name__").limit(200);
+        if (cursors[name]) q = q.startAfter(name === 'comments' ? adminDb!.doc(cursors[name]) : cursors[name]);
+        return q;
+      };
+      for (const name of ["incidents", "publications", "comments"]) {
+        while (!finished[name] && Date.now() - startedAt < 35000) {
+          const page = await makeQuery(name).get();
+          if (page.empty) { finished[name] = true; break; }
+          const batch = adminDb.batch();
+          let inBatch = 0;
+          for (const d of page.docs) {
+            cursors[name] = name === 'comments' ? d.ref.path : d.id;
+            const data = d.data();
+            const authorId = typeof data?.authorId === 'string' ? data.authorId : '';
+            if (!authorId || data?.authorPublicId) { skipped++; continue; }
+            const pid = await resolveId(authorId);
+            if (!pid) { skipped++; continue; }
+            batch.update(d.ref, { authorPublicId: pid });
+            inBatch++; updated++;
+          }
+          if (inBatch > 0) await batch.commit();
+        }
+      }
+      const allDone = finished.incidents && finished.publications && finished.comments;
+      return res.json({ success: true, finished: allDone, updated, skipped, cursors });
+    } catch (err: any) {
+      console.error("[Backfill Author Public Ids Error]:", err);
+      return res.status(500).json({ success: false, error: "Rattrapage impossible pour le moment." });
     }
   });
 
@@ -25697,6 +25988,41 @@ export async function executeEnsureUserProfile(
   return { success: true, ...result };
 }
 
+/**
+ * Identifiant public aléatoire et stable d'un compte (étape 1 de la protection de l'UID).
+ * - stocké dans users/{uid}.publicId (écrit uniquement par le serveur) ;
+ * - table de correspondance privée publicIdOwners/{publicId} -> { uid } (aucun accès client).
+ * Ne modifie aucun contenu public existant.
+ */
+export async function executeEnsurePublicId(db: any, uid: string): Promise<string> {
+  if (!uid) return '';
+  const userRef = db.collection("users").doc(uid);
+  let result = '';
+  await db.runTransaction(async (tx: any) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) return; // profil pas encore créé : on réessaiera à la prochaine connexion
+    const existing = snap.data()?.publicId;
+    if (typeof existing === 'string' && /^p[0-9a-f]{16}$/.test(existing)) {
+      result = existing;
+      const ownerRef = db.collection("publicIdOwners").doc(existing);
+      const ownerSnap = await tx.get(ownerRef);
+      if (!ownerSnap.exists) tx.set(ownerRef, { uid, createdAt: new Date().toISOString() });
+      return;
+    }
+    let candidate = '';
+    for (let i = 0; i < 5; i++) {
+      const c = 'p' + crypto.randomBytes(8).toString('hex');
+      const ownerSnap = await tx.get(db.collection("publicIdOwners").doc(c));
+      if (!ownerSnap.exists) { candidate = c; break; }
+    }
+    if (!candidate) throw new Error("PUBLIC_ID_COLLISION");
+    tx.update(userRef, { publicId: candidate });
+    tx.set(db.collection("publicIdOwners").doc(candidate), { uid, createdAt: new Date().toISOString() });
+    result = candidate;
+  });
+  return result;
+}
+
 export async function executeEnsurePublicPseudo(
   db: any,
   authUser: { uid: string; email?: string | null }
@@ -26768,6 +27094,7 @@ export async function handleSendVerificationEmail(req: express.Request, res: exp
     // 4 & 6. Vérification de RESEND_API_KEY et génération du lien de validation via Admin SDK
     const resendApiKey = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
     if (!resendApiKey) {
+      console.error("[verify-email] RESEND_API_KEY absente sur le serveur : repli sur l'e-mail Firebase");
       return res.status(503).json({
         success: false,
         error: "Service d'envoi d'e-mail temporairement indisponible."
@@ -26825,14 +27152,19 @@ export async function handleSendVerificationEmail(req: express.Request, res: exp
       });
 
       if (!resendResponse.ok) {
+        // Journal de diagnostic (jamais la clé ni le lien) : code + raison donnée par Resend + domaine du destinataire
+        const reason = await resendResponse.text().catch(() => "");
+        console.error("[verify-email] Resend a refusé l'envoi", resendResponse.status, reason.slice(0, 300), "domaine:", accountEmail.split("@")[1] || "?");
         return res.status(503).json({
           success: false,
           error: "Service d'envoi d'e-mail temporairement indisponible."
         });
       }
 
+      console.log("[verify-email] envoyé via Resend, domaine:", accountEmail.split("@")[1] || "?");
       return res.status(200).json({ success: true });
-    } catch {
+    } catch (sendErr: any) {
+      console.error("[verify-email] erreur réseau Resend:", sendErr?.message || sendErr);
       return res.status(503).json({
         success: false,
         error: "Service d'envoi d'e-mail temporairement indisponible."

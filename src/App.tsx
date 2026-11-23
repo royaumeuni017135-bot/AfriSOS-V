@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { isCityNotDeployed, notDeployedMessage } from './utils/cityAccess';
 import { X } from 'lucide-react';
 import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
 import { SentinelPassVerificationView } from './components/Views/SentinelPassVerificationView';
@@ -53,6 +54,7 @@ import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { OfflineBanner } from './components/OfflineBanner';
 import { SplashScreen } from './components/auth/SplashScreen';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
+import { AccountNoticeOverlay } from './components/AccountNoticeOverlay';
 import { SignOutConfirmationModal } from './components/auth/SignOutConfirmationModal';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
@@ -394,6 +396,15 @@ function MainAppContent() {
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  // Garde centrale : une ville pas encore déployée ne peut pas être choisie par un citoyen, d'où que vienne la demande
+  const handleCityChange = (city: CityPreset) => {
+    if (isCityNotDeployed(city)) {
+      showToast(notDeployedMessage(city.name));
+      return;
+    }
+    setSelectedCity(city);
   };
 
   useEffect(() => {
@@ -1756,6 +1767,7 @@ function MainAppContent() {
 
       {/* Auth Required Modal Popup */}
       <AuthRequiredModal />
+      <AccountNoticeOverlay onContact={() => changeView('help')} />
 
       {/* Sign Out Confirmation Modal Popup */}
       <SignOutConfirmationModal />
@@ -1932,7 +1944,7 @@ function MainAppContent() {
           <>
             <Header
               selectedCity={selectedCity}
-              onCityChange={setSelectedCity}
+              onCityChange={handleCityChange}
               onOpenCityMenu={() => setIsZoneModalOpen(true)}
               criticalAlertsCount={headerCriticalAlertsCount}
               activeAlertsCount={headerActiveAlertsCount}
@@ -2285,7 +2297,7 @@ function MainAppContent() {
         {secondaryView === 'about' && (
           <ViewScrollContainer viewKey="sec_about" isActive={true} scrollable={true} padding={false} className="">
             <ModuleStatusGuard moduleId="about" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
-              <AboutAfriSOSView onBack={navigateBack} onOpenLegal={() => changeView('legal')} />
+              <AboutAfriSOSView onBack={navigateBack} onOpenLegal={() => changeView('legal')} onOpenFeedback={() => changeView('communications')} />
             </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
@@ -2429,7 +2441,7 @@ function MainAppContent() {
             user={user}
             incidents={incidents}
             selectedCity={selectedCity}
-            onCityChange={setSelectedCity}
+            onCityChange={handleCityChange}
             onNavigateTab={handleNavigateTab}
             initialFilter={homeFeedFilter}
             onOpenSOS={() => {
@@ -2480,7 +2492,7 @@ function MainAppContent() {
               user={user}
               incidents={incidents}
               selectedCity={selectedCity}
-              onCityChange={setSelectedCity}
+              onCityChange={handleCityChange}
               onNavigateTab={handleNavigateTab}
               initialFilter={homeFeedFilter}
               onOpenSOS={() => {
@@ -2733,7 +2745,7 @@ function MainAppContent() {
         onClose={() => setIsDrawerOpen(false)}
         user={user}
         selectedCity={selectedCity}
-        onCityChange={setSelectedCity}
+        onCityChange={handleCityChange}
         theme={theme}
         onOpenProfile={() => openTabFromDrawer('profile')}
         onOpenMap={() => openTabFromDrawer('map')}
@@ -2780,7 +2792,7 @@ function MainAppContent() {
         isOpen={isZoneModalOpen}
         onClose={() => setIsZoneModalOpen(false)}
         selectedCity={selectedCity}
-        onCityChange={setSelectedCity}
+        onCityChange={handleCityChange}
       />
 
       {/* Existing User Legal Consent Notice (Non-blocking) */}

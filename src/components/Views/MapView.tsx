@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { closeOnMap } from '../../services/MapClosureService';
+import { notDeployedMessage } from '../../utils/cityAccess';
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import { getPublicAuthorName, getSafePublicAvatar } from '../../utils/publicIdentity';
@@ -54,6 +56,7 @@ import {
 import { CopilotMapBottomSheet } from '../Copilot/CopilotMapBottomSheet';
 import { NeighborhoodVibeWidget } from '../NeighborhoodVibeWidget';
 import { VoiceReportButton } from '../VoiceReportButton';
+import { markVoiceReport } from '../../utils/voiceReportFlag';
 import { TerritoryNode } from '../../types/territory';
 import { correlateIncidentsIntoSituations, analyzeIncidentImpact } from '../../services/IntelligenceService';
 import { calculateIncidentTrust } from '../../services/IncidentTrustService';
@@ -212,6 +215,9 @@ export const MapView: React.FC<MapViewProps> = ({
   const [selectedPublication, setSelectedPublication] = useState<CitizenPublication | null>(null);
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
   const [selectedSOS, setSelectedSOS] = useState<SOSAlertData | null>(null);
+  // Fondateur : éléments clôturés sur la carte (masqués tout de suite) et relance de l'affichage des SOS
+  const [closedLocalIds, setClosedLocalIds] = useState<Set<string>>(() => new Set());
+  const [sosRefreshTick, setSosRefreshTick] = useState(0);
   const [selectedTerritoryNode, setSelectedTerritoryNode] = useState<TerritoryNode | null>(null);
   const [isTogglingTerritory, setIsTogglingTerritory] = useState(false);
   const [territoryRevision, setTerritoryRevision] = useState(0);
@@ -404,9 +410,9 @@ export const MapView: React.FC<MapViewProps> = ({
 
   // Filtrage territorial strict selon la ville sélectionnée
   const cityIncidents = React.useMemo(() => {
-    const raw = filterIncidentsForCity(incidents, selectedCity);
+    const raw = filterIncidentsForCity(incidents, selectedCity).filter(inc => !(inc as any).mapClosedAt && !closedLocalIds.has(inc.id));
     return IncidentRepository.isDemoMode() ? raw : raw.filter(inc => !isMockIncident(inc));
-  }, [incidents, selectedCity]);
+  }, [incidents, selectedCity, closedLocalIds]);
 
   // Liste unifiée des territoires géolocalisés (Communes et Villes avec coordonnées)
   const territoryNodesWithCoords = React.useMemo(() => {
@@ -997,6 +1003,7 @@ export const MapView: React.FC<MapViewProps> = ({
     // 6. PUBLICATIONS CITOYENNES GÉOLOCALISÉES GLOBALES (Communes à tous les utilisateurs & invités)
     if ((viewMode === 'publications' || activeFilter === 'publications' || activeFilter === 'all' || Boolean(focusedPublicationId)) && isModuleActive('map_publications')) {
       publications.forEach((pub) => {
+        if ((pub as any).mapClosedAt || closedLocalIds.has(pub.id)) return;
         if (isPublicationExpired(pub, incidents)) return;
         const pLat = pub.location?.lat ?? pub.location?.latitude;
         const pLng = pub.location?.lng ?? pub.location?.longitude;
@@ -1100,11 +1107,11 @@ export const MapView: React.FC<MapViewProps> = ({
       // 1. Périmètre rouge visible
       const circle = L.circle([tNode.lat, tNode.lng], {
         radius: tNode.type === 'VILLE' ? 3500 : 1800,
-        color: '#DC2626',
-        fillColor: '#EF4444',
-        fillOpacity: 0.18,
-        weight: 2,
-        dashArray: '6, 6'
+        color: '#9CA3AF',
+        fillColor: '#9CA3AF',
+        fillOpacity: 0.10,
+        weight: 1.5,
+        dashArray: '4, 6'
       }).addTo(group);
 
       // 2. Indication / cadenas rouge + X rouge
@@ -1115,9 +1122,10 @@ export const MapView: React.FC<MapViewProps> = ({
           gap: 5px;
           padding: 3px 8px;
           border-radius: 9999px;
-          background: rgba(18, 5, 5, 0.95);
-          border: 1.5px solid #EF4444;
-          box-shadow: 0 4px 14px rgba(220, 38, 38, 0.4);
+          background: rgba(55, 58, 64, 0.88);
+          border: 1px solid #9CA3AF;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+          opacity: 0.9;
           cursor: pointer;
           font-family: monospace;
           font-weight: 800;
@@ -1126,18 +1134,17 @@ export const MapView: React.FC<MapViewProps> = ({
           white-space: nowrap;
           pointer-events: auto;
         ">
-          <span style="font-size: 11px; color: #EF4444;">🔒</span>
-          <span style="font-weight: 900; color: #EF4444;">✕</span>
-          <span style="max-width: 90px; overflow: hidden; text-overflow: ellipsis; color: #FFFFFF;">${tNode.displayName}</span>
+          <span style="font-size: 11px; color: #D1D5DB;">🔒</span>
+          <span style="max-width: 90px; overflow: hidden; text-overflow: ellipsis; color: #E5E7EB;">${tNode.displayName}</span>
           <span style="
             font-size: 8px;
             padding: 1px 4px;
             border-radius: 4px;
             font-weight: 900;
-            background: rgba(239, 68, 68, 0.25);
-            color: #F87171;
-            border: 0.5px solid rgba(239, 68, 68, 0.4);
-          ">VERROUILLÉ</span>
+            background: rgba(156, 163, 175, 0.25);
+            color: #D1D5DB;
+            border: 0.5px solid rgba(156, 163, 175, 0.4);
+          ">BIENTÔT</span>
         </div>
       `;
 
@@ -1168,7 +1175,30 @@ export const MapView: React.FC<MapViewProps> = ({
       circle.on('click', handleTerritoryClick);
     });
 
-  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords]);
+  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords, closedLocalIds, sosRefreshTick]);
+
+  // Fondateur : clôturer directement depuis la carte (SOS, publication, incident), sans passer par le tableau Fondateur
+  const handleFounderClose = async (kind: 'sos' | 'publication' | 'incident', id: string) => {
+    if (!isFounderAuthorized || !id) return;
+    setGpsNotification('⏳ Clôture en cours…');
+    let res: { ok: boolean; error?: string };
+    if (kind === 'sos') {
+      res = await SOSRepository.resolveSOSAsAdmin(id, 'Clôturé depuis la carte par le Fondateur', 'Fondateur (carte)');
+    } else {
+      res = await closeOnMap(kind, id);
+    }
+    if (!res.ok) {
+      setGpsNotification(`❌ ${res.error || 'Clôture impossible.'}`);
+      setTimeout(() => setGpsNotification(null), 5000);
+      return;
+    }
+    setClosedLocalIds(prev => { const n = new Set(prev); n.add(id); return n; });
+    if (kind === 'sos') { setSelectedSOS(null); setSosRefreshTick(t => t + 1); }
+    if (kind === 'publication') setSelectedPublication(null);
+    if (kind === 'incident') setSelectedIncident(null);
+    setGpsNotification('✅ Clôturé : retiré de la carte (réactivable dans Centre d\'urgence → Clôturés)');
+    setTimeout(() => setGpsNotification(null), 4000);
+  };
 
   // Recentrage GPS réel via LocationService (Aucun fallback vers Abidjan ni coordonnées inventées)
   const handleRecenter = async () => {
@@ -1622,16 +1652,19 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
 
               {/* BOUTON FLOTTANT DE SIGNALEMENT VOCAL RAPIDE (Micro-interaction citoyenne en marchant) */}
-              <div
-                data-testid="map-voice-report-floating-container"
-                className={`absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+76px)] right-3 z-[470] animate-in fade-in ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}
-              >
-                <VoiceReportButton
-                  onTranscriptionComplete={(transcription) => {
-                    onOpenReport(transcription);
-                  }}
-                />
-              </div>
+              {isModuleCitizenVisible('map_voice_report') && (
+                <div
+                  data-testid="map-voice-report-floating-container"
+                  className={`absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+76px)] right-3 z-[470] animate-in fade-in ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}
+                >
+                  <VoiceReportButton
+                    onTranscriptionComplete={(transcription) => {
+                      markVoiceReport();
+                      onOpenReport(transcription);
+                    }}
+                  />
+                </div>
+              )}
 
               {/* BOUTON FLOTTANT D'ACCÈS RAPIDE À RAPHAËL (En bas à droite, au-dessus de la barre de navigation, sans conflit avec les contrôles ni les fiches) */}
               {isModuleCitizenVisible('copilot') && (
@@ -1889,7 +1922,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedIncident && (
         <div 
           id="map-selected-incident-sheet"
-          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet max-h-[70vh] overflow-y-auto overscroll-contain"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet max-h-[70vh] overflow-y-auto overscroll-contain"
         >
           {/* Header Bar */}
           <div className="flex items-start justify-between gap-2 mb-2">
@@ -2071,6 +2104,17 @@ export const MapView: React.FC<MapViewProps> = ({
               </button>
             </div>
           </div>
+
+          {isFounderAuthorized && (
+            <button
+              type="button"
+              id="map-founder-close-incident"
+              onClick={() => handleFounderClose('incident', selectedIncident.id)}
+              className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition-all"
+            >
+              <span>✅ Clôturer (retirer de la carte)</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -2080,7 +2124,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedAlert && (
         <div 
           id="map-selected-alert-sheet"
-          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -2156,7 +2200,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedSOS && (
         <div 
           id="map-selected-sos-sheet"
-          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border-2 border-red-500 text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border-2 border-red-500 text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -2240,6 +2284,17 @@ export const MapView: React.FC<MapViewProps> = ({
               <span>Appeler Secours (180)</span>
             </a>
           </div>
+
+          {isFounderAuthorized && (
+            <button
+              type="button"
+              id="map-founder-close-sos"
+              onClick={() => handleFounderClose('sos', selectedSOS.id)}
+              className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition-all"
+            >
+              <span>✅ Clôturer ce SOS (Fondateur)</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -2249,7 +2304,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedPublication && (
         <div 
           id="map-selected-publication-sheet"
-          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -2290,7 +2345,11 @@ export const MapView: React.FC<MapViewProps> = ({
             </button>
           </div>
 
-          <div className="relative rounded-2xl overflow-hidden bg-black border border-gray-800 light:border-[#E5E0D5] max-h-48 flex items-center justify-center" style={{ backgroundColor: '#09090b' }}>
+          {/* Miniature adaptée au contenu : le média remplit tout le cadre (aucune bande noire ou blanche) */}
+          <div
+            className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] w-full"
+            style={{ aspectRatio: selectedPublication.mediaType === 'PHOTO' ? '4 / 3' : '16 / 10', maxHeight: '11rem' }}
+          >
             {selectedPublication.mediaType === 'PHOTO' ? (
               <img
                 src={selectedPublication.mediaUrl}
@@ -2298,21 +2357,24 @@ export const MapView: React.FC<MapViewProps> = ({
                 draggable={false}
                 onContextMenu={(e) => e.preventDefault()}
                 style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                className="w-full max-h-48 object-cover mx-auto select-none"
+                className="absolute inset-0 w-full h-full object-cover select-none"
                 loading="lazy"
               />
             ) : (
               <video
+                key={selectedPublication.id}
                 src={selectedPublication.mediaUrl.includes('#') ? selectedPublication.mediaUrl : `${selectedPublication.mediaUrl}#t=0.1`}
                 poster={selectedPublication.posterUrl}
+                autoPlay
+                muted
+                loop
                 controls
                 playsInline
-                preload="metadata"
+                preload="auto"
                 controlsList="nodownload noremoteplayback"
                 disablePictureInPicture
                 onContextMenu={(e) => e.preventDefault()}
-                className="w-full max-h-48 bg-black object-contain"
-                style={{ backgroundColor: '#09090b' }}
+                className="absolute inset-0 w-full h-full object-cover"
               />
             )}
           </div>
@@ -2366,12 +2428,23 @@ export const MapView: React.FC<MapViewProps> = ({
               </button>
             )}
           </div>
+
+          {isFounderAuthorized && (
+            <button
+              type="button"
+              id="map-founder-close-publication"
+              onClick={() => handleFounderClose('publication', selectedPublication.id)}
+              className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition-all"
+            >
+              <span>✅ Clôturer (retirer de la carte)</span>
+            </button>
+          )}
         </div>
       )}
 
       {/* 5. FICHE DÉTAILLÉE DU TERRITOIRE SÉLECTIONNÉ (OPEN / LOCKED) */}
       {selectedTerritoryNode && (
-        <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-[420] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border-2 border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom-3 duration-200 space-y-3">
+        <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border-2 border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom-3 duration-200 space-y-3">
           <div className="flex items-start justify-between gap-2 border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
@@ -2384,9 +2457,9 @@ export const MapView: React.FC<MapViewProps> = ({
                     OPEN (ACTIF)
                   </span>
                 ) : (
-                  <span className="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-red-400"></span>
-                    LOCKED (VERROUILLÉ)
+                  <span className="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-full bg-gray-500/20 text-gray-400 border border-gray-500/30 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
+                    {isFounderAuthorized ? 'LOCKED (VERROUILLÉ)' : 'BIENTÔT DISPONIBLE'}
                   </span>
                 )}
               </div>
@@ -2471,7 +2544,9 @@ export const MapView: React.FC<MapViewProps> = ({
                 </p>
               ) : (
                 <p>
-                  🔒 <strong>Zone verrouillée :</strong> Le réseau AfriSOS n'est pas encore déployé sur cette zone lors de la phase de bêta fermée (réservée au Grand Abidjan).
+                  {isFounderAuthorized
+                    ? <>🔒 <strong>Zone verrouillée :</strong> Le réseau AfriSOS n'est pas encore déployé sur cette zone lors de la phase de bêta fermée (réservée au Grand Abidjan).</>
+                    : <>🌍 {notDeployedMessage(selectedTerritoryNode.displayName)}</>}
                 </p>
               )}
             </div>

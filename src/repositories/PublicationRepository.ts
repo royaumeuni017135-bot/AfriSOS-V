@@ -2,11 +2,12 @@ import { explainWriteDenied } from '../utils/writeDeniedExplainer';
 import { CitizenPublication, CitizenPublicationComment, PublicationDeliveryStatus } from '../types';
 import { auth, db } from '../config/firebase';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
-import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, getPublicAuthorName, generateStablePublicPseudo } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, getPublicAuthorName, generateStablePublicPseudo, isCitizenPublicPseudo } from '../utils/publicIdentity';
 import { isSupremeFounder, isFounderAuthor } from '../config/founder';
 import { UserRepository } from './UserRepository';
 import { AuthorReactionNotificationService } from '../services/AuthorReactionNotificationService';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
+import { stampAuthorPublicId } from '../services/PublicIdService';
 import { 
   collection, 
   doc, 
@@ -300,7 +301,7 @@ export class PublicationRepository {
       }
       if (!latestCitizenNameByAuthor.has(pub.authorId)) {
         const candidateName = getPublicAuthorName(pub);
-        if (candidateName && /^Veilleur[\s-]\d+/i.test(candidateName)) {
+        if (candidateName && isCitizenPublicPseudo(candidateName)) {
           latestCitizenNameByAuthor.set(pub.authorId, candidateName);
         }
       }
@@ -650,7 +651,7 @@ export class PublicationRepository {
       cleanForDb.likedBy = Array.isArray(initialPub.likedBy) ? initialPub.likedBy : [];
       cleanForDb.dislikedBy = Array.isArray(initialPub.dislikedBy) ? initialPub.dislikedBy : [];
       cleanForDb.comments = Array.isArray(initialPub.comments) ? initialPub.comments : [];
-      const cleanPayload = sanitizeForFirestore(cleanForDb);
+      const cleanPayload = sanitizeForFirestore(stampAuthorPublicId(cleanForDb, currentAuthUid));
 
       console.log('[PUB_LIFECYCLE] FIRESTORE_WRITE_START', {
         docId: initialPub.id,
@@ -1308,12 +1309,12 @@ export class PublicationRepository {
     if (db) {
       const commentRef = doc(db, 'publications', publicationId, 'comments', comment.id);
       const currentUid = auth?.currentUser?.uid;
-      const cleanComment = sanitizeForFirestore({
+      const cleanComment = sanitizeForFirestore(stampAuthorPublicId({
         ...comment,
         authorId: currentUid || comment.authorId,
         authorAvatar: getSafePublicAvatar(comment as any, comment.authorAvatar),
         content: comment.content // Normalisation sur content
-      });
+      }, currentUid));
 
       // Si setDoc échoue, aucune écriture locale n'est effectuée et l'erreur est relancée
       await setDoc(commentRef, cleanComment);

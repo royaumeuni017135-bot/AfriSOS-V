@@ -6,7 +6,7 @@ import { FavoriteRepository } from '../repositories/FavoriteRepository';
 import { NotificationRepository } from '../repositories/NotificationRepository';
 import { applyPointsToUser } from '../services/PointsService';
 import { BadgeService, checkAndUnlockBadges } from '../services/BadgeService';
-import { generateStablePublicPseudo, getSafePublicAvatar } from './publicIdentity';
+import { generateStablePublicPseudo, getSafePublicAvatar, isCitizenPublicPseudo } from './publicIdentity';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
 import { calculateInitialExpiresAt, calculateExtendedExpiresAtOnConfirmation } from '../config/expirationConfig';
 import { AlertEngine } from '../services/AlertCommandCenter';
@@ -549,7 +549,7 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
 
   const isFounderUser = currentUser ? PublicationService.isFounder(currentUser.email, currentUser) : false;
   const authorPseudo =
-    currentUser?.publicPseudo && /^Veilleur[\s-]\d+/i.test(currentUser.publicPseudo.trim())
+    currentUser?.publicPseudo && isCitizenPublicPseudo(currentUser.publicPseudo.trim())
       ? currentUser.publicPseudo.trim()
       : generateStablePublicPseudo(effectiveAuthorId, currentUser?.role, currentUser?.name, currentUser?.email);
   const publicAuthorName = isFounderUser ? (currentUser?.name || 'AfriSOS officiel') : authorPseudo;

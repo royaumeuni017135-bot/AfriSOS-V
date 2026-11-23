@@ -70,7 +70,7 @@ import { STYLE_CATALOG } from '../../shared/styleShop';
 import { StyleService } from '../../services/communityService';
 import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
-import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { NavigationConfigService, NavBarPosition, NavBarStyle } from '../../services/NavigationConfigService';
 
@@ -249,6 +249,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const appVersionState = useAppVersion();
   const { user: authUser, firebaseUser, isGuest, signInWithGoogle, signOutUser, updateUserProfile } = useAuth();
   const { getModule, getModuleStatus, isModuleVisible } = useModuleRegistry();
+  const themeOff = useFeatureBlocked('settings_theme');
+  const notifOff = useFeatureBlocked('settings_notifications');
+  const offlineOff = useFeatureBlocked('settings_offline');
   const isSentinelModuleActive = isModuleVisible('sentinel');
   const showCopilot = isModuleVisible('copilot');
   const showSupport = isModuleVisible('support');
@@ -1095,6 +1098,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </span>
         </button>
 
+        {!themeOff && (<>
         {/* Thèmes officiel */}
         <div className="space-y-2">
           <label className="text-[11px] font-bold text-gray-400 light:text-[#57524D] uppercase tracking-wider">
@@ -1154,6 +1158,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
         </div>
+
+        </>)}
 
         {/* Taille du texte */}
         <div className="space-y-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]/60">
@@ -1220,6 +1226,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* ==========================================
           ④ ALERTES ET NOTIFICATIONS
           ========================================== */}
+      {!notifOff && (
       <div className="p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-4">
         <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2">
           <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
@@ -1302,6 +1309,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* ==========================================
           ⑤ CONFIDENTIALITÉ ET SÉCURITÉ
@@ -1473,6 +1481,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
+              {!offlineOff && (
               <div className="flex items-center justify-between py-1">
                 <div>
                   <p className="font-semibold text-gray-300 light:text-[#171513]">Stockage local & Cache PWA</p>
@@ -1482,6 +1491,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Actif
                 </span>
               </div>
+              )}
             </div>
 
             <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-relaxed pt-1 border-t border-gray-800/30 light:border-[#E5E0D5]/30">

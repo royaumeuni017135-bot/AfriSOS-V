@@ -3,6 +3,12 @@ import { BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail, isSupremeFounder
 import { DEFAULT_SELLABLE_NUMBERS_SET, isEligibleWatcherNumber } from '../config/watcherNumbersConfig';
 
 export { BLACKLISTED_FOUNDER_EMAILS, isBlacklistedFounderEmail, isSupremeFounder };
+/** Nom public d'un citoyen : « Veilleur-XXX-XXX » ou, pour une Sentinelle, « S-nom-NNN ». */
+export function isCitizenPublicPseudo(value: unknown): boolean {
+  const s = String(value ?? '').trim();
+  return /^Veilleur[\s-]\d+/i.test(s) || /^S-[A-Za-z]{2,14}-\d{3}$/.test(s);
+}
+
 export const FOUNDER_FIXED_CITIZEN_PSEUDO = 'Veilleur-000-001';
 export const FOUNDER_UID = 'kdeTDfUnE9PlbxzXAA4o5d4gcVw2';
 export const FOUNDER_RESERVED_UIDS: readonly string[] = [
@@ -363,10 +369,10 @@ export function getPublicAuthorName(author?: {
   }
 
   // 3. Pour tout citoyen (y compris Sentinelle citoyenne) : uniquement le nom anonyme public (Veilleur ...)
-  if (author.publicPseudo && /^Veilleur[\s-]\d+/i.test(author.publicPseudo.trim())) {
+  if (author.publicPseudo && isCitizenPublicPseudo(author.publicPseudo.trim())) {
     return author.publicPseudo.trim();
   }
-  if (author.authorPseudo && /^Veilleur[\s-]\d+/i.test(author.authorPseudo.trim())) {
+  if (author.authorPseudo && isCitizenPublicPseudo(author.authorPseudo.trim())) {
     return author.authorPseudo.trim();
   }
 

@@ -17,6 +17,7 @@ interface AvatarShopModalProps {
   onClose: () => void;
   currentUserId: string;
   isFounder?: boolean;
+  isSentinel?: boolean;
   onSelectAvatar?: (avatarUrl: string) => void;
   userAvatarUrl?: string;
   currentFrameId?: string;
@@ -40,6 +41,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   onClose,
   currentUserId,
   isFounder = false,
+  isSentinel = false,
   onSelectAvatar,
   userAvatarUrl,
   currentFrameId,
@@ -132,6 +134,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   const processedCatalog = useMemo(() => {
     let list = catalog.filter(item => {
       if (item.status === 'HIDDEN' && !isFounder) return false;
+      if ((item as any).sentinelOnly && !isFounder && !isSentinel) return false;
       if (activeType !== 'all' && item.type !== activeType) return false;
       if (rarityFilter !== 'all' && item.rarity !== rarityFilter) return false;
       if (searchQuery.trim()) {
@@ -147,7 +150,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
     });
 
     return list;
-  }, [catalog, activeType, rarityFilter, searchQuery, sortBy, isFounder]);
+  }, [catalog, activeType, rarityFilter, searchQuery, sortBy, isFounder, isSentinel]);
 
   const pagedCatalog = useMemo(() => processedCatalog.slice(0, visibleCount), [processedCatalog, visibleCount]);
 
@@ -404,7 +407,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
               <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Aucun trésor trouvé</p>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-3 sm:gap-4">
+            <div className={isSentinel ? "grid grid-cols-4 sm:grid-cols-5 gap-2" : "grid grid-cols-3 gap-3 sm:gap-4"}>
               {pagedCatalog.map((item) => {
                 const effectivePrice = getEffectivePrice(item);
                 const offerActive = isOfferActive(item);

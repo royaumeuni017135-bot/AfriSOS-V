@@ -1,3 +1,4 @@
+import { findForbiddenProfileWord } from '../../utils/profileTextPolicy';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { MissionsPanel } from '../shared/MissionsPanel';
 import { InfoBubble } from '../ui/InfoBubble';
@@ -84,10 +85,15 @@ import {
   getSafePublicAvatar,
   DEFAULT_NEUTRAL_PUBLIC_AVATAR,
   PUBLIC_ROBOT_AVATARS,
-  isSimplePublicAvatarUrl
+  isSimplePublicAvatarUrl,
+  isCitizenPublicPseudo,
 } from '../../utils/publicIdentity';
 import { isSupremeFounder } from '../../config/founder';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
+import { SentinelSpaceCard } from '../sentinel/SentinelSpaceCard';
+import { PublicAvatarPicker } from '../sentinel/PublicAvatarPicker';
+import { EmergencyContactsCard } from '../profile/EmergencyContactsCard';
+import { AvatarDisplayChoice } from '../sentinel/AvatarDisplayChoice';
 import { FounderModuleGear } from '../founder/FounderModuleGear';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
@@ -392,7 +398,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   }, []);
 
   // App navigation state
-  const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'sentinel_space' | 'official'>('overview');
   const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
   const [realLeaderboard, setRealLeaderboard] = useState<any[]>([]);
@@ -461,6 +467,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   }, [isGuest, firebaseUser?.uid, user?.id]);
   
+  // Conteneur « Identité Publique » (Veilleur) : plié par défaut
+  const [identityOpen, setIdentityOpen] = useState(false);
   // Modals & sub-pages
   const [viewingEditProfile, setViewingEditProfile] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
@@ -558,7 +566,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [purchasedPublicPseudo, setPurchasedPublicPseudo] = useState<string | null>(null);
   const stablePublicAnonymousName = useMemo(() => {
     const candidate = (purchasedPublicPseudo || user.publicPseudo || '').trim();
-    return candidate && /^Veilleur[\s-]\d+/i.test(candidate)
+    return candidate && isCitizenPublicPseudo(candidate)
       ? candidate
       : generateStablePublicPseudo(user.id, user.role, user.name, user.email);
   }, [purchasedPublicPseudo, user.id, user.publicPseudo, user.role, user.name, user.email]);
@@ -633,6 +641,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [linkOtp, setLinkOtp] = useState('');
   const [linkedInfo, setLinkedInfo] = useState<{ linked: boolean; phoneLast3?: string } | null>(null);
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
+  // Déliage sécurisé : 0 = bouton, 1 = « Oui, délier ? », 2 = numéro + code SMS
+  const [unlinkStep, setUnlinkStep] = useState<0 | 1 | 2>(0);
+  const [unlinkPhone, setUnlinkPhone] = useState('');
+  const [unlinkCode, setUnlinkCode] = useState('');
+  const [unlinkCodeSent, setUnlinkCodeSent] = useState(false);
 
   // Charge l'état réel de la liaison du téléphone (sinon l'info disparaît au rechargement)
   useEffect(() => {
@@ -704,13 +717,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
+  const handleUnlinkSendCode = async () => {
+    if (!firebaseUser) return;
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/phone/link/unlink-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ phone: unlinkPhone })
+      });
+      const data = await res.json();
+      setLinkMessage(data.testOtp ? `[Test Founder] Code : ${data.testOtp}` : (data.message || data.error));
+      if (data.success) setUnlinkCodeSent(true);
+    } catch (e: any) {
+      setLinkMessage(e.message);
+    }
+  };
+
   const handleLinkUnlink = async () => {
     if (!firebaseUser) return;
     try {
       const token = await firebaseUser.getIdToken();
       const res = await fetch('/api/phone/link/unlink', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ phone: unlinkPhone, code: unlinkCode })
       });
       const data = await res.json();
       setLinkMessage(data.message || data.error);
@@ -718,6 +749,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         setLinkedInfo({ linked: false });
         setLinkPhone('');
         setLinkOtp('');
+        setUnlinkStep(0);
+        setUnlinkPhone('');
+        setUnlinkCode('');
+        setUnlinkCodeSent(false);
       }
     } catch (e: any) {
       setLinkMessage(e.message);
@@ -1025,6 +1060,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (trimmedBio && trimmedBio.length > 160) {
       errors.bio = 'La bio ne doit pas dépasser 160 caractères.';
     }
+    if (!errors.bio && trimmedBio && !isSupremeFounder(user) && !isFounder) {
+      const forbiddenWord = findForbiddenProfileWord(trimmedBio);
+      if (forbiddenWord) {
+        errors.bio = `Le mot « ${forbiddenWord} » est réservé à l'équipe AfriSOS. Merci de le retirer de ta bio.`;
+      }
+    }
 
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
@@ -1097,7 +1138,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
 
   // Is current user a sentinel?
-  const isSentinelActive = user.role === 'SENTINEL' || user.role === 'SENIOR_SENTINEL' || user.role === 'LEAD_SENTINEL' || user.role === 'FOUNDER';
+  const isSentinelActive = user.role === 'SENTINEL' || user.role === 'SENIOR_SENTINEL' || user.role === 'LEAD_SENTINEL' || user.role === 'FOUNDER' || (user as any).role === 'SUPER_FOUNDER' || (user as any).isFounder === true || (user as any).isSentinel === true;
+
+  // Le Fondateur voit l'espace Sentinelle tout de suite, sans attendre le chargement des modules
+  const founderLike = user.role === 'FOUNDER' || (user as any).role === 'SUPER_FOUNDER' || (user as any).isFounder === true;
 
   // EDIT PROFILE SCREEN (C7.5 Android-First Form)
   if (viewingEditProfile) {
@@ -1249,7 +1293,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
               {/* Sélection d'Avatar Officiel & Boutique */}
               {(() => {
-                const canUseShopAnd3D = showAvatarShop;
+                // La boutique d'avatars 3D n'est plus dans le profil normal (personne ne le voit) : elle est dans l'anonymat et l'espace Sentinelle.
+                const canUseShopAnd3D = false;
 
                 return (
                   <div className="w-full pt-1 space-y-2.5">
@@ -1413,15 +1458,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
+          {/* Espace Sentinelle : entre le profil et l'identité publique (lié au module Sentinelle ; Fondateur le voit toujours) */}
+          {(showSentinel || founderLike) && isSentinelActive && <SentinelSpaceCard collapsible />}
+
           {/* 2. Public Identity (Nom anonyme lecture seule + Avatar public robot/icône) */}
           <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Identité Publique</span>
-              </h3>
-              <span className="text-[10px] text-gray-400 dark:text-gray-300">Visible par la communauté</span>
-            </div>
+            <button type="button" onClick={() => setIdentityOpen(v => !v)} aria-expanded={identityOpen}
+              className="w-full min-h-[36px] flex items-center justify-between text-left">
+              <span className="flex items-center gap-2.5 min-w-0">
+                <img src={effectivePublicAvatar || DEFAULT_NEUTRAL_PUBLIC_AVATAR} alt="" className="w-9 h-9 rounded-full object-cover border border-[#D4AF37]/50 bg-gray-900 shrink-0" />
+                <span className="min-w-0">
+                  <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+                    <UserCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Identité Publique</span>
+                  </h3>
+                  <span className="block text-[11px] font-bold text-gray-700 dark:text-gray-300 truncate">{stablePublicAnonymousName}</span>
+                </span>
+              </span>
+              <span className="flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-300">
+                Visible par la communauté
+                <svg className={`w-4 h-4 transition-transform ${identityOpen ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+              </span>
+            </button>
+            {identityOpen && (<>
 
             {/* Nom anonyme public en lecture seule */}
             <div className="space-y-1.5">
@@ -1507,6 +1566,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   );
                 })()}
 
+                {/* Avatars 3D déjà achetés + boutique commune (visibles par les autres, donc ici et non dans le profil normal) */}
+                <div className="col-span-full"><PublicAvatarPicker scope="anonymity" showRobots={false} isFounder={isFounder} /></div>
+
                 {/* Galerie d'avatars simples de style robot/icône */}
                 {PUBLIC_ROBOT_AVATARS.map((item) => {
                   const isSelected = editPublicAvatar === item.url;
@@ -1555,7 +1617,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               )}
             </div>
 
-            <div className="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-800/80">
+            </>)}
+          </div>
+
+          {/* Informations personnelles (privé) : toujours visibles, séparées du conteneur pliable des Veilleurs */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-4">
+            <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                   Informations Personnelles (Privé)
@@ -1717,6 +1784,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
+          <EmergencyContactsCard />
+
           {/* 3. Private Contact & Notifications */}
           <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-3.5">
             <div className="flex items-center justify-between">
@@ -1795,6 +1864,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
           </div>
+
+          <AvatarDisplayChoice />
 
           {/* Error Banner above Action Buttons */}
           {saveErrorMessage && (
@@ -2316,13 +2387,53 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <p className="text-xs text-gray-600 dark:text-gray-300">
                     Votre compte est lié au numéro se terminant par <strong className="text-emerald-500">••• {linkedInfo.phoneLast3 || '123'}</strong>.
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleLinkUnlink}
-                    className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
-                  >
-                    Délier le numéro
-                  </button>
+                  {unlinkStep === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setUnlinkStep(1)}
+                      className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
+                    >
+                      Délier le numéro
+                    </button>
+                  )}
+                  {unlinkStep === 1 && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-gray-600 dark:text-gray-300">Veux-tu vraiment délier ce numéro ? Il ne pourra plus jamais être utilisé sur un autre compte.</p>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => setUnlinkStep(2)} className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs min-h-[44px] cursor-pointer">Oui, délier</button>
+                        <button type="button" onClick={() => setUnlinkStep(0)} className="flex-1 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-100 font-bold text-xs min-h-[44px] cursor-pointer">Annuler</button>
+                      </div>
+                    </div>
+                  )}
+                  {unlinkStep === 2 && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-gray-600 dark:text-gray-300">Par sécurité, retape ton numéro : nous t'envoyons un code par SMS.</p>
+                      <input
+                        type="tel"
+                        value={unlinkPhone}
+                        onChange={(e) => setUnlinkPhone(e.target.value)}
+                        placeholder="Ton numéro (ex: 07 00 00 00 00)"
+                        className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none focus:border-[#D4AF37] text-xs"
+                      />
+                      {!unlinkCodeSent ? (
+                        <button type="button" onClick={handleUnlinkSendCode} disabled={!unlinkPhone.trim()} className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-black font-bold text-xs min-h-[44px] cursor-pointer disabled:opacity-50">Envoyer le code par SMS</button>
+                      ) : (
+                        <>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={unlinkCode}
+                            onChange={(e) => setUnlinkCode(e.target.value.replace(/\D/g, ''))}
+                            placeholder="Code à 6 chiffres"
+                            className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none focus:border-[#D4AF37] text-xs tracking-widest"
+                          />
+                          <button type="button" onClick={handleLinkUnlink} disabled={unlinkCode.length !== 6} className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs min-h-[44px] cursor-pointer disabled:opacity-50">Confirmer le déliage</button>
+                        </>
+                      )}
+                      <button type="button" onClick={() => { setUnlinkStep(0); setUnlinkCodeSent(false); setUnlinkCode(''); }} className="w-full py-2 text-[11px] text-gray-500 underline cursor-pointer">Annuler</button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2.5 text-xs">
@@ -2426,6 +2537,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           { id: 'badges', label: 'Badges', visible: showProgression },
           { id: 'favorites', label: 'Favoris', visible: showFavorites },
           { id: 'leaderboard', label: 'Classement', visible: showProgression },
+          { id: 'sentinel_space', label: 'Sentinelle', visible: showSentinel && isSentinelActive },
           { id: 'official', label: 'Officiel', visible: showSentinel }
         ].filter(tab => tab.visible).map((tab) => (
           <button
@@ -2936,6 +3048,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* Espace Sentinelle (lié au module « sentinel » : s'ouvre dès que la page Sentinelle est activée) */}
+      {activeTab === 'sentinel_space' && showSentinel && isSentinelActive && (
+        <div className="space-y-4 animate-in fade-in duration-150"><SentinelSpaceCard /></div>
       )}
 
       {/* TAB 5: Official Neighborhood Sentinelle (CAREER USER PATH) */}

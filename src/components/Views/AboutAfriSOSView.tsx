@@ -31,6 +31,8 @@ import { downloadMyData } from '../../services/accountExportService';
 interface AboutAfriSOSViewProps {
   onBack: () => void;
   onOpenLegal?: () => void;
+  /** Ouvre la page d'aide dans l'application (problème, bug, idée) au lieu de WhatsApp. */
+  onOpenFeedback?: () => void;
 }
 
 /**
@@ -38,12 +40,12 @@ interface AboutAfriSOSViewProps {
  * Les coordonnées viennent de appSettings/contact (modifiable depuis l'espace Fondateur).
  * Le bloc « fondateur » n'apparaît que si le nom ou le message a été renseigné par le Fondateur.
  */
-export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOpenLegal }) => {
+export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOpenLegal, onOpenFeedback }) => {
   const [contact, setContact] = useState<AppContactSettings | null>(null);
 
   const [about, setAbout] = useState<AboutPageSettings | null>(null);
   const [exportState, setExportState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
-  const canExport = Boolean(getAuth().currentUser);
+  const canExport = (() => { try { return Boolean(getAuth().currentUser); } catch { return false; } })();
   const handleExport = async () => {
     setExportState('loading');
     try {
@@ -64,23 +66,23 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
     };
   }, []);
 
-  const founderName = (about?.founderName || '').trim();
-  const founderTitle = (about?.founderTitle || '').trim();
-  const founderMessage = (about?.founderMessage || '').trim();
-  const founderPhotoUrl = (about?.founderPhotoUrl || '').trim();
+  const founderName = String(about?.founderName ?? '').trim();
+  const founderTitle = String(about?.founderTitle ?? '').trim();
+  const founderMessage = String(about?.founderMessage ?? '').trim();
+  const founderPhotoUrl = String(about?.founderPhotoUrl ?? '').trim();
   const photoStyle = normalizePhotoStyle(about?.photoStyle);
   const showPhoto = Boolean(founderPhotoUrl) && !photoBroken;
   const isSide = showPhoto && photoStyle.layout === 'side';
   const hasFounderBlock = Boolean(founderName || founderMessage || founderPhotoUrl);
 
   const whatsappLink = getWhatsAppLink(contact?.whatsapp, contact?.whatsappMessage);
-  const email = (contact?.email || '').trim();
-  const hours = (contact?.supportHours || '').trim();
-  const facebookUrl = (contact?.facebookUrl || '').trim();
-  const tiktokUrl = (contact?.tiktokUrl || '').trim();
+  const email = String(contact?.email ?? '').trim();
+  const hours = String(contact?.supportHours ?? '').trim();
+  const facebookUrl = String(contact?.facebookUrl ?? '').trim();
+  const tiktokUrl = String(contact?.tiktokUrl ?? '').trim();
   const hasContact = Boolean(whatsappLink || email || hours || facebookUrl || tiktokUrl);
 
-  const emergencyList = about?.showEmergency === true ? parseEmergencyNumbers(about?.emergencyNumbers) : [];
+  const emergencyList = about?.showEmergency === true ? parseEmergencyNumbers(typeof about?.emergencyNumbers === 'string' ? about.emergencyNumbers : undefined) : [];
   const shareLink = (() => {
     try {
       const url = typeof window !== 'undefined' ? window.location.origin : '';
@@ -269,14 +271,19 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
         )}
 
         {/* Partager / Signaler (activables par le Fondateur) */}
-        {((about?.showShare === true && shareLink) || (about?.showReport === true && reportLink)) && (
+        {((about?.showShare === true && shareLink) || (about?.showReport === true && (onOpenFeedback || reportLink))) && (
           <div className="grid gap-2 sm:grid-cols-2" data-testid="about-actions">
             {about?.showShare === true && shareLink && (
               <a href={shareLink} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] text-sm font-extrabold">
                 <Share2 className="w-4 h-4" /> Partager AfriSOS sur WhatsApp
               </a>
             )}
-            {about?.showReport === true && reportLink && (
+            {about?.showReport === true && onOpenFeedback && (
+              <button type="button" onClick={onOpenFeedback} data-testid="about-feedback-button" className="flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 text-[#171513] dark:text-white text-sm font-extrabold cursor-pointer">
+                <Flag className="w-4 h-4" /> Vous avez un problème ou une idée ?
+              </button>
+            )}
+            {about?.showReport === true && !onOpenFeedback && reportLink && (
               <a href={reportLink} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 text-[#171513] dark:text-white text-sm font-extrabold">
                 <Flag className="w-4 h-4" /> Signaler un problème
               </a>

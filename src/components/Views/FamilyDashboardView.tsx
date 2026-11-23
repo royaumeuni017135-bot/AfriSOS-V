@@ -539,9 +539,9 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
           await broadcastSos('TRIGGER', {
             emergencyType: type,
             location: {
-              lat: sos.location.lat,
-              lng: sos.location.lng,
-              addressName: sos.location.addressName
+              lat: sos.location?.lat ?? 0,
+              lng: sos.location?.lng ?? 0,
+              addressName: sos.location?.addressName
             },
             batteryLevel: sos.batteryLevel
           });
