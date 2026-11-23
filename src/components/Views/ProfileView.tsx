@@ -1105,6 +1105,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // Is current user a sentinel?
   const isSentinelActive = user.role === 'SENTINEL' || user.role === 'SENIOR_SENTINEL' || user.role === 'LEAD_SENTINEL' || user.role === 'FOUNDER' || (user as any).role === 'SUPER_FOUNDER' || (user as any).isFounder === true || (user as any).isSentinel === true;
 
+  // Le Fondateur voit l'espace Sentinelle tout de suite, sans attendre le chargement des modules
+  const founderLike = user.role === 'FOUNDER' || (user as any).role === 'SUPER_FOUNDER' || (user as any).isFounder === true;
+
   // EDIT PROFILE SCREEN (C7.5 Android-First Form)
   if (viewingEditProfile) {
     return (
@@ -1421,7 +1424,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* Espace Sentinelle : entre le profil et l'identité publique (lié au module Sentinelle ; Fondateur le voit toujours) */}
-          {showSentinel && isSentinelActive && <SentinelSpaceCard collapsible />}
+          {(showSentinel || founderLike) && isSentinelActive && <SentinelSpaceCard collapsible />}
 
           {/* 2. Public Identity (Nom anonyme lecture seule + Avatar public robot/icône) */}
           <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-4">

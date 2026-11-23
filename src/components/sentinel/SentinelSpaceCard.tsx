@@ -87,20 +87,20 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
         <div className="space-y-2">
           <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300">Choisis ton nom (2 à 14 lettres, sans chiffre)</label>
           <div className="flex gap-2">
-            <input value={draft} onChange={e => setDraft(e.target.value)} maxLength={30} placeholder="ex. Awa"
+            <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!busy && draft.trim().length >= 2) saveName(); } }} maxLength={30} placeholder="ex. Awa"
               className="flex-1 min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-black text-sm" />
-            <button disabled={busy || draft.trim().length < 2} onClick={saveName}
+            <button type="button" disabled={busy || draft.trim().length < 2} onClick={saveName}
               className="min-h-[44px] px-4 rounded-xl bg-[#D4AF37] text-black font-black flex items-center gap-1 disabled:opacity-50"><Check className="w-4 h-4" />Valider</button>
-            {id.name && <button onClick={() => setEditing(false)} className="min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-700"><X className="w-4 h-4" /></button>}
+            {id.name && <button type="button" onClick={() => setEditing(false)} className="min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-700"><X className="w-4 h-4" /></button>}
           </div>
           <div className="text-[10px] text-gray-500">Aperçu : S-{draft.trim() || '…'}-{id.number}</div>
         </div>
       )}
       {!editing && (
-        <button onClick={() => { setDraft(id.name); setEditing(true); }}
+        <button type="button" onClick={() => { setDraft(id.name); setEditing(true); }}
           className="w-full min-h-[44px] rounded-xl border border-[#D4AF37]/50 font-black flex items-center justify-center gap-1"><Pencil className="w-4 h-4" />Modifier mon nom</button>
       )}
-      <button onClick={openShop}
+      <button type="button" onClick={openShop}
         className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-black font-black flex items-center justify-center gap-1"><Coins className="w-4 h-4" />Changer mon numéro</button>
 
       <div className="space-y-2 pt-1 border-t border-gray-100 dark:border-gray-800/80">
@@ -117,11 +117,11 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
         <div className="space-y-2 border-t border-gray-200 dark:border-gray-800 pt-3">
           <div className="flex items-center justify-between">
             <div className="font-black">Numéros favoris (payants)</div>
-            <button onClick={() => setShopOpen(false)} className="text-gray-500"><X className="w-4 h-4" /></button>
+            <button type="button" onClick={() => setShopOpen(false)} className="text-gray-500"><X className="w-4 h-4" /></button>
           </div>
           <div className="flex gap-1 overflow-x-auto no-scrollbar">
             {(['all', ...Object.keys(WATCHER_NUMBER_CATEGORIES)] as const).map(c => (
-              <button key={c} onClick={() => setCat(c as any)}
+              <button type="button" key={c} onClick={() => setCat(c as any)}
                 className={`px-3 min-h-[36px] rounded-full whitespace-nowrap text-[11px] font-bold border ${cat === c ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-gray-300 dark:border-gray-700'}`}>
                 {c === 'all' ? 'Tous' : WATCHER_NUMBER_CATEGORIES[c as WatcherNumberCategory].emoji + ' ' + WATCHER_NUMBER_CATEGORIES[c as WatcherNumberCategory].label}
               </button>
@@ -129,7 +129,7 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
           </div>
           <div className="grid grid-cols-3 gap-2 max-h-72 overflow-y-auto">
             {shown.map(it => (
-              <button key={it.number} disabled={busy} onClick={() => buy(it)}
+              <button type="button" key={it.number} disabled={busy} onClick={() => buy(it)}
                 className="p-2 rounded-xl border border-gray-200 dark:border-gray-800 text-center hover:border-[#D4AF37] disabled:opacity-50">
                 <div className="font-black text-sm">{it.number}</div>
                 <div className="text-[10px] text-gray-500">{it.priceTokens} jetons</div>
