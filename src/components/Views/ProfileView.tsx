@@ -465,6 +465,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   }, [isGuest, firebaseUser?.uid, user?.id]);
   
+  // Conteneur « Identité Publique » (Veilleur) : plié par défaut
+  const [identityOpen, setIdentityOpen] = useState(false);
   // Modals & sub-pages
   const [viewingEditProfile, setViewingEditProfile] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
@@ -1419,17 +1421,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* Espace Sentinelle : entre le profil et l'identité publique (lié au module Sentinelle ; Fondateur le voit toujours) */}
-          {showSentinel && isSentinelActive && <SentinelSpaceCard />}
+          {showSentinel && isSentinelActive && <SentinelSpaceCard collapsible />}
 
           {/* 2. Public Identity (Nom anonyme lecture seule + Avatar public robot/icône) */}
           <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
+            <button type="button" onClick={() => setIdentityOpen(v => !v)} aria-expanded={identityOpen}
+              className="w-full min-h-[36px] flex items-center justify-between text-left">
               <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>Identité Publique</span>
               </h3>
-              <span className="text-[10px] text-gray-400 dark:text-gray-300">Visible par la communauté</span>
-            </div>
+              <span className="flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-300">
+                Visible par la communauté
+                <svg className={`w-4 h-4 transition-transform ${identityOpen ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+              </span>
+            </button>
+            {identityOpen && (<>
 
             {/* Nom anonyme public en lecture seule */}
             <div className="space-y-1.5">
@@ -1725,7 +1732,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 )}
               </div>
 
-            </div>
+            </>)}
           </div>
 
           {/* 3. Private Contact & Notifications */}

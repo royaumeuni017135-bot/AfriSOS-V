@@ -45,11 +45,11 @@ export const PublicAvatarPicker: React.FC<{ scope: 'sentinel' | 'anonymity'; sho
   return (
     <div className="space-y-2 text-xs">
       {list.length > 0 && (
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-9 gap-1.5">
           {list.map(a => (
             <button key={a.id} type="button" disabled={busy} onClick={() => pick(a.id)}
               className={`flex flex-col items-center gap-0.5 p-1.5 rounded-xl border ${current === a.id ? 'bg-[#D4AF37]/20 border-[#D4AF37]' : 'border-gray-200 dark:border-gray-800'}`}>
-              <div className="w-10 h-10 rounded-full overflow-hidden bg-gray-900 flex items-center justify-center text-white text-[10px]">
+              <div className="w-8 h-8 rounded-full overflow-hidden bg-gray-900 flex items-center justify-center text-white text-[10px]">
                 {a.url ? <img src={a.url} alt={a.label} className="w-full h-full object-cover" /> : '∅'}
               </div>
               <span className="text-[9px] font-bold text-center leading-tight">{a.label}</span>

@@ -18,7 +18,8 @@ async function api(path: string, init?: RequestInit) {
 }
 
 /** Espace Sentinelle : nom public S-<nom>-<NNN>. Nom modifiable librement ; numéro modifiable uniquement en payant. */
-export const SentinelSpaceCard: React.FC = () => {
+export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collapsible = false }) => {
+  const [open, setOpen] = useState(!collapsible);
   const [id, setId] = useState<Identity | null>(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
@@ -68,10 +69,13 @@ export const SentinelSpaceCard: React.FC = () => {
 
   return (
     <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/40 shadow-xl space-y-4 text-xs">
-      <div className="flex items-center gap-2 text-[#D4AF37]">
+      <button type="button" onClick={() => collapsible && setOpen(v => !v)} aria-expanded={open}
+        className={`w-full flex items-center gap-2 text-[#D4AF37] text-left ${collapsible ? 'min-h-[36px]' : 'cursor-default'}`}>
         <Shield className="w-5 h-5" />
-        <h3 className="text-xs font-black uppercase tracking-wider font-serif">Mon espace Sentinelle</h3>
-      </div>
+        <h3 className="flex-1 text-xs font-black uppercase tracking-wider font-serif">Mon espace Sentinelle</h3>
+        {collapsible && <svg className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>}
+      </button>
+      {open && (<>
 
       <div className="p-4 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 space-y-1">
         <div className="text-[10px] uppercase font-bold text-gray-500">Mon nom public</div>
@@ -136,6 +140,7 @@ export const SentinelSpaceCard: React.FC = () => {
           <div className="text-[10px] text-gray-500">Les numéros ordinaires sont gratuits et attribués au hasard. Seuls les favoris s'achètent.</div>
         </div>
       )}
+      </>)}
     </div>
   );
 };
