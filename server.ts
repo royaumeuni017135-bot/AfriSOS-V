@@ -23834,10 +23834,31 @@ async function startServer() {
     }
   }
 
+  // Vie privée : 24 h après son expiration, un partage de position perd ses coordonnées (le document reste, pour les compteurs).
+  async function scrubExpiredSharedLocations() {
+    if (!adminDb) return;
+    try {
+      const cutoffMs = Date.now() - 24 * 3600 * 1000;
+      const snap = await adminDb.collection("sharedLocations").where("status", "==", "ACTIVE").limit(500).get();
+      let scrubbed = 0;
+      for (const docSnap of snap.docs) {
+        const ms = Number(docSnap.data()?.expiresAtMs);
+        if (!Number.isFinite(ms) || ms > cutoffMs) continue;
+        await docSnap.ref.update({ coordinates: FieldValue.delete(), status: "EXPIRED", scrubbedAt: new Date().toISOString() });
+        scrubbed++;
+      }
+      if (scrubbed > 0) console.log(`[Purge Positions] ${scrubbed} partage(s) expiré(s) effacé(s).`);
+    } catch (err) {
+      console.error("[Purge Positions Error]:", err);
+    }
+  }
+
   // Exécution de la purge au démarrage puis toutes les heures
   if (!isBackgroundJobsDisabled) {
     purgeExpiredAccounts();
     setInterval(purgeExpiredAccounts, 60 * 60 * 1000);
+    void scrubExpiredSharedLocations();
+    setInterval(() => { void scrubExpiredSharedLocations(); }, 60 * 60 * 1000);
     setInterval(() => { void retryFailedReceipts(); }, 10 * 60 * 1000);
   } else {
     console.log("[Purge Automatique Comptes] Désactivée via DISABLE_BACKGROUND_JOBS=true.");
