@@ -1,3 +1,4 @@
+import { findForbiddenProfileWord } from '../../utils/profileTextPolicy';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { MissionsPanel } from '../shared/MissionsPanel';
 import { InfoBubble } from '../ui/InfoBubble';
@@ -1057,6 +1058,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     const trimmedBio = editBio.trim();
     if (trimmedBio && trimmedBio.length > 160) {
       errors.bio = 'La bio ne doit pas dépasser 160 caractères.';
+    }
+    if (!errors.bio && trimmedBio && !isSupremeFounder(user) && !isFounder) {
+      const forbiddenWord = findForbiddenProfileWord(trimmedBio);
+      if (forbiddenWord) {
+        errors.bio = `Le mot « ${forbiddenWord} » est réservé à l'équipe AfriSOS. Merci de le retirer de ta bio.`;
+      }
     }
 
     setValidationErrors(errors);
