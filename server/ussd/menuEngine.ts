@@ -413,8 +413,16 @@ const MENU_STATES: Record<string, { render: (ctx: { session: UssdSessionRecord; 
             district,
             userId: session.userId
           });
-        } catch (err) {
+        } catch (err: any) {
           console.warn('[USSD Engine] Erreur sauvegarde incident:', err);
+          const code = String(err?.message || '');
+          if (code === 'DISTRICT_INCONNU') {
+            return { nextState: 'REPORT_DISTRICT', text: "Quartier non reconnu (ex: Cocody, Yopougon, Abobo...). Entrez un quartier d'Abidjan:\n0 Retour" };
+          }
+          if (code === 'LIMITE_SIGNALEMENTS_HORAIRE') {
+            return { nextState: 'ROOT', endSession: true, text: "Limite atteinte: 3 signalements par heure. Reessayez plus tard.\n00 Accueil" };
+          }
+          return { nextState: 'ROOT', endSession: true, text: "Signalement non enregistre. Reessayez dans un instant ou utilisez l'application.\n00 Accueil" };
         }
       }
 

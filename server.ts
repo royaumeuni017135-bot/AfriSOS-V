@@ -9210,7 +9210,10 @@ app.post("/api/ussd/callback", async (req, res) => {
   const body = req.body as NeutralUssdCallbackRequest;
   const rawPhone = body?.phoneNumber || "";
   const sessionId = body?.sessionId || `ussd_${Date.now()}`;
-  const text = (body?.text || "").trim();
+  // Les agrégateurs USSD (Africa's Talking, Infobip…) envoient tout le parcours : "1*2*3".
+  // Le moteur attend seulement le dernier choix de l'utilisateur.
+  const fullText = String(body?.text ?? "").trim();
+  const text = fullText.includes("*") ? fullText.split("*").pop()!.trim() : fullText;
 
   if (!rawPhone) {
     return res.status(400).json({ success: false, error: "PARAM_MISSING", message: "Numéro requis." });
