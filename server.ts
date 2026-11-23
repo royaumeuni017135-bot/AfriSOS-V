@@ -10355,6 +10355,57 @@ app.post("/api/consent", async (req, res) => {
   }
 });
 
+// Confirmation d'âge (16 ans minimum) : on ne garde que l'année de naissance, écrite par le serveur
+app.get("/api/age/status", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+    if (!adminDb) return res.status(500).json({ error: "Base de données non initialisée" });
+    const snap = await adminDb.collection("users").doc(authUser.uid).get();
+    const d: any = snap.exists ? snap.data() : {};
+    return res.json({
+      confirmed: typeof d?.birthYear === "number" && !!d?.ageConfirmedAt,
+      refused: !!d?.ageRefusedAt && !d?.ageConfirmedAt
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: "Erreur interne" });
+  }
+});
+
+app.post("/api/age/confirm", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+    if (!adminDb) return res.status(500).json({ error: "Base de données non initialisée" });
+    const year = Number(req.body?.birthYear);
+    const nowYear = new Date().getUTCFullYear();
+    if (!Number.isInteger(year) || year < nowYear - 110 || year > nowYear) {
+      return res.status(400).json({ error: "Année de naissance invalide" });
+    }
+    const age = nowYear - year;
+    const nowIso = new Date().toISOString();
+    const ref = adminDb.collection("users").doc(authUser.uid);
+    const prev: any = (await ref.get()).data() || {};
+    if (prev.ageRefusedAt && !prev.ageConfirmedAt) {
+      return res.json({ success: true, allowed: false });
+    }
+    if (age < 16) {
+      await ref.set({ ageRefusedAt: nowIso, updatedAt: nowIso }, { merge: true });
+      return res.json({ success: true, allowed: false });
+    }
+    await ref.set({
+      birthYear: year,
+      ageConfirmedAt: nowIso,
+      ageRefusedAt: null,
+      updatedAt: nowIso
+    }, { merge: true });
+    return res.json({ success: true, allowed: true, needsParent: age < 18 });
+  } catch (err: any) {
+    console.error("[POST /api/age/confirm Error]:", err?.message || err);
+    return res.status(500).json({ error: "Erreur interne" });
+  }
+});
+
 const UPLOAD_DAILY_LIMIT_PER_UID = 50;
 const uploadDailyUsageStore = new Map<string, number>();
 let uploadCurrentDayKey = new Date().toISOString().slice(0, 10);

@@ -339,6 +339,13 @@ export const AuthRequiredModal: React.FC = () => {
             >
               Continuer en mode invité
             </button>
+
+            <p className="text-[10px] text-[var(--text-secondary)] leading-snug text-center px-1">
+              En continuant, tu acceptes les{' '}
+              <button type="button" className="underline font-bold cursor-pointer" onClick={() => { closeAuthRequiredModal(); window.dispatchEvent(new CustomEvent('afrisos:open-legal')); }}>Conditions d'utilisation</button>
+              {' '}et la{' '}
+              <button type="button" className="underline font-bold cursor-pointer" onClick={() => { closeAuthRequiredModal(); window.dispatchEvent(new CustomEvent('afrisos:open-legal')); }}>Politique de confidentialité</button>.
+            </p>
           </div>
         )}
 

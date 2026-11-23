@@ -28,6 +28,7 @@ import { FounderTab } from './components/founder/founderTypes';
 import { SharedPositionView } from './components/Views/SharedPositionView';
 import { SettingsView } from './components/Views/SettingsView';
 import { LegalConsentBanner } from './components/LegalConsentBanner';
+import { AgeGate } from './components/AgeGate';
 import { HelpSupportView } from './components/Views/HelpSupportView';
 import { SupportChatView } from './components/Views/SupportChatView';
 import { PublicationsView } from './components/Views/PublicationsView';
@@ -845,6 +846,13 @@ function MainAppContent() {
     window.history.pushState({ view }, '');
     pushNavigation(activeTab, view, false);
   };
+
+  // Liens « Conditions / Confidentialité » du pop-up de connexion
+  useEffect(() => {
+    const h = () => changeView('legal');
+    window.addEventListener('afrisos:open-legal', h);
+    return () => window.removeEventListener('afrisos:open-legal', h);
+  });
 
   const openViewFromDrawer = (view: typeof secondaryView) => {
     setIsDrawerOpen(false);
@@ -2808,6 +2816,9 @@ function MainAppContent() {
         selectedCity={selectedCity}
         onCityChange={handleCityChange}
       />
+
+      {/* Écran de sécurité unique : 16 ans minimum */}
+      <AgeGate isGuest={isGuest} user={user} firebaseUser={firebaseUser} isFounder={isSuperFounder} />
 
       {/* Existing User Legal Consent Notice (Non-blocking) */}
       <LegalConsentBanner
