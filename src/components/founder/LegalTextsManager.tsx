@@ -133,7 +133,7 @@ export const LegalTextsManager: React.FC<LegalTextsManagerProps> = ({ onNotify }
       return;
     }
 
-    const tabLabel = activeTab === 'privacy' ? 'Confidentialité' : activeTab === 'terms' ? 'Conditions' : 'Conditions des pièces';
+    const tabLabel = activeTab === 'privacy' ? 'Confidentialité' : activeTab === 'terms' ? 'Conditions' : 'Conditions des jetons';
     if (!window.confirm(`Confirmez-vous la publication de la nouvelle version de (${tabLabel}) ? Cela incrémentera la version et archivera l'ancienne.`)) {
       return;
     }
@@ -189,7 +189,7 @@ export const LegalTextsManager: React.FC<LegalTextsManagerProps> = ({ onNotify }
               </div>
               <div className="min-w-0">
                 <h1 className="text-lg sm:text-2xl font-bold text-[#171513] dark:text-white tracking-wide truncate">Gestion des Textes Légaux</h1>
-                <p className="text-xs sm:text-sm text-[#57524D] dark:text-slate-400 truncate">Politique de Confidentialité, Conditions d'Utilisation et Conditions des Pièces</p>
+                <p className="text-xs sm:text-sm text-[#57524D] dark:text-slate-400 truncate">Politique de Confidentialité, Conditions d'Utilisation et Conditions des Jetons</p>
               </div>
             </div>
           </div>
@@ -224,7 +224,7 @@ export const LegalTextsManager: React.FC<LegalTextsManagerProps> = ({ onNotify }
                   : 'text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white'
               }`}
             >
-              🪙 Pièces (réservé)
+              🪙 Jetons (réservé)
             </button>
           </div>
         </div>
@@ -294,7 +294,7 @@ export const LegalTextsManager: React.FC<LegalTextsManagerProps> = ({ onNotify }
               RÉSERVÉ : non visible par les citoyens, à publier à l'ouverture de la boutique
             </p>
             <p className="text-xs text-amber-800 dark:text-amber-300/80 leading-relaxed">
-              Ce document réglemente l'utilisation des pièces virtuelles AfriSOS. Il est créé masqué par défaut (<code className="font-mono text-amber-900 dark:text-amber-200">published: false</code>) et reste inaccessible aux citoyens tant qu'il n'est pas relu par un juriste puis publié par le Fondateur.
+              Ce document réglemente l'utilisation des jetons virtuels AfriSOS. Il est créé masqué par défaut (<code className="font-mono text-amber-900 dark:text-amber-200">published: false</code>) et reste inaccessible aux citoyens tant qu'il n'est pas relu par un juriste puis publié par le Fondateur.
             </p>
           </div>
         </div>
@@ -371,7 +371,7 @@ export const LegalTextsManager: React.FC<LegalTextsManagerProps> = ({ onNotify }
               </label>
               {!lawyerReviewed && (
                 <p className="text-xs text-amber-800 dark:text-amber-400 font-medium pl-7">
-                  La relecture juridique est requise pour débloquer le bouton de publication des conditions des pièces.
+                  La relecture juridique est requise pour débloquer le bouton de publication des conditions des jetons.
                 </p>
               )}
             </div>

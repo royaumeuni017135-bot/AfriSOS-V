@@ -125,26 +125,31 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
   };
 
   return (
-    <div className="fixed bottom-6 left-4 right-4 z-50 max-w-lg mx-auto bg-white/95 dark:bg-slate-900/95 border border-[#D4AF37] rounded-2xl p-4 shadow-2xl backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-4 text-slate-900 dark:text-white animate-in slide-in-from-bottom duration-300">
-      <div className="space-y-1 text-center sm:text-left">
+    <div
+      role="dialog"
+      aria-label="Mise à jour des textes légaux"
+      className="fixed left-1/2 -translate-x-1/2 z-50 w-[min(92vw,300px)] bg-white/95 dark:bg-slate-900/95 border border-[#D4AF37] rounded-2xl p-3 shadow-2xl backdrop-blur-md flex flex-col gap-2.5"
+      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 88px)' }}
+    >
+      <div className="space-y-1 text-center">
         <p className="text-xs font-bold text-[#D4AF37]">Mise à jour des textes légaux</p>
-        <p className="text-[11px] text-slate-700 dark:text-gray-200">
-          Veuillez prendre connaissance de notre Politique de confidentialité et de nos Conditions d'utilisation mises à jour.
+        <p className="text-[11px] leading-snug text-slate-700 dark:text-gray-200">
+          Nos Conditions d'utilisation et notre Politique de confidentialité ont changé.
         </p>
       </div>
-      <div className="flex items-center space-x-2 shrink-0">
+      <div className="grid grid-cols-2 gap-2">
         <button
           onClick={onOpenLegal}
-          className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-gray-800 hover:bg-slate-200 dark:hover:bg-gray-700 text-xs font-bold text-slate-800 dark:text-gray-200 cursor-pointer"
+          className="min-h-[40px] px-2 rounded-xl bg-slate-100 dark:bg-gray-800 hover:bg-slate-200 dark:hover:bg-gray-700 text-xs font-bold text-slate-800 dark:text-gray-200 cursor-pointer"
         >
           Consulter
         </button>
         <button
           disabled={isSubmitting}
           onClick={handleAccept}
-          className="px-4 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#c29f30] text-xs font-black text-slate-950 cursor-pointer shadow-md disabled:opacity-50"
+          className="min-h-[40px] px-2 rounded-xl bg-[#D4AF37] hover:bg-[#c29f30] text-xs font-black text-slate-950 cursor-pointer shadow-md disabled:opacity-50"
         >
-          {isSubmitting ? 'Enregistrement...' : "J'accepte"}
+          {isSubmitting ? 'Envoi…' : "J'accepte"}
         </button>
       </div>
     </div>
