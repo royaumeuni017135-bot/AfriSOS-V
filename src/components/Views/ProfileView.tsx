@@ -1762,6 +1762,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 )}
               </div>
 
+            </div>
             </>)}
           </div>
 
