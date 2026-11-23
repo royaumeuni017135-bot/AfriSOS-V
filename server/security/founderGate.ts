@@ -370,6 +370,14 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       if (good) {
         await attemptsRef.set({ count: 0, windowStart: Date.now(), lockedUntil: 0 });
         await col().doc(`choice_${founder.uid}`).set({ authTime: 0 });
+        // Anti-doublon : si un code vient d'être envoyé (double clic, nouvel essai immédiat), on ne renvoie pas un 2e code
+        // qui rendrait le premier invalide. Le code déjà envoyé reste valable.
+        let recentCode: any = null;
+        try { const rc = await col().doc(`code_${founder.uid}`).get(); recentCode = rc.exists ? rc.data() : null; } catch { /* sans effet */ }
+        if (!isCodeDisabledByEnv() && deps.sendLoginCode && recentCode && recentCode.authTime === founder.authTime && Date.now() - Number(recentCode.sentAt || 0) < 20_000 && Date.now() < Number(recentCode.expiresAt || 0)) {
+          await col().doc(`session_${founder.uid}`).set({ authTime: founder.authTime, passed: false, trapped: false, stage: "code", launchId: founder.launchId, expiresAt: Date.now() + SESSION_MS, at: new Date().toISOString() });
+          return res.json({ ok: false, next: "code", codeStep: { kind: "chars8" } });
+        }
         if (!isCodeDisabledByEnv() && deps.sendLoginCode) {
           const code = makeLoginCode();
           let delivered = false;
