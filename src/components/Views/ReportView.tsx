@@ -1,3 +1,4 @@
+import { consumeVoiceReport } from '../../utils/voiceReportFlag';
 import React, { useState, useRef, useEffect } from 'react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { analyzeScamInput } from '../../shared/scamEngine';
@@ -555,6 +556,14 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       setIsAnalyzingAi(false);
     }
   };
+
+  // Texte venu du micro de la carte : on devine le type et la gravité une seule fois (rien n'est envoyé).
+  useEffect(() => {
+    if (initialDescription && initialDescription.trim() && consumeVoiceReport()) {
+      handleAnalyzeWithAi();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialDescription]);
 
   // Validation Formulaire
   const isLocationValid = Boolean(district.trim() !== '' && (selectedCoordinates !== null || gpsLocation !== null));

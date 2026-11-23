@@ -407,7 +407,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
               <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Aucun trésor trouvé</p>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-3 sm:gap-4">
+            <div className={isSentinel ? "grid grid-cols-4 sm:grid-cols-5 gap-2" : "grid grid-cols-3 gap-3 sm:gap-4"}>
               {pagedCatalog.map((item) => {
                 const effectivePrice = getEffectivePrice(item);
                 const offerActive = isOfferActive(item);
