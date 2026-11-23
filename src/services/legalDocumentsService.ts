@@ -72,7 +72,8 @@ Ces prestataires ne reçoivent que ce qui est utile à leur service. Certains so
 - Vos publications et signalements déjà publiés peuvent rester visibles sous votre pseudonyme. Supprimez-les vous-même avant de supprimer votre compte si vous ne voulez pas qu'ils restent.
 - Les justificatifs envoyés pour vérifier un prestataire ou un Sentinelle sont conservés le temps de la vérification, puis supprimés automatiquement.
 - Les photos d'une fiche de personne disparue sont supprimées 30 jours après que la personne a été retrouvée ou la fiche archivée.
-- Nous pouvons garder plus longtemps les informations dont la loi exige la conservation (comptabilité, lutte contre la fraude).
+- Journal de sécurité : après la suppression d'un compte, nous gardons pendant 12 mois un minimum d'informations pour protéger les autres citoyens : votre pseudonyme, l'historique de vos alertes SOS et signalements, les sanctions prises avec leurs motifs, et une empreinte non réversible de votre e-mail pour empêcher le retour d'un compte banni. Ces informations ne sont ni vendues ni utilisées pour de la publicité.
+- Nous pouvons garder plus longtemps les informations dont la loi exige la conservation (comptabilité, paiements, lutte contre la fraude).
 
 # 8. Vos droits
 Vous pouvez à tout moment : consulter et corriger vos informations dans votre profil ; demander la suppression de votre compte ; vous opposer à certains usages ; retirer votre accord ; demander une copie des informations vous concernant. Écrivez-nous à {{EMAIL}} ou sur WhatsApp au {{WHATSAPP}} : nous répondons dès que possible. Si vous pensez que vos droits ne sont pas respectés, vous pouvez saisir l'ARTCI, l'autorité ivoirienne de protection des données personnelles.
@@ -81,7 +82,7 @@ Vous pouvez à tout moment : consulter et corriger vos informations dans votre p
 Les échanges sont chiffrés. Les accès aux données sont limités, et les opérations sensibles passent par notre serveur. Aucun système n'est parfait : gardez votre mot de passe secret et déconnectez-vous d'un appareil partagé.
 
 # 10. Enfants et adolescents
-AfriSOS s'adresse aux personnes majeures. Si vous avez moins de 18 ans, utilisez-la avec l'accord d'un parent ou d'un tuteur. Les données sur une personne mineure (par exemple une fiche de personne disparue ou un cercle famille) doivent être saisies par son parent ou son représentant légal.
+AfriSOS est réservé aux personnes de 16 ans et plus. À la première connexion, nous vous demandons votre année de naissance ; nous ne gardons que cette année et la date de votre confirmation. Si vous avez entre 16 et 18 ans, utilisez l'application avec l'accord d'un parent ou d'un tuteur. Les données sur une personne mineure (par exemple une fiche de personne disparue ou un cercle famille) doivent être saisies par son parent ou son représentant légal.
 
 # 11. Cookies et stockage sur votre appareil
 L'application enregistre sur votre appareil de petites informations techniques (session de connexion, préférences, thème clair ou sombre, lieux et notifications récentes) pour fonctionner plus vite et hors connexion. Nous ne les utilisons pas pour vous suivre à des fins publicitaires.
@@ -106,7 +107,7 @@ AfriSOS est un outil d'aide et d'information. Il ne remplace ni la police, ni la
 - Vous devez donner des informations exactes et garder votre mot de passe secret.
 - Un compte est personnel : ne le prêtez pas et ne vous faites pas passer pour quelqu'un d'autre.
 - Vous êtes responsable de ce qui est fait avec votre compte.
-- Si vous avez moins de 18 ans, utilisez l'application avec l'accord d'un parent ou d'un tuteur.
+- AfriSOS est réservé aux personnes de 16 ans et plus. Entre 16 et 18 ans, utilisez l'application avec l'accord d'un parent ou d'un tuteur.
 - Vous pouvez supprimer votre compte à tout moment depuis votre profil (voir la Politique de confidentialité).
 
 # 4. Votre pseudonyme et votre bio
