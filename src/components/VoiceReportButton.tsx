@@ -14,6 +14,8 @@ export const VoiceReportButton: React.FC<VoiceReportButtonProps> = ({
   const [liveTranscript, setLiveTranscript] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSupported, setIsSupported] = useState(true);
+  const [secondsLeft, setSecondsLeft] = useState(8);
+  const countdownRef = useRef<number | null>(null);
 
   const recognitionRef = useRef<any>(null);
   const timeoutRef = useRef<number | null>(null);
@@ -74,6 +76,9 @@ export const VoiceReportButton: React.FC<VoiceReportButtonProps> = ({
 
       recognition.onstart = () => {
         setIsListening(true);
+        setSecondsLeft(8);
+        if (countdownRef.current) clearInterval(countdownRef.current);
+        countdownRef.current = window.setInterval(() => setSecondsLeft(n => (n > 0 ? n - 1 : 0)), 1000);
         // Timeout de sécurité Talkie-Walkie : arrêt automatique après 8 secondes si aucun arrêt manuel
         if (timeoutRef.current) clearTimeout(timeoutRef.current);
         timeoutRef.current = window.setTimeout(() => {
@@ -102,6 +107,7 @@ export const VoiceReportButton: React.FC<VoiceReportButtonProps> = ({
 
       recognition.onend = () => {
         setIsListening(false);
+        if (countdownRef.current) { clearInterval(countdownRef.current); countdownRef.current = null; }
         if (timeoutRef.current) {
           clearTimeout(timeoutRef.current);
           timeoutRef.current = null;
@@ -110,6 +116,9 @@ export const VoiceReportButton: React.FC<VoiceReportButtonProps> = ({
         const finalText = transcriptRef.current.trim();
         if (finalText) {
           onTranscriptionComplete(finalText);
+        } else {
+          setErrorMessage("Je n'ai rien entendu. Rapprochez-vous et réessayez.");
+          setTimeout(() => setErrorMessage(null), 4000);
         }
       };
 
@@ -123,6 +132,7 @@ export const VoiceReportButton: React.FC<VoiceReportButtonProps> = ({
   };
 
   const stopListening = () => {
+    if (countdownRef.current) { clearInterval(countdownRef.current); countdownRef.current = null; }
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
@@ -157,13 +167,13 @@ export const VoiceReportButton: React.FC<VoiceReportButtonProps> = ({
           <div className="bg-[#0A0D14]/95 dark:bg-[#0A0D14]/95 light:bg-[#FAF7F0]/95 backdrop-blur-md border border-red-500/60 light:border-red-400 p-2.5 rounded-2xl shadow-[0_10px_30px_rgba(239,68,68,0.35)] min-w-[200px] max-w-[260px] text-right space-y-1">
             <div className="flex items-center justify-end gap-1.5 text-xs font-bold text-red-500 light:text-red-600">
               <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-              <span>Écoute en cours...</span>
+              <span>Je vous écoute… {secondsLeft} s</span>
             </div>
             <p className="text-[11px] text-gray-200 light:text-[#2B2723] italic leading-tight truncate">
-              {liveTranscript ? `« ${liveTranscript} »` : 'Parlez maintenant (ex: Accident au carrefour)...'}
+              {liveTranscript ? `« ${liveTranscript} »` : 'Dites quoi et où : « Accident au carrefour de la Riviera »'}
             </p>
             <span className="text-[9px] text-gray-400 font-mono block">
-              Touchez à nouveau pour valider
+              Fini ? Touchez le micro. AfriSOS devine le type pour vous.
             </span>
           </div>
         </div>
