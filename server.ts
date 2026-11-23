@@ -44,6 +44,7 @@ import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/s
 import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
 import { registerUserDossierRoutes } from "./server/admin/userDossier";
 import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
+import { registerRechargeCodeRoutes } from "./server/wallet/rechargeCodes";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
@@ -18759,6 +18760,10 @@ async function startServer() {
     getAdminDb: () => adminDb,
     authenticate: (req: any) => authenticateFirebaseRequest(req),
     verifyFounderAuth,
+  });
+  registerRechargeCodeRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticate: (req: any) => authenticateFirebaseRequest(req),
   });
   registerUserDossierRoutes(app, {
     getAdminDb: () => adminDb,

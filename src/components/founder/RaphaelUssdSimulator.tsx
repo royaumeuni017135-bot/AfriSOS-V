@@ -23,7 +23,7 @@ export const RaphaelUssdSimulator: React.FC = () => {
   const [sessionId, setSessionId] = useState(`sim_${Date.now()}`);
 
   // Écran USSD
-  const [screenText, setScreenText] = useState('AfriSOS Raphael:\n1 Urgences\n2 Alertes de ma zone\n3 Signaler incident\n4 Mon solde Wallet\n5 Lier mon numero');
+  const [screenText, setScreenText] = useState('AfriSOS Raphael:\n1 Urgences\n2 Alertes de ma zone\n3 Signaler incident\n4 Mon compte\n5 Lier mon numero');
   const [userInput, setUserInput] = useState('');
   const [isSessionActive, setIsSessionActive] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -133,7 +133,7 @@ export const RaphaelUssdSimulator: React.FC = () => {
         setScreenText(data.response || '');
       }
     } catch {
-      setScreenText('AfriSOS Raphael:\n1 Urgences\n2 Alertes de ma zone\n3 Signaler incident\n4 Mon solde Wallet\n5 Lier mon numero');
+      setScreenText('AfriSOS Raphael:\n1 Urgences\n2 Alertes de ma zone\n3 Signaler incident\n4 Mon compte\n5 Lier mon numero');
     } finally {
       setLoading(false);
     }
