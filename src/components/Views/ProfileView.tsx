@@ -92,6 +92,7 @@ import { isSupremeFounder } from '../../config/founder';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
 import { SentinelSpaceCard } from '../sentinel/SentinelSpaceCard';
 import { PublicAvatarPicker } from '../sentinel/PublicAvatarPicker';
+import { EmergencyContactsCard } from '../profile/EmergencyContactsCard';
 import { AvatarDisplayChoice } from '../sentinel/AvatarDisplayChoice';
 import { FounderModuleGear } from '../founder/FounderModuleGear';
 
@@ -1782,6 +1783,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             </div>
           </div>
+
+          <EmergencyContactsCard />
 
           {/* 3. Private Contact & Notifications */}
           <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-3.5">
