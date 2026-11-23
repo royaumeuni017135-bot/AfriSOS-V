@@ -2297,7 +2297,7 @@ function MainAppContent() {
         {secondaryView === 'about' && (
           <ViewScrollContainer viewKey="sec_about" isActive={true} scrollable={true} padding={false} className="">
             <ModuleStatusGuard moduleId="about" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
-              <AboutAfriSOSView onBack={navigateBack} onOpenLegal={() => changeView('legal')} />
+              <AboutAfriSOSView onBack={navigateBack} onOpenLegal={() => changeView('legal')} onOpenFeedback={() => changeView('communications')} />
             </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
