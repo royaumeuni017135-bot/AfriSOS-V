@@ -97,6 +97,13 @@ service cloud.firestore {
       );
     }
 
+    // Personnel pouvant journaliser les alertes : Sentinelle active, ou rôle ADMIN / SENTINEL (même liste que la création d'alertes)
+    function isAlertStaff() {
+      return isActiveSentinelUser()
+        || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in ['ADMIN', 'SENTINEL', 'SENIOR_SENTINEL', 'LEAD_SENTINEL']);
+    }
+
     function isActiveSentinelUser() {
       return exists(/databases/$(database)/documents/sentinelProfiles/$(request.auth.uid))
         && get(/databases/$(database)/documents/sentinelProfiles/$(request.auth.uid)).data.get('status', '') == 'ACTIVE';
@@ -110,6 +117,56 @@ service cloud.firestore {
       let removed = oldSet.difference(newSet);
       return (added.size() == 0 || (added == selfSet && isActiveSentinelUser()))
         && (removed.size() == 0 || removed == selfSet);
+    }
+
+    // --- Durcissement incidents / publications / commentaires (audit de sécurité) ---
+    function pad2(n) {
+      return n < 10 ? '0' + string(n) : string(n);
+    }
+
+    // Fin de journée (ISO UTC) du timestamp donné, pour comparer des dates ISO stockées en texte
+    function isoDayEnd(t) {
+      return string(t.year()) + '-' + pad2(t.month()) + '-' + pad2(t.day()) + 'T23:59:59.999Z';
+    }
+
+    // Le niveau de confiance ne peut pas être décidé librement par le client :
+    // « confirmé » exige 3 confirmations et au moins le double des contestations ; « peu fiable » exige 3 contestations dominantes.
+    // « résolu » et « rejeté » ne sont posables que par l'auteur (résolu) ou le Fondateur.
+    function incidentStatusAllowed(n, o, c, d) {
+      return n == o
+        || n == 'en_verification'
+        || n == 'probable'
+        || (n == 'peu_fiable' && d >= 3 && d > c)
+        || (n == 'confirme' && c >= 3 && c >= 2 * d);
+    }
+
+    // Vote : expiresAt ne bouge que lorsque le votant AJOUTE sa confirmation (extension), jamais en arrière, jamais au-delà de ~3 jours
+    function incidentExpiryVoteOk() {
+      let oldE = resource.data.get('expiresAt', null);
+      let newE = request.resource.data.get('expiresAt', null);
+      let addedMyConfirm = request.auth.uid in request.resource.data.get('confirmerIds', [])
+        && !(request.auth.uid in resource.data.get('confirmerIds', []));
+      return newE == oldE
+        || (newE is string && newE <= isoDayEnd(request.time + duration.value(3, 'd'))
+            && (oldE == null || !(oldE is string) || (addedMyConfirm && newE >= oldE)));
+    }
+
+    // Auteur : expiresAt ne peut jamais être repoussé (seulement raccourci)
+    function incidentExpiryAuthorOk() {
+      let oldE = resource.data.get('expiresAt', null);
+      let newE = request.resource.data.get('expiresAt', null);
+      return newE == oldE
+        || oldE == null
+        || !(oldE is string)
+        || (newE is string && newE <= oldE);
+    }
+
+    // Nom d'auteur : inchangé, ou égal au pseudo public officiel actuel du compte (jamais un nom choisi librement)
+    function authorIdentityOk() {
+      return (request.resource.data.get('authorName', null) == resource.data.get('authorName', null)
+              || request.resource.data.get('authorName', '') == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicPseudo', '__aucun__'))
+          && (request.resource.data.get('authorPseudo', null) == resource.data.get('authorPseudo', null)
+              || request.resource.data.get('authorPseudo', '') == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicPseudo', '__aucun__'));
     }
 
     function isValidIncidentVoteUpdate() {
@@ -126,6 +183,12 @@ service cloud.firestore {
         && isSelfOnlyVoteAndCounterValid('confirmerIds', 'confirmationsCount')
         && isSelfOnlyVoteAndCounterValid('contesterIds', 'contestationsCount')
         && isValidSentinelConfirmerDiff()
+        && incidentStatusAllowed(
+             request.resource.data.get('confidenceStatus', 'en_verification'),
+             resource.data.get('confidenceStatus', 'en_verification'),
+             request.resource.data.get('confirmationsCount', 0),
+             request.resource.data.get('contestationsCount', 0))
+        && incidentExpiryVoteOk()
         && (confirmDelta != 0 || contestDelta != 0 || newConfirmers != oldConfirmers || newContesters != oldContesters);
     }
 
@@ -188,9 +251,9 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      // Subcollection raphaelChat (lecture propriétaire/fondateur uniquement, écriture client interdite)
+      // Subcollection raphaelChat (lecture propriétaire UNIQUEMENT, sans accès Fondateur, écriture client interdite)
       match /raphaelChat/{messageId} {
-        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+        allow read: if isAuthenticated() && request.auth.uid == userId;
         allow write: if false;
       }
 
@@ -256,6 +319,9 @@ service cloud.firestore {
           request.resource.data.get('sentinelConfirmerIds', []).size() == 0 &&
           request.resource.data.get('confidenceStatus', 'en_verification') != 'CONFIRMED' &&
           request.resource.data.get('confidenceStatus', 'en_verification') != 'confirme' &&
+          request.resource.data.get('confidenceStatus', 'en_verification') != 'resolu' &&
+          request.resource.data.get('confidenceStatus', 'en_verification') != 'rejete' &&
+          (!(request.resource.data.get('expiresAt', null) is string) || request.resource.data.expiresAt <= isoDayEnd(request.time + duration.value(3, 'd'))) &&
           request.resource.data.get('description', '').size() <= 5000
         )
       );
@@ -269,8 +335,17 @@ service cloud.firestore {
           // Modification par l'auteur (Sécurité F7 : description.size() <= 5000)
           (
             resource.data.authorId == request.auth.uid &&
+            request.resource.data.get('authorId', resource.data.authorId) == resource.data.authorId &&
             request.resource.data.get('description', '').size() <= 5000 &&
             (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', '')) &&
+            authorIdentityOk() &&
+            (incidentStatusAllowed(
+               request.resource.data.get('confidenceStatus', 'en_verification'),
+               resource.data.get('confidenceStatus', 'en_verification'),
+               request.resource.data.get('confirmationsCount', 0),
+               request.resource.data.get('contestationsCount', 0))
+             || request.resource.data.get('confidenceStatus', 'en_verification') == 'resolu') &&
+            incidentExpiryAuthorOk() &&
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['intelligenceStatus', 'founderVerdict', 'founderVerdictAt', 'confirmationsCount', 'contestationsCount', 'confirmerIds', 'sentinelConfirmerIds', 'contesterIds'])
           ) ||
           // Votes & confirmations communautaires (self-only set diff + ±1 compteur)
@@ -323,6 +398,7 @@ service cloud.firestore {
             request.resource.data.authorId == resource.data.authorId &&
             request.resource.data.get('caption', '').size() <= 5000 &&
             (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', '')) &&
+            authorIdentityOk() &&
             !request.resource.data.diff(resource.data).affectedKeys().hasAny([
               'authorId', 'likesCount', 'dislikesCount', 'likedBy', 'dislikedBy', 'commentsCount'
             ])
@@ -360,8 +436,10 @@ service cloud.firestore {
         );
         allow update: if isFounder() || (
           isAuthenticated() && !hasUnverifiedEmail() && resource.data.authorId == request.auth.uid &&
+          request.resource.data.get('authorId', resource.data.authorId) == resource.data.authorId &&
           request.resource.data.get('content', '').size() <= 2000 &&
-          (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', ''))
+          (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', '')) &&
+          authorIdentityOk()
         );
         allow delete: if isFounder() || (
           isAuthenticated() && !hasUnverifiedEmail() && resource.data.authorId == request.auth.uid
@@ -410,7 +488,7 @@ service cloud.firestore {
     // Alert Audits collection (AfriSOS Alert Governance Audit Trail - Lecture Fondateur uniquement, création userId == auth.uid)
     match /alertAudits/{auditId} {
       allow read: if isFounder();
-      allow create: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && request.resource.data.userId == request.auth.uid);
+      allow create: if isFounder() || (isAuthenticated() && !hasUnverifiedEmail() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60 && isAlertStaff());
       allow update, delete: if isFounder();
     }
 
@@ -428,7 +506,7 @@ service cloud.firestore {
 
     // Sentinel Profiles collection
     match /sentinelProfiles/{userId} {
-      allow read: if true;
+      allow read: if isAuthenticated();
       allow create, delete: if isFounder();
       allow update: if isFounder() || (
         isAuthenticated() 
@@ -441,7 +519,7 @@ service cloud.firestore {
     // Sentinel Actions Log collection
     match /sentinelActions/{actionId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60 && isActiveSentinelUser();
       allow update, delete: if isFounder();
     }
 
@@ -454,7 +532,7 @@ service cloud.firestore {
     // Sentinel Appeals collection
     match /sentinelAppeals/{appealId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 60 && isActiveSentinelUser();
       allow update, delete: if isFounder();
     }
 
@@ -805,7 +883,7 @@ service cloud.firestore {
     // Notifications System (In-App & Push Alerts)
     match /notifications/{notifId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
+      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.keys().size() <= 40);
       allow update: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid && request.resource.data.userId == resource.data.userId);
       allow delete: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
     }
