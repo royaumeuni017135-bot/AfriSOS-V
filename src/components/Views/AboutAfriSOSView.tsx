@@ -31,6 +31,8 @@ import { downloadMyData } from '../../services/accountExportService';
 interface AboutAfriSOSViewProps {
   onBack: () => void;
   onOpenLegal?: () => void;
+  /** Ouvre la page d'aide dans l'application (problème, bug, idée) au lieu de WhatsApp. */
+  onOpenFeedback?: () => void;
 }
 
 /**
@@ -38,7 +40,7 @@ interface AboutAfriSOSViewProps {
  * Les coordonnées viennent de appSettings/contact (modifiable depuis l'espace Fondateur).
  * Le bloc « fondateur » n'apparaît que si le nom ou le message a été renseigné par le Fondateur.
  */
-export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOpenLegal }) => {
+export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOpenLegal, onOpenFeedback }) => {
   const [contact, setContact] = useState<AppContactSettings | null>(null);
 
   const [about, setAbout] = useState<AboutPageSettings | null>(null);
@@ -269,14 +271,19 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
         )}
 
         {/* Partager / Signaler (activables par le Fondateur) */}
-        {((about?.showShare === true && shareLink) || (about?.showReport === true && reportLink)) && (
+        {((about?.showShare === true && shareLink) || (about?.showReport === true && (onOpenFeedback || reportLink))) && (
           <div className="grid gap-2 sm:grid-cols-2" data-testid="about-actions">
             {about?.showShare === true && shareLink && (
               <a href={shareLink} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] text-sm font-extrabold">
                 <Share2 className="w-4 h-4" /> Partager AfriSOS sur WhatsApp
               </a>
             )}
-            {about?.showReport === true && reportLink && (
+            {about?.showReport === true && onOpenFeedback && (
+              <button type="button" onClick={onOpenFeedback} data-testid="about-feedback-button" className="flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 text-[#171513] dark:text-white text-sm font-extrabold cursor-pointer">
+                <Flag className="w-4 h-4" /> Vous avez un problème ou une idée ?
+              </button>
+            )}
+            {about?.showReport === true && !onOpenFeedback && reportLink && (
               <a href={reportLink} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 text-[#171513] dark:text-white text-sm font-extrabold">
                 <Flag className="w-4 h-4" /> Signaler un problème
               </a>
