@@ -56,6 +56,7 @@ import {
 import { CopilotMapBottomSheet } from '../Copilot/CopilotMapBottomSheet';
 import { NeighborhoodVibeWidget } from '../NeighborhoodVibeWidget';
 import { VoiceReportButton } from '../VoiceReportButton';
+import { markVoiceReport } from '../../utils/voiceReportFlag';
 import { TerritoryNode } from '../../types/territory';
 import { correlateIncidentsIntoSituations, analyzeIncidentImpact } from '../../services/IntelligenceService';
 import { calculateIncidentTrust } from '../../services/IncidentTrustService';
@@ -1658,6 +1659,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 >
                   <VoiceReportButton
                     onTranscriptionComplete={(transcription) => {
+                      markVoiceReport();
                       onOpenReport(transcription);
                     }}
                   />
