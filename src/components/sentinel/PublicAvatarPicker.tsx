@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getAuth } from 'firebase/auth';
 import { Coins } from 'lucide-react';
 import { AvatarShopModal } from '../Avatars/AvatarShopModal';
@@ -62,8 +63,10 @@ export const PublicAvatarPicker: React.FC<{ scope: 'sentinel' | 'anonymity'; sho
         <Coins className="w-4 h-4" />Boutique d'avatars 3D
       </button>
       {msg && <div className="text-[11px] font-bold text-[#D4AF37]">{msg}</div>}
+      {typeof document !== 'undefined' && createPortal(
       <AvatarShopModal isOpen={shop} onClose={() => { setShop(false); load(); }} currentUserId={getAuth().currentUser?.uid || ''}
         isFounder={!!isFounder} isSentinel={scope === 'sentinel'} />
+      , document.body)}
     </div>
   );
 };
