@@ -323,6 +323,51 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
   });
 
   // ---------- Suspendre / réactiver ----------
+  // Lecture TRACÉE du chat d'un citoyen avec Raphaël : motif obligatoire, journal écrit AVANT la lecture, 10 lectures par heure max.
+  // Le Fondateur n'a pas de lecture permanente (règles Firestore) : l'accès passe uniquement par ici.
+  const chatReads = new Map<string, number[]>();
+  app.post("/api/admin/users/:uid/raphael-chat", async (req: Request, res: Response) => {
+    const actor = await guard(req, res); if (!actor) return;
+    const uid = String(req.params.uid || "");
+    if (!UID_RE.test(uid)) return res.status(400).json({ success: false, error: "Identifiant invalide." });
+    const db = deps.getAdminDb();
+    if (!db) return res.status(503).json({ success: false, error: "Base indisponible." });
+    const reason = clip(req.body?.reason, 200);
+    if (reason.length < 8) return res.status(400).json({ success: false, error: "Indique un motif (8 caractères minimum)." });
+    const key = actor.uid || "founder";
+    const now = Date.now();
+    const recent = (chatReads.get(key) || []).filter(t => now - t < 3600_000);
+    if (recent.length >= 10) { chatReads.set(key, recent); return res.status(429).json({ success: false, error: "Limite atteinte : 10 lectures par heure." }); }
+    try {
+      const userSnap = await db.collection("users").doc(uid).get();
+      if (!userSnap.exists) return res.status(404).json({ success: false, error: "Compte introuvable." });
+      // Journal d'abord : s'il ne s'écrit pas, rien n'est lu.
+      await db.collection("adminAuditLogs").add({
+        actorUid: actor.uid || "", actorEmail: actor.email || "", targetUid: uid, action: "READ_RAPHAEL_CHAT",
+        reason, at: new Date(now).toISOString(),
+      });
+      recent.push(now); chatReads.set(key, recent);
+      const chatCol = db.collection("users").doc(uid).collection("raphaelChat");
+      const mainSnap = await chatCol.doc("main").get();
+      let raw: any[] = [];
+      if (mainSnap.exists && Array.isArray(mainSnap.data()?.messages)) {
+        raw = mainSnap.data().messages;
+      } else {
+        const legacy = await chatCol.limit(100).get();
+        raw = legacy.docs.map((d: any) => d.data());
+      }
+      const messages = raw.slice(-200).map((m: any) => ({
+        sender: m?.sender === "user" ? "user" : "assistant",
+        text: String(m?.text ?? "").slice(0, 4000),
+        timestamp: String(m?.timestamp ?? ""),
+      }));
+      return res.json({ success: true, count: messages.length, messages });
+    } catch (e: any) {
+      console.error("[raphael-chat read]", e?.message || e);
+      return res.status(500).json({ success: false, error: "Lecture impossible pour le moment." });
+    }
+  });
+
   app.post("/api/admin/users/:uid/suspend", async (req: Request, res: Response) => {
     const actor = await guard(req, res); if (!actor) return;
     const uid = String(req.params.uid || "");
