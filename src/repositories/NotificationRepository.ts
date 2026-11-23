@@ -7,7 +7,31 @@ const NOTIFS_STORAGE_KEY_V2 = 'afrisos_notifs_v2';
 const LEGACY_NOTIFS_STORAGE_KEY_V1 = 'afrisos_notifs_v1';
 
 export class NotificationRepository {
+  /** Notifications visibles (hors corbeille). */
   static getAll(): NotificationItem[] {
+    return this.getAllIncludingTrashed().filter(n => !n.trashedAt);
+  }
+
+  /** Notifications en corbeille, les plus récemment supprimées d'abord. */
+  static getTrashed(): NotificationItem[] {
+    return this.getAllIncludingTrashed()
+      .filter(n => Boolean(n.trashedAt))
+      .sort((a, b) => String(b.trashedAt).localeCompare(String(a.trashedAt)));
+  }
+
+  /** Lecture simple du stockage, sans initialisation (évite toute boucle). */
+  private static readStoredTrashed(): NotificationItem[] {
+    try {
+      const raw = localStorage.getItem(NOTIFS_STORAGE_KEY_V2);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((n: any) => n && n.id && n.trashedAt) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static getAllIncludingTrashed(): NotificationItem[] {
     try {
       if (typeof window !== 'undefined' && localStorage.getItem(LEGACY_NOTIFS_STORAGE_KEY_V1)) {
         localStorage.removeItem(LEGACY_NOTIFS_STORAGE_KEY_V1);
@@ -53,7 +77,10 @@ export class NotificationRepository {
   static saveAll(notifs: NotificationItem[]): void {
     try {
       const cleanNotifs = (notifs || []).filter(n => !n.incidentId || !isMockIncident(n.incidentId));
-      localStorage.setItem(NOTIFS_STORAGE_KEY_V2, JSON.stringify(cleanNotifs));
+      // Les notifications en corbeille sont conservées même si la liste reçue ne les contient pas
+      const incomingIds = new Set(cleanNotifs.map(n => n.id));
+      const keptTrash = this.readStoredTrashed().filter(n => !incomingIds.has(n.id));
+      localStorage.setItem(NOTIFS_STORAGE_KEY_V2, JSON.stringify([...cleanNotifs, ...keptTrash]));
     } catch (e) {
       console.error('Failed to save notifications repository', e);
     }
@@ -96,7 +123,7 @@ export class NotificationRepository {
   }
 
   static upsert(notifData: Omit<NotificationItem, 'id' | 'timeAgo' | 'read'> & { id: string; read?: boolean }): NotificationItem[] {
-    const all = this.getAll();
+    const all = this.getAllIncludingTrashed();
     const nowMs = Date.now();
     const createdAtMs = parseTimestampToMs(notifData.createdAt) ?? parseTimestampToMs((notifData as any).timestamp) ?? nowMs;
     const createdAtIso = new Date(createdAtMs).toISOString();
@@ -114,7 +141,59 @@ export class NotificationRepository {
     const remaining = all.filter(n => n.id !== notifData.id);
     const updated = [mergedNotif, ...remaining];
     this.saveAll(updated);
-    return updated;
+    return updated.filter(n => !n.trashedAt);
+  }
+
+  /** Vrai si la notification existe, même en corbeille. */
+  static hasAnyById(id: string): boolean {
+    return this.getAllIncludingTrashed().some(n => n.id === id);
+  }
+
+  /** Met des notifications à la corbeille (récupérables 30 jours). */
+  static moveToTrash(ids: string[]): NotificationItem[] {
+    const idSet = new Set(ids);
+    const nowIso = new Date().toISOString();
+    const all = this.getAllIncludingTrashed().map(n =>
+      idSet.has(n.id) && !n.trashedAt ? { ...n, trashedAt: nowIso } : n
+    );
+    this.saveAll(all);
+    return all.filter(n => !n.trashedAt);
+  }
+
+  static restoreFromTrash(ids: string[]): NotificationItem[] {
+    const idSet = new Set(ids);
+    const all = this.getAllIncludingTrashed().map(n => {
+      if (!idSet.has(n.id) || !n.trashedAt) return n;
+      const { trashedAt, ...rest } = n;
+      return rest as NotificationItem;
+    });
+    this.saveAll(all);
+    return all.filter(n => !n.trashedAt);
+  }
+
+  /** Suppression définitive (uniquement ce qui est déjà en corbeille). */
+  static deleteForever(ids: string[]): void {
+    const idSet = new Set(ids);
+    const all = this.getAllIncludingTrashed().filter(n => !(idSet.has(n.id) && n.trashedAt));
+    try {
+      localStorage.setItem(NOTIFS_STORAGE_KEY_V2, JSON.stringify(all));
+    } catch (e) {
+      console.error('Failed to delete notifications', e);
+    }
+  }
+
+  static emptyTrash(): void {
+    this.deleteForever(this.getTrashed().map(n => n.id));
+  }
+
+  /** Efface définitivement ce qui est en corbeille depuis plus de 30 jours. */
+  static purgeOldTrash(days = 30): void {
+    const limit = Date.now() - days * 24 * 60 * 60 * 1000;
+    const old = this.getTrashed().filter(n => {
+      const t = new Date(n.trashedAt as string).getTime();
+      return !isNaN(t) && t < limit;
+    });
+    if (old.length > 0) this.deleteForever(old.map(n => n.id));
   }
 
   static markAllRead(): NotificationItem[] {
