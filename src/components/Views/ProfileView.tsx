@@ -639,6 +639,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [linkOtp, setLinkOtp] = useState('');
   const [linkedInfo, setLinkedInfo] = useState<{ linked: boolean; phoneLast3?: string } | null>(null);
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
+  // Déliage sécurisé : 0 = bouton, 1 = « Oui, délier ? », 2 = numéro + code SMS
+  const [unlinkStep, setUnlinkStep] = useState<0 | 1 | 2>(0);
+  const [unlinkPhone, setUnlinkPhone] = useState('');
+  const [unlinkCode, setUnlinkCode] = useState('');
+  const [unlinkCodeSent, setUnlinkCodeSent] = useState(false);
 
   // Charge l'état réel de la liaison du téléphone (sinon l'info disparaît au rechargement)
   useEffect(() => {
@@ -710,13 +715,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
+  const handleUnlinkSendCode = async () => {
+    if (!firebaseUser) return;
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/phone/link/unlink-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ phone: unlinkPhone })
+      });
+      const data = await res.json();
+      setLinkMessage(data.testOtp ? `[Test Founder] Code : ${data.testOtp}` : (data.message || data.error));
+      if (data.success) setUnlinkCodeSent(true);
+    } catch (e: any) {
+      setLinkMessage(e.message);
+    }
+  };
+
   const handleLinkUnlink = async () => {
     if (!firebaseUser) return;
     try {
       const token = await firebaseUser.getIdToken();
       const res = await fetch('/api/phone/link/unlink', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ phone: unlinkPhone, code: unlinkCode })
       });
       const data = await res.json();
       setLinkMessage(data.message || data.error);
@@ -724,6 +747,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         setLinkedInfo({ linked: false });
         setLinkPhone('');
         setLinkOtp('');
+        setUnlinkStep(0);
+        setUnlinkPhone('');
+        setUnlinkCode('');
+        setUnlinkCodeSent(false);
       }
     } catch (e: any) {
       setLinkMessage(e.message);
@@ -2340,13 +2367,53 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <p className="text-xs text-gray-600 dark:text-gray-300">
                     Votre compte est lié au numéro se terminant par <strong className="text-emerald-500">••• {linkedInfo.phoneLast3 || '123'}</strong>.
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleLinkUnlink}
-                    className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
-                  >
-                    Délier le numéro
-                  </button>
+                  {unlinkStep === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setUnlinkStep(1)}
+                      className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
+                    >
+                      Délier le numéro
+                    </button>
+                  )}
+                  {unlinkStep === 1 && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-gray-600 dark:text-gray-300">Veux-tu vraiment délier ce numéro ? Il ne pourra plus jamais être utilisé sur un autre compte.</p>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => setUnlinkStep(2)} className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs min-h-[44px] cursor-pointer">Oui, délier</button>
+                        <button type="button" onClick={() => setUnlinkStep(0)} className="flex-1 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-100 font-bold text-xs min-h-[44px] cursor-pointer">Annuler</button>
+                      </div>
+                    </div>
+                  )}
+                  {unlinkStep === 2 && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-gray-600 dark:text-gray-300">Par sécurité, retape ton numéro : nous t'envoyons un code par SMS.</p>
+                      <input
+                        type="tel"
+                        value={unlinkPhone}
+                        onChange={(e) => setUnlinkPhone(e.target.value)}
+                        placeholder="Ton numéro (ex: 07 00 00 00 00)"
+                        className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none focus:border-[#D4AF37] text-xs"
+                      />
+                      {!unlinkCodeSent ? (
+                        <button type="button" onClick={handleUnlinkSendCode} disabled={!unlinkPhone.trim()} className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-black font-bold text-xs min-h-[44px] cursor-pointer disabled:opacity-50">Envoyer le code par SMS</button>
+                      ) : (
+                        <>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={unlinkCode}
+                            onChange={(e) => setUnlinkCode(e.target.value.replace(/\D/g, ''))}
+                            placeholder="Code à 6 chiffres"
+                            className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none focus:border-[#D4AF37] text-xs tracking-widest"
+                          />
+                          <button type="button" onClick={handleLinkUnlink} disabled={unlinkCode.length !== 6} className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs min-h-[44px] cursor-pointer disabled:opacity-50">Confirmer le déliage</button>
+                        </>
+                      )}
+                      <button type="button" onClick={() => { setUnlinkStep(0); setUnlinkCodeSent(false); setUnlinkCode(''); }} className="w-full py-2 text-[11px] text-gray-500 underline cursor-pointer">Annuler</button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2.5 text-xs">
