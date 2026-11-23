@@ -9396,6 +9396,13 @@ app.post("/api/auth/phone/verify", async (req, res) => {
 });
 
 // Liaisons citoyennes (utilisateurs authentifiés via token Firebase)
+
+// Un numéro déjà lié une fois à un compte (même délié depuis) ne peut plus jamais être lié à un AUTRE compte.
+const PHONE_RESERVED_MESSAGE = "Ce numéro a déjà été utilisé sur un autre compte. Il ne peut plus être lié à un autre compte.";
+function isPhoneReservedByOtherAccount(linkData: any, uid: string): boolean {
+  return Boolean(linkData && linkData.userId && linkData.userId !== uid);
+}
+
 app.post("/api/phone/link/request", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
@@ -9453,8 +9460,8 @@ app.post("/api/phone/link/request", async (req, res) => {
     const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
     if (existingLinkSnap.exists) {
       const linkData = existingLinkSnap.data();
-      if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== authUser.uid) {
-        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+      if (isPhoneReservedByOtherAccount(linkData, authUser.uid)) {
+        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: PHONE_RESERVED_MESSAGE });
       }
     }
 
@@ -9538,8 +9545,8 @@ app.post("/api/phone/link/verify", async (req, res) => {
     const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
     if (existingLinkSnap.exists) {
       const linkData = existingLinkSnap.data();
-      if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== authUser.uid) {
-        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+      if (isPhoneReservedByOtherAccount(linkData, authUser.uid)) {
+        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: PHONE_RESERVED_MESSAGE });
       }
     }
 
@@ -9549,14 +9556,15 @@ app.post("/api/phone/link/verify", async (req, res) => {
       .where("phoneHash", "==", phoneHash)
       .where("status", "==", "PENDING")
       .orderBy("createdAt", "desc")
-      .limit(1)
+      .limit(5)
       .get();
 
-    if (challengesSnap.empty) {
+    const linkChallengeDoc = challengesSnap.docs.find(d => (d.data() as any).purpose !== "UNLINK");
+    if (!linkChallengeDoc) {
       return res.status(404).json({ success: false, error: "NO_PENDING_CHALLENGE", message: "Aucun défi OTP en cours pour ce numéro." });
     }
 
-    const challengeDoc = challengesSnap.docs[0];
+    const challengeDoc = linkChallengeDoc;
     const challenge = challengeDoc.data() as any;
     const challengeRef = challengeDoc.ref;
 
@@ -9623,25 +9631,123 @@ app.get("/api/phone/link/status", async (req, res) => {
   }
 });
 
+// Déliage d'un numéro : étape 1 — le citoyen retape son numéro, un code est envoyé par SMS à ce numéro.
+app.post("/api/phone/link/unlink-request", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+  if (rejectIfEmailUnverified(res, authUser)) return;
+  if (!adminDb) return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  const { phone } = req.body || {};
+  if (!phone) return res.status(400).json({ success: false, error: "PHONE_REQUIRED", message: "Numéro de téléphone requis." });
+  try {
+    const rl = await consumeFirestoreRateLimit({ scope: "phone_unlink_request_user", subject: authUser.uid, max: 6, windowMs: 60 * 60 * 1000 } as any);
+    if (!rl.allowed) return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes. Réessaie plus tard." });
+  } catch {
+    return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
+  }
+  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const phoneHash = hashPhoneNumber(normalizedPhone);
+  const phoneLast3 = getPhoneLast3(normalizedPhone);
+  try {
+    const linkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
+    const link = linkSnap.exists ? (linkSnap.data() as any) : null;
+    if (!link || link.status !== "ACTIVE" || link.userId !== authUser.uid) {
+      return res.status(400).json({ success: false, error: "NOT_YOUR_NUMBER", message: "Ce numéro n'est pas le numéro lié à ton compte." });
+    }
+    const now = Date.now();
+    const recent = await adminDb.collection("otpChallenges")
+      .where("userId", "==", authUser.uid)
+      .where("phoneHash", "==", phoneHash)
+      .where("createdAt", ">=", new Date(now - 3600 * 1000).toISOString())
+      .get();
+    const sixtySecondsAgo = new Date(now - 60 * 1000).toISOString();
+    if (recent.docs.some(d => { const x: any = d.data(); return x.status === "PENDING" && x.createdAt >= sixtySecondsAgo; })) {
+      return res.status(429).json({ success: false, error: "COOLDOWN_ACTIVE", message: "Veuillez patienter 60 secondes avant de demander un nouveau code." });
+    }
+    if (recent.size >= 3) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes (maximum 3 par heure)." });
+    }
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const challengeId = `${authUser.uid}_${phoneHash}_unlink_${now}`;
+    await adminDb.collection("otpChallenges").doc(challengeId).set({
+      phoneHash,
+      userId: authUser.uid,
+      otpHash: hashOtp(otp),
+      attempts: 0,
+      expiresAt: new Date(now + 5 * 60 * 1000).toISOString(),
+      status: "PENDING",
+      purpose: "UNLINK",
+      createdAt: new Date(now).toISOString()
+    });
+    const founderAuth = await verifyFounderAuth(req);
+    const isTestNumber = activeEngineConfig.otpTestNumbers && activeEngineConfig.otpTestNumbers.includes(normalizedPhone);
+    if (founderAuth.authorized && isTestNumber) {
+      return res.json({ success: true, phoneLast3, testOtp: otp, message: "Code généré (mode test fondateur)." });
+    }
+    const smsOutcome = await sendOtpBySms(normalizedPhone, otp);
+    if (!smsOutcome.sent) {
+      await adminDb.collection("otpChallenges").doc(challengeId).delete().catch(() => {});
+      return res.status(200).json({ success: false, error: "SMS_UNAVAILABLE", message: smsOutcome.reason || "La vérification par SMS n'est pas encore disponible." });
+    }
+    return res.json({ success: true, phoneLast3, smsSent: true, message: "Code envoyé par SMS. Il est valable 5 minutes." });
+  } catch (err: any) {
+    console.error("[Phone Unlink Request] Erreur:", err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+  }
+});
+
+// Déliage d'un numéro : étape 2 — le code SMS est obligatoire. Le numéro reste réservé à ce compte (jamais réutilisable par un autre).
 app.post("/api/phone/link/unlink", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
   }
-
-  if (!adminDb) {
-    return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  if (!adminDb) return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  const { phone, code } = req.body || {};
+  if (!phone || !code) {
+    return res.status(400).json({ success: false, error: "PARAMS_MISSING", message: "Numéro et code reçu par SMS requis." });
   }
-
+  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const phoneHash = hashPhoneNumber(normalizedPhone);
+  const cleanOtp = String(code).trim();
   try {
-    const linksSnap = await adminDb.collection("phoneLinks").where("userId", "==", authUser.uid).get();
-    const batch = adminDb.batch();
-    linksSnap.forEach(doc => {
-      batch.delete(doc.ref);
-    });
-    await batch.commit();
-
-    return res.json({ success: true, message: "Liaisons de téléphone supprimées avec succès." });
+    const linkRef = adminDb.collection("phoneLinks").doc(phoneHash);
+    const linkSnap = await linkRef.get();
+    const link = linkSnap.exists ? (linkSnap.data() as any) : null;
+    if (!link || link.status !== "ACTIVE" || link.userId !== authUser.uid) {
+      return res.status(400).json({ success: false, error: "NOT_YOUR_NUMBER", message: "Ce numéro n'est pas le numéro lié à ton compte." });
+    }
+    const snap = await adminDb.collection("otpChallenges")
+      .where("userId", "==", authUser.uid)
+      .where("phoneHash", "==", phoneHash)
+      .where("status", "==", "PENDING")
+      .orderBy("createdAt", "desc")
+      .limit(5)
+      .get();
+    const doc = snap.docs.find(d => (d.data() as any).purpose === "UNLINK");
+    if (!doc) return res.status(404).json({ success: false, error: "NO_PENDING_CHALLENGE", message: "Aucun code en cours. Demande d'abord un code." });
+    const challenge = doc.data() as any;
+    if (new Date(challenge.expiresAt).getTime() < Date.now()) {
+      await doc.ref.update({ status: "EXPIRED" });
+      return res.status(400).json({ success: false, error: "OTP_EXPIRED", message: "Ce code a expiré. Demande un nouveau code." });
+    }
+    const attempts = challenge.attempts || 0;
+    if (attempts >= 5) {
+      await doc.ref.update({ status: "INVALIDATED" });
+      return res.status(429).json({ success: false, error: "TOO_MANY_ATTEMPTS", message: "Trop d'essais. Demande un nouveau code." });
+    }
+    const a = Buffer.from(hashOtp(cleanOtp), "utf8");
+    const b = Buffer.from(String(challenge.otpHash), "utf8");
+    if (!(a.length === b.length && crypto.timingSafeEqual(a, b))) {
+      await doc.ref.update({ attempts: attempts + 1, ...(attempts + 1 >= 5 ? { status: "INVALIDATED" } : {}) });
+      return res.status(400).json({ success: false, error: "INVALID_OTP", message: "Code incorrect." });
+    }
+    await doc.ref.update({ status: "VERIFIED" });
+    // On garde la trace (réservation du numéro à ce compte) : statut UNLINKED, userId conservé.
+    await linkRef.set({ ...link, status: "UNLINKED", unlinkedAt: new Date().toISOString() });
+    return res.json({ success: true, message: "Numéro délié. Il reste réservé à ton compte." });
   } catch (err: any) {
     console.error("[Phone Link Unlink] Erreur:", err);
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
@@ -9683,8 +9789,8 @@ app.post("/api/founder/ussd/test-link-otp", async (req, res) => {
       const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
       if (existingLinkSnap.exists) {
         const linkData = existingLinkSnap.data();
-        if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== targetUserId) {
-          return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+        if (isPhoneReservedByOtherAccount(linkData, targetUserId)) {
+          return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: PHONE_RESERVED_MESSAGE });
         }
       }
     } catch (e) {}
@@ -9752,8 +9858,8 @@ app.post("/api/founder/ussd/verify-link-otp", async (req, res) => {
     const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
     if (existingLinkSnap.exists) {
       const linkData = existingLinkSnap.data();
-      if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== targetUid) {
-        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+      if (isPhoneReservedByOtherAccount(linkData, targetUid)) {
+        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: PHONE_RESERVED_MESSAGE });
       }
     }
 
