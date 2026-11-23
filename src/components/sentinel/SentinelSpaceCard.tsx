@@ -55,6 +55,7 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
   };
 
   const buy = async (it: ShopItem) => {
+    if (id?.isFounder) { setMsg('Fondateur : ton numéro est le 001, il ne change pas.'); return; }
     if (!window.confirm(`Acheter le numéro ${it.number} pour ${it.priceTokens} jetons ? Ton ancien numéro sera libéré.`)) return;
     setBusy(true); setMsg('');
     const r = await api('/api/sentinel/numbers/purchase', {
@@ -108,18 +109,9 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
           className="w-full min-h-[44px] rounded-xl border border-[#D4AF37]/50 font-black flex items-center justify-center gap-1"><Pencil className="w-4 h-4" />Modifier mon nom</button>
       )}
       <button type="button" onClick={openShop}
-        className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-black font-black flex items-center justify-center gap-1"><Coins className="w-4 h-4" />Changer mon numéro</button>
-
-      <div className="space-y-2 pt-1 border-t border-gray-100 dark:border-gray-800/80">
-        <div className="flex items-center justify-between">
-          <span className="font-bold text-gray-700 dark:text-gray-300">Avatar public de Sentinelle</span>
-          <span className="text-[10px] text-gray-400">Jamais ta vraie photo</span>
-        </div>
-        <PublicAvatarPicker scope="sentinel" isFounder={!!id.isFounder} />
-      </div>
+        className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-black font-black flex items-center justify-center gap-1"><Coins className="w-4 h-4" />Acheter un numéro</button>
 
       {msg && <div className="text-[11px] font-bold text-[#D4AF37]">{msg}</div>}
-
       {shopOpen && (
         <div className="space-y-2 border-t border-gray-200 dark:border-gray-800 pt-3">
           <div className="flex items-center justify-between">
@@ -147,6 +139,16 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
           <div className="text-[10px] text-gray-500">Les numéros ordinaires sont gratuits et attribués au hasard. Seuls les favoris s'achètent.</div>
         </div>
       )}
+
+      <div className="space-y-2 pt-1 border-t border-gray-100 dark:border-gray-800/80">
+        <div className="flex items-center justify-between">
+          <span className="font-bold text-gray-700 dark:text-gray-300">Avatar public de Sentinelle</span>
+          <span className="text-[10px] text-gray-400">Jamais ta vraie photo</span>
+        </div>
+        <PublicAvatarPicker scope="sentinel" isFounder={!!id.isFounder} />
+      </div>
+
+
       </>)}
     </div>
   );
