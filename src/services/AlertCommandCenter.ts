@@ -191,7 +191,7 @@ export class AlertEngine {
           const safePlaceId = String(place.id).replace(/[^a-zA-Z0-9_-]/g, '_');
           const deterministicId = `notif_watched_${safeIncidentId}_${safePlaceId}`;
 
-          const existing = NotificationRepository.getAll().some(n => n.id === deterministicId);
+          const existing = NotificationRepository.hasAnyById(deterministicId);
           if (!existing) {
             NotificationRepository.add({
               id: deterministicId,

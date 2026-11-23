@@ -76,6 +76,11 @@ export class NotificationService {
     };
   }
 
+  /** À appeler après un changement local (corbeille, restauration…) pour rafraîchir les écrans abonnés. */
+  public static emitChange(): void {
+    this.notifyListeners();
+  }
+
   private static notifyListeners(): void {
     const all = NotificationRepository.getAll();
     this.listeners.forEach(l => l(all));
@@ -110,7 +115,7 @@ export class NotificationService {
         }
 
         const syncedIdsSet = new Set(syncedIds);
-        const existingInRepo = NotificationRepository.getAll();
+        const existingInRepo = NotificationRepository.getAllIncludingTrashed();
         const existingByIdMap = new Map(existingInRepo.map(n => [n.id, n]));
         let addedCount = 0;
 

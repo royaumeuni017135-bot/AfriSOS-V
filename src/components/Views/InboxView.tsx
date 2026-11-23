@@ -19,7 +19,9 @@ import {
   AlertTriangle,
   Siren,
   Lightbulb,
-  Bug
+  Bug,
+  Trash2,
+  RotateCcw
 } from 'lucide-react';
 import { NotificationItem, CityPreset, FavoritePlace } from '../../types';
 import { NotificationRepository } from '../../repositories/NotificationRepository';
@@ -30,6 +32,9 @@ import { getNotificationTimeAgo } from '../../utils/storage';
 import { CITY_PRESETS } from '../../data/locations';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { motion, AnimatePresence } from 'motion/react';
+import { useAuth } from '../../context/AuthContext';
+import { isSupremeFounder } from '../../config/founder';
+import { EXTRA_NOTIF_CATEGORIES, matchesNotifCategory, isCodeNotification } from '../../utils/notificationCategories';
 
 interface InboxViewProps {
   selectedCity: CityPreset;
@@ -44,7 +49,10 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
   // Notification states
   const [notifications, setNotifications] = useState<NotificationItem[]>(NotificationRepository.getAll());
-  const [activeFilter, setActiveFilter] = useState<'all' | 'places' | 'security'>('all');
+  const [activeFilter, setActiveFilter] = useState<string>('all');
+  const [trashed, setTrashed] = useState<NotificationItem[]>(() => NotificationRepository.getTrashed());
+  const { user: authUser } = useAuth();
+  const isFounderViewer = Boolean(authUser && (isSupremeFounder(authUser) || (authUser as any).role === 'FOUNDER' || (authUser as any).role === 'SUPER_FOUNDER'));
   
   // Monitored Places states (avec coordonnées GPS réelles et rayon de surveillance de 2 km par défaut)
   const [monitoredPlaces, setMonitoredPlaces] = useState<FavoritePlace[]>(() => {
@@ -95,7 +103,9 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
   // Sync notifications and monitored places on mount, subscribe to updates, and refresh relative timestamps periodically
   useEffect(() => {
+    NotificationRepository.purgeOldTrash(30);
     setNotifications(NotificationRepository.getAll());
+    setTrashed(NotificationRepository.getTrashed());
     setNowMs(Date.now());
     NotificationService.syncCitizenNotifications();
 
@@ -108,6 +118,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
     const unsubscribe = NotificationService.subscribe((updatedNotifs) => {
       setNotifications(updatedNotifs);
+      setTrashed(NotificationRepository.getTrashed());
       setNowMs(Date.now());
     });
 
@@ -122,7 +133,11 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
   }, []);
 
   // Filter logic
-  const filteredNotifs = notifications.filter(n => {
+  const baseList = activeFilter === 'trash' ? trashed : notifications;
+  const filteredNotifs = baseList.filter(n => {
+    if (activeFilter === 'trash') return true;
+    // Les codes reçus ne sont jamais montrés aux citoyens
+    if (!isFounderViewer && isCodeNotification(n)) return false;
     // Check sub-feature visibility
     const isBroadcast = ['alert', 'alert_update', 'alert_resolved', 'security'].includes(n.type);
     const isActivity = ['mission', 'sentinel', 'wallet', 'system'].includes(n.type);
@@ -140,6 +155,9 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
         n.severity === 'critique' ||
         n.severity === 'eleve'
       );
+    }
+    if (EXTRA_NOTIF_CATEGORIES.some(c => c.id === activeFilter)) {
+      return matchesNotifCategory(n, activeFilter as any);
     }
     if (activeFilter === 'places') {
       if (n.metadata?.isWatchedPlaceAlert) return true;
@@ -173,9 +191,37 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     setNotifications(updated);
   };
 
+  const refreshAfterTrashChange = (visible: NotificationItem[]) => {
+    setNotifications(visible);
+    setTrashed(NotificationRepository.getTrashed());
+    NotificationService.emitChange();
+  };
+
+  // « Vider » met tout à la corbeille (récupérable 30 jours)
   const handleClearAll = () => {
-    NotificationRepository.saveAll([]);
-    setNotifications([]);
+    const visible = NotificationRepository.moveToTrash(notifications.map(n => n.id));
+    refreshAfterTrashChange(visible);
+  };
+
+  const handleTrashOne = (id: string) => {
+    const visible = NotificationRepository.moveToTrash([id]);
+    setSelectedNotif(null);
+    refreshAfterTrashChange(visible);
+  };
+
+  const handleRestoreOne = (id: string) => {
+    const visible = NotificationRepository.restoreFromTrash([id]);
+    refreshAfterTrashChange(visible);
+  };
+
+  const handleDeleteForeverOne = (id: string) => {
+    NotificationRepository.deleteForever([id]);
+    refreshAfterTrashChange(NotificationRepository.getAll());
+  };
+
+  const handleEmptyTrash = () => {
+    NotificationRepository.emptyTrash();
+    refreshAfterTrashChange(NotificationRepository.getAll());
   };
 
   const handleOpenDetail = (notif: NotificationItem) => {
@@ -601,6 +647,16 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               )}
             </div>
             <div className="flex items-center gap-3">
+              {activeFilter === 'trash' ? (
+                <button
+                  type="button"
+                  onClick={handleEmptyTrash}
+                  disabled={trashed.length === 0}
+                  className="text-red-400 hover:underline font-bold text-xs disabled:opacity-35 cursor-pointer"
+                >
+                  Vider la corbeille
+                </button>
+              ) : (<>
               <button
                 type="button"
                 onClick={handleMarkAllRead}
@@ -616,17 +672,24 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                 disabled={notifications.length === 0}
                 className="text-gray-400 light:text-[#6B6661] hover:text-red-400 font-bold text-xs disabled:opacity-35 cursor-pointer transition-colors"
               >
-                Vider
+                Tout mettre à la corbeille
               </button>
+              </>)}
             </div>
           </div>
 
           {/* Filter Buttons aligned with AfriSOS Gold/Obsidian Identity */}
           <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
             {[
-              { id: 'all', label: 'Toutes', icon: '🌐', count: notifications.length },
+              { id: 'all', label: 'Toutes', icon: '🌐', count: notifications.filter(n => isFounderViewer || !isCodeNotification(n)).length },
               { id: 'places', label: 'Mes Lieux', icon: '📍', count: placesFilterCount },
-              { id: 'security', label: 'Sécurité & Urgences', icon: '🚨', count: securityFilterCount }
+              { id: 'security', label: 'Sécurité & Urgences', icon: '🚨', count: securityFilterCount },
+              // Catégories légères : affichées seulement quand elles contiennent quelque chose
+              ...EXTRA_NOTIF_CATEGORIES
+                .filter(c => !c.founderOnly || isFounderViewer)
+                .map(c => ({ id: c.id as string, label: c.label, icon: c.icon, count: notifications.filter(n => matchesNotifCategory(n, c.id)).length }))
+                .filter(c => c.count > 0 || activeFilter === c.id),
+              { id: 'trash', label: 'Corbeille', icon: '🗑️', count: trashed.length }
             ].map((pill) => {
               const isActive = activeFilter === pill.id;
               return (
@@ -679,7 +742,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               </div>
               <div className="space-y-1">
                 <p className="text-sm font-serif font-bold text-[#171513] dark:text-white">
-                  Aucune notification dans cette catégorie
+                  {activeFilter === 'trash' ? 'La corbeille est vide' : 'Aucune notification dans cette catégorie'}
                 </p>
                 <p className="text-xs text-gray-400 light:text-[#6B6661] max-w-xs mx-auto leading-relaxed">
                   Vos alertes d'urgence, signalements proches de vos lieux surveillés et activités s'afficheront ici en temps réel.
@@ -698,6 +761,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                   key={notif.id}
                   onClick={() => {
                     if (isNotifDisabled) return;
+                    if (activeFilter === 'trash') return;
                     const targetId =
                       notif.metadata?.targetId ||
                       notif.metadata?.publicationId ||
@@ -788,9 +852,36 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                   </div>
 
                   {/* Flèche d'action */}
-                  <div className="self-center shrink-0 text-gray-500 group-hover:text-[#D4AF37] transition-colors pl-1">
-                    <ChevronRight className="w-4 h-4" />
-                  </div>
+                  {activeFilter === 'trash' ? (
+                    <div className="self-center shrink-0 flex flex-col gap-1 pl-1">
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); handleRestoreOne(notif.id); }}
+                        className="px-2 py-1 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer min-h-[28px]"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Restaurer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); handleDeleteForeverOne(notif.id); }}
+                        className="px-2 py-1 rounded-lg bg-red-500/10 text-red-400 border border-red-500/30 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer min-h-[28px]"
+                      >
+                        <Trash2 className="w-3 h-3" /> Supprimer
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="self-center shrink-0 flex items-center gap-1 pl-1">
+                      <button
+                        type="button"
+                        aria-label="Mettre à la corbeille"
+                        onClick={(e) => { e.stopPropagation(); handleTrashOne(notif.id); }}
+                        className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                      <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] transition-colors" />
+                    </div>
+                  )}
                 </div>
               );
             })
@@ -994,6 +1085,13 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => handleTrashOne(selectedNotif.id)}
+                    className="col-span-2 py-2 rounded-xl border border-red-500/30 text-red-400 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Mettre à la corbeille
+                  </button>
                   <button
                     type="button"
                     onClick={() => setSelectedNotif(null)}
