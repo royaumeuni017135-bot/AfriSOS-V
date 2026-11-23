@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getAuth } from 'firebase/auth';
 import { Shield, Pencil, Check, Coins, X } from 'lucide-react';
 import { PublicAvatarPicker } from './PublicAvatarPicker';
+import { useOptionalAuth } from '../../context/AuthContext';
+import { DEFAULT_NEUTRAL_PUBLIC_AVATAR } from '../../utils/publicIdentity';
 import { WATCHER_NUMBER_CATEGORIES, type WatcherNumberCategory } from '../../config/watcherNumbersConfig';
 
 interface Identity { name: string; number: string; publicName: string; balance: number; isFounder?: boolean }
@@ -20,6 +22,8 @@ async function api(path: string, init?: RequestInit) {
 /** Espace Sentinelle : nom public S-<nom>-<NNN>. Nom modifiable librement ; numéro modifiable uniquement en payant. */
 export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collapsible = false }) => {
   const [open, setOpen] = useState(!collapsible);
+  const authCtx = useOptionalAuth();
+  const previewAvatar: string = (authCtx?.user as any)?.sentinelAvatar || DEFAULT_NEUTRAL_PUBLIC_AVATAR;
   const [id, setId] = useState<Identity | null>(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
@@ -71,8 +75,11 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
     <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/40 shadow-xl space-y-4 text-xs">
       <button type="button" onClick={() => collapsible && setOpen(v => !v)} aria-expanded={open}
         className={`w-full flex items-center gap-2 text-[#D4AF37] text-left ${collapsible ? 'min-h-[36px]' : 'cursor-default'}`}>
-        <Shield className="w-5 h-5" />
-        <h3 className="flex-1 text-xs font-black uppercase tracking-wider font-serif">Mon espace Sentinelle</h3>
+        <img src={previewAvatar} alt="" className="w-9 h-9 rounded-full object-cover border border-[#D4AF37]/50 bg-gray-900 shrink-0" />
+        <span className="flex-1 min-w-0">
+          <span className="flex items-center gap-1 text-xs font-black uppercase tracking-wider font-serif"><Shield className="w-3.5 h-3.5" />Mon espace Sentinelle</span>
+          <span className="block text-[11px] font-bold text-gray-700 dark:text-gray-300 normal-case tracking-normal truncate">{id.publicName || `S-…-${id.number}`}</span>
+        </span>
         {collapsible && <svg className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>}
       </button>
       {open && (<>

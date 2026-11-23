@@ -1457,10 +1457,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-4">
             <button type="button" onClick={() => setIdentityOpen(v => !v)} aria-expanded={identityOpen}
               className="w-full min-h-[36px] flex items-center justify-between text-left">
-              <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Identité Publique</span>
-              </h3>
+              <span className="flex items-center gap-2.5 min-w-0">
+                <img src={effectivePublicAvatar || DEFAULT_NEUTRAL_PUBLIC_AVATAR} alt="" className="w-9 h-9 rounded-full object-cover border border-[#D4AF37]/50 bg-gray-900 shrink-0" />
+                <span className="min-w-0">
+                  <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+                    <UserCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Identité Publique</span>
+                  </h3>
+                  <span className="block text-[11px] font-bold text-gray-700 dark:text-gray-300 truncate">{stablePublicAnonymousName}</span>
+                </span>
+              </span>
               <span className="flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-300">
                 Visible par la communauté
                 <svg className={`w-4 h-4 transition-transform ${identityOpen ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
