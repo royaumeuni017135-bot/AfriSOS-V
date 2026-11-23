@@ -1603,7 +1603,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               )}
             </div>
 
-            <div className="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-800/80">
+            </>)}
+          </div>
+
+          {/* Informations personnelles (privé) : toujours visibles, séparées du conteneur pliable des Veilleurs */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-4">
+            <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                   Informations Personnelles (Privé)
@@ -1763,7 +1768,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
 
             </div>
-            </>)}
           </div>
 
           {/* 3. Private Contact & Notifications */}
