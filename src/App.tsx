@@ -130,6 +130,8 @@ const FounderTrapView = lazyView(() => import('./components/founder/FounderTrapV
 const SuperFounderDashboardView = lazyView(() => import('./components/Views/SuperFounderDashboardView').then((m) => ({ default: m.SuperFounderDashboardView })));
 const SovereignReportView = lazyView(() => import('./components/founder/SovereignReportView').then((m) => ({ default: m.SovereignReportView })));
 import { FounderRiddleGate } from './components/founder/FounderRiddleGate';
+import { FounderReentryLock } from './components/founder/FounderReentryLock';
+import { FounderSecurityService } from './services/founderSecurityService';
 import { FounderGateService, type GateStatus } from './services/FounderGateService';
 const FounderStandalonePage = lazyView(() => import('./components/founder/FounderStandalonePage').then((m) => ({ default: m.FounderStandalonePage })));
 const UpdatesView = lazyView(() => import('./components/Views/UpdatesView').then((m) => ({ default: m.UpdatesView })));
@@ -1075,19 +1077,22 @@ function MainAppContent() {
   const [founderInitialDeploymentTab, setFounderInitialDeploymentTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'audit'>('preview');
 
   // Porte d'entrée du tableau Fondateur (énigmes + mot secret, vérifiés par le serveur)
-  const [founderGateState, setFounderGateState] = useState<'idle' | 'checking' | 'locked' | 'trap' | 'open'>('idle');
+  const [founderGateState, setFounderGateState] = useState<'idle' | 'checking' | 'locked' | 'trap' | 'pin' | 'open'>('idle');
   const [founderGateStatus, setFounderGateStatus] = useState<GateStatus | null>(null);
   const founderViewActive = Boolean(isSuperFounder && (isFounderRoute || secondaryView === 'founder'));
   const founderLockPromiseRef = React.useRef<Promise<void> | null>(null);
   const founderGateWasOpenRef = React.useRef<boolean>(false);
+  const founderPinOnReturnRef = React.useRef<boolean>(false);
   const founderGateWasTrapRef = React.useRef<boolean>(false);
   useEffect(() => { founderGateWasOpenRef.current = founderGateState === 'open'; founderGateWasTrapRef.current = founderGateState === 'trap'; }, [founderGateState]);
   useEffect(() => {
     if (!founderViewActive) {
       // Le Fondateur quitte le tableau : la porte se referme, l'énigme sera redemandée à la prochaine entrée
       if (founderGateWasOpenRef.current) {
+        // Plus de fermeture de la porte : la session reste ouverte (12 h, tant que l'application n'est pas fermée).
+        // Au retour, seul le code Fondateur enregistré dans ce navigateur est demandé (pas d'énigme).
         founderGateWasOpenRef.current = false;
-        founderLockPromiseRef.current = FounderGateService.lock();
+        founderPinOnReturnRef.current = true;
       } else if (founderGateWasTrapRef.current) {
         // Retour depuis le faux tableau : les énigmes réapparaissent
         founderGateWasTrapRef.current = false;
@@ -1107,7 +1112,8 @@ function MainAppContent() {
       setFounderGateStatus(st);
       if (st.trapped && st.armed) setFounderGateState('trap');
       else if (st.setupOpen || (st.armed && !st.passed)) setFounderGateState('locked');
-      else setFounderGateState('open');
+      else if (founderPinOnReturnRef.current && FounderSecurityService.hasFounderPasscode()) setFounderGateState('pin');
+      else { founderPinOnReturnRef.current = false; setFounderGateState('open'); }
     });
     return () => { cancelled = true; };
   }, [founderViewActive]);
@@ -1328,6 +1334,14 @@ function MainAppContent() {
     }
     if (founderGateState === 'trap') {
       return <FounderTrapView onBack={closeFounderDashboard} />;
+    }
+    if (founderGateState === 'pin') {
+      return (
+        <FounderReentryLock
+          onUnlocked={() => { founderPinOnReturnRef.current = false; setFounderGateState('open'); }}
+          onBack={closeFounderDashboard}
+        />
+      );
     }
     return <div className="fixed inset-0 z-[500] bg-[#0B0B10]" />;
   }
