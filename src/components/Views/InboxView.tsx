@@ -48,40 +48,8 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
   
   // Monitored Places states (avec coordonnées GPS réelles et rayon de surveillance de 2 km par défaut)
   const [monitoredPlaces, setMonitoredPlaces] = useState<FavoritePlace[]>(() => {
-    const existing = ProtectedTripRepository.getFavoritePlaces();
-    if (existing.length > 0) return existing;
-    const defaults: FavoritePlace[] = [
-      {
-        id: 'fav_home',
-        label: 'Domicile (Cocody)',
-        customName: 'Domicile (Cocody)',
-        address: 'Cocody Riviera, Abidjan',
-        city: 'Abidjan',
-        lat: 5.3599,
-        lng: -3.9808,
-        alertRadiusKm: 2,
-        active: true,
-        type: 'HOME',
-        createdAt: new Date().toISOString()
-      },
-      {
-        id: 'fav_work',
-        label: 'Bureau (Plateau)',
-        customName: 'Bureau (Plateau)',
-        address: 'Plateau, Abidjan',
-        city: 'Abidjan',
-        lat: 5.3261,
-        lng: -4.0210,
-        alertRadiusKm: 2,
-        active: true,
-        type: 'WORK',
-        createdAt: new Date().toISOString()
-      }
-    ];
-    try {
-      localStorage.setItem('afrisos_favorite_places_v1', JSON.stringify(defaults));
-    } catch {}
-    return defaults;
+    // Aucun lieu par défaut : la liste ne contient que les lieux ajoutés par l'utilisateur.
+    return ProtectedTripRepository.getFavoritePlaces();
   });
 
   // Options de quartiers et communes avec coordonnées GPS réelles
@@ -115,7 +83,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
   // Modal for adding a place
   const [isAddPlaceOpen, setIsAddPlaceOpen] = useState(false);
   const [newPlaceName, setNewPlaceName] = useState('');
-  const [selectedZoneId, setSelectedZoneId] = useState<string>('geo_0');
+  const [selectedZoneId, setSelectedZoneId] = useState<string>('');
   const [newPlaceRadiusKm, setNewPlaceRadiusKm] = useState<number>(2);
   const [customGpsCoords, setCustomGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [isLocatingGps, setIsLocatingGps] = useState<boolean>(false);
@@ -301,7 +269,12 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     e.preventDefault();
     if (!newPlaceName.trim()) return;
 
-    const chosenZone = locationZoneOptions.find(z => z.id === selectedZoneId) || locationZoneOptions[0];
+    // Aucun lieu par défaut : il faut choisir un quartier ou utiliser sa position GPS.
+    const chosenZone = locationZoneOptions.find(z => z.id === selectedZoneId);
+    if (!chosenZone && !customGpsCoords) {
+      setGpsStatusMsg('Choisis un quartier ou utilise ta position GPS.');
+      return;
+    }
     const finalLat = customGpsCoords ? customGpsCoords.lat : (chosenZone?.lat ?? selectedCity.lat);
     const finalLng = customGpsCoords ? customGpsCoords.lng : (chosenZone?.lng ?? selectedCity.lng);
     const finalCity = chosenZone?.city || selectedCity.name;
@@ -752,7 +725,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     }
                     handleOpenDetail(notif);
                   }}
-                  className={`flex items-start gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all relative overflow-hidden ${
+                  className={`flex items-start gap-2 px-2.5 py-2 rounded-xl border text-left transition-all relative overflow-hidden ${
                     isNotifDisabled ? 'opacity-40 pointer-events-none select-none' : 'cursor-pointer group'
                   } ${
                     notif.read
@@ -766,8 +739,8 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                   )}
 
                   {/* Icône contextuelle selon le type (⚠️ incident, 🚨 urgence, 📍 lieu surveillé, 💬 commentaire, 👍 vote) */}
-                  <div className={`w-8 h-8 rounded-xl border flex flex-col items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs ${visualMeta.iconBoxClass}`}>
-                    <span className="text-sm leading-none" aria-hidden="true">
+                  <div className={`w-7 h-7 rounded-lg border flex flex-col items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs ${visualMeta.iconBoxClass}`}>
+                    <span className="text-xs leading-none" aria-hidden="true">
                       {visualMeta.emoji}
                     </span>
                   </div>
@@ -794,7 +767,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     </div>
 
                     <h3
-                      className={`text-xs font-extrabold leading-snug group-hover:text-[#D4AF37] transition-colors ${
+                      className={`text-[11.5px] font-extrabold leading-snug group-hover:text-[#D4AF37] transition-colors ${
                         notif.read
                           ? 'text-gray-300 light:text-[#57524D] font-semibold'
                           : 'text-[#171513] dark:text-white'
@@ -804,7 +777,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     </h3>
 
                     <p
-                      className={`text-[11px] leading-snug line-clamp-2 ${
+                      className={`text-[10.5px] leading-snug line-clamp-2 ${
                         notif.read
                           ? 'text-gray-500 light:text-[#6B6661]'
                           : 'text-gray-300 light:text-[#3F3B37]'
@@ -887,6 +860,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                       }}
                       className="w-full bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] rounded-xl p-2.5 text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none"
                     >
+                      <option value="" className="bg-[#10141D] text-white">Choisis un quartier…</option>
                       {locationZoneOptions.map((zone) => (
                         <option key={zone.id} value={zone.id} className="bg-[#10141D] text-white">
                           {zone.label}

@@ -339,6 +339,15 @@ export class ProtectedTripRepository {
     return normalized;
   }
 
+  /** Anciens lieux créés automatiquement par l'application (Domicile Cocody / Bureau Plateau) : plus jamais proposés ni surveillés. */
+  private static isLegacyDefaultPlace(p: any): boolean {
+    if (!p) return false;
+    return (
+      (p.id === 'fav_home' && p.label === 'Domicile (Cocody)') ||
+      (p.id === 'fav_work' && p.label === 'Bureau (Plateau)')
+    );
+  }
+
   static getFavoritePlaces(): FavoritePlace[] {
     try {
       const raw = getStoredItem(FAVORITE_PLACES_KEY);
@@ -347,7 +356,7 @@ export class ProtectedTripRepository {
       if (!Array.isArray(list)) return [];
       const effectiveUid = this.resolveEffectiveUserId();
       return list
-        .filter((f): f is FavoritePlace => Boolean(f && typeof f === 'object' && f.id))
+        .filter((f): f is FavoritePlace => Boolean(f && typeof f === 'object' && f.id) && !this.isLegacyDefaultPlace(f))
         .map(fav => this.normalizePlace(fav, effectiveUid));
     } catch (e) {
       console.error('[ProtectedTripRepository] Error reading favorite places:', e);
@@ -364,12 +373,22 @@ export class ProtectedTripRepository {
       const colRef = collection(db, `users/${effectiveUid}/favoritePlaces`);
       const snap = await getDocs(colRef);
       const remotePlaces: FavoritePlace[] = [];
+      const legacyRemoteIds: string[] = [];
       snap.forEach(docSnap => {
         const data = docSnap.data();
+        if (this.isLegacyDefaultPlace({ ...data, id: data?.id || docSnap.id })) {
+          legacyRemoteIds.push(docSnap.id);
+          return;
+        }
         if (data && (data.id || docSnap.id)) {
           remotePlaces.push(this.normalizePlace({ ...data, id: data.id || docSnap.id }, effectiveUid));
         }
       });
+
+      // Nettoyage : suppression côté serveur des anciens lieux par défaut (sinon ils continuent d'envoyer des alertes)
+      for (const legacyId of legacyRemoteIds) {
+        try { await deleteDoc(doc(db, `users/${effectiveUid}/favoritePlaces/${legacyId}`)); } catch { /* ignore */ }
+      }
 
       // Merge remote and local places (remote takes precedence on conflict, local unsynced places are pushed to Firestore)
       const mergedMap = new Map<string, FavoritePlace>();
