@@ -10,6 +10,7 @@ import {
 import { PublicationService } from '../../services/PublicationService';
 import { CosmeticTokenSatchelModal } from '../Wallet/CosmeticTokenSatchelModal';
 import { SecurityPackModal } from '../SecurityPackModal';
+import { RechargeCodesCard } from '../Wallet/RechargeCodesCard';
 import { isSupremeFounder } from '../../config/founder';
 
 const UserProofImage: React.FC<{ topupId: string; proofMediaUrl?: string }> = ({ topupId, proofMediaUrl }) => {
@@ -930,6 +931,9 @@ export const WalletView: React.FC<WalletViewProps> = ({
         availableXofBalance={creditAccount.availableCredits}
         onOpenRecharge={() => setActiveTab('recharge')}
       />
+
+      {/* CODES DE RECHARGE (offrir des jetons à un proche sans l'application) */}
+      <RechargeCodesCard />
  
       {/* TABS */}
       <div className="flex p-1 rounded-2xl bg-black border border-gray-800 text-xs gap-1 mt-4">
