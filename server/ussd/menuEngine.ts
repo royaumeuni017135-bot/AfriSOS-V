@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { getFirestore, Firestore } from 'firebase-admin/firestore';
+import { redeemRechargeCode, RechargeError } from '../wallet/rechargeCodes';
 
 /**
  * Moteur de Menus USSD Souverain Raphaël pour AfriSOS
@@ -200,7 +201,7 @@ const MENU_STATES: Record<string, { render: (ctx: { session: UssdSessionRecord; 
         "1 Urgences\n" +
         "2 Alertes de ma zone\n" +
         "3 Signaler incident\n" +
-        "4 Mon solde Wallet\n" +
+        "4 Mon compte\n" +
         "5 Lier mon numero"
       );
     },
@@ -228,14 +229,14 @@ const MENU_STATES: Record<string, { render: (ctx: { session: UssdSessionRecord; 
               text: "Compte non lie. Liez votre numero depuis l'application AfriSOS ou via le menu 5.\n00 Accueil"
             };
           }
-          return { nextState: 'WALLET_BALANCE', text: await MENU_STATES.WALLET_BALANCE.render({ session, db, phoneLast3: session.phoneHash.slice(-3) }) };
+          return { nextState: 'ACCOUNT_MENU', text: await MENU_STATES.ACCOUNT_MENU.render({ session, db, phoneLast3: session.phoneHash.slice(-3) }) };
         }
         case '5':
           return { nextState: 'LINK_PHONE_INFO', text: await MENU_STATES.LINK_PHONE_INFO.render({ session, db, phoneLast3: session.phoneHash.slice(-3) }) };
         default:
           return {
             nextState: 'ROOT',
-            text: "Choix invalide.\n1 Urgences 2 Alertes\n3 Signaler 4 Wallet\n5 Lier mon numero"
+            text: "Choix invalide.\n1 Urgences 2 Alertes\n3 Signaler 4 Mon compte\n5 Lier mon numero"
           };
       }
     }
@@ -413,8 +414,16 @@ const MENU_STATES: Record<string, { render: (ctx: { session: UssdSessionRecord; 
             district,
             userId: session.userId
           });
-        } catch (err) {
+        } catch (err: any) {
           console.warn('[USSD Engine] Erreur sauvegarde incident:', err);
+          const code = String(err?.message || '');
+          if (code === 'DISTRICT_INCONNU') {
+            return { nextState: 'REPORT_DISTRICT', text: "Quartier non reconnu (ex: Cocody, Yopougon, Abobo...). Entrez un quartier d'Abidjan:\n0 Retour" };
+          }
+          if (code === 'LIMITE_SIGNALEMENTS_HORAIRE') {
+            return { nextState: 'ROOT', endSession: true, text: "Limite atteinte: 3 signalements par heure. Reessayez plus tard.\n00 Accueil" };
+          }
+          return { nextState: 'ROOT', endSession: true, text: "Signalement non enregistre. Reessayez dans un instant ou utilisez l'application.\n00 Accueil" };
         }
       }
 
@@ -433,28 +442,36 @@ const MENU_STATES: Record<string, { render: (ctx: { session: UssdSessionRecord; 
         return "Compte non lie.\nLiez votre numero via le menu 5.\n00 Accueil";
       }
 
-      let balance = 0;
+      let tokens = 0;
+      let credit = 0;
       if (db) {
         try {
-          const docSnap = await db.collection('creditAccounts').doc(session.userId).get();
-          if (docSnap.exists) {
-            const data = docSnap.data() || {};
-            balance = typeof data.availableCredits === 'number'
-              ? data.availableCredits
-              : (typeof data.balance === 'number' ? data.balance : 0);
+          const uref = db.collection('users').doc(session.userId);
+          const [mainS, curS, credS] = await Promise.all([
+            uref.collection('tokenWallet').doc('main').get(),
+            uref.collection('tokenWallet').doc('current').get(),
+            db.collection('creditAccounts').doc(session.userId).get()
+          ]);
+          tokens = mainS.exists ? Number(mainS.data()?.balance ?? 0) : (curS.exists ? Number(curS.data()?.balance ?? 0) : 0);
+          if (credS.exists) {
+            const data = credS.data() || {};
+            credit = typeof data.availableCredits === 'number' ? data.availableCredits : (typeof data.balance === 'number' ? data.balance : 0);
           }
         } catch (err) {
-          console.warn('[USSD Engine] Erreur lecture creditAccounts:', err);
+          console.warn('[USSD Engine] Erreur lecture solde:', err);
         }
       }
 
       return (
-        `Solde Raphael: ${balance} FCFA.\n` +
-        "Lecture seule.\nAucun achat par USSD dans cette version.\n" +
-        "0 Retour 00 Accueil"
+        `Mon solde:\n${tokens} jetons\n` +
+        (credit > 0 ? `${credit} FCFA de credit\n` : '') +
+        "2 Recharger\n0 Retour 00 Accueil"
       );
     },
     handle: async ({ input, session, db }) => {
+      if (input === '2') {
+        return { nextState: 'RECHARGE_MENU', text: await MENU_STATES.RECHARGE_MENU.render({ session, db, phoneLast3: session.phoneHash.slice(-3) }) };
+      }
       if (input === '0' || input === '00') {
         return { nextState: 'ROOT', text: await MENU_STATES.ROOT.render({ session, db, phoneLast3: session.phoneHash.slice(-3) }) };
       }
@@ -462,6 +479,62 @@ const MENU_STATES: Record<string, { render: (ctx: { session: UssdSessionRecord; 
         nextState: 'WALLET_BALANCE',
         text: await MENU_STATES.WALLET_BALANCE.render({ session, db, phoneLast3: session.phoneHash.slice(-3) })
       };
+    }
+  },
+
+  // 5b. MON COMPTE
+  ACCOUNT_MENU: {
+    render: () => "Mon compte:\n1 Mon solde\n2 Recharger\n0 Retour 00 Accueil",
+    handle: async ({ input, session, db }) => {
+      const ctx = { session, db, phoneLast3: session.phoneHash.slice(-3) };
+      if (input === '1') return { nextState: 'WALLET_BALANCE', text: await MENU_STATES.WALLET_BALANCE.render(ctx) };
+      if (input === '2') return { nextState: 'RECHARGE_MENU', text: await MENU_STATES.RECHARGE_MENU.render(ctx) };
+      return { nextState: 'ACCOUNT_MENU', text: "Choix invalide.\n1 Solde 2 Recharger\n0 Retour" };
+    }
+  },
+
+  RECHARGE_MENU: {
+    render: () => "Recharger mes jetons:\n1 J'ai un code de recharge\n2 Autres moyens\n0 Retour 00 Accueil",
+    handle: async ({ input, session, db }) => {
+      if (input === '1') {
+        return { nextState: 'RECHARGE_CODE_INPUT', text: await MENU_STATES.RECHARGE_CODE_INPUT.render({ session, db, phoneLast3: session.phoneHash.slice(-3) }) };
+      }
+      if (input === '2') {
+        return {
+          nextState: 'RECHARGE_MENU',
+          text: "Autres moyens:\nDans l'appli ou sur le site AfriSOS, ou demandez un code a un proche qui a l'appli.\n0 Retour 00 Accueil"
+        };
+      }
+      return { nextState: 'RECHARGE_MENU', text: "Choix invalide.\n1 J'ai un code\n2 Autres moyens\n0 Retour" };
+    }
+  },
+
+  RECHARGE_CODE_INPUT: {
+    render: () => "Entrez votre code de recharge (12 chiffres):\n0 Retour",
+    handle: async ({ input, session, db, phoneHash }) => {
+      const code = input.replace(/\D/g, '');
+      if (code.length !== 12) {
+        return { nextState: 'RECHARGE_CODE_INPUT', text: "Code invalide: il faut 12 chiffres.\nEntrez-le de nouveau:\n0 Retour" };
+      }
+      if (session.dryRun) {
+        return { nextState: 'RECHARGE_CODE_INPUT', text: "(test) code recu. Aucune recharge faite en simulation.\n0 Retour 00 Accueil" };
+      }
+      if (!db || !session.userId) {
+        return { nextState: 'ROOT', text: "Compte non lie. Liez votre numero via le menu 5.\n00 Accueil" };
+      }
+      try {
+        const r = await redeemRechargeCode(db, session.userId, code, `ussd_${phoneHash}`);
+        return {
+          nextState: 'ACCOUNT_MENU',
+          text: `Recharge reussie: +${r.amountTokens} jetons.\nNouveau solde: ${r.balance} jetons.\n0 Retour 00 Accueil`
+        };
+      } catch (err: any) {
+        if (err instanceof RechargeError) {
+          return { nextState: 'RECHARGE_CODE_INPUT', text: `${err.message}\n0 Retour 00 Accueil` };
+        }
+        console.warn('[USSD Engine] Erreur recharge:', err);
+        return { nextState: 'RECHARGE_CODE_INPUT', text: "Recharge impossible pour le moment. Reessayez.\n0 Retour 00 Accueil" };
+      }
     }
   },
 

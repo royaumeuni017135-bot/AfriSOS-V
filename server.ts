@@ -44,6 +44,7 @@ import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/s
 import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
 import { registerUserDossierRoutes } from "./server/admin/userDossier";
 import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
+import { registerRechargeCodeRoutes } from "./server/wallet/rechargeCodes";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
@@ -9210,7 +9211,10 @@ app.post("/api/ussd/callback", async (req, res) => {
   const body = req.body as NeutralUssdCallbackRequest;
   const rawPhone = body?.phoneNumber || "";
   const sessionId = body?.sessionId || `ussd_${Date.now()}`;
-  const text = (body?.text || "").trim();
+  // Les agrégateurs USSD (Africa's Talking, Infobip…) envoient tout le parcours : "1*2*3".
+  // Le moteur attend seulement le dernier choix de l'utilisateur.
+  const fullText = String(body?.text ?? "").trim();
+  const text = fullText.includes("*") ? fullText.split("*").pop()!.trim() : fullText;
 
   if (!rawPhone) {
     return res.status(400).json({ success: false, error: "PARAM_MISSING", message: "Numéro requis." });
@@ -18756,6 +18760,10 @@ async function startServer() {
     getAdminDb: () => adminDb,
     authenticate: (req: any) => authenticateFirebaseRequest(req),
     verifyFounderAuth,
+  });
+  registerRechargeCodeRoutes(app, {
+    getAdminDb: () => adminDb,
+    authenticate: (req: any) => authenticateFirebaseRequest(req),
   });
   registerUserDossierRoutes(app, {
     getAdminDb: () => adminDb,

@@ -479,6 +479,8 @@ export interface NotificationItem {
   readAt?: string;
   expiresAt?: string;
   status?: 'UNREAD' | 'READ' | 'EXPIRED' | 'ARCHIVED';
+  /** Date de mise en corbeille (la notification n'apparaît plus dans la liste, supprimée définitivement après 30 jours). */
+  trashedAt?: string;
   deepLink?: string;
   targetCity?: string;
   metadata?: Record<string, any>;

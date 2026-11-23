@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Lock, Mail, Eye, EyeOff, ArrowLeft, Phone, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AfriSOSLogo } from './branding/AfriSOSLogo';
+import { GUEST_LOGIN_PROMPT } from '../config/guestPrompt';
 
 export const AuthRequiredModal: React.FC = () => {
   const { 
@@ -17,7 +18,11 @@ export const AuthRequiredModal: React.FC = () => {
     confirmPhoneOtp,
     authError, 
     setAuthError,
-    systemConfig 
+    systemConfig,
+    isGuest,
+    loading,
+    showOnboarding,
+    triggerAuthRequiredModal
   } = useAuth();
 
   const [authView, setAuthView] = useState<'providers' | 'email' | 'phone'>('providers');
@@ -39,6 +44,13 @@ export const AuthRequiredModal: React.FC = () => {
   const [phoneConfirmation, setPhoneConfirmation] = useState<any>(null);
   const [isSendingPhoneOtp, setIsSendingPhoneOtp] = useState(false);
   const [isConfirmingPhoneOtp, setIsConfirmingPhoneOtp] = useState(false);
+
+  // Invité : le pop-up de connexion revient quelques secondes après sa fermeture (réglable dans config/guestPrompt.ts)
+  useEffect(() => {
+    if (!GUEST_LOGIN_PROMPT.ENABLED || !isGuest || loading || showOnboarding || showAuthModal) return;
+    const t = window.setTimeout(() => triggerAuthRequiredModal(GUEST_LOGIN_PROMPT.REASON), GUEST_LOGIN_PROMPT.REAPPEAR_DELAY_MS);
+    return () => window.clearTimeout(t);
+  }, [isGuest, loading, showOnboarding, showAuthModal, triggerAuthRequiredModal]);
 
   if (!showAuthModal) return null;
 

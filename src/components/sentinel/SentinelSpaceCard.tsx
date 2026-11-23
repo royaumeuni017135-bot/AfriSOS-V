@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getAuth } from 'firebase/auth';
 import { Shield, Pencil, Check, Coins, X } from 'lucide-react';
 import { PublicAvatarPicker } from './PublicAvatarPicker';
@@ -55,6 +56,7 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
   };
 
   const buy = async (it: ShopItem) => {
+    if (id?.isFounder) { setMsg('Fondateur : ton numéro est le 001, il ne change pas.'); return; }
     if (!window.confirm(`Acheter le numéro ${it.number} pour ${it.priceTokens} jetons ? Ton ancien numéro sera libéré.`)) return;
     setBusy(true); setMsg('');
     const r = await api('/api/sentinel/numbers/purchase', {
@@ -108,7 +110,9 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
           className="w-full min-h-[44px] rounded-xl border border-[#D4AF37]/50 font-black flex items-center justify-center gap-1"><Pencil className="w-4 h-4" />Modifier mon nom</button>
       )}
       <button type="button" onClick={openShop}
-        className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-black font-black flex items-center justify-center gap-1"><Coins className="w-4 h-4" />Changer mon numéro</button>
+        className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-black font-black flex items-center justify-center gap-1"><Coins className="w-4 h-4" />Acheter un numéro</button>
+
+      {msg && <div className="text-[11px] font-bold text-[#D4AF37]">{msg}</div>}
 
       <div className="space-y-2 pt-1 border-t border-gray-100 dark:border-gray-800/80">
         <div className="flex items-center justify-between">
@@ -118,14 +122,15 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
         <PublicAvatarPicker scope="sentinel" isFounder={!!id.isFounder} />
       </div>
 
-      {msg && <div className="text-[11px] font-bold text-[#D4AF37]">{msg}</div>}
 
-      {shopOpen && (
-        <div className="space-y-2 border-t border-gray-200 dark:border-gray-800 pt-3">
-          <div className="flex items-center justify-between">
-            <div className="font-black">Numéros favoris (payants)</div>
+      {shopOpen && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-black/75 backdrop-blur-md" onClick={() => setShopOpen(false)}>
+<div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#0a0a0a] border border-[#D4AF37]/40 p-4 space-y-3 shadow-2xl" onClick={e => e.stopPropagation()}>
+          <div className="flex items-start justify-between">
+            <div><div className="font-black">Acheter un numéro</div><div className="text-[11px] text-gray-500">Solde {id.balance} jetons</div></div>
             <button type="button" onClick={() => setShopOpen(false)} className="text-gray-500"><X className="w-4 h-4" /></button>
           </div>
+          {msg && <div className="text-[11px] font-bold text-[#D4AF37]">{msg}</div>}
           <div className="flex gap-1 overflow-x-auto no-scrollbar">
             {(['all', ...Object.keys(WATCHER_NUMBER_CATEGORIES)] as const).map(c => (
               <button type="button" key={c} onClick={() => setCat(c as any)}
@@ -134,7 +139,7 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-3 gap-2 max-h-72 overflow-y-auto">
+          <div className="grid grid-cols-3 gap-2 max-h-[50vh] overflow-y-auto">
             {shown.map(it => (
               <button type="button" key={it.number} disabled={busy} onClick={() => buy(it)}
                 className="p-2 rounded-xl border border-gray-200 dark:border-gray-800 text-center hover:border-[#D4AF37] disabled:opacity-50">
@@ -146,6 +151,8 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
           </div>
           <div className="text-[10px] text-gray-500">Les numéros ordinaires sont gratuits et attribués au hasard. Seuls les favoris s'achètent.</div>
         </div>
+        </div>,
+        document.body
       )}
       </>)}
     </div>
