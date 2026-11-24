@@ -382,6 +382,14 @@ function MainAppContent() {
   const [isFounderReportChoiceOpen, setIsFounderReportChoiceOpen] = useState(false);
   const [isSovereignReportOpen, setIsSovereignReportOpen] = useState(false);
   const [isSOSOpen, setIsSOSOpen] = useState(false);
+
+  // Le SOS n'envoie rien sans compte : un invité est invité à se connecter au lieu de lancer un SOS dans le vide
+  useEffect(() => {
+    if (isSOSOpen && !loading && (isGuest || !user || user.id === 'guest_user_id')) {
+      setIsSOSOpen(false);
+      triggerAuthRequiredModal("Pour utiliser le SOS, connecte-toi et ajoute tes contacts de confiance. Sans compte, personne ne peut être prévenu.");
+    }
+  }, [isSOSOpen, isGuest, user, loading]);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sharedIncident, setSharedIncident] = useState<Incident | null>(null);
