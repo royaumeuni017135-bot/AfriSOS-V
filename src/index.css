@@ -1407,5 +1407,8 @@ html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.a
 html.afri-reduce-motion .afri-banner-animated,
 html.afri-reduce-motion .afri-banner-animated::after,
 html.afri-reduce-motion .afri-ambiance-float { animation: none !important; }
+/* Drapeau qui flotte : « Réduire les animations » le fige (les <animate> SVG sont retirés par le composant via cette règle) */
+html.afri-reduce-motion .afri-flag-wave svg * { animation: none !important; }
+html.afri-reduce-motion .afri-flag-wave svg { filter: none; }
 html.afri-reduce-motion .afri-wp-particle { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .afri-wp-particle { display: none !important; } }
