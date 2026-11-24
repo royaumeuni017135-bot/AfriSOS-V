@@ -22,6 +22,7 @@ import { HelpCircle,
   Bot,
   FileText,
   Trash2,
+  Newspaper,
   LayoutTemplate,
   Megaphone,
   UserSearch,
@@ -538,6 +539,17 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     colorHex: '#EF4444',
     badgeClass: 'text-rose-600 dark:text-rose-500 border-rose-500/30 bg-rose-500/10',
     priority: 30
+  },
+  {
+    id: 'founder-publications',
+    label: '📰 Publications',
+    icon: Newspaper,
+    desc: 'Tout ce que publient les citoyens, avec restauration',
+    category: 'moderation',
+    categoryLabel: 'Sécurité / Modération',
+    colorHex: '#047857',
+    badgeClass: 'text-emerald-700 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
+    priority: 8
   },
   {
     id: 'missing-persons',
