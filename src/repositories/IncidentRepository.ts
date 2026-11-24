@@ -528,7 +528,7 @@ export class IncidentRepository {
     setTimeout(() => { this.retryPendingSync(); }, 12000);
   }
 
-  static async update(incidentId: string, updates: Partial<Incident>, options?: { strict?: boolean }): Promise<Incident[]> {
+  static async update(incidentId: string, updates: Partial<Incident>, options?: { strict?: boolean; firestoreOmit?: string[] }): Promise<Incident[]> {
     const all = this.getAll();
     if (!assertEmailVerifiedForAction()) {
       if (options?.strict) {
@@ -550,6 +550,8 @@ export class IncidentRepository {
               delete cleanUpdates[key];
             }
           });
+          // Champs gardés en local seulement (réservés au Fondateur côté serveur : les règles refuseraient tout l'envoi)
+          (options?.firestoreOmit || []).forEach(key => { delete cleanUpdates[key]; });
           await updateDoc(incidentRef, cleanUpdates);
         }
       } catch (err: any) {
