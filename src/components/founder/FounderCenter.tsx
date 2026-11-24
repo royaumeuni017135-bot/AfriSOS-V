@@ -25,6 +25,7 @@ import { SentinelCenter } from './SentinelCenter';
 import { UsersCenter } from './UsersCenter';
 import { markIncidentAsFalse } from '../../services/IncidentTrustService';
 import { AccountTrashCenter } from './AccountTrashCenter';
+import { FounderPublicationsCenter } from './FounderPublicationsCenter';
 import { BusinessCenter } from './BusinessCenter';
 import { EmergencyCenter } from './EmergencyCenter';
 import { ModerationCenter } from './ModerationCenter';
@@ -689,6 +690,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
         <ViewScrollContainer viewKey="founder-account-trash" isActive={activeTab === 'account-trash'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <AccountTrashCenter />
+        </ViewScrollContainer>
+
+        <ViewScrollContainer viewKey="founder-publications" isActive={activeTab === 'founder-publications'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
+          <FounderPublicationsCenter founderUid={firebaseUser?.uid || user?.id} />
         </ViewScrollContainer>
 
         <ViewScrollContainer viewKey="founder-family" isActive={activeTab === 'family'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
