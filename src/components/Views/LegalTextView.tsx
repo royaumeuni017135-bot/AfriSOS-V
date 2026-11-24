@@ -74,7 +74,7 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
   const currentDoc = activeTab === 'privacy' ? privacyDoc : termsDoc;
 
   return (
-    <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
+    <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-40">
       <PageHeader
         title="Textes Légaux & Réglementaires"
         subtitle="Conditions, confidentialité & cadre légal"
