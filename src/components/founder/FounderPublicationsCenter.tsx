@@ -137,7 +137,7 @@ export const FounderPublicationsCenter: React.FC<{ founderUid?: string }> = ({ f
     return c;
   }, [all]);
 
-  const canRestore = (r: Row) => r.statuses.includes('TERMINE') || r.statuses.includes('CLOTURE');
+  const canRestore = (r: Row) => r.statuses.includes('TERMINE') || r.statuses.includes('CLOTURE') || r.statuses.includes('EXPIRE');
 
   const restore = async (r: Row) => {
     if (!db || busyId) return;
@@ -148,8 +148,16 @@ export const FounderPublicationsCenter: React.FC<{ founderUid?: string }> = ({ f
       if (r.raw.currentStatus === 'termine') patch.currentStatus = 'en_cours';
       if (r.raw.status === 'RESOLVED') patch.status = 'ACTIVE';
       if (r.kind === 'incident' && r.raw.confidenceStatus === 'resolu') patch.confidenceStatus = 'en_verification';
+      // L'application masque aussi ce qui est « expiré » ou « résolu » en interne : on les remet à zéro
+      if (r.raw.status === 'EXPIRED') patch.status = 'ACTIVE';
+      if (r.raw.intelligenceStatus === 'EXPIRED' || r.raw.intelligenceStatus === 'RESOLVED') patch.intelligenceStatus = deleteField();
+      // Date d'expiration déjà passée : on relance pour 24 h, sinon le contenu resterait invisible
+      const nowMs = Date.now();
+      const until24h = new Date(nowMs + 24 * 3600 * 1000).toISOString();
+      if (r.raw.expiresAt && new Date(r.raw.expiresAt).getTime() < nowMs) patch.expiresAt = until24h;
+      if (r.raw.validUntil && new Date(r.raw.validUntil).getTime() < nowMs) patch.validUntil = until24h;
       await updateDoc(doc(db, r.kind === 'incident' ? 'incidents' : 'publications', r.id), patch);
-      setMessage('✅ Restauré : il est de nouveau en cours.');
+      setMessage('✅ Restauré : il est de nouveau en cours (si la date était passée, il est relancé pour 24 h).');
     } catch (e: any) {
       setMessage(`❌ Restauration impossible : ${e?.message || 'erreur inconnue'}`);
     } finally {
@@ -172,7 +180,7 @@ export const FounderPublicationsCenter: React.FC<{ founderUid?: string }> = ({ f
           Publications de tout le monde ({rows.length}/{all.length})
         </h3>
         <p className="text-[11px] text-[#6B6661] dark:text-gray-400">
-          En temps réel : en cours, en amélioration, terminés, clôturés, expirés. Appuie sur « Restaurer » si un contenu a été terminé ou clôturé par erreur.
+          En temps réel : en cours, en amélioration, terminés, clôturés, expirés. Appuie sur « Restaurer » si un contenu a été terminé, clôturé ou expiré par erreur.
         </p>
       </div>
 
