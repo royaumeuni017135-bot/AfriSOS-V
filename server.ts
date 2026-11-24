@@ -22,6 +22,7 @@ import {
 } from "./shared/pricing";
 import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
 import { runExternalFallback, createExternalFallbackState } from "./src/shared/externalAiFallback";
+import { buildUssdServices } from "./server/ussd/ussdServices";
 import { analyzeScamInput, canonicalScamValue, levelFromScore } from "./src/shared/scamEngine";
 import { 
   ALL_BADGES as SERVER_ALL_BADGES, 
@@ -9228,7 +9229,13 @@ app.post("/api/ussd/callback", async (req, res) => {
     phone: rawPhone,
     input: text,
     dryRun: false,
-    db: adminDb || undefined
+    db: adminDb || undefined,
+    services: buildUssdServices({
+      db: adminDb,
+      notifyContacts: (r, q) => handleSosNotifyContacts(r, q),
+      getAi: () => getGeminiClient(),
+      lookupScam: (items) => lookupScamCommunity(items)
+    })
   });
 
   return res.json({
