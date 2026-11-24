@@ -601,7 +601,7 @@ service cloud.firestore {
     // Sécurité F7 : customNote.size() <= 1000 sur sosAlerts
     match /sosAlerts/{sosId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.get('customNote', '').size() <= 1000 && (isFounder() || isModuleActive('sos_trigger'));
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.get('customNote', '').size() <= 1000;
       allow update: if isFounder() || (
         isAuthenticated() && 
         resource.data.userId == request.auth.uid &&
