@@ -10,6 +10,7 @@ import { groupFeedItemsByDate, FeedItemGroup } from './PublicationsView';
 import { MediaJobQueue, MediaJob } from '../../services/MediaJobQueue';
 import { PublicationService } from '../../services/PublicationService';
 import { getSafePublicAvatar } from '../../utils/publicIdentity';
+import { isIncidentExpired, isPublicationExpired } from '../../services/IncidentExpirationService';
 
 interface MyPublicationsViewProps {
   user: SentinelleUser;
@@ -41,6 +42,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
   const currentUid = firebaseUser?.uid || user.id;
   const { feedItems } = useUnifiedFeed(alerts, incidents, publications, selectedCity, currentUid, { includeExpired: true });
   const [calendarSelectedDate, setCalendarSelectedDate] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'DONE' | 'EXPIRED'>('ALL');
   const [queuedJobs, setQueuedJobs] = useState<MediaJob[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -89,14 +91,32 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
     return countsMap;
   }, [myItems]);
 
+  // Statut d'un élément : terminé (résolu), expiré, ou en cours
+  const statusOf = (i: VigilanceFeedItem): 'ACTIVE' | 'DONE' | 'EXPIRED' => {
+    const inc: any = i.incidentData;
+    const pub: any = i.publicationData;
+    const x: any = inc || pub || {};
+    if (x.currentStatus === 'termine' || x.status === 'RESOLVED' || x.confidenceStatus === 'resolu' || i.status === 'RESOLVED') return 'DONE';
+    if (inc && isIncidentExpired(inc)) return 'EXPIRED';
+    if (pub && isPublicationExpired(pub, incidents)) return 'EXPIRED';
+    return 'ACTIVE';
+  };
+
+  const statusCounts = useMemo(() => {
+    const c = { ALL: myItems.length, ACTIVE: 0, DONE: 0, EXPIRED: 0 };
+    myItems.forEach(i => { c[statusOf(i)]++; });
+    return c;
+  }, [myItems, incidents]);
+
   const filteredItems = useMemo(() => {
-    if (!calendarSelectedDate) return myItems;
     return myItems.filter(i => {
+      if (statusFilter !== 'ALL' && statusOf(i) !== statusFilter) return false;
+      if (!calendarSelectedDate) return true;
       const d = new Date(i.timestamp);
       if (isNaN(d.getTime())) return false;
       return formatDateToKey(d) === calendarSelectedDate;
     });
-  }, [myItems, calendarSelectedDate]);
+  }, [myItems, calendarSelectedDate, statusFilter, incidents]);
 
   const groupedGroups = useMemo(() => {
     return groupFeedItemsByDate(filteredItems);
@@ -228,6 +248,29 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
         </section>
       )}
 
+      {/* Filtres de statut : Toutes · En cours · Terminées · Expirées */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-[11px] font-bold select-none" id="my-publications-status-filter">
+        {([
+          ['ALL', 'Toutes'],
+          ['ACTIVE', 'En cours'],
+          ['DONE', 'Terminées'],
+          ['EXPIRED', 'Expirées']
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setStatusFilter(key)}
+            className={`px-3 py-2 rounded-full whitespace-nowrap border min-h-[40px] cursor-pointer transition-all ${
+              statusFilter === key
+                ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                : 'bg-white dark:bg-[#0A0A0A] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-800'
+            }`}
+          >
+            {label} ({statusCounts[key]})
+          </button>
+        ))}
+      </div>
+
       {/* Calendrier de filtrage personnel */}
       <DatePickerCalendar
         selectedDate={calendarSelectedDate}
@@ -249,7 +292,9 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
           <h3 className="text-sm font-bold text-gray-900 dark:text-white">
             {calendarSelectedDate
               ? `Aucune publication le ${formatKeyToHuman(calendarSelectedDate)}`
-              : 'Vous n\'avez encore partagé aucune publication.'}
+              : statusFilter !== 'ALL' && myItems.length > 0
+                ? 'Rien dans cette catégorie.'
+                : 'Vous n\'avez encore partagé aucune publication.'}
           </h3>
           <p className="text-xs text-gray-600 dark:text-gray-400 max-w-sm mx-auto leading-relaxed">
             {calendarSelectedDate
