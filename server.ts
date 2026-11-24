@@ -4707,10 +4707,13 @@ async function getOfficialActiveIncidents(): Promise<any[]> {
   }
   if (!adminDb) return [];
   try {
-    const snap = await adminDb.collection("incidents").where("status", "!=", "RESOLVED").get();
+    // Seuls les incidents des 3 derniers jours comptent (durée de vie max ~48 h) : on ne relit plus tout l'historique à chaque question
+    const cutoffIso = new Date(now - 3 * 24 * 3600 * 1000).toISOString();
+    const snap = await adminDb.collection("incidents").where("createdAt", ">=", cutoffIso).limit(300).get();
     const list: any[] = [];
     snap.forEach(docSnap => {
-      list.push(docSnap.data());
+      const d: any = docSnap.data();
+      if (d && d.status !== "RESOLVED") list.push(d);
     });
     cachedActiveIncidentsDocs = list;
     cachedActiveIncidentsTimestamp = now;
@@ -11569,7 +11572,8 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         }
       });
       if (activeIncidents.length > 0) {
-        realTimeIncidentsBlock = formatUntrustedCommunityDataBlock(userCity, activeIncidents);
+        // On limite à 15 incidents pour garder la réflexion de Raphaël rapide
+        realTimeIncidentsBlock = formatUntrustedCommunityDataBlock(userCity, activeIncidents.slice(0, 15));
       }
     }
 
