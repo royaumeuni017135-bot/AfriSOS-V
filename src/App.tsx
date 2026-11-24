@@ -681,16 +681,22 @@ function MainAppContent() {
       const pub = await getDoc(doc(db, 'publications', id));
       if (pub.exists()) return true;
       const inc = await getDoc(doc(db, 'incidents', id));
-      return inc.exists();
+      if (inc.exists()) return true;
+      // Une publication peut être liée à l'incident par son champ incidentId
+      const { collection, query, where, limit, getDocs } = await import('firebase/firestore');
+      const linked = await getDocs(query(collection(db, 'publications'), where('incidentId', '==', id), limit(1)));
+      return !linked.empty;
     } catch {
       return true;
     }
   };
 
   // Ouverture depuis une notification : on vérifie d'abord que le contenu existe encore
-  const openPublicationFromNotification = async (publicationId: string, openComments?: boolean) => {
+  const openPublicationFromNotification = async (publicationId: string, openComments?: boolean, notifId?: string) => {
     if (!(await publicationStillExists(publicationId))) {
       showToast("Ce contenu n'existe plus ou a été supprimé");
+      // La notification ne mène plus à rien : on la range dans la corbeille pour qu'elle ne revienne pas
+      if (notifId) { try { NotificationRepository.moveToTrash([notifId]); } catch {} }
       return;
     }
     handleOpenPublicationFromMap(publicationId, openComments);
@@ -2627,7 +2633,7 @@ function MainAppContent() {
                   const targetId = params?.targetId || params?.publicationId || params?.incidentId;
                   const shouldOpenComments = Boolean(params?.openComments || params?.openCommentsSheet);
                   if (targetId) {
-                    void openPublicationFromNotification(targetId, shouldOpenComments);
+                    void openPublicationFromNotification(targetId, shouldOpenComments, params?.notifId);
                   } else {
                     if (shouldOpenComments) setAutoOpenComments(true);
                     setPublicationsInitialFilter('ALL');
