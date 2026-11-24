@@ -4061,7 +4061,7 @@ app.post("/api/admin/receipts/settings", async (req, res) => {
   }
   try {
     await adminDb.collection("appSettings").doc("receipts").set(
-      { autoSend, updatedAt: new Date().toISOString(), updatedBy: authUser.email || authUser.uid || "Fondateur" },
+      { autoSend, updatedAt: new Date().toISOString(), updatedBy: "Fondateur" },
       { merge: true }
     );
     return res.json({ success: true, autoSend, message: autoSend ? "Envoi automatique des reçus activé." : "Envoi automatique des reçus désactivé." });
@@ -4221,7 +4221,7 @@ app.post("/api/admin/wallet/update-config", async (req, res) => {
       quickTopupAmounts: quickAmts,
       currency: "XOF",
       updatedAt: new Date().toISOString(),
-      updatedBy: authUser.email || "Fondateur"
+      updatedBy: "Fondateur" // lisible par tous les connectés : jamais l'adresse e-mail du Fondateur
     };
 
     if (typeof betaInfoText === 'string') updatedConfig.betaInfoText = betaInfoText.trim();
@@ -5939,7 +5939,7 @@ app.post("/api/admin/versions/publish", async (req, res) => {
       version: trimmedVer,
       notes: trimmedNotes,
       releasedAt: now,
-      updatedBy: founderEmail
+      updatedBy: "Fondateur" // document public : jamais l'adresse e-mail du Fondateur
     }, { merge: true });
 
     // Synchronisation automatique vers publicConfig/appVersion pour l'application citoyenne
@@ -5948,7 +5948,7 @@ app.post("/api/admin/versions/publish", async (req, res) => {
         currentVersion: trimmedVer,
         notes: trimmedNotes,
         updatedAt: now,
-        updatedBy: founderEmail,
+        updatedBy: "Fondateur", // document public : jamais l'adresse e-mail du Fondateur
         buildTime: now
       }, { merge: true });
     }
@@ -23903,6 +23903,31 @@ async function startServer() {
       console.error("[Purge Positions Error]:", err);
     }
   }
+
+  // Confidentialité : efface l'adresse e-mail du Fondateur laissée dans le champ « …By » (updatedBy, createdBy…) de documents
+  // lisibles par tous (ou par tout connecté). Les nouvelles écritures n'y mettent plus d'e-mail ; ceci nettoie les anciennes.
+  async function scrubEmailsFromPublicDocs() {
+    if (!adminDb) return;
+    const collections = ["publicConfig", "appSettings", "appConfig", "appVersionRegistry", "pricing_config", "systemModules", "systemCountries", "territories", "raphaelFeatures", "raphaelSkillTree", "systemConfig", "faqEntries", "tokenPacks", "securityPacks", "securitySettings", "familySettings"];
+    let cleaned = 0;
+    for (const name of collections) {
+      try {
+        const snap = await adminDb.collection(name).limit(300).get();
+        for (const d of snap.docs) {
+          const data = d.data() || {};
+          const patch: Record<string, string> = {};
+          for (const [k, v] of Object.entries(data)) {
+            if (/By$/.test(k) && typeof v === "string" && /@/.test(v)) patch[k] = "Fondateur";
+          }
+          if (Object.keys(patch).length > 0) { await d.ref.update(patch); cleaned++; }
+        }
+      } catch (err: any) {
+        console.warn(`[Nettoyage e-mails] ${name}:`, err?.message || err);
+      }
+    }
+    if (cleaned > 0) console.log(`[Nettoyage e-mails] ${cleaned} document(s) public(s) nettoyé(s).`);
+  }
+  void scrubEmailsFromPublicDocs();
 
   // Exécution de la purge au démarrage puis toutes les heures
   if (!isBackgroundJobsDisabled) {
