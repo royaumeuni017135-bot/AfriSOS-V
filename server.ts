@@ -24,6 +24,7 @@ import {
 import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
 import { runExternalFallback, createExternalFallbackState } from "./src/shared/externalAiFallback";
 import { buildUssdServices } from "./server/ussd/ussdServices";
+import { registerScamPhotoRoutes } from "./server/scam/photoCheck";
 import { analyzeScamInput, canonicalScamValue, levelFromScore } from "./src/shared/scamEngine";
 import { 
   ALL_BADGES as SERVER_ALL_BADGES, 
@@ -7139,6 +7140,18 @@ app.post("/api/scam/check", async (req, res) => {
     community,
     disclaimer: "Résultat indicatif : il décrit des signaux observables et ne désigne personne comme coupable. Le texte analysé n'est pas conservé.",
   });
+});
+
+registerScamPhotoRoutes(app, {
+  getDb: () => adminDb,
+  authenticate: (r) => authenticateFirebaseRequest(r),
+  rejectIfEmailUnverified: (rs, u) => rejectIfEmailUnverified(rs, u),
+  moduleAllowed: (r) => assertModuleOperationalForCitizen(r, "scam_photo_check", "Vérification d'arnaque sur photo", { parentId: "scam_report", defaultStatus: "HIDDEN" }),
+  rateLimit: async (scope, subject, max, windowMs) => {
+    try { return (await consumeFirestoreRateLimit({ scope, subject, max, windowMs } as any)).allowed; } catch { return false; }
+  },
+  getAi: () => getGeminiClient(),
+  lookupScam: (items) => lookupScamCommunity(items)
 });
 
 app.post("/api/scam/report", async (req, res) => {

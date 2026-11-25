@@ -18,6 +18,7 @@ import {
 import { PageHeader } from '../Navigation/PageHeader';
 import { auth } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 import { analyzeScamInput, KNOWN_SCAM_SCRIPTS, type ScamLevel, type ScamSignal } from '../../shared/scamEngine';
 
@@ -61,6 +62,8 @@ const LEVEL_UI: Record<ScamLevel, { title: string; box: string; badge: string }>
 
 export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
   const { isAuthenticated, triggerAuthRequiredModal } = useAuth();
+  const { isModuleVisible } = useModuleRegistry();
+  const photoEnabled = isModuleVisible('scam_photo_check');
   const [type, setType] = useState<'NUMERO' | 'PRIX' | 'LIEN' | 'AUTRE'>('NUMERO');
   const [valeur, setValeur] = useState('');
   const [category, setCategory] = useState(SCAM_CATEGORIES[0]);
@@ -75,6 +78,56 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [checkResult, setCheckResult] = useState<CheckResult | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const photoKeyRef = React.useRef<string | null>(null);
+
+  // Réduit la capture (le serveur refuse > ~900 Ko) puis l'envoie pour analyse (2 jetons).
+  const handlePhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setCheckError(null);
+    setCheckResult(null);
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+      setCheckError("Format non accepté. Utilisez une photo JPEG, PNG ou WebP.");
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bmp.width * scale));
+      canvas.height = Math.max(1, Math.round(bmp.height * scale));
+      canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      let quality = 0.8;
+      let dataUrl = canvas.toDataURL('image/jpeg', quality);
+      while (dataUrl.length > 700_000 && quality > 0.35) {
+        quality -= 0.15;
+        dataUrl = canvas.toDataURL('image/jpeg', quality);
+      }
+      if (dataUrl.length > 850_000) throw new Error("Image trop lourde. Recadrez la capture et réessayez.");
+      const token = await (auth.currentUser as any)?.getIdToken?.();
+      if (!token) throw new Error("Connexion requise.");
+      if (!photoKeyRef.current) photoKeyRef.current = `scamphoto_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      const res = await fetch('/api/scam/check-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ idempotencyKey: photoKeyRef.current, mimeType: 'image/jpeg', imageBase64: dataUrl.split(',')[1] })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || "Analyse impossible pour le moment. Vous n'êtes pas débité.");
+      photoKeyRef.current = null;
+      if (data.text) setCheckInput(String(data.text).slice(0, 2000));
+      setCheckResult({
+        level: data.level, score: data.score, signals: data.signals || [], advice: data.advice || [],
+        phones: data.phones || [], urls: data.urls || [], community: data.community || null, offline: false
+      });
+    } catch (err: any) {
+      setCheckError(err?.message || "Analyse impossible pour le moment.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const [openScriptId, setOpenScriptId] = useState<string | null>(null);
 
   const handleCheck = async (e: React.FormEvent) => {
@@ -251,6 +304,12 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
               >
                 {checking ? (<><Loader2 className="w-4 h-4 animate-spin" /><span>Analyse en cours…</span></>) : (<><Search className="w-4 h-4" /><span>Analyser</span></>)}
               </button>
+              {photoEnabled && (
+                <label className={`w-full py-3 px-4 rounded-2xl border border-[#D4AF37] text-[#8a6d12] dark:text-[#D4AF37] font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer ${photoBusy ? 'opacity-50 pointer-events-none' : ''}`}>
+                  {photoBusy ? (<><Loader2 className="w-4 h-4 animate-spin" /><span>Lecture de la capture…</span></>) : (<><Search className="w-4 h-4" /><span>Vérifier une capture · 2 jetons</span></>)}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => { void handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+                </label>
+              )}
               <p className="text-[10px] text-gray-400">Votre texte n'est pas conservé. Aucun résultat ne garantit qu'un message est sûr.</p>
             </form>
 
