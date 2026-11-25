@@ -11,7 +11,8 @@ import {
   User,
   Sparkles,
   ShieldAlert,
-  Coins
+  Coins,
+  RotateCcw
 } from 'lucide-react';
 import { 
   getLegalDocument, 
@@ -122,6 +123,41 @@ export const LegalTextsManager: React.FC<LegalTextsManagerProps> = ({ onNotify }
     setErrorMsg('');
   };
 
+  // Retour à une ancienne version : on republie son texte comme NOUVELLE version (rien n'est effacé, l'historique reste complet).
+  const handleRestoreVersion = async (ver: LegalDocumentVersion) => {
+    const tabLabel = activeTab === 'privacy' ? 'Confidentialité' : activeTab === 'terms' ? 'Conditions' : 'Conditions des jetons';
+    if (!window.confirm(`Revenir au texte de la version ${ver.version} de (${tabLabel}) ? Il sera publié tout de suite comme nouvelle version. L'historique est conservé.`)) {
+      return;
+    }
+    setSaving(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const newVersionNum = await publishLegalDocument(activeTab, ver.title, ver.content, `Fondateur (retour à la v${ver.version})`);
+      const updated: LegalDocument = {
+        title: ver.title,
+        content: ver.content,
+        version: newVersionNum,
+        published: true,
+        updatedAt: new Date().toISOString(),
+        updatedBy: `Fondateur (retour à la v${ver.version})`
+      };
+      if (activeTab === 'privacy') setPrivacyDoc(updated);
+      else if (activeTab === 'terms') setTermsDoc(updated);
+      else setCoinsDoc(updated);
+      setEditTitle(ver.title);
+      setEditContent(ver.content);
+      setVersions(await getLegalDocumentVersions(activeTab));
+      setSuccessMsg(`Retour effectué : le texte de la v${ver.version} est publié (nouvelle version v${newVersionNum}).`);
+      if (onNotify) onNotify(`↩️ Document légal (${activeTab}) : retour à la v${ver.version} (publié en v${newVersionNum})`);
+    } catch (e: any) {
+      console.error(e);
+      setErrorMsg(e.message || "Erreur lors du retour à la version précédente.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handlePublish = async () => {
     if (!editTitle.trim() || !editContent.trim()) {
       setErrorMsg("Le titre et le contenu ne peuvent pas être vides.");
@@ -176,6 +212,8 @@ export const LegalTextsManager: React.FC<LegalTextsManagerProps> = ({ onNotify }
   };
 
   const currentDoc = activeTab === 'privacy' ? privacyDoc : activeTab === 'terms' ? termsDoc : coinsDoc;
+  // Version juste avant celle en ligne (la liste est triée de la plus récente à la plus ancienne).
+  const previousVersion = versions.find((v) => v.version < currentDoc.version) || null;
 
   return (
     <div className="space-y-6 min-w-0 max-w-full">
@@ -247,6 +285,17 @@ export const LegalTextsManager: React.FC<LegalTextsManagerProps> = ({ onNotify }
             <span className="text-[11px] text-[#57524D] dark:text-slate-400 font-mono">
               Dernière mise à jour : {new Date(currentDoc.updatedAt).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
             </span>
+            {previousVersion && (
+              <button
+                type="button"
+                onClick={() => handleRestoreVersion(previousVersion)}
+                disabled={saving}
+                className="mt-2 inline-flex items-center space-x-1.5 w-fit px-3 py-2 rounded-lg text-xs font-bold cursor-pointer bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 disabled:opacity-60"
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>Revenir à la version précédente (v{previousVersion.version})</span>
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-3 w-full sm:w-auto bg-[#FBF9F4] dark:bg-[#050505] p-1 rounded-xl border border-[#D4AF37]/30 gap-1 shrink-0">
@@ -461,6 +510,17 @@ export const LegalTextsManager: React.FC<LegalTextsManagerProps> = ({ onNotify }
                   <div className="bg-white/60 dark:bg-black/40 p-4 rounded-lg border border-[#D4AF37]/20 text-xs text-[#171513] dark:text-slate-300 max-h-40 overflow-y-auto">
                     <LegalTextRenderer content={ver.content} contactSettings={contactSettings} />
                   </div>
+                  {ver.version !== currentDoc.version && (
+                    <button
+                      type="button"
+                      onClick={() => handleRestoreVersion(ver)}
+                      disabled={saving}
+                      className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 disabled:opacity-60"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                      <span>Revenir à cette version (v{ver.version})</span>
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
