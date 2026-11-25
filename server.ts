@@ -378,8 +378,9 @@ if (process.env.APP_ORIGIN) {
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin) {
-    const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-    const isAllowed = ALLOWED_ORIGINS.has(origin) || isLocalhost;
+    // Sécurité : en production, l'adresse locale (localhost) n'est plus acceptée.
+    const isLocalhost = process.env.NODE_ENV !== "production" && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+    const isAllowed = (process.env.NODE_ENV !== "production" ? ALLOWED_ORIGINS.has(origin) : ALLOWED_ORIGINS.has(origin) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) || isLocalhost;
     if (isAllowed) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Access-Control-Allow-Credentials", "true");
@@ -5882,33 +5883,7 @@ const ALLOWED_R2_MIME_TYPES = new Set([
   "video/avi",
 ]);
 
-// Health check endpoint
-app.get("/api/health", (_req, res) => {
-  res.json({
-    status: "ok",
-    service: "AfriSOS Territorial Intelligence Server",
-    version: SERVER_VERSION,
-    envVariables: {
-      FOUNDER_EMAIL: process.env.FOUNDER_EMAIL ? "présente" : "absente",
-      SUPER_FOUNDER_EMAIL: process.env.SUPER_FOUNDER_EMAIL ? "présente" : "absente",
-      ENGINE_ENCRYPTION_SECRET: process.env.ENGINE_ENCRYPTION_SECRET ? "présente" : "absente",
-      VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY ? "présente" : "absente",
-      VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY ? "présente" : "absente",
-      VAPID_SUBJECT: process.env.VAPID_SUBJECT ? "présente" : "absente",
-      FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT ? "présente" : "absente"
-    },
-    services: {
-      firebaseAdminInitialized: Boolean(adminDb),
-      geminiAvailable: Boolean(process.env.GEMINI_API_KEY),
-      r2Available: Boolean(
-        process.env.CLOUDFLARE_R2_ACCOUNT_ID &&
-        process.env.CLOUDFLARE_R2_ACCESS_KEY_ID &&
-        process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY
-      ),
-      pushEnabled: isPushEnabled
-    }
-  });
-});
+// (Le contrôle de santé /api/health est défini plus haut : public = « ok » seulement, détails réservés au Fondateur.)
 
 // Registre central des versions - Publication officielle réservée au Fondateur
 app.post("/api/admin/versions/publish", async (req, res) => {
