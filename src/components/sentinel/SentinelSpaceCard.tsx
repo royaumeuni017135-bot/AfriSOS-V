@@ -8,6 +8,7 @@ import { DEFAULT_NEUTRAL_PUBLIC_AVATAR } from '../../utils/publicIdentity';
 import { WATCHER_NUMBER_CATEGORIES, type WatcherNumberCategory } from '../../config/watcherNumbersConfig';
 
 interface Identity { name: string; number: string; publicName: string; balance: number; isFounder?: boolean }
+interface MyReq { id: string; number: string; status: string; priceTokens: number | null; expirationDate: string | null; reason: string | null }
 interface ShopItem { number: string; category: WatcherNumberCategory; priceXof: number; priceTokens: number }
 
 async function api(path: string, init?: RequestInit) {
@@ -34,6 +35,10 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
   const [shopOpen, setShopOpen] = useState(false);
   const [items, setItems] = useState<ShopItem[]>([]);
   const [cat, setCat] = useState<WatcherNumberCategory | 'all'>('all');
+  const [reqOpen, setReqOpen] = useState(false);
+  const [reqNumber, setReqNumber] = useState('');
+  const [reqNote, setReqNote] = useState('');
+  const [myReqs, setMyReqs] = useState<MyReq[]>([]);
 
   const load = useCallback(async () => {
     const r = await api('/api/sentinel/identity');
@@ -66,6 +71,28 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
     setBusy(false);
     if (r.ok) { setMsg(`Numéro ${it.number} à toi !`); setShopOpen(false); load(); }
     else setMsg(r.status === 402 ? `Il te manque ${r.body.missingTokens} jetons.` : (r.body?.error || 'Achat impossible.'));
+  };
+
+  const loadMyReqs = useCallback(async () => {
+    const r = await api('/api/sentinel/numbers/my-requests');
+    if (r.ok) setMyReqs(r.body.items || []);
+  }, []);
+  const openReq = async () => { setReqOpen(true); setMsg(''); loadMyReqs(); };
+  const sendReq = async () => {
+    if (id?.isFounder) { setMsg('Fondateur : ton numéro est le 001, il ne change pas.'); return; }
+    setBusy(true); setMsg('');
+    const r = await api('/api/sentinel/numbers/request', { method: 'POST', body: JSON.stringify({ number: reqNumber, message: reqNote }) });
+    setBusy(false);
+    if (r.ok) { setMsg(`Demande du ${r.body.number} envoyée. Le Fondateur te répond ici.`); setReqNumber(''); setReqNote(''); loadMyReqs(); }
+    else setMsg(r.body?.error || 'Demande impossible.');
+  };
+  const payReq = async (rq: MyReq) => {
+    if (!window.confirm(`Payer le numéro ${rq.number} : ${rq.priceTokens} jetons ? Ton ancien numéro sera libéré.`)) return;
+    setBusy(true); setMsg('');
+    const r = await api('/api/sentinel/numbers/claim', { method: 'POST', body: JSON.stringify({ requestId: rq.id, idempotencyKey: `${rq.id}-${Date.now()}` }) });
+    setBusy(false);
+    if (r.ok) { setMsg(`Numéro ${rq.number} à toi !`); loadMyReqs(); load(); }
+    else setMsg(r.status === 402 ? `Il te manque ${r.body.missingTokens} jetons.` : (r.body?.error || 'Paiement impossible.'));
   };
 
   const shown = useMemo(() => items.filter(i => cat === 'all' || i.category === cat), [items, cat]);
@@ -111,6 +138,8 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
       )}
       <button type="button" onClick={openShop}
         className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-black font-black flex items-center justify-center gap-1"><Coins className="w-4 h-4" />Acheter un numéro</button>
+      <button type="button" onClick={openReq}
+        className="w-full min-h-[44px] rounded-xl border border-[#D4AF37]/50 font-black flex items-center justify-center gap-1"><Shield className="w-4 h-4" />Demander un numéro précis</button>
 
       {msg && <div className="text-[11px] font-bold text-[#D4AF37]">{msg}</div>}
 
@@ -122,6 +151,43 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
         <PublicAvatarPicker scope="sentinel" isFounder={!!id.isFounder} />
       </div>
 
+
+      {reqOpen && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-black/75 backdrop-blur-md" onClick={() => setReqOpen(false)}>
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#0a0a0a] border border-[#D4AF37]/40 p-4 space-y-3 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between">
+              <div><div className="font-black">Demander un numéro</div><div className="text-[11px] text-gray-500">Solde {id.balance} jetons</div></div>
+              <button type="button" onClick={() => setReqOpen(false)} className="text-gray-500"><X className="w-4 h-4" /></button>
+            </div>
+            {msg && <div className="text-[11px] font-bold text-[#D4AF37]">{msg}</div>}
+            <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300">Le numéro que tu veux (3 chiffres)</label>
+            <input value={reqNumber} onChange={e => setReqNumber(e.target.value.replace(/\D/g, '').slice(0, 3))} inputMode="numeric" placeholder="ex : 777"
+              className="w-full min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-black text-lg font-mono tracking-widest" />
+            <textarea value={reqNote} onChange={e => setReqNote(e.target.value.slice(0, 200))} placeholder="Un mot pour le Fondateur (facultatif)" rows={2}
+              className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-black text-xs" />
+            <button type="button" disabled={busy || reqNumber.length !== 3} onClick={sendReq}
+              className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-black font-black disabled:opacity-50">Envoyer ma demande</button>
+            <div className="text-[10px] text-gray-500">Le Fondateur fixe le prix en jetons et te réserve le numéro 48 h. Une seule demande en attente à la fois.</div>
+            {myReqs.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800/80">
+                <div className="text-[11px] font-black uppercase">Mes demandes</div>
+                {myReqs.map(rq => (
+                  <div key={rq.id} className="p-2 rounded-xl border border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-black font-mono">{rq.number}</div>
+                      <div className="text-[10px] text-gray-500">
+                        {rq.status === 'PENDING' ? 'En attente du Fondateur' : rq.status === 'ACCEPTED' ? `Acceptée : ${rq.priceTokens} jetons (réservée 48 h)` : rq.status === 'COMPLETED' ? 'Payée' : rq.status === 'EXPIRED' ? 'Réservation terminée' : `Refusée${rq.reason ? ' : ' + rq.reason : ''}`}
+                      </div>
+                    </div>
+                    {rq.status === 'ACCEPTED' && <button type="button" disabled={busy} onClick={() => payReq(rq)} className="min-h-[40px] px-3 rounded-xl bg-[#D4AF37] text-black font-black text-[11px] disabled:opacity-50">Payer</button>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
 
       {shopOpen && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-black/75 backdrop-blur-md" onClick={() => setShopOpen(false)}>
