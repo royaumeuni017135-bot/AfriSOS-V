@@ -14177,7 +14177,7 @@ async function sendFounderLoginCode(code: string): Promise<boolean> {
       const r = await withTimeout(fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: "AfriSOS Sécurité <noreply@afrisos.online>", to: [to], subject: "Ton code d'entrée AfriSOS", text: `Ton code d'entrée Fondateur : ${spaced}\n\nValable 2 minutes. Si ce n'est pas toi qui essaies d'entrer, change ton mot secret.` }),
+        body: JSON.stringify({ from: "AfriSOS Sécurité <noreply@afrisos.online>", to: [to], subject: "Ton code d'entrée AfriSOS", text: `Ton code d'entrée Fondateur : ${spaced}\n\nCode à copier (sans espace, appuie deux fois dessus pour le sélectionner) :\n${code}\n\nValable 2 minutes. Si ce n'est pas toi qui essaies d'entrer, change ton mot secret.` }),
       }), 8000);
       if (r.ok) return true;
       console.error("[login-code] e-mail HTTP", r.status);

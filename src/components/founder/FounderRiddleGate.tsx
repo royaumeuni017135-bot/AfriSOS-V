@@ -58,6 +58,19 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
     setMsg(r.error || 'Code incorrect.');
   };
 
+  // Colle le code copié (e-mail ou notification) : espaces retirés, 12 caractères au plus.
+  const pasteCode = async () => {
+    setMsg(''); setInfo(null);
+    try {
+      const txt = await navigator.clipboard.readText();
+      const clean = String(txt || '').replace(/\s+/g, '').slice(0, 12);
+      if (!clean) { setMsg("Rien à coller. Copie d'abord le code."); return; }
+      setCodeValue(clean);
+    } catch {
+      setMsg('Collage automatique refusé : appuie longtemps dans la case, puis « Coller ».');
+    }
+  };
+
   const resendCode = async () => {
     if (busy) return;
     setBusy(true);
@@ -174,7 +187,7 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
             <input
               type="text"
               value={codeValue}
-              onChange={(e) => setCodeValue(e.target.value)}
+              onChange={(e) => setCodeValue(codeStep.kind === 'digits10' ? e.target.value : e.target.value.replace(/\s+/g, ''))}
               inputMode={codeStep.kind === 'digits10' ? 'numeric' : 'text'}
               maxLength={codeStep.kind === 'digits10' ? 24 : 12}
               autoComplete="off"
@@ -184,6 +197,16 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
               placeholder={codeStep.kind === 'digits10' ? 'Code à 10 chiffres' : 'Code à 8 caractères'}
               className={inputCls + ' tracking-widest text-center font-mono'}
             />
+            {codeStep.kind !== 'digits10' && (
+              <button
+                type="button"
+                onClick={pasteCode}
+                disabled={busy}
+                className="text-xs font-semibold text-amber-300 border border-amber-400/40 rounded-xl py-2 px-3 self-center cursor-pointer hover:bg-amber-400/10"
+              >
+                📋 Coller le code
+              </button>
+            )}
             {info && <div className="text-xs text-emerald-300">{info}</div>}
             {msg && <div className="text-xs text-rose-300">{msg}</div>}
             <button type="submit" disabled={busy || !codeValue.trim()} className={btnCls}>{busy ? 'Vérification…' : 'Valider le code'}</button>
