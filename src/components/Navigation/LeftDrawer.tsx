@@ -47,6 +47,7 @@ import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
 import { APP_VERSION } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
+import { useTrustIndex } from '../../hooks/useTrustIndex';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 import { UserAvatar } from '../shared/UserAvatar';
 import { getUserStatusLabel } from '../../utils/userStatus';
@@ -206,6 +207,8 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
   const isSentinelModuleActive = getModuleStatus('sentinel') === 'ACTIVE';
   const effectiveUser = (!isGuest && user && user.id !== 'guest_user_id') ? (authUser || user) : null;
+  const drawerIsFounder = Boolean(user && (user.role === 'FOUNDER' || (user as any).isFounder === true || (user as any).role === 'SUPER_FOUNDER'));
+  const realTrustIndex = useTrustIndex(effectiveUser?.id, Boolean(effectiveUser) && !drawerIsFounder);
   const statusLabel = getUserStatusLabel(effectiveUser, {
     isSentinelModuleActive,
     authCreationTime: firebaseUser?.metadata?.creationTime
@@ -409,7 +412,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       {statusLabel}
                     </span>
                     <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                      {user.trustScore}/100 Confiance
+                      {drawerIsFounder ? `${user.trustScore}/100 Confiance` : (realTrustIndex !== null ? `${realTrustIndex}/100 Confiance` : 'Confiance : en calcul')}
                     </span>
                   </div>
                 </div>

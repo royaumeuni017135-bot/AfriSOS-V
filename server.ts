@@ -17704,7 +17704,8 @@ export async function handleCheckBadges(req: express.Request, res: express.Respo
     const points = typeof userData.points === "number" ? userData.points : (typeof userData.xp === "number" ? userData.xp : 0);
 
     // 2. Score de confiance citoyen (protégé par firestore.rules)
-    const trustScore = typeof userData.trustScore === "number" ? userData.trustScore : 50;
+    // Source de vérité : indice calculé par le serveur (userTrust/{uid}). L'ancien champ users.trustScore (10 par défaut, jamais recalculé) n'est plus lu en production.
+    let trustScore = isVitest ? (typeof userData.trustScore === "number" ? userData.trustScore : 50) : 0;
 
     let totalReports = 0;
     let totalConfirmations = 0;
@@ -17719,6 +17720,16 @@ export async function handleCheckBadges(req: express.Request, res: express.Respo
 
     if (!isVitest) {
       // ----------------- MODE PRODUCTION (Admin SDK uniquement) -----------------
+
+      if (adminDb) {
+        try {
+          const trustSnap = await adminDb.collection("userTrust").doc(uid).get();
+          const tv = trustSnap.exists ? trustSnap.data()?.score : null;
+          if (typeof tv === "number") trustScore = tv;
+        } catch (trustErr: any) {
+          console.warn("[Badges] userTrust illisible, badges de confiance non évalués:", trustErr?.message || trustErr);
+        }
+      }
 
       // A. Signalements réels (incidents où authorId == uid)
       if (adminDb) {

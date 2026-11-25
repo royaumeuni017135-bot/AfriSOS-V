@@ -1861,7 +1861,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <div className="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-gray-200 dark:border-gray-800">
                 <span className="text-[10px] text-gray-400 block">Score de Confiance</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">{user.trustScore ?? 50} / 100</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">{isFounder ? `${user.trustScore ?? 99} / 100` : (citizenReliabilityScore !== null ? `${citizenReliabilityScore} / 100` : 'En calcul')}</span>
               </div>
             </div>
           </div>
