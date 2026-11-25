@@ -1975,8 +1975,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/35 shadow-xl space-y-4 relative overflow-hidden"
         style={equippedAmbiance?.value ? { borderColor: equippedAmbiance.value, borderWidth: 2 } : undefined}
       >
-        {equippedBanner && (user as any)?.styleBanner === 'bn_drapeau' && <FlagWaveBanner testId="equipped-banner" height={56} className="-mx-5 -mt-5" />}
-        {equippedBanner && (user as any)?.styleBanner !== 'bn_drapeau' && <div aria-hidden data-testid="equipped-banner" className="afri-banner-animated -mx-5 -mt-5 h-14" style={{ background: equippedBanner }} />}
+        {equippedBanner && <FlagWaveBanner testId="equipped-banner" background={equippedBanner} height={56} className="-mx-5 -mt-5" />}
         {equippedAmbiance?.emoji && <span aria-hidden className="afri-ambiance-float absolute right-3 top-4 text-2xl opacity-80 pointer-events-none">{equippedAmbiance.emoji}</span>}
         
         {/* Background Decorative Shield */}

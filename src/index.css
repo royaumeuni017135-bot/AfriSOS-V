@@ -1407,8 +1407,18 @@ html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.a
 html.afri-reduce-motion .afri-banner-animated,
 html.afri-reduce-motion .afri-banner-animated::after,
 html.afri-reduce-motion .afri-ambiance-float { animation: none !important; }
-/* Drapeau qui flotte : « Réduire les animations » le fige (les <animate> SVG sont retirés par le composant via cette règle) */
-html.afri-reduce-motion .afri-flag-wave svg * { animation: none !important; }
-html.afri-reduce-motion .afri-flag-wave svg { filter: none; }
+/* Bandeaux qui flottent au vent : plis de lumière qui glissent ; « Réduire les animations » fige tout */
+@keyframes afri-flag-folds { from { background-position: 0 0; } to { background-position: 84px 0; } }
+.afri-flag-wave-folds {
+  background: repeating-linear-gradient(90deg, rgba(0,0,0,0.26) 0 14px, rgba(255,255,255,0.30) 14px 28px, rgba(0,0,0,0.26) 28px 42px);
+  animation: afri-flag-folds 1.7s linear infinite;
+  mix-blend-mode: soft-light;
+}
+html.afri-reduce-motion .afri-flag-wave-folds { animation: none !important; }
+html.afri-reduce-motion .afri-flag-wave-inner { filter: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .afri-flag-wave-folds { animation: none !important; }
+  .afri-flag-wave-inner { filter: none !important; }
+}
 html.afri-reduce-motion .afri-wp-particle { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .afri-wp-particle { display: none !important; } }

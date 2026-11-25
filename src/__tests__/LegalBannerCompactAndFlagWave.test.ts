@@ -14,8 +14,10 @@ describe('Bande légale réduite après « Consulter »', () => {
 describe('Drapeau qui ondule', () => {
   it('bandes fixes orange / blanc / vert, ondulation sans rotation', () => {
     expect(f).toContain('#F77F00');
+    expect(f).toContain('background = FLAG_BANNER_BACKGROUND');
     expect(f).toContain('feDisplacementMap');
+    expect(f).toContain('values="14;30;14"');
     expect(f).not.toContain('rotate');
-    expect(p).toContain("styleBanner === 'bn_drapeau'");
+    expect(p).toContain('<FlagWaveBanner testId="equipped-banner" background={equippedBanner}');
   });
 });
