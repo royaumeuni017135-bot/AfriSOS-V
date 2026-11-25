@@ -1,20 +1,22 @@
 import React, { useId } from 'react';
 
+export const FLAG_BANNER_BACKGROUND = 'linear-gradient(90deg,#F77F00 33%,#FFFFFF 33% 66%,#009E60 66%)';
+
 /**
- * Bandeau « Couleurs d'Éburnie » : les trois bandes (orange à gauche, blanc au milieu, vert à droite) restent
- * en place sur toute la hauteur, et le drapeau ondule comme s'il était soufflé par le vent
- * (déformation douce + plis de lumière qui glissent). Aucune rotation, aucun défilement des bandes.
- * « Réduire les animations » (réglage de l'app) et prefers-reduced-motion figent le drapeau.
+ * Bandeau de profil qui flotte au vent, comme un drapeau : TOUS les bandeaux de la boutique l'utilisent.
+ * Les couleurs restent en place (aucune rotation, aucun défilement). Le vent déforme franchement le bandeau,
+ * par rafales (la force monte puis redescend), et des plis de lumière glissent dessus.
+ * « Réduire les animations » (réglage de l'app) et prefers-reduced-motion le figent.
  */
 export const FlagWaveBanner: React.FC<{
+  background?: string;
   className?: string;
   height?: number | string;
   testId?: string;
   rounded?: boolean;
-}> = ({ className = '', height = 56, testId, rounded = false }) => {
+}> = ({ background = FLAG_BANNER_BACKGROUND, className = '', height = 56, testId, rounded = false }) => {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const filterId = `flagwave${uid}`;
-  const foldId = `flagfold${uid}`;
+  const filterId = `bannerwind${uid}`;
   return (
     <div
       aria-hidden
@@ -22,34 +24,25 @@ export const FlagWaveBanner: React.FC<{
       className={`afri-flag-wave relative overflow-hidden ${rounded ? 'rounded-md' : ''} ${className}`}
       style={{ height }}
     >
-      <svg
-        className="absolute inset-0 w-full h-full"
-        viewBox="0 0 300 56"
-        preserveAspectRatio="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
+      <svg width="0" height="0" className="absolute" focusable="false" aria-hidden>
         <defs>
-          <filter id={filterId} x="-5%" y="-30%" width="110%" height="160%" colorInterpolationFilters="sRGB">
-            <feTurbulence type="turbulence" baseFrequency="0.012 0.05" numOctaves="1" seed="3" result="noise">
-              <animate attributeName="baseFrequency" dur="7s" repeatCount="indefinite"
-                values="0.012 0.05;0.018 0.065;0.012 0.05" />
+          <filter id={filterId} x="-10%" y="-60%" width="120%" height="220%" colorInterpolationFilters="sRGB">
+            <feTurbulence type="turbulence" baseFrequency="0.011 0.045" numOctaves="2" seed="7" result="noise">
+              <animate attributeName="baseFrequency" dur="3.6s" repeatCount="indefinite"
+                values="0.011 0.045;0.019 0.075;0.011 0.045" />
             </feTurbulence>
-            <feDisplacementMap in="SourceGraphic" in2="noise" scale="9" xChannelSelector="R" yChannelSelector="G" />
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="22" xChannelSelector="R" yChannelSelector="G">
+              <animate attributeName="scale" dur="2.8s" repeatCount="indefinite" values="14;30;14" />
+            </feDisplacementMap>
           </filter>
-          <linearGradient id={foldId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="50" y2="0" spreadMethod="repeat">
-            <stop offset="0" stopColor="#000" stopOpacity="0.16" />
-            <stop offset="0.5" stopColor="#fff" stopOpacity="0.20" />
-            <stop offset="1" stopColor="#000" stopOpacity="0.16" />
-            <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="50 0" dur="2.6s" repeatCount="indefinite" />
-          </linearGradient>
         </defs>
-        <g filter={`url(#${filterId})`}>
-          <rect x="-20" y="-20" width="120" height="96" fill="#F77F00" />
-          <rect x="100" y="-20" width="100" height="96" fill="#FFFFFF" />
-          <rect x="200" y="-20" width="120" height="96" fill="#009E60" />
-          <rect x="-20" y="-20" width="340" height="96" fill={`url(#${foldId})`} />
-        </g>
       </svg>
+      <div
+        className="afri-flag-wave-inner absolute"
+        style={{ inset: '-16px', background, filter: `url(#${filterId})` }}
+      >
+        <div className="afri-flag-wave-folds absolute inset-0" />
+      </div>
     </div>
   );
 };

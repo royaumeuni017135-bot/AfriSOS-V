@@ -10,8 +10,7 @@ interface Props { isOpen: boolean; onClose: () => void; onChanged?: () => void; 
 
 const Preview: React.FC<{ item: StyleItem }> = ({ item }) => {
   if (item.kind === 'nameColor') return <span className="text-sm font-black" style={{ color: item.value }}>Ton nom</span>;
-  if (item.kind === 'banner' && item.id === 'bn_drapeau') return <FlagWaveBanner height={20} rounded className="w-full" />;
-  if (item.kind === 'banner') return <div className="afri-banner-animated h-5 w-full rounded-md" style={{ background: item.value }} />;
+  if (item.kind === 'banner') return <FlagWaveBanner background={item.value} height={24} rounded className="w-full" />;
   if (item.kind === 'title') return <span className="text-[11px] font-bold text-[#8A6A12] dark:text-[#D4AF37]">{item.value}</span>;
   if (item.kind === 'wallpaper') {
     const scene = item.value ? WALLPAPER_SCENES[item.value] : undefined;
