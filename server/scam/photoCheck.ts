@@ -2,7 +2,7 @@ import type { Express, Request, Response } from "express";
 import { analyzeScamInput, levelFromScore } from "../../src/shared/scamEngine";
 
 /** Prix d'une vérification sur photo, en JETONS (vente de l'application : jamais en F CFA). */
-export const SCAM_PHOTO_COST_TOKENS = 2;
+export const SCAM_PHOTO_COST_TOKENS = 10;
 const MAX_BASE64_CHARS = 900_000; // le serveur accepte 1 Mo de JSON : le téléphone réduit la photo avant l'envoi
 const MIME_OK = new Set(["image/jpeg", "image/png", "image/webp"]);
 

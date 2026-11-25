@@ -2942,8 +2942,8 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
   {
     id: 'scam_photo_check',
     name: 'Vérification d arnaque sur photo',
-    shortDescription: 'Analyse une capture d écran suspecte (2 jetons).',
-    description: 'Le citoyen envoie une capture d écran (SMS, WhatsApp, annonce) et Raphaël en lit le texte pour repérer une arnaque. Coûte 2 jetons, débités seulement si l analyse réussit. L image n est jamais conservée. Désactivé par défaut.',
+    shortDescription: 'Analyse une capture d écran suspecte (10 jetons).',
+    description: 'Le citoyen envoie une capture d écran (SMS, WhatsApp, annonce) et Raphaël en lit le texte pour repérer une arnaque. Coûte 10 jetons, débités seulement si l analyse réussit. L image n est jamais conservée. Désactivé par défaut.',
     category: 'safety',
     status: 'HIDDEN',
     isCitizenVisible: false,
