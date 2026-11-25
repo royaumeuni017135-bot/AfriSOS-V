@@ -1,3 +1,4 @@
+import { publicErrorMessage } from "../security/publicError";
 import type { Express, Request, Response } from "express";
 
 /**
@@ -207,7 +208,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       await audit(db, actor, "*", "USERS_ORPHANS_PURGED", { purged });
       return res.json({ success: true, purged });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(e, "Erreur serveur.") });
     }
   });
 
@@ -231,7 +232,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       await audit(db, actor, "*", "USERS_DUPLICATES_CLEANED", { trashed, skipped: skipped.length });
       return res.json({ success: true, trashed, skipped });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(e, "Erreur serveur.") });
     }
   });
 
@@ -393,7 +394,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       await audit(db, actor, uid, suspend ? "USER_SUSPENDED" : "USER_REACTIVATED", { reason });
       return res.json({ success: true, status: suspend ? "SUSPENDED" : "ACTIVE" });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(e, "Erreur serveur.") });
     }
   });
 
@@ -418,7 +419,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       await audit(db, actor, uid, "USER_TRASHED", { scheduledFor });
       return res.json({ success: true, scheduledFor });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(e, "Erreur serveur.") });
     }
   });
 }
