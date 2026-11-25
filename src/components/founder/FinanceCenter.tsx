@@ -16,6 +16,7 @@ import { FOUNDER_EMAIL, useSupremeFounderClaim } from '../../config/founder';
 import { TokenPricingManagerPanel } from './TokenPricingManagerPanel';
 import { SecurityPacksManagerPanel } from './SecurityPacksManagerPanel';
 import { WatcherNumbersManagerPanel } from './WatcherNumbersManagerPanel';
+import { SentinelNumbersManagerPanel } from './SentinelNumbersManagerPanel';
 import { PromoCodesPanel, CommissionsPanel } from './PromoAndCommissionsPanels';
 
 const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: string }> = ({ objectKeyOrUrl, alt, className }) => {
@@ -116,7 +117,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const [walletConfig, setWalletConfig] = useState<WalletAppConfig>(DEFAULT_WALLET_CONFIG);
   const [isLoading, setIsLoading] = useState(true);
   
-  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'ledger' | 'config' | 'metrics' | 'avatars' | 'security_packs' | 'watcher_numbers' | 'promo_codes' | 'commissions'>('deposits');
+  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'ledger' | 'config' | 'metrics' | 'avatars' | 'security_packs' | 'watcher_numbers' | 'sentinel_numbers' | 'promo_codes' | 'commissions'>('deposits');
   const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
   const [depositFilter, setDepositFilter] = useState<'PENDING' | 'VALIDATED' | 'REJECTED' | 'ARCHIVED' | 'ALL'>('PENDING');
 
@@ -727,6 +728,12 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               className={`flex-1 min-w-[170px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'watcher_numbers' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
             >
               🔢 Numéros de Veilleur
+            </button>
+            <button
+              onClick={() => setActiveSubTab('sentinel_numbers')}
+              className={`flex-1 min-w-[170px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'sentinel_numbers' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+            >
+              🛡️ Numéros de Sentinelle
             </button>
             <button
               onClick={() => setActiveSubTab('promo_codes')}
@@ -1795,6 +1802,11 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             />
           </div>
         )
+      )}
+
+      {/* SUB-TAB: NUMÉROS DE SENTINELLE (liste, demandes, prix en jetons) */}
+      {activeSubTab === 'sentinel_numbers' && isStrictFounderEmail && (
+        <SentinelNumbersManagerPanel onNotify={(msg) => onAddAuditLog(msg, 'system')} />
       )}
 
       {activeSubTab === 'promo_codes' && isStrictFounderEmail && <PromoCodesPanel />}
