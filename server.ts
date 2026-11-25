@@ -17710,8 +17710,18 @@ export async function handleCheckBadges(req: express.Request, res: express.Respo
       // A. Signalements réels (incidents où authorId == uid)
       if (adminDb) {
         try {
-          const countSnap = await adminDb.collection("incidents").where("authorId", "==", uid).count().get();
-          totalReports = countSnap.data().count;
+          // Seuls les signalements non rejetés comptent : sans ce filtre, créer 25 faux
+          // signalements suffirait à débloquer un badge « validés ». Filtrage en mémoire
+          // (pas d'index composite requis), borné à 500 documents.
+          const incSnap = await adminDb.collection("incidents")
+            .where("authorId", "==", uid)
+            .select("confidenceStatus")
+            .limit(500)
+            .get();
+          totalReports = incSnap.docs.filter((d: any) => {
+            const st = d.get("confidenceStatus");
+            return st !== "rejete" && st !== "peu_fiable";
+          }).length;
         } catch (e) {
           console.warn("[POST /api/badges/check] Erreur count incidents:", e);
           totalReports = typeof userData.contributions === "number" ? userData.contributions : 0;
