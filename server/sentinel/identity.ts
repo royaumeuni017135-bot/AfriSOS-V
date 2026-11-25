@@ -145,9 +145,17 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
       const g = await gate(req, res); if (!g) return;
       const prices = await categoryPrices(g.db);
       const taken = new Set<string>((await g.db.collection("sentinelNumbers").get()).docs.map((d: any) => d.id));
+      // Numéros réservés (demande acceptée par le Fondateur, 48 h) : visibles mais non achetables par les autres
+      const nowIsoShop = new Date().toISOString();
+      const reservedFor = new Map<string, string>();
+      try {
+        const acc = await g.db.collection("sentinelNumberRequests").where("status", "==", "ACCEPTED").get();
+        acc.docs.forEach((d: any) => { const x = d.data() || {}; if (String(x.expirationDate || "") > nowIsoShop) reservedFor.set(String(x.requestedNumber), String(x.applicantUid)); });
+      } catch { /* sans réservation connue, la boutique reste utilisable */ }
       const items = allFavoriteSentinelNumbers().filter(i => !taken.has(i.number)).map(i => {
         const priceXof = sentinelPriceXof(i.category, prices);
-        return { number: i.number, category: i.category, priceXof, priceTokens: sentinelPriceTokens(priceXof) };
+        const holder = reservedFor.get(i.number);
+        return { number: i.number, category: i.category, priceXof, priceTokens: sentinelPriceTokens(priceXof), reserved: !!holder && holder !== g.uid };
       });
       res.json({ success: true, items, balance: await readBalance(g.db, g.uid) });
     } catch (e: any) { console.error("[sentinel shop]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
@@ -171,6 +179,11 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
         return res.status(409).json({ success: false, error: "Le prix a changé.", priceTokens });
       }
       const db = g.db, uid = g.uid, nowIso = new Date().toISOString();
+      // Un numéro réservé pour quelqu'un d'autre (demande acceptée, 48 h) ne peut pas être acheté en passant par la boutique
+      const resSnap = await db.collection("sentinelNumberRequests").where("requestedNumber", "==", number).get();
+      if (resSnap.docs.some((d: any) => { const x = d.data() || {}; return x.status === "ACCEPTED" && x.applicantUid !== uid && String(x.expirationDate || "") > nowIso; })) {
+        return res.status(409).json({ success: false, error: "Ce numéro est réservé pour quelqu'un d'autre pour le moment." });
+      }
       const idemRef = db.collection("idempotencyKeys").doc(`sentinel_num_buy_${uid}_${key}`);
       const numRef = db.collection("sentinelNumbers").doc(number);
       const userRef = db.collection("users").doc(uid);

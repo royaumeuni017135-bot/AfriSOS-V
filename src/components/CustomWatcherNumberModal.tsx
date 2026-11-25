@@ -458,7 +458,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
           // Le prix ayant changé, la prochaine tentative utilisera le nouveau prix
           purchaseAttemptKeyRef.current = null;
           setPurchaseError(
-            `Le prix a changé : nouveau tarif ${updatedPriceTokens.toLocaleString('fr-FR')} jetons (≈ ${updatedPriceXof.toLocaleString('fr-FR')} F).`
+            `Le prix a changé : nouveau tarif ${updatedPriceTokens.toLocaleString('fr-FR')} jetons.`
           );
           return;
         }
@@ -765,9 +765,6 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                                 <Coins className="w-3 h-3 shrink-0" />
                                 <span>{effectiveTokens.toLocaleString('fr-FR')} jetons</span>
                               </span>
-                              <span className="text-[10px] text-gray-400 dark:text-gray-500 font-mono block">
-                                ≈ {effectivePriceXof.toLocaleString('fr-FR')} F
-                              </span>
                             </div>
                             <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] transition-colors" />
                           </div>
@@ -960,9 +957,6 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
                           <span>{selEffectiveTokens.toLocaleString('fr-FR')} jetons</span>
                         </span>
                       </div>
-                      <span className="text-[10px] text-gray-400 dark:text-gray-500 font-mono block">
-                        ≈ {selEffectivePriceXof.toLocaleString('fr-FR')} F
-                      </span>
                     </div>
                   </div>
                   <div className="flex items-center justify-between text-xs">

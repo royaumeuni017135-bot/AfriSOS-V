@@ -9,7 +9,7 @@ import { WATCHER_NUMBER_CATEGORIES, type WatcherNumberCategory } from '../../con
 
 interface Identity { name: string; number: string; publicName: string; balance: number; isFounder?: boolean }
 interface MyReq { id: string; number: string; status: string; priceTokens: number | null; expirationDate: string | null; reason: string | null }
-interface ShopItem { number: string; category: WatcherNumberCategory; priceXof: number; priceTokens: number }
+interface ShopItem { number: string; category: WatcherNumberCategory; priceXof: number; priceTokens: number; reserved?: boolean }
 
 async function api(path: string, init?: RequestInit) {
   const token = await getAuth().currentUser?.getIdToken();
@@ -201,16 +201,16 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
             {(['all', ...Object.keys(WATCHER_NUMBER_CATEGORIES)] as const).map(c => (
               <button type="button" key={c} onClick={() => setCat(c as any)}
                 className={`px-3 min-h-[36px] rounded-full whitespace-nowrap text-[11px] font-bold border ${cat === c ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-gray-300 dark:border-gray-700'}`}>
-                {c === 'all' ? 'Tous' : WATCHER_NUMBER_CATEGORIES[c as WatcherNumberCategory].emoji + ' ' + WATCHER_NUMBER_CATEGORIES[c as WatcherNumberCategory].label}
+                {(c === 'all' ? 'Tous' : WATCHER_NUMBER_CATEGORIES[c as WatcherNumberCategory].emoji + ' ' + WATCHER_NUMBER_CATEGORIES[c as WatcherNumberCategory].label) + ` (${items.filter(i => c === 'all' || i.category === c).length})`}
               </button>
             ))}
           </div>
           <div className="grid grid-cols-3 gap-2 max-h-[50vh] overflow-y-auto">
             {shown.map(it => (
-              <button type="button" key={it.number} disabled={busy} onClick={() => buy(it)}
+              <button type="button" key={it.number} disabled={busy || it.reserved} onClick={() => buy(it)}
                 className="p-2 rounded-xl border border-gray-200 dark:border-gray-800 text-center hover:border-[#D4AF37] disabled:opacity-50">
                 <div className="font-black text-sm">{it.number}</div>
-                <div className="text-[10px] text-gray-500">{it.priceTokens} jetons</div>
+                <div className="text-[10px] text-gray-500">{it.reserved ? 'Réservé' : `${it.priceTokens} jetons`}</div>
               </button>
             ))}
             {shown.length === 0 && <div className="col-span-3 text-gray-500 text-center py-4">Aucun numéro disponible ici.</div>}
