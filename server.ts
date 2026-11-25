@@ -1,5 +1,6 @@
 import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
 import { publicErrorMessage } from "./server/security/publicError";
+import { anonymousAuthorLabel, AUTHOR_IDENTITY_FIELDS_TO_REMOVE } from "./server/security/anonymizeAuthor";
 import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
 import express from "express";
 import { proximity as proximityOf } from "./src/shared/partnerMatching";
@@ -23815,6 +23816,42 @@ async function startServer() {
   // SERVER ROUTES FOR ACCOUNT TRASH & DELETION
   // ==========================================
 
+  // Remplace nom et photo de l'auteur par « Ancien membre-XXXX » sur tout ce qu'il a publié (le contenu reste).
+  async function anonymizeUserContent(targetUid: string): Promise<void> {
+    if (!adminDb) return;
+    const label = anonymousAuthorLabel(targetUid);
+    const patch: Record<string, any> = {
+      authorName: label,
+      authorPseudo: label,
+      authorDeleted: true,
+    };
+    for (const f of AUTHOR_IDENTITY_FIELDS_TO_REMOVE) patch[f] = FieldValue.delete();
+
+    const applyTo = async (refs: any[]) => {
+      for (let i = 0; i < refs.length; i += 400) {
+        const batch = adminDb!.batch();
+        refs.slice(i, i + 400).forEach((r: any) => batch.set(r, patch, { merge: true }));
+        await batch.commit();
+      }
+    };
+
+    for (const col of ["publications", "incidents"]) {
+      try {
+        const snap = await adminDb.collection(col).where("authorId", "==", targetUid).get();
+        await applyTo(snap.docs.map((d: any) => d.ref));
+      } catch (e: any) {
+        console.warn(`[Anonymisation] ${col} non traités pour ${targetUid}:`, e?.message || e);
+      }
+    }
+    // Commentaires (toutes publications confondues) : peut demander un index « groupe de collections » ; sans lui, on journalise et on continue.
+    try {
+      const cSnap = await adminDb.collectionGroup("comments").where("authorId", "==", targetUid).get();
+      await applyTo(cSnap.docs.map((d: any) => d.ref));
+    } catch (e: any) {
+      console.warn(`[Anonymisation] commentaires non traités pour ${targetUid}:`, e?.message || e);
+    }
+  }
+
   // Fonction utilitaire de suppression définitive sécurisée
   async function permanentlyDeleteUserAccount(targetUid: string): Promise<{ success: boolean; error?: string }> {
     if (!adminDb || !adminAuth) {
@@ -23836,6 +23873,10 @@ async function startServer() {
     }
 
     try {
+      // 0. Vie privée : ses publications, signalements et commentaires restent en ligne, mais sous « Ancien membre-XXXX »
+      //    (nom et photo retirés). Une erreur ici ne bloque pas la suppression du compte.
+      await anonymizeUserContent(targetUid);
+
       // 1. Supprimer les sous-collections privées de users/{uid}
       const subcollections = ['tokenWallet', 'creditAccount', 'avatarInventory', 'raphaelChat', 'savedRoutes', 'favoritePlaces', 'raphaelData'];
       for (const subName of subcollections) {
