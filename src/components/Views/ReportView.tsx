@@ -183,6 +183,42 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     }
   }, [initialDraft]);
 
+  // Brouillon local (texte, type, gravité, quartier) : reste sur le téléphone, sans photo ni vidéo
+  const draftKey = `afrisos_report_draft_v1_${firebaseUser?.uid || 'anon'}`;
+  const [savedDraft, setSavedDraft] = useState<any>(null);
+  const [draftNotice, setDraftNotice] = useState('');
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      setSavedDraft(raw ? JSON.parse(raw) : null);
+    } catch {
+      setSavedDraft(null);
+    }
+  }, [draftKey]);
+  const saveDraft = () => {
+    try {
+      const d = { type, severity, district, addressName, description, savedAt: new Date().toISOString() };
+      localStorage.setItem(draftKey, JSON.stringify(d));
+      setSavedDraft(d);
+      setDraftNotice('✅ Brouillon enregistré. Tu pourras le reprendre ici.');
+    } catch {
+      setDraftNotice("Impossible d'enregistrer le brouillon sur ce téléphone.");
+    }
+    setTimeout(() => setDraftNotice(''), 3500);
+  };
+  const resumeDraft = () => {
+    if (!savedDraft) return;
+    if (savedDraft.type) setType(savedDraft.type);
+    if (savedDraft.severity) setSeverity(savedDraft.severity);
+    if (savedDraft.district) setDistrict(savedDraft.district);
+    if (savedDraft.addressName) setAddressName(savedDraft.addressName);
+    if (savedDraft.description) setDescription(savedDraft.description);
+  };
+  const discardDraft = () => {
+    try { localStorage.removeItem(draftKey); } catch {}
+    setSavedDraft(null);
+  };
+
   const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>([]);
   // Découpe de vidéo (fenêtre « choisissez la partie à garder »)
   const [trimTarget, setTrimTarget] = useState<{ file: File; duration: number; mediaId?: string } | null>(null);
@@ -705,6 +741,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       // Fermeture immédiate du résumé et du formulaire pour retour direct au fil SEULEMENT en cas de succès
       setShowConfirmationModal(false);
+      try { localStorage.removeItem(draftKey); } catch {}
       onReportSuccess();
       if (onClose) onClose();
       else if (onBack) onBack();
@@ -769,6 +806,30 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* ZONE CONTENU DÉFILANT */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-4 afrisos-keyboard-scroll-pad">
+        {/* Brouillon : reprendre / enregistrer (ajout discret, sans changer le formulaire) */}
+        {savedDraft && !description.trim() && (
+          <div data-testid="report-draft-banner" className="p-3 rounded-2xl border border-[#D4AF37]/40 bg-[#D4AF37]/10 flex items-center gap-2 text-xs">
+            <span className="flex-1 min-w-0 text-[#D4AF37] light:text-[#8a6d12] font-bold">
+              📝 Tu as un brouillon{savedDraft.savedAt ? ` (${new Date(savedDraft.savedAt).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })})` : ''}
+            </span>
+            <button type="button" onClick={resumeDraft} className="px-3 min-h-[40px] rounded-xl bg-[#D4AF37] text-black font-extrabold cursor-pointer active:scale-95">Reprendre</button>
+            <button type="button" onClick={discardDraft} className="px-3 min-h-[40px] rounded-xl border border-gray-500/50 text-gray-300 light:text-gray-700 font-bold cursor-pointer">Supprimer</button>
+          </div>
+        )}
+        {description.trim().length > 0 && (
+          <div className="flex items-center justify-end gap-3">
+            {draftNotice && <span className="text-[11px] font-bold text-emerald-400 light:text-emerald-700">{draftNotice}</span>}
+            <button
+              type="button"
+              data-testid="report-save-draft"
+              onClick={saveDraft}
+              className="px-3 min-h-[40px] rounded-xl border border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8a6d12] text-xs font-bold cursor-pointer active:scale-95"
+            >
+              📝 Enregistrer en brouillon
+            </button>
+          </div>
+        )}
+
         {/* BANNIÈRE D'ERREUR PRÉPARATION / ENVOI */}
         {submissionError && (
           <div

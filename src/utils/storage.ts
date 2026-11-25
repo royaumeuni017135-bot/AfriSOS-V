@@ -1087,6 +1087,10 @@ export async function updateIncidentSituationStatus(
     console.warn('[Storage] Publication sync warning:', e);
   }
 
-  return await IncidentRepository.update(incidentId, updates);
+  // Seul le Fondateur peut écrire intelligenceStatus côté serveur : pour l'auteur, on n'envoie que confidenceStatus « résolu »
+  // + currentStatus « terminé » (suffisants pour que les autres utilisateurs voient l'incident terminé).
+  const callerRole = String(UserRepository.get()?.role || '');
+  const isFounderCaller = callerRole === 'FOUNDER' || callerRole === 'SUPER_FOUNDER';
+  return await IncidentRepository.update(incidentId, updates, isFounderCaller ? undefined : { firestoreOmit: ['intelligenceStatus'] });
 }
 

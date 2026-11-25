@@ -45,7 +45,7 @@ describe('USSD menuEngine tests', () => {
 
     const sessionDry = 'test_dry_' + Date.now();
     await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: '', dryRun: true, db: mockDb });
-    await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: '1', dryRun: true, db: mockDb });
+    await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: '3', dryRun: true, db: mockDb });
     await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: '1', dryRun: true, db: mockDb });
     await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: '1', dryRun: true, db: mockDb });
     await handleUssd({ sessionId: sessionDry, phone: '+2250700000002', input: 'Agression pres marche', dryRun: true, db: mockDb });
@@ -73,7 +73,7 @@ describe('USSD menuEngine tests', () => {
 
     const sessionProd = 'test_prod_' + Date.now();
     await handleUssd({ sessionId: sessionProd, phone: '+2250700000003', input: '', dryRun: false, db: mockDbProd });
-    await handleUssd({ sessionId: sessionProd, phone: '+2250700000003', input: '2', dryRun: false, db: mockDbProd });
+    await handleUssd({ sessionId: sessionProd, phone: '+2250700000003', input: '3', dryRun: false, db: mockDbProd });
     await handleUssd({ sessionId: sessionProd, phone: '+2250700000003', input: '1', dryRun: false, db: mockDbProd });
     await handleUssd({ sessionId: sessionProd, phone: '+2250700000003', input: '1', dryRun: false, db: mockDbProd });
     await handleUssd({ sessionId: sessionProd, phone: '+2250700000003', input: 'Grand incendie entrepot', dryRun: false, db: mockDbProd });
@@ -109,5 +109,41 @@ describe('USSD menuEngine tests', () => {
     await handleUssd({ sessionId: sessionClient, phone: '+2250700000005', input: 'Test simulateur dryRun false client', dryRun: serverForcedDryRun, db: mockDbSim });
 
     expect(writeCounterSim).toBe(0);
+  });
+
+  it('Nouveau menu : racine, SOS/Raphaël en simulation sans aucun appel de service', async () => {
+    let calls = 0;
+    const services = {
+      triggerSos: async () => { calls++; return { ok: true, text: 'x' }; },
+      askRaphael: async () => { calls++; return { ok: true, text: 'x' }; },
+      checkScamNumber: async () => { calls++; return { ok: true, text: 'x' }; },
+    };
+    const sid = 'test_new_' + Date.now();
+    const p = '+2250700000009';
+    const step = (input: string) => handleUssd({ sessionId: sid, phone: p, input, dryRun: true, services });
+    const root = await step('');
+    expect(root.text).toContain('1 Envoyer mon SOS');
+    expect(root.text).toContain('5 Mon compte');
+    const r4 = await step('4');
+    expect(r4.text).toContain('Verifier un numero');
+    const r41 = await step('1');
+    expect(r41.text.length).toBeLessThanOrEqual(160);
+    const scam = await step('0700000000');
+    expect(scam.text).toContain('simulee');
+    await step('00');
+    const sos = await step('1'); // compte non lié => refus propre
+    expect(sos.text).toContain('non lie');
+    for (const t of [root.text, r4.text, r41.text, scam.text, sos.text]) expect(t.length).toBeLessThanOrEqual(160);
+    expect(calls).toBe(0);
+  });
+
+  it('Tous les conseils du jour tiennent dans un écran', async () => {
+    const sid = 'test_tip_' + Date.now();
+    const step = (input: string) => handleUssd({ sessionId: sid, phone: '+2250700000010', input, dryRun: true });
+    await step('');
+    await step('4');
+    const tip = await step('3');
+    expect(tip.text.length).toBeLessThanOrEqual(160);
+    expect(tip.text).toContain('Retour');
   });
 });

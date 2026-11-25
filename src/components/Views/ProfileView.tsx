@@ -91,6 +91,7 @@ import {
 import { isSupremeFounder } from '../../config/founder';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
 import { SentinelSpaceCard } from '../sentinel/SentinelSpaceCard';
+import { FlagWaveBanner } from '../profile/FlagWaveBanner';
 import { PublicAvatarPicker } from '../sentinel/PublicAvatarPicker';
 import { EmergencyContactsCard } from '../profile/EmergencyContactsCard';
 import { AvatarDisplayChoice } from '../sentinel/AvatarDisplayChoice';
@@ -1860,7 +1861,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <div className="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-gray-200 dark:border-gray-800">
                 <span className="text-[10px] text-gray-400 block">Score de Confiance</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">{user.trustScore ?? 50} / 100</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">{isFounder ? `${user.trustScore ?? 99} / 100` : (citizenReliabilityScore !== null ? `${citizenReliabilityScore} / 100` : 'En calcul')}</span>
               </div>
             </div>
           </div>
@@ -1974,7 +1975,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/35 shadow-xl space-y-4 relative overflow-hidden"
         style={equippedAmbiance?.value ? { borderColor: equippedAmbiance.value, borderWidth: 2 } : undefined}
       >
-        {equippedBanner && <div aria-hidden data-testid="equipped-banner" className="afri-banner-animated -mx-5 -mt-5 h-14" style={{ background: equippedBanner }} />}
+        {equippedBanner && <FlagWaveBanner testId="equipped-banner" background={equippedBanner} height={56} className="-mx-5 -mt-5" />}
         {equippedAmbiance?.emoji && <span aria-hidden className="afri-ambiance-float absolute right-3 top-4 text-2xl opacity-80 pointer-events-none">{equippedAmbiance.emoji}</span>}
         
         {/* Background Decorative Shield */}

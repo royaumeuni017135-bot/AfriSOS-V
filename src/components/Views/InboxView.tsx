@@ -269,6 +269,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
         notif.type === 'comment' ||
         Boolean(notif.metadata?.isAuthorCommentNotification || notif.metadata?.openComments);
       onNavigate('publication', {
+        notifId: notif.id,
         targetId: targetPubOrIncidentId,
         publicationId: targetPubOrIncidentId,
         incidentId: targetPubOrIncidentId,

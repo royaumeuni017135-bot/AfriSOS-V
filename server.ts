@@ -1,4 +1,5 @@
 import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
+import { publicErrorMessage } from "./server/security/publicError";
 import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
 import express from "express";
 import { proximity as proximityOf } from "./src/shared/partnerMatching";
@@ -22,6 +23,7 @@ import {
 } from "./shared/pricing";
 import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
 import { runExternalFallback, createExternalFallbackState } from "./src/shared/externalAiFallback";
+import { buildUssdServices } from "./server/ussd/ussdServices";
 import { analyzeScamInput, canonicalScamValue, levelFromScore } from "./src/shared/scamEngine";
 import { 
   ALL_BADGES as SERVER_ALL_BADGES, 
@@ -376,8 +378,9 @@ if (process.env.APP_ORIGIN) {
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin) {
-    const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-    const isAllowed = ALLOWED_ORIGINS.has(origin) || isLocalhost;
+    // Sécurité : en production, l'adresse locale (localhost) n'est plus acceptée.
+    const isLocalhost = process.env.NODE_ENV !== "production" && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+    const isAllowed = (process.env.NODE_ENV !== "production" ? ALLOWED_ORIGINS.has(origin) : ALLOWED_ORIGINS.has(origin) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) || isLocalhost;
     if (isAllowed) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Access-Control-Allow-Credentials", "true");
@@ -3138,7 +3141,7 @@ app.get("/api/admin/promo-codes", async (req, res) => {
       .sort((x: any, y: any) => String(y.createdAt || "").localeCompare(String(x.createdAt || "")));
     return res.json({ success: true, items });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: publicErrorMessage(err) });
   }
 });
 
@@ -3181,7 +3184,7 @@ app.post("/api/admin/promo-codes", async (req, res) => {
     });
     return res.json({ success: true, message: `Code promo ${cleanCode} créé avec succès.` });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: publicErrorMessage(err) });
   }
 });
 
@@ -3197,7 +3200,7 @@ app.post("/api/admin/promo-codes/:code/active", async (req, res) => {
     await ref.set({ active: req.body.active, updatedAt: new Date().toISOString() }, { merge: true });
     return res.json({ success: true });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: publicErrorMessage(err) });
   }
 });
 
@@ -3259,7 +3262,7 @@ app.post("/api/admin/commissions", async (req, res) => {
       message: `Commission enregistrée : AfriSOS ${commissionAmount} XOF, Prestataire ${partnerShare} XOF.`
     });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: publicErrorMessage(err) });
   }
 });
 
@@ -4061,7 +4064,7 @@ app.post("/api/admin/receipts/settings", async (req, res) => {
   }
   try {
     await adminDb.collection("appSettings").doc("receipts").set(
-      { autoSend, updatedAt: new Date().toISOString(), updatedBy: authUser.email || authUser.uid || "Fondateur" },
+      { autoSend, updatedAt: new Date().toISOString(), updatedBy: "Fondateur" },
       { merge: true }
     );
     return res.json({ success: true, autoSend, message: autoSend ? "Envoi automatique des reçus activé." : "Envoi automatique des reçus désactivé." });
@@ -4221,7 +4224,7 @@ app.post("/api/admin/wallet/update-config", async (req, res) => {
       quickTopupAmounts: quickAmts,
       currency: "XOF",
       updatedAt: new Date().toISOString(),
-      updatedBy: authUser.email || "Fondateur"
+      updatedBy: "Fondateur" // lisible par tous les connectés : jamais l'adresse e-mail du Fondateur
     };
 
     if (typeof betaInfoText === 'string') updatedConfig.betaInfoText = betaInfoText.trim();
@@ -4707,10 +4710,13 @@ async function getOfficialActiveIncidents(): Promise<any[]> {
   }
   if (!adminDb) return [];
   try {
-    const snap = await adminDb.collection("incidents").where("status", "!=", "RESOLVED").get();
+    // Seuls les incidents des 3 derniers jours comptent (durée de vie max ~48 h) : on ne relit plus tout l'historique à chaque question
+    const cutoffIso = new Date(now - 3 * 24 * 3600 * 1000).toISOString();
+    const snap = await adminDb.collection("incidents").where("createdAt", ">=", cutoffIso).limit(300).get();
     const list: any[] = [];
     snap.forEach(docSnap => {
-      list.push(docSnap.data());
+      const d: any = docSnap.data();
+      if (d && d.status !== "RESOLVED") list.push(d);
     });
     cachedActiveIncidentsDocs = list;
     cachedActiveIncidentsTimestamp = now;
@@ -5877,33 +5883,7 @@ const ALLOWED_R2_MIME_TYPES = new Set([
   "video/avi",
 ]);
 
-// Health check endpoint
-app.get("/api/health", (_req, res) => {
-  res.json({
-    status: "ok",
-    service: "AfriSOS Territorial Intelligence Server",
-    version: SERVER_VERSION,
-    envVariables: {
-      FOUNDER_EMAIL: process.env.FOUNDER_EMAIL ? "présente" : "absente",
-      SUPER_FOUNDER_EMAIL: process.env.SUPER_FOUNDER_EMAIL ? "présente" : "absente",
-      ENGINE_ENCRYPTION_SECRET: process.env.ENGINE_ENCRYPTION_SECRET ? "présente" : "absente",
-      VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY ? "présente" : "absente",
-      VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY ? "présente" : "absente",
-      VAPID_SUBJECT: process.env.VAPID_SUBJECT ? "présente" : "absente",
-      FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT ? "présente" : "absente"
-    },
-    services: {
-      firebaseAdminInitialized: Boolean(adminDb),
-      geminiAvailable: Boolean(process.env.GEMINI_API_KEY),
-      r2Available: Boolean(
-        process.env.CLOUDFLARE_R2_ACCOUNT_ID &&
-        process.env.CLOUDFLARE_R2_ACCESS_KEY_ID &&
-        process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY
-      ),
-      pushEnabled: isPushEnabled
-    }
-  });
-});
+// (Le contrôle de santé /api/health est défini plus haut : public = « ok » seulement, détails réservés au Fondateur.)
 
 // Registre central des versions - Publication officielle réservée au Fondateur
 app.post("/api/admin/versions/publish", async (req, res) => {
@@ -5939,7 +5919,7 @@ app.post("/api/admin/versions/publish", async (req, res) => {
       version: trimmedVer,
       notes: trimmedNotes,
       releasedAt: now,
-      updatedBy: founderEmail
+      updatedBy: "Fondateur" // document public : jamais l'adresse e-mail du Fondateur
     }, { merge: true });
 
     // Synchronisation automatique vers publicConfig/appVersion pour l'application citoyenne
@@ -5948,7 +5928,7 @@ app.post("/api/admin/versions/publish", async (req, res) => {
         currentVersion: trimmedVer,
         notes: trimmedNotes,
         updatedAt: now,
-        updatedBy: founderEmail,
+        updatedBy: "Fondateur", // document public : jamais l'adresse e-mail du Fondateur
         buildTime: now
       }, { merge: true });
     }
@@ -5981,7 +5961,7 @@ app.post("/api/admin/versions/publish", async (req, res) => {
     return res.json({ success: true, componentId, version: trimmedVer });
   } catch (err: any) {
     console.error("[Version Publish Error]:", err);
-    return res.status(500).json({ success: false, error: err.message || "Erreur serveur lors de la publication." });
+    return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur serveur lors de la publication.") });
   }
 });
 
@@ -6751,7 +6731,7 @@ app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
     const result = await evaluateProactiveAlerts(adminDb, vapidKeys);
     res.json({ success: true, ...result });
   } catch (err: any) {
-    res.status(500).json({ error: err?.message || "Erreur interne" });
+    res.status(500).json({ error: publicErrorMessage(err, "Erreur interne") });
   }
 });
 
@@ -6845,7 +6825,7 @@ app.post("/api/incidents/notify-watched-places", async (req, res) => {
     }
     
     console.warn("[Notify Watched Places Route Error]:", err?.message || err);
-    res.status(500).json({ success: false, error: err?.message || "Erreur interne" });
+    res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur interne") });
   }
 });
 
@@ -8944,7 +8924,7 @@ app.get("/api/admin/scam/pending", async (req, res) => {
     reports.sort((a: any, b: any) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
     return res.json({ success: true, reports });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || err });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
   }
 });
 
@@ -8979,7 +8959,7 @@ app.post("/api/admin/scam/review", async (req, res) => {
 
     return res.json({ success: true, message: `Signalement ${status === 'VALIDATED' ? 'validé' : 'rejeté'} avec succès.` });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || err });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
   }
 });
 
@@ -9079,7 +9059,7 @@ app.post("/api/proof/create", requireAuthForUpload, uploadRateLimiter, async (re
       message: "Preuve horodatée et scellée avec succès dans le coffre privé AfriSOS."
     });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || err });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
   }
 });
 
@@ -9225,7 +9205,13 @@ app.post("/api/ussd/callback", async (req, res) => {
     phone: rawPhone,
     input: text,
     dryRun: false,
-    db: adminDb || undefined
+    db: adminDb || undefined,
+    services: buildUssdServices({
+      db: adminDb,
+      notifyContacts: (r, q) => handleSosNotifyContacts(r, q),
+      getAi: () => getGeminiClient(),
+      lookupScam: (items) => lookupScamCommunity(items)
+    })
   });
 
   return res.json({
@@ -9273,7 +9259,7 @@ app.post("/api/founder/ussd/simulate", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Founder USSD Simulate] Erreur:", err);
-    return res.status(500).json({ success: false, error: "SIMULATION_ERROR", message: err?.message || String(err) });
+    return res.status(500).json({ success: false, error: "SIMULATION_ERROR", message: publicErrorMessage(err) });
   }
 });
 
@@ -9470,7 +9456,7 @@ app.post("/api/phone/link/request", async (req, res) => {
     }
 
     // Créer un otpChallenge (6 chiffres, haché, 5 min) - chaque demande crée un nouveau document
-    const testOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    const testOtp = crypto.randomInt(100000, 1000000).toString();
     const otpHash = hashOtp(testOtp);
     const expiresAt = new Date(now + 5 * 60 * 1000).toISOString();
     const challengeId = `${authUser.uid}_${phoneHash}_${now}`;
@@ -9520,7 +9506,7 @@ app.post("/api/phone/link/request", async (req, res) => {
     }
   } catch (err: any) {
     console.error("[Phone Link Request] Erreur:", err);
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
   }
 });
 
@@ -9618,7 +9604,7 @@ app.post("/api/phone/link/verify", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Phone Link Verify] Erreur:", err);
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
   }
 });
 
@@ -9673,7 +9659,7 @@ app.post("/api/phone/link/unlink-request", async (req, res) => {
     if (recent.size >= 3) {
       return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes (maximum 3 par heure)." });
     }
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const challengeId = `${authUser.uid}_${phoneHash}_unlink_${now}`;
     await adminDb.collection("otpChallenges").doc(challengeId).set({
       phoneHash,
@@ -9698,7 +9684,7 @@ app.post("/api/phone/link/unlink-request", async (req, res) => {
     return res.json({ success: true, phoneLast3, smsSent: true, message: "Code envoyé par SMS. Il est valable 5 minutes." });
   } catch (err: any) {
     console.error("[Phone Unlink Request] Erreur:", err);
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
   }
 });
 
@@ -9754,7 +9740,7 @@ app.post("/api/phone/link/unlink", async (req, res) => {
     return res.json({ success: true, message: "Numéro délié. Il reste réservé à ton compte." });
   } catch (err: any) {
     console.error("[Phone Link Unlink] Erreur:", err);
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
   }
 });
 
@@ -9801,7 +9787,7 @@ app.post("/api/founder/ussd/test-link-otp", async (req, res) => {
   }
 
   // Code OTP de test à 6 chiffres
-  const testOtp = Math.floor(100000 + Math.random() * 900000).toString();
+  const testOtp = crypto.randomInt(100000, 1000000).toString();
   const otpHash = hashOtp(testOtp);
   const now = Date.now();
   const expiresAt = new Date(now + 5 * 60 * 1000).toISOString(); // 5 minutes
@@ -9917,7 +9903,7 @@ app.post("/api/founder/ussd/verify-link-otp", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Founder USSD Verify OTP] Erreur:", err);
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
   }
 });
 
@@ -9957,7 +9943,7 @@ app.get("/api/founder/ussd/link-status", async (req, res) => {
       phoneHash
     });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
   }
 });
 
@@ -9984,7 +9970,7 @@ app.post("/api/founder/ussd/unlink-phone", async (req, res) => {
     await adminDb.collection("phoneLinks").doc(phoneHash).delete();
     return res.json({ success: true, message: "Liaison supprimée avec succès." });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
   }
 });
 
@@ -10351,7 +10337,58 @@ app.post("/api/consent", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[POST /api/consent Error]:", err);
-    return res.status(500).json({ error: err.message || "Erreur interne" });
+    return res.status(500).json({ error: publicErrorMessage(err, "Erreur interne") });
+  }
+});
+
+// Confirmation d'âge (16 ans minimum) : on ne garde que l'année de naissance, écrite par le serveur
+app.get("/api/age/status", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+    if (!adminDb) return res.status(500).json({ error: "Base de données non initialisée" });
+    const snap = await adminDb.collection("users").doc(authUser.uid).get();
+    const d: any = snap.exists ? snap.data() : {};
+    return res.json({
+      confirmed: typeof d?.birthYear === "number" && !!d?.ageConfirmedAt,
+      refused: !!d?.ageRefusedAt && !d?.ageConfirmedAt
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: "Erreur interne" });
+  }
+});
+
+app.post("/api/age/confirm", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+    if (!adminDb) return res.status(500).json({ error: "Base de données non initialisée" });
+    const year = Number(req.body?.birthYear);
+    const nowYear = new Date().getUTCFullYear();
+    if (!Number.isInteger(year) || year < nowYear - 110 || year > nowYear) {
+      return res.status(400).json({ error: "Année de naissance invalide" });
+    }
+    const age = nowYear - year;
+    const nowIso = new Date().toISOString();
+    const ref = adminDb.collection("users").doc(authUser.uid);
+    const prev: any = (await ref.get()).data() || {};
+    if (prev.ageRefusedAt && !prev.ageConfirmedAt) {
+      return res.json({ success: true, allowed: false });
+    }
+    if (age < 16) {
+      await ref.set({ ageRefusedAt: nowIso, updatedAt: nowIso }, { merge: true });
+      return res.json({ success: true, allowed: false });
+    }
+    await ref.set({
+      birthYear: year,
+      ageConfirmedAt: nowIso,
+      ageRefusedAt: null,
+      updatedAt: nowIso
+    }, { merge: true });
+    return res.json({ success: true, allowed: true, needsParent: age < 18 });
+  } catch (err: any) {
+    console.error("[POST /api/age/confirm Error]:", err?.message || err);
+    return res.status(500).json({ error: "Erreur interne" });
   }
 });
 
@@ -10648,7 +10685,7 @@ app.get("/api/admin/identity/signed-url", async (req, res) => {
     res.json({ success: true, signedUrl });
   } catch (err: any) {
     console.error("[Identity Signed URL Error]:", err);
-    res.status(500).json({ error: err?.message || "Erreur lors de la génération de l'URL signée" });
+    res.status(500).json({ error: publicErrorMessage(err, "Erreur lors de la génération de l'URL signée") });
   }
 });
 
@@ -10694,7 +10731,7 @@ app.get("/api/admin/wallet/proof-signed-url", async (req, res) => {
     res.json({ success: true, signedUrl });
   } catch (err: any) {
     console.error("[Wallet Proof Signed URL Error]:", err);
-    res.status(500).json({ error: err?.message || "Erreur lors de la génération de l'URL signée" });
+    res.status(500).json({ error: publicErrorMessage(err, "Erreur lors de la génération de l'URL signée") });
   }
 });
 
@@ -10725,7 +10762,7 @@ app.get("/api/admin/system/env-status", async (req, res) => {
     res.json({ success: true, status });
   } catch (err: any) {
     console.error("[System Env Status Error]:", err);
-    res.status(500).json({ error: err?.message || "Erreur lors de l'analyse système" });
+    res.status(500).json({ error: publicErrorMessage(err, "Erreur lors de l'analyse système") });
   }
 });
 
@@ -10808,7 +10845,7 @@ app.get("/api/wallet/proof-signed-url", async (req, res) => {
     res.json({ success: true, signedUrl });
   } catch (err: any) {
     console.error("[User Proof Signed URL Error]:", err);
-    res.status(500).json({ error: err?.message || "Erreur lors de la génération de l'URL du reçu" });
+    res.status(500).json({ error: publicErrorMessage(err, "Erreur lors de la génération de l'URL du reçu") });
   }
 });
 
@@ -10863,7 +10900,7 @@ app.get("/api/storage/verify-object", async (req, res) => {
     }
   } catch (error: any) {
     console.error("[DIAGNOSTIC R2] Server Error:", error);
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, error: publicErrorMessage(error) });
   }
 });
 
@@ -11518,7 +11555,8 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         }
       });
       if (activeIncidents.length > 0) {
-        realTimeIncidentsBlock = formatUntrustedCommunityDataBlock(userCity, activeIncidents);
+        // On limite à 15 incidents pour garder la réflexion de Raphaël rapide
+        realTimeIncidentsBlock = formatUntrustedCommunityDataBlock(userCity, activeIncidents.slice(0, 15));
       }
     }
 
@@ -13433,7 +13471,7 @@ app.post("/api/raphael/chat/clear", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Raphaël Chat Clear Error]:", err?.message || err);
-    return res.status(500).json({ success: false, error: err?.message || "Erreur lors de la suppression de l'historique." });
+    return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la suppression de l'historique.") });
   }
 });
 
@@ -13820,7 +13858,7 @@ export async function handleRaphaelAction(req: express.Request, res: express.Res
     });
   } catch (error: any) {
     console.error("[Raphael Action API Error]:", error);
-    res.status(500).json({ error: error?.message || "Erreur serveur lors de l'enregistrement de l'action." });
+    res.status(500).json({ error: publicErrorMessage(error, "Erreur serveur lors de l'enregistrement de l'action.") });
   }
 }
 
@@ -14628,7 +14666,7 @@ app.post("/api/sms/test", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Test SMS Error]:", err);
-    res.status(500).json({ success: false, error: err.message || "Erreur serveur SMS test." });
+    res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur serveur SMS test.") });
   }
 });
 
@@ -16892,7 +16930,7 @@ app.post("/api/sos/test-sms-founder", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Test SMS Founder Error]:", err);
-    res.status(500).json({ error: err.message || "Erreur interne" });
+    res.status(500).json({ error: publicErrorMessage(err, "Erreur interne") });
   }
 });
 
@@ -17642,7 +17680,8 @@ export async function handleCheckBadges(req: express.Request, res: express.Respo
     const points = typeof userData.points === "number" ? userData.points : (typeof userData.xp === "number" ? userData.xp : 0);
 
     // 2. Score de confiance citoyen (protégé par firestore.rules)
-    const trustScore = typeof userData.trustScore === "number" ? userData.trustScore : 50;
+    // Source de vérité : indice calculé par le serveur (userTrust/{uid}). L'ancien champ users.trustScore (10 par défaut, jamais recalculé) n'est plus lu en production.
+    let trustScore = isVitest ? (typeof userData.trustScore === "number" ? userData.trustScore : 50) : 0;
 
     let totalReports = 0;
     let totalConfirmations = 0;
@@ -17657,6 +17696,16 @@ export async function handleCheckBadges(req: express.Request, res: express.Respo
 
     if (!isVitest) {
       // ----------------- MODE PRODUCTION (Admin SDK uniquement) -----------------
+
+      if (adminDb) {
+        try {
+          const trustSnap = await adminDb.collection("userTrust").doc(uid).get();
+          const tv = trustSnap.exists ? trustSnap.data()?.score : null;
+          if (typeof tv === "number") trustScore = tv;
+        } catch (trustErr: any) {
+          console.warn("[Badges] userTrust illisible, badges de confiance non évalués:", trustErr?.message || trustErr);
+        }
+      }
 
       // A. Signalements réels (incidents où authorId == uid)
       if (adminDb) {
@@ -19108,7 +19157,7 @@ async function startServer() {
         });
       }
       console.error("[Verification API Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur interne." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur interne.") });
     }
   });
 
@@ -19155,7 +19204,7 @@ async function startServer() {
       return res.json({ success: true, request: requests[0] });
     } catch (err: any) {
       console.error("[Verification My Request Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur interne." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur interne.") });
     }
   });
 
@@ -19282,7 +19331,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Verification Supplement Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur interne." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur interne.") });
     }
   });
 
@@ -19316,7 +19365,7 @@ async function startServer() {
       return res.json({ success: true, requests });
     } catch (err: any) {
       console.error("[Admin Verification List Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur interne." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur interne.") });
     }
   });
 
@@ -19527,7 +19576,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Verification Review Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur interne." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur interne.") });
     }
   });
 
@@ -19583,7 +19632,7 @@ async function startServer() {
       return res.json({ success: true, signedUrl, expiresIn });
     } catch (err: any) {
       console.error("[Admin Verification Signed URL Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur de génération d'URL signée." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur de génération d'URL signée.") });
     }
   });
 
@@ -19745,7 +19794,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Avatars Seed Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur de création de la graine du catalogue." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur de création de la graine du catalogue.") });
     }
   });
 
@@ -19794,7 +19843,7 @@ async function startServer() {
       return res.json({ success: true, message: `Avatar '${id}' mis à jour avec succès.` });
     } catch (err: any) {
       console.error("[Admin Avatar Update Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur de mise à jour de l'avatar." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur de mise à jour de l'avatar.") });
     }
   });
 
@@ -19854,7 +19903,7 @@ async function startServer() {
       return res.json({ success: true, packs });
     } catch (err: any) {
       console.error("[Get Token Packs Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la lecture des packs de jetons." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la lecture des packs de jetons.") });
     }
   });
 
@@ -19959,7 +20008,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Token Pack Update Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la sauvegarde du pack." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la sauvegarde du pack.") });
     }
   });
 
@@ -19987,7 +20036,7 @@ async function startServer() {
       return res.json({ success: true, message: `Pack '${cleanId}' supprimé avec succès.` });
     } catch (err: any) {
       console.error("[Admin Token Pack Delete Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la suppression du pack." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la suppression du pack.") });
     }
   });
 
@@ -20023,7 +20072,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Token Pack Seed Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la réinitialisation des packs." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la réinitialisation des packs.") });
     }
   });
 
@@ -20132,7 +20181,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Get Security Packs Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la lecture des packs de sécurité." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la lecture des packs de sécurité.") });
     }
   });
 
@@ -20247,7 +20296,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Security Pack Update Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la sauvegarde du Pack Sécurité." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la sauvegarde du Pack Sécurité.") });
     }
   });
 
@@ -20288,7 +20337,7 @@ async function startServer() {
       return res.json({ success: true, message: `Pack Sécurité '${cleanId}' supprimé avec succès.` });
     } catch (err: any) {
       console.error("[Admin Security Pack Delete Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la suppression du pack." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la suppression du pack.") });
     }
   });
 
@@ -20351,7 +20400,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Security Settings Update Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la mise à jour des paramètres." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la mise à jour des paramètres.") });
     }
   });
 
@@ -20408,7 +20457,7 @@ async function startServer() {
       return res.json({ success: true, settings: data, message: "Réglages de l'essai gratuit enregistrés." });
     } catch (err: any) {
       console.error("[Admin Security Trial Settings Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la mise à jour de l'essai gratuit." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la mise à jour de l'essai gratuit.") });
     }
   });
 
@@ -20482,7 +20531,7 @@ async function startServer() {
       return res.status(result.status).json(result.body);
     } catch (err: any) {
       console.error("[Security Trial Start Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'activation de l'essai gratuit." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de l'activation de l'essai gratuit.") });
     }
   });
 
@@ -20550,7 +20599,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Get Security Pack Me Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la lecture de l'abonnement Pack Sécurité." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la lecture de l'abonnement Pack Sécurité.") });
     }
   });
 
@@ -20719,7 +20768,7 @@ async function startServer() {
         });
       }
       console.error("[Security Pack Purchase Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'achat du Pack Sécurité." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de l'achat du Pack Sécurité.") });
     }
   });
 
@@ -20815,7 +20864,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Watcher Numbers Catalog Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lecture catalogue numéros." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lecture catalogue numéros.") });
     }
   });
 
@@ -20872,7 +20921,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Update Category Price Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur mise à jour tarif catégorie." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur mise à jour tarif catégorie.") });
     }
   });
 
@@ -20960,7 +21009,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Update Watcher Number Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur mise à jour numéro." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur mise à jour numéro.") });
     }
   });
 
@@ -21047,7 +21096,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Add Watcher Number Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur ajout numéro." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur ajout numéro.") });
     }
   });
 
@@ -21102,7 +21151,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Delete Watcher Number Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur suppression numéro." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur suppression numéro.") });
     }
   });
 
@@ -21157,7 +21206,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Toggle Block Watcher Number Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur verrouillage numéro." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur verrouillage numéro.") });
     }
   });
 
@@ -21438,7 +21487,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Watcher Numbers Request Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur soumission demande." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur soumission demande.") });
     }
   });
 
@@ -21486,7 +21535,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[My Watcher Number Requests Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur récupération de vos demandes." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur récupération de vos demandes.") });
     }
   });
 
@@ -21603,7 +21652,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Watcher Number Requests Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur récupération des demandes." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur récupération des demandes.") });
     }
   });
 
@@ -21825,7 +21874,7 @@ async function startServer() {
       }
     } catch (err: any) {
       console.error("[Admin Process Watcher Number Request Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur traitement de la demande." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur traitement de la demande.") });
     }
   });
 
@@ -21879,7 +21928,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Backfill Owners Error]:", err);
-      return res.status(500).json({ success: false, error: err.message });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err) });
     }
   });
 
@@ -22530,7 +22579,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Admin Tokens Grant Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'octroi de jetons." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de l'octroi de jetons.") });
     }
   };
 
@@ -22893,7 +22942,7 @@ async function startServer() {
         });
       }
       console.error("[Avatar Purchase Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'achat de l'avatar." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de l'achat de l'avatar.") });
     }
   });
 
@@ -23264,7 +23313,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Avatar Equip Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'équipement du cosmétique." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de l'équipement du cosmétique.") });
     }
   });
 
@@ -23532,7 +23581,7 @@ async function startServer() {
         });
       }
       console.error("[Token Buy Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'achat de jetons." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de l'achat de jetons.") });
     }
   });
 
@@ -23834,10 +23883,56 @@ async function startServer() {
     }
   }
 
+  // Vie privée : 24 h après son expiration, un partage de position perd ses coordonnées (le document reste, pour les compteurs).
+  async function scrubExpiredSharedLocations() {
+    if (!adminDb) return;
+    try {
+      const cutoffMs = Date.now() - 24 * 3600 * 1000;
+      const snap = await adminDb.collection("sharedLocations").where("status", "==", "ACTIVE").limit(500).get();
+      let scrubbed = 0;
+      for (const docSnap of snap.docs) {
+        const ms = Number(docSnap.data()?.expiresAtMs);
+        if (!Number.isFinite(ms) || ms > cutoffMs) continue;
+        await docSnap.ref.update({ coordinates: FieldValue.delete(), status: "EXPIRED", scrubbedAt: new Date().toISOString() });
+        scrubbed++;
+      }
+      if (scrubbed > 0) console.log(`[Purge Positions] ${scrubbed} partage(s) expiré(s) effacé(s).`);
+    } catch (err) {
+      console.error("[Purge Positions Error]:", err);
+    }
+  }
+
+  // Confidentialité : efface l'adresse e-mail du Fondateur laissée dans le champ « …By » (updatedBy, createdBy…) de documents
+  // lisibles par tous (ou par tout connecté). Les nouvelles écritures n'y mettent plus d'e-mail ; ceci nettoie les anciennes.
+  async function scrubEmailsFromPublicDocs() {
+    if (!adminDb) return;
+    const collections = ["publicConfig", "appSettings", "appConfig", "appVersionRegistry", "pricing_config", "systemModules", "systemCountries", "territories", "raphaelFeatures", "raphaelSkillTree", "systemConfig", "faqEntries", "tokenPacks", "securityPacks", "securitySettings", "familySettings"];
+    let cleaned = 0;
+    for (const name of collections) {
+      try {
+        const snap = await adminDb.collection(name).limit(300).get();
+        for (const d of snap.docs) {
+          const data = d.data() || {};
+          const patch: Record<string, string> = {};
+          for (const [k, v] of Object.entries(data)) {
+            if (/By$/.test(k) && typeof v === "string" && /@/.test(v)) patch[k] = "Fondateur";
+          }
+          if (Object.keys(patch).length > 0) { await d.ref.update(patch); cleaned++; }
+        }
+      } catch (err: any) {
+        console.warn(`[Nettoyage e-mails] ${name}:`, err?.message || err);
+      }
+    }
+    if (cleaned > 0) console.log(`[Nettoyage e-mails] ${cleaned} document(s) public(s) nettoyé(s).`);
+  }
+  void scrubEmailsFromPublicDocs();
+
   // Exécution de la purge au démarrage puis toutes les heures
   if (!isBackgroundJobsDisabled) {
     purgeExpiredAccounts();
     setInterval(purgeExpiredAccounts, 60 * 60 * 1000);
+    void scrubExpiredSharedLocations();
+    setInterval(() => { void scrubExpiredSharedLocations(); }, 60 * 60 * 1000);
     setInterval(() => { void retryFailedReceipts(); }, 10 * 60 * 1000);
   } else {
     console.log("[Purge Automatique Comptes] Désactivée via DISABLE_BACKGROUND_JOBS=true.");
@@ -25584,7 +25679,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Account Delete Request Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la demande de suppression." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la demande de suppression.") });
     }
   });
 
@@ -25695,7 +25790,7 @@ async function startServer() {
       return res.json({ success: true, message: "Compte réactivé et restauré avec succès." });
     } catch (err: any) {
       console.error("[Founder Trash Restore Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la restauration du compte." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la restauration du compte.") });
     }
   });
 
@@ -25724,7 +25819,7 @@ async function startServer() {
       return res.json({ success: true, message: "Compte supprimé définitivement." });
     } catch (err: any) {
       console.error("[Founder Permanent Delete Error]:", err);
-      return res.status(500).json({ success: false, error: err.message || "Erreur lors de la suppression définitive." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la suppression définitive.") });
     }
   });
 
@@ -25868,7 +25963,7 @@ async function startServer() {
       });
     } catch (err: any) {
       console.error("[Founder Migrate Partners Contact Error]:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Erreur lors de la migration des partenaires." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur lors de la migration des partenaires.") });
     }
   });
 

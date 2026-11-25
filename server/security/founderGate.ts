@@ -32,6 +32,46 @@ export const FOUNDER_RIDDLES: Array<{ id: string; title: string; text: string }>
     title: "L'horloge du village",
     text: "L'horloge du village sonne sept coups en six secondes. Combien de secondes lui faut-il pour sonner quatre coups, sachant qu'elle ne sonne jamais un nombre pair de coups ? Réponds en secondes.",
   },
+  {
+    id: "D",
+    title: "Le nombre miroir",
+    text: "Trouve un nombre à trois chiffres, multiple de 9, dont la somme des chiffres est 10 et qui se lit pareil de gauche à droite et de droite à gauche. Donne ce nombre.",
+  },
+  {
+    id: "E",
+    title: "Les mangues du marché",
+    text: "Koffi, Awa et Moussa ont ensemble 30 mangues. Koffi en a deux fois plus qu'Awa, Awa en a deux fois plus que Moussa, et Moussa en a plus de quatre. Combien Koffi en a-t-il ?",
+  },
+  {
+    id: "F",
+    title: "La cour du fermier",
+    text: "Dans une cour, il y a des poules et des chèvres : 15 têtes et 47 pattes en tout, avec plus de chèvres que de poules. Combien y a-t-il de chèvres ?",
+  },
+  {
+    id: "G",
+    title: "Les deux premiers",
+    text: "Deux nombres premiers ont pour somme 27 et leur produit est inférieur à 100. Donne le plus grand des deux.",
+  },
+  {
+    id: "H",
+    title: "Les deux trains",
+    text: "Un train quitte la gare à 8 h et roule à 60 km/h. Un second train quitte la même gare à 9 h, sur la même voie, lui aussi à 60 km/h. À quelle heure le second rattrape-t-il le premier ?",
+  },
+  {
+    id: "I",
+    title: "Les deux chiffres",
+    text: "Trouve le nombre à deux chiffres égal à trois fois la somme de ses chiffres, dont le chiffre des unités est le double de celui des dizaines. Donne ce nombre.",
+  },
+  {
+    id: "J",
+    title: "Les sacs de riz",
+    text: "Un marchand achète 3 sacs de riz pour 4 500 F au total, puis les revend 1 500 F pièce. Il dit avoir gagné exactement 600 F. Combien de sacs a-t-il vendus ?",
+  },
+  {
+    id: "K",
+    title: "Trois voisins",
+    text: "La somme de trois entiers qui se suivent est égale à 100. Quel est le plus petit des trois ?",
+  },
 ];
 
 /** Phrase-appât fixe attachée au contenu : « sans solution énigme A » (ou B, C), peu importe l'étiquette affichée. */

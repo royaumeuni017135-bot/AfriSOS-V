@@ -294,6 +294,72 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }, delay);
   };
   const isTypingRef = useRef<boolean>(false);
+  // --- COUPER À LA VOIX (mode Live, interrupteur Fondateur « copilot_live_bargein », éteint par défaut) ---
+  // Pendant que Raphaël parle, on mesure le volume du micro (annulation d'écho activée).
+  // Il ne se coupe que si le son dépasse nettement le niveau de sa propre voix, de façon continue.
+  const bargeInEnabledRef = useRef<boolean>(false);
+  bargeInEnabledRef.current = getModule('copilot_live_bargein')?.status === 'ACTIVE';
+  const bargeStreamRef = useRef<MediaStream | null>(null);
+  const bargeCtxRef = useRef<AudioContext | null>(null);
+  const bargeTimerRef = useRef<any>(null);
+  const bargeWantedRef = useRef<boolean>(false);
+  const bargeDeniedRef = useRef<boolean>(false);
+  const stopBargeInMonitor = () => {
+    bargeWantedRef.current = false;
+    if (bargeTimerRef.current) { clearInterval(bargeTimerRef.current); bargeTimerRef.current = null; }
+    try { bargeStreamRef.current?.getTracks().forEach(t => t.stop()); } catch {}
+    bargeStreamRef.current = null;
+    try { bargeCtxRef.current?.close(); } catch {}
+    bargeCtxRef.current = null;
+  };
+  const startBargeInMonitor = async () => {
+    if (!bargeInEnabledRef.current || !isLiveRef.current || bargeDeniedRef.current) return;
+    if (bargeWantedRef.current) return;
+    bargeWantedRef.current = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }
+      });
+      // La lecture s'est peut-être déjà arrêtée pendant l'ouverture du micro : on le libère aussitôt
+      if (!bargeWantedRef.current || !isLiveRef.current) { stream.getTracks().forEach(t => t.stop()); return; }
+      const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) { stream.getTracks().forEach(t => t.stop()); bargeWantedRef.current = false; return; }
+      const ctx: AudioContext = new Ctx();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      bargeStreamRef.current = stream;
+      bargeCtxRef.current = ctx;
+      const buf = new Float32Array(analyser.fftSize);
+      const startedAt = Date.now();
+      let baseline = 0;
+      let loud = 0;
+      bargeTimerRef.current = setInterval(() => {
+        analyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        // 1) Pendant les 0,8 premières secondes : on mesure l'écho de la propre voix de Raphaël (référence)
+        if (Date.now() - startedAt < 800) { baseline = Math.max(baseline, rms); return; }
+        // 2) Ensuite : il faut un son bien plus fort que cette référence, pendant au moins 0,3 s de suite
+        const threshold = Math.max(0.08, baseline * 2.5);
+        loud = rms > threshold ? loud + 1 : Math.max(0, loud - 1);
+        if (loud >= 6) {
+          stopBargeInMonitor();
+          stopSpeaking();
+          isSpeakingCancelledRef.current = false;
+          rearmLive(250);
+        }
+      }, 50);
+    } catch {
+      // Micro refusé ou indisponible : on n'insiste pas pendant cette session
+      bargeDeniedRef.current = true;
+      bargeWantedRef.current = false;
+    }
+  };
+  // Dernière phrase prononcée par Raphaël : sert à ignorer l'écho du haut-parleur capté par le micro en mode Live
+  const lastSpokenRef = useRef<string>('');
+  const normalizeSpeech = (t: string) => t.toLowerCase().replace(/[^a-z0-9à-ÿ ]/g, ' ').replace(/\s+/g, ' ').trim();
   const [chatNotice, setChatNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<any>(null);
   const showNotice = (msg: string) => {
@@ -835,6 +901,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   };
 
   const stopSpeaking = () => {
+    stopBargeInMonitor();
     if (!isSpeechSynthesisSupported) return;
     isSpeakingCancelledRef.current = true;
     if (speechTimeoutRef.current) {
@@ -862,6 +929,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     if (index >= queue.length) {
       setPlayingMessageId(null);
       setIsSpeaking(false);
+      stopBargeInMonitor();
       if (isLiveRef.current && !isSpeakingCancelledRef.current) {
         rearmLive(400);
       }
@@ -918,6 +986,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       utterance.onstart = () => {
         setPlayingMessageId(messageId);
         setIsSpeaking(true);
+        if (isLiveRef.current) void startBargeInMonitor();
       };
 
       utterance.onend = () => {
@@ -933,6 +1002,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           setPlayingMessageId(null);
           setIsSpeaking(false);
 
+          stopBargeInMonitor();
           // Réarmement automatique de la capture vocale "Live" si le mode vocal est actif
           if ((isVoiceModeRef.current || isLiveRef.current) && isSpeechRecognitionSupported && !isListeningRef.current) {
             if (isLiveRef.current) rearmLive(300);
@@ -978,6 +1048,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
     stopSpeaking();
     isSpeakingCancelledRef.current = false;
+    lastSpokenRef.current = normalizeSpeech(rawText);
 
     const segments = splitTextIntoSegments(rawText);
     if (segments.length === 0) return;
@@ -1035,6 +1106,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     try {
       // Mémorise le texte déjà existant dans le champ avant de commencer à parler
       baseQueryRef.current = inputQuery.trim();
+      // Repart d'un texte propre : évite de renvoyer l'ancienne phrase si rien n'est capté cette fois
+      latestQueryRef.current = baseQueryRef.current;
       isVoiceModeRef.current = true;
       isSpeakingCancelledRef.current = false;
 
@@ -1131,6 +1204,17 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         const hadText = Boolean(latestQueryRef.current.trim()) && shouldAutoSendVoiceRef.current;
         if (isLiveRef.current && !hadText) rearmLive(500);
 
+        // Mode Live : si le micro a capté Raphaël lui-même (écho du haut-parleur), on ignore et on réécoute
+        if (isLiveRef.current && shouldAutoSendVoiceRef.current) {
+          const heard = normalizeSpeech(latestQueryRef.current.slice(baseQueryRef.current.length));
+          if (heard.length >= 3 && lastSpokenRef.current.includes(heard)) {
+            shouldAutoSendVoiceRef.current = false;
+            latestQueryRef.current = baseQueryRef.current;
+            setInputQuery(baseQueryRef.current);
+            rearmLive(700);
+          }
+        }
+
         // Envoi automatique si la dictée s'est terminée naturellement avec un texte transcrit
         if (shouldAutoSendVoiceRef.current) {
           shouldAutoSendVoiceRef.current = false;
@@ -1185,6 +1269,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   useEffect(() => {
     return () => {
       isLiveRef.current = false;
+      stopBargeInMonitor();
       stopSpeaking();
       if (silenceTimerRef.current) {
         clearTimeout(silenceTimerRef.current);
@@ -1821,6 +1906,15 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     } finally {
       setIsTyping(false);
       abortControllerRef.current = null;
+      // Mode Live : si Raphaël ne parle pas (voix absente, erreur, réponse vide), on réécoute quand même
+      if (isLiveRef.current) {
+        setTimeout(() => {
+          const speakingNow = speechQueueRef.current.length > 0
+            && currentQueueIndexRef.current < speechQueueRef.current.length
+            && !isSpeakingCancelledRef.current;
+          if (isLiveRef.current && !speakingNow && !isListeningRef.current && !isTypingRef.current) rearmLive(300);
+        }, 2500);
+      }
     }
   };
 

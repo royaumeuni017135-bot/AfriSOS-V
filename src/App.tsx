@@ -28,6 +28,7 @@ import { FounderTab } from './components/founder/founderTypes';
 import { SharedPositionView } from './components/Views/SharedPositionView';
 import { SettingsView } from './components/Views/SettingsView';
 import { LegalConsentBanner } from './components/LegalConsentBanner';
+import { AgeGate } from './components/AgeGate';
 import { HelpSupportView } from './components/Views/HelpSupportView';
 import { SupportChatView } from './components/Views/SupportChatView';
 import { PublicationsView } from './components/Views/PublicationsView';
@@ -381,6 +382,14 @@ function MainAppContent() {
   const [isFounderReportChoiceOpen, setIsFounderReportChoiceOpen] = useState(false);
   const [isSovereignReportOpen, setIsSovereignReportOpen] = useState(false);
   const [isSOSOpen, setIsSOSOpen] = useState(false);
+
+  // Le SOS n'envoie rien sans compte : un invité est invité à se connecter au lieu de lancer un SOS dans le vide
+  useEffect(() => {
+    if (isSOSOpen && !loading && (isGuest || !user || user.id === 'guest_user_id')) {
+      setIsSOSOpen(false);
+      triggerAuthRequiredModal("Pour utiliser le SOS, connecte-toi et ajoute tes contacts de confiance. Sans compte, personne ne peut être prévenu.");
+    }
+  }, [isSOSOpen, isGuest, user, loading]);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sharedIncident, setSharedIncident] = useState<Incident | null>(null);
@@ -680,16 +689,22 @@ function MainAppContent() {
       const pub = await getDoc(doc(db, 'publications', id));
       if (pub.exists()) return true;
       const inc = await getDoc(doc(db, 'incidents', id));
-      return inc.exists();
+      if (inc.exists()) return true;
+      // Une publication peut être liée à l'incident par son champ incidentId
+      const { collection, query, where, limit, getDocs } = await import('firebase/firestore');
+      const linked = await getDocs(query(collection(db, 'publications'), where('incidentId', '==', id), limit(1)));
+      return !linked.empty;
     } catch {
       return true;
     }
   };
 
   // Ouverture depuis une notification : on vérifie d'abord que le contenu existe encore
-  const openPublicationFromNotification = async (publicationId: string, openComments?: boolean) => {
+  const openPublicationFromNotification = async (publicationId: string, openComments?: boolean, notifId?: string) => {
     if (!(await publicationStillExists(publicationId))) {
       showToast("Ce contenu n'existe plus ou a été supprimé");
+      // La notification ne mène plus à rien : on la range dans la corbeille pour qu'elle ne revienne pas
+      if (notifId) { try { NotificationRepository.moveToTrash([notifId]); } catch {} }
       return;
     }
     handleOpenPublicationFromMap(publicationId, openComments);
@@ -845,6 +860,13 @@ function MainAppContent() {
     window.history.pushState({ view }, '');
     pushNavigation(activeTab, view, false);
   };
+
+  // Liens « Conditions / Confidentialité » du pop-up de connexion
+  useEffect(() => {
+    const h = () => changeView('legal');
+    window.addEventListener('afrisos:open-legal', h);
+    return () => window.removeEventListener('afrisos:open-legal', h);
+  });
 
   const openViewFromDrawer = (view: typeof secondaryView) => {
     setIsDrawerOpen(false);
@@ -2619,7 +2641,7 @@ function MainAppContent() {
                   const targetId = params?.targetId || params?.publicationId || params?.incidentId;
                   const shouldOpenComments = Boolean(params?.openComments || params?.openCommentsSheet);
                   if (targetId) {
-                    void openPublicationFromNotification(targetId, shouldOpenComments);
+                    void openPublicationFromNotification(targetId, shouldOpenComments, params?.notifId);
                   } else {
                     if (shouldOpenComments) setAutoOpenComments(true);
                     setPublicationsInitialFilter('ALL');
@@ -2808,6 +2830,9 @@ function MainAppContent() {
         selectedCity={selectedCity}
         onCityChange={handleCityChange}
       />
+
+      {/* Écran de sécurité unique : 16 ans minimum */}
+      <AgeGate isGuest={isGuest} user={user} firebaseUser={firebaseUser} isFounder={isSuperFounder} />
 
       {/* Existing User Legal Consent Notice (Non-blocking) */}
       <LegalConsentBanner

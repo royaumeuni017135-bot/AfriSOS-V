@@ -13,12 +13,20 @@ import { redeemRechargeCode, RechargeError } from '../wallet/rechargeCodes';
 
 // TODO: Bouton SOS USSD demande un test et audit de sécurité dédié avant activation.
 
+/** Services branchés par le serveur (SOS, Raphaël, arnaques). Jamais appelés en simulation (dryRun). */
+export interface UssdServices {
+  triggerSos?: (userId: string) => Promise<{ ok: boolean; text: string }>;
+  askRaphael?: (userId: string, question: string) => Promise<{ ok: boolean; text: string }>;
+  checkScamNumber?: (digits: string) => Promise<{ ok: boolean; text: string }>;
+}
+
 export interface HandleUssdParams {
   sessionId: string;
   phone: string;
   input?: string;
   dryRun?: boolean;
   db?: Firestore;
+  services?: UssdServices;
 }
 
 function getDb(customDb?: Firestore): Firestore {
@@ -99,6 +107,12 @@ export function getPhoneLast3(phone: string): string {
 }
 
 export function hashOtp(otp: string): string {
+  // Avec un secret serveur (OTP_PEPPER), le code à 6 chiffres ne peut plus être retrouvé par force brute à partir du hash.
+  // Sans secret configuré : comportement historique (SHA-256 simple), les codes en cours restent valides.
+  const pepper = process.env.OTP_PEPPER;
+  if (pepper && pepper.length >= 16) {
+    return crypto.createHmac('sha256', pepper).update(otp.trim()).digest('hex');
+  }
   return crypto.createHash('sha256').update(otp.trim()).digest('hex');
 }
 
@@ -110,6 +124,44 @@ function sanitizeUssdText(str: string): string {
     .replace(/[^\x20-\x7E\n]/g, '')  // Caractères imprimables ASCII + saut de ligne uniquement
     .trim()
     .slice(0, 160);
+}
+
+const DAILY_TIPS: string[] = [
+  "Ne partagez jamais votre code OTP ni votre code secret, meme avec un agent.",
+  "Un vrai agent ne demande jamais votre code de retrait par telephone.",
+  "Prevenez un proche de votre trajet de nuit et partagez votre position.",
+  "Evitez de montrer votre telephone dans la rue, surtout aux arrets de bus.",
+  "Verifiez le nom du destinataire avant tout transfert mobile money.",
+  "Un gain de loterie que vous n'avez pas joue est toujours une arnaque.",
+  "Gardez les numeros de 2 proches en favoris pour les urgences.",
+  "Debranchez les appareils en quittant la maison pour eviter les incendies.",
+  "En cas de pluie forte, evitez les zones inondables et les caniveaux.",
+  "Ne cliquez pas sur un lien recu par SMS d'un numero inconnu.",
+  "Apprenez par coeur le 170 (police), 180 (pompiers) et 185 (SAMU).",
+  "Evitez de voyager seul(e) tard le soir : preferez un taxi connu.",
+  "Changez votre code secret mobile money si vous l'avez partage.",
+  "Notez la plaque du taxi et envoyez-la a un proche avant de monter.",
+  "Un pret instantane qui demande des frais d'avance est une arnaque.",
+  "Gardez une petite lampe ou la torche du telephone chargee la nuit.",
+  "Signalez un danger dans l'appli : votre alerte peut proteger votre quartier.",
+  "Ne laissez pas votre carte SIM sans code PIN.",
+  "Verifiez la solidite des branchements electriques avant la saison des pluies.",
+  "Ne payez jamais pour recevoir un emploi ou un visa avant un contrat ecrit.",
+  "Mettez a jour vos contacts de confiance dans AfriSOS regulierement.",
+  "En cas d'accident, appelez le 185 avant de deplacer un blesse.",
+  "Evitez les raccourcis sombres : preferez les rues eclairees et passantes.",
+  "Un message urgent d'un 'proche' en difficulte : rappelez-le avant de payer.",
+  "Rangez vos documents importants en photo dans un endroit protege.",
+  "Eloignez les enfants des fils electriques tombes apres un orage.",
+  "Couvrez toujours le clavier quand vous tapez un code secret.",
+  "Meme un appel de la 'banque' : raccrochez et rappelez le numero officiel.",
+  "Preparez un sac d'urgence : eau, lampe, copies de documents, medicaments.",
+  "Parlez a vos voisins : un quartier qui se connait est un quartier plus sur."
+];
+
+function dailyTip(): string {
+  const dayIndex = Math.floor(Date.now() / 86400000);
+  return DAILY_TIPS[dayIndex % DAILY_TIPS.length];
 }
 
 // Calcul de l'âge lisible d'un incident (ex: 15m, 2h, 1j)
@@ -189,6 +241,7 @@ type MenuHandler = (
     db: Firestore | null;
     phoneHash: string;
     phoneLast3: string;
+    services?: UssdServices;
   }
 ) => Promise<{ nextState?: string; text: string; endSession?: boolean; dataUpdate?: Record<string, any> }>;
 
@@ -198,45 +251,33 @@ const MENU_STATES: Record<string, { render: (ctx: { session: UssdSessionRecord; 
     render: async () => {
       return (
         "AfriSOS Raphael:\n" +
-        "1 Urgences\n" +
+        "1 Envoyer mon SOS\n" +
         "2 Alertes de ma zone\n" +
         "3 Signaler incident\n" +
-        "4 Mon compte\n" +
-        "5 Lier mon numero"
+        "4 Raphael (aide)\n" +
+        "5 Mon compte"
       );
     },
-    handle: async ({ input, session, db, phoneHash }) => {
+    handle: async ({ input, session, db }) => {
+      const ctx = { session, db, phoneLast3: session.phoneHash.slice(-3) };
+      const notLinked = "Compte non lie. Liez votre numero: 5 Mon compte, puis 3.\n00 Accueil";
       switch (input) {
         case '1':
-          return { nextState: 'URGENCES', text: await MENU_STATES.URGENCES.render({ session, db, phoneLast3: session.phoneHash.slice(-3) }) };
+          if (!session.userId) return { nextState: 'ROOT', text: notLinked };
+          return { nextState: 'SOS_CONFIRM', text: await MENU_STATES.SOS_CONFIRM.render(ctx) };
         case '2':
-          return { nextState: 'ALERTS_SELECT_COMMUNE', text: await MENU_STATES.ALERTS_SELECT_COMMUNE.render({ session, db, phoneLast3: session.phoneHash.slice(-3) }) };
-        case '3': {
-          // Compte lié obligatoire
-          if (!session.userId) {
-            return {
-              nextState: 'ROOT',
-              text: "Compte non lie. Liez votre numero depuis l'application AfriSOS ou via le menu 5.\n00 Accueil"
-            };
-          }
-          return { nextState: 'REPORT_TYPE', text: await MENU_STATES.REPORT_TYPE.render({ session, db, phoneLast3: session.phoneHash.slice(-3) }) };
-        }
-        case '4': {
-          // Compte lié obligatoire
-          if (!session.userId) {
-            return {
-              nextState: 'ROOT',
-              text: "Compte non lie. Liez votre numero depuis l'application AfriSOS ou via le menu 5.\n00 Accueil"
-            };
-          }
-          return { nextState: 'ACCOUNT_MENU', text: await MENU_STATES.ACCOUNT_MENU.render({ session, db, phoneLast3: session.phoneHash.slice(-3) }) };
-        }
+          return { nextState: 'ALERTS_SELECT_COMMUNE', text: await MENU_STATES.ALERTS_SELECT_COMMUNE.render(ctx) };
+        case '3':
+          if (!session.userId) return { nextState: 'ROOT', text: notLinked };
+          return { nextState: 'REPORT_TYPE', text: await MENU_STATES.REPORT_TYPE.render(ctx) };
+        case '4':
+          return { nextState: 'RAPHAEL_MENU', text: await MENU_STATES.RAPHAEL_MENU.render(ctx) };
         case '5':
-          return { nextState: 'LINK_PHONE_INFO', text: await MENU_STATES.LINK_PHONE_INFO.render({ session, db, phoneLast3: session.phoneHash.slice(-3) }) };
+          return { nextState: 'ACCOUNT_MENU', text: await MENU_STATES.ACCOUNT_MENU.render(ctx) };
         default:
           return {
             nextState: 'ROOT',
-            text: "Choix invalide.\n1 Urgences 2 Alertes\n3 Signaler 4 Mon compte\n5 Lier mon numero"
+            text: "Choix invalide.\n1 SOS 2 Alertes\n3 Signaler 4 Raphael\n5 Mon compte"
           };
       }
     }
@@ -439,7 +480,7 @@ const MENU_STATES: Record<string, { render: (ctx: { session: UssdSessionRecord; 
   WALLET_BALANCE: {
     render: async ({ session, db }) => {
       if (!session.userId) {
-        return "Compte non lie.\nLiez votre numero via le menu 5.\n00 Accueil";
+        return "Compte non lie.\nLiez votre numero: 5 puis 3.\n00 Accueil";
       }
 
       let tokens = 0;
@@ -482,14 +523,105 @@ const MENU_STATES: Record<string, { render: (ctx: { session: UssdSessionRecord; 
     }
   },
 
+  // SOS : confirmation obligatoire, compte lié obligatoire, jamais en simulation
+  SOS_CONFIRM: {
+    render: () => "Envoyer un SOS ?\nVos contacts de confiance et AfriSOS seront alertes.\n1 Oui, envoyer\n0 Annuler",
+    handle: async ({ input, session, services }) => {
+      if (input !== '1') {
+        return { nextState: 'SOS_CONFIRM', text: "Choix invalide.\n1 Oui, envoyer le SOS\n0 Annuler" };
+      }
+      if (!session.userId) {
+        return { nextState: 'ROOT', text: "Compte non lie. Liez votre numero: 5 puis 3.\n00 Accueil" };
+      }
+      if (session.dryRun) {
+        return { nextState: 'ROOT', endSession: true, text: "(test) SOS simule. Aucun SOS envoye, aucun contact prevenu." };
+      }
+      if (!services?.triggerSos) {
+        return { nextState: 'ROOT', endSession: true, text: "SOS indisponible par USSD. Appelez directement: Police 170, Pompiers 180, SAMU 185." };
+      }
+      try {
+        const r = await services.triggerSos(session.userId);
+        return { nextState: 'ROOT', endSession: true, text: r.text };
+      } catch (err) {
+        console.warn('[USSD Engine] Erreur SOS:', err);
+        return { nextState: 'ROOT', endSession: true, text: "SOS non envoye. Appelez directement: Police 170, Pompiers 180, SAMU 185." };
+      }
+    }
+  },
+
+  // RAPHAEL : arnaque, question courte, conseil du jour
+  RAPHAEL_MENU: {
+    render: () => "Raphael:\n1 Verifier un numero\n2 Poser une question\n3 Conseil du jour\n0 Retour 00 Accueil",
+    handle: async ({ input, session, db }) => {
+      const ctx = { session, db, phoneLast3: session.phoneHash.slice(-3) };
+      if (input === '1') return { nextState: 'SCAM_INPUT', text: await MENU_STATES.SCAM_INPUT.render(ctx) };
+      if (input === '2') {
+        if (!session.userId) return { nextState: 'RAPHAEL_MENU', text: "Compte non lie. Liez votre numero: 5 puis 3.\n0 Retour 00 Accueil" };
+        return { nextState: 'RAPHAEL_ASK', text: await MENU_STATES.RAPHAEL_ASK.render(ctx) };
+      }
+      if (input === '3') return { nextState: 'RAPHAEL_MENU', text: `Conseil du jour:\n${dailyTip()}\n0 Retour 00 Accueil` };
+      return { nextState: 'RAPHAEL_MENU', text: "Choix invalide.\n1 Numero suspect\n2 Question 3 Conseil\n0 Retour" };
+    }
+  },
+
+  SCAM_INPUT: {
+    render: () => "Entrez le numero a verifier (ex: 0700000000):\n0 Retour",
+    handle: async ({ input, session, services }) => {
+      const digits = input.replace(/\D/g, '');
+      if (digits.length < 8 || digits.length > 15) {
+        return { nextState: 'SCAM_INPUT', text: "Numero invalide (8 a 15 chiffres).\nEntrez-le de nouveau:\n0 Retour" };
+      }
+      if (session.dryRun) {
+        return { nextState: 'SCAM_INPUT', text: "(test) verification simulee. Aucune recherche faite.\n0 Retour 00 Accueil" };
+      }
+      if (!services?.checkScamNumber) {
+        return { nextState: 'SCAM_INPUT', text: "Verification indisponible pour le moment.\n0 Retour 00 Accueil" };
+      }
+      try {
+        const r = await services.checkScamNumber(digits);
+        return { nextState: 'SCAM_INPUT', text: `${r.text}\n0 Retour 00 Accueil` };
+      } catch (err) {
+        console.warn('[USSD Engine] Erreur verification numero:', err);
+        return { nextState: 'SCAM_INPUT', text: "Verification impossible. Reessayez.\n0 Retour 00 Accueil" };
+      }
+    }
+  },
+
+  RAPHAEL_ASK: {
+    render: () => "Posez votre question a Raphael (courte):\n10 gratuites par jour.\n0 Retour",
+    handle: async ({ input, session, services }) => {
+      const question = input.trim();
+      if (question.length < 4) {
+        return { nextState: 'RAPHAEL_ASK', text: "Question trop courte. Ecrivez-la en quelques mots:\n0 Retour" };
+      }
+      if (!session.userId) {
+        return { nextState: 'RAPHAEL_MENU', text: "Compte non lie. Liez votre numero: 5 puis 3.\n0 Retour 00 Accueil" };
+      }
+      if (session.dryRun) {
+        return { nextState: 'RAPHAEL_ASK', text: "(test) question recue. Raphael n'est pas appele en simulation.\n0 Retour 00 Accueil" };
+      }
+      if (!services?.askRaphael) {
+        return { nextState: 'RAPHAEL_ASK', text: "Raphael indisponible par USSD pour le moment.\n0 Retour 00 Accueil" };
+      }
+      try {
+        const r = await services.askRaphael(session.userId, question.slice(0, 300));
+        return { nextState: 'RAPHAEL_ASK', text: `${r.text}\n0 Retour 00 Accueil` };
+      } catch (err) {
+        console.warn('[USSD Engine] Erreur Raphael:', err);
+        return { nextState: 'RAPHAEL_ASK', text: "Raphael n'a pas pu repondre. Reessayez.\n0 Retour 00 Accueil" };
+      }
+    }
+  },
+
   // 5b. MON COMPTE
   ACCOUNT_MENU: {
-    render: () => "Mon compte:\n1 Mon solde\n2 Recharger\n0 Retour 00 Accueil",
+    render: () => "Mon compte:\n1 Mon solde\n2 Recharger\n3 Lier mon numero\n0 Retour 00 Accueil",
     handle: async ({ input, session, db }) => {
       const ctx = { session, db, phoneLast3: session.phoneHash.slice(-3) };
       if (input === '1') return { nextState: 'WALLET_BALANCE', text: await MENU_STATES.WALLET_BALANCE.render(ctx) };
       if (input === '2') return { nextState: 'RECHARGE_MENU', text: await MENU_STATES.RECHARGE_MENU.render(ctx) };
-      return { nextState: 'ACCOUNT_MENU', text: "Choix invalide.\n1 Solde 2 Recharger\n0 Retour" };
+      if (input === '3') return { nextState: 'LINK_PHONE_INFO', text: await MENU_STATES.LINK_PHONE_INFO.render(ctx) };
+      return { nextState: 'ACCOUNT_MENU', text: "Choix invalide.\n1 Solde 2 Recharger\n3 Lier mon numero\n0 Retour" };
     }
   },
 
@@ -520,7 +652,7 @@ const MENU_STATES: Record<string, { render: (ctx: { session: UssdSessionRecord; 
         return { nextState: 'RECHARGE_CODE_INPUT', text: "(test) code recu. Aucune recharge faite en simulation.\n0 Retour 00 Accueil" };
       }
       if (!db || !session.userId) {
-        return { nextState: 'ROOT', text: "Compte non lie. Liez votre numero via le menu 5.\n00 Accueil" };
+        return { nextState: 'ROOT', text: "Compte non lie. Liez votre numero: 5 puis 3.\n00 Accueil" };
       }
       try {
         const r = await redeemRechargeCode(db, session.userId, code, `ussd_${phoneHash}`);
@@ -705,7 +837,8 @@ export async function handleUssd({
   phone,
   input = '',
   dryRun = false,
-  db: customDb
+  db: customDb,
+  services
 }: HandleUssdParams): Promise<UssdResult> {
   const db = getDb(customDb);
   const cleanPhone = phone.trim();
@@ -816,7 +949,8 @@ export async function handleUssd({
     session,
     db,
     phoneHash,
-    phoneLast3
+    phoneLast3,
+    services
   });
 
   if (transition.dataUpdate) {
