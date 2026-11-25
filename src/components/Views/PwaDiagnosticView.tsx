@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ShieldCheck, AlertTriangle, CheckCircle2, RefreshCw, Copy, ExternalLink, ArrowLeft, Smartphone, Check, X, Terminal, Globe, FileText, Cpu, Image, Lock } from 'lucide-react';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { PageHeader } from '../Navigation/PageHeader';
+import { PwaLiveChecks } from './PwaLiveChecks';
 
 interface PwaDiagnosticViewProps {
   onBack?: () => void;
@@ -52,6 +53,10 @@ export const PwaDiagnosticView: React.FC<PwaDiagnosticViewProps> = ({ onBack }) 
   // PWA states
   const [beforeInstallPromptReceived, setBeforeInstallPromptReceived] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
+  const [liveProblems, setLiveProblems] = useState<string[]>([]);
+  const handleLiveProblems = useCallback((p: string[]) => {
+    setLiveProblems((prev) => (prev.length === p.length && prev.every((x, i) => x === p[i]) ? prev : p));
+  }, []);
 
   useEffect(() => {
     const handleBeforeInstall = (e: Event) => {
@@ -256,6 +261,7 @@ Maskable 512 : ${iconMask512.ok ? 'OK' : 'ERREUR'} (Status ${iconMask512.status}
 
 beforeinstallprompt reçu : ${beforeInstallPromptReceived ? 'OUI' : 'NON'}
 Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
+Points à regarder (temps réel) : ${liveProblems.length ? liveProblems.join(' | ') : 'aucun'}
 ===================================================`;
 
     navigator.clipboard.writeText(report).then(() => {
@@ -273,7 +279,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
       {/* Header */}
       <PageHeader
         title="Diagnostic PWA"
-        subtitle="Contrôle réel Chrome Android & Vercel"
+        subtitle="Contrôle réel de l'installation, du réseau et du serveur"
         icon={Smartphone}
         onBack={onBack}
         className="!rounded-none !m-0 !mb-0 shrink-0"
@@ -335,6 +341,25 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             </div>
           )}
         </div>
+
+        {/* NOTE FINALE EN MOTS SIMPLES (mise à jour en direct) */}
+        {!loading && (() => {
+          const fixedProblems: string[] = [];
+          if (!httpsOk) fixedProblems.push('La connexion n’est pas sécurisée (HTTPS).');
+          if (!(manifestStatus === 200 && manifestMime.includes('json') && manifestJson && !manifestJson.error)) fixedProblems.push('Le fichier d’installation (manifeste) est absent ou illisible.');
+          if (!(swStatus === 200 && (swMime.includes('javascript') || swMime.includes('text')))) fixedProblems.push('Le service worker (fonctionnement hors-ligne et notifications) est absent.');
+          if (!(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok)) fixedProblems.push('Une ou plusieurs icônes de l’application sont absentes ou mauvaises.');
+          const all = [...fixedProblems, ...liveProblems];
+          return (
+            <div className={`p-4 rounded-2xl border space-y-1.5 ${all.length === 0 ? 'border-emerald-500/50 bg-emerald-950/20' : 'border-amber-500/50 bg-amber-950/20'}`}>
+              <p className="text-sm font-black font-serif text-[#171513] dark:text-white">
+                {all.length === 0 ? '✅ Tout est bon sur cet appareil' : `⚠️ ${all.length} point${all.length > 1 ? 's' : ''} à regarder`}
+              </p>
+              {all.map((x, i) => (<p key={i} className="text-[11px] text-gray-300 light:text-[#57524D]">• {x}</p>))}
+              <p className="text-[10px] text-gray-500 italic">Mise à jour automatique. Les détails techniques sont plus bas.</p>
+            </div>
+          );
+        })()}
 
         {loading ? (
           <div className="py-20 text-center space-y-3">
@@ -505,6 +530,8 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
                 <p className="text-[10px] text-gray-400 light:text-[#6B6661] mt-1">Note : Si l'application est déjà installée ou ouverte dans certains conteneurs tiers, Chrome ne déclenche pas cet événement.</p>
               </div>
             </div>
+
+            <PwaLiveChecks onProblems={handleLiveProblems} />
 
           </div>
         )}
