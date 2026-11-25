@@ -107,6 +107,12 @@ export function getPhoneLast3(phone: string): string {
 }
 
 export function hashOtp(otp: string): string {
+  // Avec un secret serveur (OTP_PEPPER), le code à 6 chiffres ne peut plus être retrouvé par force brute à partir du hash.
+  // Sans secret configuré : comportement historique (SHA-256 simple), les codes en cours restent valides.
+  const pepper = process.env.OTP_PEPPER;
+  if (pepper && pepper.length >= 16) {
+    return crypto.createHmac('sha256', pepper).update(otp.trim()).digest('hex');
+  }
   return crypto.createHash('sha256').update(otp.trim()).digest('hex');
 }
 
