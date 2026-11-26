@@ -340,6 +340,14 @@ export class TripDecisionService {
       });
     }
 
+    // Peu de signalements dans la zone : « rien à signaler » ne veut pas dire « sûr ».
+    const sparseData = !hasInsufficientData && state === 'CALME' && totalZoneIncidents.length < 5;
+    if (sparseData) {
+      totalConfidence = Math.min(totalConfidence, 45);
+      stateDescription = `Peu de signalements récents dans cette zone (${totalZoneIncidents.length}) : l'absence d'alerte ne prouve pas que le trajet est sûr.`;
+      recommendation = "L'indice est peu fiable faute de signalements. Reste vigilant et garde ta prudence habituelle.";
+    }
+
     return {
       origin,
       destination,
