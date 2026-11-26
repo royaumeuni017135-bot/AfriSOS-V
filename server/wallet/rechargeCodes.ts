@@ -18,7 +18,13 @@ export class RechargeError extends Error {
 }
 
 function pepper(): string {
-  return process.env.RECHARGE_CODE_PEPPER || "afrisos-recharge-default-pepper";
+  if (process.env.RECHARGE_CODE_PEPPER) return process.env.RECHARGE_CODE_PEPPER;
+  // Sans secret dédié, on dérive une clé du compte de service (jamais publique) :
+  // jamais de valeur par défaut connue en production, sinon les codes à 12 chiffres
+  // pourraient être retrouvés hors-ligne si la base fuyait.
+  const secret = process.env.FIREBASE_SERVICE_ACCOUNT || process.env.ENGINE_ENCRYPTION_SECRET;
+  if (secret) return crypto.createHmac("sha256", "afrisos-recharge-v1").update(secret).digest("hex");
+  return "afrisos-recharge-default-pepper"; // développement et tests uniquement
 }
 
 export function normalizeRechargeCode(raw: unknown): string | null {
