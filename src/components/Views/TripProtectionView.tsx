@@ -434,6 +434,28 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     };
   }, [isLiveTracking, effectiveCity]);
 
+  // Garde l'écran allumé pendant le suivi (le navigateur ne suit pas la position écran éteint)
+  useEffect(() => {
+    if (!isLiveTracking) return;
+    let lock: any = null;
+    let released = false;
+    const request = async () => {
+      try {
+        if ((navigator as any).wakeLock?.request && document.visibilityState === 'visible') {
+          lock = await (navigator as any).wakeLock.request('screen');
+        }
+      } catch { /* non pris en charge ou refusé : le rappel à l'écran suffit */ }
+    };
+    const onVisible = () => { if (!released && document.visibilityState === 'visible') void request(); };
+    void request();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      released = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      try { lock?.release?.(); } catch { /* ignoré */ }
+    };
+  }, [isLiveTracking]);
+
   // Run Decision Analysis whenever origin, destination or corridor changes
   const runAnalysis = useCallback(async (
     orig: GeographicPoint,
@@ -761,6 +783,9 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 <div className="font-bold truncate">{activeTrip.origin?.name || 'Départ'} → {activeTrip.destination?.name || 'Destination'}</div>
                 <div className="text-[11px] text-gray-400 mt-0.5">
                   Surveillance continue du corridor ({activeTrip.corridorRadiusKm || 1.5} km) • Indice: {activeTrip.routeIndex || 85}/100
+                </div>
+                <div className="text-[10px] text-amber-400 light:text-amber-700 mt-1">
+                  Garde l'écran ouvert : le suivi s'arrête si le téléphone se verrouille.
                 </div>
               </div>
 
