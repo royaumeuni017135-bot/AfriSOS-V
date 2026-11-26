@@ -26,6 +26,7 @@ import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
 import { runExternalFallback, createExternalFallbackState } from "./src/shared/externalAiFallback";
 import { buildUssdServices } from "./server/ussd/ussdServices";
 import { registerScamPhotoRoutes } from "./server/scam/photoCheck";
+import { guardedSmsSend, smsBlockedReason, readSmsMode, userMessageFor, type SmsKind, type SmsGuardResult } from "./server/sms/smsGuard";
 import { analyzeScamInput, canonicalScamValue, levelFromScore } from "./src/shared/scamEngine";
 import { 
   ALL_BADGES as SERVER_ALL_BADGES, 
@@ -9299,9 +9300,26 @@ app.post("/api/auth/phone/request", async (req, res) => {
       return res.status(400).json({ success: false, error: "INVALID_PHONE", message: "Numéro ivoirien invalide (+225 suivi de 10 chiffres)." });
     }
     const phoneHash = hashPhoneNumber(phone);
-    const ipRl = await consumeFirestoreRateLimit({ scope: "phone_login_req_ip", subject: getClientIpAddress(req), max: 20, windowMs: 60 * 60 * 1000 } as any);
-    const phoneRl = await consumeFirestoreRateLimit({ scope: "phone_login_req_phone", subject: phoneHash, max: 5, windowMs: 60 * 60 * 1000 } as any);
-    if (!ipRl.allowed || !phoneRl.allowed) {
+    // Garde SMS (SMS_LIVE, plafond du jour, pause « solde insuffisant ») : vérifié AVANT tout envoi, sans consommer les limites de la personne.
+    const otpBlock = await smsBlockedReason({ db: adminDb }, "OTP");
+    if (otpBlock) {
+      return res.status(200).json({ success: false, error: "SMS_UNAVAILABLE", message: `${userMessageFor("échec", otpBlock)} Réessaie plus tard.` });
+    }
+    // Limites AVANT envoi : par IP, par numéro, par appareil (heure + jour)
+    const rawDevice = String(req.body?.deviceId || "");
+    const deviceId = /^[A-Za-z0-9_-]{16,64}$/.test(rawDevice) ? rawDevice : null;
+    const DAY = 24 * 60 * 60 * 1000;
+    const limitChecks = await Promise.all([
+      consumeFirestoreRateLimit({ scope: "phone_login_req_ip", subject: getClientIpAddress(req), max: 20, windowMs: 60 * 60 * 1000 } as any),
+      consumeFirestoreRateLimit({ scope: "phone_login_req_ip_day", subject: getClientIpAddress(req), max: 40, windowMs: DAY } as any),
+      consumeFirestoreRateLimit({ scope: "phone_login_req_phone", subject: phoneHash, max: 5, windowMs: 60 * 60 * 1000 } as any),
+      consumeFirestoreRateLimit({ scope: "phone_login_req_phone_day", subject: phoneHash, max: 10, windowMs: DAY } as any),
+      ...(deviceId ? [
+        consumeFirestoreRateLimit({ scope: "phone_login_req_device", subject: deviceId, max: 6, windowMs: 60 * 60 * 1000 } as any),
+        consumeFirestoreRateLimit({ scope: "phone_login_req_device_day", subject: deviceId, max: 15, windowMs: DAY } as any),
+      ] : []),
+    ]);
+    if (limitChecks.some((r: any) => !r.allowed)) {
       return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes de code. Réessayez plus tard." });
     }
     if (!adminDb) return res.status(500).json({ success: false, error: "DB_UNAVAILABLE", message: "Service indisponible." });
@@ -14161,8 +14179,9 @@ async function sendFounderIntrusionAlerts(alert: { title: string; body: string; 
         provider = new HttpSmsProvider(process.env.SMS_API_URL, process.env.SMS_API_KEY, process.env.SMS_SENDER_ID);
       }
       if (provider && phone) {
-        const result = await provider.send(normalizePhoneNumber(phone), cleanSmsText(`AfriSOS ALERTE: ${alert.body}`).slice(0, 300), { type: "FOUNDER_INTRUSION" } as any);
-        if (result.status !== "échec") update.lastSmsAt = now;
+        // Alerte fondateur : exemptée du mode test, du plafond et de la pause (mais simulée tant que SMS_LIVE n'est pas activé).
+        const result = await sendSmsGuarded("FOUNDER_ALERT", provider, normalizePhoneNumber(phone), cleanSmsText(`AfriSOS ALERTE: ${alert.body}`).slice(0, 300), { type: "FOUNDER_INTRUSION" });
+        if (result.sent) update.lastSmsAt = now;
       }
     } catch (e: any) { console.error("[intrusion] sms", e?.message || e); }
   }
@@ -14636,12 +14655,8 @@ app.post("/api/sms/test", async (req, res) => {
     const configData = configSnap.exists ? configSnap.data() : {};
     const smsEnabled = Boolean(configData?.smsServerEnabled);
 
-    const providerEnv = process.env.SMS_PROVIDER;
-    const apiUrlEnv = process.env.SMS_API_URL;
-    const apiKeyEnv = process.env.SMS_API_KEY;
-    const senderIdEnv = process.env.SMS_SENDER_ID;
-
-    if (!smsEnabled || !providerEnv || !apiUrlEnv || !apiKeyEnv || !senderIdEnv) {
+    const testProvider = buildSmsProvider();
+    if (!smsEnabled || !testProvider) {
       res.status(400).json({
         success: false,
         error: "Le serveur SMS est désactivé ou les variables d'environnement sont incomplètes."
@@ -14658,12 +14673,9 @@ app.post("/api/sms/test", async (req, res) => {
       return;
     }
 
-    const smsProvider: SmsProvider = providerEnv === 'HTTP'
-      ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
-      : new EmptySmsProvider();
-
-    const testMessage = cleanSmsText(`[TEST] Ceci est un SMS de test du serveur AfriSOS. Système opérationnel.`);
-    const result = await smsProvider.send(normalizePhoneNumber(founderPhone), testMessage, { type: 'TEST' });
+    const testMessage = cleanSmsText(`[TEST] Ceci est un SMS de test du serveur AfriSOS. Systeme operationnel.`);
+    const guarded = await sendSmsGuarded("TEST", testProvider, normalizePhoneNumber(founderPhone), testMessage, { type: 'TEST' });
+    const result = { id: guarded.id || "", status: guarded.status };
 
     await adminDb.collection("deploymentAuditLogs").add({
       timestamp: new Date().toISOString(),
@@ -14674,8 +14686,10 @@ app.post("/api/sms/test", async (req, res) => {
     });
 
     res.json({
-      success: true,
-      message: `SMS de test envoyé avec succès à ${founderPhone} (Statut: ${result.status})`,
+      success: guarded.sent,
+      message: guarded.sent
+        ? `SMS de test envoyé à ${String(founderPhone).replace(/.(?=.{2})/g, "*")}.`
+        : guarded.userMessage,
       result
     });
   } catch (err: any) {
@@ -14788,7 +14802,8 @@ app.delete("/api/notifications/devices/:tokenId", async (req, res) => {
 // SmsProvider interface & Implementations (Http / Dummy)
 interface SmsResult {
   id: string;
-  status: 'envoyé' | 'livré' | 'échec';
+  status: 'envoyé' | 'livré' | 'échec' | 'simulé';
+  reason?: 'NO_CREDIT' | 'RATE' | 'OTHER';
 }
 
 interface SmsProvider {
@@ -14798,7 +14813,7 @@ interface SmsProvider {
 class EmptySmsProvider implements SmsProvider {
   async send(to: string, text: string, meta?: any): Promise<SmsResult> {
     console.log(`[EmptySmsProvider] SMS simulé vers ${String(to).replace(/.(?=.{2})/g, "*")} (contenu non journalisé)`);
-    return { id: `empty_sms_${Date.now()}_${Math.random().toString(36).substring(7)}`, status: 'envoyé' };
+    return { id: `empty_sms_${Date.now()}_${Math.random().toString(36).substring(7)}`, status: 'simulé' };
   }
 }
 
@@ -14850,6 +14865,30 @@ class HttpSmsProvider implements SmsProvider {
 }
 
 
+/** Fournisseur SMS réel d'après les variables d'environnement (null si rien n'est configuré). */
+function buildSmsProvider(): SmsProvider | null {
+  const providerEnv = process.env.SMS_PROVIDER;
+  if (providerEnv === "ORANGE" && process.env.ORANGE_SMS_AUTH) {
+    return new OrangeSmsProvider(process.env.ORANGE_SMS_AUTH, process.env.ORANGE_SMS_SENDER || "tel:+2250000", process.env.SMS_SENDER_ID || undefined);
+  }
+  if (providerEnv === "HTTP" && process.env.SMS_API_URL && process.env.SMS_API_KEY && process.env.SMS_SENDER_ID) {
+    return new HttpSmsProvider(process.env.SMS_API_URL, process.env.SMS_API_KEY, process.env.SMS_SENDER_ID);
+  }
+  return null;
+}
+
+/** Tout envoi de SMS passe ici : SMS_LIVE, mode test, plafond journalier, pause « solde insuffisant ». */
+async function sendSmsGuarded(kind: SmsKind, provider: SmsProvider, to: string, text: string, meta?: any): Promise<SmsGuardResult> {
+  return guardedSmsSend({ db: adminDb }, {
+    kind,
+    to,
+    send: async () => {
+      const r = await provider.send(to, text, meta);
+      return { id: r.id, status: r.status, reason: r.reason };
+    }
+  });
+}
+
 /** Envoie le code de vérification par SMS via le fournisseur configuré (variables SMS_* + interrupteur smsServerEnabled). */
 async function sendOtpBySms(normalizedPhone: string, otp: string, opts?: { forLogin?: boolean }): Promise<{ sent: boolean; reason?: string }> {
   try {
@@ -14871,8 +14910,11 @@ async function sendOtpBySms(normalizedPhone: string, otp: string, opts?: { forLo
       return { sent: false, reason: "La vérification par SMS n'est pas encore disponible. Réessaie plus tard." };
     }
     const text = cleanSmsText(`AfriSOS: votre code de verification est ${otp}. Valable 5 minutes. Ne le partagez jamais.`);
-    const result = await provider.send(normalizedPhone, text, { type: "PHONE_OTP" });
-    if (result.status === "échec") return { sent: false, reason: "L'envoi du SMS a échoué. Vérifie le numéro et réessaie." };
+    const result = await sendSmsGuarded("OTP", provider, normalizedPhone, text, { type: "PHONE_OTP" });
+    if (!result.sent) {
+      if (result.reason === "FAILED") return { sent: false, reason: "L'envoi du SMS a échoué. Vérifie le numéro et réessaie." };
+      return { sent: false, reason: `${result.userMessage} Réessaie plus tard.` };
+    }
     return { sent: true };
   } catch (err: any) {
     console.error("[sendOtpBySms]", err?.message || err);
@@ -14920,13 +14962,18 @@ class OrangeSmsProvider implements SmsProvider {
       });
       if (!res.ok) {
         if (res.status === 401) OrangeSmsProvider.token = null;
-        throw new Error(`Orange SMS HTTP ${res.status}`);
+        // On lit la réponse d'Orange seulement pour reconnaître « solde insuffisant » (jamais journalisée).
+        const bodyText = String(await res.text().catch(() => "")).slice(0, 600);
+        const noCredit = res.status === 402 || /credit|solde|balance/i.test(bodyText);
+        const rate = res.status === 429 || /\b53\b/.test(bodyText);
+        console.error(`[OrangeSmsProvider Error]: HTTP ${res.status}${noCredit ? " (solde insuffisant)" : rate ? " (trop de requêtes)" : ""}`);
+        return { id: `failed_sms_${Date.now()}`, status: "échec", reason: noCredit ? "NO_CREDIT" : rate ? "RATE" : "OTHER" };
       }
       const data: any = await res.json().catch(() => ({}));
       return { id: data?.outboundSMSMessageRequest?.resourceURL || `orange_sms_${Date.now()}`, status: "envoyé" };
     } catch (e: any) {
       console.error("[OrangeSmsProvider Error]:", e?.message || e);
-      return { id: `failed_sms_${Date.now()}`, status: "échec" };
+      return { id: `failed_sms_${Date.now()}`, status: "échec", reason: "OTHER" };
     }
   }
 }
@@ -15716,20 +15763,14 @@ export const handleContactInvite = async (req: express.Request, res: express.Res
   const smsText = cleanSmsText(rawSms);
 
   try {
-    const providerEnv = process.env.SMS_PROVIDER;
-    const apiUrlEnv = process.env.SMS_API_URL || "";
-    const apiKeyEnv = process.env.SMS_API_KEY || "";
-    const senderIdEnv = process.env.SMS_SENDER_ID || "";
-    const smsProvider: SmsProvider = providerEnv === "HTTP"
-      ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
-      : new EmptySmsProvider();
+    const inviteProvider: SmsProvider = buildSmsProvider() || new EmptySmsProvider();
 
-    const smsResult = await smsProvider.send(cleanPhone, smsText, {
+    const smsResult = await sendSmsGuarded("INVITE", inviteProvider, cleanPhone, smsText, {
       sosId: `invite_${contactId}`,
       contactId
     });
 
-    if (smsResult.status !== "envoyé") {
+    if (!smsResult.sent) {
       res.status(502).json({
         success: false,
         contactId,
@@ -15738,7 +15779,7 @@ export const handleContactInvite = async (req: express.Request, res: express.Res
         token: rawToken,
         invitePath,
         inviteUrl,
-        error: "Échec de l'envoi du SMS d'invitation par l'opérateur."
+        error: smsResult.reason === "FAILED" ? "Échec de l'envoi du SMS d'invitation par l'opérateur." : `${smsResult.userMessage} Partage le lien d'invitation à la place.`
       });
       return;
     }
@@ -16371,7 +16412,10 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const smsProviderReady = providerEnv === "ORANGE"
       ? Boolean(process.env.ORANGE_SMS_AUTH)
       : Boolean(apiUrlEnv && apiKeyEnv && senderIdEnv);
-    if (!smsEnabled || !providerEnv || !smsProviderReady) {
+    // Garde SMS (SMS_LIVE, plafond du jour, pause « solde insuffisant ») : si aucun SMS ne peut partir,
+    // on prévient quand même dans l'application, et on le dit honnêtement à la personne.
+    const smsGuardBlock = await smsBlockedReason({ db: adminDb }, "SOS");
+    if (!smsEnabled || !providerEnv || !smsProviderReady || smsGuardBlock) {
       // Même si le serveur SMS est désactivé, les contacts VERIFIED qui ont un compte AfriSOS
       // reçoivent leur notification in-app + WebPush (dans la limite du plafond par destinataire).
       const { getUtcDateString: getUtcDateStrDisabled } = await import("./src/config/securityPacks");
@@ -16427,7 +16471,10 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
         sentCount: 0,
         inAppNotifiedCount: inAppNotifiedUserIds.length,
         inAppNotifiedUserIds,
-        message: "L'envoi automatique de SMS par le serveur est actuellement désactivé ou non configuré."
+        smsReason: smsGuardBlock || "DISABLED",
+        message: smsGuardBlock
+          ? `${userMessageFor("échec", smsGuardBlock)} Ton alerte SOS est enregistrée et tes proches qui ont AfriSOS sont notifiés dans l'application. Appelle-les aussi directement.`
+          : "L'envoi automatique de SMS par le serveur est actuellement désactivé ou non configuré."
       });
       return;
     }
@@ -16689,6 +16736,8 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const serverSmsNotified = sosData?.serverSmsNotified || {};
     const notifiedIds: string[] = sosData?.serverSmsNotifiedIds || [];
     let smsSentCount = 0;
+    let lastSmsBlockReason: "NOT_LIVE" | "TEST_ONLY" | "DAILY_CAP" | "NO_CREDIT" | "FAILED" | null = null;
+    const smsRawStatuses: Record<string, string> = {};
     const results: Array<{
       contactId: string;
       phone: string;
@@ -16704,7 +16753,10 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
 
       let smsResult: SmsResult;
       try {
-        smsResult = await smsProvider.send(cleanPhone, messageToSend, { sosId, contactId: c.id });
+        const g = await sendSmsGuarded("SOS", smsProvider, cleanPhone, messageToSend, { sosId, contactId: c.id });
+        if (!g.sent && g.reason) lastSmsBlockReason = g.reason;
+        smsResult = { id: g.id || "", status: g.sent ? 'envoyé' : (g.status === 'simulé' ? 'simulé' : 'échec') };
+        smsRawStatuses[c.id] = g.status;
       } catch (sendErr) {
         console.warn("[SOS Notify] Erreur fournisseur SMS isolée (SOS maintenu):", sendErr);
         smsResult = { id: "", status: 'échec' };
@@ -16727,7 +16779,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
         contactId: c.id,
         phone: maskPhoneNumberForContact(cleanPhone),
         providerMessageId: smsResult.id,
-        status: smsResult.status,
+        status: smsRawStatuses[c.id] || smsResult.status,
         ok: smsResult.status === 'envoyé'
       });
 
@@ -16784,7 +16836,9 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
         ? `${smsSentCount} SMS envoyé(s) avec succès par le serveur.${packSmsCapReached ? " Le plafond de SMS de ton pack est atteint : envoie aussi le SOS depuis ton propre téléphone." : ""}`
         : (packSmsCapReached
             ? "Alerte SOS maintenue. Le plafond de SMS de ton pack est atteint : envoie le SOS depuis ton propre téléphone (gratuit)."
-            : "Alerte SOS maintenue, mais l'envoi SMS aux contacts a échoué."),
+            : (lastSmsBlockReason && lastSmsBlockReason !== "FAILED"
+                ? `${userMessageFor("échec", lastSmsBlockReason)} Ton alerte SOS est enregistrée et tes proches qui ont AfriSOS sont notifiés dans l'application. Appelle-les aussi directement.`
+                : "Alerte SOS maintenue, mais l'envoi SMS aux contacts a échoué.")),
       warningAt80: isCeilingAlertActive
     });
   } catch (err: any) {
@@ -16916,31 +16970,27 @@ app.post("/api/sos/test-sms-founder", async (req, res) => {
     }
 
     const cleanPhone = normalizePhoneNumber(founderPhone);
-    const providerEnv = process.env.SMS_PROVIDER;
-    const apiUrlEnv = process.env.SMS_API_URL;
-    const apiKeyEnv = process.env.SMS_API_KEY;
-    const senderIdEnv = process.env.SMS_SENDER_ID;
-
-    const smsProvider: SmsProvider = (providerEnv === 'HTTP' && apiUrlEnv && apiKeyEnv)
-      ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv || 'AfriSOS')
-      : new EmptySmsProvider();
+    const smsProvider: SmsProvider = buildSmsProvider() || new EmptySmsProvider();
 
     const textToSend = "TEST : Ceci est un SMS d'alerte de test AfriSOS.";
-    const result = await smsProvider.send(cleanPhone, textToSend);
+    const guarded = await sendSmsGuarded("TEST", smsProvider, cleanPhone, textToSend);
+    const result = { id: guarded.id || "", status: guarded.status };
 
     await adminDb.collection("deploymentAuditLogs").add({
       timestamp: new Date().toISOString(),
       who: authUser.email,
       action: "SMS_TEST_FOUNDER",
-      to: cleanPhone,
+      to: cleanPhone.replace(/.(?=.{2})/g, "*"),
       status: result.status
     });
 
     res.json({
-      success: true,
-      phone: cleanPhone,
+      success: guarded.sent,
+      phone: cleanPhone.replace(/.(?=.{2})/g, "*"),
       status: result.status,
-      message: `SMS de test envoye au ${cleanPhone} (statut : ${result.status}).`
+      message: guarded.sent
+        ? `SMS de test envoyé au ${cleanPhone.replace(/.(?=.{2})/g, "*")}.`
+        : guarded.userMessage
     });
   } catch (err: any) {
     console.error("[Test SMS Founder Error]:", err);
