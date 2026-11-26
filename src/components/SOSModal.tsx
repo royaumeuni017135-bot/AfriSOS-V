@@ -101,6 +101,8 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [isSharingLocation, setIsSharingLocation] = useState(false);
   const [activeShareId, setActiveShareId] = useState<string | null>(null);
   const [contactNotifications, setContactNotifications] = useState<Record<string, 'livré' | 'échec'>>({});
+  // Message honnête quand aucun SMS n'a pu partir (mode test, solde, plafond…) : jamais « envoyé » à tort
+  const [smsNotice, setSmsNotice] = useState<string | null>(null);
 
   // Drill mode (Mode Exercice à blanc : 0 écriture, 0 envoi)
   const isDrillCountdownRef = useRef(false);
@@ -627,6 +629,9 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
             if (Object.keys(initialStatuses).length > 0) {
               setContactNotifications((prev) => ({ ...prev, ...initialStatuses }));
+            }
+            if (data && typeof data.message === 'string' && sentCount === 0 && (data.disabled === true || data.smsReason || data.success === false)) {
+              setSmsNotice(String(data.message).slice(0, 400));
             }
           }
         } catch (err) {
@@ -1288,6 +1293,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                         </div>
                       );
                     })}
+                  </div>
+                )}
+                {smsNotice && (
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
+                    {smsNotice}
                   </div>
                 )}
                 {Object.entries(contactNotifications).filter(([cid]) => !contacts.some((c) => c.id === cid)).length > 0 && (
