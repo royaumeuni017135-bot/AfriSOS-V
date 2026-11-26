@@ -7,7 +7,8 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    - cron: "0 6 * * 1"   # chaque lundi matin
+    - cron: "0 18 * * 0"  # chaque dimanche à 18h (Abidjan = UTC)
+    - cron: "0 16 * * 1"  # chaque lundi à 16h
   workflow_dispatch:
 
 permissions:
@@ -17,7 +18,6 @@ jobs:
   dependances:
     name: Failles connues dans les dépendances
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,7 +29,16 @@ jobs:
           npm install --package-lock-only --ignore-scripts --no-fund --legacy-peer-deps
           npm audit --omit=dev --audit-level=high | tee audit.txt || true
           { echo '### Résultat npm audit (dépendances de production)'; echo '```'; tail -n 40 audit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          npm audit --omit=dev --audit-level=high
+          # Échec (donc e-mail GitHub) seulement s'il y a une NOUVELLE faille grave.
+          # Faille déjà connue et jugée à faible risque : @grpc/grpc-js via Firebase (en attente d'un correctif de Google).
+          npm audit --omit=dev --json > audit.json || true
+          node -e '
+            const a = require("./audit.json");
+            const connu = new Set(["@grpc/grpc-js","@firebase/firestore","@firebase/firestore-compat","firebase"]);
+            const nouveaux = Object.entries(a.vulnerabilities || {}).filter(([n, v]) => ["high","critical"].includes(v.severity) && !connu.has(n)).map(([n, v]) => n + " (" + v.severity + ")");
+            if (nouveaux.length) { console.log("NOUVELLES FAILLES GRAVES : " + nouveaux.join(", ")); process.exit(1); }
+            console.log("Aucune nouvelle faille grave (seule l alerte connue de Firebase/gRPC reste).");
+          '
 
   regles-firestore:
     name: Règles Firestore (tests automatiques)
