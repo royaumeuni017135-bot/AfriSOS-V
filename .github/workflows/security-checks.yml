@@ -25,6 +25,8 @@ jobs:
           node-version: 20
       - name: npm audit (production)
         run: |
+          # Le dépôt n'a pas de fichier de verrouillage : on le génère juste pour l'analyse (rien n'est modifié).
+          npm install --package-lock-only --ignore-scripts --no-fund --legacy-peer-deps
           npm audit --omit=dev --audit-level=high | tee audit.txt || true
           { echo '### Résultat npm audit (dépendances de production)'; echo '```'; tail -n 40 audit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           npm audit --omit=dev --audit-level=high
