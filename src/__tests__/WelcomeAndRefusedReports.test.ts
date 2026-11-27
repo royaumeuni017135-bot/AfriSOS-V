@@ -127,3 +127,37 @@ describe('Thème clair : plus d\'écrans noirs par erreur', () => {
     expect(card).toContain("busy ? 'En cours…'");
   });
 });
+
+describe('Protection des proches (trajet) : module caché, choix explicite, sécurité serveur', () => {
+  it('le module est caché par défaut et rattaché au Cercle familial', () => {
+    const m = read('src/config/defaultModules.ts');
+    const i = m.indexOf("id: 'family_trip_alerts'");
+    expect(i).toBeGreaterThan(-1);
+    const block = m.slice(i, i + 1200);
+    expect(block).toContain("status: 'HIDDEN'");
+    expect(block).toContain("parentId: 'family'");
+    expect(m).toContain("'family_live_tracking', 'family_trip_alerts'");
+  });
+  it('aucun proche n\'est coché par défaut et l\'arrivée est facultative', () => {
+    const c = read('src/components/Family/FamilyTripShare.tsx');
+    expect(c).toContain('useState<string[]>([])');
+    expect(c).toContain('useState(false)');
+    expect(c).toContain('Personne n\'est prévenu sans ton choix');
+  });
+  it('le trajet n\'est jamais bloqué si l\'envoi échoue, et la personne est informée', () => {
+    const v = read('src/components/Views/TripProtectionView.tsx');
+    expect(v).toContain('FamilyTripAlertService.start(familyChoice');
+    expect(v).toContain('Proches non prévenus');
+    expect(v).toContain('FamilyTripAlertService.end(status)');
+  });
+  it('les routes serveur exigent connexion, e-mail vérifié, module actif et limite d\'usage', () => {
+    const s = read('server.ts');
+    expect(s).toContain('registerFamilyTripRoutes(app');
+    expect(s).toContain('"family_trip_alerts"');
+    const r = read('server/family/tripAlerts.ts');
+    expect(r).toContain('rejectIfEmailUnverified');
+    expect(r).toContain('moduleAllowed');
+    expect(r).toContain('family_trip_start');
+    expect(r).toContain('routeAlerts === false');
+  });
+});
