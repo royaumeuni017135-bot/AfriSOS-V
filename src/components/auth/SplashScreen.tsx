@@ -9,7 +9,7 @@ export interface SplashScreenProps {
 }
 
 const SPLASH_SESSION_KEY = 'afrisos_splash_seen';
-const TARGET_DURATION_MS = 3500;
+const TARGET_DURATION_MS = 1500;
 
 const BRAND_NAME = ['A', 'f', 'r', 'i', 'S', 'O', 'S'];
 
