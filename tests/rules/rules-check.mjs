@@ -54,3 +54,10 @@ test("5. personne (même fondateur) ne lit les conversations privées de Raphaë
 test("6. un visiteur non connecté ne lit aucun profil", async () => {
   await assertFails(getDoc(doc(anon(), "users/alice")));
 });
+
+test("7. personne (même fondateur) n'accède au coffre des variables depuis l'application", async () => {
+  await assertFails(getDoc(doc(boss(), "founderVault/config")));
+  await assertFails(setDoc(doc(boss(), "founderVault/config"), { hash: "x" }));
+  await assertFails(getDoc(doc(alice(), "founderVaultAudit/a1")));
+  await assertFails(getDoc(doc(anon(), "founderVault/config")));
+});
