@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { getSectorVocab, sectorChoices } from '../../shared/businessSectors';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { 
   Building2, Crown, Users, ShieldCheck, Download, 
@@ -56,6 +58,8 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
   // Edit states
   const [isEditingInfo, setIsEditingInfo] = useState(false);
   const [editName, setEditName] = useState(business.companyName);
+  const { isModuleVisible } = useModuleRegistry();
+  const sectorsOpen = isModuleVisible('business_sectors');
   const [editSector, setEditSector] = useState(business.sector);
   const [editDescription, setEditDescription] = useState(business.description || '');
   const [editRccm, setEditRccm] = useState(business.rccm || '');
@@ -210,11 +214,9 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
                 onChange={e => setEditSector(e.target.value as any)}
                 className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 text-sm focus:border-[#D4AF37] outline-none cursor-pointer"
               >
-                <option value="Transport">Transport & Taxis</option>
-                <option value="VTC">VTC & Chauffeurs VIP</option>
-                <option value="Livraison">Livraison & Messagerie</option>
-                <option value="Logistique">Logistique & Fret</option>
-                <option value="Autre">Autre activité</option>
+                {sectorChoices(sectorsOpen, business.sector).map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
               </select>
             </div>
             <div className="space-y-1">
@@ -281,7 +283,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
         <div className="grid grid-cols-3 gap-2">
           {[
             { label: 'Membres', val: members.length, max: maxMembers },
-            { label: 'Véhicules', val: vehiclesCount, max: maxVehicles },
+            { label: getSectorVocab(business.sector).limitsLabel, val: vehiclesCount, max: maxVehicles },
             { label: 'Flottes', val: fleetsCount, max: maxFleets }
           ].map(stat => (
             <div key={stat.label} className="p-2.5 rounded-2xl bg-gray-50 dark:bg-[#121620] border border-gray-100 dark:border-gray-800 text-center">

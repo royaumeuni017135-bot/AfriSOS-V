@@ -817,6 +817,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
               {/* Aperçu rapide Équipe & Véhicules */}
               <ProTeam
+                sector={businessAccount?.sector}
                 members={members}
                 maxMembers={maxMembers}
                 currentPlanId={effectivePlanId}
@@ -831,6 +832,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               />
 
               <ProFleet
+                sector={businessAccount?.sector}
                 vehicles={vehicles}
                 members={members}
                 canManage={canManage}
@@ -949,6 +951,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           {/* ONGLET 2 : ÉQUIPE */}
           {activeTab === 'equipe' && (
             <ProTeam
+                sector={businessAccount?.sector}
               members={members}
               maxMembers={maxMembers}
               currentPlanId={effectivePlanId}
@@ -967,6 +970,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           {activeTab === 'vehicules' && (
             <div className="space-y-4">
               <ProFleet
+                sector={businessAccount?.sector}
                 vehicles={vehicles}
                 members={members}
                 canManage={canManage}
@@ -1113,6 +1117,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
         isOpen={showAddVehicleModal}
         onClose={() => setShowAddVehicleModal(false)}
         onSubmit={handleAddVehicle}
+        sector={businessAccount?.sector}
       />
 
       <InviteMemberModal

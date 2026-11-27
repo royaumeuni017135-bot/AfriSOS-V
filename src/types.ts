@@ -656,8 +656,8 @@ export interface Transaction {
 }
 
 export type BusinessType = 'INDIVIDUAL_PRO' | 'COMPANY' | 'FLEET';
-export type SectorType = 'Transport' | 'Livraison' | 'VTC' | 'Taxi' | 'Logistique' | 'Autre';
-export type VehicleType = 'Taxi' | 'VTC' | 'Moto' | 'Voiture' | 'Camion' | 'Livraison' | 'Autre';
+export type SectorType = 'Transport' | 'Livraison' | 'VTC' | 'Taxi' | 'Logistique' | 'Autre' | 'Ecole' | 'Sante' | 'Gardiennage' | 'Commerce' | 'Association' | 'BTP' | 'Agriculture';
+export type VehicleType = 'Taxi' | 'VTC' | 'Moto' | 'Voiture' | 'Camion' | 'Livraison' | 'Autre' | 'Bus' | 'Ambulance' | 'Poste' | 'Boutique' | 'Groupe' | 'Engin' | 'Parcelle';
 export type MemberRole = 'OWNER' | 'ADMIN' | 'FIELD_ORGANIZER' | 'MEMBER';
 
 export interface BusinessAccount {

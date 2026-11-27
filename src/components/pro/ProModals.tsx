@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { SectorType, VehicleType, MemberRole, Vehicle, BusinessMember, SubscriptionPlanId } from '../../types';
 import { ProButton } from './ProButton';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { getSectorVocab, sectorChoices } from '../../shared/businessSectors';
 
 // ==========================================
 // 1. CREATE BUSINESS MODAL
@@ -27,6 +29,8 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
   onSubmit,
   initialData
 }) => {
+  const { isModuleVisible } = useModuleRegistry();
+  const sectorsOpen = isModuleVisible('business_sectors');
   const [companyName, setCompanyName] = React.useState(initialData?.companyName || '');
   const [sector, setSector] = React.useState<SectorType>(initialData?.sector || 'Transport');
   const [contactEmail, setContactEmail] = React.useState(initialData?.contactEmail || '');
@@ -107,11 +111,9 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
               onChange={(e) => setSector(e.target.value as SectorType)}
               className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none cursor-pointer text-sm"
             >
-              <option value="Transport">Transport & Taxis</option>
-              <option value="VTC">VTC & Chauffeurs VIP</option>
-              <option value="Livraison">Livraison & Messagerie</option>
-              <option value="Logistique">Logistique & Fret</option>
-              <option value="Autre">Autre activité</option>
+              {sectorChoices(sectorsOpen, initialData?.sector).map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
             </select>
           </div>
 
@@ -261,15 +263,18 @@ interface AddVehicleModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (name: string, type: VehicleType, registration?: string) => Promise<void>;
+  sector?: string | null;
 }
 
 export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
   isOpen,
   onClose,
-  onSubmit
+  onSubmit,
+  sector
 }) => {
+  const vocab = getSectorVocab(sector);
   const [name, setName] = useState('');
-  const [type, setType] = useState<VehicleType>('Camion');
+  const [type, setType] = useState<VehicleType>(vocab.defaultType as VehicleType);
   const [registration, setRegistration] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -279,7 +284,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError("Veuillez saisir un nom ou un identifiant pour le véhicule/camion.");
+      setError(vocab.unitSingular === 'véhicule' ? "Veuillez saisir un nom ou un identifiant pour le véhicule/camion." : `Veuillez saisir un nom ou un identifiant (${vocab.unitSingular}).`);
       return;
     }
 
@@ -291,7 +296,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
       setRegistration('');
       onClose();
     } catch (err) {
-      setError("Une erreur est survenue lors de l'ajout du véhicule.");
+      setError(vocab.unitSingular === 'véhicule' ? "Une erreur est survenue lors de l'ajout du véhicule." : `Une erreur est survenue lors de l'ajout (${vocab.unitSingular}).`);
     } finally {
       setIsSubmitting(false);
     }
@@ -305,7 +310,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
             <div className="p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30">
               <Car className="w-5 h-5" />
             </div>
-            <h3 className="font-serif font-black text-sm uppercase">Ajouter un véhicule</h3>
+            <h3 className="font-serif font-black text-sm uppercase">{vocab.addUnit}</h3>
           </div>
           <button 
             onClick={onClose} 
@@ -324,30 +329,26 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Identifiant du véhicule *</label>
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">{vocab.idLabel}</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Ex: Camion Fret Abidjan 02 ou VTC VIP"
+              placeholder={vocab.idPlaceholder}
               className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#05070D] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] text-sm outline-none"
             />
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Type de véhicule</label>
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">{vocab.typeLabel}</label>
             <select
               value={type}
               onChange={(e) => setType(e.target.value as VehicleType)}
               className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#05070D] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] text-sm outline-none cursor-pointer"
             >
-              <option value="Camion">Camion de transport / Poids lourd</option>
-              <option value="Voiture">Mini-car / Gbaka de transport</option>
-              <option value="VTC">VTC / Berline VIP</option>
-              <option value="Taxi">Taxi communal / Compteur</option>
-              <option value="Livraison">Fourgonnette de livraison</option>
-              <option value="Moto">Moto / Courrier rapide</option>
-              <option value="Autre">Autre</option>
+              {vocab.typeOptions.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
             </select>
           </div>
 
