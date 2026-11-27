@@ -5,6 +5,7 @@ import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphae
 import express from "express";
 import { proximity as proximityOf } from "./src/shared/partnerMatching";
 import { canonicalZone, outagePostId, outagePostContent } from "./src/shared/outageZones";
+import { ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, isNewProSector } from "./src/shared/businessSectors";
 import { CITY_PRESETS as OUTAGE_CITY_PRESETS } from "./src/data/locations";
 import helmet from "helmet";
 import path from "path";
@@ -18416,24 +18417,9 @@ async function startServer() {
 
   // ==================== PRO BUSINESS API ====================
 
-  const ALLOWED_PRO_SECTORS = [
-    "Transport",
-    "Livraison",
-    "VTC",
-    "Taxi",
-    "Logistique",
-    "Autre"
-  ];
+  const ALLOWED_PRO_SECTORS = ALL_PRO_SECTORS;
 
-  const ALLOWED_VEHICLE_TYPES = [
-    "Taxi",
-    "VTC",
-    "Moto",
-    "Voiture",
-    "Camion",
-    "Livraison",
-    "Autre"
-  ];
+  const ALLOWED_VEHICLE_TYPES = ALL_VEHICLE_TYPES;
 
   const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER"];
 
@@ -18543,6 +18529,12 @@ async function startServer() {
 
       if (typeof sector !== "string" || !ALLOWED_PRO_SECTORS.includes(sector)) {
         return res.status(400).json({ error: "Secteur d'activité non valide." });
+      }
+      if (isNewProSector(sector)) {
+        const sectorGate = await assertModuleOperationalForCitizen(req, "business_sectors", "Secteurs entreprise", { defaultStatus: "HIDDEN" });
+        if (!sectorGate.allowed) {
+          return res.status(sectorGate.status || 403).json({ error: sectorGate.error || "Ce secteur n'est pas encore disponible." });
+        }
       }
 
       let trimmedRccm: string | null = null;

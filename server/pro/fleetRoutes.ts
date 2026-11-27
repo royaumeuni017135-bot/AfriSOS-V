@@ -1,8 +1,9 @@
 import express from "express";
 import { PLAN_LIMITS } from "../../src/shared/proLimits";
+import { ALL_PRO_SECTORS, isNewProSector } from "../../src/shared/businessSectors";
 
 export const LIVE_POSITION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours maximum
-const ALLOWED_PRO_SECTORS = ["Transport", "Livraison", "VTC", "Taxi", "Logistique", "Autre"];
+const ALLOWED_PRO_SECTORS = ALL_PRO_SECTORS;
 const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER"];
 const ALLOWED_ALERT_TYPES = ["SOS", "ACCIDENT", "PANNE", "DANGER"];
 const FORBIDDEN_NAME_KEYWORDS = ["afrisos", "police", "gendarmerie", "samu", "pompiers", "ministere"];
@@ -356,6 +357,12 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       if (sector !== undefined) {
         if (!ALLOWED_PRO_SECTORS.includes(sector)) {
           return res.status(400).json({ success: false, error: "Secteur d'activité non valide." });
+        }
+        if (isNewProSector(sector)) {
+          const sectorGate = await deps.assertModuleOperationalForCitizen(req, "business_sectors", "Secteurs entreprise", { defaultStatus: "HIDDEN" });
+          if (!sectorGate.allowed) {
+            return res.status(sectorGate.status || 403).json({ success: false, error: sectorGate.error || "Ce secteur n'est pas encore disponible." });
+          }
         }
         updates.sector = sector;
       }

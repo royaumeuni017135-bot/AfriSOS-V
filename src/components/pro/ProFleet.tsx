@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Car, Plus, Power, ChevronDown, ChevronUp, UserCheck } from 'lucide-react';
 import { Vehicle, BusinessMember } from '../../types';
 import { ProButton, ProTrashButton } from './ProButton';
+import { getSectorVocab } from '../../shared/businessSectors';
 
 interface ProFleetProps {
   vehicles: Vehicle[];
@@ -12,6 +13,7 @@ interface ProFleetProps {
   onAssignDriver?: (vehicleId: string, driverMemberId: string | null) => void;
   onDeleteVehicle: (vehicle: Vehicle) => void;
   isSubmitting?: boolean;
+  sector?: string | null;
 }
 
 export const ProFleet: React.FC<ProFleetProps> = ({
@@ -22,8 +24,10 @@ export const ProFleet: React.FC<ProFleetProps> = ({
   onToggleStatus,
   onAssignDriver,
   onDeleteVehicle,
-  isSubmitting = false
+  isSubmitting = false,
+  sector
 }) => {
+  const vocab = getSectorVocab(sector);
   const [isOpen, setIsOpen] = useState(true);
 
   return (
@@ -34,7 +38,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
           onClick={() => setIsOpen(!isOpen)}
           className="flex items-center gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
           aria-expanded={isOpen}
-          aria-label="Replier ou déplier la liste des véhicules"
+          aria-label={`Replier ou déplier la liste : ${vocab.unitPlural}`}
         >
           <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 shrink-0">
             <Car className="w-4 h-4" />
@@ -42,7 +46,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <h3 className="text-sm font-bold text-[#171513] dark:text-white truncate">
-                Véhicules de la flotte
+                {vocab.fleetTitle}
               </h3>
               {isOpen ? (
                 <ChevronUp className="w-4 h-4 text-[#57524D] dark:text-[#CBD5E1]" />
@@ -51,7 +55,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
               )}
             </div>
             <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono">
-              {vehicles.length} véhicule(s) enregistrés
+              {vehicles.length} {vocab.unitSingular}(s) enregistrés
             </p>
           </div>
         </button>
@@ -60,7 +64,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
           <ProButton
             onClick={onAddVehicle}
             disabled={isSubmitting}
-            aria-label="Ajouter un véhicule"
+            aria-label={vocab.addUnit}
             variant="primary"
             leftIcon={<Plus className="w-4 h-4" />}
             className="h-9 min-h-[44px] text-xs px-3 shrink-0"
@@ -79,9 +83,9 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                 <Car className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <h4 className="text-xs font-bold text-[#171513] dark:text-white">Aucun véhicule enregistré</h4>
+                <h4 className="text-xs font-bold text-[#171513] dark:text-white">{vocab.emptyTitle}</h4>
                 <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] max-w-xs mx-auto">
-                  Ajoutez vos camions, taxis, citernes ou véhicules d'équipe pour le suivi d'activité.
+                  {vocab.emptyHint}
                 </p>
               </div>
               {canManage && (
@@ -91,7 +95,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                   leftIcon={<Plus className="w-4 h-4" />}
                   className="w-full max-w-xs mx-auto min-h-[44px]"
                 >
-                  <span>Ajouter un véhicule</span>
+                  <span>{vocab.addUnit}</span>
                 </ProButton>
               )}
             </div>
@@ -148,7 +152,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                   <div className="pt-2 border-t border-gray-200/70 dark:border-gray-800 flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-1.5 text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
                       <UserCheck className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />
-                      <span>Chauffeur :</span>
+                      <span>{vocab.assignLabel}</span>
                       <strong className="text-[#171513] dark:text-white">
                         {v.assignedDriverName || 'Non assigné'}
                       </strong>
@@ -165,7 +169,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                         onChange={(e) => onAssignDriver(v.id, e.target.value || null)}
                         className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-[#0A0D14] border border-gray-200 dark:border-gray-700 text-[11px] outline-none cursor-pointer"
                       >
-                        <option value="">— Aucun chauffeur —</option>
+                        <option value="">{vocab.noAssign}</option>
                         {members.map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.name}
