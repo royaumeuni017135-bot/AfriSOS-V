@@ -14,6 +14,7 @@ import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
 import { PLAN_LIMITS } from '../../shared/proLimits';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { sectorChoices } from '../../shared/businessSectors';
 import { ProSimulationService, ProSimulationState } from '../../utils/proSimulation';
 
 import { 
@@ -106,6 +107,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     isTestMode ? ProSimulationService.getState() : null
   );
   const simData = isTestMode ? ProSimulationService.getData() : null;
+
+  // Simulateur de secteur (Fondateur, mode test uniquement) : aucun effet sur les vraies données
+  const [simSector, setSimSector] = useState<SectorType | null>(null);
 
   // 6-Tab Workspace Navigation
   const [activeTab, setActiveTab] = useState<ProWorkspaceTab>('accueil');
@@ -256,6 +260,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   useEffect(() => {
     loadProData();
   }, [loadProData]);
+
+  useEffect(() => {
+    if (!simData || !simSector) return;
+    setBusinessAccount((b) => (b && b.sector !== simSector ? { ...b, sector: simSector } : b));
+  }, [simSector, simData, businessAccount?.sector]);
 
   // Handlers
   const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string) => {
@@ -489,6 +498,25 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           state={simState} 
           onSetState={ProSimulationService.setSimulationState.bind(ProSimulationService)} 
         />
+      )}
+
+      {isTestMode && simState !== null && (
+        <div className="p-3 rounded-2xl bg-amber-50 dark:bg-[#121620] border border-[#D4AF37]/50 space-y-2">
+          <p className="text-[11px] font-black text-[#171513] dark:text-white">🧪 Simuler un secteur (aucune donnée réelle touchée)</p>
+          <div className="flex flex-wrap gap-1.5">
+            {sectorChoices(true, null).map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                onClick={() => setSimSector(o.value as SectorType)}
+                aria-pressed={(simSector || businessAccount?.sector) === o.value}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${(simSector || businessAccount?.sector) === o.value ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-gray-300 dark:border-gray-700 text-gray-800 dark:text-gray-200'}`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       {/* Offline Banner */}
