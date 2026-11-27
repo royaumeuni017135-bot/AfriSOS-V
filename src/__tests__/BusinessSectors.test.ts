@@ -42,4 +42,11 @@ describe('secteurs entreprise', () => {
     const s = read('src/config/defaultModules.ts');
     expect(s).toMatch(/id: 'business_sectors',[\s\S]{0,700}status: 'HIDDEN'/);
   });
+  it('simulateur Fondateur : secteurs (mode test) et proches (faux cercle, rien envoyé)', () => {
+    const d = read('src/components/Views/ProDashboardView.tsx');
+    expect(d).toMatch(/isTestMode && simState !== null[\s\S]{0,300}Simuler un secteur/);
+    const f = read('src/components/Family/FamilyTripShare.tsx');
+    expect(f).toMatch(/isSuperFounder && !isGuest/);
+    expect(f).toMatch(/rien n'est envoyé pour de vrai/);
+  });
 });
