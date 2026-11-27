@@ -41,13 +41,13 @@ describe('Zone fermée et badges : ton bienveillant, aucune pression à signaler
 
 describe('Carte de bienvenue : module caché, après l\'âge, aucune demande de signaler', () => {
   const card = read('src/components/WelcomeSetupCard.tsx');
-  it('le module est caché par défaut', () => {
+  it('le module est actif par défaut (le Fondateur peut toujours le désactiver)', () => {
     const m = read('src/config/defaultModules.ts');
     const i = m.indexOf("id: 'welcome_setup'");
     expect(i).toBeGreaterThan(-1);
     const block = m.slice(i, i + 900);
-    expect(block).toContain("status: 'HIDDEN'");
-    expect(block).toContain('isCitizenVisible: false');
+    expect(block).toContain("status: 'ACTIVE'");
+    expect(block).toContain('isCitizenVisible: true');
   });
   it('attend la confirmation de l\'âge (vérifiée côté serveur) et ne s\'affiche qu\'une fois', () => {
     expect(card).toContain('/api/age/status');
