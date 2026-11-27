@@ -100,3 +100,30 @@ describe('Allègement du logo', () => {
     expect(fs.statSync('public/branding/afrisos-symbol-dark-384.png').size).toBeLessThan(200 * 1024);
   });
 });
+
+describe('Thème clair : plus d\'écrans noirs par erreur', () => {
+  const gate = read('src/components/founder/FounderRiddleGate.tsx');
+  const lock = read('src/components/founder/FounderReentryLock.tsx');
+  const card = read('src/components/WelcomeSetupCard.tsx');
+  it('la page d\'énigme et le code à 8 caractères ont un fond clair en thème clair', () => {
+    expect(gate).toContain('from-[#FFFDF7]');
+    expect(gate).toContain('dark:from-[#0B0B10]');
+    expect(gate).not.toMatch(/className="fixed inset-0 z-\[500\] overflow-y-auto bg-gradient-to-b from-\[#0B0B10\]/);
+    expect(gate).toContain('bg-white dark:bg-[#14110A]');
+  });
+  it('« Retour au Trône » (code Fondateur) suit le thème', () => {
+    expect(lock).toContain('bg-[#FFFDF7]');
+    expect(lock).toContain('dark:bg-[#030509]');
+    expect(lock).toContain('bg-white dark:bg-[#0B0F18]');
+  });
+  it('la carte de bienvenue suit le thème', () => {
+    expect(card).toContain('bg-white dark:bg-[#0B1020]');
+    expect(card).toContain('text-gray-900 dark:text-white');
+  });
+  it('le bouton notifications demande l\'autorisation tout de suite et répond toujours quelque chose', () => {
+    expect(card).toContain('await Notification.requestPermission()');
+    expect(card).toContain("Notification.permission === 'denied'");
+    expect(card).toContain('[Délai]');
+    expect(card).toContain("busy ? 'En cours…'");
+  });
+});
