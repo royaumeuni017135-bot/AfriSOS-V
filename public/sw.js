@@ -1,7 +1,7 @@
 importScripts('/push-handlers.js');
 
 const CACHE_NAME = 'afrisos-v1.0.1';
-const SW_VERSION = 'v1.4.9';
+const SW_VERSION = 'v1.4.10';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const OFFLINE_FALLBACK_URL = '/offline.html';
 const ASSETS_TO_CACHE = [
@@ -10,12 +10,8 @@ const ASSETS_TO_CACHE = [
   OFFLINE_FALLBACK_URL,
   '/manifest.json',
   '/.well-known/assetlinks.json',
-  '/branding/afrisos-symbol.svg',
-  '/branding/afrisos-symbol-light.svg',
-  '/branding/afrisos-symbol-dark.png',
-  '/branding/afrisos-logo.svg',
-  '/branding/afrisos-logo-dark.svg',
-  '/branding/afrisos-logo-light.svg',
+  // Logo léger (139 Ko). Les anciens fichiers du logo (600 Ko à 1,1 Mo chacun) ne sont plus téléchargés d'avance.
+  '/branding/afrisos-symbol-dark-384.png',
   '/icons/icon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

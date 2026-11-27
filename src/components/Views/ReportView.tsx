@@ -629,7 +629,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     const territory = TerritoryRegistryRepository.getTerritoryForCoordinates(lat, lng);
 
     if (territory && !TerritoryRegistryRepository.isTerritoryOpen(territory.id)) {
-      alert('🔒 Zone actuellement indisponible. Cette zone n\'est pas encore ouverte par AfriSOS.');
+      alert('Merci de ta confiance 💛 AfriSOS n\'est pas encore disponible dans cette zone, mais nous y travaillons. Tu peux déjà utiliser AfriSOS à Abidjan.');
       return;
     }
 
