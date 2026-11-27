@@ -1,5 +1,6 @@
 import { db, isFirebaseConfigured, auth } from '../config/firebase';
-import { collection, doc, getDocs, setDoc, deleteDoc, onSnapshot, query, limit, Unsubscribe } from 'firebase/firestore';
+import { collection, doc, getDocs, setDoc, deleteDoc, onSnapshot, query, limit, where, Unsubscribe } from 'firebase/firestore';
+import { onAuthStateChanged } from 'firebase/auth';
 import { Alert, AlertAudit, IncidentType, LocationCoordinates, SentinelRole } from '../types';
 import { getAlertRadiusKm } from '../config/businessPlans';
 import { calculateDistanceMeters } from '../services/IntelligenceService';
@@ -281,46 +282,89 @@ export class AlertRepository {
 
     try {
       const colRef = collection(db, this.ALERTS_COLLECTION);
-      return onSnapshot(query(colRef, limit(300)), (snapshot) => {
-        const liveAlerts: Alert[] = [];
-        snapshot.forEach((d) => {
-          const data = d.data() as any;
-          liveAlerts.push({
-            alertId: data.alertId || d.id,
-            type: data.type || 'autre',
-            severity: data.severity || 'modere',
-            status: data.status || 'ACTIVE',
-            title: data.title || '',
-            description: data.description || '',
-            sourceEventIds: data.sourceEventIds || [],
-            sourceClusterIds: data.sourceClusterIds || [],
-            riskScore: data.riskScore ?? 50,
-            confidenceScore: data.confidenceScore ?? 50,
-            location: data.location || {
-              lat: data.latitude || 0,
-              lng: data.longitude || 0,
-              city: data.city || 'Zone non définie',
-              district: data.district || '',
-              addressName: data.addressName || ''
-            },
-            radius: data.radius || 300,
-            createdAt: data.createdAt || new Date().toISOString(),
-            updatedAt: data.updatedAt || new Date().toISOString(),
-            expiresAt: data.expiresAt || new Date(Date.now() + 4 * 3600000).toISOString(),
-            createdBy: data.createdBy || 'system',
-            validatedBy: data.validatedBy,
-            resolvedBy: data.resolvedBy,
-            engineVersion: data.engineVersion || 'AFRISOS_INTELLIGENCE_2.2',
-            simulation: Boolean(data.simulation),
-            acknowledgedCount: data.acknowledgedCount || 0
-          });
-        });
+      // Les règles Firestore ne laissent lire que : les alertes publiées (tout le monde), les alertes dont on est
+      // l'auteur (brouillons compris) et, pour le Fondateur, celles en attente. Trois écoutes fusionnées.
+      const PUBLIC_STATUSES = ['ACTIVE', 'ACKNOWLEDGED', 'UPDATED', 'RESOLVED', 'EXPIRED', 'CANCELLED'];
+      const parts: Record<'pub' | 'own' | 'pend', Map<string, Alert>> = { pub: new Map(), own: new Map(), pend: new Map() };
 
+      const toAlert = (d: any): Alert => {
+        const data = d.data() as any;
+        return {
+          alertId: data.alertId || d.id,
+          type: data.type || 'autre',
+          severity: data.severity || 'modere',
+          status: data.status || 'ACTIVE',
+          title: data.title || '',
+          description: data.description || '',
+          sourceEventIds: data.sourceEventIds || [],
+          sourceClusterIds: data.sourceClusterIds || [],
+          riskScore: data.riskScore ?? 50,
+          confidenceScore: data.confidenceScore ?? 50,
+          location: data.location || {
+            lat: data.latitude || 0,
+            lng: data.longitude || 0,
+            city: data.city || 'Zone non définie',
+            district: data.district || '',
+            addressName: data.addressName || ''
+          },
+          radius: data.radius || 300,
+          createdAt: data.createdAt || new Date().toISOString(),
+          updatedAt: data.updatedAt || new Date().toISOString(),
+          expiresAt: data.expiresAt || new Date(Date.now() + 4 * 3600000).toISOString(),
+          createdBy: data.createdBy || 'system',
+          validatedBy: data.validatedBy,
+          resolvedBy: data.resolvedBy,
+          engineVersion: data.engineVersion || 'AFRISOS_INTELLIGENCE_2.2',
+          simulation: Boolean(data.simulation),
+          acknowledgedCount: data.acknowledgedCount || 0
+        } as Alert;
+      };
+
+      const emit = () => {
+        const merged = new Map<string, Alert>();
+        (['pub', 'own', 'pend'] as const).forEach((k) => parts[k].forEach((a, id) => merged.set(id, a)));
+        const liveAlerts = Array.from(merged.values());
         this.saveAll(liveAlerts);
         onUpdate(liveAlerts);
-      }, (err) => {
-        console.warn('[AlertRepository] Firestore sync notice (using local store):', err?.message);
-      });
+      };
+
+      const listen = (key: 'pub' | 'own' | 'pend', q: any, quiet: boolean): Unsubscribe =>
+        onSnapshot(q, (snapshot: any) => {
+          const m = new Map<string, Alert>();
+          snapshot.forEach((d: any) => { const a = toAlert(d); m.set(a.alertId, a); });
+          parts[key] = m;
+          emit();
+        }, (err: any) => {
+          // « pend » est refusé pour tout le monde sauf le Fondateur : c'est normal, on ne le signale pas.
+          if (!quiet) console.warn('[AlertRepository] Firestore sync notice (using local store):', err?.message);
+        });
+
+      const unsubs: Unsubscribe[] = [];
+      unsubs.push(listen('pub', query(colRef, where('status', 'in', PUBLIC_STATUSES), limit(300)), false));
+
+      let privateUnsubs: Unsubscribe[] = [];
+      const detachPrivate = () => {
+        privateUnsubs.forEach((u) => { try { u(); } catch { /* ignore */ } });
+        privateUnsubs = [];
+        parts.own = new Map();
+        parts.pend = new Map();
+      };
+      const attachPrivate = (uid: string | null) => {
+        detachPrivate();
+        if (!uid) { emit(); return; }
+        privateUnsubs.push(listen('own', query(colRef, where('createdBy', '==', uid), limit(100)), true));
+        privateUnsubs.push(listen('pend', query(colRef, where('status', 'in', ['DRAFT', 'PENDING_REVIEW']), limit(100)), true));
+      };
+      let unsubAuth: Unsubscribe | null = null;
+      if (auth) {
+        unsubAuth = onAuthStateChanged(auth, (u) => attachPrivate(u ? u.uid : null));
+      }
+
+      return () => {
+        try { unsubAuth && unsubAuth(); } catch { /* ignore */ }
+        detachPrivate();
+        unsubs.forEach((u) => { try { u(); } catch { /* ignore */ } });
+      };
     } catch (e) {
       console.warn('[AlertRepository] Subscription failed, using local store:', e);
       return null;
