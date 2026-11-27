@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { isCityNotDeployed, notDeployedMessage } from './utils/cityAccess';
+import { loadSavedCity, saveCityLocally, syncHomeZone } from './utils/homeZone';
 import { X } from 'lucide-react';
 import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
 import { SentinelPassVerificationView } from './components/Views/SentinelPassVerificationView';
@@ -22,6 +23,7 @@ import { SharedPositionView } from './components/Views/SharedPositionView';
 import { SettingsView } from './components/Views/SettingsView';
 import { LegalConsentBanner } from './components/LegalConsentBanner';
 import { AgeGate } from './components/AgeGate';
+import { WelcomeSetupCard } from './components/WelcomeSetupCard';
 import { ExpiredView } from './components/Views/ExpiredView';
 import { AnnouncementDetailView } from './components/Views/AnnouncementDetailView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -288,7 +290,7 @@ function MainAppContent() {
   const [fontFamily, setFontFamily] = useState<FontFamily>(getStoredFontFamily());
 
   // City & Navigation state
-  const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
+  const [selectedCity, setSelectedCity] = useState<CityPreset>(() => loadSavedCity(CITY_PRESETS) || CITY_PRESETS[0]); // Zone gardée, sinon Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [navBarPosition, setNavBarPosition] = useState<NavBarPosition>(() =>
     NavigationConfigService.getInitialPosition()
@@ -417,6 +419,8 @@ function MainAppContent() {
       return;
     }
     setSelectedCity(city);
+    saveCityLocally(city.id);
+    if (!isGuest && firebaseUser) void syncHomeZone(city.id);
   };
 
   useEffect(() => {
@@ -2834,6 +2838,17 @@ function MainAppContent() {
 
       {/* Écran de sécurité unique : 16 ans minimum */}
       <AgeGate isGuest={isGuest} user={user} firebaseUser={firebaseUser} isFounder={isSuperFounder} />
+
+      {/* Carte de bienvenue (module caché par défaut) : s'affiche seulement après la confirmation de l'âge */}
+      <WelcomeSetupCard
+        isGuest={isGuest}
+        firebaseUser={firebaseUser}
+        isFounder={isSuperFounder}
+        userId={user?.id}
+        cityName={selectedCity.name}
+        onOpenZoneSelector={() => setIsZoneModalOpen(true)}
+        onOpenMap={() => changeTab('map')}
+      />
 
       {/* Existing User Legal Consent Notice (Non-blocking) */}
       <LegalConsentBanner

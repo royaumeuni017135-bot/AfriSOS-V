@@ -165,6 +165,8 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
                 <Row k={<span className="flex items-center gap-1"><Mail className="w-3 h-3" />E-mail</span> } v={<>{acc.email || '—'} {data.auth && <span className={`text-[10px] ${data.auth.emailVerified ? 'text-emerald-600' : 'text-amber-600'}`}>{data.auth.emailVerified ? '✓ vérifié' : 'non vérifié'}</span>}</>} />
                 <Row k={<span className="flex items-center gap-1"><Phone className="w-3 h-3" />Téléphone</span> } v={acc.phone ? <>{acc.phone} <span className={`text-[10px] ${acc.phoneVerified ? 'text-emerald-600' : 'text-gray-500'}`}>{acc.phoneVerified ? '✓ vérifié' : 'non vérifié'}</span></> : '—'} />
                 <Row k={<span className="flex items-center gap-1"><MapPin className="w-3 h-3" />Ville</span> } v={acc.city || '—'} />
+                <Row k="Quartier choisi" v={acc.homeZone || 'Pas encore choisi'} />
+                <Row k="Notifications" v={(data.notifications?.devices || 0) > 0 ? `Activées (${data.notifications.devices} appareil${data.notifications.devices > 1 ? 's' : ''})` : 'Non activées'} />
                 <Row k="Connexion via" v={data.auth?.providers?.length ? data.auth.providers.map((p: string) => p.replace('.com', '')).join(', ') : '—'} />
                 <Row k="Confiance" v={<>{acc.trustScore ?? user.trustScore}% {trustIndex !== null && <span className="text-[10px] text-gray-500">· fiabilité {trustIndex}/100</span>}</>} />
                 <Row k="Abonnement" v={data.money.subscription ? `${data.money.subscription.plan || '—'} (${data.money.subscription.status || '—'})` : 'Aucun'} />

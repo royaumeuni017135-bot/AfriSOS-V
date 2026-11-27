@@ -10382,9 +10382,13 @@ app.get("/api/age/status", async (req, res) => {
     if (!adminDb) return res.status(500).json({ error: "Base de données non initialisée" });
     const snap = await adminDb.collection("users").doc(authUser.uid).get();
     const d: any = snap.exists ? snap.data() : {};
+    const createdMs = Date.parse(String(d?.createdAt?.toDate ? d.createdAt.toDate().toISOString() : d?.createdAt || ""));
     return res.json({
       confirmed: typeof d?.birthYear === "number" && !!d?.ageConfirmedAt,
-      refused: !!d?.ageRefusedAt && !d?.ageConfirmedAt
+      refused: !!d?.ageRefusedAt && !d?.ageConfirmedAt,
+      // Carte de bienvenue : seulement pour un compte récent (30 jours) qui ne l'a pas encore terminée
+      welcomePending: !d?.welcomeDoneAt && Number.isFinite(createdMs) && Date.now() - createdMs < 30 * 24 * 3600 * 1000,
+      homeZoneId: typeof d?.homeZoneId === "string" ? d.homeZoneId : ""
     });
   } catch (err: any) {
     return res.status(500).json({ error: "Erreur interne" });
@@ -10421,6 +10425,45 @@ app.post("/api/age/confirm", async (req, res) => {
     return res.json({ success: true, allowed: true, needsParent: age < 18 });
   } catch (err: any) {
     console.error("[POST /api/age/confirm Error]:", err?.message || err);
+    return res.status(500).json({ error: "Erreur interne" });
+  }
+});
+
+// Quartier choisi par la personne (enregistré sur le compte, visible du Fondateur dans le dossier).
+app.post("/api/profile/home-zone", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+    if (!adminDb) return res.status(500).json({ error: "Base de données non initialisée" });
+    const cityId = String(req.body?.cityId || "").trim();
+    const preset: any = (OUTAGE_CITY_PRESETS as any[]).find((c) => c && c.id === cityId);
+    if (!preset) return res.status(400).json({ error: "Zone inconnue." });
+    const allowed = (await consumeFirestoreRateLimit({ scope: "home-zone", subject: authUser.uid, max: 30, windowMs: 3600_000 } as any)).allowed;
+    if (!allowed) return res.status(429).json({ error: "Trop de changements. Réessaie plus tard." });
+    const rawDistrict = String(req.body?.district || "").trim().slice(0, 60);
+    const district = rawDistrict && Array.isArray(preset.districts) && preset.districts.includes(rawDistrict) ? rawDistrict : "";
+    await adminDb.collection("users").doc(authUser.uid).set({
+      homeZoneId: preset.id,
+      homeZoneName: String(preset.name || "").slice(0, 60),
+      homeZoneDistrict: district,
+      homeZoneAt: new Date().toISOString()
+    }, { merge: true });
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error("[POST /api/profile/home-zone Error]:", err?.message || err);
+    return res.status(500).json({ error: "Erreur interne" });
+  }
+});
+
+// La carte de bienvenue a été terminée ou passée : on ne la remontre plus (sur aucun appareil).
+app.post("/api/profile/welcome-done", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+    if (!adminDb) return res.status(500).json({ error: "Base de données non initialisée" });
+    await adminDb.collection("users").doc(authUser.uid).set({ welcomeDoneAt: new Date().toISOString() }, { merge: true });
+    return res.json({ success: true });
+  } catch (err: any) {
     return res.status(500).json({ error: "Erreur interne" });
   }
 });
