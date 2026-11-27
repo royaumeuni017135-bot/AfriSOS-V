@@ -468,7 +468,11 @@ service cloud.firestore {
 
     // Official Alerts collection (AfriSOS Alerts Phase B5)
     match /alerts/{alertId} {
-      allow get, list: if true;
+      // Brouillons (DRAFT) et alertes en attente (PENDING_REVIEW) : lisibles seulement par leur auteur et le Fondateur.
+      // Les alertes publiées restent visibles de tous (invités compris).
+      allow get, list: if resource.data.status in ['ACTIVE', 'ACKNOWLEDGED', 'UPDATED', 'RESOLVED', 'EXPIRED', 'CANCELLED']
+        || isFounder()
+        || (isAuthenticated() && resource.data.get('createdBy', '') == request.auth.uid);
       allow create: if isFounder() || (
         isAuthenticated() && !hasUnverifiedEmail() &&
         isValidAlert(request.resource.data) &&
@@ -1225,6 +1229,9 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
     }
+    // Coffre des variables (serveur seulement) : aucun accès depuis l'application
+    match /founderVault/{docId} { allow read, write: if false; }
+    match /founderVaultAudit/{docId} { allow read, write: if false; }
   }
 }
 

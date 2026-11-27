@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { isSupremeFounder, useSupremeFounderClaim } from '../../config/founder';
 import { NotificationsDiagnostic } from './NotificationsDiagnostic';
 import { ContactConfigCard } from './ContactConfigCard';
+import { EnvCheckCard } from './EnvCheckCard';
 
 interface AuditLog {
   id: string;
@@ -353,6 +354,8 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
 
       {/* Module de Gouvernance du Contact & Support Officiel (appSettings/contact) */}
       <ContactConfigCard onNotify={(msg) => triggerQuickAction(msg)} />
+
+      <EnvCheckCard />
 
       {/* Écran Diagnostic des Notifications & Compteurs Fondateur */}
       <NotificationsDiagnostic />

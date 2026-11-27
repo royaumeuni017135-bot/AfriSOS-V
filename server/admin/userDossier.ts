@@ -277,6 +277,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       const credits = await safe(async () => { const s = await db.collection("creditAccounts").doc(uid).get(); return s.exists ? Number(s.data()?.availableCredits || 0) : 0; }, 0);
       const sub = await safe(async () => { const s = await db.collection("subscriptions").doc(uid).get(); return s.exists ? s.data() : null; }, null as any);
       const trust = await safe(async () => { const s = await db.collection("userTrust").doc(uid).get(); return s.exists ? s.data() : null; }, null as any);
+      const pushDevices = await safe(async () => (await db.collection("users").doc(uid).collection("push_tokens").get()).size, 0);
       const trash = await safe(async () => { const s = await db.collection("accountTrash").doc(uid).get(); return s.exists ? s.data() : null; }, null as any);
 
       return res.json({
@@ -290,6 +291,8 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
           phone: maskPhone(u.phone || u.phoneNumber),
           phoneVerified: !!(u.phoneVerified || u.isPhoneVerified),
           city: clip(u.city || u.location?.city, 60),
+          homeZone: clip([u.homeZoneName, u.homeZoneDistrict].filter(Boolean).join(" · "), 100),
+          homeZoneAt: iso(u.homeZoneAt),
           role: clip(u.role, 30), status: u.status === "SUSPENDED" ? "SUSPENDED" : "ACTIVE",
           accountStatus: clip(u.accountStatus, 30),
           createdAt: iso(u.createdAt) || authInfo?.createdAt || "",
@@ -300,6 +303,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
           deletionScheduledFor: iso(u.deletionScheduledFor),
         },
         auth: authInfo,
+        notifications: { devices: Number(pushDevices) || 0 },
         activity: {
           publicationsCount: pubCount, incidentsCount: incCount, sosCount, feedbackCount,
           recentPublications: pubs.sort(byDate).slice(0, 8).map((p: any) => ({

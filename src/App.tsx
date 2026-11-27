@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { isCityNotDeployed, notDeployedMessage } from './utils/cityAccess';
+import { loadSavedCity, saveCityLocally, syncHomeZone } from './utils/homeZone';
 import { X } from 'lucide-react';
 import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
 import { SentinelPassVerificationView } from './components/Views/SentinelPassVerificationView';
@@ -14,31 +15,18 @@ import { DesktopRightPanel } from './components/Navigation/DesktopRightPanel';
 import { ViewScrollContainer, resetViewScrollPosition, requestScrollRestore } from './components/Navigation/ViewScrollContainer';
 import { resetPageScrollPosition } from './components/Navigation/PageContainer';
 import { HomeView } from './components/Views/HomeView';
-import { MapView } from './components/Views/MapView';
-import { ReportView } from './components/Views/ReportView';
 import { ReportBottomSheet } from './components/Views/ReportBottomSheet';
-import { AlertsView } from './components/Views/AlertsView';
-import { ProfileView } from './components/Views/ProfileView';
-import { NotificationsView } from './components/Views/NotificationsView';
 import { CommunicationsView } from './components/Views/CommunicationsView';
 
-import { CopilotView } from './components/Views/CopilotView';
-import { SentinelView } from './components/Views/SentinelView';
 import { FounderTab } from './components/founder/founderTypes';
 import { SharedPositionView } from './components/Views/SharedPositionView';
 import { SettingsView } from './components/Views/SettingsView';
 import { LegalConsentBanner } from './components/LegalConsentBanner';
 import { AgeGate } from './components/AgeGate';
-import { HelpSupportView } from './components/Views/HelpSupportView';
-import { SupportChatView } from './components/Views/SupportChatView';
-import { PublicationsView } from './components/Views/PublicationsView';
-import { MyPublicationsView } from './components/Views/MyPublicationsView';
+import { WelcomeSetupCard } from './components/WelcomeSetupCard';
 import { ExpiredView } from './components/Views/ExpiredView';
 import { AnnouncementDetailView } from './components/Views/AnnouncementDetailView';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { BugReportView } from './components/Views/BugReportView';
-import { SuggestionView } from './components/Views/SuggestionView';
-import { ScamReportView } from './components/Views/ScamReportView';
 import { PrefillReportDraftParams } from './services/copilotActions';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal, TrustedContactConfirmPublicView } from './components/SOSModal';
@@ -127,6 +115,21 @@ import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
 
 // Écrans secondaires chargés à la demande (démarrage plus rapide)
+// Grands écrans (non affichés au premier démarrage) : chargés à la demande
+const ProfileView = lazyView(() => import('./components/Views/ProfileView').then((m) => ({ default: m.ProfileView })));
+const SentinelView = lazyView(() => import('./components/Views/SentinelView').then((m) => ({ default: m.SentinelView })));
+const CopilotView = lazyView(() => import('./components/Views/CopilotView').then((m) => ({ default: m.CopilotView })));
+const MapView = lazyView(() => import('./components/Views/MapView').then((m) => ({ default: m.MapView })));
+const ReportView = lazyView(() => import('./components/Views/ReportView').then((m) => ({ default: m.ReportView })));
+const ScamReportView = lazyView(() => import('./components/Views/ScamReportView').then((m) => ({ default: m.ScamReportView })));
+const HelpSupportView = lazyView(() => import('./components/Views/HelpSupportView').then((m) => ({ default: m.HelpSupportView })));
+const SupportChatView = lazyView(() => import('./components/Views/SupportChatView').then((m) => ({ default: m.SupportChatView })));
+const PublicationsView = lazyView(() => import('./components/Views/PublicationsView').then((m) => ({ default: m.PublicationsView })));
+const MyPublicationsView = lazyView(() => import('./components/Views/MyPublicationsView').then((m) => ({ default: m.MyPublicationsView })));
+const BugReportView = lazyView(() => import('./components/Views/BugReportView').then((m) => ({ default: m.BugReportView })));
+const SuggestionView = lazyView(() => import('./components/Views/SuggestionView').then((m) => ({ default: m.SuggestionView })));
+const NotificationsView = lazyView(() => import('./components/Views/NotificationsView').then((m) => ({ default: m.NotificationsView })));
+const AlertsView = lazyView(() => import('./components/Views/AlertsView').then((m) => ({ default: m.AlertsView })));
 const FounderTrapView = lazyView(() => import('./components/founder/FounderTrapView').then((m) => ({ default: m.FounderTrapView })));
 const SuperFounderDashboardView = lazyView(() => import('./components/Views/SuperFounderDashboardView').then((m) => ({ default: m.SuperFounderDashboardView })));
 const SovereignReportView = lazyView(() => import('./components/founder/SovereignReportView').then((m) => ({ default: m.SovereignReportView })));
@@ -287,7 +290,7 @@ function MainAppContent() {
   const [fontFamily, setFontFamily] = useState<FontFamily>(getStoredFontFamily());
 
   // City & Navigation state
-  const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
+  const [selectedCity, setSelectedCity] = useState<CityPreset>(() => loadSavedCity(CITY_PRESETS) || CITY_PRESETS[0]); // Zone gardée, sinon Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [navBarPosition, setNavBarPosition] = useState<NavBarPosition>(() =>
     NavigationConfigService.getInitialPosition()
@@ -416,6 +419,8 @@ function MainAppContent() {
       return;
     }
     setSelectedCity(city);
+    saveCityLocally(city.id);
+    if (!isGuest && firebaseUser) void syncHomeZone(city.id);
   };
 
   useEffect(() => {
@@ -2833,6 +2838,17 @@ function MainAppContent() {
 
       {/* Écran de sécurité unique : 16 ans minimum */}
       <AgeGate isGuest={isGuest} user={user} firebaseUser={firebaseUser} isFounder={isSuperFounder} />
+
+      {/* Carte de bienvenue (module caché par défaut) : s'affiche seulement après la confirmation de l'âge */}
+      <WelcomeSetupCard
+        isGuest={isGuest}
+        firebaseUser={firebaseUser}
+        isFounder={isSuperFounder}
+        userId={user?.id}
+        cityName={selectedCity.name}
+        onOpenZoneSelector={() => setIsZoneModalOpen(true)}
+        onOpenMap={() => changeTab('map')}
+      />
 
       {/* Existing User Legal Consent Notice (Non-blocking) */}
       <LegalConsentBanner

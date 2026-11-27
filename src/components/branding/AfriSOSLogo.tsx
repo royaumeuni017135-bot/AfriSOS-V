@@ -47,7 +47,7 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
   const animClass = animated ? 'animate-pulse' : '';
 
   // Master High-Resolution Transparent Assets
-  const symbolSrc = '/branding/afrisos-symbol-dark.png';
+  const symbolSrc = '/branding/afrisos-symbol-dark-384.png'; // version légère (139 Ko au lieu de 1,1 Mo), même logo
   const fallbackSvg = '/branding/afrisos-symbol.svg';
 
   const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {

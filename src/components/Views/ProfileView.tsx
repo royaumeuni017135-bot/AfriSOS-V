@@ -6,6 +6,7 @@ import { resetViewScrollPosition } from '../Navigation/ViewScrollContainer';
 import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
 import { 
+  Bookmark, 
   ShieldCheck, 
   Award, 
   Trophy, 
@@ -401,6 +402,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // App navigation state
   const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'sentinel_space' | 'official'>('overview');
   const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
+  // Publications enregistrées (bouton « Enregistrer dans les favoris » du fil)
+  const [savedPubsTick, setSavedPubsTick] = useState(0);
+  const savedPubs = useMemo(() => {
+    if (!user?.id || user.id === 'guest_user_id') return [];
+    try {
+      const ids = PublicationService.getSavedPublicationIds(user.id);
+      if (!ids.length) return [];
+      const visible = PublicationService.getPublicationsForUser(user.id, user.email);
+      const byId = new Map(visible.map(p => [p.id, p]));
+      return ids.map(id => byId.get(id)).filter(Boolean) as any[];
+    } catch { return []; }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.email, savedPubsTick, activeTab]);
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
   const [realLeaderboard, setRealLeaderboard] = useState<any[]>([]);
 
@@ -2978,11 +2992,56 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               ))
             )}
           </div>
+
+          <div className="flex items-center justify-between px-1 pt-2">
+            <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Publications enregistrées</h2>
+            <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400">{savedPubs.length}</span>
+          </div>
+          <div className="space-y-2.5">
+            {savedPubs.length === 0 ? (
+              <div className="p-6 text-center bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-850 rounded-3xl text-xs text-gray-500 dark:text-gray-400">
+                Aucune publication enregistrée. Touchez « Enregistrer dans les favoris » sur une publication pour la retrouver ici.
+              </div>
+            ) : (
+              savedPubs.map((pub: any) => (
+                <div key={pub.id} className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 flex items-start justify-between gap-3 shadow-sm">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/25 text-[#D4AF37] shrink-0">
+                      <Bookmark className="w-4 h-4 fill-current" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-xs font-black text-gray-900 dark:text-white truncate">{pub.title || pub.caption || 'Publication'}</h3>
+                      <p className="text-[10px] text-gray-500 dark:text-gray-400 line-clamp-2 leading-normal mt-0.5">{pub.details || pub.caption}</p>
+                      <p className="text-[10px] text-gray-400 mt-1 truncate">
+                        {pub.authorName || 'Citoyen'}{pub.createdAt ? ` • ${new Date(pub.createdAt).toLocaleDateString('fr-FR')}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => { PublicationService.toggleSavePublication(pub.id, user.id); setSavedPubsTick(n => n + 1); }}
+                    className="p-2.5 rounded-lg text-red-500 hover:bg-red-500/10 shrink-0 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+                    title="Retirer des favoris"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
-      {/* TAB 4: Leaderboard */}
+      {/* TAB 4: Leaderboard — bientôt disponible */}
       {activeTab === 'leaderboard' && showProgression && (
+        <div className="p-8 text-center bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-850 rounded-3xl space-y-2 animate-in fade-in duration-150">
+          <Trophy className="w-8 h-8 mx-auto text-[#D4AF37]" />
+          <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Classement</h2>
+          <p className="text-xs text-gray-500 dark:text-gray-400">Pas encore disponible. Bientôt disponible !</p>
+        </div>
+      )}
+
+      {/* Ancien classement (gardé, désactivé tant que le classement n'est pas prêt) */}
+      {false && activeTab === 'leaderboard' && showProgression && (
         <div className="space-y-4 animate-in fade-in duration-150">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Classement National</h2>
@@ -3296,7 +3355,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       />
 
       {/* Roue Fondateur : activer / masquer la Boutique de style depuis le profil */}
-      <FounderModuleGear ids={['referral_share', 'style_shop', 'wheel_fortune', 'outage_radar_card', 'report_scam_hint', 'partner_reputation', 'partner_choice']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨), Roue à jetons (bouton 🎡), Radar des coupures (accueil), Alerte anti-arnaque (signalement) et Réputation des prestataires : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
+      <FounderModuleGear ids={['referral_share', 'style_shop', 'wheel_fortune', 'outage_radar_card', 'report_scam_hint', 'scam_photo_check', 'partner_reputation', 'partner_choice']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨), Roue à jetons (bouton 🎡), Radar des coupures (accueil), Alerte anti-arnaque (signalement), Vérification de capture (10 jetons) et Réputation des prestataires : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
 
       {/* Boutique de style Modal */}
       <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} onChanged={() => { if (onUserDataChanged) onUserDataChanged(); }} />

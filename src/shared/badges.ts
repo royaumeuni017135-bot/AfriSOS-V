@@ -49,6 +49,9 @@ export const BADGE_CATEGORY_LABELS: Record<BadgeCategory, { label: string; icon:
 
 export const BADGE_CATEGORIES = BADGE_CATEGORY_LABELS;
 
+// Jamais d'encouragement à signaler pour gagner un badge : on ne signale que ce qui est réel.
+const REPORT_BADGE_HINT = 'Se débloque naturellement quand tu signales un vrai danger. Ne signale que ce qui est réel.';
+
 export const ALL_BADGES: BadgeDefinition[] = [
   // ==========================================
   // 1. SIGNALEMENTS (reporter)
@@ -65,7 +68,7 @@ export const ALL_BADGES: BadgeDefinition[] = [
       type: 'reports',
       target: 1,
       unit: 'signalement',
-      actionText: 'Publier 1 premier signalement utile sur le réseau'
+      actionText: REPORT_BADGE_HINT
     },
     defaultCongrats: 'Bravo pour votre premier signalement civique ! Votre vigilance renforce la sécurité de tous.'
   },
@@ -81,7 +84,7 @@ export const ALL_BADGES: BadgeDefinition[] = [
       type: 'reports',
       target: 5,
       unit: 'signalements',
-      actionText: 'Publier 5 signalements validés dans votre zone'
+      actionText: REPORT_BADGE_HINT
     },
     defaultCongrats: 'Félicitations pour vos 5 signalements validés ! Votre contribution citoyenne est précieuse.'
   },
@@ -97,7 +100,7 @@ export const ALL_BADGES: BadgeDefinition[] = [
       type: 'reports',
       target: 10,
       unit: 'signalements',
-      actionText: 'Publier 10 signalements validés'
+      actionText: REPORT_BADGE_HINT
     },
     defaultCongrats: '10 signalements validés ! Vous êtes une vigie essentielle pour la communauté.'
   },
@@ -113,7 +116,7 @@ export const ALL_BADGES: BadgeDefinition[] = [
       type: 'reports',
       target: 25,
       unit: 'signalements',
-      actionText: 'Publier 25 signalements validés'
+      actionText: REPORT_BADGE_HINT
     },
     defaultCongrats: '25 signalements ! Vous êtes un véritable gardien de quartier dévoué et exemplaire.'
   },
@@ -129,7 +132,7 @@ export const ALL_BADGES: BadgeDefinition[] = [
       type: 'reports',
       target: 50,
       unit: 'signalements',
-      actionText: 'Publier 50 signalements validés'
+      actionText: REPORT_BADGE_HINT
     },
     defaultCongrats: '50 signalements utiles ! Respect total pour votre engagement exceptionnel.'
   },
@@ -663,7 +666,7 @@ export const ALL_BADGES: BadgeDefinition[] = [
       type: 'reports',
       target: 100,
       unit: 'signalements',
-      actionText: 'Publier 100 signalements validés'
+      actionText: REPORT_BADGE_HINT
     },
     defaultCongrats: '100 signalements ! Une constance de fer au service de tous.'
   },
@@ -679,7 +682,7 @@ export const ALL_BADGES: BadgeDefinition[] = [
       type: 'reports',
       target: 3,
       unit: 'signalements',
-      actionText: 'Publier 3 signalements validés'
+      actionText: REPORT_BADGE_HINT
     },
     defaultCongrats: '3 signalements ! Vous prenez le pli de la vigilance.'
   },

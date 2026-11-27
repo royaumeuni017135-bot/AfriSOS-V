@@ -259,6 +259,22 @@ export interface AuthContextType {
   refreshUserProfile: () => Promise<void>;
 }
 
+/** Identifiant aléatoire de cet appareil (sert seulement à limiter les envois de SMS ; aucune donnée personnelle). */
+function getOrCreateDeviceId(): string {
+  try {
+    let id = localStorage.getItem('afrisos_device_id') || '';
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(id)) {
+      const bytes = new Uint8Array(18);
+      crypto.getRandomValues(bytes);
+      id = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('afrisos_device_id', id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -1644,7 +1660,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const resp = await fetch('/api/auth/phone/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: normalized })
+        body: JSON.stringify({ phone: normalized, deviceId: getOrCreateDeviceId() })
       });
       const data: any = await resp.json().catch(() => ({}));
       if (resp.ok && data?.success) {
