@@ -327,6 +327,26 @@ app.post("/api/csp-report", express.json({ type: ["application/json", "applicati
   res.sendStatus(204);
 });
 
+// Pages de connexion Firebase servies sous notre propre domaine (/__/auth/* et /__/firebase/init.json) :
+// la connexion Google affiche alors « afrisos.online » au lieu du nom technique firebaseapp.com.
+// Adresse fixe côté Firebase (aucune adresse choisie par l'utilisateur) ; placé avant helmet : ces pages gardent leurs propres en-têtes.
+const FIREBASE_AUTH_UPSTREAM = "https://afri-3e790.firebaseapp.com";
+app.get(/^\/__\/(auth\/[A-Za-z0-9_.\-\/]*|firebase\/init\.json)$/, async (req, res) => {
+  try {
+    if (req.path.includes("..")) return res.sendStatus(400);
+    const r = await fetch(FIREBASE_AUTH_UPSTREAM + req.originalUrl, { signal: AbortSignal.timeout(8000), redirect: "follow" });
+    const body = Buffer.from(await r.arrayBuffer());
+    const ct = r.headers.get("content-type");
+    if (ct) res.setHeader("Content-Type", ct);
+    const cc = r.headers.get("cache-control");
+    if (cc) res.setHeader("Cache-Control", cc);
+    res.status(r.status).send(body);
+  } catch (err: any) {
+    console.error("[firebase-auth-proxy]", err?.message || err);
+    res.status(502).send("Connexion momentanément indisponible.");
+  }
+});
+
 const inlineScriptHashes = process.env.NODE_ENV === "production" ? getInlineScriptHashes() : [];
 
 app.use(helmet({
