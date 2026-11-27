@@ -5,6 +5,7 @@ import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphae
 import express from "express";
 import { proximity as proximityOf } from "./src/shared/partnerMatching";
 import { canonicalZone, outagePostId, outagePostContent } from "./src/shared/outageZones";
+import { ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, isNewProSector } from "./src/shared/businessSectors";
 import { CITY_PRESETS as OUTAGE_CITY_PRESETS } from "./src/data/locations";
 import helmet from "helmet";
 import path from "path";
@@ -47,6 +48,7 @@ import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/flee
 import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
 import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/security/founderGate";
 import { registerEnvVaultRoutes } from "./server/security/envVault";
+import { registerFamilyTripRoutes } from "./server/family/tripAlerts";
 import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
 import { registerUserDossierRoutes } from "./server/admin/userDossier";
 import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
@@ -7175,6 +7177,27 @@ registerScamPhotoRoutes(app, {
   },
   getAi: () => getGeminiClient(),
   lookupScam: (items) => lookupScamCommunity(items)
+});
+
+registerFamilyTripRoutes(app, {
+  getDb: () => adminDb,
+  authenticate: (r) => authenticateFirebaseRequest(r),
+  rejectIfEmailUnverified: (rs, u) => rejectIfEmailUnverified(rs, u),
+  moduleAllowed: (r) => assertModuleOperationalForCitizen(r, "family_trip_alerts", "Protection des proches (trajet)", { parentId: "family", defaultStatus: "HIDDEN" }),
+  rateLimit: async (scope, subject, max, windowMs) => {
+    try { return (await consumeFirestoreRateLimit({ scope, subject, max, windowMs } as any)).allowed; } catch { return false; }
+  },
+  sendPush: async (uid, payload) => {
+    if (!adminDb || !vapidKeys || !vapidKeys.publicKey || !vapidKeys.privateKey || isBackgroundJobsDisabled) return;
+    const tokensSnap = await adminDb.collection("users").doc(uid).collection("push_tokens").get();
+    if (tokensSnap.empty) return;
+    webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+    const body = JSON.stringify({ title: payload.title, body: payload.body, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", tag: payload.tag, data: { url: payload.url, route: "notifications", type: "family_trip" } });
+    for (const d of tokensSnap.docs) {
+      const sub: any = d.data();
+      if (sub && sub.endpoint && sub.keys) await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, body).catch(() => {});
+    }
+  }
 });
 
 app.post("/api/scam/report", async (req, res) => {
@@ -18394,24 +18417,9 @@ async function startServer() {
 
   // ==================== PRO BUSINESS API ====================
 
-  const ALLOWED_PRO_SECTORS = [
-    "Transport",
-    "Livraison",
-    "VTC",
-    "Taxi",
-    "Logistique",
-    "Autre"
-  ];
+  const ALLOWED_PRO_SECTORS = ALL_PRO_SECTORS;
 
-  const ALLOWED_VEHICLE_TYPES = [
-    "Taxi",
-    "VTC",
-    "Moto",
-    "Voiture",
-    "Camion",
-    "Livraison",
-    "Autre"
-  ];
+  const ALLOWED_VEHICLE_TYPES = ALL_VEHICLE_TYPES;
 
   const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER"];
 
@@ -18521,6 +18529,12 @@ async function startServer() {
 
       if (typeof sector !== "string" || !ALLOWED_PRO_SECTORS.includes(sector)) {
         return res.status(400).json({ error: "Secteur d'activité non valide." });
+      }
+      if (isNewProSector(sector)) {
+        const sectorGate = await assertModuleOperationalForCitizen(req, "business_sectors", "Secteurs entreprise", { defaultStatus: "HIDDEN" });
+        if (!sectorGate.allowed) {
+          return res.status(sectorGate.status || 403).json({ error: sectorGate.error || "Ce secteur n'est pas encore disponible." });
+        }
       }
 
       let trimmedRccm: string | null = null;

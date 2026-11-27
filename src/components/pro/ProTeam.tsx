@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Users, UserPlus, Crown, Sparkles, AlertCircle, ChevronDown, ChevronUp, Copy, Check, Car } from 'lucide-react';
 import { BusinessMember, SubscriptionPlanId } from '../../types';
 import { ProButton, ProTrashButton } from './ProButton';
+import { getSectorVocab } from '../../shared/businessSectors';
 
 interface ProTeamProps {
   members: BusinessMember[];
@@ -13,6 +14,7 @@ interface ProTeamProps {
   onDeleteMember: (member: BusinessMember) => void;
   onOpenPlans: () => void;
   isSubmitting?: boolean;
+  sector?: string | null;
 }
 
 export const ProTeam: React.FC<ProTeamProps> = ({
@@ -23,8 +25,10 @@ export const ProTeam: React.FC<ProTeamProps> = ({
   onInviteMember,
   onDeleteMember,
   onOpenPlans,
-  isSubmitting = false
+  isSubmitting = false,
+  sector
 }) => {
+  const vocab = getSectorVocab(sector);
   const [isOpen, setIsOpen] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
   const isLimitReached = members.length >= maxMembers;
@@ -62,7 +66,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
       default:
         return (
           <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-500/30">
-            Chauffeur / Agent
+            {getSectorVocab(sector).memberRole}
           </span>
         );
     }
@@ -184,7 +188,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
                   </p>
                   {m.assignedVehicleName && (
                     <p className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37] font-mono mt-1 flex items-center gap-1">
-                      <Car className="w-3 h-3" /> Véhicule : <strong>{m.assignedVehicleName}</strong>
+                      <Car className="w-3 h-3" /> {vocab.unitPrefix}<strong>{m.assignedVehicleName}</strong>
                     </p>
                   )}
                 </div>

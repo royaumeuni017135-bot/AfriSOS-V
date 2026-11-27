@@ -1,0 +1,180 @@
+// Protection des proches pendant un trajet (Cercle familial).
+// - Au départ, la personne choisit QUELS proches du cercle sont prévenus (personne n'est prévenu sans son choix).
+// - Les proches reçoivent une notification de départ (dans l'application + notification du téléphone).
+// - L'avertissement d'arrivée est facultatif : c'est la personne qui décide, au départ.
+// - Un proche qui a coupé « alertes de trajet » dans ses réglages n'est jamais prévenu.
+// - Seuls les membres actifs du même cercle peuvent être prévenus ; aucune position n'est envoyée ici.
+import type express from "express";
+
+export interface FamilyTripDeps {
+  getDb: () => any;
+  authenticate: (req: express.Request) => Promise<{ uid: string } | null>;
+  rejectIfEmailUnverified: (res: express.Response, user: any) => boolean;
+  moduleAllowed: (req: express.Request) => Promise<{ allowed: boolean; status?: number; error?: string }>;
+  rateLimit: (scope: string, subject: string, max: number, windowMs: number) => Promise<boolean>;
+  /** Notification du téléphone (silencieuse en cas d'échec). */
+  sendPush: (uid: string, payload: { title: string; body: string; tag: string; url: string }) => Promise<void>;
+  now?: () => Date;
+}
+
+export const MAX_TRIP_RECIPIENTS = 10;
+
+const clean = (value: unknown, max: number): string =>
+  String(value ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+
+const SAFE_KEY = /^[A-Za-z0-9_-]{6,64}$/;
+
+export function firstNameOf(full: unknown): string {
+  const n = clean(full, 80).split(" ")[0];
+  return n || "Un proche";
+}
+
+export function tripIdFor(uid: string, tripKey: string): string {
+  return `ft_${uid.slice(0, 12)}_${tripKey}`;
+}
+
+/** Texte de départ / arrivée / arrêt (sans position, sans détail inutile). */
+export function tripMessages(kind: "START" | "ARRIVED" | "CANCELLED", name: string, origin: string, dest: string, notifyArrival: boolean) {
+  if (kind === "START") {
+    return {
+      title: `🛡️ ${name} est en route`,
+      body: `${name} a quitté ${origin || "son point de départ"} pour aller à ${dest || "sa destination"}.${notifyArrival ? " Tu seras prévenu(e) à son arrivée." : ""}`
+    };
+  }
+  if (kind === "ARRIVED") {
+    return { title: `🏁 ${name} est bien arrivé(e)`, body: `${name} est arrivé(e) à ${dest || "destination"}.` };
+  }
+  return { title: `${name} a arrêté le suivi de son trajet`, body: `${name} a mis fin au suivi de son trajet vers ${dest || "sa destination"}.` };
+}
+
+export function registerFamilyTripRoutes(app: express.Express, deps: FamilyTripDeps) {
+  const nowIso = () => (deps.now ? deps.now() : new Date()).toISOString();
+
+  async function notify(db: any, rid: string, id: string, kind: "START" | "ARRIVED" | "CANCELLED", name: string, trip: any, circleId: string) {
+    const m = tripMessages(kind, name, trip.originName, trip.destinationName, !!trip.notifyArrival);
+    try {
+      await db.collection("users").doc(rid).collection("notifications").doc(id).set({
+        id,
+        title: m.title,
+        message: m.body,
+        type: "activity",
+        severity: "faible",
+        iconName: "Users",
+        read: false,
+        createdAt: nowIso(),
+        metadata: { kind: "family_trip", circleId, tripId: trip.id, ownerId: trip.ownerId }
+      }, { merge: true });
+    } catch { /* non bloquant */ }
+    try {
+      await deps.sendPush(rid, { title: m.title, body: m.body, tag: `afrisos_family_trip_${trip.id}`, url: "/?route=notifications" });
+    } catch { /* non bloquant */ }
+  }
+
+  app.post("/api/family/trip/start", async (req, res) => {
+    try {
+      const user = await deps.authenticate(req);
+      if (!user?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (deps.rejectIfEmailUnverified(res, user)) return;
+      const gate = await deps.moduleAllowed(req);
+      if (!gate.allowed) return res.status(gate.status || 403).json({ success: false, error: gate.error || "Fonction indisponible." });
+      if (!(await deps.rateLimit("family_trip_start", user.uid, 20, 3600_000))) {
+        return res.status(429).json({ success: false, error: "Trop de départs en peu de temps. Réessaie plus tard." });
+      }
+      const db = deps.getDb();
+      if (!db) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+
+      const circleId = clean(req.body?.circleId, 128);
+      const tripKey = String(req.body?.tripKey || "");
+      const rawIds: unknown = req.body?.recipientIds;
+      if (!circleId || !SAFE_KEY.test(tripKey) || !Array.isArray(rawIds)) {
+        return res.status(400).json({ success: false, error: "Requête invalide." });
+      }
+      const recipientIds = Array.from(new Set(rawIds.map((x) => clean(x, 128)).filter(Boolean)));
+      if (recipientIds.length === 0) return res.status(400).json({ success: false, error: "Choisis au moins un proche." });
+      if (recipientIds.length > MAX_TRIP_RECIPIENTS) return res.status(400).json({ success: false, error: `Tu peux prévenir ${MAX_TRIP_RECIPIENTS} proches au maximum.` });
+      const notifyArrival = req.body?.notifyArrival === true;
+      const originName = clean(req.body?.originName, 80);
+      const destinationName = clean(req.body?.destinationName, 80);
+
+      const circleSnap = await db.collection("familyCircles").doc(circleId).get();
+      if (!circleSnap.exists) return res.status(404).json({ success: false, error: "Cercle familial introuvable." });
+      const circle: any = circleSnap.data();
+      if (!(circle.memberIds || []).includes(user.uid)) return res.status(403).json({ success: false, error: "Tu n'es pas membre de ce cercle." });
+      if (circle.status === "BLOCKED") return res.status(403).json({ success: false, error: "Ce cercle familial est suspendu." });
+
+      const members: any[] = Array.isArray(circle.members) ? circle.members : [];
+      const me = members.find((m) => m.userId === user.uid);
+      const ownerName = firstNameOf(me?.name);
+
+      const tripId = tripIdFor(user.uid, tripKey);
+      const tripRef = db.collection("familyTrips").doc(tripId);
+      const existing = await tripRef.get();
+      if (existing.exists) {
+        const t: any = existing.data();
+        if (t.ownerId !== user.uid) return res.status(403).json({ success: false, error: "Refusé." });
+        // Même départ renvoyé (réseau lent) : on ne prévient pas deux fois.
+        return res.json({ success: true, tripId, notified: (t.recipientIds || []).length, skipped: t.skippedCount || 0, already: true });
+      }
+
+      let skipped = 0;
+      const eligible: string[] = [];
+      for (const rid of recipientIds) {
+        const m = members.find((x) => x.userId === rid);
+        const isMember = (circle.memberIds || []).includes(rid);
+        if (rid === user.uid || !m || !isMember || m.status !== "ACTIVE") { skipped++; continue; }
+        if (m.permissions?.routeAlerts === false) { skipped++; continue; }
+        eligible.push(rid);
+      }
+      if (eligible.length === 0) {
+        return res.status(400).json({ success: false, error: "Aucun des proches choisis ne peut être prévenu (ils ont coupé les alertes de trajet ou ne sont plus dans le cercle)." });
+      }
+
+      const trip = {
+        id: tripId, ownerId: user.uid, ownerName, circleId, recipientIds: eligible, skippedCount: skipped,
+        notifyArrival, originName, destinationName, status: "ACTIVE", startedAt: nowIso(), endedAt: null
+      };
+      await tripRef.set(trip);
+      for (const rid of eligible) await notify(db, rid, `ft_start_${tripId}`, "START", ownerName, trip, circleId);
+      return res.json({ success: true, tripId, notified: eligible.length, skipped });
+    } catch (err: any) {
+      console.error("[Family Trip Start Error]:", err?.message || err);
+      return res.status(500).json({ success: false, error: "Impossible de prévenir tes proches pour le moment." });
+    }
+  });
+
+  app.post("/api/family/trip/end", async (req, res) => {
+    try {
+      const user = await deps.authenticate(req);
+      if (!user?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const db = deps.getDb();
+      if (!db) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      const tripId = clean(req.body?.tripId, 128);
+      const status = req.body?.status === "ARRIVED" ? "ARRIVED" : req.body?.status === "CANCELLED" ? "CANCELLED" : "";
+      if (!tripId || !status) return res.status(400).json({ success: false, error: "Requête invalide." });
+      const tripRef = db.collection("familyTrips").doc(tripId);
+      const snap = await tripRef.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "Trajet introuvable." });
+      const trip: any = snap.data();
+      if (trip.ownerId !== user.uid) return res.status(403).json({ success: false, error: "Refusé." });
+      // Une seule fin par trajet (transaction), pour ne jamais prévenir deux fois.
+      const first = await db.runTransaction(async (tx: any) => {
+        const cur = await tx.get(tripRef);
+        if (!cur.exists || cur.data()?.status !== "ACTIVE") return false;
+        tx.update(tripRef, { status, endedAt: nowIso() });
+        return true;
+      });
+      if (!first) return res.json({ success: true, already: true });
+      let notified = 0;
+      if (trip.notifyArrival === true) {
+        for (const rid of trip.recipientIds || []) {
+          await notify(db, rid, `ft_end_${tripId}`, status, firstNameOf(trip.ownerName), trip, trip.circleId);
+          notified++;
+        }
+      }
+      return res.json({ success: true, notified });
+    } catch (err: any) {
+      console.error("[Family Trip End Error]:", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur interne." });
+    }
+  });
+}

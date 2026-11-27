@@ -1,3 +1,5 @@
+import { FamilyTripShare } from '../Family/FamilyTripShare';
+import { FamilyTripAlertService, TripAlertChoice } from '../../services/FamilyTripAlertService';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Navigation, 
@@ -105,6 +107,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
   // Sub-feature hooks
   const routingSub = useSubFeature('trip_routing');
+  const [familyChoice, setFamilyChoice] = useState<TripAlertChoice | null>(null);
   const avoidanceSub = useSubFeature('trip_avoidance');
 
   const [activeTab, setActiveTab] = useState<'plan' | 'favorites' | 'history'>('plan');
@@ -547,11 +550,28 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     setIsLiveTracking(true);
     if (onTripChange) onTripChange(trip);
     setHistoryTrips(ProtectedTripRepository.getTripHistory());
+
+    // Protection des proches : ne bloque jamais le trajet, mais dit honnêtement si ça n'a pas marché.
+    if (familyChoice && familyChoice.recipientIds.length > 0) {
+      const oName = (orig.name || 'Départ').split('(')[0].trim();
+      const dName = (dest.name || 'Destination').split('(')[0].trim();
+      FamilyTripAlertService.start(familyChoice, oName, dName).then((r) => {
+        NotificationService.dispatchNotification({
+          type: 'alert',
+          title: r.ok ? '🛡️ Proches prévenus' : '⚠️ Proches non prévenus',
+          message: r.ok
+            ? `${r.notified} proche${(r.notified || 0) > 1 ? 's' : ''} prévenu${(r.notified || 0) > 1 ? 's' : ''}.${r.skipped ? ` ${r.skipped} n'a pas pu l'être (alertes de trajet coupées).` : ''}`
+            : (r.error || 'Tes proches n\'ont pas été prévenus.'),
+          severity: r.ok ? 'faible' : 'modere'
+        });
+      });
+    }
   };
 
   // Stop Live Tracking
   const handleStopLiveTracking = (status: 'ARRIVED' | 'CANCELLED' = 'ARRIVED') => {
     ProtectedTripRepository.finishActiveTrip(status);
+    void FamilyTripAlertService.end(status);
     setActiveTrip(null);
     setIsLiveTracking(false);
     setSelectedDest(null);
@@ -1166,6 +1186,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   * Indice basé sur les informations AfriSOS disponibles en temps réel. AfriSOS n'assume aucune sécurité absolue et ne remplace pas votre vigilance.
                 </div>
 
+                <FamilyTripShare onChange={setFamilyChoice} />
+
                 {/* ACTIONS BOUTONS */}
                 <div className="grid grid-cols-2 gap-2 pt-2">
                   <button
@@ -1384,6 +1406,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   Sélectionnez votre départ et votre destination dans la liste ou sur la carte pour lancer l'analyse du trajet.
                 </p>
               </div>
+              <FamilyTripShare onChange={setFamilyChoice} />
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"

@@ -1,0 +1,52 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, BASE_PRO_SECTORS, getSectorVocab, sectorChoices, isNewProSector, SECTOR_VOCAB, NEW_PRO_SECTORS } from '../shared/businessSectors';
+
+const read = (p: string) => readFileSync(p, 'utf8');
+
+describe('secteurs entreprise', () => {
+  it('les 6 secteurs d\'origine restent valides', () => {
+    for (const s of BASE_PRO_SECTORS) expect(ALL_PRO_SECTORS).toContain(s);
+    for (const t of ['Taxi', 'VTC', 'Moto', 'Voiture', 'Camion', 'Livraison', 'Autre']) expect(ALL_VEHICLE_TYPES).toContain(t);
+  });
+  it('vocabulaire transport inchangé', () => {
+    const v = getSectorVocab('Transport');
+    expect(v.fleetTitle).toBe('Véhicules de la flotte');
+    expect(v.addUnit).toBe('Ajouter un véhicule');
+    expect(v.assignLabel).toBe('Chauffeur :');
+    expect(getSectorVocab(undefined)).toBe(v);
+    expect(getSectorVocab('inconnu')).toBe(v);
+  });
+  it('chaque nouveau secteur a un vocabulaire et un type par défaut valide', () => {
+    for (const s of NEW_PRO_SECTORS) {
+      const v = SECTOR_VOCAB[s];
+      expect(v).toBeTruthy();
+      expect(v.typeOptions.map((o) => o.value)).toContain(v.defaultType);
+      for (const o of v.typeOptions) expect(ALL_VEHICLE_TYPES).toContain(o.value);
+    }
+  });
+  it('nouveaux secteurs cachés sans le module', () => {
+    const closed = sectorChoices(false).map((o) => o.value);
+    for (const s of NEW_PRO_SECTORS) expect(closed).not.toContain(s);
+    const open = sectorChoices(true).map((o) => o.value);
+    for (const s of NEW_PRO_SECTORS) expect(open).toContain(s);
+    expect(sectorChoices(false, 'Sante').map((o) => o.value)).toContain('Sante');
+    expect(isNewProSector('Sante')).toBe(true);
+    expect(isNewProSector('Taxi')).toBe(false);
+  });
+  it('serveur : module vérifié à la création et à la modification', () => {
+    expect(read('server.ts')).toMatch(/isNewProSector\(sector\)[\s\S]{0,200}"business_sectors"/);
+    expect(read('server/pro/fleetRoutes.ts')).toMatch(/isNewProSector\(sector\)[\s\S]{0,200}"business_sectors"/);
+  });
+  it('module caché par défaut', () => {
+    const s = read('src/config/defaultModules.ts');
+    expect(s).toMatch(/id: 'business_sectors',[\s\S]{0,700}status: 'HIDDEN'/);
+  });
+  it('simulateur Fondateur : secteurs (mode test) et proches (faux cercle, rien envoyé)', () => {
+    const d = read('src/components/Views/ProDashboardView.tsx');
+    expect(d).toMatch(/isTestMode && simState !== null[\s\S]{0,300}Simuler un secteur/);
+    const f = read('src/components/Family/FamilyTripShare.tsx');
+    expect(f).toMatch(/isSuperFounder && !isGuest/);
+    expect(f).toMatch(/rien n'est envoyé pour de vrai/);
+  });
+});
