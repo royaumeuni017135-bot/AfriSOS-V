@@ -16938,6 +16938,64 @@ export const handleSmsDeliveryStatus = async (req: express.Request, res: express
 
 app.post("/api/sms/delivery-status", handleSmsDeliveryStatus);
 
+// GET /api/founder/env-check — Fondateur uniquement. Liste les NOMS des variables Render (jamais les valeurs).
+app.get("/api/founder/env-check", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) { res.status(401).json({ error: "Authentification requise." }); return; }
+    const founderUids = await getFounderUids(authUser);
+    if (!founderUids.has(authUser.uid)) { res.status(403).json({ error: "FORBIDDEN - Reserve aux Fondateurs" }); return; }
+    const known: Array<{ name: string; group: string; level: "obligatoire" | "conseillée" | "facultative" | "interdite"; note?: string }> = [
+      { name: "FIREBASE_SERVICE_ACCOUNT", group: "Base", level: "obligatoire" },
+      { name: "ENGINE_ENCRYPTION_SECRET", group: "Base", level: "obligatoire" },
+      { name: "FOUNDER_EMAIL", group: "Base", level: "obligatoire" },
+      { name: "SUPER_FOUNDER_EMAIL", group: "Base", level: "obligatoire" },
+      { name: "APP_ORIGIN", group: "Base", level: "obligatoire" },
+      { name: "GEMINI_API_KEY", group: "IA", level: "obligatoire" },
+      { name: "VITE_FIREBASE_API_KEY", group: "Base", level: "obligatoire" },
+      { name: "VITE_FIREBASE_PROJECT_ID", group: "Base", level: "obligatoire" },
+      { name: "CLOUDFLARE_R2_ACCOUNT_ID", group: "Fichiers", level: "obligatoire" },
+      { name: "CLOUDFLARE_R2_ACCESS_KEY_ID", group: "Fichiers", level: "obligatoire" },
+      { name: "CLOUDFLARE_R2_SECRET_ACCESS_KEY", group: "Fichiers", level: "obligatoire" },
+      { name: "CLOUDFLARE_R2_BUCKET_NAME", group: "Fichiers", level: "obligatoire" },
+      { name: "CLOUDFLARE_R2_PRIVATE_BUCKET_NAME", group: "Fichiers", level: "obligatoire" },
+      { name: "CLOUDFLARE_R2_PUBLIC_DOMAIN", group: "Fichiers", level: "obligatoire" },
+      { name: "RESEND_API_KEY", group: "Alertes", level: "conseillée" },
+      { name: "FOUNDER_ALERT_EMAIL", group: "Alertes", level: "conseillée" },
+      { name: "FOUNDER_ALERT_PHONE", group: "Alertes", level: "conseillée" },
+      { name: "VAPID_PUBLIC_KEY", group: "Alertes", level: "conseillée" },
+      { name: "VAPID_PRIVATE_KEY", group: "Alertes", level: "conseillée" },
+      { name: "VAPID_SUBJECT", group: "Alertes", level: "conseillée" },
+      { name: "SMS_PROVIDER", group: "SMS Orange", level: "conseillée", note: "valeur : ORANGE" },
+      { name: "ORANGE_SMS_AUTH", group: "SMS Orange", level: "conseillée" },
+      { name: "ORANGE_SMS_SENDER", group: "SMS Orange", level: "conseillée" },
+      { name: "SMS_SENDER_ID", group: "SMS Orange", level: "conseillée", note: "valeur : AfriSOS" },
+      { name: "SMS_WEBHOOK_SECRET", group: "SMS Orange", level: "conseillée" },
+      { name: "SMS_LIVE", group: "SMS Orange", level: "facultative", note: "ne pas créer tant que le solde Orange est à 0" },
+      { name: "SMS_TEST_ONLY_PHONE", group: "SMS Orange", level: "facultative" },
+      { name: "SMS_DAILY_GLOBAL_MAX", group: "SMS Orange", level: "facultative" },
+      { name: "RECHARGE_CODE_PEPPER", group: "Facultatives", level: "facultative" },
+      { name: "OTP_PEPPER", group: "Facultatives", level: "facultative" },
+      { name: "SOS_NOTIFY_DAILY_LIMIT", group: "Facultatives", level: "facultative" },
+      { name: "USSD_SHARED_SECRET", group: "Facultatives", level: "facultative" },
+      { name: "SMS_SHARED_SECRET", group: "Facultatives", level: "facultative" },
+      { name: "FOUNDER_GATE_DISABLED", group: "Interrupteurs dangereux", level: "interdite", note: "ne doit PAS exister en Production" },
+      { name: "FOUNDER_GATE_SETUP_OPEN", group: "Interrupteurs dangereux", level: "interdite", note: "ne doit PAS exister en Production" },
+    ];
+    const isSet = (n: string) => String(process.env[n] ?? "").trim().length > 0;
+    const knownNames = new Set(known.map((k) => k.name));
+    const systemPrefix = /^(PATH|HOME|PWD|SHLVL|LANG|LC_|TERM|HOSTNAME|USER|LOGNAME|_|OLDPWD|NODE|NPM_|npm_|YARN|RENDER|IS_PULL_REQUEST|PORT|TZ|SHELL|LS_COLORS|DEBIAN|PNPM|XDG|INIT_CWD|COLOR|VITEST|VERCEL)/;
+    const others = Object.keys(process.env).filter((n) => !knownNames.has(n) && !systemPrefix.test(n)).sort();
+    res.json({
+      checkedAt: new Date().toISOString(),
+      items: known.map((k) => ({ ...k, present: isSet(k.name) })),
+      others,
+    });
+  } catch (e) {
+    res.status(500).json({ error: "Verification impossible." });
+  }
+});
+
 // 10. POST /api/sos/test-sms-founder (Sovereign Founder Only Test SMS)
 app.post("/api/sos/test-sms-founder", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
