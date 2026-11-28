@@ -9339,6 +9339,20 @@ app.post("/api/founder/ussd/simulate", async (req, res) => {
   }
 });
 
+// ─── Lier un numéro (profil) : réservé au Fondateur tant que l'interrupteur « Lier un numéro » n'est pas activé ───
+async function phoneLinkAllowed(req: any): Promise<boolean> {
+  try {
+    if (adminDb) {
+      const snap = await adminDb.collection("publicConfig").doc("system").get();
+      if (snap.exists && snap.data()?.phoneLinkEnabled === true) return true;
+    }
+    return (await verifyFounderAuth(req)).authorized === true;
+  } catch {
+    return false;
+  }
+}
+const PHONE_LINK_OFF = { success: false, error: "FEATURE_OFF", message: "Cette option n'est pas encore disponible." };
+
 // ─── Connexion par téléphone : code envoyé par Orange (commandée par l'interrupteur « Connexion Téléphone ») ───
 async function isPhoneLoginEnabledServer(): Promise<boolean> {
   try {
@@ -9487,6 +9501,7 @@ function isPhoneReservedByOtherAccount(linkData: any, uid: string): boolean {
 }
 
 app.post("/api/phone/link/request", async (req, res) => {
+  if (!(await phoneLinkAllowed(req))) return res.status(403).json(PHONE_LINK_OFF);
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
@@ -9580,7 +9595,7 @@ app.post("/api/phone/link/request", async (req, res) => {
         message: "Code OTP généré (mode test fondateur)."
       });
     } else {
-      const smsOutcome = await sendOtpBySms(normalizedPhone, testOtp);
+      const smsOutcome = await sendOtpBySms(normalizedPhone, testOtp, { forLogin: true });
       if (!smsOutcome.sent) {
         // Aucun SMS parti : on supprime le défi pour ne pas consommer la limite horaire du citoyen
         await adminDb.collection("otpChallenges").doc(challengeId).delete().catch(() => {});
@@ -9606,6 +9621,7 @@ app.post("/api/phone/link/request", async (req, res) => {
 });
 
 app.post("/api/phone/link/verify", async (req, res) => {
+  if (!(await phoneLinkAllowed(req))) return res.status(403).json(PHONE_LINK_OFF);
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
@@ -9718,6 +9734,7 @@ app.get("/api/phone/link/status", async (req, res) => {
 
 // Déliage d'un numéro : étape 1 — le citoyen retape son numéro, un code est envoyé par SMS à ce numéro.
 app.post("/api/phone/link/unlink-request", async (req, res) => {
+  if (!(await phoneLinkAllowed(req))) return res.status(403).json(PHONE_LINK_OFF);
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
@@ -9774,7 +9791,7 @@ app.post("/api/phone/link/unlink-request", async (req, res) => {
     if (founderAuth.authorized && isTestNumber) {
       return res.json({ success: true, phoneLast3, testOtp: otp, message: "Code généré (mode test fondateur)." });
     }
-    const smsOutcome = await sendOtpBySms(normalizedPhone, otp);
+    const smsOutcome = await sendOtpBySms(normalizedPhone, otp, { forLogin: true });
     if (!smsOutcome.sent) {
       await adminDb.collection("otpChallenges").doc(challengeId).delete().catch(() => {});
       return res.status(200).json({ success: false, error: "SMS_UNAVAILABLE", message: smsOutcome.reason || "La vérification par SMS n'est pas encore disponible." });
@@ -9788,6 +9805,7 @@ app.post("/api/phone/link/unlink-request", async (req, res) => {
 
 // Déliage d'un numéro : étape 2 — le code SMS est obligatoire. Le numéro reste réservé à ce compte (jamais réutilisable par un autre).
 app.post("/api/phone/link/unlink", async (req, res) => {
+  if (!(await phoneLinkAllowed(req))) return res.status(403).json(PHONE_LINK_OFF);
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
@@ -15013,7 +15031,7 @@ async function sendOtpBySms(normalizedPhone: string, otp: string, opts?: { forLo
     if (!adminDb) return { sent: false, reason: "Base de données indisponible." };
     const cfgSnap = await adminDb.collection("publicConfig").doc("system").get();
     // Connexion par téléphone : c'est l'interrupteur « Connexion Téléphone » qui commande (vérifié par la route), pas smsServerEnabled.
-    const smsEnabled = opts?.forLogin ? true : (process.env.SMS_LIVE === "true" || Boolean(cfgSnap.exists ? cfgSnap.data()?.smsServerEnabled : false));
+    const smsEnabled = opts?.forLogin ? true : Boolean(cfgSnap.exists ? cfgSnap.data()?.smsServerEnabled : false);
     const providerEnv = process.env.SMS_PROVIDER;
     const apiUrlEnv = process.env.SMS_API_URL;
     const apiKeyEnv = process.env.SMS_API_KEY;
