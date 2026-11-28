@@ -15013,7 +15013,7 @@ async function sendOtpBySms(normalizedPhone: string, otp: string, opts?: { forLo
     if (!adminDb) return { sent: false, reason: "Base de données indisponible." };
     const cfgSnap = await adminDb.collection("publicConfig").doc("system").get();
     // Connexion par téléphone : c'est l'interrupteur « Connexion Téléphone » qui commande (vérifié par la route), pas smsServerEnabled.
-    const smsEnabled = opts?.forLogin ? true : Boolean(cfgSnap.exists ? cfgSnap.data()?.smsServerEnabled : false);
+    const smsEnabled = opts?.forLogin ? true : (process.env.SMS_LIVE === "true" || Boolean(cfgSnap.exists ? cfgSnap.data()?.smsServerEnabled : false));
     const providerEnv = process.env.SMS_PROVIDER;
     const apiUrlEnv = process.env.SMS_API_URL;
     const apiKeyEnv = process.env.SMS_API_KEY;
