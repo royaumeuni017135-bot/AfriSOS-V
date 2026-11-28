@@ -547,6 +547,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [favAddress, setFavAddress] = useState('');
   const [favorites, setFavorites] = useState<FavoritePlace[]>(FavoriteRepository.getAll());
 
+  // Favoris synchronisés entre téléphones (compte connecté) : fusion en ligne au chargement, sans bloquer l'écran
+  useEffect(() => {
+    if (isGuest || !firebaseUser?.uid) return;
+    let alive = true;
+    FavoriteRepository.syncFromRemote().then((list) => { if (alive) setFavorites(list); }).catch(() => {});
+    return () => { alive = false; };
+  }, [isGuest, firebaseUser?.uid]);
+
   // Edit Profile Form State
   const [editName, setEditName] = useState(user.name || '');
   const [editPseudo, setEditPseudo] = useState(user.pseudo || '');

@@ -24078,7 +24078,7 @@ async function startServer() {
       await anonymizeUserContent(targetUid);
 
       // 1. Supprimer les sous-collections privées de users/{uid}
-      const subcollections = ['tokenWallet', 'creditAccount', 'avatarInventory', 'raphaelChat', 'savedRoutes', 'favoritePlaces', 'raphaelData'];
+      const subcollections = ['tokenWallet', 'creditAccount', 'avatarInventory', 'raphaelChat', 'savedRoutes', 'favoritePlaces', 'profileFavorites', 'raphaelData'];
       for (const subName of subcollections) {
         const subSnap = await adminDb.collection("users").doc(targetUid).collection(subName).get();
         for (const docSnap of subSnap.docs) {

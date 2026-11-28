@@ -71,6 +71,14 @@ test("7b. personne (même fondateur) ne lit ni n'écrit les codes cadeau depuis 
   await assertFails(getDoc(doc(anon(), "giftCodes/g1")));
 });
 
+test("7c. les favoris du Profil sont privés (seul le propriétaire, pas même le Fondateur)", async () => {
+  await assertSucceeds(setDoc(doc(alice(), "users/alice/profileFavorites/f1"), { id: "f1", label: "Maison" }));
+  await assertSucceeds(getDoc(doc(alice(), "users/alice/profileFavorites/f1")));
+  await assertFails(getDoc(doc(bob(), "users/alice/profileFavorites/f1")));
+  await assertFails(getDoc(doc(boss(), "users/alice/profileFavorites/f1")));
+  await assertFails(getDoc(doc(anon(), "users/alice/profileFavorites/f1")));
+});
+
 test("8. un brouillon d'alerte n'est lisible que par son auteur et le Fondateur", async () => {
   await assertSucceeds(getDoc(doc(alice(), "alerts/brouillon1")));
   await assertSucceeds(getDoc(doc(boss(), "alerts/brouillon1")));
