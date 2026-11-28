@@ -91,4 +91,19 @@ describe("garde SMS", () => {
     expect(readSmsMode({ SMS_LIVE: "TRUE" }).live).toBe(true);
     expect(readSmsMode({}).dailyMax).toBe(200);
   });
+  it("mode test : plusieurs numéros de test séparés par des virgules", async () => {
+    const env = { SMS_LIVE: "true", SMS_TEST_ONLY_PHONE: "+225 01 02 03 04 05, 0708090102" };
+    const a = await guardedSmsSend(base(fakeDb(), env), { kind: "SOS", to: "+2250102030405", send: ok });
+    const b = await guardedSmsSend(base(fakeDb(), env), { kind: "SOS", to: "+225 0708090102", send: ok });
+    const c = await guardedSmsSend(base(fakeDb(), env), { kind: "SOS", to: "+2250999999999", send: ok });
+    expect(a.sent).toBe(true); expect(b.sent).toBe(true); expect(c.status).toBe("ignoré");
+  });
+  it("erreurs précises du fournisseur : numéro refusé, trop de demandes, code gardé", async () => {
+    const bad = async () => ({ id: "", status: "échec", reason: "BAD_NUMBER" as const, code: "SVC0004" });
+    const rate = async () => ({ id: "", status: "échec", reason: "RATE" as const });
+    const a = await guardedSmsSend(base(fakeDb(), { SMS_LIVE: "true" }), { kind: "OTP", to: "+2250102030405", send: bad });
+    const b = await guardedSmsSend(base(fakeDb(), { SMS_LIVE: "true" }), { kind: "OTP", to: "+2250102030405", send: rate });
+    expect(a.reason).toBe("BAD_NUMBER"); expect(a.providerCode).toBe("SVC0004");
+    expect(b.reason).toBe("RATE");
+  });
 });
