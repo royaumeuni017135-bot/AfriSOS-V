@@ -5,7 +5,7 @@ import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphae
 import express from "express";
 import { proximity as proximityOf } from "./src/shared/partnerMatching";
 import { canonicalZone, outagePostId, outagePostContent } from "./src/shared/outageZones";
-import { ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, isNewProSector } from "./src/shared/businessSectors";
+import { ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, isNewProSector, isNewVehicleType } from "./src/shared/businessSectors";
 import { CITY_PRESETS as OUTAGE_CITY_PRESETS } from "./src/data/locations";
 import helmet from "helmet";
 import path from "path";
@@ -18878,6 +18878,10 @@ async function startServer() {
       const allowedRoles = ["OWNER", "ADMIN", "FIELD_ORGANIZER"];
       if (!allowedRoles.includes(access.role || "")) {
         return res.status(403).json({ error: "Action réservée aux gestionnaires de l'équipe." });
+      }
+
+      if (isNewVehicleType(type) && !isNewProSector(access.biz.sector)) {
+        return res.status(400).json({ error: "Ce type d'unité n'est pas disponible pour le secteur de votre entreprise." });
       }
 
       const bizRef = db.collection("businesses").doc(businessId);

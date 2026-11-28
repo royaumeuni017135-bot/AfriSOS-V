@@ -62,4 +62,7 @@ describe('secteurs entreprise', () => {
     expect(d).toMatch(/sectorVocab\.tagline/);
     expect(read('src/components/pro/ProModals.tsx')).toMatch(/role="radiogroup"[\s\S]{0,200}sectorCards/);
   });
+  it('serveur : type d\'unité de secteur refusé pour un autre secteur', () => {
+    expect(read('server.ts')).toMatch(/isNewVehicleType\(type\) && !isNewProSector\(access\.biz\.sector\)/);
+  });
 });

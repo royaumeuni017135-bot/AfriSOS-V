@@ -18,6 +18,10 @@ export function isNewProSector(sector: unknown): boolean {
   return typeof sector === 'string' && (NEW_PRO_SECTORS as readonly string[]).includes(sector);
 }
 
+export function isNewVehicleType(type: unknown): boolean {
+  return typeof type === 'string' && (NEW_VEHICLE_TYPES as readonly string[]).includes(type);
+}
+
 export interface SectorVocab {
   /** Libellé dans la liste de choix */
   label: string;
