@@ -37,6 +37,10 @@ export interface SectorVocab {
   noAssign: string;
   unitPrefix: string;
   limitsLabel: string;
+  /** Thème de la page du secteur */
+  emoji: string;
+  accent: string;
+  tagline: string;
 }
 
 const DEFAULT_VOCAB: SectorVocab = {
@@ -64,7 +68,10 @@ const DEFAULT_VOCAB: SectorVocab = {
   assignLabel: 'Chauffeur :',
   noAssign: '— Aucun chauffeur —',
   unitPrefix: 'Véhicule : ',
-  limitsLabel: 'Véhicules'
+  limitsLabel: 'Véhicules',
+  emoji: '🚚',
+  accent: '#D4AF37',
+  tagline: 'Suivez vos véhicules et vos chauffeurs.'
 };
 
 const v = (over: Partial<SectorVocab>): SectorVocab => ({ ...DEFAULT_VOCAB, ...over });
@@ -75,9 +82,10 @@ export const SECTOR_VOCAB: Record<string, SectorVocab> = {
   VTC: { ...DEFAULT_VOCAB, label: 'VTC & Chauffeurs VIP' },
   Taxi: { ...DEFAULT_VOCAB, label: 'Taxi' },
   Logistique: { ...DEFAULT_VOCAB, label: 'Logistique & Fret' },
-  Autre: { ...DEFAULT_VOCAB, label: 'Autre activité' },
+  Autre: { ...DEFAULT_VOCAB, label: 'Autre métier (tous secteurs)', emoji: '🧩', tagline: 'Un espace souple pour tout autre métier.' },
   Ecole: v({
     label: 'École & Transport scolaire',
+    emoji: '🚌', accent: '#2563EB', tagline: 'Sécurisez le ramassage et les trajets scolaires.',
     fleetTitle: "Bus de l'établissement", unitSingular: 'bus', unitPlural: 'bus', addUnit: 'Ajouter un bus',
     emptyTitle: 'Aucun bus enregistré', emptyHint: 'Ajoutez vos bus ou minibus scolaires pour suivre les trajets de ramassage.',
     idLabel: 'Identifiant du bus *', idPlaceholder: 'Ex: Bus 3 — ramassage Cocody',
@@ -86,6 +94,7 @@ export const SECTOR_VOCAB: Record<string, SectorVocab> = {
   }),
   Sante: v({
     label: 'Santé (cliniques, ambulances)',
+    emoji: '🚑', accent: '#DC2626', tagline: 'Coordonnez vos ambulances et vos équipes.',
     fleetTitle: 'Véhicules médicaux', unitSingular: 'ambulance', unitPlural: 'ambulances', addUnit: 'Ajouter une ambulance',
     emptyTitle: 'Aucune ambulance enregistrée', emptyHint: 'Ajoutez vos ambulances et véhicules médicaux pour coordonner les interventions.',
     idLabel: "Identifiant de l'ambulance *", idPlaceholder: 'Ex: Ambulance 1 — Clinique du Plateau',
@@ -94,6 +103,7 @@ export const SECTOR_VOCAB: Record<string, SectorVocab> = {
   }),
   Gardiennage: v({
     label: 'Gardiennage & Sécurité privée',
+    emoji: '🛡️', accent: '#475569', tagline: 'Coordonnez vos agents et vos postes de garde.',
     fleetTitle: 'Postes et sites gardés', unitSingular: 'poste', unitPlural: 'postes', addUnit: 'Ajouter un poste',
     emptyTitle: 'Aucun poste enregistré', emptyHint: 'Ajoutez vos sites ou postes de garde pour coordonner vos agents.',
     idLabel: 'Nom du poste *', idPlaceholder: 'Ex: Poste Résidence Les Palmiers',
@@ -102,6 +112,7 @@ export const SECTOR_VOCAB: Record<string, SectorVocab> = {
   }),
   Commerce: v({
     label: 'Commerce & Marchés',
+    emoji: '🏪', accent: '#EA580C', tagline: 'Alertez-vous entre commerçants du marché.',
     fleetTitle: 'Boutiques et étals', unitSingular: 'boutique', unitPlural: 'boutiques', addUnit: 'Ajouter une boutique',
     emptyTitle: 'Aucune boutique enregistrée', emptyHint: "Ajoutez les boutiques ou étals de votre marché pour s'alerter entre commerçants.",
     idLabel: 'Nom de la boutique *', idPlaceholder: 'Ex: Étal poissons — Marché de Cocovico',
@@ -110,6 +121,7 @@ export const SECTOR_VOCAB: Record<string, SectorVocab> = {
   }),
   Association: v({
     label: 'Association & Comité de quartier',
+    emoji: '🤝', accent: '#7C3AED', tagline: 'Gardez votre quartier vigilant, ensemble.',
     fleetTitle: 'Groupes et zones', unitSingular: 'groupe', unitPlural: 'groupes', addUnit: 'Ajouter un groupe',
     emptyTitle: 'Aucun groupe enregistré', emptyHint: 'Ajoutez vos groupes de vigilance ou zones de quartier.',
     idLabel: 'Nom du groupe *', idPlaceholder: 'Ex: Vigilance Rue 12 — Yopougon',
@@ -118,6 +130,7 @@ export const SECTOR_VOCAB: Record<string, SectorVocab> = {
   }),
   BTP: v({
     label: 'Chantier & BTP',
+    emoji: '🏗️', accent: '#CA8A04', tagline: 'Suivez vos engins et vos équipes de chantier.',
     fleetTitle: 'Engins et véhicules de chantier', unitSingular: 'engin', unitPlural: 'engins', addUnit: 'Ajouter un engin',
     emptyTitle: 'Aucun engin enregistré', emptyHint: 'Ajoutez vos engins, camions et véhicules de chantier.',
     idLabel: "Identifiant de l'engin *", idPlaceholder: 'Ex: Pelleteuse 2 — Chantier Bingerville',
@@ -126,6 +139,7 @@ export const SECTOR_VOCAB: Record<string, SectorVocab> = {
   }),
   Agriculture: v({
     label: 'Agriculture & Coopérative',
+    emoji: '🌾', accent: '#16A34A', tagline: 'Suivez vos parcelles et vos récoltes.',
     fleetTitle: 'Parcelles et véhicules', unitSingular: 'parcelle', unitPlural: 'parcelles', addUnit: 'Ajouter une parcelle',
     emptyTitle: 'Aucune parcelle enregistrée', emptyHint: 'Ajoutez vos parcelles et véhicules agricoles.',
     idLabel: 'Nom de la parcelle ou du véhicule *', idPlaceholder: 'Ex: Parcelle cacao Nord',
@@ -133,6 +147,11 @@ export const SECTOR_VOCAB: Record<string, SectorVocab> = {
     defaultType: 'Parcelle', memberRole: 'Producteur / Responsable', assignLabel: 'Responsable :', noAssign: '— Aucun responsable —', unitPrefix: 'Parcelle : ', limitsLabel: 'Parcelles'
   })
 };
+
+/** Choix pour le « conteneur » de création : cartes avec emoji. */
+export function sectorCards(newSectorsEnabled: boolean, current?: string | null) {
+  return sectorChoices(newSectorsEnabled, current).map((o) => ({ ...o, emoji: SECTOR_VOCAB[o.value].emoji, tagline: SECTOR_VOCAB[o.value].tagline, accent: SECTOR_VOCAB[o.value].accent }));
+}
 
 export function getSectorVocab(sector?: string | null): SectorVocab {
   return (sector && SECTOR_VOCAB[sector]) || DEFAULT_VOCAB;

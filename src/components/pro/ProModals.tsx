@@ -6,7 +6,7 @@ import {
 import { SectorType, VehicleType, MemberRole, Vehicle, BusinessMember, SubscriptionPlanId } from '../../types';
 import { ProButton } from './ProButton';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { getSectorVocab, sectorChoices } from '../../shared/businessSectors';
+import { getSectorVocab, sectorCards } from '../../shared/businessSectors';
 
 // ==========================================
 // 1. CREATE BUSINESS MODAL
@@ -94,6 +94,30 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1">
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Choisis ton secteur</label>
+            <div role="radiogroup" aria-label="Choisis ton secteur" className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto p-1 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-[#070B14]">
+              {sectorCards(sectorsOpen, initialData?.sector).map((o) => {
+                const on = sector === o.value;
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setSector(o.value as SectorType)}
+                    className={`p-2.5 rounded-xl border text-left cursor-pointer min-h-[64px] transition-all ${on ? 'bg-white dark:bg-[#0B1020] border-2 shadow-sm' : 'bg-transparent border-gray-200 dark:border-gray-800'}`}
+                    style={on ? { borderColor: o.accent } : undefined}
+                  >
+                    <span className="text-xl" aria-hidden="true">{o.emoji}</span>
+                    <span className="block text-[11px] font-bold leading-tight text-[#171513] dark:text-white">{o.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-gray-500 dark:text-gray-400 px-1">{getSectorVocab(sector).tagline}</p>
+          </div>
+
+          <div className="space-y-1">
             <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Nom de l'entreprise *</label>
             <input
               type="text"
@@ -102,19 +126,6 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
               placeholder="Ex: Ivoire Transports & Logistics"
               className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none transition-all text-sm"
             />
-          </div>
-
-          <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Secteur d'activité</label>
-            <select
-              value={sector}
-              onChange={(e) => setSector(e.target.value as SectorType)}
-              className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none cursor-pointer text-sm"
-            >
-              {sectorChoices(sectorsOpen, initialData?.sector).map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
           </div>
 
           <div className="space-y-1">

@@ -49,4 +49,17 @@ describe('secteurs entreprise', () => {
     expect(f).toMatch(/isSuperFounder && !isGuest/);
     expect(f).toMatch(/rien n'est envoyé pour de vrai/);
   });
+  it('chaque secteur a son thème, Autre englobe tous les métiers', () => {
+    for (const k of Object.keys(SECTOR_VOCAB)) {
+      expect(SECTOR_VOCAB[k].emoji.length > 0).toBe(true);
+      expect(/^#[0-9A-Fa-f]{6}$/.test(SECTOR_VOCAB[k].accent)).toBe(true);
+    }
+    expect(SECTOR_VOCAB.Autre.label).toContain('tous secteurs');
+  });
+  it('page pro : accueil épuré (outils repliés) + choix du secteur en cartes', () => {
+    const d = read('src/components/Views/ProDashboardView.tsx');
+    expect(d).toMatch(/<details[\s\S]{0,300}Plus d'outils/);
+    expect(d).toMatch(/sectorVocab\.tagline/);
+    expect(read('src/components/pro/ProModals.tsx')).toMatch(/role="radiogroup"[\s\S]{0,200}sectorCards/);
+  });
 });
