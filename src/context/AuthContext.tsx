@@ -47,6 +47,7 @@ export interface SystemConfig {
   appleLoginEnabled: boolean;
   emailLoginEnabled?: boolean;
   phoneLoginEnabled?: boolean;
+  phoneLinkEnabled?: boolean;
   signupEnabled: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
@@ -74,6 +75,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   appleLoginEnabled: true,
   emailLoginEnabled: true,
   phoneLoginEnabled: false,
+  phoneLinkEnabled: false,
   signupEnabled: true,
   maintenanceMode: false,
   maintenanceMessage: "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment.",
