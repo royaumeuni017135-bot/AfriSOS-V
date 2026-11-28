@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { getSectorVocab, sectorChoices } from '../../shared/businessSectors';
+import { getSectorVocab, sectorChoices, displaySector } from '../../shared/businessSectors';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { 
   Building2, Crown, Users, ShieldCheck, Download, 
@@ -10,6 +10,7 @@ import {
 import { BusinessAccount, BusinessMember, MemberRole } from '../../types';
 import { 
   updateBusinessFirestore, 
+  setTeamMuteFirestore,
   changeMemberRoleFirestore, 
   deleteBusinessMemberFirestore,
   deleteBusinessFirestore, 
@@ -61,6 +62,8 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
   const { isModuleVisible } = useModuleRegistry();
   const sectorsOpen = isModuleVisible('business_sectors');
   const [editSector, setEditSector] = useState(business.sector);
+  const [muteTeam, setMuteTeam] = useState<boolean>(() => !!(members.find(m => m.userId === firebaseUser?.uid || m.id === firebaseUser?.uid) as any)?.muteTeamMessages);
+  const [editSectorLabel, setEditSectorLabel] = useState(business.sectorLabel || '');
   const [editDescription, setEditDescription] = useState(business.description || '');
   const [editRccm, setEditRccm] = useState(business.rccm || '');
 
@@ -85,6 +88,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
       await updateBusinessFirestore(business.id, {
         companyName: editName,
         sector: editSector as any,
+        sectorLabel: editSector === 'Autre' ? editSectorLabel : undefined,
         description: editDescription,
         rccm: editRccm
       });
@@ -172,6 +176,22 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
         <h2 className="text-[14px] leading-[18px] font-bold text-[#171513] dark:text-white truncate">Paramètres de l'équipe</h2>
       </div>
 
+      {isModuleVisible('pro_team_notifications') && !isGuestView && currentUserMember && (
+        <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-gray-50 dark:bg-[#121620] border border-gray-100 dark:border-gray-800 cursor-pointer">
+          <span className="text-xs font-bold text-[#171513] dark:text-white">Recevoir les messages de l'équipe</span>
+          <input
+            type="checkbox"
+            className="accent-[#D4AF37] w-5 h-5"
+            checked={!muteTeam}
+            onChange={async (e) => {
+              const wantMuted = !e.target.checked;
+              setMuteTeam(wantMuted);
+              try { await setTeamMuteFirestore(business.id, wantMuted); } catch { setMuteTeam(!wantMuted); setError("Impossible de changer ce réglage pour le moment."); }
+            }}
+          />
+        </label>
+      )}
+
       {error && (
         <div className="p-3.5 rounded-2xl bg-red-100 dark:bg-red-950/60 border border-red-500/40 text-red-800 dark:text-red-300 text-xs flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -218,6 +238,15 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
+              {editSector === 'Autre' && (
+                <input
+                  value={editSectorLabel}
+                  onChange={e => setEditSectorLabel(e.target.value.slice(0, 40))}
+                  maxLength={40}
+                  placeholder="Écris le nom de ton secteur (ex: Pharmacie)"
+                  className="w-full min-h-[48px] px-4 mt-2 rounded-xl bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 text-sm focus:border-[#D4AF37] outline-none"
+                />
+              )}
             </div>
             <div className="space-y-1">
               <label className="text-[10px] font-black uppercase text-[#57524D] dark:text-[#CBD5E1] px-1">Description (optionnelle)</label>
@@ -254,7 +283,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
               </div>
               <div className="min-w-0">
                 <h4 className="font-bold text-sm text-[#171513] dark:text-white truncate">{business.companyName}</h4>
-                <p className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37] font-bold uppercase">{business.sector}</p>
+                <p className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37] font-bold uppercase">{displaySector(business.sector, business.sectorLabel)}</p>
               </div>
             </div>
             {business.description && (

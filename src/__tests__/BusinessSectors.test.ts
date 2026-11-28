@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, BASE_PRO_SECTORS, getSectorVocab, sectorChoices, isNewProSector, SECTOR_VOCAB, NEW_PRO_SECTORS } from '../shared/businessSectors';
+import { cleanSectorLabel, displaySector, ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, BASE_PRO_SECTORS, getSectorVocab, sectorChoices, isNewProSector, SECTOR_VOCAB, NEW_PRO_SECTORS } from '../shared/businessSectors';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 
@@ -64,5 +64,25 @@ describe('secteurs entreprise', () => {
   });
   it('serveur : type d\'unité de secteur refusé pour un autre secteur', () => {
     expect(read('server.ts')).toMatch(/isNewVehicleType\(type\) && !isNewProSector\(access\.biz\.sector\)/);
+  });
+  it('nom de secteur écrit par l\'utilisateur (Autre)', () => {
+    const ok = cleanSectorLabel('  Pharmacie  de   quartier ');
+    expect(ok.ok && (ok as any).value).toBe('Pharmacie de quartier');
+    expect(cleanSectorLabel('').ok && (cleanSectorLabel('') as any).value === null).toBe(true);
+    expect(cleanSectorLabel('Appelle 07 01 02 03 04').ok).toBe(false);
+    expect(cleanSectorLabel('moi@mail.com').ok).toBe(false);
+    expect(cleanSectorLabel('visite www.site.ci').ok).toBe(false);
+    expect(cleanSectorLabel('a').ok).toBe(false);
+    expect(displaySector('Autre', 'Pharmacie')).toBe('Pharmacie');
+    expect(displaySector('Transport', null)).toBe('Transport');
+    expect(displaySector('Sante', null)).toContain('Santé');
+    expect(read('server.ts')).toMatch(/cleanSectorLabel\(sector === "Autre"/);
+    expect(read('server/pro/fleetRoutes.ts')).toMatch(/cleanSectorLabel\(sector === "Autre"/);
+  });
+  it('notifications d\'équipe : module caché, routes branchées, SOS prévient les responsables', () => {
+    expect(read('src/config/defaultModules.ts')).toMatch(/id: 'pro_team_notifications',[\s\S]{0,700}status: 'HIDDEN'/);
+    expect(read('server.ts')).toMatch(/registerProTeamNotifyRoutes\(app/);
+    expect(read('server.ts')).toMatch(/onlyRoles: \["OWNER", "ADMIN", "FIELD_ORGANIZER"\]/);
+    expect(read('server/pro/fleetRoutes.ts')).toMatch(/deps\.notifyTeam\(req, db, businessId/);
   });
 });
