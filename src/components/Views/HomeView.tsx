@@ -99,6 +99,7 @@ import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territory
 import { CopilotService } from '../../services/CopilotService';
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
 import { getStoredPreferences } from '../../utils/storage';
+import { PREVIEW_POSTERLESS_VIDEOS } from '../../config/mediaPreview';
 
 interface HomeViewProps {
   user: SentinelleUser;
@@ -1700,6 +1701,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
                           className="w-full h-full object-cover select-none" 
                         />
+                      ) : !PREVIEW_POSTERLESS_VIDEOS ? (
+                        <div className="w-full h-full bg-black" style={{ backgroundColor: '#09090b' }} />
                       ) : (
                         <video 
                           src={card.mediaUrl?.includes('#') ? card.mediaUrl : `${card.mediaUrl}#t=0.1`} 

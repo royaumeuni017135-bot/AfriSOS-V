@@ -51,6 +51,7 @@ import { UserAvatar } from './UserAvatar';
 import { FounderNameBadge } from './FounderNameBadge';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
+import { PREVIEW_POSTERLESS_VIDEOS } from '../../config/mediaPreview';
 
 // Cache en mémoire des ratios médias déjà connus pour éviter tout décalage de mise en page (CLS) dans le Flux
 const KNOWN_MEDIA_RATIOS = new Map<string, number>();
@@ -1792,7 +1793,7 @@ const VisibleOnlyVideoThumb: React.FC<{ src: string; onRatio: (ratio: number) =>
   }, []);
   return (
     <div ref={holder} className="w-full h-full" style={{ backgroundColor: '#09090b' }}>
-      {visible && (
+      {visible && PREVIEW_POSTERLESS_VIDEOS && (
         <video
           src={src}
           preload="metadata"
