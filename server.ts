@@ -14151,6 +14151,26 @@ async function accountHasPasswordProvider(uid: string): Promise<boolean> {
   }
 }
 
+// Choix de la personne : où le mot de passe est demandé (Google : oui par défaut ; numéro : non par défaut).
+// Stocké côté serveur seulement (authPasswordPrefs), modifiable uniquement par les routes ci-dessous.
+const passwordPrefsCache = new Map<string, { google: boolean; phone: boolean; at: number }>();
+async function getPasswordPrefs(uid: string): Promise<{ google: boolean; phone: boolean }> {
+  const c = passwordPrefsCache.get(uid);
+  if (c && Date.now() - c.at < 30 * 1000) return { google: c.google, phone: c.phone };
+  let google = true, phone = false;
+  try {
+    if (adminDb) {
+      const snap = await adminDb.collection("authPasswordPrefs").doc(uid).get();
+      if (snap.exists) {
+        google = snap.data()?.google !== false;
+        phone = snap.data()?.phone === true;
+      }
+    }
+  } catch { /* lecture impossible : valeurs par défaut (Google demandé, numéro non) */ }
+  passwordPrefsCache.set(uid, { google, phone, at: Date.now() });
+  return { google, phone };
+}
+
 async function googleSessionPasswordStepOk(uid: string, authTime: number): Promise<boolean> {
   if (passwordStepCache.get(uid) === authTime) return true;
   try {
@@ -14192,11 +14212,14 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
           return null;
         }
       }
-      if (!isFounder && (decodedToken as any).firebase?.sign_in_provider === "google.com" && (await isGoogleLoginActive())) {
+      const signInProvider = (decodedToken as any).firebase?.sign_in_provider;
+      if (!isFounder && ((signInProvider === "google.com" && (await isGoogleLoginActive())) || signInProvider === "custom")) {
         if (await accountHasPasswordProvider(decodedToken.uid)) {
+          const prefs = await getPasswordPrefs(decodedToken.uid);
+          const required = signInProvider === "google.com" ? prefs.google : prefs.phone;
           const authTime = Number((decodedToken as any).auth_time) || 0;
-          if (!(await googleSessionPasswordStepOk(decodedToken.uid, authTime))) {
-            console.warn(`[Auth Verification] Session Google refusée (mot de passe à confirmer) UID: ${decodedToken.uid}`);
+          if (required && !(await googleSessionPasswordStepOk(decodedToken.uid, authTime))) {
+            console.warn(`[Auth Verification] Session ${signInProvider === "custom" ? "par numéro" : "Google"} refusée (mot de passe à confirmer) UID: ${decodedToken.uid}`);
             return null;
           }
         }
@@ -14274,6 +14297,75 @@ app.post("/api/auth/password-step", async (req, res) => {
   }
 });
 
+
+// Choix de la personne : où le mot de passe est demandé (Google / numéro). Lecture : état + « mot de passe à confirmer sur cette session ».
+app.get("/api/auth/password-prefs", async (req, res) => {
+  try {
+    const header = req.headers.authorization;
+    const token = header && header.startsWith("Bearer ") ? header.substring(7).trim() : "";
+    if (!token || !adminAuth) return res.status(401).json({ success: false, error: "Authentification requise." });
+    const decoded: any = await adminAuth.verifyIdToken(token, true);
+    const uid = String(decoded.uid);
+    const rec = await adminAuth.getUser(uid);
+    const hasPassword = (rec.providerData || []).some((p) => p?.providerId === "password") && Boolean(rec.email);
+    const prefs = await getPasswordPrefs(uid);
+    const provider = decoded.firebase?.sign_in_provider;
+    const required = hasPassword && (provider === "google.com" ? prefs.google : provider === "custom" ? prefs.phone : false);
+    const pending = required && !(await googleSessionPasswordStepOk(uid, Number(decoded.auth_time) || 0));
+    return res.json({ success: true, hasPassword, google: prefs.google, phone: prefs.phone, pending });
+  } catch (err: any) {
+    return res.status(401).json({ success: false, error: "Authentification requise." });
+  }
+});
+
+app.post("/api/auth/password-prefs", async (req, res) => {
+  try {
+    const header = req.headers.authorization;
+    const token = header && header.startsWith("Bearer ") ? header.substring(7).trim() : "";
+    if (!token || !adminAuth || !adminDb) return res.status(401).json({ success: false, error: "Authentification requise." });
+    const decoded: any = await adminAuth.verifyIdToken(token, true);
+    const uid = String(decoded.uid);
+    const rec = await adminAuth.getUser(uid);
+    const email = rec.email || "";
+    const hasPassword = (rec.providerData || []).some((p) => p?.providerId === "password") && Boolean(email);
+    if (!hasPassword) return res.status(400).json({ success: false, error: "Ajoute d'abord un mot de passe à ton compte." });
+    const wantGoogle = typeof req.body?.google === "boolean" ? req.body.google : undefined;
+    const wantPhone = typeof req.body?.phone === "boolean" ? req.body.phone : undefined;
+    if (wantGoogle === undefined && wantPhone === undefined) return res.status(400).json({ success: false, error: "Aucun changement demandé." });
+    const current = await getPasswordPrefs(uid);
+    const weakening = (wantGoogle === false && current.google) || (wantPhone === false && current.phone);
+    if (weakening) {
+      const password = String(req.body?.password || "");
+      if (!password || password.length > 200) return res.status(400).json({ success: false, error: "Mot de passe requis pour désactiver cette sécurité." });
+      try {
+        const rl = await consumeFirestoreRateLimit({ scope: "pw_prefs", subject: uid, max: 8, windowMs: 15 * 60 * 1000 } as any);
+        if (!rl.allowed) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
+      } catch {
+        return res.status(503).json({ success: false, error: "Vérification anti-abus indisponible." });
+      }
+      const apiKey = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
+      const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, returnSecureToken: false }),
+      });
+      if (!r.ok) {
+        const body: any = await r.json().catch(() => null);
+        const code = String(body?.error?.message || "");
+        if (/INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND/.test(code)) return res.status(403).json({ success: false, error: "Mot de passe incorrect." });
+        if (/TOO_MANY_ATTEMPTS/.test(code)) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
+        return res.status(502).json({ success: false, error: "Vérification momentanément indisponible, réessaie." });
+      }
+    }
+    const next = { google: wantGoogle ?? current.google, phone: wantPhone ?? current.phone };
+    await adminDb.collection("authPasswordPrefs").doc(uid).set({ ...next, updatedAt: new Date().toISOString() });
+    passwordPrefsCache.set(uid, { ...next, at: Date.now() });
+    return res.json({ success: true, google: next.google, phone: next.phone });
+  } catch (err: any) {
+    console.error("[password-prefs]", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
 
 // Alertes d'intrusion Fondateur : notification toujours, e-mail (max 1 / 10 min) et SMS (max 1 / 30 min) pour ne pas être inondé.
 async function sendFounderIntrusionAlerts(alert: { title: string; body: string; email: boolean; sms: boolean }): Promise<void> {
