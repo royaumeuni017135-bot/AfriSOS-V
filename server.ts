@@ -50,6 +50,7 @@ import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/s
 import { registerEnvVaultRoutes } from "./server/security/envVault";
 import { registerFamilyTripRoutes } from "./server/family/tripAlerts";
 import { registerProTeamNotifyRoutes, notifyTeamMembers } from "./server/pro/teamNotify";
+import { registerProtectionGiftRoutes } from "./server/gifts/protectionGifts";
 import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
 import { registerUserDossierRoutes } from "./server/admin/userDossier";
 import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
@@ -18985,6 +18986,22 @@ async function startServer() {
       try { return (await consumeFirestoreRateLimit({ scope, subject, max, windowMs } as any)).allowed; } catch { return false; }
     },
     sendPush: proTeamSendPush
+  });
+  registerProtectionGiftRoutes(app, {
+    getDb: () => adminDb,
+    authenticate: (r) => authenticateFirebaseRequest(r),
+    rejectIfEmailUnverified: (rs, u) => rejectIfEmailUnverified(rs, u),
+    moduleAllowed: (r) => assertModuleOperationalForCitizen(r, "protection_gifts", "Cadeau de protection", { defaultStatus: "HIDDEN" }),
+    rateLimit: async (scope, subject, max, windowMs) => {
+      try { return (await consumeFirestoreRateLimit({ scope, subject, max, windowMs } as any)).allowed; } catch { return false; }
+    },
+    verifyFounder: (r) => verifyFounderAuth(r),
+    familyPlanMaxMembers: async (plan) => {
+      if (!(plan in SERVER_FAMILY_PLANS)) return 0;
+      let cfg: any = null;
+      try { const s = await adminDb?.collection("pricing_config").doc("family_plans").get(); cfg = s?.exists ? s.data() : null; } catch { cfg = null; }
+      return resolveFamilyPlan(plan as any, cfg).maxMembers;
+    }
   });
 
   // Espace prestataire : candidature, validation Fondateur, interventions, offres d'abonnement

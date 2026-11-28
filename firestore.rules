@@ -1232,6 +1232,8 @@ service cloud.firestore {
     // Coffre des variables (serveur seulement) : aucun accès depuis l'application
     match /founderVault/{docId} { allow read, write: if false; }
     match /founderVaultAudit/{docId} { allow read, write: if false; }
+    // Codes cadeau (serveur seulement) : aucun accès depuis l'application
+    match /giftCodes/{docId} { allow read, write: if false; }
   }
 }
 
