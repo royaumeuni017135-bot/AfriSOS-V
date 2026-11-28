@@ -15,6 +15,14 @@ describe("coffre des variables — jamais de clé secrète en entier", () => {
     expect(r.value).toBeUndefined();
     expect(r.masked).toBe("(6 caractères)");
   });
+  it("Client ID / Secret Orange : aucun caractère affiché, seulement « définie » et la longueur", () => {
+    const r = displayValue("abcdefghijklmnopqrstuvwxyz123456", false, true);
+    expect(r.value).toBeUndefined();
+    expect(r.masked).toBe("définie (32 caractères)");
+    const names = KNOWN_VARS.filter((k) => /^ORANGE_(CLIENT_ID|CLIENT_SECRET|SMS_AUTH)$/.test(k.name));
+    expect(names.length).toBe(3);
+    expect(names.every((k) => k.hidden === true)).toBe(true);
+  });
   it("affiche en clair seulement ce qui est déclaré peu sensible", () => {
     expect(displayValue("ORANGE", true).value).toBe("ORANGE");
   });

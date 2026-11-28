@@ -28,6 +28,8 @@ import { runExternalFallback, createExternalFallbackState } from "./src/shared/e
 import { buildUssdServices } from "./server/ussd/ussdServices";
 import { registerScamPhotoRoutes } from "./server/scam/photoCheck";
 import { guardedSmsSend, smsBlockedReason, readSmsMode, userMessageFor, type SmsKind, type SmsGuardResult } from "./server/sms/smsGuard";
+import { getOrangeAuth } from "./server/sms/orangeAuth";
+import { parseFounderAlertPhones } from "./server/sms/founderPhones";
 import { analyzeScamInput, canonicalScamValue, levelFromScore } from "./src/shared/scamEngine";
 import { 
   ALL_BADGES as SERVER_ALL_BADGES, 
@@ -14268,22 +14270,31 @@ async function sendFounderIntrusionAlerts(alert: { title: string; body: string; 
   }
   if (alert.sms && now - Number(state.lastSmsAt || 0) > 30 * 60 * 1000) {
     try {
-      let phone = (process.env.FOUNDER_ALERT_PHONE || "").trim();
-      if (!phone) {
+      // 1 à 3 numéros séparés par des virgules (+225 puis 10 chiffres). Un numéro invalide est ignoré.
+      const parsedPhones = parseFounderAlertPhones(process.env.FOUNDER_ALERT_PHONE);
+      if (parsedPhones.invalidCount > 0) console.warn(`[intrusion] ${parsedPhones.invalidCount} numéro(s) FOUNDER_ALERT_PHONE invalide(s), ignoré(s)`);
+      if (parsedPhones.ignoredExtra > 0) console.warn(`[intrusion] FOUNDER_ALERT_PHONE : seuls les 3 premiers numéros sont utilisés (${parsedPhones.ignoredExtra} ignoré(s))`);
+      let phones: string[] = parsedPhones.valid;
+      if (phones.length === 0) {
         const u = await adminDb.collection("users").doc(FOUNDER_UID).get();
-        phone = String(u.data()?.phone || u.data()?.phoneNumber || "").trim();
+        const profilePhone = String(u.data()?.phone || u.data()?.phoneNumber || "").trim();
+        if (profilePhone) phones = [normalizePhoneNumber(profilePhone)];
       }
       const providerEnv = process.env.SMS_PROVIDER;
       let provider: SmsProvider | null = null;
-      if (providerEnv === "ORANGE" && process.env.ORANGE_SMS_AUTH) {
-        provider = new OrangeSmsProvider(process.env.ORANGE_SMS_AUTH, process.env.ORANGE_SMS_SENDER || "tel:+2250000", process.env.SMS_SENDER_ID || undefined);
+      if (providerEnv === "ORANGE" && getOrangeAuth()) {
+        provider = new OrangeSmsProvider(getOrangeAuth(), process.env.ORANGE_SMS_SENDER || "tel:+2250000", process.env.SMS_SENDER_ID || undefined);
       } else if (providerEnv === "HTTP" && process.env.SMS_API_URL && process.env.SMS_API_KEY && process.env.SMS_SENDER_ID) {
         provider = new HttpSmsProvider(process.env.SMS_API_URL, process.env.SMS_API_KEY, process.env.SMS_SENDER_ID);
       }
-      if (provider && phone) {
+      if (provider && phones.length > 0) {
         // Alerte fondateur : exemptée du mode test, du plafond et de la pause (mais simulée tant que SMS_LIVE n'est pas activé).
-        const result = await sendSmsGuarded("FOUNDER_ALERT", provider, normalizePhoneNumber(phone), cleanSmsText(`AfriSOS ALERTE: ${alert.body}`).slice(0, 300), { type: "FOUNDER_INTRUSION" });
-        if (result.sent) update.lastSmsAt = now;
+        // Un numéro en échec n'empêche jamais l'envoi aux autres.
+        const smsText = cleanSmsText(`AfriSOS ALERTE: ${alert.body}`).slice(0, 300);
+        const settled = await Promise.allSettled(phones.map((p) => sendSmsGuarded("FOUNDER_ALERT", provider as SmsProvider, p, smsText, { type: "FOUNDER_INTRUSION" })));
+        const anySent = settled.some((r) => r.status === "fulfilled" && r.value.sent);
+        settled.forEach((r, i) => { if (r.status === "rejected") console.error(`[intrusion] sms numéro ${i + 1} :`, (r.reason as any)?.message || r.reason); });
+        if (anySent) update.lastSmsAt = now;
       }
     } catch (e: any) { console.error("[intrusion] sms", e?.message || e); }
   }
@@ -14970,8 +14981,8 @@ class HttpSmsProvider implements SmsProvider {
 /** Fournisseur SMS réel d'après les variables d'environnement (null si rien n'est configuré). */
 function buildSmsProvider(): SmsProvider | null {
   const providerEnv = process.env.SMS_PROVIDER;
-  if (providerEnv === "ORANGE" && process.env.ORANGE_SMS_AUTH) {
-    return new OrangeSmsProvider(process.env.ORANGE_SMS_AUTH, process.env.ORANGE_SMS_SENDER || "tel:+2250000", process.env.SMS_SENDER_ID || undefined);
+  if (providerEnv === "ORANGE" && getOrangeAuth()) {
+    return new OrangeSmsProvider(getOrangeAuth(), process.env.ORANGE_SMS_SENDER || "tel:+2250000", process.env.SMS_SENDER_ID || undefined);
   }
   if (providerEnv === "HTTP" && process.env.SMS_API_URL && process.env.SMS_API_KEY && process.env.SMS_SENDER_ID) {
     return new HttpSmsProvider(process.env.SMS_API_URL, process.env.SMS_API_KEY, process.env.SMS_SENDER_ID);
@@ -15003,8 +15014,8 @@ async function sendOtpBySms(normalizedPhone: string, otp: string, opts?: { forLo
     const apiKeyEnv = process.env.SMS_API_KEY;
     const senderIdEnv = process.env.SMS_SENDER_ID;
     let provider: SmsProvider | null = null;
-    if (smsEnabled && providerEnv === "ORANGE" && process.env.ORANGE_SMS_AUTH) {
-      provider = new OrangeSmsProvider(process.env.ORANGE_SMS_AUTH, process.env.ORANGE_SMS_SENDER || "tel:+2250000", senderIdEnv || undefined);
+    if (smsEnabled && providerEnv === "ORANGE" && getOrangeAuth()) {
+      provider = new OrangeSmsProvider(getOrangeAuth(), process.env.ORANGE_SMS_SENDER || "tel:+2250000", senderIdEnv || undefined);
     } else if (smsEnabled && providerEnv === "HTTP" && apiUrlEnv && apiKeyEnv && senderIdEnv) {
       provider = new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv);
     }
@@ -16512,7 +16523,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     // 4. Verification if SMS Server is enabled and environment variables are present
     // (Orange : ORANGE_SMS_AUTH suffit ; autre fournisseur HTTP : URL + clé + expéditeur)
     const smsProviderReady = providerEnv === "ORANGE"
-      ? Boolean(process.env.ORANGE_SMS_AUTH)
+      ? Boolean(getOrangeAuth())
       : Boolean(apiUrlEnv && apiKeyEnv && senderIdEnv);
     // Garde SMS (SMS_LIVE, plafond du jour, pause « solde insuffisant ») : si aucun SMS ne peut partir,
     // on prévient quand même dans l'application, et on le dit honnêtement à la personne.
@@ -16819,8 +16830,8 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     );
 
     // 9. Choose SmsProvider (Orange ou HTTP ; jamais de faux succès avec un fournisseur inconnu)
-    const smsProvider: SmsProvider = providerEnv === 'ORANGE' && process.env.ORANGE_SMS_AUTH
-      ? new OrangeSmsProvider(process.env.ORANGE_SMS_AUTH, process.env.ORANGE_SMS_SENDER || "tel:+2250000", senderIdEnv || undefined)
+    const smsProvider: SmsProvider = providerEnv === 'ORANGE' && getOrangeAuth()
+      ? new OrangeSmsProvider(getOrangeAuth(), process.env.ORANGE_SMS_SENDER || "tel:+2250000", senderIdEnv || undefined)
       : providerEnv === 'HTTP' && apiUrlEnv && apiKeyEnv && senderIdEnv
         ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
         : new EmptySmsProvider();
