@@ -16,7 +16,7 @@ const LOCK_MS = 15 * 60 * 1000;
 const SESSION_MS = 5 * 60 * 1000;
 
 type Level = "obligatoire" | "conseillée" | "facultative" | "interdite";
-export interface KnownVar { name: string; group: string; level: Level; note?: string; clear?: boolean }
+export interface KnownVar { name: string; group: string; level: Level; note?: string; clear?: boolean; hidden?: boolean }
 
 export const KNOWN_VARS: KnownVar[] = [
   { name: "FIREBASE_SERVICE_ACCOUNT", group: "Base", level: "obligatoire" },
@@ -40,7 +40,9 @@ export const KNOWN_VARS: KnownVar[] = [
   { name: "VAPID_PRIVATE_KEY", group: "Alertes", level: "conseillée" },
   { name: "VAPID_SUBJECT", group: "Alertes", level: "conseillée", clear: true },
   { name: "SMS_PROVIDER", group: "SMS Orange", level: "conseillée", note: "valeur : ORANGE", clear: true },
-  { name: "ORANGE_SMS_AUTH", group: "SMS Orange", level: "conseillée" },
+  { name: "ORANGE_CLIENT_ID", group: "SMS Orange", level: "conseillée", note: "donné par Orange ; jamais affiché", hidden: true },
+  { name: "ORANGE_CLIENT_SECRET", group: "SMS Orange", level: "conseillée", note: "donné par Orange ; jamais affiché", hidden: true },
+  { name: "ORANGE_SMS_AUTH", group: "SMS Orange", level: "facultative", note: "secours seulement (chaîne Basic déjà prête)", hidden: true },
   { name: "ORANGE_SMS_SENDER", group: "SMS Orange", level: "conseillée" },
   { name: "SMS_SENDER_ID", group: "SMS Orange", level: "conseillée", note: "valeur : AfriSOS", clear: true },
   { name: "SMS_WEBHOOK_SECRET", group: "SMS Orange", level: "conseillée" },
@@ -59,9 +61,10 @@ export const KNOWN_VARS: KnownVar[] = [
 const SYSTEM_PREFIX = /^(PATH|HOME|PWD|SHLVL|LANG|LC_|TERM|HOSTNAME|USER|LOGNAME|_|OLDPWD|NODE|NPM_|npm_|YARN|RENDER|IS_PULL_REQUEST|PORT|TZ|SHELL|LS_COLORS|DEBIAN|PNPM|XDG|INIT_CWD|COLOR|VITEST|VERCEL)/;
 
 /** Valeur affichable : en clair si la variable est connue comme peu sensible, sinon masquée (début + longueur). */
-export function displayValue(raw: string, clear: boolean): { value?: string; masked?: string; length: number } {
+export function displayValue(raw: string, clear: boolean, hidden = false): { value?: string; masked?: string; length: number } {
   const v = String(raw ?? "");
   if (clear) return { value: v, length: v.length };
+  if (hidden) return { masked: `définie (${v.length} caractères)`, length: v.length };
   const head = v.length >= 16 ? v.slice(0, 3) : "";
   return { masked: `${head}${head ? "…" : ""}(${v.length} caractères)`, length: v.length };
 }
@@ -167,7 +170,7 @@ export function registerEnvVaultRoutes(app: express.Express, deps: EnvVaultDeps)
       const knownNames = new Set(KNOWN_VARS.map((k) => k.name));
       const items = KNOWN_VARS.map((k) => {
         const present = raw(k.name).trim().length > 0;
-        return { name: k.name, group: k.group, level: k.level, note: k.note, present, ...(present ? displayValue(raw(k.name), !!k.clear) : {}) };
+        return { name: k.name, group: k.group, level: k.level, note: k.note, present, ...(present ? displayValue(raw(k.name), !!k.clear, !!k.hidden) : {}) };
       });
       const others = Object.keys(process.env)
         .filter((n) => !knownNames.has(n) && !SYSTEM_PREFIX.test(n)).sort()
