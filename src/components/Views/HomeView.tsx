@@ -229,6 +229,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // États du fil et des données réelles
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [isLoadingMoreFeed, setIsLoadingMoreFeed] = useState(false);
+  // Nombre de cartes dessinées d'abord sur l'accueil (les autres arrivent avec « Voir plus ») : démarrage plus rapide
+  const HOME_FEED_FIRST_COUNT = 12;
+  const [homeFeedVisibleCount, setHomeFeedVisibleCount] = useState(HOME_FEED_FIRST_COUNT);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [activeFilter, setActiveFilter] = useState<FeedFilter>(initialFilter);
 
@@ -1958,7 +1961,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Colonne verticale unique (style Instagram) */}
         <div className="flex flex-col space-y-4">
           {/* Publications et signalements du quartier en colonne verticale (l'annonce officielle épinglée est toujours en tête si active) */}
-          {unifiedFeedItems.map((item) => {
+          {unifiedFeedItems.slice(0, homeFeedVisibleCount).map((item) => {
             const inc = item.incidentData;
             const pubToRender: CitizenPublication = item.publicationData
               ? (Boolean(item.publicationData.isPinned) === Boolean(item.isPinned)
@@ -2054,12 +2057,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
           })}
 
           {/* « Voir plus » : charge 50 publications et signalements plus anciens */}
-          {(PublicationRepository.canLoadMoreFeed?.() || IncidentRepository.canLoadMoreFeed?.()) && (
+          {(unifiedFeedItems.length > homeFeedVisibleCount || PublicationRepository.canLoadMoreFeed?.() || IncidentRepository.canLoadMoreFeed?.()) && (
             <button
               type="button"
               data-testid="feed-load-more"
               disabled={isLoadingMoreFeed}
               onClick={() => {
+                if (unifiedFeedItems.length > homeFeedVisibleCount) {
+                  // D'abord, afficher les cartes déjà chargées ; on ne va chercher plus loin qu'ensuite
+                  setHomeFeedVisibleCount((n) => n + HOME_FEED_FIRST_COUNT);
+                  return;
+                }
                 setIsLoadingMoreFeed(true);
                 PublicationRepository.loadMoreFeed?.();
                 IncidentRepository.loadMoreFeed?.();
