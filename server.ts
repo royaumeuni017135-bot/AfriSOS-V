@@ -9515,13 +9515,17 @@ app.post("/api/phone/link/request", async (req, res) => {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
   }
   if (rejectIfEmailUnverified(res, authUser)) return;
-  try {
-    const phoneRl = await consumeFirestoreRateLimit({ scope: "phone_link_request_user", subject: authUser.uid, max: 6, windowMs: 60 * 60 * 1000 } as any);
-    if (!phoneRl.allowed) {
-      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes. Réessaie plus tard." });
+  // Le Fondateur n'a aucune limite de demandes de code (le plafond global de SMS par jour reste actif).
+  const founderNoLimit = authUser.supremeFounder === true || (await verifyFounderAuth(req)).authorized === true;
+  if (!founderNoLimit) {
+    try {
+      const phoneRl = await consumeFirestoreRateLimit({ scope: "phone_link_request_user", subject: authUser.uid, max: 6, windowMs: 60 * 60 * 1000 } as any);
+      if (!phoneRl.allowed) {
+        return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes. Réessaie plus tard." });
+      }
+    } catch {
+      return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
     }
-  } catch {
-    return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
   }
 
   const { phone } = req.body;
@@ -9555,12 +9559,12 @@ app.post("/api/phone/link/request", async (req, res) => {
       const data = doc.data();
       return data.status === "PENDING" && data.createdAt >= sixtySecondsAgo;
     });
-    if (recentPending) {
+    if (recentPending && !founderNoLimit) {
       return res.status(429).json({ success: false, error: "COOLDOWN_ACTIVE", message: "Veuillez patienter 60 secondes avant de demander un nouveau code." });
     }
 
     // Compte la limite 3/heure sur ces documents (tous statuts)
-    if (challengesSnap.size >= 3) {
+    if (challengesSnap.size >= 3 && !founderNoLimit) {
       return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes de liaison (maximum 3 par heure)." });
     }
 
