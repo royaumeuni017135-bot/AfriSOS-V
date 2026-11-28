@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { FounderTab } from './founderTypes';
+import { SmsCounterButton } from './SmsCounter';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 
 interface FounderHeaderProps {
@@ -160,13 +161,14 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
       {/* Brand & Identity — Net logo, full non-truncated title, discreet aligned Vérifié badge */}
       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
         <div
-          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#D4AF37]/45 flex items-center justify-center shrink-0 ${
+          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#D4AF37]/45 flex items-center justify-center shrink-0 relative ${
             isDark
               ? 'bg-[#0F1523] shadow-[0_0_12px_rgba(212,175,55,0.15)]'
               : 'bg-[#FAF7F0] dark:bg-[#0F1523] shadow-2xs'
           }`}
         >
           <AfriSOSLogo variant="symbol" size="sm" />
+          <SmsCounterButton />
         </div>
 
         <div className="min-w-0 flex-1 flex flex-col justify-center">

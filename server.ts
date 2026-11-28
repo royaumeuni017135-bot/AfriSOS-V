@@ -14427,6 +14427,183 @@ async function sendFounderIntrusionAlerts(alert: { title: string; body: string; 
   if (Object.keys(update).length) { try { await ref.set(update, { merge: true }); } catch { /* sans gravité */ } }
 }
 
+// ─── Compteur SMS du Fondateur : envoyés (comptés par l'app) + restant / expiration (lus chez Orange) + alertes avant la fin ───
+type SmsPlanInfo = { source: "orange" | "manuel" | "inconnu"; units: number | null; expiresAt: string | null; createdAt: string | null; status: string; offerName: string; error?: string };
+let smsPlanCache: { at: number; plan: SmsPlanInfo } | null = null;
+
+function buildOrangeProviderForAdmin(): OrangeSmsProvider | null {
+  if (process.env.SMS_PROVIDER === "ORANGE" && getOrangeAuth()) {
+    return new OrangeSmsProvider(getOrangeAuth(), process.env.ORANGE_SMS_SENDER || "tel:+2250000", process.env.SMS_SENDER_ID || undefined);
+  }
+  return null;
+}
+
+async function readSmsLogSince(sinceIso: string): Promise<any[]> {
+  if (!adminDb) return [];
+  try {
+    const snap = await adminDb.collection("smsLog").where("at", ">=", sinceIso).limit(3000).get();
+    return snap.docs.map((d: any) => d.data());
+  } catch { return []; }
+}
+
+async function getSmsPlan(force = false): Promise<SmsPlanInfo> {
+  if (!force && smsPlanCache && Date.now() - smsPlanCache.at < 5 * 60 * 1000) return smsPlanCache.plan;
+  let plan: SmsPlanInfo = { source: "inconnu", units: null, expiresAt: null, createdAt: null, status: "", offerName: "" };
+  const orange = buildOrangeProviderForAdmin();
+  if (orange) {
+    const r = await orange.contracts();
+    if (r.ok && r.list.length > 0) {
+      const active = r.list.filter((c) => c.status.toUpperCase() === "ACTIVE");
+      const pool = active.length ? active : r.list;
+      const best = pool.slice().sort((a, b) => Date.parse(b.expirationDate || "") - Date.parse(a.expirationDate || ""))[0];
+      const units = active.length ? active.reduce((n, c) => n + (Number.isFinite(c.availableUnits) ? c.availableUnits : 0), 0) : 0;
+      plan = { source: "orange", units, expiresAt: best.expirationDate || null, createdAt: best.creationDate || null, status: active.length ? "ACTIVE" : (best.status || "EXPIRED").toUpperCase(), offerName: best.offerName };
+    } else {
+      plan.error = r.ok ? "Aucun forfait trouvé chez Orange." : `Lecture Orange impossible (${r.error || "erreur"}).`;
+    }
+  }
+  if (plan.source === "inconnu" && adminDb) {
+    try {
+      const m = await adminDb.collection("smsUsage").doc("manualPlan").get();
+      const d: any = m.exists ? m.data() : null;
+      if (d && Number.isFinite(Number(d.units)) && d.expiresAt) {
+        const used = (await readSmsLogSince(String(d.startedAt || d.expiresAt))).filter((e) => e.status === "envoyé").length;
+        const units = Math.max(0, Number(d.units) - used);
+        const expired = Date.parse(String(d.expiresAt)) < Date.now();
+        plan = { source: "manuel", units, expiresAt: String(d.expiresAt), createdAt: String(d.startedAt || ""), status: expired || units <= 0 ? "EXPIRED" : "ACTIVE", offerName: "Saisi à la main", error: plan.error };
+      }
+    } catch { /* sans gravité */ }
+  }
+  smsPlanCache = { at: Date.now(), plan };
+  return plan;
+}
+
+/** Alerte Fondateur par TOUTES les portes : notification, e-mail, et SMS (seulement s'il reste des unités). Sans délai commun avec les alertes d'intrusion. */
+async function sendFounderPlanAlert(title: string, body: string, allowSms: boolean): Promise<void> {
+  try { await sendFounderPushNotification(title, body, { route: "founder_overview", tag: "afrisos_sms_plan", type: "SYSTEM" }); } catch (e: any) { console.error("[sms-plan] push", e?.message || e); }
+  const key = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
+  const to = (process.env.FOUNDER_ALERT_EMAIL || process.env.FOUNDER_EMAIL || process.env.SUPER_FOUNDER_EMAIL || "").trim();
+  if (key && to) {
+    try {
+      const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: "AfriSOS Système <noreply@afrisos.online>", to: [to], subject: title, text: body }) });
+      if (!r.ok) console.error("[sms-plan] e-mail HTTP", r.status);
+    } catch (e: any) { console.error("[sms-plan] e-mail", e?.message || e); }
+  }
+  if (allowSms) {
+    try {
+      const phones = parseFounderAlertPhones(process.env.FOUNDER_ALERT_PHONE).valid;
+      const provider = buildOrangeProviderForAdmin();
+      if (provider && phones.length) {
+        const text = cleanSmsText(`AfriSOS: ${body}`).slice(0, 300);
+        await Promise.allSettled(phones.map((p) => sendSmsGuarded("FOUNDER_ALERT", provider, p, text, { type: "SMS_PLAN" })));
+      }
+    } catch (e: any) { console.error("[sms-plan] sms", e?.message || e); }
+  }
+}
+
+let smsPlanCheckRunning = false;
+async function checkSmsPlanAlerts(): Promise<void> {
+  if (smsPlanCheckRunning || !adminDb) return;
+  smsPlanCheckRunning = true;
+  try {
+    const plan = await getSmsPlan(true);
+    if (plan.source === "inconnu" || !plan.expiresAt) return;
+    const expiresMs = Date.parse(plan.expiresAt);
+    if (!Number.isFinite(expiresMs)) return;
+    const now = Date.now();
+    const daysLeft = (expiresMs - now) / 86400000;
+    const startMs = Date.parse(plan.createdAt || "");
+    const totalDays = Number.isFinite(startMs) ? (expiresMs - startMs) / 86400000 : 30;
+    const dayThresholds = totalDays <= 8 ? [2] : totalDays <= 45 ? [5, 2] : [10, 5, 2];
+    const stateRef = adminDb.collection("smsUsage").doc("alertState");
+    const st = await stateRef.get();
+    const fired: Record<string, string> = (st.exists ? (st.data() as any)?.fired : null) || {};
+    const tag = plan.expiresAt;
+    const units = plan.units ?? 0;
+    const expired = plan.status === "EXPIRED" || daysLeft <= 0;
+    const newly: Array<{ key: string; title: string; body: string; sms: boolean }> = [];
+
+    if (expired) {
+      if (!fired[`${tag}:expired`]) newly.push({ key: `${tag}:expired`, title: "SMS Orange : forfait expiré ou épuisé", body: "Le forfait SMS Orange est expiré ou épuisé. Les codes SMS ne partent plus. Achète un nouveau forfait.", sms: false });
+    } else {
+      // seuil de jours : on n'envoie que le plus petit seuil franchi, et on marque les plus grands comme faits
+      const crossedDays = dayThresholds.filter((t) => daysLeft <= t);
+      if (crossedDays.length) {
+        const pending = crossedDays.filter((t) => !fired[`${tag}:d${t}`]);
+        if (pending.length) {
+          const d = Math.max(0, Math.ceil(daysLeft));
+          newly.push({ key: crossedDays.map((t) => `${tag}:d${t}`).join("|"), title: `SMS Orange : il reste ${d} jour${d > 1 ? "s" : ""}`, body: `Ton forfait SMS Orange expire dans ${d} jour${d > 1 ? "s" : ""} (${new Date(expiresMs).toISOString().slice(0, 10)}). Il reste ${units} SMS. Rachète un forfait avant la fin pour garder le reste.`, sms: units > 0 });
+        }
+      }
+      const crossedUnits = [10, 5].filter((t) => units <= t);
+      if (units <= 0) {
+        if (!fired[`${tag}:u0`]) newly.push({ key: `${tag}:u0`, title: "SMS Orange : plus aucun SMS", body: "Il ne reste plus aucun SMS dans ton forfait Orange. Achète un nouveau forfait.", sms: false });
+      } else if (crossedUnits.length) {
+        const pending = crossedUnits.filter((t) => !fired[`${tag}:u${t}`]);
+        if (pending.length) newly.push({ key: crossedUnits.map((t) => `${tag}:u${t}`).join("|"), title: `SMS Orange : il reste ${units} SMS`, body: `Il ne te reste que ${units} SMS dans ton forfait Orange. Pense à racheter un forfait.`, sms: true });
+      }
+    }
+    if (!newly.length) return;
+    const nowIso = new Date().toISOString();
+    const update: Record<string, string> = {};
+    for (const n of newly) for (const k of n.key.split("|")) update[k] = nowIso;
+    await stateRef.set({ fired: { ...fired, ...update }, updatedAt: nowIso }, { merge: true });
+    for (const n of newly) await sendFounderPlanAlert(n.title, n.body, n.sms);
+  } catch (e: any) {
+    console.error("[sms-plan] contrôle impossible:", e?.message || e);
+  } finally {
+    smsPlanCheckRunning = false;
+  }
+}
+
+app.get("/api/founder/sms-status", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const now = new Date();
+    const mode = readSmsMode();
+    const since30 = new Date(now.getTime() - 30 * 86400000).toISOString();
+    const log = await readSmsLogSince(since30);
+    const sent = log.filter((e) => e.status === "envoyé");
+    const dayStart = now.toISOString().slice(0, 10);
+    const week = new Date(now.getTime() - 7 * 86400000).toISOString();
+    const byKind: Record<string, number> = {};
+    for (const e of sent) byKind[e.kind] = (byKind[e.kind] || 0) + 1;
+    const recent = log.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 15).map((e) => ({ at: e.at, kind: e.kind, status: e.status, reason: e.reason || null, code: e.code || null, to: e.to }));
+    const plan = await getSmsPlan(req.query.refresh === "1");
+    void checkSmsPlanAlerts();
+    return res.json({
+      success: true,
+      live: mode.live,
+      testOnly: mode.testOnlyList.length > 0,
+      dailyMax: mode.dailyMax,
+      sentToday: sent.filter((e) => String(e.at).startsWith(dayStart)).length,
+      sent7d: sent.filter((e) => String(e.at) >= week).length,
+      sent30d: sent.length,
+      byKind,
+      recent,
+      plan,
+    });
+  } catch (e: any) {
+    console.error("[sms-status]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+// Plan de secours : si Orange refuse la lecture du solde, le Fondateur saisit son forfait à la main.
+app.post("/api/founder/sms-plan", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  const units = Number(req.body?.units);
+  const expiresAt = String(req.body?.expiresAt || "");
+  if (!Number.isFinite(units) || units < 0 || units > 1000000 || !Number.isFinite(Date.parse(expiresAt))) {
+    return res.status(400).json({ success: false, error: "Nombre de SMS ou date invalide." });
+  }
+  await adminDb.collection("smsUsage").doc("manualPlan").set({ units: Math.floor(units), expiresAt: new Date(expiresAt).toISOString(), startedAt: new Date().toISOString() });
+  smsPlanCache = null;
+  return res.json({ success: true });
+});
+
 // Code d'entrée à usage unique du Fondateur (porte d'accès) : notification + e-mail, sans délai de répétition. Vrai si au moins un canal a livré.
 async function sendFounderLoginCode(code: string): Promise<boolean> {
   const spaced = `${code.slice(0, 4)} ${code.slice(4)}`;
@@ -15042,7 +15219,8 @@ app.delete("/api/notifications/devices/:tokenId", async (req, res) => {
 interface SmsResult {
   id: string;
   status: 'envoyé' | 'livré' | 'échec' | 'simulé';
-  reason?: 'NO_CREDIT' | 'RATE' | 'OTHER';
+  reason?: 'NO_CREDIT' | 'RATE' | 'BAD_NUMBER' | 'OTHER';
+  code?: string;
 }
 
 interface SmsProvider {
@@ -15123,7 +15301,7 @@ async function sendSmsGuarded(kind: SmsKind, provider: SmsProvider, to: string, 
     to,
     send: async () => {
       const r = await provider.send(to, text, meta);
-      return { id: r.id, status: r.status, reason: r.reason };
+      return { id: r.id, status: r.status, reason: r.reason, code: r.code };
     }
   });
 }
@@ -15182,6 +15360,34 @@ class OrangeSmsProvider implements SmsProvider {
     return data.access_token;
   }
 
+  /** Solde et expiration du forfait SMS chez Orange (lecture seule, aucun SMS consommé). */
+  async contracts(): Promise<{ ok: boolean; error?: string; list: Array<{ offerName: string; availableUnits: number; status: string; expirationDate: string; creationDate: string; id: string }> }> {
+    try {
+      const token = await this.getToken();
+      const res = await fetch("https://api.orange.com/sms/admin/v1/contracts?country=CIV", { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+      if (!res.ok) return { ok: false, error: `HTTP ${res.status}`, list: [] };
+      const data: any = await res.json().catch(() => null);
+      const arr: any[] = Array.isArray(data) ? data : Array.isArray(data?.partnerContracts?.contracts) ? data.partnerContracts.contracts : [];
+      const flat: any[] = [];
+      for (const c of arr) {
+        if (Array.isArray(c?.serviceContracts)) flat.push(...c.serviceContracts); else flat.push(c);
+      }
+      return {
+        ok: true,
+        list: flat.map((c) => ({
+          id: String(c?.id || c?.contractId || ""),
+          offerName: String(c?.offerName || c?.service || ""),
+          availableUnits: Number(c?.availableUnits ?? 0),
+          status: String(c?.status || ""),
+          expirationDate: String(c?.expirationDate || c?.expires || ""),
+          creationDate: String(c?.creationDate || ""),
+        })),
+      };
+    } catch (e: any) {
+      return { ok: false, error: String(e?.message || e).slice(0, 80), list: [] };
+    }
+  }
+
   async send(to: string, text: string): Promise<SmsResult> {
     try {
       const token = await this.getToken();
@@ -15201,12 +15407,19 @@ class OrangeSmsProvider implements SmsProvider {
       });
       if (!res.ok) {
         if (res.status === 401) OrangeSmsProvider.token = null;
-        // On lit la réponse d'Orange seulement pour reconnaître « solde insuffisant » (jamais journalisée).
-        const bodyText = String(await res.text().catch(() => "")).slice(0, 600);
-        const noCredit = res.status === 402 || /credit|solde|balance/i.test(bodyText);
-        const rate = res.status === 429 || /\b53\b/.test(bodyText);
-        console.error(`[OrangeSmsProvider Error]: HTTP ${res.status}${noCredit ? " (solde insuffisant)" : rate ? " (trop de requêtes)" : ""}`);
-        return { id: `failed_sms_${Date.now()}`, status: "échec", reason: noCredit ? "NO_CREDIT" : rate ? "RATE" : "OTHER" };
+        // On lit la réponse d'Orange seulement pour en tirer un CODE d'erreur (jamais le texte, jamais le numéro).
+        const bodyText = String(await res.text().catch(() => "")).slice(0, 800);
+        let code = "";
+        try {
+          const j: any = JSON.parse(bodyText);
+          const e = j?.requestError?.serviceException || j?.requestError?.policyException || j?.requestError || j;
+          code = String(e?.messageId || j?.code || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 24);
+        } catch { /* réponse non JSON */ }
+        const noCredit = res.status === 402 || code === "POL1009" || /available units|no units|credit|solde|balance/i.test(bodyText);
+        const rate = res.status === 429 || /too many|trop de requ/i.test(bodyText);
+        const badNumber = code === "SVC0004" || /invalid (address|number)|numéro invalide/i.test(bodyText);
+        console.error(`[OrangeSmsProvider Error]: HTTP ${res.status}${code ? ` code=${code}` : ""}${noCredit ? " (solde insuffisant)" : rate ? " (trop de requêtes)" : badNumber ? " (numéro refusé)" : ""}`);
+        return { id: `failed_sms_${Date.now()}`, status: "échec", code: code || undefined, reason: noCredit ? "NO_CREDIT" : rate ? "RATE" : badNumber ? "BAD_NUMBER" : "OTHER" };
       }
       const data: any = await res.json().catch(() => ({}));
       return { id: data?.outboundSMSMessageRequest?.resourceURL || `orange_sms_${Date.now()}`, status: "envoyé" };
@@ -15223,6 +15436,11 @@ function cleanSmsText(text: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "") // remove accents
     .replace(/[^\x00-\x7F]/g, ""); // remove non-ascii characters
+}
+
+/** Le compte Fondateur peut tester les vrais SMS (SOS vers contacts, invitations) ; les citoyens restent soumis à l'interrupteur smsServerEnabled. */
+function isFounderSender(u: any): boolean {
+  return Boolean(u && (u.supremeFounder === true || isSupremeFounderUid(u.uid)));
 }
 
 /** Numéro ivoirien saisi par un citoyen : accepte +2250701020304, 002250701020304, 2250701020304 et 0701020304 (le 0 est gardé). */
@@ -15875,7 +16093,7 @@ export const handleContactInvite = async (req: express.Request, res: express.Res
 
       if (!isLinkOnlyMode) {
         // Vérification plafond SMS : réserve dédiée aux invitations pour ne jamais épuiser le quota des vrais SOS
-        const smsEnabled = Boolean(configData?.smsServerEnabled);
+        const smsEnabled = Boolean(configData?.smsServerEnabled) || isFounderSender(authUser);
         const smsMonthlyLimit = Number(configData?.smsMonthlyLimit || 1000);
         // Plafond mensuel des invitations plafonné à 50% par défaut (ou smsInviteMonthlyLimit configuré)
         // afin de toujours préserver au moins 50% du plafond mensuel pour les alertes SOS réelles.
@@ -16654,7 +16872,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const configDocRef = adminDb.collection("publicConfig").doc("system");
     const configSnap = await configDocRef.get();
     const configData = configSnap.exists ? configSnap.data() : {};
-    const smsEnabled = Boolean(configData?.smsServerEnabled);
+    const smsEnabled = Boolean(configData?.smsServerEnabled) || isFounderSender(authUser);
 
     // 4. Verification if SMS Server is enabled and environment variables are present
     // (Orange : ORANGE_SMS_AUTH suffit ; autre fournisseur HTTP : URL + clé + expéditeur)
@@ -16832,7 +17050,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
         }
 
         const freshConfig = freshConfigSnap.exists ? freshConfigSnap.data() : {};
-        if (!freshConfig?.smsServerEnabled) {
+        if (!freshConfig?.smsServerEnabled && !isFounderSender(authUser)) {
           throw new Error("SMS_DISABLED");
         }
 
@@ -24332,6 +24550,8 @@ async function startServer() {
     void scrubExpiredSharedLocations();
     setInterval(() => { void scrubExpiredSharedLocations(); }, 60 * 60 * 1000);
     setInterval(() => { void retryFailedReceipts(); }, 10 * 60 * 1000);
+    setInterval(() => { void checkSmsPlanAlerts(); }, 60 * 60 * 1000);
+    setTimeout(() => { void checkSmsPlanAlerts(); }, 90 * 1000);
   } else {
     console.log("[Purge Automatique Comptes] Désactivée via DISABLE_BACKGROUND_JOBS=true.");
   }
