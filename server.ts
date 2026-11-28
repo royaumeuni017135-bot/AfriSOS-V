@@ -9519,14 +9519,16 @@ app.post("/api/phone/link/request", async (req, res) => {
     const oneHourAgo = new Date(now - 3600 * 1000).toISOString();
     const sixtySecondsAgo = new Date(now - 60 * 1000).toISOString();
 
-    const challengesSnap = await adminDb.collection("otpChallenges")
+    // Deux égalités seulement (pas d'index composite requis) ; le filtre « dernière heure » se fait ici.
+    const challengesAll = await adminDb.collection("otpChallenges")
       .where("userId", "==", authUser.uid)
       .where("phoneHash", "==", phoneHash)
-      .where("createdAt", ">=", oneHourAgo)
       .get();
+    const challengesSnap = { docs: challengesAll.docs.filter((d: any) => String(d.data()?.createdAt || "") >= oneHourAgo) } as { docs: any[]; size?: number };
+    challengesSnap.size = challengesSnap.docs.length;
 
     // Si un défi PENDING créé il y a moins de 60 secondes existe pour ce couple, répondre 429
-    const recentPending = challengesSnap.docs.some(doc => {
+    const recentPending = challengesSnap.docs.some((doc: any) => {
       const data = doc.data();
       return data.status === "PENDING" && data.createdAt >= sixtySecondsAgo;
     });
@@ -9740,11 +9742,14 @@ app.post("/api/phone/link/unlink-request", async (req, res) => {
       return res.status(400).json({ success: false, error: "NOT_YOUR_NUMBER", message: "Ce numéro n'est pas le numéro lié à ton compte." });
     }
     const now = Date.now();
-    const recent = await adminDb.collection("otpChallenges")
+    // Deux égalités seulement (pas d'index composite requis) ; le filtre « dernière heure » se fait ici.
+    const recentAll = await adminDb.collection("otpChallenges")
       .where("userId", "==", authUser.uid)
       .where("phoneHash", "==", phoneHash)
-      .where("createdAt", ">=", new Date(now - 3600 * 1000).toISOString())
       .get();
+    const oneHourAgoIso = new Date(now - 3600 * 1000).toISOString();
+    const recentDocs = recentAll.docs.filter((d: any) => String(d.data()?.createdAt || "") >= oneHourAgoIso);
+    const recent = { docs: recentDocs, size: recentDocs.length };
     const sixtySecondsAgo = new Date(now - 60 * 1000).toISOString();
     if (recent.docs.some(d => { const x: any = d.data(); return x.status === "PENDING" && x.createdAt >= sixtySecondsAgo; })) {
       return res.status(429).json({ success: false, error: "COOLDOWN_ACTIVE", message: "Veuillez patienter 60 secondes avant de demander un nouveau code." });
