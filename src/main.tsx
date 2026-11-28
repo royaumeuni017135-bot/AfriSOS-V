@@ -5,7 +5,9 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { purgeLocalTestItems } from './utils/storageCleanup.ts';
 import './index.css';
 import { initReduceMotion } from './utils/reduceMotion.ts';
+import { loadDeferredStyles } from './utils/deferredStyles.ts';
 initReduceMotion();
+loadDeferredStyles();
 
 // Purge tout reliquat de publication/signalement de test en cache local
 purgeLocalTestItems();
