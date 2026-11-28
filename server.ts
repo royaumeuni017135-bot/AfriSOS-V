@@ -26204,6 +26204,9 @@ async function startServer() {
         } else if (filePath.endsWith('assetlinks.json')) {
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        } else if (/[\\/]assets[\\/]/.test(filePath)) {
+          // Fichiers de l'appli dont le nom change à chaque version : cache long sans risque
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         } else if (filePath.includes('/icons/') || filePath.endsWith('.png') || filePath.endsWith('.svg')) {
           res.setHeader('Cache-Control', 'public, max-age=86400'); // 24h cache for icons
         } else if (filePath.endsWith('manifest.json')) {
