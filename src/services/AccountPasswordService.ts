@@ -8,6 +8,7 @@ import {
   linkWithCredential,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
+  linkWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   User as FirebaseUser,
@@ -151,4 +152,13 @@ export async function confirmPasswordStepOnServer(password: string): Promise<voi
   if (res.status === 403) throw Object.assign(new Error('Mot de passe incorrect.'), { code: 'auth/wrong-password' });
   if (res.status === 429) throw Object.assign(new Error(data?.error || 'Trop de tentatives.'), { code: 'auth/too-many-requests' });
   throw new Error(data?.error || 'Vérification impossible, réessaie.');
+}
+
+/** Lie un compte Google (Gmail) au compte connecté, pour pouvoir se connecter aussi avec Google. */
+export async function linkGoogleToCurrentAccount(): Promise<void> {
+  const u = auth?.currentUser;
+  if (!u) throw new Error('Tu dois être connecté.');
+  if (getAccountPasswordInfo(u).hasGoogle) throw new Error('Un compte Google est déjà lié.');
+  await linkWithPopup(u, googleProvider);
+  try { await u.reload(); } catch { /* sans gravité */ }
 }

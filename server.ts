@@ -9370,7 +9370,7 @@ app.post("/api/auth/phone/request", async (req, res) => {
       return res.status(403).json({ success: false, error: "PHONE_LOGIN_DISABLED", message: "La connexion par téléphone est désactivée." });
     }
     const raw = String(req.body?.phone || "");
-    const phone = normalizePhoneNumber(raw);
+    const phone = normalizeCiPhone(raw);
     if (!/^\+225\d{10}$/.test(phone)) {
       return res.status(400).json({ success: false, error: "INVALID_PHONE", message: "Numéro ivoirien invalide (+225 suivi de 10 chiffres)." });
     }
@@ -9433,7 +9433,7 @@ app.post("/api/auth/phone/verify", async (req, res) => {
     if (!(await isPhoneLoginEnabledServer())) {
       return res.status(403).json({ success: false, error: "PHONE_LOGIN_DISABLED", message: "La connexion par téléphone est désactivée." });
     }
-    const phone = normalizePhoneNumber(String(req.body?.phone || ""));
+    const phone = normalizeCiPhone(String(req.body?.phone || ""));
     const code = String(req.body?.code || "").trim();
     if (!/^\+225\d{10}$/.test(phone) || !/^\d{6}$/.test(code)) {
       return res.status(400).json({ success: false, error: "INVALID_INPUT", message: "Numéro ou code invalide." });
@@ -9472,8 +9472,16 @@ app.post("/api/auth/phone/verify", async (req, res) => {
 
     // Code valide : retrouver le compte de ce numéro (anciens comptes Firebase inclus) ou le créer.
     let record: any;
+    // Numéro lié (vérifié par SMS) au compte d'une personne : on ouvre CE compte, on n'en crée pas un second.
     try {
-      record = await adminAuth.getUserByPhoneNumber(phone);
+      const linkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
+      const ld: any = linkSnap.exists ? linkSnap.data() : null;
+      if (ld && ld.status === "ACTIVE" && typeof ld.userId === "string" && ld.userId) {
+        record = await adminAuth.getUser(ld.userId);
+      }
+    } catch { record = undefined; }
+    try {
+      if (!record) record = await adminAuth.getUserByPhoneNumber(phone);
     } catch (e: any) {
       if (e?.code === "auth/user-not-found") {
         record = await adminAuth.createUser({ phoneNumber: phone });
@@ -9521,7 +9529,7 @@ app.post("/api/phone/link/request", async (req, res) => {
     return res.status(400).json({ success: false, error: "PHONE_REQUIRED", message: "Numéro de téléphone requis." });
   }
 
-  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const normalizedPhone = normalizeCiPhone(String(phone));
   const phoneHash = hashPhoneNumber(normalizedPhone);
   const phoneLast3 = getPhoneLast3(normalizedPhone);
 
@@ -9632,7 +9640,7 @@ app.post("/api/phone/link/verify", async (req, res) => {
     return res.status(400).json({ success: false, error: "PARAMS_MISSING", message: "Numéro et code OTP requis." });
   }
 
-  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const normalizedPhone = normalizeCiPhone(String(phone));
   const phoneHash = hashPhoneNumber(normalizedPhone);
   const phoneLast3 = getPhoneLast3(normalizedPhone);
   const cleanOtp = String(code).trim();
@@ -9749,7 +9757,7 @@ app.post("/api/phone/link/unlink-request", async (req, res) => {
   } catch {
     return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
   }
-  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const normalizedPhone = normalizeCiPhone(String(phone));
   const phoneHash = hashPhoneNumber(normalizedPhone);
   const phoneLast3 = getPhoneLast3(normalizedPhone);
   try {
@@ -9815,7 +9823,7 @@ app.post("/api/phone/link/unlink", async (req, res) => {
   if (!phone || !code) {
     return res.status(400).json({ success: false, error: "PARAMS_MISSING", message: "Numéro et code reçu par SMS requis." });
   }
-  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const normalizedPhone = normalizeCiPhone(String(phone));
   const phoneHash = hashPhoneNumber(normalizedPhone);
   const cleanOtp = String(code).trim();
   try {
@@ -15119,6 +15127,16 @@ function cleanSmsText(text: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "") // remove accents
     .replace(/[^\x00-\x7F]/g, ""); // remove non-ascii characters
+}
+
+/** Numéro ivoirien saisi par un citoyen : accepte +2250701020304, 002250701020304, 2250701020304 et 0701020304 (le 0 est gardé). */
+function normalizeCiPhone(raw: string): string {
+  const d = String(raw || "").replace(/[^0-9+]/g, "");
+  if (d.startsWith("+")) return d;
+  if (d.startsWith("00")) return "+" + d.slice(2);
+  if (/^225\d{10}$/.test(d)) return "+" + d;
+  if (/^0\d{9}$/.test(d)) return "+225" + d;
+  return normalizePhoneNumber(raw);
 }
 
 function normalizePhoneNumber(phone: string): string {
