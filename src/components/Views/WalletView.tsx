@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useId } from 'react';
+import { ProtectionGiftCard } from '../Wallet/ProtectionGiftCard';
 import { auth } from '../../config/firebase';
 import { doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { 
@@ -587,6 +588,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
         }
       />
       
+      <ProtectionGiftCard />
+
       {/* POP-UP 1 : INFORMATION BÊTA TEST */}
       {isBetaInfoOpen && (
         <div 

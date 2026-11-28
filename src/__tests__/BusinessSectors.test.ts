@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, BASE_PRO_SECTORS, getSectorVocab, sectorChoices, isNewProSector, SECTOR_VOCAB, NEW_PRO_SECTORS } from '../shared/businessSectors';
+import { cleanSectorLabel, displaySector, ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, BASE_PRO_SECTORS, getSectorVocab, sectorChoices, isNewProSector, SECTOR_VOCAB, NEW_PRO_SECTORS } from '../shared/businessSectors';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 
@@ -48,5 +48,48 @@ describe('secteurs entreprise', () => {
     const f = read('src/components/Family/FamilyTripShare.tsx');
     expect(f).toMatch(/isSuperFounder && !isGuest/);
     expect(f).toMatch(/rien n'est envoyé pour de vrai/);
+  });
+  it('chaque secteur a son thème, Autre englobe tous les métiers', () => {
+    for (const k of Object.keys(SECTOR_VOCAB)) {
+      expect(SECTOR_VOCAB[k].emoji.length > 0).toBe(true);
+      expect(/^#[0-9A-Fa-f]{6}$/.test(SECTOR_VOCAB[k].accent)).toBe(true);
+    }
+    expect(SECTOR_VOCAB.Autre.label).toContain('tous secteurs');
+  });
+  it('page pro : accueil épuré (outils repliés) + choix du secteur en cartes', () => {
+    const d = read('src/components/Views/ProDashboardView.tsx');
+    expect(d).toMatch(/<details[\s\S]{0,300}Plus d'outils/);
+    expect(d).toMatch(/sectorVocab\.tagline/);
+    expect(read('src/components/pro/ProModals.tsx')).toMatch(/role="radiogroup"[\s\S]{0,200}sectorCards/);
+  });
+  it('serveur : type d\'unité de secteur refusé pour un autre secteur', () => {
+    expect(read('server.ts')).toMatch(/isNewVehicleType\(type\) && !isNewProSector\(access\.biz\.sector\)/);
+  });
+  it('nom de secteur écrit par l\'utilisateur (Autre)', () => {
+    const ok = cleanSectorLabel('  Pharmacie  de   quartier ');
+    expect(ok.ok && (ok as any).value).toBe('Pharmacie de quartier');
+    expect(cleanSectorLabel('').ok && (cleanSectorLabel('') as any).value === null).toBe(true);
+    expect(cleanSectorLabel('Appelle 07 01 02 03 04').ok).toBe(false);
+    expect(cleanSectorLabel('moi@mail.com').ok).toBe(false);
+    expect(cleanSectorLabel('visite www.site.ci').ok).toBe(false);
+    expect(cleanSectorLabel('a').ok).toBe(false);
+    expect(displaySector('Autre', 'Pharmacie')).toBe('Pharmacie');
+    expect(displaySector('Transport', null)).toBe('Transport');
+    expect(displaySector('Sante', null)).toContain('Santé');
+    expect(read('server.ts')).toMatch(/cleanSectorLabel\(sector === "Autre"/);
+    expect(read('server/pro/fleetRoutes.ts')).toMatch(/cleanSectorLabel\(sector === "Autre"/);
+  });
+  it('notifications d\'équipe : module caché, routes branchées, SOS prévient les responsables', () => {
+    expect(read('src/config/defaultModules.ts')).toMatch(/id: 'pro_team_notifications',[\s\S]{0,700}status: 'HIDDEN'/);
+    expect(read('server.ts')).toMatch(/registerProTeamNotifyRoutes\(app/);
+    expect(read('server.ts')).toMatch(/onlyRoles: \["OWNER", "ADMIN", "FIELD_ORGANIZER"\]/);
+    expect(read('server/pro/fleetRoutes.ts')).toMatch(/deps\.notifyTeam\(req, db, businessId/);
+  });
+  it('cadeau de protection : module caché, routes branchées, codes fermés aux clients', () => {
+    expect(read('src/config/defaultModules.ts')).toMatch(/id: 'protection_gifts',[\s\S]{0,800}status: 'HIDDEN'/);
+    expect(read('server.ts')).toMatch(/registerProtectionGiftRoutes\(app/);
+    expect(read('firestore.rules')).toMatch(/match \/giftCodes\/\{docId\} \{ allow read, write: if false; \}/);
+    expect(read('src/components/Views/WalletView.tsx')).toMatch(/<ProtectionGiftCard \/>/);
+    expect(read('src/components/founder/FamilyCenter.tsx')).toMatch(/<FounderFamilyGiftPanel \/>/);
   });
 });

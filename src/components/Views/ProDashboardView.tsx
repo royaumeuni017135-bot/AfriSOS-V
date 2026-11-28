@@ -14,7 +14,8 @@ import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
 import { PLAN_LIMITS } from '../../shared/proLimits';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { sectorChoices } from '../../shared/businessSectors';
+import { ProTeamMessage } from '../pro/ProTeamMessage';
+import { sectorChoices, getSectorVocab } from '../../shared/businessSectors';
 import { ProSimulationService, ProSimulationState } from '../../utils/proSimulation';
 
 import { 
@@ -116,6 +117,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
   // Business state
   const [businessAccount, setBusinessAccount] = useState<BusinessAccount | null>(null);
+  const sectorVocab = getSectorVocab(businessAccount?.sector);
   const [fleets, setFleets] = useState<Fleet[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [members, setMembers] = useState<BusinessMember[]>([]);
@@ -267,9 +269,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   }, [simSector, simData, businessAccount?.sector]);
 
   // Handlers
-  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string) => {
+  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string) => {
     try {
-      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false);
+      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false, sectorLabel);
       setBusinessAccount(newBiz);
       await loadProData();
     } catch (err: any) {
@@ -724,6 +726,18 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           {/* ONGLET 1 : ACCUEIL */}
           {activeTab === 'accueil' && (
             <div className="space-y-4">
+              {/* Bandeau thème du secteur */}
+              <div
+                className="rounded-3xl p-3.5 flex items-center gap-3 border text-[#171513] dark:text-white bg-white dark:bg-[#0B1020]"
+                style={{ borderColor: sectorVocab.accent, boxShadow: `inset 4px 0 0 ${sectorVocab.accent}` }}
+              >
+                <span className="text-2xl" aria-hidden="true">{sectorVocab.emoji}</span>
+                <div className="min-w-0">
+                  <p className="text-xs font-black">{businessAccount?.sector === 'Autre' && businessAccount?.sectorLabel ? businessAccount.sectorLabel : sectorVocab.label}</p>
+                  <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">{sectorVocab.tagline}</p>
+                </div>
+              </div>
+
               {/* Carte identité de l'entreprise */}
               <ProHeader
                 business={businessAccount}
@@ -814,7 +828,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                     leftIcon={<Car className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />}
                     className="justify-start text-xs py-3.5 h-auto min-h-[44px]"
                   >
-                    <span>Ajouter un véhicule</span>
+                    <span>{sectorVocab.addUnit}</span>
                   </ProButton>
 
                   <ProButton
@@ -843,6 +857,33 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 </div>
               </div>
 
+              {/* Vue d'un membre invité (État 7 simulation) */}
+              {simData?.isInvitedMemberView && (
+                <div className="p-4 rounded-3xl bg-amber-50 dark:bg-[#121620] border border-[#D4AF37]/40 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Users className="w-5 h-5 text-[#8A6A12] dark:text-[#D4AF37]" />
+                    <span className="text-xs font-bold text-[#171513] dark:text-white">Aperçu : Vue d'un membre invité</span>
+                  </div>
+                  <ProButton 
+                    variant="danger"
+                    onClick={() => {
+                      const confirm = window.confirm("Souhaitez-vous quitter cette équipe ?");
+                      if (confirm) ProSimulationService.setSimulationState(1);
+                    }} 
+                    className="h-9 min-h-[44px] text-xs px-3"
+                  >
+                    Quitter l'équipe
+                  </ProButton>
+                </div>
+              )}
+
+              {/* Outils moins utilisés : repliés pour garder l'accueil clair */}
+              <details className="group rounded-3xl border border-[#D4AF37]/30 bg-white dark:bg-[#0A0D14] p-3">
+                <summary className="cursor-pointer list-none flex items-center justify-between text-sm font-bold text-[#171513] dark:text-white min-h-[44px] px-1">
+                  <span>Plus d'outils (aperçus, abonnement)</span>
+                  <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="space-y-4 pt-3">
               {/* Aperçu rapide Équipe & Véhicules */}
               <ProTeam
                 sector={businessAccount?.sector}
@@ -879,26 +920,6 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 onOpenPlans={onOpenPlans} 
               />
 
-              {/* Vue d'un membre invité (État 7 simulation) */}
-              {simData?.isInvitedMemberView && (
-                <div className="p-4 rounded-3xl bg-amber-50 dark:bg-[#121620] border border-[#D4AF37]/40 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Users className="w-5 h-5 text-[#8A6A12] dark:text-[#D4AF37]" />
-                    <span className="text-xs font-bold text-[#171513] dark:text-white">Aperçu : Vue d'un membre invité</span>
-                  </div>
-                  <ProButton 
-                    variant="danger"
-                    onClick={() => {
-                      const confirm = window.confirm("Souhaitez-vous quitter cette équipe ?");
-                      if (confirm) ProSimulationService.setSimulationState(1);
-                    }} 
-                    className="h-9 min-h-[44px] text-xs px-3"
-                  >
-                    Quitter l'équipe
-                  </ProButton>
-                </div>
-              )}
-
               {/* Passer au niveau supérieur */}
               <div className="pt-2 space-y-3">
                 <h4 className="text-sm font-bold text-[#171513] dark:text-white text-center">
@@ -928,6 +949,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                   })}
                 </div>
               </div>
+
+                </div>
+              </details>
 
               {/* Boutons de simulation contextuels (Fondateur uniquement) */}
               {isTestMode && simState === 3 && (
@@ -978,6 +1002,13 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
           {/* ONGLET 2 : ÉQUIPE */}
           {activeTab === 'equipe' && (
+            <div className="space-y-4">
+            <ProTeamMessage
+              businessId={businessAccount.id}
+              canSend={myRole === 'OWNER' || myRole === 'ADMIN'}
+              simulated={!!simData}
+              memberCount={members.length}
+            />
             <ProTeam
                 sector={businessAccount?.sector}
               members={members}
@@ -992,6 +1023,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               onDeleteMember={(m) => setMemberToDelete(m)}
               onOpenPlans={onOpenPlans}
             />
+            </div>
           )}
 
           {/* ONGLET 3 : VÉHICULES */}

@@ -664,6 +664,8 @@ export interface BusinessAccount {
   id: string;
   companyName: string;
   sector: SectorType;
+  /** Nom du secteur écrit par l'utilisateur quand le secteur est « Autre » */
+  sectorLabel?: string;
   rccm?: string;
   taxId?: string;
   fleetSize: number;
