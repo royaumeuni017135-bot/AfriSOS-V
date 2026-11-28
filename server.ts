@@ -5,7 +5,7 @@ import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphae
 import express from "express";
 import { proximity as proximityOf } from "./src/shared/partnerMatching";
 import { canonicalZone, outagePostId, outagePostContent } from "./src/shared/outageZones";
-import { ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, isNewProSector, isNewVehicleType } from "./src/shared/businessSectors";
+import { ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, isNewProSector, isNewVehicleType, cleanSectorLabel } from "./src/shared/businessSectors";
 import { CITY_PRESETS as OUTAGE_CITY_PRESETS } from "./src/data/locations";
 import helmet from "helmet";
 import path from "path";
@@ -49,6 +49,7 @@ import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partne
 import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/security/founderGate";
 import { registerEnvVaultRoutes } from "./server/security/envVault";
 import { registerFamilyTripRoutes } from "./server/family/tripAlerts";
+import { registerProTeamNotifyRoutes, notifyTeamMembers } from "./server/pro/teamNotify";
 import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
 import { registerUserDossierRoutes } from "./server/admin/userDossier";
 import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
@@ -7199,6 +7200,19 @@ registerFamilyTripRoutes(app, {
     }
   }
 });
+
+// Notification téléphone pour l'espace entreprise (messages d'équipe et SOS Flotte). Jamais bloquant.
+async function proTeamSendPush(uid: string, payload: { title: string; body: string; tag: string; url: string }) {
+  if (!adminDb || !vapidKeys || !vapidKeys.publicKey || !vapidKeys.privateKey || isBackgroundJobsDisabled) return;
+  const tokensSnap = await adminDb.collection("users").doc(uid).collection("push_tokens").get();
+  if (tokensSnap.empty) return;
+  webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+  const body = JSON.stringify({ title: payload.title, body: payload.body, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", tag: payload.tag, data: { url: payload.url, route: "notifications", type: "pro_team" } });
+  for (const d of tokensSnap.docs) {
+    const sub: any = d.data();
+    if (sub && sub.endpoint && sub.keys) await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, body).catch(() => {});
+  }
+}
 
 app.post("/api/scam/report", async (req, res) => {
   const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
@@ -18517,6 +18531,10 @@ async function startServer() {
       }
 
       const { name, sector, rccm, contactEmail } = req.body;
+      const sectorLabelCheck = cleanSectorLabel(sector === "Autre" ? req.body?.sectorLabel : null);
+      if (!sectorLabelCheck.ok) {
+        return res.status(400).json({ error: sectorLabelCheck.error });
+      }
 
       // Validations
       if (typeof name !== "string") {
@@ -18597,6 +18615,7 @@ async function startServer() {
           companyName: trimmedName,
           nameKey,
           sector,
+          sectorLabel: sectorLabelCheck.value,
           rccm: trimmedRccm,
           ownerUserId: uid,
           contactEmail: trimmedEmail,
@@ -18947,7 +18966,25 @@ async function startServer() {
     rejectIfEmailUnverified,
     assertModuleOperationalForCitizen,
     verifyFounderAuth,
-    consumeFirestoreRateLimit
+    consumeFirestoreRateLimit,
+    notifyTeam: async (r, d, businessId, p) => {
+      const mod = await assertModuleOperationalForCitizen(r, "pro_team_notifications", "Notifications d'équipe", { defaultStatus: "HIDDEN" });
+      if (!mod.allowed) return;
+      await notifyTeamMembers({ sendPush: proTeamSendPush }, d, businessId, {
+        title: p.title, body: p.body, excludeUid: p.excludeUid, onlyRoles: ["OWNER", "ADMIN", "FIELD_ORGANIZER"],
+        respectMute: false, kind: p.kind, tag: `afrisos_pro_team_${businessId}`
+      });
+    }
+  });
+  registerProTeamNotifyRoutes(app, {
+    getDb: () => adminDb,
+    authenticate: (r) => authenticateFirebaseRequest(r),
+    rejectIfEmailUnverified: (rs, u) => rejectIfEmailUnverified(rs, u),
+    moduleAllowed: (r) => assertModuleOperationalForCitizen(r, "pro_team_notifications", "Notifications d'équipe", { defaultStatus: "HIDDEN" }),
+    rateLimit: async (scope, subject, max, windowMs) => {
+      try { return (await consumeFirestoreRateLimit({ scope, subject, max, windowMs } as any)).allowed; } catch { return false; }
+    },
+    sendPush: proTeamSendPush
   });
 
   // Espace prestataire : candidature, validation Fondateur, interventions, offres d'abonnement

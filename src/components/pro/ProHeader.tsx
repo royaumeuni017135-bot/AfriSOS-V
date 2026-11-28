@@ -1,4 +1,5 @@
 import React from 'react';
+import { displaySector } from '../../shared/businessSectors';
 import { Building2, ShieldCheck, Clock, ShieldAlert, Edit3 } from 'lucide-react';
 import { BusinessAccount } from '../../types';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
@@ -70,7 +71,7 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
             </h2>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
               <span className="px-2 py-0.5 rounded-md bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] text-[10px] font-black uppercase tracking-wider border border-[#D4AF37]/30">
-                {business.sector}
+                {displaySector(business.sector, business.sectorLabel)}
               </span>
               <span className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono">
                 {business.rccm || 'Sans RCCM'}

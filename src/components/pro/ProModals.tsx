@@ -14,10 +14,11 @@ import { getSectorVocab, sectorCards } from '../../shared/businessSectors';
 interface CreateBusinessModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (companyName: string, sector: SectorType, contactEmail: string, rccm?: string) => Promise<void>;
+  onSubmit: (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string) => Promise<void>;
   initialData?: {
     companyName: string;
     sector: SectorType;
+    sectorLabel?: string;
     contactEmail: string;
     rccm?: string;
   };
@@ -35,6 +36,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
   const [sector, setSector] = React.useState<SectorType>(initialData?.sector || 'Transport');
   const [contactEmail, setContactEmail] = React.useState(initialData?.contactEmail || '');
   const [rccm, setRccm] = React.useState(initialData?.rccm || '');
+  const [sectorLabel, setSectorLabel] = React.useState(initialData?.sectorLabel || '');
   const [error, setError] = React.useState('');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
@@ -63,7 +65,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
     setError('');
     setIsSubmitting(true);
     try {
-      await onSubmit(companyName, sector, contactEmail, rccm);
+      await onSubmit(companyName, sector, contactEmail, rccm, sector === 'Autre' ? sectorLabel.trim() : undefined);
       onClose();
     } catch (err) {
       setError("Une erreur est survenue lors de la création du compte pro.");
@@ -115,6 +117,17 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
               })}
             </div>
             <p className="text-[10px] text-gray-500 dark:text-gray-400 px-1">{getSectorVocab(sector).tagline}</p>
+            {sector === 'Autre' && (
+              <input
+                type="text"
+                value={sectorLabel}
+                onChange={(e) => setSectorLabel(e.target.value.slice(0, 40))}
+                maxLength={40}
+                placeholder="Écris le nom de ton secteur (ex: Pharmacie)"
+                aria-label="Nom de ton secteur"
+                className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none text-sm"
+              />
+            )}
           </div>
 
           <div className="space-y-1">

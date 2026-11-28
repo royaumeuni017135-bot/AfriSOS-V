@@ -14,6 +14,7 @@ import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
 import { PLAN_LIMITS } from '../../shared/proLimits';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { ProTeamMessage } from '../pro/ProTeamMessage';
 import { sectorChoices, getSectorVocab } from '../../shared/businessSectors';
 import { ProSimulationService, ProSimulationState } from '../../utils/proSimulation';
 
@@ -268,9 +269,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   }, [simSector, simData, businessAccount?.sector]);
 
   // Handlers
-  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string) => {
+  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string) => {
     try {
-      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false);
+      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false, sectorLabel);
       setBusinessAccount(newBiz);
       await loadProData();
     } catch (err: any) {
@@ -732,7 +733,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               >
                 <span className="text-2xl" aria-hidden="true">{sectorVocab.emoji}</span>
                 <div className="min-w-0">
-                  <p className="text-xs font-black">{sectorVocab.label}</p>
+                  <p className="text-xs font-black">{businessAccount?.sector === 'Autre' && businessAccount?.sectorLabel ? businessAccount.sectorLabel : sectorVocab.label}</p>
                   <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">{sectorVocab.tagline}</p>
                 </div>
               </div>
@@ -1001,6 +1002,13 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
           {/* ONGLET 2 : ÉQUIPE */}
           {activeTab === 'equipe' && (
+            <div className="space-y-4">
+            <ProTeamMessage
+              businessId={businessAccount.id}
+              canSend={myRole === 'OWNER' || myRole === 'ADMIN'}
+              simulated={!!simData}
+              memberCount={members.length}
+            />
             <ProTeam
                 sector={businessAccount?.sector}
               members={members}
@@ -1015,6 +1023,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               onDeleteMember={(m) => setMemberToDelete(m)}
               onOpenPlans={onOpenPlans}
             />
+            </div>
           )}
 
           {/* ONGLET 3 : VÉHICULES */}

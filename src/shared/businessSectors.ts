@@ -18,6 +18,31 @@ export function isNewProSector(sector: unknown): boolean {
   return typeof sector === 'string' && (NEW_PRO_SECTORS as readonly string[]).includes(sector);
 }
 
+/**
+ * Nom de secteur écrit par l'utilisateur (secteur « Autre »). 40 caractères max, texte simple.
+ * Retourne { ok:true, value } (value null = vide), ou { ok:false, error } si le texte contient un contact (téléphone, e-mail, lien).
+ */
+export function cleanSectorLabel(raw: unknown): { ok: true; value: string | null } | { ok: false; error: string } {
+  const text = String(raw ?? '')
+    .replace(/[\u0000-\u001f\u007f<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40);
+  if (!text) return { ok: true, value: null };
+  if (text.length < 2) return { ok: false, error: 'Le nom du secteur est trop court.' };
+  if (/@|https?:|www\.|\.(com|net|org|ci)\b/i.test(text) || /(?:\d[\s.-]*){6,}/.test(text)) {
+    return { ok: false, error: 'Le nom du secteur ne doit contenir ni numéro, ni e-mail, ni lien.' };
+  }
+  return { ok: true, value: text };
+}
+
+/** Texte affiché pour le secteur d'une entreprise (les 6 secteurs d'origine gardent leur affichage). */
+export function displaySector(sector?: string | null, sectorLabel?: string | null): string {
+  if (sector === 'Autre' && sectorLabel) return sectorLabel;
+  if (sector && (NEW_PRO_SECTORS as readonly string[]).includes(sector)) return SECTOR_VOCAB[sector].label;
+  return sector || '';
+}
+
 export function isNewVehicleType(type: unknown): boolean {
   return typeof type === 'string' && (NEW_VEHICLE_TYPES as readonly string[]).includes(type);
 }
