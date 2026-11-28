@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { KeyRound, Loader2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { InfoBubble } from '../ui/InfoBubble';
+import { PasswordChoicesModal } from './PasswordChoicesModal';
 import {
   addPasswordToCurrentAccount,
   getAccountPasswordInfo,
@@ -22,6 +23,7 @@ export const AccountPasswordSection: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [, force] = useState(0);
+  const [showChoices, setShowChoices] = useState(false);
 
   if (isGuest || !firebaseUser) return null;
   const info = getAccountPasswordInfo(firebaseUser);
@@ -94,6 +96,12 @@ export const AccountPasswordSection: React.FC = () => {
           </button>
         </form>
       )}
+      {info.hasPassword && (
+        <button type="button" onClick={() => setShowChoices(true)} className="w-full py-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] font-bold text-[11px] min-h-[40px] cursor-pointer">
+          Choisir où mon mot de passe est demandé
+        </button>
+      )}
+      {showChoices && <PasswordChoicesModal onClose={() => setShowChoices(false)} />}
       {error && <p className="text-[11px] font-bold text-red-500">{error}</p>}
       {message && <p className="text-[11px] font-bold text-emerald-500">{message}</p>}
     </div>
