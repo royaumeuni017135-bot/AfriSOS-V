@@ -9339,6 +9339,20 @@ app.post("/api/founder/ussd/simulate", async (req, res) => {
   }
 });
 
+// ─── Lier un numéro (profil) : réservé au Fondateur tant que l'interrupteur « Lier un numéro » n'est pas activé ───
+async function phoneLinkAllowed(req: any): Promise<boolean> {
+  try {
+    if (adminDb) {
+      const snap = await adminDb.collection("publicConfig").doc("system").get();
+      if (snap.exists && snap.data()?.phoneLinkEnabled === true) return true;
+    }
+    return (await verifyFounderAuth(req)).authorized === true;
+  } catch {
+    return false;
+  }
+}
+const PHONE_LINK_OFF = { success: false, error: "FEATURE_OFF", message: "Cette option n'est pas encore disponible." };
+
 // ─── Connexion par téléphone : code envoyé par Orange (commandée par l'interrupteur « Connexion Téléphone ») ───
 async function isPhoneLoginEnabledServer(): Promise<boolean> {
   try {
@@ -9356,7 +9370,7 @@ app.post("/api/auth/phone/request", async (req, res) => {
       return res.status(403).json({ success: false, error: "PHONE_LOGIN_DISABLED", message: "La connexion par téléphone est désactivée." });
     }
     const raw = String(req.body?.phone || "");
-    const phone = normalizePhoneNumber(raw);
+    const phone = normalizeCiPhone(raw);
     if (!/^\+225\d{10}$/.test(phone)) {
       return res.status(400).json({ success: false, error: "INVALID_PHONE", message: "Numéro ivoirien invalide (+225 suivi de 10 chiffres)." });
     }
@@ -9419,7 +9433,7 @@ app.post("/api/auth/phone/verify", async (req, res) => {
     if (!(await isPhoneLoginEnabledServer())) {
       return res.status(403).json({ success: false, error: "PHONE_LOGIN_DISABLED", message: "La connexion par téléphone est désactivée." });
     }
-    const phone = normalizePhoneNumber(String(req.body?.phone || ""));
+    const phone = normalizeCiPhone(String(req.body?.phone || ""));
     const code = String(req.body?.code || "").trim();
     if (!/^\+225\d{10}$/.test(phone) || !/^\d{6}$/.test(code)) {
       return res.status(400).json({ success: false, error: "INVALID_INPUT", message: "Numéro ou code invalide." });
@@ -9458,8 +9472,16 @@ app.post("/api/auth/phone/verify", async (req, res) => {
 
     // Code valide : retrouver le compte de ce numéro (anciens comptes Firebase inclus) ou le créer.
     let record: any;
+    // Numéro lié (vérifié par SMS) au compte d'une personne : on ouvre CE compte, on n'en crée pas un second.
     try {
-      record = await adminAuth.getUserByPhoneNumber(phone);
+      const linkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
+      const ld: any = linkSnap.exists ? linkSnap.data() : null;
+      if (ld && ld.status === "ACTIVE" && typeof ld.userId === "string" && ld.userId) {
+        record = await adminAuth.getUser(ld.userId);
+      }
+    } catch { record = undefined; }
+    try {
+      if (!record) record = await adminAuth.getUserByPhoneNumber(phone);
     } catch (e: any) {
       if (e?.code === "auth/user-not-found") {
         record = await adminAuth.createUser({ phoneNumber: phone });
@@ -9487,6 +9509,7 @@ function isPhoneReservedByOtherAccount(linkData: any, uid: string): boolean {
 }
 
 app.post("/api/phone/link/request", async (req, res) => {
+  if (!(await phoneLinkAllowed(req))) return res.status(403).json(PHONE_LINK_OFF);
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
@@ -9506,7 +9529,7 @@ app.post("/api/phone/link/request", async (req, res) => {
     return res.status(400).json({ success: false, error: "PHONE_REQUIRED", message: "Numéro de téléphone requis." });
   }
 
-  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const normalizedPhone = normalizeCiPhone(String(phone));
   const phoneHash = hashPhoneNumber(normalizedPhone);
   const phoneLast3 = getPhoneLast3(normalizedPhone);
 
@@ -9519,14 +9542,16 @@ app.post("/api/phone/link/request", async (req, res) => {
     const oneHourAgo = new Date(now - 3600 * 1000).toISOString();
     const sixtySecondsAgo = new Date(now - 60 * 1000).toISOString();
 
-    const challengesSnap = await adminDb.collection("otpChallenges")
+    // Deux égalités seulement (pas d'index composite requis) ; le filtre « dernière heure » se fait ici.
+    const challengesAll = await adminDb.collection("otpChallenges")
       .where("userId", "==", authUser.uid)
       .where("phoneHash", "==", phoneHash)
-      .where("createdAt", ">=", oneHourAgo)
       .get();
+    const challengesSnap = { docs: challengesAll.docs.filter((d: any) => String(d.data()?.createdAt || "") >= oneHourAgo) } as { docs: any[]; size?: number };
+    challengesSnap.size = challengesSnap.docs.length;
 
     // Si un défi PENDING créé il y a moins de 60 secondes existe pour ce couple, répondre 429
-    const recentPending = challengesSnap.docs.some(doc => {
+    const recentPending = challengesSnap.docs.some((doc: any) => {
       const data = doc.data();
       return data.status === "PENDING" && data.createdAt >= sixtySecondsAgo;
     });
@@ -9578,7 +9603,7 @@ app.post("/api/phone/link/request", async (req, res) => {
         message: "Code OTP généré (mode test fondateur)."
       });
     } else {
-      const smsOutcome = await sendOtpBySms(normalizedPhone, testOtp);
+      const smsOutcome = await sendOtpBySms(normalizedPhone, testOtp, { forLogin: true });
       if (!smsOutcome.sent) {
         // Aucun SMS parti : on supprime le défi pour ne pas consommer la limite horaire du citoyen
         await adminDb.collection("otpChallenges").doc(challengeId).delete().catch(() => {});
@@ -9604,6 +9629,7 @@ app.post("/api/phone/link/request", async (req, res) => {
 });
 
 app.post("/api/phone/link/verify", async (req, res) => {
+  if (!(await phoneLinkAllowed(req))) return res.status(403).json(PHONE_LINK_OFF);
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
@@ -9614,7 +9640,7 @@ app.post("/api/phone/link/verify", async (req, res) => {
     return res.status(400).json({ success: false, error: "PARAMS_MISSING", message: "Numéro et code OTP requis." });
   }
 
-  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const normalizedPhone = normalizeCiPhone(String(phone));
   const phoneHash = hashPhoneNumber(normalizedPhone);
   const phoneLast3 = getPhoneLast3(normalizedPhone);
   const cleanOtp = String(code).trim();
@@ -9634,15 +9660,15 @@ app.post("/api/phone/link/verify", async (req, res) => {
     }
 
     // Cherche le dernier défi PENDING de CET utilisateur pour ce numéro
+    // Deux égalités seulement (pas d'index composite requis) ; filtre et tri faits ici.
     const challengesSnap = await adminDb.collection("otpChallenges")
       .where("userId", "==", authUser.uid)
       .where("phoneHash", "==", phoneHash)
-      .where("status", "==", "PENDING")
-      .orderBy("createdAt", "desc")
-      .limit(5)
       .get();
 
-    const linkChallengeDoc = challengesSnap.docs.find(d => (d.data() as any).purpose !== "UNLINK");
+    const linkChallengeDoc = challengesSnap.docs
+      .filter((d: any) => d.data()?.status === "PENDING" && d.data()?.purpose !== "UNLINK")
+      .sort((a: any, b: any) => String(b.data()?.createdAt || "").localeCompare(String(a.data()?.createdAt || "")))[0];
     if (!linkChallengeDoc) {
       return res.status(404).json({ success: false, error: "NO_PENDING_CHALLENGE", message: "Aucun défi OTP en cours pour ce numéro." });
     }
@@ -9716,6 +9742,7 @@ app.get("/api/phone/link/status", async (req, res) => {
 
 // Déliage d'un numéro : étape 1 — le citoyen retape son numéro, un code est envoyé par SMS à ce numéro.
 app.post("/api/phone/link/unlink-request", async (req, res) => {
+  if (!(await phoneLinkAllowed(req))) return res.status(403).json(PHONE_LINK_OFF);
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
@@ -9730,7 +9757,7 @@ app.post("/api/phone/link/unlink-request", async (req, res) => {
   } catch {
     return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
   }
-  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const normalizedPhone = normalizeCiPhone(String(phone));
   const phoneHash = hashPhoneNumber(normalizedPhone);
   const phoneLast3 = getPhoneLast3(normalizedPhone);
   try {
@@ -9740,11 +9767,14 @@ app.post("/api/phone/link/unlink-request", async (req, res) => {
       return res.status(400).json({ success: false, error: "NOT_YOUR_NUMBER", message: "Ce numéro n'est pas le numéro lié à ton compte." });
     }
     const now = Date.now();
-    const recent = await adminDb.collection("otpChallenges")
+    // Deux égalités seulement (pas d'index composite requis) ; le filtre « dernière heure » se fait ici.
+    const recentAll = await adminDb.collection("otpChallenges")
       .where("userId", "==", authUser.uid)
       .where("phoneHash", "==", phoneHash)
-      .where("createdAt", ">=", new Date(now - 3600 * 1000).toISOString())
       .get();
+    const oneHourAgoIso = new Date(now - 3600 * 1000).toISOString();
+    const recentDocs = recentAll.docs.filter((d: any) => String(d.data()?.createdAt || "") >= oneHourAgoIso);
+    const recent = { docs: recentDocs, size: recentDocs.length };
     const sixtySecondsAgo = new Date(now - 60 * 1000).toISOString();
     if (recent.docs.some(d => { const x: any = d.data(); return x.status === "PENDING" && x.createdAt >= sixtySecondsAgo; })) {
       return res.status(429).json({ success: false, error: "COOLDOWN_ACTIVE", message: "Veuillez patienter 60 secondes avant de demander un nouveau code." });
@@ -9769,7 +9799,7 @@ app.post("/api/phone/link/unlink-request", async (req, res) => {
     if (founderAuth.authorized && isTestNumber) {
       return res.json({ success: true, phoneLast3, testOtp: otp, message: "Code généré (mode test fondateur)." });
     }
-    const smsOutcome = await sendOtpBySms(normalizedPhone, otp);
+    const smsOutcome = await sendOtpBySms(normalizedPhone, otp, { forLogin: true });
     if (!smsOutcome.sent) {
       await adminDb.collection("otpChallenges").doc(challengeId).delete().catch(() => {});
       return res.status(200).json({ success: false, error: "SMS_UNAVAILABLE", message: smsOutcome.reason || "La vérification par SMS n'est pas encore disponible." });
@@ -9783,6 +9813,7 @@ app.post("/api/phone/link/unlink-request", async (req, res) => {
 
 // Déliage d'un numéro : étape 2 — le code SMS est obligatoire. Le numéro reste réservé à ce compte (jamais réutilisable par un autre).
 app.post("/api/phone/link/unlink", async (req, res) => {
+  if (!(await phoneLinkAllowed(req))) return res.status(403).json(PHONE_LINK_OFF);
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
@@ -9792,7 +9823,7 @@ app.post("/api/phone/link/unlink", async (req, res) => {
   if (!phone || !code) {
     return res.status(400).json({ success: false, error: "PARAMS_MISSING", message: "Numéro et code reçu par SMS requis." });
   }
-  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const normalizedPhone = normalizeCiPhone(String(phone));
   const phoneHash = hashPhoneNumber(normalizedPhone);
   const cleanOtp = String(code).trim();
   try {
@@ -9805,11 +9836,10 @@ app.post("/api/phone/link/unlink", async (req, res) => {
     const snap = await adminDb.collection("otpChallenges")
       .where("userId", "==", authUser.uid)
       .where("phoneHash", "==", phoneHash)
-      .where("status", "==", "PENDING")
-      .orderBy("createdAt", "desc")
-      .limit(5)
       .get();
-    const doc = snap.docs.find(d => (d.data() as any).purpose === "UNLINK");
+    const doc = snap.docs
+      .filter((d: any) => d.data()?.status === "PENDING" && d.data()?.purpose === "UNLINK")
+      .sort((a: any, b: any) => String(b.data()?.createdAt || "").localeCompare(String(a.data()?.createdAt || "")))[0];
     if (!doc) return res.status(404).json({ success: false, error: "NO_PENDING_CHALLENGE", message: "Aucun code en cours. Demande d'abord un code." });
     const challenge = doc.data() as any;
     if (new Date(challenge.expiresAt).getTime() < Date.now()) {
@@ -14121,6 +14151,26 @@ async function accountHasPasswordProvider(uid: string): Promise<boolean> {
   }
 }
 
+// Choix de la personne : où le mot de passe est demandé (Google : oui par défaut ; numéro : non par défaut).
+// Stocké côté serveur seulement (authPasswordPrefs), modifiable uniquement par les routes ci-dessous.
+const passwordPrefsCache = new Map<string, { google: boolean; phone: boolean; at: number }>();
+async function getPasswordPrefs(uid: string): Promise<{ google: boolean; phone: boolean }> {
+  const c = passwordPrefsCache.get(uid);
+  if (c && Date.now() - c.at < 30 * 1000) return { google: c.google, phone: c.phone };
+  let google = true, phone = false;
+  try {
+    if (adminDb) {
+      const snap = await adminDb.collection("authPasswordPrefs").doc(uid).get();
+      if (snap.exists) {
+        google = snap.data()?.google !== false;
+        phone = snap.data()?.phone === true;
+      }
+    }
+  } catch { /* lecture impossible : valeurs par défaut (Google demandé, numéro non) */ }
+  passwordPrefsCache.set(uid, { google, phone, at: Date.now() });
+  return { google, phone };
+}
+
 async function googleSessionPasswordStepOk(uid: string, authTime: number): Promise<boolean> {
   if (passwordStepCache.get(uid) === authTime) return true;
   try {
@@ -14162,11 +14212,14 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
           return null;
         }
       }
-      if (!isFounder && (decodedToken as any).firebase?.sign_in_provider === "google.com" && (await isGoogleLoginActive())) {
+      const signInProvider = (decodedToken as any).firebase?.sign_in_provider;
+      if (!isFounder && ((signInProvider === "google.com" && (await isGoogleLoginActive())) || signInProvider === "custom")) {
         if (await accountHasPasswordProvider(decodedToken.uid)) {
+          const prefs = await getPasswordPrefs(decodedToken.uid);
+          const required = signInProvider === "google.com" ? prefs.google : prefs.phone;
           const authTime = Number((decodedToken as any).auth_time) || 0;
-          if (!(await googleSessionPasswordStepOk(decodedToken.uid, authTime))) {
-            console.warn(`[Auth Verification] Session Google refusée (mot de passe à confirmer) UID: ${decodedToken.uid}`);
+          if (required && !(await googleSessionPasswordStepOk(decodedToken.uid, authTime))) {
+            console.warn(`[Auth Verification] Session ${signInProvider === "custom" ? "par numéro" : "Google"} refusée (mot de passe à confirmer) UID: ${decodedToken.uid}`);
             return null;
           }
         }
@@ -14244,6 +14297,75 @@ app.post("/api/auth/password-step", async (req, res) => {
   }
 });
 
+
+// Choix de la personne : où le mot de passe est demandé (Google / numéro). Lecture : état + « mot de passe à confirmer sur cette session ».
+app.get("/api/auth/password-prefs", async (req, res) => {
+  try {
+    const header = req.headers.authorization;
+    const token = header && header.startsWith("Bearer ") ? header.substring(7).trim() : "";
+    if (!token || !adminAuth) return res.status(401).json({ success: false, error: "Authentification requise." });
+    const decoded: any = await adminAuth.verifyIdToken(token, true);
+    const uid = String(decoded.uid);
+    const rec = await adminAuth.getUser(uid);
+    const hasPassword = (rec.providerData || []).some((p) => p?.providerId === "password") && Boolean(rec.email);
+    const prefs = await getPasswordPrefs(uid);
+    const provider = decoded.firebase?.sign_in_provider;
+    const required = hasPassword && (provider === "google.com" ? prefs.google : provider === "custom" ? prefs.phone : false);
+    const pending = required && !(await googleSessionPasswordStepOk(uid, Number(decoded.auth_time) || 0));
+    return res.json({ success: true, hasPassword, google: prefs.google, phone: prefs.phone, pending });
+  } catch (err: any) {
+    return res.status(401).json({ success: false, error: "Authentification requise." });
+  }
+});
+
+app.post("/api/auth/password-prefs", async (req, res) => {
+  try {
+    const header = req.headers.authorization;
+    const token = header && header.startsWith("Bearer ") ? header.substring(7).trim() : "";
+    if (!token || !adminAuth || !adminDb) return res.status(401).json({ success: false, error: "Authentification requise." });
+    const decoded: any = await adminAuth.verifyIdToken(token, true);
+    const uid = String(decoded.uid);
+    const rec = await adminAuth.getUser(uid);
+    const email = rec.email || "";
+    const hasPassword = (rec.providerData || []).some((p) => p?.providerId === "password") && Boolean(email);
+    if (!hasPassword) return res.status(400).json({ success: false, error: "Ajoute d'abord un mot de passe à ton compte." });
+    const wantGoogle = typeof req.body?.google === "boolean" ? req.body.google : undefined;
+    const wantPhone = typeof req.body?.phone === "boolean" ? req.body.phone : undefined;
+    if (wantGoogle === undefined && wantPhone === undefined) return res.status(400).json({ success: false, error: "Aucun changement demandé." });
+    const current = await getPasswordPrefs(uid);
+    const weakening = (wantGoogle === false && current.google) || (wantPhone === false && current.phone);
+    if (weakening) {
+      const password = String(req.body?.password || "");
+      if (!password || password.length > 200) return res.status(400).json({ success: false, error: "Mot de passe requis pour désactiver cette sécurité." });
+      try {
+        const rl = await consumeFirestoreRateLimit({ scope: "pw_prefs", subject: uid, max: 8, windowMs: 15 * 60 * 1000 } as any);
+        if (!rl.allowed) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
+      } catch {
+        return res.status(503).json({ success: false, error: "Vérification anti-abus indisponible." });
+      }
+      const apiKey = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
+      const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, returnSecureToken: false }),
+      });
+      if (!r.ok) {
+        const body: any = await r.json().catch(() => null);
+        const code = String(body?.error?.message || "");
+        if (/INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND/.test(code)) return res.status(403).json({ success: false, error: "Mot de passe incorrect." });
+        if (/TOO_MANY_ATTEMPTS/.test(code)) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
+        return res.status(502).json({ success: false, error: "Vérification momentanément indisponible, réessaie." });
+      }
+    }
+    const next = { google: wantGoogle ?? current.google, phone: wantPhone ?? current.phone };
+    await adminDb.collection("authPasswordPrefs").doc(uid).set({ ...next, updatedAt: new Date().toISOString() });
+    passwordPrefsCache.set(uid, { ...next, at: Date.now() });
+    return res.json({ success: true, google: next.google, phone: next.phone });
+  } catch (err: any) {
+    console.error("[password-prefs]", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
 
 // Alertes d'intrusion Fondateur : notification toujours, e-mail (max 1 / 10 min) et SMS (max 1 / 30 min) pour ne pas être inondé.
 async function sendFounderIntrusionAlerts(alert: { title: string; body: string; email: boolean; sms: boolean }): Promise<void> {
@@ -15097,6 +15219,16 @@ function cleanSmsText(text: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "") // remove accents
     .replace(/[^\x00-\x7F]/g, ""); // remove non-ascii characters
+}
+
+/** Numéro ivoirien saisi par un citoyen : accepte +2250701020304, 002250701020304, 2250701020304 et 0701020304 (le 0 est gardé). */
+function normalizeCiPhone(raw: string): string {
+  const d = String(raw || "").replace(/[^0-9+]/g, "");
+  if (d.startsWith("+")) return d;
+  if (d.startsWith("00")) return "+" + d.slice(2);
+  if (/^225\d{10}$/.test(d)) return "+" + d;
+  if (/^0\d{9}$/.test(d)) return "+225" + d;
+  return normalizePhoneNumber(raw);
 }
 
 function normalizePhoneNumber(phone: string): string {

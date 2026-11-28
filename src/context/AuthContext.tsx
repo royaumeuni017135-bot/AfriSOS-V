@@ -19,7 +19,7 @@ import {
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, getDocFromServer, deleteDoc, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 import { PasswordChallengeModal } from '../components/modals/PasswordChallengeModal';
-import { getAccountPasswordInfo, PW_STEP_OK_KEY } from '../services/AccountPasswordService';
+import { fetchPasswordPrefs, getAccountPasswordInfo, PW_STEP_OK_KEY } from '../services/AccountPasswordService';
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore, getFirebaseConfigStatus } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
@@ -47,6 +47,7 @@ export interface SystemConfig {
   appleLoginEnabled: boolean;
   emailLoginEnabled?: boolean;
   phoneLoginEnabled?: boolean;
+  phoneLinkEnabled?: boolean;
   signupEnabled: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
@@ -74,6 +75,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   appleLoginEnabled: true,
   emailLoginEnabled: true,
   phoneLoginEnabled: false,
+  phoneLinkEnabled: false,
   signupEnabled: true,
   maintenanceMode: false,
   maintenanceMessage: "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment.",
@@ -299,7 +301,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let cancelled = false;
     (async () => {
       try {
-        if (!firebaseUser || systemConfig.googleLoginEnabled === false) {
+        if (!firebaseUser) {
+          if (!cancelled) setPendingPasswordChallenge(false);
+          return;
+        }
+        const r = await firebaseUser.getIdTokenResult();
+        if (r.signInProvider === 'custom') {
+          // Connexion par numéro : le SERVEUR dit si le mot de passe est demandé (choix de la personne, désactivé par défaut).
+          let pending = false;
+          try { pending = (await fetchPasswordPrefs()).pending; } catch { pending = false; }
+          if (!cancelled) setPendingPasswordChallenge(pending);
+          return;
+        }
+        if (systemConfig.googleLoginEnabled === false) {
           if (!cancelled) setPendingPasswordChallenge(false);
           return;
         }
@@ -308,12 +322,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!cancelled) setPendingPasswordChallenge(false);
           return;
         }
-        const r = await firebaseUser.getIdTokenResult();
         if (r.signInProvider !== 'google.com') {
           if (!cancelled) setPendingPasswordChallenge(false);
           return;
         }
-        const ok = localStorage.getItem(PW_STEP_OK_KEY) === `${firebaseUser.uid}:${r.claims?.auth_time}`;
+        const ok0 = localStorage.getItem(PW_STEP_OK_KEY) === `${firebaseUser.uid}:${r.claims?.auth_time}`;
+        // Choix de la personne : mot de passe après Google désactivé dans les Réglages ?
+        let googleAsked = true;
+        if (!ok0) { try { googleAsked = (await fetchPasswordPrefs()).google; } catch { googleAsked = true; } }
+        const ok = ok0 || !googleAsked;
         if (!cancelled) setPendingPasswordChallenge(!ok);
       } catch {
         if (!cancelled) setPendingPasswordChallenge(false);

@@ -5,6 +5,8 @@ import { InfoBubble } from '../ui/InfoBubble';
 import { resetViewScrollPosition } from '../Navigation/ViewScrollContainer';
 import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
+import { AccountPasswordSection } from '../shared/AccountPasswordSection';
+import { getAccountPasswordInfo, linkGoogleToCurrentAccount, translatePasswordError } from '../../services/AccountPasswordService';
 import { 
   Bookmark, 
   ShieldCheck, 
@@ -2387,7 +2389,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
 
           {/* Minimal Phone Link Block */}
-          {(smsUssdEnabled || isFounder) && (
+          {(smsUssdEnabled || isFounder || (systemConfig as any)?.phoneLinkEnabled === true) && (
             <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/30 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
@@ -2462,7 +2464,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="space-y-2.5 text-xs">
                   <input
                     type="text"
-                    placeholder="Numéro (ex: 0701020304)"
+                    placeholder="Numéro avec +225 (ex : +2250701020304)"
                     value={linkPhone}
                     onChange={(e) => setLinkPhone(e.target.value)}
                     className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none"
@@ -2495,6 +2497,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               {linkMessage && (
                 <p className="text-[11px] text-amber-500 font-mono mt-1">{linkMessage}</p>
               )}
+            </div>
+          )}
+
+          {/* Compte créé avec un numéro : proposer de lier un e-mail / Gmail (autres portes d'entrée) */}
+          {(isFounder || (systemConfig as any)?.phoneLinkEnabled === true) && firebaseUser && !firebaseUser.email && !getAccountPasswordInfo(firebaseUser).hasGoogle && (
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/30 space-y-3">
+              <span className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider">Lier mon e-mail / Gmail</span>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">Ton compte a été créé avec ton numéro. Ajoute un e-mail ou ton Gmail pour avoir plusieurs portes d'entrée.</p>
+              <button
+                type="button"
+                onClick={async () => {
+                  try { await linkGoogleToCurrentAccount(); setLinkMessage('Gmail lié à ton compte.'); }
+                  catch (e: any) { setLinkMessage(translatePasswordError(e)); }
+                }}
+                className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs min-h-[44px] cursor-pointer"
+              >
+                Lier mon Gmail
+              </button>
+              <AccountPasswordSection />
             </div>
           )}
 

@@ -41,6 +41,12 @@ export function digitsOf(v: string | undefined | null): string {
   return String(v ?? "").replace(/\D/g, "");
 }
 
+/** Compare deux numéros sur leurs 10 derniers chiffres (avec ou sans indicatif 225). */
+export function sameLocalNumber(a: string | undefined | null, b: string | undefined | null): boolean {
+  const x = digitsOf(a).slice(-10), y = digitsOf(b).slice(-10);
+  return x.length >= 8 && x === y;
+}
+
 export function readSmsMode(env: Record<string, string | undefined> = process.env) {
   const live = String(env.SMS_LIVE || "").trim().toLowerCase() === "true";
   const testOnly = digitsOf(env.SMS_TEST_ONLY_PHONE);
@@ -129,7 +135,7 @@ export async function guardedSmsSend(
   }
 
   // 2. Mode test : seul le numéro de test reçoit (l'alerte d'intrusion fondateur est exemptée)
-  if (kind !== "FOUNDER_ALERT" && mode.testOnly && digitsOf(input.to) !== mode.testOnly) {
+  if (kind !== "FOUNDER_ALERT" && mode.testOnly && !sameLocalNumber(input.to, mode.testOnly)) {
     console.log(`[SMS] ignoré (${kind}) vers ${masked} : mode test`);
     return mk("ignoré", "TEST_ONLY");
   }
