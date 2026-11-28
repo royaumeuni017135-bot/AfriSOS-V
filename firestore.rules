@@ -278,6 +278,11 @@ service cloud.firestore {
         allow read, write: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
       }
 
+      // Subcollection profileFavorites : favoris du Profil synchronisés entre téléphones (propriétaire seulement)
+      match /profileFavorites/{placeId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+
       // Subcollection raphaelData (lecture et écriture propriétaire/fondateur)
       match /raphaelData/{docId} {
         allow read, write: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
