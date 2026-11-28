@@ -9828,11 +9828,10 @@ app.post("/api/phone/link/unlink", async (req, res) => {
     const snap = await adminDb.collection("otpChallenges")
       .where("userId", "==", authUser.uid)
       .where("phoneHash", "==", phoneHash)
-      .where("status", "==", "PENDING")
-      .orderBy("createdAt", "desc")
-      .limit(5)
       .get();
-    const doc = snap.docs.find(d => (d.data() as any).purpose === "UNLINK");
+    const doc = snap.docs
+      .filter((d: any) => d.data()?.status === "PENDING" && d.data()?.purpose === "UNLINK")
+      .sort((a: any, b: any) => String(b.data()?.createdAt || "").localeCompare(String(a.data()?.createdAt || "")))[0];
     if (!doc) return res.status(404).json({ success: false, error: "NO_PENDING_CHALLENGE", message: "Aucun code en cours. Demande d'abord un code." });
     const challenge = doc.data() as any;
     if (new Date(challenge.expiresAt).getTime() < Date.now()) {
