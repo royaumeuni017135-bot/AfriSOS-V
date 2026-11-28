@@ -65,6 +65,12 @@ test("7. personne (même fondateur) n'accède au coffre des variables depuis l'a
   await assertFails(getDoc(doc(anon(), "founderVault/config")));
 });
 
+test("7b. personne (même fondateur) ne lit ni n'écrit les codes cadeau depuis l'application", async () => {
+  await assertFails(getDoc(doc(boss(), "giftCodes/g1")));
+  await assertFails(setDoc(doc(alice(), "giftCodes/g1"), { status: "ACTIVE", tokens: 99999 }));
+  await assertFails(getDoc(doc(anon(), "giftCodes/g1")));
+});
+
 test("8. un brouillon d'alerte n'est lisible que par son auteur et le Fondateur", async () => {
   await assertSucceeds(getDoc(doc(alice(), "alerts/brouillon1")));
   await assertSucceeds(getDoc(doc(boss(), "alerts/brouillon1")));
