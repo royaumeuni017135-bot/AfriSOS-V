@@ -1,0 +1,328 @@
+/**
+ * Encaissement SasPay (paiement de packs de jetons).
+ *
+ * Règles de sécurité :
+ *  - La clé secrète (SASPAY_SECRET_KEY) et le secret de signature (SASPAY_WEBHOOK_SECRET) ne vivent que dans les variables d'environnement du serveur.
+ *  - Les jetons ne sont JAMAIS crédités sur la parole du téléphone : le serveur demande lui-même l'état de la session de paiement à SasPay.
+ *  - Le montant et le nombre de jetons viennent du pack lu en base côté serveur, jamais du client.
+ *  - Une commande ne peut être créditée qu'une seule fois (transaction Firestore sur le statut de la commande).
+ *  - Le webhook n'est accepté que s'il est signé correctement (HMAC SHA-256, horodatage de moins de 5 minutes). Il sert seulement de déclencheur : le serveur revérifie chaque commande auprès de SasPay.
+ */
+import crypto from "crypto";
+import type { Express, RequestHandler } from "express";
+
+export const SASPAY_MODULE_ID = "saspay_payments";
+const WEBHOOK_TOLERANCE_SECONDS = 300;
+const PENDING_MAX_AGE_MS = 48 * 3600 * 1000;
+const PAID_STATUSES = new Set(["SUCCESS", "PAID", "COMPLETED", "SUCCEEDED", "SUCCESSFUL"]);
+
+export interface SaspayConfig {
+  secretKey: string;
+  apiBase: string;
+  webhookSecret: string;
+  publicBaseUrl: string;
+}
+
+export function readSaspayConfig(env: Record<string, string | undefined> = process.env): SaspayConfig | null {
+  const secretKey = String(env.SASPAY_SECRET_KEY || "").trim();
+  if (!secretKey) return null;
+  const override = String(env.SASPAY_API_BASE || "").trim().replace(/\/+$/, "");
+  const apiBase = override || (secretKey.startsWith("sk_test_")
+    ? "https://sandbox-api.saspay.me/api/v1"
+    : "https://api.saspay.me/api/v1");
+  return {
+    secretKey,
+    apiBase,
+    webhookSecret: String(env.SASPAY_WEBHOOK_SECRET || "").trim(),
+    publicBaseUrl: String(env.APP_PUBLIC_URL || "https://afrisos.online").trim().replace(/\/+$/, "")
+  };
+}
+
+/** Vérifie la signature d'un webhook SasPay : HMAC-SHA256 de « horodatage.corps » + âge maximum 5 minutes. */
+export function verifyWebhookSignature(
+  rawBody: string,
+  signatureHeader: string | undefined,
+  timestampHeader: string | undefined,
+  secret: string,
+  nowSeconds: number = Math.floor(Date.now() / 1000)
+): boolean {
+  if (!secret || !signatureHeader || !timestampHeader) return false;
+  const ts = Number(timestampHeader);
+  if (!Number.isFinite(ts) || Math.abs(nowSeconds - ts) > WEBHOOK_TOLERANCE_SECONDS) return false;
+  const expected = crypto.createHmac("sha256", secret).update(`${timestampHeader}.${rawBody}`).digest("hex");
+  const a = Buffer.from(String(signatureHeader).trim().toLowerCase());
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export function isPaidStatus(status: unknown): boolean {
+  return PAID_STATUSES.has(String(status ?? "").trim().toUpperCase());
+}
+
+/** Les réponses SasPay sont soit à plat, soit dans l'enveloppe { success, data, code }. */
+export function unwrapSaspay(body: any): any {
+  if (body && typeof body === "object" && body.data && typeof body.data === "object") return body.data;
+  return body;
+}
+
+export interface SaspayDeps {
+  getDb: () => any;
+  authenticate: (req: any) => Promise<{ uid: string; email?: string; email_verified?: boolean; supremeFounder?: boolean } | null>;
+  assertModule: (req: any) => Promise<{ allowed: boolean; status?: number; error?: string }>;
+  getEffectivePrice: (pack: any, nowMs: number) => number;
+  onCredited?: (info: { uid: string; tokens: number; priceXof: number; orderId: string }) => void;
+  /** express.raw(...) fourni par server.ts (le module n'importe pas express lui-même). */
+  rawBodyParser?: () => RequestHandler;
+  fetchImpl?: typeof fetch;
+  env?: Record<string, string | undefined>;
+}
+
+async function saspayFetch(cfg: SaspayConfig, f: typeof fetch, path: string, init?: { method?: string; body?: any }) {
+  const res = await f(`${cfg.apiBase}${path}`, {
+    method: init?.method || "GET",
+    headers: {
+      Authorization: `Bearer ${cfg.secretKey}`,
+      "Content-Type": "application/json"
+    },
+    body: init?.body ? JSON.stringify(init.body) : undefined
+  } as any);
+  let json: any = null;
+  try { json = await res.json(); } catch { /* corps vide */ }
+  return { ok: res.ok, status: res.status, json };
+}
+
+/** Crédite les jetons d'une commande payée, une seule fois (idempotent). */
+export async function creditSaspayOrder(db: any, orderId: string, nowIso: string = new Date().toISOString()): Promise<{ credited: boolean; already: boolean; tokens: number; uid?: string; priceXof?: number }> {
+  const orderRef = db.collection("saspayOrders").doc(orderId);
+  return db.runTransaction(async (tx: any) => {
+    const orderSnap = await tx.get(orderRef);
+    if (!orderSnap.exists) return { credited: false, already: false, tokens: 0 };
+    const order = orderSnap.data() || {};
+    if (order.status === "CREDITED") return { credited: false, already: true, tokens: Number(order.tokens) || 0, uid: order.uid, priceXof: Number(order.priceXof) || 0 };
+    const uid = String(order.uid || "");
+    const tokens = Number(order.tokens);
+    if (!uid || !Number.isInteger(tokens) || tokens <= 0) return { credited: false, already: false, tokens: 0 };
+
+    const mainRef = db.collection("users").doc(uid).collection("tokenWallet").doc("main");
+    const currentRef = db.collection("users").doc(uid).collection("tokenWallet").doc("current");
+    const ledgerRef = db.collection("tokenLedger").doc();
+    const [mainSnap, currentSnap] = await Promise.all([tx.get(mainRef), tx.get(currentRef)]);
+    const currentTokens = mainSnap.exists
+      ? Number(mainSnap.data()?.balance ?? 0)
+      : (currentSnap.exists ? Number(currentSnap.data()?.balance ?? 0) : 0);
+    const newBalance = Math.floor(Number.isFinite(currentTokens) ? currentTokens : 0) + tokens;
+
+    tx.set(mainRef, { balance: newBalance, updatedAt: nowIso }, { merge: true });
+    tx.set(currentRef, { balance: newBalance, updatedAt: nowIso }, { merge: true });
+    tx.set(ledgerRef, {
+      id: ledgerRef.id,
+      uid,
+      packId: order.packId || null,
+      type: "saspay_buy",
+      amount: tokens,
+      priceXofPaid: Number(order.priceXof) || 0,
+      balanceAfter: newBalance,
+      saspayOrderId: orderId,
+      createdAt: nowIso
+    });
+    tx.set(orderRef, { status: "CREDITED", creditedAt: nowIso, updatedAt: nowIso }, { merge: true });
+    return { credited: true, already: false, tokens, uid, priceXof: Number(order.priceXof) || 0 };
+  });
+}
+
+/** Demande à SasPay l'état de la session, puis crédite si (et seulement si) elle est payée. */
+export async function reconcileSaspayOrder(
+  db: any,
+  cfg: SaspayConfig,
+  f: typeof fetch,
+  orderId: string,
+  order: any
+): Promise<{ state: "CREDITED" | "ALREADY" | "PENDING" | "ERROR"; status?: string; tokens?: number; uid?: string; priceXof?: number }> {
+  if (order.status === "CREDITED") return { state: "ALREADY", tokens: Number(order.tokens) || 0 };
+  const sessionId = String(order.sessionId || "");
+  if (!sessionId) return { state: "ERROR" };
+  const r = await saspayFetch(cfg, f, `/checkout-sessions/${encodeURIComponent(sessionId)}/status/`);
+  if (!r.ok) return { state: "ERROR" };
+  const d = unwrapSaspay(r.json) || {};
+  const status = String(d.status ?? "");
+  await db.collection("saspayOrders").doc(orderId).set({ lastSaspayStatus: status, lastCheckedAt: new Date().toISOString() }, { merge: true });
+  if (!isPaidStatus(status)) return { state: "PENDING", status };
+  // Sécurité : si SasPay indique un montant ou une devise, ils doivent correspondre à la commande.
+  if (d.amount !== undefined && d.amount !== null && Math.round(Number(d.amount)) !== Number(order.priceXof)) {
+    console.error("[SasPay] Montant différent de la commande", orderId);
+    return { state: "ERROR", status };
+  }
+  if (d.currency && String(d.currency).toUpperCase() !== "XOF") return { state: "ERROR", status };
+  const res = await creditSaspayOrder(db, orderId);
+  return { state: res.credited ? "CREDITED" : "ALREADY", status, tokens: res.tokens, uid: res.uid, priceXof: res.priceXof };
+}
+
+/** Le webhook doit lire le corps brut : à enregistrer AVANT express.json(). */
+export function registerSaspayWebhook(app: Express, deps: SaspayDeps): void {
+  app.post("/api/saspay/webhook", deps.rawBodyParser ? deps.rawBodyParser() : ((_q, _r, n) => n()), async (req, res) => {
+    const cfg = readSaspayConfig(deps.env);
+    if (!cfg || !cfg.webhookSecret) {
+      return res.status(503).json({ success: false, error: "SASPAY_WEBHOOK_NOT_CONFIGURED" });
+    }
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
+    const ok = verifyWebhookSignature(
+      raw,
+      req.headers["x-webhook-signature"] as string | undefined,
+      req.headers["x-webhook-timestamp"] as string | undefined,
+      cfg.webhookSecret
+    );
+    if (!ok) return res.status(401).json({ success: false, error: "INVALID_SIGNATURE" });
+
+    let event = "";
+    try { event = String(JSON.parse(raw)?.event || ""); } catch { /* ignoré */ }
+    // On répond tout de suite (SasPay attend 15 s) ; la vérification se fait ensuite.
+    res.status(200).json({ success: true });
+    if (!event.startsWith("transaction.")) return;
+
+    try {
+      const db = deps.getDb();
+      if (!db) return;
+      const f = deps.fetchImpl || fetch;
+      const snap = await db.collection("saspayOrders").where("status", "==", "PENDING").limit(30).get();
+      const cutoff = Date.now() - PENDING_MAX_AGE_MS;
+      const docs = snap.docs.filter((d: any) => Date.parse(String(d.data()?.createdAt || "")) >= cutoff);
+      await Promise.all(docs.map(async (d: any) => {
+        const r = await reconcileSaspayOrder(db, cfg, f, d.id, d.data());
+        if (r.state === "CREDITED" && deps.onCredited && r.uid) {
+          deps.onCredited({ uid: r.uid, tokens: r.tokens || 0, priceXof: r.priceXof || 0, orderId: d.id });
+        }
+      }));
+    } catch (err) {
+      console.error("[SasPay webhook] reconcile:", (err as any)?.message || err);
+    }
+  });
+}
+
+/** Routes appelées par l'application (après express.json). */
+export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
+  // L'application demande si le bouton « Payer avec SasPay » doit apparaître.
+  app.get("/api/saspay/status", async (req, res) => {
+    try {
+      const authUser = await deps.authenticate(req);
+      if (!authUser) return res.status(401).json({ success: false, enabled: false });
+      const cfg = readSaspayConfig(deps.env);
+      if (!cfg) return res.json({ success: true, enabled: false });
+      const mod = await deps.assertModule(req);
+      return res.json({ success: true, enabled: Boolean(mod.allowed), sandbox: cfg.secretKey.startsWith("sk_test_") });
+    } catch {
+      return res.json({ success: true, enabled: false });
+    }
+  });
+
+  app.post("/api/saspay/checkout", async (req, res) => {
+    try {
+      const authUser = await deps.authenticate(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
+        return res.status(403).json({ success: false, error: "EMAIL_NOT_VERIFIED", message: "Veuillez confirmer votre adresse e-mail pour acheter." });
+      }
+      const mod = await deps.assertModule(req);
+      if (!mod.allowed) return res.status(mod.status || 403).json({ success: false, error: mod.error });
+      const cfg = readSaspayConfig(deps.env);
+      if (!cfg) return res.status(503).json({ success: false, error: "Le paiement SasPay n'est pas encore configuré." });
+      const db = deps.getDb();
+      if (!db) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      if (!authUser.email) return res.status(400).json({ success: false, error: "Une adresse e-mail est nécessaire pour payer." });
+
+      const packId = typeof req.body?.packId === "string" ? req.body.packId.trim() : "";
+      const expPrice = Number(req.body?.expectedPriceXof);
+      const expTokens = Number(req.body?.expectedTokens);
+      if (!packId || !Number.isInteger(expPrice) || expPrice <= 0 || !Number.isInteger(expTokens) || expTokens <= 0) {
+        return res.status(400).json({ success: false, error: "Paramètres invalides." });
+      }
+
+      // Anti-abus : pas plus de 10 commandes ouvertes par heure et par personne.
+      const recent = await db.collection("saspayOrders").where("uid", "==", authUser.uid).limit(40).get();
+      const hourAgo = Date.now() - 3600 * 1000;
+      const lastHour = recent.docs.filter((d: any) => Date.parse(String(d.data()?.createdAt || "")) >= hourAgo).length;
+      if (lastHour >= 10) return res.status(429).json({ success: false, error: "Trop de tentatives. Réessaie dans un moment." });
+
+      const packSnap = await db.collection("tokenPacks").doc(packId).get();
+      if (!packSnap.exists || packSnap.data()?.active === false) {
+        return res.status(404).json({ success: false, error: "Pack de jetons introuvable ou inactif." });
+      }
+      const pack = packSnap.data() || {};
+      const priceXof = deps.getEffectivePrice(pack, Date.now());
+      const tokens = Number(pack.tokens);
+      if (!Number.isInteger(priceXof) || priceXof <= 0 || !Number.isInteger(tokens) || tokens <= 0) {
+        return res.status(400).json({ success: false, error: "Configuration du pack invalide." });
+      }
+      if (priceXof !== expPrice || tokens !== expTokens) {
+        return res.status(409).json({ success: false, error: "Le prix a changé, vérifiez le nouveau prix", currentPriceXof: priceXof, currentTokens: tokens });
+      }
+
+      const orderId = crypto.randomUUID();
+      const f = deps.fetchImpl || fetch;
+      const created = await saspayFetch(cfg, f, "/checkout-sessions/", {
+        method: "POST",
+        body: {
+          amount: `${priceXof}.00`,
+          currency: "XOF",
+          country: "CI",
+          description: `AfriSOS - ${tokens} jetons`,
+          customer_email: authUser.email,
+          customer_name: "Client AfriSOS",
+          return_url: `${cfg.publicBaseUrl}/?saspay_order=${orderId}`,
+          metadata: { orderId, uid: authUser.uid, packId }
+        }
+      });
+      const session = unwrapSaspay(created.json) || {};
+      if (!created.ok || !session.id || !session.checkout_url) {
+        console.error("[SasPay] création de session refusée, code", created.status);
+        return res.status(502).json({ success: false, error: "Le paiement n'a pas pu démarrer. Réessaie dans un instant." });
+      }
+
+      const nowIso = new Date().toISOString();
+      await db.collection("saspayOrders").doc(orderId).set({
+        orderId,
+        uid: authUser.uid,
+        packId,
+        tokens,
+        priceXof,
+        sessionId: String(session.id),
+        status: "PENDING",
+        sandbox: cfg.secretKey.startsWith("sk_test_"),
+        createdAt: nowIso,
+        updatedAt: nowIso
+      });
+      return res.json({ success: true, orderId, checkoutUrl: String(session.checkout_url) });
+    } catch (err: any) {
+      console.error("[SasPay checkout]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur lors du démarrage du paiement." });
+    }
+  });
+
+  app.post("/api/saspay/confirm", async (req, res) => {
+    try {
+      const authUser = await deps.authenticate(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const cfg = readSaspayConfig(deps.env);
+      const db = deps.getDb();
+      if (!cfg || !db) return res.status(503).json({ success: false, error: "Service indisponible." });
+      const orderId = typeof req.body?.orderId === "string" ? req.body.orderId.trim() : "";
+      if (!orderId || orderId.length > 80) return res.status(400).json({ success: false, error: "Commande invalide." });
+      const snap = await db.collection("saspayOrders").doc(orderId).get();
+      if (!snap.exists || snap.data()?.uid !== authUser.uid) {
+        return res.status(404).json({ success: false, error: "Commande introuvable." });
+      }
+      const order = snap.data() || {};
+      const r = await reconcileSaspayOrder(db, cfg, deps.fetchImpl || fetch, orderId, order);
+      if (r.state === "CREDITED" && deps.onCredited) {
+        deps.onCredited({ uid: authUser.uid, tokens: r.tokens || 0, priceXof: r.priceXof || 0, orderId });
+      }
+      if (r.state === "CREDITED" || r.state === "ALREADY") {
+        return res.json({ success: true, state: "PAID", tokens: Number(order.tokens) || r.tokens || 0, message: `Paiement reçu : ${Number(order.tokens) || r.tokens || 0} jetons ajoutés à ta sacoche.` });
+      }
+      if (r.state === "PENDING") return res.json({ success: true, state: "PENDING", message: "Paiement pas encore confirmé." });
+      return res.json({ success: true, state: "UNKNOWN", message: "Vérification impossible pour le moment. Réessaie dans un instant." });
+    } catch (err: any) {
+      console.error("[SasPay confirm]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur lors de la vérification du paiement." });
+    }
+  });
+}
