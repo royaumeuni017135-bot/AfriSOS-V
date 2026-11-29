@@ -1,5 +1,6 @@
 import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
 import { publicErrorMessage } from "./server/security/publicError";
+import { registerSaspayWebhook, registerSaspayRoutes, SASPAY_MODULE_ID } from "./server/saspay";
 import { anonymousAuthorLabel, AUTHOR_IDENTITY_FIELDS_TO_REMOVE } from "./server/security/anonymizeAuthor";
 import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
 import express from "express";
@@ -424,7 +425,28 @@ app.use((req, res, next) => {
   next();
 });
 
+// SasPay : le webhook lit le corps BRUT (signature) ; il doit donc être enregistré avant express.json().
+const saspayDeps = {
+  rawBodyParser: () => express.raw({ type: "*/*", limit: "200kb" }),
+  getDb: () => adminDb,
+  authenticate: (r: any) => authenticateFirebaseRequest(r),
+  assertModule: (r: any) => assertModuleOperationalForCitizen(r, SASPAY_MODULE_ID, "Paiement SasPay", { defaultStatus: "COMING_SOON" }),
+  getEffectivePrice: (pack: any, nowMs: number) => getEffectivePrice(pack, nowMs),
+  onCredited: (info: { uid: string; tokens: number; priceXof: number; orderId: string }) => {
+    void createReceiptAndSend({
+      userId: info.uid,
+      kind: "TOKEN_PACK",
+      title: "Achat de jetons cosmétiques",
+      amountXof: info.priceXof,
+      detail: `${info.tokens} jetons ajoutés à ta sacoche`,
+      dedupeKey: `saspay_${info.orderId}`
+    });
+  }
+};
+registerSaspayWebhook(app, saspayDeps);
+
 app.use(express.json({ limit: "1mb" }));
+registerSaspayRoutes(app, saspayDeps);
 
 // Porte Fondateur : les routes /api/admin/* et /api/founder/* exigent que l'énigme ait été passée (aucun effet avant la création du mot secret)
 app.use(
@@ -6315,7 +6337,7 @@ app.post("/api/services/request", async (req, res) => {
 });
 
 // ========================================================
-// TÂCHE PLANIFIÉE : EXPIRATION AUTOMATIQUE DES INCIDENTS (TOUTES LES 30 MIN)
+// TÂCHE PLANIFIÉE : EXPIRATION AUTOMATIQUE DES INCIDENTS (TOUTES LES HEURES)
 // ========================================================
 const SERVER_EXPIRATION_HOURS_BY_TYPE: Record<string, number> = {
   trafic: 2,
@@ -6404,9 +6426,10 @@ async function runIncidentExpirationCron() {
   }
 }
 
-// Planification automatique de la tâche toutes les 30 minutes
+// Planification automatique de la tâche toutes les heures (l'affichage filtre déjà les incidents expirés en temps réel côté application :
+// ce passage ne sert qu'au rangement en base. Une fois par heure au lieu de toutes les 30 min divise ses lectures Firestore par deux.)
 if (!isBackgroundJobsDisabled) {
-  cron.schedule("*/30 * * * *", () => {
+  cron.schedule("17 * * * *", () => {
     runIncidentExpirationCron();
   });
   // Exécution au démarrage du serveur après 5 secondes
@@ -16966,7 +16989,8 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       settings: secSettingsSnap && secSettingsSnap.exists ? (secSettingsSnap.data() as any) : null,
       envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
     });
-    const dailyLimit = effective.dailySosSmsLimit;
+    // Le compte Fondateur peut tester plusieurs fois par jour (le plafond global de SMS du jour, SMS_DAILY_GLOBAL_MAX, reste appliqué).
+    const dailyLimit = isFounderSender(authUser) ? Math.max(Number(effective.dailySosSmsLimit) || 0, 30) : effective.dailySosSmsLimit;
     const maxAutoContacts = effective.maxAutoContacts;
 
     // 6. Load ONLY server-side VERIFIED trusted contacts from users/{uid}/trustedContacts
@@ -17478,7 +17502,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
       settings: secSettingsSnap && secSettingsSnap.exists ? (secSettingsSnap.data() as any) : null,
       envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
     });
-    const perContactDailyMax = Math.max(1, Number(effective.dailySosSmsLimit) || 3);
+    const perContactDailyMax = isFounderSender(authUser) ? 30 : Math.max(1, Number(effective.dailySosSmsLimit) || 3);
     if (typeof adminDb.runTransaction !== "function") return fail(503, "Envoi refusé par sécurité.");
     const now = new Date();
     const dateStr = getUtcDateString(now);
@@ -17524,7 +17548,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
       ]);
       return fail(200, `${userMessageFor("échec", (g.reason as any) || "FAILED")} Ouverture de ton SMS.`);
     }
-    res.status(200).json({ success: true, fallback: false, message: "SMS envoyé automatiquement." });
+    res.status(200).json({ success: true, fallback: false, message: "SMS remis à l'opérateur. S'il n'arrive pas, vérifie le numéro et le réseau de ton proche." });
   } catch (err) {
     console.error("[send-contact-sms] étape=" + stage, (err as any)?.message || err);
     return res.status(500).json({ success: false, fallback: true, stage, message: `Erreur serveur (étape : ${stage}). Ouverture de ton SMS.` });
@@ -24648,8 +24672,19 @@ async function startServer() {
   // lisibles par tous (ou par tout connecté). Les nouvelles écritures n'y mettent plus d'e-mail ; ceci nettoie les anciennes.
   async function scrubEmailsFromPublicDocs() {
     if (!adminDb) return;
+    // Économie de lectures Firestore : ce nettoyage parcourt une quinzaine de collections (jusqu'à 300 documents chacune).
+    // Les nouvelles écritures ne contiennent plus d'e-mail : une fois par semaine suffit (1 seule lecture sinon, au lieu de plusieurs centaines à chaque démarrage).
+    const scrubMarkerRef = adminDb.collection("serverState").doc("emailScrub");
+    try {
+      const marker = await scrubMarkerRef.get();
+      const lastMs = marker.exists ? Date.parse(String(marker.data()?.doneAt || "")) : NaN;
+      if (Number.isFinite(lastMs) && Date.now() - lastMs < 7 * 24 * 3600 * 1000) return;
+    } catch {
+      return; // lecture impossible (quota ?) : on ne relance pas un gros balayage
+    }
     const collections = ["publicConfig", "appSettings", "appConfig", "appVersionRegistry", "pricing_config", "systemModules", "systemCountries", "territories", "raphaelFeatures", "raphaelSkillTree", "systemConfig", "faqEntries", "tokenPacks", "securityPacks", "securitySettings", "familySettings"];
     let cleaned = 0;
+    let failedCount = 0;
     for (const name of collections) {
       try {
         const snap = await adminDb.collection(name).limit(300).get();
@@ -24662,10 +24697,13 @@ async function startServer() {
           if (Object.keys(patch).length > 0) { await d.ref.update(patch); cleaned++; }
         }
       } catch (err: any) {
+        failedCount++;
         console.warn(`[Nettoyage e-mails] ${name}:`, err?.message || err);
       }
     }
     if (cleaned > 0) console.log(`[Nettoyage e-mails] ${cleaned} document(s) public(s) nettoyé(s).`);
+    // On ne note « fait » que si toutes les collections ont été lues sans erreur (sinon on réessaiera au prochain démarrage).
+    if (failedCount === 0) await scrubMarkerRef.set({ doneAt: new Date().toISOString(), cleaned }, { merge: true }).catch(() => {});
   }
   void scrubEmailsFromPublicDocs();
 

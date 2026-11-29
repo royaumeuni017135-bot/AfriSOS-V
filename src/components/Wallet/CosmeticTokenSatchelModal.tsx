@@ -21,6 +21,21 @@ interface CosmeticTokenSatchelModalProps {
   requiredMissingTokens?: number;
 }
 
+const SASPAY_ORDER_KEY = 'afrisos_saspay_pending_order';
+
+async function saspayAuthedFetch(path: string, init?: { method?: string; body?: unknown }) {
+  const user = getAuth().currentUser;
+  if (!user) throw new Error('Veuillez vous connecter.');
+  const idToken = await user.getIdToken();
+  const res = await fetch(path, {
+    method: init?.method || 'GET',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+    body: init?.body ? JSON.stringify(init.body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data };
+}
+
 export function sortTokenPacks(
   packs: TokenPackConfig[],
   now: number | string | Date = Date.now()
@@ -66,6 +81,54 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   const userManuallySelectedRef = React.useRef<boolean>(false);
   const tokenPacksRef = React.useRef<TokenPackConfig[]>(tokenPacks);
   tokenPacksRef.current = tokenPacks;
+
+  // Paiement SasPay (bouton visible seulement si le serveur l'autorise : Fondateur tant que le module est caché)
+  const [saspayEnabled, setSaspayEnabled] = useState<boolean>(false);
+  const [saspayWaiting, setSaspayWaiting] = useState<boolean>(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const st = await saspayAuthedFetch('/api/saspay/status');
+        if (cancelled) return;
+        setSaspayEnabled(Boolean(st.data?.enabled));
+        let pending: string | null = null;
+        try { pending = localStorage.getItem(SASPAY_ORDER_KEY); } catch { /* stockage indisponible */ }
+        if (pending && st.data?.enabled) setSaspayWaiting(true);
+      } catch {
+        if (!cancelled) setSaspayEnabled(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isOpen]);
+  useEffect(() => {
+    if (!saspayWaiting) return;
+    let stopped = false;
+    let tries = 0;
+    const tick = async () => {
+      let orderId: string | null = null;
+      try { orderId = localStorage.getItem(SASPAY_ORDER_KEY); } catch { /* ignoré */ }
+      if (!orderId) { setSaspayWaiting(false); return; }
+      tries += 1;
+      try {
+        const r = await saspayAuthedFetch('/api/saspay/confirm', { method: 'POST', body: { orderId } });
+        if (stopped) return;
+        if (r.data?.state === 'PAID') {
+          try { localStorage.removeItem(SASPAY_ORDER_KEY); } catch { /* ignoré */ }
+          setSaspayWaiting(false);
+          setFeedback({ type: 'success', message: r.data.message || 'Paiement reçu : jetons ajoutés.' });
+          return;
+        }
+      } catch { /* on réessaie */ }
+      if (tries >= 150) {
+        setSaspayWaiting(false);
+      }
+    };
+    void tick();
+    const id = window.setInterval(tick, 4000);
+    return () => { stopped = true; window.clearInterval(id); };
+  }, [saspayWaiting]);
 
   const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
   const rawSatchelStatus = getModuleStatus('cosmetic_token_satchel') || 'COMING_SOON';
@@ -203,6 +266,33 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   const selectedEffectivePrice = getEffectivePrice(selectedPack);
   const selectedBasePrice = selectedPack.originalPriceXof ?? selectedPack.basePrice ?? selectedEffectivePrice;
   const selectedOfferActive = isOfferActive(selectedPack);
+
+  const handleSaspayPay = async () => {
+    if (!selectedPack || loading || saspayWaiting) return;
+    setFeedback(null);
+    if (!assertEmailVerifiedForAction()) {
+      setFeedback({ type: 'error', message: UNVERIFIED_EMAIL_ACTION_MESSAGE });
+      return;
+    }
+    try {
+      setLoading(true);
+      const r = await saspayAuthedFetch('/api/saspay/checkout', {
+        method: 'POST',
+        body: { packId: selectedPack.id, expectedPriceXof: selectedEffectivePrice, expectedTokens: selectedPack.tokens }
+      });
+      if (!r.ok || !r.data?.checkoutUrl) {
+        throw new Error(r.data?.error || r.data?.message || 'Le paiement n\'a pas pu démarrer.');
+      }
+      try { localStorage.setItem(SASPAY_ORDER_KEY, String(r.data.orderId)); } catch { /* ignoré */ }
+      setSaspayWaiting(true);
+      setFeedback({ type: 'success', message: 'Page de paiement ouverte. Après avoir payé, reviens ici : tes jetons arrivent tout seuls.' });
+      window.open(String(r.data.checkoutUrl), '_blank', 'noopener');
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err?.message || 'Erreur réseau lors du paiement.' });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleBuyPack = async () => {
     if (!selectedPack || isModuleDisabled || loading) return;
@@ -539,6 +629,25 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                     {selectedEffectivePrice.toLocaleString('fr-FR')} XOF)
                   </span>
                 </>
+              )}
+            </button>
+          )}
+
+          {saspayEnabled && !isModuleDisabled && (
+            <button
+              type="button"
+              data-testid="saspay-pay-button"
+              onClick={handleSaspayPay}
+              disabled={loading || saspayWaiting}
+              className="w-full py-3 rounded-2xl border-2 border-emerald-600 text-emerald-800 dark:text-emerald-300 font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+            >
+              {saspayWaiting ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>En attente du paiement…</span>
+                </>
+              ) : (
+                <span>Payer {selectedEffectivePrice.toLocaleString('fr-FR')} XOF par Mobile Money (SasPay)</span>
               )}
             </button>
           )}
