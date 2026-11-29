@@ -24648,8 +24648,19 @@ async function startServer() {
   // lisibles par tous (ou par tout connecté). Les nouvelles écritures n'y mettent plus d'e-mail ; ceci nettoie les anciennes.
   async function scrubEmailsFromPublicDocs() {
     if (!adminDb) return;
+    // Économie de lectures Firestore : ce nettoyage parcourt une quinzaine de collections (jusqu'à 300 documents chacune).
+    // Les nouvelles écritures ne contiennent plus d'e-mail : une fois par semaine suffit (1 seule lecture sinon, au lieu de plusieurs centaines à chaque démarrage).
+    const scrubMarkerRef = adminDb.collection("serverState").doc("emailScrub");
+    try {
+      const marker = await scrubMarkerRef.get();
+      const lastMs = marker.exists ? Date.parse(String(marker.data()?.doneAt || "")) : NaN;
+      if (Number.isFinite(lastMs) && Date.now() - lastMs < 7 * 24 * 3600 * 1000) return;
+    } catch {
+      return; // lecture impossible (quota ?) : on ne relance pas un gros balayage
+    }
     const collections = ["publicConfig", "appSettings", "appConfig", "appVersionRegistry", "pricing_config", "systemModules", "systemCountries", "territories", "raphaelFeatures", "raphaelSkillTree", "systemConfig", "faqEntries", "tokenPacks", "securityPacks", "securitySettings", "familySettings"];
     let cleaned = 0;
+    let failedCount = 0;
     for (const name of collections) {
       try {
         const snap = await adminDb.collection(name).limit(300).get();
@@ -24662,10 +24673,13 @@ async function startServer() {
           if (Object.keys(patch).length > 0) { await d.ref.update(patch); cleaned++; }
         }
       } catch (err: any) {
+        failedCount++;
         console.warn(`[Nettoyage e-mails] ${name}:`, err?.message || err);
       }
     }
     if (cleaned > 0) console.log(`[Nettoyage e-mails] ${cleaned} document(s) public(s) nettoyé(s).`);
+    // On ne note « fait » que si toutes les collections ont été lues sans erreur (sinon on réessaiera au prochain démarrage).
+    if (failedCount === 0) await scrubMarkerRef.set({ doneAt: new Date().toISOString(), cleaned }, { merge: true }).catch(() => {});
   }
   void scrubEmailsFromPublicDocs();
 

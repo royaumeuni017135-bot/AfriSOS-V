@@ -65,3 +65,14 @@ describe('Réglage SOS : fenêtre au premier plan + diagnostic serveur', () => {
     expect(s).toMatch(/FieldValue\.increment\(-1\)[\s\S]{0,200}smsMonthlyCount: FieldValue\.increment\(-1\)/);
   });
 });
+
+describe('Économie de lectures Firestore', () => {
+  it('le nettoyage des e-mails publics ne se relance qu\'une fois par semaine et seulement si tout a été lu', () => {
+    const s = read('server.ts');
+    const i = s.indexOf('async function scrubEmailsFromPublicDocs');
+    const blk = s.slice(i, i + 3500);
+    expect(blk).toMatch(/serverState"\)\.doc\("emailScrub"\)/);
+    expect(blk).toMatch(/7 \* 24 \* 3600 \* 1000/);
+    expect(blk).toMatch(/if \(failedCount === 0\)/);
+  });
+});
