@@ -91,7 +91,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
               <AlertTriangle className="w-4 h-4 text-[#D4AF37]" />
               Centre d'alertes Flotte ({alerts.filter((a) => a.status !== 'CLOSED').length} active(s))
             </h3>
-            <p className="text-[11px] text-[#CBD5E1] mt-0.5">
+            <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] mt-0.5">
               Suivi en 3 étapes : Ouverte → Prise en charge → Clôturée avec rapport.
             </p>
           </div>
@@ -120,7 +120,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                   className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
                     alertType === t
                       ? 'bg-red-600 text-white border-red-400'
-                      : 'bg-white/5 text-[#CBD5E1] border-white/10 hover:bg-white/10'
+                      : 'bg-black/5 dark:bg-white/5 text-[#383531] dark:text-[#CBD5E1] border-gray-300 dark:border-white/10 hover:bg-black/10 dark:hover:bg-white/10'
                   }`}
                 >
                   {t}

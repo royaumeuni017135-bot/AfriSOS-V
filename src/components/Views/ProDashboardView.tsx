@@ -601,7 +601,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               <h2 className="text-base font-serif font-black text-white">
                 Mon équipe & flotte professionnelle
               </h2>
-              <p className="text-xs text-[#CBD5E1] leading-relaxed">
+              <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] leading-relaxed">
                 Taxis, écoles, sociétés de gardiennage, coursiers et livraison : centralisez la sécurité de vos agents et véhicules dans un espace dédié.
               </p>
             </div>
@@ -763,7 +763,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                           {isOnDuty ? 'EN SERVICE' : 'HORS SERVICE'}
                         </span>
                       </p>
-                      <p className="text-[10px] text-[#CBD5E1]">
+                      <p className="text-[10px] text-[#57524D] dark:text-[#CBD5E1]">
                         {onDutyCount} agent(s) en service • {openAlertsCount} alerte(s) ouverte(s)
                       </p>
                     </div>
