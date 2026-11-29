@@ -25412,7 +25412,7 @@ async function startServer() {
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
       if (!(await gateStyleShop(req, res))) return;
-      const { STYLE_CATALOG, STYLE_KINDS } = await import("./src/shared/styleShop");
+      const { STYLE_CATALOG, STYLE_KINDS, VOICES_ON_SALE } = await import("./src/shared/styleShop");
       const [settings, statsSnap, invSnap, userSnap, mainW, curW] = await Promise.all([
         readStyleSettings(),
         adminDb.collection("styleStats").get(),
@@ -25430,6 +25430,7 @@ async function startServer() {
       const nowMs = Date.now();
       const items = STYLE_CATALOG
         .filter(i => i.kind !== 'wallpaper')
+        .filter(i => VOICES_ON_SALE || i.kind !== 'voice' || owned.includes(i.id))
         .filter(i => !settings.disabled.includes(i.id) || owned.includes(i.id))
         .map(i => {
           const ed = settings.editions[i.id];
@@ -25453,10 +25454,11 @@ async function startServer() {
       if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
       if (!(await gateStyleShop(req, res))) return;
-      const { STYLE_CATALOG } = await import("./src/shared/styleShop");
+      const { STYLE_CATALOG, VOICES_ON_SALE } = await import("./src/shared/styleShop");
       const itemId = cleanText(req.body?.itemId, 64);
       const item = STYLE_CATALOG.find(i => i.id === itemId);
       if (!item || item.kind === 'wallpaper') return res.status(404).json({ success: false, error: "Article introuvable." });
+      if (item.kind === 'voice' && !VOICES_ON_SALE) return res.status(409).json({ success: false, error: "Les voix ne sont pas en vente pour le moment." });
       const settings = await readStyleSettings();
       if (settings.disabled.includes(item.id)) return res.status(409).json({ success: false, error: "Cet article n'est plus disponible." });
       const price = settings.priceOverrides[item.id] ?? item.price;
@@ -25683,7 +25685,7 @@ async function startServer() {
       if (prize.type === "style") {
         const [inv, sset] = await Promise.all([adminDb.collection("users").doc(uid).collection("styleInventory").get(), readStyleSettings()]);
         const owned = new Set(inv.docs.map(d => d.id));
-        const pool = STYLE_CATALOG.filter(i => !owned.has(i.id) && !sset.disabled.includes(i.id) && !sset.editions[i.id]);
+        const pool = STYLE_CATALOG.filter(i => (i.kind !== 'voice') && !owned.has(i.id) && !sset.disabled.includes(i.id) && !sset.editions[i.id]);
         if (pool.length) styleItemId = pool[crypto.randomInt(0, pool.length)].id;
       }
       const stateRef = adminDb.collection("wheelState").doc(uid);

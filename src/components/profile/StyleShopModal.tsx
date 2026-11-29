@@ -6,7 +6,7 @@ import { TokenTermsNotice } from '../TokenTermsNotice';
 import { WALLPAPER_SCENES } from '../../shared/styleShop';
 import { FlagWaveBanner } from './FlagWaveBanner';
 
-interface Props { isOpen: boolean; onClose: () => void; onChanged?: () => void; }
+interface Props { isOpen: boolean; onClose: () => void; onChanged?: () => void; embedded?: boolean; }
 
 const Preview: React.FC<{ item: StyleItem }> = ({ item }) => {
   if (item.kind === 'nameColor') return <span className="text-sm font-black" style={{ color: item.value }}>Ton nom</span>;
@@ -27,7 +27,7 @@ const Preview: React.FC<{ item: StyleItem }> = ({ item }) => {
   return <span className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-lg border-2" style={{ borderColor: item.value }}><span className="afri-ambiance-float inline-block">{item.emoji}</span> Aperçu</span>;
 };
 
-export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged }) => {
+export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged, embedded = false }) => {
   const [kind, setKind] = useState<StyleKind>('nameColor');
   const [items, setItems] = useState<Array<StyleItem & { edition?: { maxQuantity: number | null; endsAt: string | null; remaining: number | null } | null }>>([]);
   const [owned, setOwned] = useState<string[]>([]);
@@ -54,8 +54,8 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged }) 
   const current = equipped[kind] || null;
 
   return (
-    <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label="Boutique de style">
-      <div className="w-full max-w-md max-h-[88vh] flex flex-col rounded-3xl border border-[#D4AF37]/40 bg-white dark:bg-[#111] shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+    <div className={embedded ? 'w-full' : 'fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm'} onClick={embedded ? undefined : onClose} role={embedded ? undefined : 'dialog'} aria-modal={embedded ? undefined : true} aria-label="Boutique de style">
+      <div className={embedded ? 'w-full flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-white dark:bg-[#111] overflow-hidden' : 'w-full max-w-md max-h-[88vh] flex flex-col rounded-3xl border border-[#D4AF37]/40 bg-white dark:bg-[#111] shadow-2xl overflow-hidden'} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-800">
           <div>
             <h3 className="text-sm font-black text-gray-900 dark:text-white">Boutique de style</h3>
@@ -64,7 +64,7 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged }) 
           <button type="button" onClick={onClose} aria-label="Fermer" className="p-2 text-gray-500 cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
         <div className="flex gap-1.5 px-4 py-2.5 overflow-x-auto">
-          {PUBLIC_STYLE_KINDS.map((k) => (
+          {PUBLIC_STYLE_KINDS.filter((k) => k.id !== 'voice' || items.some((i) => i.kind === 'voice')).map((k) => (
             <button key={k.id} type="button" onClick={() => setKind(k.id)} className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border cursor-pointer ${kind === k.id ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300'}`}>{k.label}</button>
           ))}
         </div>
