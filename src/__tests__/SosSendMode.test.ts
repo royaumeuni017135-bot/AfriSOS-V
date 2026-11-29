@@ -52,3 +52,16 @@ describe('SOSModal : règle des hooks (erreur React #310)', () => {
     expect(early).toBeGreaterThan(hook);
   });
 });
+
+describe('Réglage SOS : fenêtre au premier plan + diagnostic serveur', () => {
+  it('la fenêtre du réglage est rendue dans le body, au-dessus de l\'écran SOS (z-[9999])', () => {
+    const c = read('src/components/SosSendModeSettings.tsx');
+    expect(c).toMatch(/createPortal/);
+    expect(c).toMatch(/z-\[10050\]/);
+  });
+  it('la route indique l\'étape en cas d\'erreur et rend la place réservée si aucun SMS ne part', () => {
+    const s = read('server.ts');
+    expect(s).toMatch(/Erreur serveur \(étape : \$\{stage\}\)/);
+    expect(s).toMatch(/FieldValue\.increment\(-1\)[\s\S]{0,200}smsMonthlyCount: FieldValue\.increment\(-1\)/);
+  });
+});

@@ -17419,12 +17419,14 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
     return;
   }
   const fail = (status: number, message: string) => res.status(status).json({ success: false, fallback: true, message });
+  let stage = "debut";
   try {
     if (!adminDb) return fail(500, "Base de données non disponible.");
     const contactId = typeof req.body?.contactId === "string" ? req.body.contactId.slice(0, 64) : "";
     const sosId = typeof req.body?.sosId === "string" ? req.body.sosId.slice(0, 128) : "";
     if (!contactId) return fail(400, "Contact manquant.");
 
+    stage = "config";
     const providerEnv = process.env.SMS_PROVIDER;
     const apiUrlEnv = process.env.SMS_API_URL;
     const apiKeyEnv = process.env.SMS_API_KEY;
@@ -17439,9 +17441,11 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
     if (!smsEnabled || !providerEnv || !smsProviderReady) {
       return fail(200, "L'envoi automatique n'est pas disponible. Ouverture de ton SMS.");
     }
+    stage = "garde-sms";
     const guardBlock = await smsBlockedReason({ db: adminDb }, "SOS");
     if (guardBlock) return fail(200, `${userMessageFor("échec", guardBlock)} Ouverture de ton SMS.`);
 
+    stage = "contact";
     const contactSnap = await adminDb.collection("users").doc(authUser.uid).collection("trustedContacts").doc(contactId).get();
     const contact: any = contactSnap.exists ? contactSnap.data() : null;
     if (!contact || contact.status !== "VERIFIED") {
@@ -17453,6 +17457,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
       return fail(200, "Numéro du proche invalide. Ouverture de ton SMS.");
     }
 
+    stage = "alerte-sos";
     // Texte : on reprend la position du SOS actif s'il appartient bien à la personne.
     let sosData: any = null;
     if (sosId) {
@@ -17461,6 +17466,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
       if (d && d.userId === authUser.uid) sosData = d;
     }
 
+    stage = "plafonds";
     // Plafond quotidien (même compteur que le SOS) + plafond mensuel, réservés AVANT l'envoi (fail-closed).
     const { computeEffectiveSecurityLimits, getUtcDateString } = await import("./src/config/securityPacks");
     const [entitlementSnap, secSettingsSnap] = await Promise.all([
@@ -17496,6 +17502,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
       return fail(503, "Envoi refusé par sécurité. Ouverture de ton SMS.");
     }
 
+    stage = "fournisseur";
     const smsProvider: SmsProvider = providerEnv === 'ORANGE' && getOrangeAuth()
       ? new OrangeSmsProvider(getOrangeAuth(), process.env.ORANGE_SMS_SENDER || "tel:+2250000", senderIdEnv || undefined)
       : providerEnv === 'HTTP' && apiUrlEnv && apiKeyEnv && senderIdEnv
@@ -17507,14 +17514,20 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
       ? `Position : https://maps.google.com/?q=${Number(sosData.location.lat).toFixed(5)},${Number(sosData.location.lng).toFixed(5)}`
       : "Position indisponible";
     const messageToSend = cleanSmsText(`${firstName} a declenche une alerte SOS AfriSOS a ${zoneName}. ${positionText}. Appelle-le ou prevenez les secours (170/180/185).`);
+    stage = "envoi";
     const g = await sendSmsGuarded("SOS", smsProvider, normalizePhoneNumber(decryptedPhone.trim().replace(/\s+/g, "")), messageToSend, { sosId: sosId || undefined, contactId });
     if (!g.sent) {
+      // Aucun SMS n'est parti : on rend la place réservée (plafond du proche et plafond mensuel).
+      await Promise.allSettled([
+        quotaRef.set({ count: FieldValue.increment(-1), updatedAt: new Date().toISOString() }, { merge: true }),
+        configDocRef.set({ smsMonthlyCount: FieldValue.increment(-1), updatedAt: new Date().toISOString() }, { merge: true })
+      ]);
       return fail(200, `${userMessageFor("échec", (g.reason as any) || "FAILED")} Ouverture de ton SMS.`);
     }
     res.status(200).json({ success: true, fallback: false, message: "SMS envoyé automatiquement." });
   } catch (err) {
-    console.error("[send-contact-sms]", err);
-    return fail(500, "Erreur serveur. Ouverture de ton SMS.");
+    console.error("[send-contact-sms] étape=" + stage, (err as any)?.message || err);
+    return res.status(500).json({ success: false, fallback: true, stage, message: `Erreur serveur (étape : ${stage}). Ouverture de ton SMS.` });
   }
 });
 
