@@ -42,3 +42,13 @@ describe('Réglage SOS : suit le compte', () => {
     expect(st).toMatch(/afrisos:sos-send-mode-changed/);
   });
 });
+
+describe('SOSModal : règle des hooks (erreur React #310)', () => {
+  it('le useState du mode d\'envoi est déclaré avant le return anticipé', () => {
+    const m = read('src/components/SOSModal.tsx');
+    const hook = m.indexOf('useState<SosSendMode>');
+    const early = m.indexOf('if (!isOpen) return null;');
+    expect(hook).toBeGreaterThan(0);
+    expect(early).toBeGreaterThan(hook);
+  });
+});
