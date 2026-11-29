@@ -76,3 +76,18 @@ describe('Économie de lectures Firestore', () => {
     expect(blk).toMatch(/if \(failedCount === 0\)/);
   });
 });
+
+describe('Compteur SMS Fondateur et plafonds de test', () => {
+  it('le compteur SMS est dans la barre de boutons de l\'en-tête, plus sur le logo', () => {
+    const h = read('src/components/founder/FounderHeader.tsx');
+    expect(h).toMatch(/<SmsCounterButton inline \/>/);
+    const logo = h.slice(h.indexOf('<AfriSOSLogo variant="symbol"'), h.indexOf('<AfriSOSLogo variant="symbol"') + 120);
+    expect(logo).not.toMatch(/SmsCounterButton/);
+    expect(read('src/components/founder/SmsCounter.tsx')).toMatch(/inline = false/);
+  });
+  it('le Fondateur n\'est pas bloqué par la limite de 3 SOS/jour pour tester ; le message ne promet pas la réception', () => {
+    const s = read('server.ts');
+    expect(s).toMatch(/isFounderSender\(authUser\) \? Math\.max\(Number\(effective\.dailySosSmsLimit\) \|\| 0, 30\)/);
+    expect(s).toMatch(/SMS remis à l'opérateur/);
+  });
+});

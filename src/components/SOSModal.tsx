@@ -896,8 +896,8 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       }
       const r = await sendAutoSmsToContact({ contactId, sosId: (activeSOS as any)?.id, token });
       if (r.ok) {
-        setNoticeMessage('✓ SMS envoyé automatiquement.');
-        setTimeout(() => setNoticeMessage(null), 3500);
+        setNoticeMessage('✓ SMS remis à l\'opérateur. S\'il n\'arrive pas, vérifie le numéro et le réseau de ton proche.');
+        setTimeout(() => setNoticeMessage(null), 6000);
       } else {
         setNoticeMessage(r.message);
         setTimeout(() => setNoticeMessage(null), 3500);

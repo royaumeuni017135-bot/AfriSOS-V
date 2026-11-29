@@ -16966,7 +16966,8 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       settings: secSettingsSnap && secSettingsSnap.exists ? (secSettingsSnap.data() as any) : null,
       envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
     });
-    const dailyLimit = effective.dailySosSmsLimit;
+    // Le compte Fondateur peut tester plusieurs fois par jour (le plafond global de SMS du jour, SMS_DAILY_GLOBAL_MAX, reste appliqué).
+    const dailyLimit = isFounderSender(authUser) ? Math.max(Number(effective.dailySosSmsLimit) || 0, 30) : effective.dailySosSmsLimit;
     const maxAutoContacts = effective.maxAutoContacts;
 
     // 6. Load ONLY server-side VERIFIED trusted contacts from users/{uid}/trustedContacts
@@ -17478,7 +17479,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
       settings: secSettingsSnap && secSettingsSnap.exists ? (secSettingsSnap.data() as any) : null,
       envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
     });
-    const perContactDailyMax = Math.max(1, Number(effective.dailySosSmsLimit) || 3);
+    const perContactDailyMax = isFounderSender(authUser) ? 30 : Math.max(1, Number(effective.dailySosSmsLimit) || 3);
     if (typeof adminDb.runTransaction !== "function") return fail(503, "Envoi refusé par sécurité.");
     const now = new Date();
     const dateStr = getUtcDateString(now);
@@ -17524,7 +17525,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
       ]);
       return fail(200, `${userMessageFor("échec", (g.reason as any) || "FAILED")} Ouverture de ton SMS.`);
     }
-    res.status(200).json({ success: true, fallback: false, message: "SMS envoyé automatiquement." });
+    res.status(200).json({ success: true, fallback: false, message: "SMS remis à l'opérateur. S'il n'arrive pas, vérifie le numéro et le réseau de ton proche." });
   } catch (err) {
     console.error("[send-contact-sms] étape=" + stage, (err as any)?.message || err);
     return res.status(500).json({ success: false, fallback: true, stage, message: `Erreur serveur (étape : ${stage}). Ouverture de ton SMS.` });
