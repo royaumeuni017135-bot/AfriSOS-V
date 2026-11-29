@@ -1,0 +1,35 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+const read = (p: string) => readFileSync(p, 'utf8');
+
+describe('Réglage envoi SMS SOS (auto / manuel)', () => {
+  it('par défaut automatique ; stockage protégé', () => {
+    const s = read('src/services/SosSendModeService.ts');
+    expect(s).toMatch(/=== 'manual' \? 'manual' : 'auto'/);
+    expect(s).toMatch(/try \{[\s\S]*localStorage/);
+  });
+  it('les 3 boutons SMS passent par handleSmsButtonClick avec repli sms:', () => {
+    const m = read('src/components/SOSModal.tsx');
+    expect((m.match(/handleSmsButtonClick\(/g) || []).length).toBeGreaterThanOrEqual(4);
+    expect(m).toMatch(/window\.location\.href = fallbackHref/);
+    expect(m).toMatch(/skipSms: getSosSendMode\(\) === 'manual'/);
+  });
+  it('la roue ouvre une fenêtre avec notices « ? »', () => {
+    const c = read('src/components/SosSendModeSettings.tsx');
+    expect(c).toMatch(/role="dialog"/);
+    expect(c).toMatch(/HelpCircle/);
+  });
+  it('serveur : route sécurisée par proche vérifié, garde SMS, plafonds, repli', () => {
+    const s = read('server.ts');
+    const i = s.indexOf('app.post("/api/sos/send-contact-sms"');
+    expect(i).toBeGreaterThan(0);
+    const r = s.slice(i, i + 9000);
+    expect(r).toMatch(/authenticateFirebaseRequest/);
+    expect(r).toMatch(/status !== "VERIFIED"/);
+    expect(r).toMatch(/smsBlockedReason/);
+    expect(r).toMatch(/DAILY_LIMIT_REACHED/);
+    expect(r).toMatch(/MONTHLY_CEILING_REACHED/);
+    expect(r).toMatch(/fallback: true/);
+    expect(s).toMatch(/req\.body\?\.skipSms === true/);
+  });
+});
