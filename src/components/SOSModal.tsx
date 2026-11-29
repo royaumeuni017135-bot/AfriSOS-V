@@ -105,6 +105,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [contactNotifications, setContactNotifications] = useState<Record<string, 'livré' | 'échec'>>({});
   // Message honnête quand aucun SMS n'a pu partir (mode test, solde, plafond…) : jamais « envoyé » à tort
   const [smsNotice, setSmsNotice] = useState<string | null>(null);
+  const [sosSendMode, setSosSendModeState] = useState<SosSendMode>(() => getSosSendMode());
 
   // Drill mode (Mode Exercice à blanc : 0 écriture, 0 envoi)
   const isDrillCountdownRef = useRef(false);
@@ -880,8 +881,6 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       setTimeout(() => setNoticeMessage(null), 5000);
     }
   };
-
-  const [sosSendMode, setSosSendModeState] = useState<SosSendMode>(() => getSosSendMode());
 
   /** Bouton SMS : en mode automatique, le serveur envoie le SMS ; sinon (ou en cas d'échec) on ouvre le SMS du téléphone. */
   const handleSmsButtonClick = (e: React.MouseEvent, contactId: string, fallbackHref: string) => {
