@@ -147,7 +147,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
               <h3 className="text-sm font-bold text-white">
                 Mon statut terrain : {isOnDuty ? 'EN SERVICE' : 'HORS SERVICE'}
               </h3>
-              <p className="text-[11px] text-[#CBD5E1]">
+              <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
                 {isOnDuty
                   ? 'Votre position est partagée avec le Patron et les Chefs de terrain.'
                   : 'Aucune position envoyée. Votre position est effacée dès que vous êtes Hors service.'}
@@ -177,7 +177,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
           </div>
         </div>
 
-        <div className="p-2.5 rounded-2xl bg-white/5 border border-white/10 flex items-start gap-2 text-[11px] text-[#CBD5E1]">
+        <div className="p-2.5 rounded-2xl bg-black/5 dark:bg-white/5 border border-gray-300 dark:border-white/10 flex items-start gap-2 text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
           <Shield className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
           <span>
             {isManager

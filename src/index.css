@@ -486,6 +486,15 @@
   color: #FFFFFF !important;
 }
 
+
+/* Fond rouge plein + texte blanc : toujours blanc en mode clair (sinon texte sombre illisible) */
+.light [class*="bg-[#C62828]"],
+.light [class*="bg-[#C62828]"] *,
+.light [class*="bg-red-600 "] .text-white,
+.light [class*="bg-red-700 "] .text-white {
+  color: #FFFFFF !important;
+}
+
 /* Dedicated tab & secondary button styling for guaranteed high contrast in Light Mode */
 .light .tab-inactive,
 .light button.tab-inactive,
