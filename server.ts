@@ -1,5 +1,6 @@
 import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
 import { publicErrorMessage } from "./server/security/publicError";
+import { registerSaspayWebhook, registerSaspayRoutes, SASPAY_MODULE_ID } from "./server/saspay";
 import { anonymousAuthorLabel, AUTHOR_IDENTITY_FIELDS_TO_REMOVE } from "./server/security/anonymizeAuthor";
 import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
 import express from "express";
@@ -424,7 +425,28 @@ app.use((req, res, next) => {
   next();
 });
 
+// SasPay : le webhook lit le corps BRUT (signature) ; il doit donc être enregistré avant express.json().
+const saspayDeps = {
+  rawBodyParser: () => express.raw({ type: "*/*", limit: "200kb" }),
+  getDb: () => adminDb,
+  authenticate: (r: any) => authenticateFirebaseRequest(r),
+  assertModule: (r: any) => assertModuleOperationalForCitizen(r, SASPAY_MODULE_ID, "Paiement SasPay", { defaultStatus: "COMING_SOON" }),
+  getEffectivePrice: (pack: any, nowMs: number) => getEffectivePrice(pack, nowMs),
+  onCredited: (info: { uid: string; tokens: number; priceXof: number; orderId: string }) => {
+    void createReceiptAndSend({
+      userId: info.uid,
+      kind: "TOKEN_PACK",
+      title: "Achat de jetons cosmétiques",
+      amountXof: info.priceXof,
+      detail: `${info.tokens} jetons ajoutés à ta sacoche`,
+      dedupeKey: `saspay_${info.orderId}`
+    });
+  }
+};
+registerSaspayWebhook(app, saspayDeps);
+
 app.use(express.json({ limit: "1mb" }));
+registerSaspayRoutes(app, saspayDeps);
 
 // Porte Fondateur : les routes /api/admin/* et /api/founder/* exigent que l'énigme ait été passée (aucun effet avant la création du mot secret)
 app.use(
