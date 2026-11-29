@@ -16882,7 +16882,9 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     // Garde SMS (SMS_LIVE, plafond du jour, pause « solde insuffisant ») : si aucun SMS ne peut partir,
     // on prévient quand même dans l'application, et on le dit honnêtement à la personne.
     const smsGuardBlock = await smsBlockedReason({ db: adminDb }, "SOS");
-    if (!smsEnabled || !providerEnv || !smsProviderReady || smsGuardBlock) {
+    // Mode « manuel » choisi par la personne : pas de SMS serveur, mais l'alerte et les notifications dans l'application restent actives.
+    const manualSmsMode = req.body?.skipSms === true;
+    if (manualSmsMode || !smsEnabled || !providerEnv || !smsProviderReady || smsGuardBlock) {
       // Même si le serveur SMS est désactivé, les contacts VERIFIED qui ont un compte AfriSOS
       // reçoivent leur notification in-app + WebPush (dans la limite du plafond par destinataire).
       const { getUtcDateString: getUtcDateStrDisabled } = await import("./src/config/securityPacks");
@@ -16938,8 +16940,10 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
         sentCount: 0,
         inAppNotifiedCount: inAppNotifiedUserIds.length,
         inAppNotifiedUserIds,
-        smsReason: smsGuardBlock || "DISABLED",
-        message: smsGuardBlock
+        smsReason: manualSmsMode ? "MANUAL" : (smsGuardBlock || "DISABLED"),
+        message: manualSmsMode
+          ? "Mode manuel : envoie le SMS à tes proches depuis ta liste de contacts."
+          : smsGuardBlock
           ? `${userMessageFor("échec", smsGuardBlock)} Ton alerte SOS est enregistrée et tes proches qui ont AfriSOS sont notifiés dans l'application. Appelle-les aussi directement.`
           : "L'envoi automatique de SMS par le serveur est actuellement désactivé ou non configuré."
       });
@@ -17404,6 +17408,115 @@ export const handleSmsDeliveryStatus = async (req: express.Request, res: express
 };
 
 app.post("/api/sms/delivery-status", handleSmsDeliveryStatus);
+
+// 9bis. POST /api/sos/send-contact-sms : envoi automatique d'UN SMS d'alerte vers UN proche vérifié (bouton « SMS » en mode automatique).
+// Mêmes protections que notify-contacts : contact VERIFIED du compte, interrupteur SMS, garde SMS, plafond quotidien et mensuel.
+// En cas de refus, la réponse porte fallback:true : l'application ouvre alors le SMS du téléphone (mode manuel).
+app.post("/api/sos/send-contact-sms", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+  const fail = (status: number, message: string) => res.status(status).json({ success: false, fallback: true, message });
+  try {
+    if (!adminDb) return fail(500, "Base de données non disponible.");
+    const contactId = typeof req.body?.contactId === "string" ? req.body.contactId.slice(0, 64) : "";
+    const sosId = typeof req.body?.sosId === "string" ? req.body.sosId.slice(0, 128) : "";
+    if (!contactId) return fail(400, "Contact manquant.");
+
+    const providerEnv = process.env.SMS_PROVIDER;
+    const apiUrlEnv = process.env.SMS_API_URL;
+    const apiKeyEnv = process.env.SMS_API_KEY;
+    const senderIdEnv = process.env.SMS_SENDER_ID;
+    const configDocRef = adminDb.collection("publicConfig").doc("system");
+    const configSnap = await configDocRef.get();
+    const configData: any = configSnap.exists ? configSnap.data() : {};
+    const smsEnabled = Boolean(configData?.smsServerEnabled) || isFounderSender(authUser);
+    const smsProviderReady = providerEnv === "ORANGE"
+      ? Boolean(getOrangeAuth())
+      : Boolean(apiUrlEnv && apiKeyEnv && senderIdEnv);
+    if (!smsEnabled || !providerEnv || !smsProviderReady) {
+      return fail(200, "L'envoi automatique n'est pas disponible. Ouverture de ton SMS.");
+    }
+    const guardBlock = await smsBlockedReason({ db: adminDb }, "SOS");
+    if (guardBlock) return fail(200, `${userMessageFor("échec", guardBlock)} Ouverture de ton SMS.`);
+
+    const contactSnap = await adminDb.collection("users").doc(authUser.uid).collection("trustedContacts").doc(contactId).get();
+    const contact: any = contactSnap.exists ? contactSnap.data() : null;
+    if (!contact || contact.status !== "VERIFIED") {
+      return fail(200, "Ce proche n'est pas encore vérifié. Ouverture de ton SMS.");
+    }
+    const decryptedPhone = decryptTrustedContactPhone(contact.phoneEncrypted);
+    const digits = (decryptedPhone || "").replace(/[^0-9]/g, "");
+    if (!decryptedPhone || digits.length < 8 || digits.length > 15) {
+      return fail(200, "Numéro du proche invalide. Ouverture de ton SMS.");
+    }
+
+    // Texte : on reprend la position du SOS actif s'il appartient bien à la personne.
+    let sosData: any = null;
+    if (sosId) {
+      const sosSnap = await adminDb.collection("sosAlerts").doc(sosId).get();
+      const d: any = sosSnap.exists ? sosSnap.data() : null;
+      if (d && d.userId === authUser.uid) sosData = d;
+    }
+
+    // Plafond quotidien (même compteur que le SOS) + plafond mensuel, réservés AVANT l'envoi (fail-closed).
+    const { computeEffectiveSecurityLimits, getUtcDateString } = await import("./src/config/securityPacks");
+    const [entitlementSnap, secSettingsSnap] = await Promise.all([
+      adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get().catch(() => null),
+      adminDb.collection("securitySettings").doc("main").get().catch(() => null)
+    ]);
+    const { effective } = computeEffectiveSecurityLimits({
+      entitlement: entitlementSnap && entitlementSnap.exists ? (entitlementSnap.data() as any) : null,
+      settings: secSettingsSnap && secSettingsSnap.exists ? (secSettingsSnap.data() as any) : null,
+      envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
+    });
+    const perContactDailyMax = Math.max(1, Number(effective.dailySosSmsLimit) || 3);
+    if (typeof adminDb.runTransaction !== "function") return fail(503, "Envoi refusé par sécurité.");
+    const now = new Date();
+    const dateStr = getUtcDateString(now);
+    const dayEndMs = Date.parse(`${dateStr}T23:59:59.999Z`) + 24 * 60 * 60 * 1000;
+    const quotaRef = adminDb.collection("sosContactSmsCounters").doc(`${authUser.uid}_${contactId}_${dateStr}`);
+    try {
+      await adminDb.runTransaction(async (t: any) => {
+        const [q, cfg] = await Promise.all([t.get(quotaRef), t.get(configDocRef)]);
+        const used = q.exists ? Number(q.data()?.count || 0) : 0;
+        if (used >= perContactDailyMax) throw new Error("DAILY_LIMIT_REACHED");
+        const monthlyCount = Number((cfg.exists ? cfg.data() : {})?.smsMonthlyCount || 0);
+        const monthlyLimit = Number((cfg.exists ? cfg.data() : {})?.smsMonthlyLimit || 1000);
+        if (monthlyCount + 1 > monthlyLimit) throw new Error("MONTHLY_CEILING_REACHED");
+        t.set(quotaRef, { uid: authUser.uid, contactId, date: dateStr, count: used + 1, expiresAt: Timestamp.fromMillis(dayEndMs), updatedAt: now.toISOString() }, { merge: true });
+        t.set(configDocRef, { smsMonthlyCount: monthlyCount + 1, updatedAt: now.toISOString() }, { merge: true });
+      });
+    } catch (txErr: any) {
+      const code = txErr?.message || "";
+      if (code === "DAILY_LIMIT_REACHED") return fail(200, "Limite d'envois du jour atteinte pour ce proche. Ouverture de ton SMS.");
+      if (code === "MONTHLY_CEILING_REACHED") return fail(200, "Limite mensuelle de SMS atteinte. Ouverture de ton SMS.");
+      return fail(503, "Envoi refusé par sécurité. Ouverture de ton SMS.");
+    }
+
+    const smsProvider: SmsProvider = providerEnv === 'ORANGE' && getOrangeAuth()
+      ? new OrangeSmsProvider(getOrangeAuth(), process.env.ORANGE_SMS_SENDER || "tel:+2250000", senderIdEnv || undefined)
+      : providerEnv === 'HTTP' && apiUrlEnv && apiKeyEnv && senderIdEnv
+        ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
+        : new EmptySmsProvider();
+    const firstName = String(sosData?.userName || "Un proche").split(' ')[0];
+    const zoneName = sosData?.city || "Sa position";
+    const positionText = sosData?.location?.lat
+      ? `Position : https://maps.google.com/?q=${Number(sosData.location.lat).toFixed(5)},${Number(sosData.location.lng).toFixed(5)}`
+      : "Position indisponible";
+    const messageToSend = cleanSmsText(`${firstName} a declenche une alerte SOS AfriSOS a ${zoneName}. ${positionText}. Appelle-le ou prevenez les secours (170/180/185).`);
+    const g = await sendSmsGuarded("SOS", smsProvider, normalizePhoneNumber(decryptedPhone.trim().replace(/\s+/g, "")), messageToSend, { sosId: sosId || undefined, contactId });
+    if (!g.sent) {
+      return fail(200, `${userMessageFor("échec", (g.reason as any) || "FAILED")} Ouverture de ton SMS.`);
+    }
+    res.status(200).json({ success: true, fallback: false, message: "SMS envoyé automatiquement." });
+  } catch (err) {
+    console.error("[send-contact-sms]", err);
+    return fail(500, "Erreur serveur. Ouverture de ton SMS.");
+  }
+});
 
 // 10. POST /api/sos/test-sms-founder (Sovereign Founder Only Test SMS)
 app.post("/api/sos/test-sms-founder", async (req, res) => {
