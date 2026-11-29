@@ -44,8 +44,8 @@ function levelOf(s: SmsStatus | null): 'ok' | 'warn' | 'bad' | 'none' {
   return 'ok';
 }
 
-/** Petit bouton posé sur le coin du logo (aucun élément déplacé). */
-export const SmsCounterButton: React.FC = () => {
+/** Compteur de SMS : en ligne avec les autres boutons de l'en-tête (inline), ou posé sur le coin du logo. */
+export const SmsCounterButton: React.FC<{ inline?: boolean }> = ({ inline = false }) => {
   const [status, setStatus] = useState<SmsStatus | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -66,9 +66,11 @@ export const SmsCounterButton: React.FC = () => {
         data-testid="founder-sms-counter-btn"
         aria-label="Compteur de SMS"
         title="Compteur de SMS Orange"
-        className={`absolute -bottom-1.5 -right-1.5 w-[22px] h-[22px] rounded-full ${color} text-white ring-2 ring-[#06080E] flex items-center justify-center cursor-pointer z-10 before:content-[''] before:absolute before:-inset-2`}
+        className={inline
+          ? `relative w-8 h-8 rounded-lg ${color} text-white flex items-center justify-center cursor-pointer shrink-0 before:content-[''] before:absolute before:-inset-1.5`
+          : `absolute -bottom-1.5 -right-1.5 w-[22px] h-[22px] rounded-full ${color} text-white ring-2 ring-[#06080E] flex items-center justify-center cursor-pointer z-10 before:content-[''] before:absolute before:-inset-2`}
       >
-        <MessageSquare className="w-3 h-3" />
+        <MessageSquare className={inline ? 'w-4 h-4' : 'w-3 h-3'} />
       </button>
       {open && <SmsCounterModal initial={status} onClose={() => setOpen(false)} onData={setStatus} />}
     </>

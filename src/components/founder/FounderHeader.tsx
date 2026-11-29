@@ -168,7 +168,6 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           }`}
         >
           <AfriSOSLogo variant="symbol" size="sm" />
-          <SmsCounterButton />
         </div>
 
         <div className="min-w-0 flex-1 flex flex-col justify-center">
@@ -219,6 +218,11 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           <AlertOctagon className="w-3.5 h-3.5" />
           <span>{globalCrisisMode ? 'CODE ROUGE ACTIF' : 'CODE ROUGE'}</span>
         </button>
+
+        {/* Compteur de SMS : dans l'espace libre de la barre de boutons, un peu plus petit */}
+        <div className="min-w-[40px] min-h-[44px] flex items-center justify-center">
+          <SmsCounterButton inline />
+        </div>
 
         {/* Theme Toggle Button (36px visual box inside 44px touch target) */}
         <button
