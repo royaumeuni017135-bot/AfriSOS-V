@@ -6337,7 +6337,7 @@ app.post("/api/services/request", async (req, res) => {
 });
 
 // ========================================================
-// TÂCHE PLANIFIÉE : EXPIRATION AUTOMATIQUE DES INCIDENTS (TOUTES LES 30 MIN)
+// TÂCHE PLANIFIÉE : EXPIRATION AUTOMATIQUE DES INCIDENTS (TOUTES LES HEURES)
 // ========================================================
 const SERVER_EXPIRATION_HOURS_BY_TYPE: Record<string, number> = {
   trafic: 2,
@@ -6426,9 +6426,10 @@ async function runIncidentExpirationCron() {
   }
 }
 
-// Planification automatique de la tâche toutes les 30 minutes
+// Planification automatique de la tâche toutes les heures (l'affichage filtre déjà les incidents expirés en temps réel côté application :
+// ce passage ne sert qu'au rangement en base. Une fois par heure au lieu de toutes les 30 min divise ses lectures Firestore par deux.)
 if (!isBackgroundJobsDisabled) {
-  cron.schedule("*/30 * * * *", () => {
+  cron.schedule("17 * * * *", () => {
     runIncidentExpirationCron();
   });
   // Exécution au démarrage du serveur après 5 secondes
