@@ -23,6 +23,8 @@ interface AvatarShopModalProps {
   currentFrameId?: string;
   currentAuraId?: string;
   currentAccessoryId?: string;
+  /** Affichée dans la Grande boutique (sans fond plein écran). */
+  embedded?: boolean;
 }
 
 const PAGE_SIZE = 24;
@@ -47,6 +49,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   currentFrameId,
   currentAuraId,
   currentAccessoryId,
+  embedded = false,
 }) => {
   const [catalog, setCatalog] = useState<AvatarShopItem[]>([]);
   const [categories, setCategories] = useState<AvatarCategory[]>([]);
@@ -290,8 +293,8 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   }
 
   return (
-    <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md transition-opacity duration-200" role="dialog">
-      <div className="w-full max-w-md sm:max-w-xl bg-[#0E0E0E] text-white rounded-t-[2.5rem] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] border-2 border-[#D4AF37]/40 afrisos-desktop-modal">
+    <div data-desktop-overlay={embedded ? undefined : "true"} className={embedded ? "w-full" : "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md transition-opacity duration-200"} role={embedded ? undefined : "dialog"}>
+      <div className={embedded ? "w-full bg-[#0E0E0E] text-white rounded-2xl overflow-hidden flex flex-col h-[72vh] border-2 border-[#D4AF37]/40" : "w-full max-w-md sm:max-w-xl bg-[#0E0E0E] text-white rounded-t-[2.5rem] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] border-2 border-[#D4AF37]/40 afrisos-desktop-modal"}>
         
         {/* Header */}
         <div className="p-4 border-b border-[#2A2A2A] bg-[#141414] flex items-center justify-between sticky top-0 z-20">
