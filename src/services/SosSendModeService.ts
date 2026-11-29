@@ -11,11 +11,19 @@ export function getSosSendMode(): SosSendMode {
   }
 }
 
-export function setSosSendMode(mode: SosSendMode): void {
+/** Enregistre le réglage sur l'appareil ; sauf `silent`, prévient la synchro du compte (enregistré côté serveur avec les autres réglages). */
+export function setSosSendMode(mode: SosSendMode, opts?: { silent?: boolean }): void {
   try {
     localStorage.setItem(KEY, mode === 'manual' ? 'manual' : 'auto');
   } catch {
     /* stockage indisponible : on garde le défaut */
+  }
+  if (!opts?.silent && typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent('afrisos:sos-send-mode-changed', { detail: mode }));
+    } catch {
+      /* ignore */
+    }
   }
 }
 

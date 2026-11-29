@@ -33,3 +33,12 @@ describe('Réglage envoi SMS SOS (auto / manuel)', () => {
     expect(s).toMatch(/req\.body\?\.skipSms === true/);
   });
 });
+
+describe('Réglage SOS : suit le compte', () => {
+  it('synchronisé avec les réglages du compte (cloud) et restauré sur un autre téléphone', () => {
+    const st = read('src/utils/storage.ts');
+    expect(st).toMatch(/sosSendMode: getSosSendMode\(\)/);
+    expect(st).toMatch(/effectivePrefs\.sosSendMode === 'auto'[\s\S]{0,120}setSosSendMode\(effectivePrefs\.sosSendMode, \{ silent: true \}\)/);
+    expect(st).toMatch(/afrisos:sos-send-mode-changed/);
+  });
+});
