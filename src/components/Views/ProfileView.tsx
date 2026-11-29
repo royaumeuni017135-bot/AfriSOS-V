@@ -2416,7 +2416,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setUnlinkStep(1)}
-                      className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
+                      className="w-full py-2.5 rounded-xl bg-red-700 hover:bg-red-800 !text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
                     >
                       Délier le numéro
                     </button>
@@ -2425,7 +2425,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <div className="space-y-2">
                       <p className="text-xs text-gray-600 dark:text-gray-300">Veux-tu vraiment délier ce numéro ? Il ne pourra plus jamais être utilisé sur un autre compte.</p>
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => setUnlinkStep(2)} className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs min-h-[44px] cursor-pointer">Oui, délier</button>
+                        <button type="button" onClick={() => setUnlinkStep(2)} className="flex-1 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 !text-white font-bold text-xs min-h-[44px] cursor-pointer">Oui, délier</button>
                         <button type="button" onClick={() => setUnlinkStep(0)} className="flex-1 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-100 font-bold text-xs min-h-[44px] cursor-pointer">Annuler</button>
                       </div>
                     </div>
@@ -2453,7 +2453,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             placeholder="Code à 6 chiffres"
                             className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none focus:border-[#D4AF37] text-xs tracking-widest"
                           />
-                          <button type="button" onClick={handleLinkUnlink} disabled={unlinkCode.length !== 6} className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs min-h-[44px] cursor-pointer disabled:opacity-50">Confirmer le déliage</button>
+                          <button type="button" onClick={handleLinkUnlink} disabled={unlinkCode.length !== 6} className="w-full py-2.5 rounded-xl bg-red-700 hover:bg-red-800 !text-white font-bold text-xs min-h-[44px] cursor-pointer disabled:opacity-50">Confirmer le déliage</button>
                         </>
                       )}
                       <button type="button" onClick={() => { setUnlinkStep(0); setUnlinkCodeSent(false); setUnlinkCode(''); }} className="w-full py-2 text-[11px] text-gray-500 underline cursor-pointer">Annuler</button>
@@ -2495,7 +2495,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               )}
 
               {linkMessage && (
-                <p className="text-[11px] text-amber-500 font-mono mt-1">{linkMessage}</p>
+                <p className="text-xs text-amber-800 dark:text-amber-300 font-bold mt-1">{linkMessage}</p>
               )}
             </div>
           )}

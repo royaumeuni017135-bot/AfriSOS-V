@@ -56,9 +56,11 @@ describe('secteurs entreprise', () => {
     }
     expect(SECTOR_VOCAB.Autre.label).toContain('tous secteurs');
   });
-  it('page pro : accueil épuré (outils repliés) + choix du secteur en cartes', () => {
+  it('page pro : accueil rangé (outils dans les onglets) + choix du secteur en cartes', () => {
     const d = read('src/components/Views/ProDashboardView.tsx');
-    expect(d).toMatch(/<details[\s\S]{0,300}Plus d'outils/);
+    expect(d).not.toMatch(/Plus d'outils/);
+    expect(d).toMatch(/activeTab === 'reglages'[\s\S]{0,200}ProSubscriptionCard/);
+    expect(d).toMatch(/limitsLabel/);
     expect(d).toMatch(/sectorVocab\.tagline/);
     expect(read('src/components/pro/ProModals.tsx')).toMatch(/role="radiogroup"[\s\S]{0,200}sectorCards/);
   });
