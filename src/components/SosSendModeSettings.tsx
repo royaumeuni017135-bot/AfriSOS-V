@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Settings, HelpCircle, X } from 'lucide-react';
 import { getSosSendMode, setSosSendMode, type SosSendMode } from '../services/SosSendModeService';
 
@@ -43,9 +44,9 @@ export default function SosSendModeSettings({ onChange }: Props) {
         <span>Envoi des SMS : {mode === 'auto' ? 'automatique' : 'manuel'}</span>
       </button>
 
-      {open && (
+      {open && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60"
+          className="fixed inset-0 z-[10050] flex items-center justify-center p-4 bg-black/60"
           role="dialog"
           aria-modal="true"
           aria-label="Envoi des SMS d'alerte"
@@ -99,7 +100,8 @@ export default function SosSendModeSettings({ onChange }: Props) {
               OK
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
