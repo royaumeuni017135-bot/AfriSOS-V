@@ -31,6 +31,9 @@ export const STYLE_KINDS: Array<{ id: StyleKind; label: string; field: string }>
 export const PUBLIC_STYLE_KINDS = STYLE_KINDS.filter((k) => k.id !== 'wallpaper');
 export const FOUNDER_ONLY_KINDS: StyleKind[] = ['wallpaper'];
 
+/** Voix de Raphaël : retirées de la vente (ce n'étaient que vitesse + tonalité, déjà gratuits). À remettre à true quand de vraies voix existeront. Les voix déjà achetées restent utilisables. */
+export const VOICES_ON_SALE = false;
+
 export const STYLE_CATALOG: StyleItem[] = [
   // Couleurs du nom
   { id: 'nc_or', kind: 'nameColor', name: 'Or royal', price: 20, value: '#D4AF37' },

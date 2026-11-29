@@ -2821,6 +2821,30 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     updatedAt: new Date().toISOString(),
     updatedBy: 'SYSTEM_BOOTSTRAP'
   },
+  {
+    id: 'main_shop',
+    name: 'Boutique (grande boutique)',
+    shortDescription: 'Une seule porte vers les boutiques : avatars, style, Raphaël.',
+    description: 'Grande boutique du profil avec onglets (Avatars, Style, Raphaël). Elle ne contient aucune copie : chaque onglet est la sous-boutique elle-même, qui garde son propre interrupteur. Désactivé par défaut.',
+    category: 'services',
+    status: 'HIDDEN',
+    isCitizenVisible: false,
+    comingSoonMessage: 'Bientôt disponible.',
+    maintenanceMessage: 'La boutique est momentanément indisponible.',
+    route: 'profile',
+    componentName: 'GrandeBoutiqueModal',
+    allowGuest: false,
+    allowUser: true,
+    allowedRoles: [],
+    showInNav: false,
+    showInDrawer: false,
+    showInExplore: false,
+    showInProfile: true,
+    showInHome: false,
+    dependencies: [],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
 
   {
     id: 'wheel_fortune',

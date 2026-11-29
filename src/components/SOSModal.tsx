@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import SosSendModeSettings from './SosSendModeSettings';
+import { getSosSendMode, sendAutoSmsToContact, type SosSendMode } from '../services/SosSendModeService';
 import { 
   X, 
   PhoneCall, 
@@ -103,6 +105,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [contactNotifications, setContactNotifications] = useState<Record<string, 'livré' | 'échec'>>({});
   // Message honnête quand aucun SMS n'a pu partir (mode test, solde, plafond…) : jamais « envoyé » à tort
   const [smsNotice, setSmsNotice] = useState<string | null>(null);
+  const [sosSendMode, setSosSendModeState] = useState<SosSendMode>(() => getSosSendMode());
 
   // Drill mode (Mode Exercice à blanc : 0 écriture, 0 envoi)
   const isDrillCountdownRef = useRef(false);
@@ -576,6 +579,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
             body: JSON.stringify({
               sosId: created.id,
               shareId: ensuredShareId || undefined,
+              skipSms: getSosSendMode() === 'manual' ? true : undefined,
               contacts: contacts.slice(0, 5).map(c => ({
                 id: c.id,
                 name: c.name,
@@ -878,6 +882,30 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     }
   };
 
+  /** Bouton SMS : en mode automatique, le serveur envoie le SMS ; sinon (ou en cas d'échec) on ouvre le SMS du téléphone. */
+  const handleSmsButtonClick = (e: React.MouseEvent, contactId: string, fallbackHref: string) => {
+    if (sosSendMode !== 'auto') return; // manuel : le lien sms: s'ouvre normalement
+    e.preventDefault();
+    setNoticeMessage('Envoi du SMS…');
+    (async () => {
+      let token = '';
+      try {
+        if (auth?.currentUser && typeof auth.currentUser.getIdToken === 'function') token = await auth.currentUser.getIdToken();
+      } catch {
+        token = '';
+      }
+      const r = await sendAutoSmsToContact({ contactId, sosId: (activeSOS as any)?.id, token });
+      if (r.ok) {
+        setNoticeMessage('✓ SMS envoyé automatiquement.');
+        setTimeout(() => setNoticeMessage(null), 3500);
+      } else {
+        setNoticeMessage(r.message);
+        setTimeout(() => setNoticeMessage(null), 3500);
+        window.location.href = fallbackHref;
+      }
+    })();
+  };
+
   const handleRecordProposedContact = async (contactId: string) => {
     if (!activeSOS) return;
     try {
@@ -1106,7 +1134,8 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                       <div className="flex gap-2">
                         <a
                           href={`sms:${normPhone}?body=${encodeURIComponent(shortMsg)}`}
-                          onClick={() => {
+                          onClick={(e) => {
+                            handleSmsButtonClick(e, currentContact.id, `sms:${normPhone}?body=${encodeURIComponent(shortMsg)}`);
                             handleRecordProposedContact(currentContact.id);
                             if (autoContactIndex + 1 < contacts.length) {
                               setAutoContactIndex(autoContactIndex + 1);
@@ -1245,6 +1274,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                                   setTimeout(() => setNoticeMessage(null), 3000);
                                   return;
                                 }
+                                handleSmsButtonClick(e, c.id, `sms:${normPhone}?body=${encodeURIComponent(shortMsg)}`);
                                 handleRecordProposedContact(c.id);
                               }}
                               className={`px-2.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1 min-h-[38px] ${
@@ -1794,6 +1824,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                             <a
                               href={`sms:${c.phone}?body=${encodeURIComponent(structuredMessage)}`}
                               data-testid={`contact-sms-link-${c.id}`}
+                              onClick={(e) => handleSmsButtonClick(e, c.id, `sms:${c.phone}?body=${encodeURIComponent(structuredMessage)}`)}
                               className="px-2.5 py-1.5 rounded-lg bg-blue-600/20 light:bg-[#EBF3FE] text-blue-400 light:text-[#004085] hover:bg-blue-600 hover:text-white transition-all font-black text-[11px] flex items-center gap-1 min-h-[36px]"
                               title="Envoyer SMS"
                             >
@@ -1894,6 +1925,10 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 </button>
               )
             )}
+          </div>
+
+          <div className="flex justify-end">
+            <SosSendModeSettings onChange={setSosSendModeState} />
           </div>
 
           {activeSOS && activeShareId && (

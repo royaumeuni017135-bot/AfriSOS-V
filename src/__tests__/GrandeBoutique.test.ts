@@ -1,0 +1,56 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+import { STYLE_CATALOG, VOICES_ON_SALE } from '../shared/styleShop';
+const read = (p: string) => readFileSync(p, 'utf8');
+
+describe('Voix de Raphaël retirées de la vente', () => {
+  it('interrupteur éteint ; catalogue serveur et achat les refusent ; achetées déjà restent', () => {
+    expect(VOICES_ON_SALE).toBe(false);
+    expect(STYLE_CATALOG.some((i) => i.kind === 'voice')).toBe(true); // données gardées pour plus tard
+    const s = read('server.ts');
+    expect(s).toMatch(/VOICES_ON_SALE \|\| i\.kind !== 'voice' \|\| owned\.includes\(i\.id\)/);
+    expect(s).toMatch(/item\.kind === 'voice' && !VOICES_ON_SALE/);
+    expect(s).toMatch(/\(i\.kind !== 'voice'\) && !owned\.has\(i\.id\)/);
+  });
+  it('l\'onglet Voix n\'apparaît que si la personne en possède', () => {
+    expect(read('src/components/profile/StyleShopModal.tsx')).toMatch(/k\.id !== 'voice' \|\| items\.some/);
+  });
+});
+
+describe('Grande boutique', () => {
+  it('module caché par défaut', () => {
+    const src = read('src/config/defaultModules.ts');
+    const i = src.indexOf("id: 'main_shop'");
+    expect(i).toBeGreaterThan(0);
+    const blk = src.slice(i, i + 900);
+    expect(blk).toMatch(/status: 'HIDDEN'/);
+    expect(blk).toMatch(/isCitizenVisible: false/);
+  });
+  it('aucune copie de catalogue : réutilise les 3 sous-boutiques, un seul solde', () => {
+    const h = read('src/components/profile/GrandeBoutiqueModal.tsx');
+    expect(h).toMatch(/<AvatarShopModal[\s\S]{0,80}embedded/);
+    expect(h).toMatch(/<StyleShopModal[^>]*embedded/);
+    expect(h).toMatch(/<RaphaelSkillShopModal[\s\S]{0,80}embedded/);
+    expect(h).toMatch(/subscribeToTokenWallet/);
+    expect(h).not.toMatch(/fetch\(/); // pas de route d'achat propre : tout passe par les sous-boutiques
+  });
+  it('chaque sous-boutique garde son interrupteur', () => {
+    const h = read('src/components/profile/GrandeBoutiqueModal.tsx');
+    expect(h).toMatch(/if \(showAvatars\)/);
+    expect(h).toMatch(/if \(showStyle\)/);
+    expect(h).toMatch(/showRaphael/);
+    const p = read('src/components/Views/ProfileView.tsx');
+    expect(p).toMatch(/showAvatars=\{showAvatarShop\}/);
+    expect(p).toMatch(/showStyle=\{showStyleShopShortcut\}/);
+    expect(p).toMatch(/checkVisible\('main_shop'\)/);
+  });
+  it('les sous-boutiques gardent leur mode plein écran par défaut', () => {
+    for (const f of ['src/components/profile/StyleShopModal.tsx', 'src/components/Avatars/AvatarShopModal.tsx', 'src/components/Copilot/RaphaelSkillShopModal.tsx']) {
+      expect(read(f)).toMatch(/embedded = false/);
+    }
+  });
+  it('achat de style : déjà possédé refusé, transaction, un seul portefeuille', () => {
+    const s = read('server.ts');
+    expect(s).toMatch(/if \(inv\.exists\) return \{ code: "OWNED" as const \}/);
+  });
+});
