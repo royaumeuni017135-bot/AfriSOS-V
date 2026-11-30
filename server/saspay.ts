@@ -12,6 +12,8 @@ import crypto from "crypto";
 import type { Express, RequestHandler } from "express";
 
 export const SASPAY_MODULE_ID = "saspay_payments";
+export const WALLET_TOPUP_MIN_XOF = 200;
+export const WALLET_TOPUP_MAX_XOF = 200000;
 const WEBHOOK_TOLERANCE_SECONDS = 300;
 const PENDING_MAX_AGE_MS = 48 * 3600 * 1000;
 const PAID_STATUSES = new Set(["SUCCESS", "PAID", "COMPLETED", "SUCCEEDED", "SUCCESSFUL"]);
@@ -70,7 +72,7 @@ export interface SaspayDeps {
   authenticate: (req: any) => Promise<{ uid: string; email?: string; email_verified?: boolean; supremeFounder?: boolean } | null>;
   assertModule: (req: any) => Promise<{ allowed: boolean; status?: number; error?: string }>;
   getEffectivePrice: (pack: any, nowMs: number) => number;
-  onCredited?: (info: { uid: string; tokens: number; priceXof: number; orderId: string }) => void;
+  onCredited?: (info: { uid: string; tokens: number; priceXof: number; orderId: string; kind?: string }) => void;
   /** express.raw(...) fourni par server.ts (le module n'importe pas express lui-même). */
   rawBodyParser?: () => RequestHandler;
   fetchImpl?: typeof fetch;
@@ -91,18 +93,47 @@ async function saspayFetch(cfg: SaspayConfig, f: typeof fetch, path: string, ini
   return { ok: res.ok, status: res.status, json };
 }
 
-/** Crédite les jetons d'une commande payée, une seule fois (idempotent). */
-export async function creditSaspayOrder(db: any, orderId: string, nowIso: string = new Date().toISOString()): Promise<{ credited: boolean; already: boolean; tokens: number; uid?: string; priceXof?: number }> {
+/** Crédite une commande payée (jetons OU crédit FCFA du wallet), une seule fois (idempotent). */
+export async function creditSaspayOrder(db: any, orderId: string, nowIso: string = new Date().toISOString()): Promise<{ credited: boolean; already: boolean; tokens: number; uid?: string; priceXof?: number; kind?: string }> {
   const orderRef = db.collection("saspayOrders").doc(orderId);
   return db.runTransaction(async (tx: any) => {
     const orderSnap = await tx.get(orderRef);
     if (!orderSnap.exists) return { credited: false, already: false, tokens: 0 };
     const order = orderSnap.data() || {};
-    if (order.status === "CREDITED") return { credited: false, already: true, tokens: Number(order.tokens) || 0, uid: order.uid, priceXof: Number(order.priceXof) || 0 };
+    const kind = order.kind === "WALLET_TOPUP" ? "WALLET_TOPUP" : "TOKEN_PACK";
+    if (order.status === "CREDITED") return { credited: false, already: true, tokens: Number(order.tokens) || 0, uid: order.uid, priceXof: Number(order.priceXof) || 0, kind };
     const uid = String(order.uid || "");
-    const tokens = Number(order.tokens);
-    if (!uid || !Number.isInteger(tokens) || tokens <= 0) return { credited: false, already: false, tokens: 0 };
+    if (!uid) return { credited: false, already: false, tokens: 0 };
 
+    if (kind === "WALLET_TOPUP") {
+      const amount = Number(order.priceXof);
+      if (!Number.isInteger(amount) || amount <= 0) return { credited: false, already: false, tokens: 0 };
+      const canonicalRef = db.collection("creditAccounts").doc(uid);
+      const legacyRef = db.collection("users").doc(uid).collection("creditAccount").doc("main");
+      const ledgerRef = db.collection("creditLedger").doc();
+      const [canonSnap, legacySnap] = await Promise.all([tx.get(canonicalRef), tx.get(legacyRef)]);
+      const current = canonSnap.exists
+        ? Number(canonSnap.data()?.availableCredits ?? 0)
+        : (legacySnap.exists ? Number(legacySnap.data()?.availableCredits ?? 0) : 0);
+      const newBalance = Math.floor(Number.isFinite(current) ? current : 0) + amount;
+      tx.set(canonicalRef, { userId: uid, availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
+      tx.set(legacyRef, { availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
+      tx.set(ledgerRef, {
+        id: ledgerRef.id,
+        userId: uid,
+        type: "TOPUP",
+        amount,
+        description: "Recharge automatique Mobile Money (SasPay)",
+        balanceAfter: newBalance,
+        saspayOrderId: orderId,
+        createdAt: nowIso
+      });
+      tx.set(orderRef, { status: "CREDITED", creditedAt: nowIso, updatedAt: nowIso }, { merge: true });
+      return { credited: true, already: false, tokens: 0, uid, priceXof: amount, kind };
+    }
+
+    const tokens = Number(order.tokens);
+    if (!Number.isInteger(tokens) || tokens <= 0) return { credited: false, already: false, tokens: 0 };
     const mainRef = db.collection("users").doc(uid).collection("tokenWallet").doc("main");
     const currentRef = db.collection("users").doc(uid).collection("tokenWallet").doc("current");
     const ledgerRef = db.collection("tokenLedger").doc();
@@ -126,7 +157,7 @@ export async function creditSaspayOrder(db: any, orderId: string, nowIso: string
       createdAt: nowIso
     });
     tx.set(orderRef, { status: "CREDITED", creditedAt: nowIso, updatedAt: nowIso }, { merge: true });
-    return { credited: true, already: false, tokens, uid, priceXof: Number(order.priceXof) || 0 };
+    return { credited: true, already: false, tokens, uid, priceXof: Number(order.priceXof) || 0, kind };
   });
 }
 
@@ -137,7 +168,7 @@ export async function reconcileSaspayOrder(
   f: typeof fetch,
   orderId: string,
   order: any
-): Promise<{ state: "CREDITED" | "ALREADY" | "PENDING" | "ERROR"; status?: string; tokens?: number; uid?: string; priceXof?: number }> {
+): Promise<{ state: "CREDITED" | "ALREADY" | "PENDING" | "ERROR"; status?: string; tokens?: number; uid?: string; priceXof?: number; kind?: string }> {
   if (order.status === "CREDITED") return { state: "ALREADY", tokens: Number(order.tokens) || 0 };
   const sessionId = String(order.sessionId || "");
   if (!sessionId) return { state: "ERROR" };
@@ -154,7 +185,7 @@ export async function reconcileSaspayOrder(
   }
   if (d.currency && String(d.currency).toUpperCase() !== "XOF") return { state: "ERROR", status };
   const res = await creditSaspayOrder(db, orderId);
-  return { state: res.credited ? "CREDITED" : "ALREADY", status, tokens: res.tokens, uid: res.uid, priceXof: res.priceXof };
+  return { state: res.credited ? "CREDITED" : "ALREADY", status, tokens: res.tokens, uid: res.uid, priceXof: res.priceXof, kind: res.kind };
 }
 
 /** Le webhook doit lire le corps brut : à enregistrer AVANT express.json(). */
@@ -189,7 +220,7 @@ export function registerSaspayWebhook(app: Express, deps: SaspayDeps): void {
       await Promise.all(docs.map(async (d: any) => {
         const r = await reconcileSaspayOrder(db, cfg, f, d.id, d.data());
         if (r.state === "CREDITED" && deps.onCredited && r.uid) {
-          deps.onCredited({ uid: r.uid, tokens: r.tokens || 0, priceXof: r.priceXof || 0, orderId: d.id });
+          deps.onCredited({ uid: r.uid, tokens: r.tokens || 0, priceXof: r.priceXof || 0, orderId: d.id, kind: r.kind });
         }
       }));
     } catch (err) {
@@ -297,6 +328,72 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
     }
   });
 
+  // Recharge du crédit FCFA du wallet (montant choisi par la personne, borné côté serveur).
+  app.post("/api/saspay/wallet-topup", async (req, res) => {
+    try {
+      const authUser = await deps.authenticate(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
+        return res.status(403).json({ success: false, error: "EMAIL_NOT_VERIFIED", message: "Veuillez confirmer votre adresse e-mail pour recharger." });
+      }
+      const mod = await deps.assertModule(req);
+      if (!mod.allowed) return res.status(mod.status || 403).json({ success: false, error: mod.error });
+      const cfg = readSaspayConfig(deps.env);
+      if (!cfg) return res.status(503).json({ success: false, error: "Le paiement SasPay n'est pas encore configuré." });
+      const db = deps.getDb();
+      if (!db) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      if (!authUser.email) return res.status(400).json({ success: false, error: "Une adresse e-mail est nécessaire pour payer." });
+
+      const amount = Number(req.body?.amountXof);
+      if (!Number.isInteger(amount) || amount < WALLET_TOPUP_MIN_XOF || amount > WALLET_TOPUP_MAX_XOF) {
+        return res.status(400).json({ success: false, error: `Montant invalide (entre ${WALLET_TOPUP_MIN_XOF} et ${WALLET_TOPUP_MAX_XOF.toLocaleString("fr-FR")} FCFA).` });
+      }
+
+      const recent = await db.collection("saspayOrders").where("uid", "==", authUser.uid).limit(40).get();
+      const hourAgo = Date.now() - 3600 * 1000;
+      const lastHour = recent.docs.filter((d: any) => Date.parse(String(d.data()?.createdAt || "")) >= hourAgo).length;
+      if (lastHour >= 10) return res.status(429).json({ success: false, error: "Trop de tentatives. Réessaie dans un moment." });
+
+      const orderId = crypto.randomUUID();
+      const f = deps.fetchImpl || fetch;
+      const created = await saspayFetch(cfg, f, "/checkout-sessions/", {
+        method: "POST",
+        body: {
+          amount: `${amount}.00`,
+          currency: "XOF",
+          country: "CI",
+          description: `AfriSOS - recharge de ${amount} FCFA`,
+          customer_email: authUser.email,
+          customer_name: "Client AfriSOS",
+          return_url: `${cfg.publicBaseUrl}/?saspay_order=${orderId}`,
+          metadata: { orderId, uid: authUser.uid, kind: "WALLET_TOPUP" }
+        }
+      });
+      const session = unwrapSaspay(created.json) || {};
+      if (!created.ok || !session.id || !session.checkout_url) {
+        console.error("[SasPay] création de session (recharge) refusée, code", created.status);
+        return res.status(502).json({ success: false, error: "Le paiement n'a pas pu démarrer. Réessaie dans un instant." });
+      }
+      const nowIso = new Date().toISOString();
+      await db.collection("saspayOrders").doc(orderId).set({
+        orderId,
+        uid: authUser.uid,
+        kind: "WALLET_TOPUP",
+        tokens: 0,
+        priceXof: amount,
+        sessionId: String(session.id),
+        status: "PENDING",
+        sandbox: cfg.secretKey.startsWith("sk_test_"),
+        createdAt: nowIso,
+        updatedAt: nowIso
+      });
+      return res.json({ success: true, orderId, checkoutUrl: String(session.checkout_url) });
+    } catch (err: any) {
+      console.error("[SasPay wallet-topup]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur lors du démarrage du paiement." });
+    }
+  });
+
   app.post("/api/saspay/confirm", async (req, res) => {
     try {
       const authUser = await deps.authenticate(req);
@@ -313,9 +410,12 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
       const order = snap.data() || {};
       const r = await reconcileSaspayOrder(db, cfg, deps.fetchImpl || fetch, orderId, order);
       if (r.state === "CREDITED" && deps.onCredited) {
-        deps.onCredited({ uid: authUser.uid, tokens: r.tokens || 0, priceXof: r.priceXof || 0, orderId });
+        deps.onCredited({ uid: authUser.uid, tokens: r.tokens || 0, priceXof: r.priceXof || 0, orderId, kind: r.kind });
       }
       if (r.state === "CREDITED" || r.state === "ALREADY") {
+        if (order.kind === "WALLET_TOPUP") {
+          return res.json({ success: true, state: "PAID", kind: "WALLET_TOPUP", amountXof: Number(order.priceXof) || 0, message: `Paiement reçu : ${(Number(order.priceXof) || 0).toLocaleString("fr-FR")} FCFA ajoutés à ton crédit.` });
+        }
         return res.json({ success: true, state: "PAID", tokens: Number(order.tokens) || r.tokens || 0, message: `Paiement reçu : ${Number(order.tokens) || r.tokens || 0} jetons ajoutés à ta sacoche.` });
       }
       if (r.state === "PENDING") return res.json({ success: true, state: "PENDING", message: "Paiement pas encore confirmé." });
