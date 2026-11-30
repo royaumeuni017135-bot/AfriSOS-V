@@ -432,13 +432,14 @@ const saspayDeps = {
   authenticate: (r: any) => authenticateFirebaseRequest(r),
   assertModule: (r: any) => assertModuleOperationalForCitizen(r, SASPAY_MODULE_ID, "Paiement SasPay", { defaultStatus: "COMING_SOON" }),
   getEffectivePrice: (pack: any, nowMs: number) => getEffectivePrice(pack, nowMs),
-  onCredited: (info: { uid: string; tokens: number; priceXof: number; orderId: string }) => {
+  onCredited: (info: { uid: string; tokens: number; priceXof: number; orderId: string; kind?: string }) => {
+    const isTopup = info.kind === "WALLET_TOPUP";
     void createReceiptAndSend({
       userId: info.uid,
-      kind: "TOKEN_PACK",
-      title: "Achat de jetons cosmétiques",
+      kind: isTopup ? "TOPUP" : "TOKEN_PACK",
+      title: isTopup ? "Recharge du crédit AfriSOS" : "Achat de jetons cosmétiques",
       amountXof: info.priceXof,
-      detail: `${info.tokens} jetons ajoutés à ta sacoche`,
+      detail: isTopup ? `${info.priceXof} FCFA ajoutés à ton crédit` : `${info.tokens} jetons ajoutés à ta sacoche`,
       dedupeKey: `saspay_${info.orderId}`
     });
   }
