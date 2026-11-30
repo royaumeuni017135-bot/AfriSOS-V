@@ -26826,6 +26826,8 @@ async function startServer() {
         } else if (/[\\/]assets[\\/]/.test(filePath)) {
           // Fichiers de l'appli dont le nom change à chaque version : cache long sans risque
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (filePath.includes('/branding/') || filePath.endsWith('.webp') || filePath.endsWith('.jpg') || filePath.endsWith('.woff2')) {
+          res.setHeader('Cache-Control', 'public, max-age=604800'); // 7 jours : logos et images qui changent rarement
         } else if (filePath.includes('/icons/') || filePath.endsWith('.png') || filePath.endsWith('.svg')) {
           res.setHeader('Cache-Control', 'public, max-age=86400'); // 24h cache for icons
         } else if (filePath.endsWith('manifest.json')) {
