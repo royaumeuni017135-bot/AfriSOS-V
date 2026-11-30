@@ -1,6 +1,7 @@
 import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
 import { publicErrorMessage } from "./server/security/publicError";
 import { registerSaspayWebhook, registerSaspayRoutes, SASPAY_MODULE_ID } from "./server/saspay";
+import { PUBLIC_PAGES, isPrivatePath, isKnownSpaPath, isWwwHost, isNonProductionHost, buildRobotsTxt, buildSitemapXml, renderPublicPage, renderNotFoundPage } from "./server/seoPages";
 import { anonymousAuthorLabel, AUTHOR_IDENTITY_FIELDS_TO_REMOVE } from "./server/security/anonymizeAuthor";
 import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
 import express from "express";
@@ -386,6 +387,36 @@ app.use(helmet({
   strictTransportSecurity: { maxAge: 15552000, includeSubDomains: false }
 }));
 app.set("trust proxy", 1);
+
+// ==================== RÉFÉRENCEMENT (SEO) ====================
+// Page fondateur : chemin gardé ici uniquement (jamais dans robots.txt ni sitemap.xml, qui sont publics).
+const FOUNDER_PAGE_PATH = "/The_Throne_Of_Sylvester_Founder";
+// www -> sans www (301) pour une seule adresse officielle.
+app.use((req, res, next) => {
+  if ((req.method === "GET" || req.method === "HEAD") && isWwwHost(req.headers.host)) {
+    return res.redirect(301, `https://afrisos.online${req.originalUrl}`);
+  }
+  next();
+});
+// Pages privées ou techniques, et tout le site de test : jamais indexés.
+app.use((req, res, next) => {
+  if (isNonProductionHost(req.headers.host) || isPrivatePath(req.path, FOUNDER_PAGE_PATH)) {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  }
+  next();
+});
+app.get("/robots.txt", (req, res) => {
+  res.type("text/plain; charset=utf-8").send(buildRobotsTxt(isNonProductionHost(req.headers.host)));
+});
+app.get("/sitemap.xml", (req, res) => {
+  if (isNonProductionHost(req.headers.host)) return res.status(404).type("text/plain").send("Not found");
+  res.type("application/xml; charset=utf-8").send(buildSitemapXml(new Date().toISOString().slice(0, 10)));
+});
+for (const seoPage of PUBLIC_PAGES) {
+  app.get([seoPage.path, `${seoPage.path}/`], (_req, res) => {
+    res.type("text/html; charset=utf-8").send(renderPublicPage(seoPage));
+  });
+}
 const PORT = Number(process.env.PORT) || 3000;
 
 // ==================== STRICT CORS CONFIGURATION ====================
@@ -26806,6 +26837,10 @@ async function startServer() {
       // Don't capture API or .well-known routes in SPA fallback
       if (_req.path.startsWith('/api/') || _req.path.startsWith('/.well-known/')) {
         return next();
+      }
+      // Adresse inconnue : vrai 404 (et non la page d'accueil) ; les adresses de l'application restent servies.
+      if (!isKnownSpaPath(_req.path, FOUNDER_PAGE_PATH)) {
+        return res.status(404).type('text/html; charset=utf-8').send(renderNotFoundPage());
       }
       res.sendFile(path.join(distPath, 'index.html'));
     });
