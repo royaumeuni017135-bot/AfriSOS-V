@@ -29,7 +29,8 @@ interface CommunicationItem {
   read: boolean;
 }
 
-export const COMMUNICATIONS_SEEN_EVENT = 'afrisos:communications-seen';
+import { COMMUNICATIONS_SEEN_EVENT } from '../../utils/communicationsEvents';
+export { COMMUNICATIONS_SEEN_EVENT };
 
 export const CommunicationsView: React.FC<CommunicationsViewProps> = ({ 
   onBack, 

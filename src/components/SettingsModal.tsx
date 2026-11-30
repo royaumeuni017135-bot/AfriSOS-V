@@ -1,8 +1,10 @@
 import React from 'react';
-import { SettingsView } from './Views/SettingsView';
+import { lazyView } from '../utils/lazyView';
 import { ThemeMode, TextSize, FontFamily } from '../utils/storage';
 import { useAuth } from '../context/AuthContext';
 import { useModuleRegistry } from '../context/ModuleRegistryContext';
+
+const SettingsView = lazyView(() => import('./Views/SettingsView').then((m) => ({ default: m.SettingsView })));
 
 interface SettingsModalProps {
   isOpen: boolean;
