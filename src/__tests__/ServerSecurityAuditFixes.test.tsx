@@ -1846,6 +1846,8 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       // Ouvre l'onglet Recharger
       const rechargeBtns = screen.getAllByRole('button', { name: /Recharger/i });
       fireEvent.click(rechargeBtns[0]);
+      // Le pop-up propose le formulaire manuel en petit bouton
+      fireEvent.click(await screen.findByTestId('recharge-manual-button'));
 
       // Wave est visible, mais PI-SPI (tous réseaux) est masqué car l'alias est vide
       expect(screen.getByRole('button', { name: /Wave/i })).toBeTruthy();
@@ -1878,6 +1880,8 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       // Ouvre l'onglet Recharger
       const rechargeBtns = screen.getAllByRole('button', { name: /Recharger/i });
       fireEvent.click(rechargeBtns[0]);
+      // Le pop-up propose le formulaire manuel en petit bouton
+      fireEvent.click(await screen.findByTestId('recharge-manual-button'));
 
       // Le bouton PI-SPI (tous réseaux) est maintenant visible
       const piSpiBtn = screen.getByRole('button', { name: /PI-SPI \(tous réseaux\)/i });

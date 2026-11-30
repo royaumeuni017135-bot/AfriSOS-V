@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useId } from 'react';
 import { ProtectionGiftCard } from '../Wallet/ProtectionGiftCard';
+import { SaspayRechargePopup } from '../Wallet/SaspayRechargePopup';
 import { auth } from '../../config/firebase';
 import { doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { 
@@ -239,6 +240,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const [activeTab, setActiveTab] = useState<'overview' | 'recharge' | 'catalog' | 'history'>('overview');
   const [paymentConfigs, setPaymentConfigs] = useState<Record<PaymentMethodId, PaymentMethodConfig>>(getPaymentMethodsConfig());
   const [isBetaInfoOpen, setIsBetaInfoOpen] = useState(false);
+  const [isRechargePopupOpen, setIsRechargePopupOpen] = useState(false);
   const [isDepositNumbersOpen, setIsDepositNumbersOpen] = useState(false);
   const [isSatchelOpen, setIsSatchelOpen] = useState(false);
   const [isSecurityPackOpen, setIsSecurityPackOpen] = useState(false);
@@ -588,7 +590,12 @@ export const WalletView: React.FC<WalletViewProps> = ({
         }
       />
       
-      <ProtectionGiftCard />
+      <SaspayRechargePopup
+        isOpen={isRechargePopupOpen}
+        onClose={() => setIsRechargePopupOpen(false)}
+        manualAvailable={isRechargeVisible}
+        onManual={() => { setIsRechargePopupOpen(false); setActiveTab('recharge'); }}
+      />
 
       {/* POP-UP 1 : INFORMATION BÊTA TEST */}
       {isBetaInfoOpen && (
@@ -806,7 +813,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
         <div className={`grid gap-2 ${isRechargeVisible ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {isRechargeVisible && (
             <button
-              onClick={() => setActiveTab('recharge')}
+              onClick={() => setIsRechargePopupOpen(true)}
               className="py-3 px-3.5 rounded-2xl bg-[var(--afrisos-gold)] text-black font-black text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all"
             >
               <Plus className="w-4 h-4" /> <span>Recharger</span>
@@ -820,6 +827,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </button>
         </div>
       </div>
+
+      <div className="mt-3"><ProtectionGiftCard /></div>
 
       {/* CARD 2 : SACOCHE À JETONS COSMÉTIQUES & AVATARS (Gouvernance Fondateur & Thème Clair/Noir) */}
       {shouldShowSatchelCard && (
@@ -886,7 +895,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
         onClose={() => setIsSatchelOpen(false)}
         currentUserId={userId}
         availableXofBalance={creditAccount.availableCredits}
-        onOpenRecharge={() => setActiveTab('recharge')}
+        onOpenRecharge={() => setIsRechargePopupOpen(true)}
         isFounder={userIsFounder}
       />
 
@@ -932,7 +941,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
         onClose={() => setIsSecurityPackOpen(false)}
         currentUserId={userId}
         availableXofBalance={creditAccount.availableCredits}
-        onOpenRecharge={() => setActiveTab('recharge')}
+        onOpenRecharge={() => setIsRechargePopupOpen(true)}
       />
 
       {/* CODES DE RECHARGE (offrir des jetons à un proche sans l'application) */}
@@ -941,7 +950,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       {/* TABS */}
       <div className="flex p-1 rounded-2xl bg-black border border-gray-800 text-xs gap-1 mt-4">
         {(['overview', 'recharge', 'catalog', 'history'] as const).map(tab => {
-          if (tab === 'recharge' && !isRechargeVisible) return null;
+          if (tab === 'recharge') return null;
           if (tab === 'history' && !historySub.visible) return null;
           return (
             <button
@@ -949,7 +958,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               onClick={() => setActiveTab(tab)}
               className={`flex-1 py-2.5 rounded-xl font-bold transition-all ${activeTab === tab ? 'bg-[var(--afrisos-gold)] text-black' : 'text-gray-400'}`}
             >
-              {tab === 'overview' ? 'Aperçu' : tab === 'recharge' ? 'Recharger' : tab === 'catalog' ? 'Boutique' : 'Historique'}
+              {tab === 'overview' ? 'Aperçu' : tab === 'catalog' ? 'Boutique' : 'Historique'}
             </button>
           );
         })}
@@ -1007,6 +1016,9 @@ export const WalletView: React.FC<WalletViewProps> = ({
         )}
 
         {activeTab === 'recharge' && (
+          <div data-testid="manual-recharge-popup" data-desktop-overlay="true" className="fixed inset-0 z-[9999] flex items-start justify-center p-3 bg-black/80 backdrop-blur-md overflow-y-auto" onClick={() => setActiveTab('overview')}>
+          <div className="w-full max-w-lg space-y-3 my-4" onClick={e => e.stopPropagation()}>
+          <div className="flex justify-end"><button type="button" onClick={() => setActiveTab('overview')} className="px-3 py-1.5 rounded-full bg-white/10 text-white text-[11px] font-bold cursor-pointer">Fermer ✕</button></div>
           <div className="space-y-4">
             {systemConfig && systemConfig.topupEnabled === false && !isFounder ? (
               <div className="p-6 text-center text-xs text-amber-300 bg-amber-500/10 rounded-2xl border border-amber-500/30 space-y-2">
@@ -1294,6 +1306,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 </div>
               </form>
             )}
+          </div>
+          </div>
           </div>
         )}
 
