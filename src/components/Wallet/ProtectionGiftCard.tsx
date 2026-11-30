@@ -64,8 +64,8 @@ export const ProtectionGiftCard: React.FC = () => {
   };
 
   return (
-    <div className="mx-4 my-3 rounded-3xl border border-[#D4AF37]/40 bg-white dark:bg-[#0B1020] text-[#171513] dark:text-white p-4 space-y-3">
-      <button type="button" onClick={() => setOpen(!open)} aria-haspopup="dialog" className="w-full flex items-center justify-between gap-2 min-h-[44px] cursor-pointer">
+    <div className="my-3 rounded-3xl border border-[#D4AF37]/40 bg-white dark:bg-[#0B1020] text-[#171513] dark:text-white p-4 space-y-3">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="w-full flex items-center justify-between gap-2 min-h-[44px] cursor-pointer">
         <span className="flex items-center gap-2 text-sm font-black"><Gift className="w-5 h-5 text-[#8A6A12] dark:text-[#D4AF37]" /> Cadeau de protection</span>
         <span className="text-xs text-[#57524D] dark:text-[#CBD5E1]">Ouvrir</span>
       </button>
@@ -84,7 +84,7 @@ export const ProtectionGiftCard: React.FC = () => {
                   className={`px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${amount === a ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-gray-300 dark:border-gray-700'}`}>{a} jetons</button>
               ))}
             </div>
-            <button type="button" disabled={busy} onClick={create} className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-black text-xs font-black cursor-pointer disabled:opacity-40">
+            <button type="button" disabled={busy} onClick={create} className="block w-[88%] mx-auto min-h-[44px] rounded-xl bg-[#D4AF37] text-black text-xs font-black cursor-pointer disabled:opacity-40">
               {busy ? 'Patiente…' : `Créer un cadeau de ${amount} jetons`}
             </button>
             <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">Les jetons sont retirés de ton portefeuille tout de suite. Si personne n'utilise le code, tu peux annuler et les récupérer.</p>
@@ -94,7 +94,7 @@ export const ProtectionGiftCard: React.FC = () => {
                 <p className="text-lg font-black tracking-widest text-center select-all">{created.code}</p>
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => copy(created.code)} className="min-h-[44px] rounded-xl border border-gray-400 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer">{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? 'Copié' : 'Copier'}</button>
-                  <button type="button" onClick={() => share(created.code, created.tokens)} className="min-h-[44px] rounded-xl bg-black text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"><Share2 className="w-4 h-4" />Partager</button>
+                  <button type="button" onClick={() => share(created.code, created.tokens)} className="min-h-[44px] rounded-xl bg-[#F5EAC4] text-[#6B5210] border border-[#D4AF37] dark:bg-[#D4AF37] dark:text-black dark:border-[#D4AF37] text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"><Share2 className="w-4 h-4" />Partager</button>
                 </div>
               </div>
             )}
@@ -104,7 +104,7 @@ export const ProtectionGiftCard: React.FC = () => {
             <p className="text-xs font-bold">J'ai un code cadeau</p>
             <input value={codeIn} onChange={(e) => setCodeIn(e.target.value.toUpperCase().slice(0, 14))} placeholder="XXXX-XXXX-XXXX" autoCapitalize="characters" aria-label="Code cadeau"
               className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 text-sm tracking-widest text-center outline-none focus:border-[#D4AF37]" />
-            <button type="button" disabled={busy} onClick={redeem} className="w-full min-h-[44px] rounded-xl bg-black text-white text-xs font-black cursor-pointer disabled:opacity-40">Utiliser mon code</button>
+            <button type="button" disabled={busy} onClick={redeem} className="block w-[88%] mx-auto min-h-[44px] rounded-xl bg-[#F5EAC4] text-[#6B5210] border border-[#D4AF37] dark:bg-[#D4AF37] dark:text-black dark:border-[#D4AF37] text-xs font-black cursor-pointer disabled:opacity-40">Utiliser mon code</button>
             <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">Pour un Cercle familial offert : crée d'abord ton cercle (gratuit), puis entre le code.</p>
           </div>
 
