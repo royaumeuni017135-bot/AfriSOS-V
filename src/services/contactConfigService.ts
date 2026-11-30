@@ -99,7 +99,7 @@ export function validateContactSettings(data: AppContactSettings): { valid: bool
  */
 export async function saveContactSettings(settings: Partial<AppContactSettings>): Promise<void> {
   if (!isFirestore(db)) {
-    throw new Error("Firestore n'est pas initialisé.");
+    throw new Error("La base de données n'est pas initialisée.");
   }
   const ref = doc(db, 'appSettings', 'contact');
   await setDoc(ref, {

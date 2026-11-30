@@ -601,7 +601,7 @@ export class IncidentRepository {
         const incidentRef = doc(db, 'incidents', incidentId);
         const timeoutPromise = new Promise<never>((_, reject) => {
           timeoutId = setTimeout(() => {
-            const timeoutErr: any = new Error('Timeout suppression Firestore (10s)');
+            const timeoutErr: any = new Error('Timeout suppression (10s)');
             timeoutErr.code = 'delete-timeout';
             reject(timeoutErr);
           }, 10000);

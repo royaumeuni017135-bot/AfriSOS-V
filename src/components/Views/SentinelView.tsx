@@ -2363,7 +2363,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                     if (!isStrictRuleActive) {
                       return (
                         <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-[10px] text-[#A98720] dark:text-[#D4AF37] leading-relaxed font-semibold">
-                          🎁 Avantage de lancement bêta — Cette alerte peut encore être confirmée par tous les citoyens. Cette règle deviendra plus stricte dès que le réseau de Sentinelles de votre zone sera actif ({activeSentinelsInZone}/{(config.betaSentinelsThreshold ?? 5)} Sentinelles actives).
+                          🎁 Avantage de lancement — Cette alerte peut encore être confirmée par tous les citoyens. Cette règle deviendra plus stricte dès que le réseau de Sentinelles de votre zone sera actif ({activeSentinelsInZone}/{(config.betaSentinelsThreshold ?? 5)} Sentinelles actives).
                         </div>
                       );
                     }

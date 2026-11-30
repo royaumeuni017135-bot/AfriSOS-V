@@ -1169,7 +1169,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       const uploadRes = await MediaUploadService.uploadFile(quickMediaFile, folder);
       
       if (!uploadRes.success || !uploadRes.mediaUrl) {
-        throw new Error(uploadRes.error || "Échec du transfert média vers R2.");
+        throw new Error(uploadRes.error || "Échec du transfert média vers le stockage.");
       }
 
       const finalMediaUrl = uploadRes.mediaUrl;
@@ -1216,7 +1216,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         setIsPublishModalOpen(false);
         showToast('✅ Publication citoyenne partagée.');
       } else {
-        throw new Error(result.error || 'Erreur lors de la création Firestore.');
+        throw new Error(result.error || 'Erreur lors de la création.');
       }
     } catch (err: any) {
       console.error("[HomeView] handlePublishSubmit failed:", err);

@@ -14,7 +14,7 @@ export interface PublicPage {
   body: string; // HTML déjà sûr (écrit ici, aucune donnée utilisateur)
 }
 
-const BETA_NOTICE = `<p class="note"><strong>Important :</strong> AfriSOS est en phase bêta. L'application ne remplace jamais les secours officiels. En cas de danger immédiat, appelez d'abord les services d'urgence (police, pompiers, SAMU).</p>`;
+const SAFETY_NOTICE = `<p class="note"><strong>Important :</strong> AfriSOS ne remplace jamais les secours officiels. En cas de danger immédiat, appelez d'abord les services d'urgence (police, pompiers, SAMU).</p>`;
 
 export const PUBLIC_PAGES: PublicPage[] = [
   {
@@ -34,7 +34,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
 <li>Publier de façon citoyenne : les autres utilisateurs ne voient jamais ton vrai nom.</li>
 </ul>
 <h2>Ce qu'AfriSOS n'est pas</h2>
-${BETA_NOTICE}
+${SAFETY_NOTICE}
 <p>AfriSOS n'est ni la police, ni les pompiers, ni un service médical. C'est un outil d'entraide entre citoyens. Un signalement n'est pas une preuve : il doit toujours être fait de bonne foi et ne vise jamais une personne en particulier.</p>
 <h2>Nous contacter</h2>
 <p>Ouvre l'application, puis le menu « Aide et support » ou la page « Qui est derrière AfriSOS » : tu y trouves nos coordonnées à jour.</p>`
@@ -52,18 +52,18 @@ ${BETA_NOTICE}
 <li><strong>Partage ta position pendant un trajet.</strong> Tu envoies un lien temporaire. Tu peux l'arrêter à tout moment.</li>
 <li><strong>Signale et consulte ton quartier.</strong> Tu peux signaler un incident et voir ce que les autres ont signalé près de toi.</li>
 </ol>
-${BETA_NOTICE}
+${SAFETY_NOTICE}
 <p>Les alertes dépendent de ta connexion et de ton téléphone. Garde ton téléphone chargé et ta localisation activée pour que l'application fonctionne au mieux.</p>
 <p><a href="/faq">Voir les questions fréquentes</a></p>`
   },
   {
     path: "/faq",
     title: "Questions fréquentes | AfriSOS",
-    description: "Réponses aux questions fréquentes sur AfriSOS : gratuité, données personnelles, position partagée, signalements et limites de l'application en bêta.",
+    description: "Réponses aux questions fréquentes sur AfriSOS : gratuité, données personnelles, position partagée, signalements et limites de l'application.",
     heading: "Questions fréquentes",
     body: `
 <h2>AfriSOS remplace-t-il la police ou les secours ?</h2>
-<p>Non. AfriSOS est un outil d'entraide en phase bêta. En cas de danger immédiat, appelle d'abord les services d'urgence.</p>
+<p>Non. AfriSOS est un outil d'entraide entre citoyens. En cas de danger immédiat, appelle d'abord les services d'urgence.</p>
 <h2>Qui voit ma position ?</h2>
 <p>Seulement les personnes à qui tu envoies un lien de partage ou que tu as choisies comme contacts de confiance. Tu peux arrêter le partage à tout moment.</p>
 <h2>Mon vrai nom est-il visible quand je publie ?</h2>
@@ -71,10 +71,10 @@ ${BETA_NOTICE}
 <h2>Puis-je faire un faux signalement ?</h2>
 <p>Non. Un faux signalement peut mettre des personnes en difficulté et fait perdre du temps aux autres. Signale uniquement ce que tu as vu ou vécu, de bonne foi.</p>
 <h2>L'application est-elle disponible partout ?</h2>
-<p>AfriSOS est pensée pour la Côte d'Ivoire. Certaines fonctions peuvent évoluer pendant la bêta.</p>
+<p>AfriSOS est pensée pour la Côte d'Ivoire. Certaines fonctions évoluent régulièrement.</p>
 <h2>Comment contacter l'équipe ?</h2>
 <p>Depuis l'application, ouvre « Aide et support ». Tu y trouves nos coordonnées à jour.</p>
-${BETA_NOTICE}`
+${SAFETY_NOTICE}`
   },
   {
     path: "/politique-de-confidentialite",
@@ -99,7 +99,7 @@ ${BETA_NOTICE}`
 </ul>
 <h2>Tes choix</h2>
 <p>Tu peux arrêter un partage de position à tout moment et demander des précisions ou la suppression de tes données via « Aide et support » dans l'application.</p>
-${BETA_NOTICE}`
+${SAFETY_NOTICE}`
   }
 ];
 
