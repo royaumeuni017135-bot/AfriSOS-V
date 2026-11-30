@@ -21,7 +21,7 @@ export class AuthService {
       console.log('[DIAGNOSTIC] AUTH_UID_PRESENT: false');
       console.log('[DIAGNOSTIC] AUTH_PROVIDER: none');
       console.log('[DIAGNOSTIC] AUTH_TOKEN_PRESENT: false');
-      throw new Error('Service Firebase Auth non disponible ou non configuré.');
+      throw new Error('Service d\'authentification non disponible ou non configuré.');
     }
 
     // 1. Attendre que Firebase Auth termine son initialisation interne
@@ -79,7 +79,7 @@ export class AuthService {
       console.log('[DIAGNOSTIC] AUTH_UID_PRESENT: false');
       console.log('[DIAGNOSTIC] AUTH_PROVIDER: none');
       console.log('[DIAGNOSTIC] AUTH_TOKEN_PRESENT: false');
-      throw new Error('Authentification requise : Aucun utilisateur Firebase connecté. Veuillez vous connecter avec votre compte Google.');
+      throw new Error('Authentification requise : Aucun utilisateur connecté. Veuillez vous connecter avec votre compte Google.');
     }
 
     // 5. Utilisateur réel présent
@@ -98,7 +98,7 @@ export class AuthService {
     console.log(`[DIAGNOSTIC] AUTH_TOKEN_PRESENT: ${hasToken}`);
 
     if (!hasToken) {
-      throw new Error('Impossible d\'obtenir un token d\'authentification Firebase valide.');
+      throw new Error('Impossible d\'obtenir un token d\'authentification valide.');
     }
 
     return currentUser;
@@ -111,7 +111,7 @@ export class AuthService {
     const user = await this.waitForAuthenticatedUser();
     const token = await user.getIdToken(forceRefresh);
     if (!token || !token.trim()) {
-      throw new Error('Token Firebase invalide ou vide.');
+      throw new Error('Session invalide ou vide.');
     }
     return { token, user };
   }

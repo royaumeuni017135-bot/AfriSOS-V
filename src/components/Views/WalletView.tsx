@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useId } from 'react';
 import { ProtectionGiftCard } from '../Wallet/ProtectionGiftCard';
 import { SaspayRechargePopup } from '../Wallet/SaspayRechargePopup';
+import { GrandeBoutiqueModal } from '../profile/GrandeBoutiqueModal';
 import { auth } from '../../config/firebase';
 import { doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { 
@@ -205,7 +206,11 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const rechargeSub = useSubFeature('wallet_recharge');
   const historySub = useSubFeature('wallet_history');
 
-  const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
+  const { getModuleStatus, isModuleCitizenVisible, isSuperFounder, isModuleVisible, isModuleOperationalForCitizen } = useModuleRegistry();
+  const shopVisible = (id: string) => typeof isModuleVisible === 'function' ? isModuleVisible(id) : (typeof isModuleOperationalForCitizen === 'function' ? isModuleOperationalForCitizen(id) : false);
+  const showMainShop = !isGuest && shopVisible('main_shop');
+  const showAvatarsInShop = shopVisible('avatar_shop');
+  const showStyleInShop = shopVisible('style_shop');
   const rawSatchelStatus = getModuleStatus('cosmetic_token_satchel') || 'COMING_SOON';
   const rawShopStatus = getModuleStatus('avatar_shop') || 'ACTIVE';
   const satchelStatus = rawSatchelStatus !== 'ACTIVE' ? rawSatchelStatus : rawShopStatus;
@@ -239,8 +244,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
   const [activeTab, setActiveTab] = useState<'overview' | 'recharge' | 'catalog' | 'history'>('overview');
   const [paymentConfigs, setPaymentConfigs] = useState<Record<PaymentMethodId, PaymentMethodConfig>>(getPaymentMethodsConfig());
-  const [isBetaInfoOpen, setIsBetaInfoOpen] = useState(false);
   const [isRechargePopupOpen, setIsRechargePopupOpen] = useState(false);
+  const [isMainShopOpen, setIsMainShopOpen] = useState(false);
   const [isDepositNumbersOpen, setIsDepositNumbersOpen] = useState(false);
   const [isSatchelOpen, setIsSatchelOpen] = useState(false);
   const [isSecurityPackOpen, setIsSecurityPackOpen] = useState(false);
@@ -578,89 +583,24 @@ export const WalletView: React.FC<WalletViewProps> = ({
         subtitle="Trésorerie & Crédit Souverain AfriSOS"
         icon={WalletIcon}
         onBack={onBack}
-        rightAction={
-          <button 
-            type="button"
-            onClick={() => setIsBetaInfoOpen(true)} 
-            className="relative before:absolute before:-inset-[7px] before:content-[''] flex items-center gap-[4px] h-[30px] px-[10px] py-[4px] rounded-[10px] bg-white/5 light:bg-black/5 border border-[var(--gold)]/35 text-[11px] leading-[14px] font-bold text-[var(--text-primary)] hover:text-[var(--gold)] hover:border-[var(--gold)] hover:bg-[var(--gold)]/10 active:scale-95 transition-all shrink-0 whitespace-nowrap cursor-pointer shadow-xs"
-          >
-            <Info className="w-[14px] h-[14px] text-[var(--gold)] shrink-0" /> 
-            <span>Info bêta</span>
-          </button>
-        }
       />
       
+      <GrandeBoutiqueModal
+        isOpen={isMainShopOpen && showMainShop}
+        onClose={() => setIsMainShopOpen(false)}
+        userId={userId}
+        isFounder={isFounder}
+        showAvatars={showAvatarsInShop}
+        showStyle={showStyleInShop}
+        avatarProps={{ userAvatarUrl: (authUser as any)?.avatar, currentFrameId: (authUser as any)?.avatarFrameId, currentAuraId: (authUser as any)?.avatarAuraId, currentAccessoryId: (authUser as any)?.avatarAccessoryId }}
+      />
+
       <SaspayRechargePopup
         isOpen={isRechargePopupOpen}
         onClose={() => setIsRechargePopupOpen(false)}
         manualAvailable={isRechargeVisible}
         onManual={() => { setIsRechargePopupOpen(false); setActiveTab('recharge'); }}
       />
-
-      {/* POP-UP 1 : INFORMATION BÊTA TEST */}
-      {isBetaInfoOpen && (
-        <div 
-          data-desktop-overlay="true"
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in" 
-          onClick={() => setIsBetaInfoOpen(false)}
-        >
-          <div 
-            className="bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] p-6 rounded-3xl w-full max-w-md max-h-[85vh] overflow-y-auto space-y-4 shadow-2xl text-[var(--text-primary)] relative" 
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--card-border)]">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-[var(--gold)]/15 border border-[var(--gold)]/35 flex items-center justify-center text-[var(--gold)]">
-                  <Info className="w-4 h-4 text-[var(--gold)]" />
-                </div>
-                <h3 className="text-base font-black font-serif text-[var(--gold)]">Information Bêta Test</h3>
-              </div>
-              <button 
-                type="button"
-                onClick={() => setIsBetaInfoOpen(false)} 
-                className="p-1.5 rounded-xl bg-white/5 light:bg-black/5 hover:bg-white/10 light:hover:bg-black/10 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              {walletConfig.betaInfoText || "AfriSOS est actuellement en phase bêta test. Le rechargement du wallet se fait actuellement de façon MANUELLE."}
-            </p>
-
-            <div className="p-3.5 rounded-2xl bg-white/5 light:bg-black/[0.02] border border-[var(--card-border)] space-y-2">
-              <h4 className="text-[11px] font-bold uppercase tracking-wider text-[var(--gold)]">Étapes de rechargement :</h4>
-              <ol className="text-xs text-[var(--text-secondary)] space-y-2 list-decimal list-inside leading-relaxed">
-                <li><span className="font-semibold text-[var(--text-primary)]">Choisir un montant</span> dans l'onglet Recharger.</li>
-                <li><span className="font-semibold text-[var(--text-primary)]">Faire le dépôt</span> sur l'un des numéros officiels affichés dans l'application.</li>
-                <li><span className="font-semibold text-[var(--text-primary)]">Noter la référence</span> de la transaction reçue par SMS.</li>
-                <li><span className="font-semibold text-[var(--text-primary)]">Remplir le formulaire</span> de recharge avec le reçu en capture d'écran.</li>
-                <li><span className="font-semibold text-[var(--text-primary)]">Attendre la validation</span> par l'équipe AfriSOS et le crédit effectif de votre compte.</li>
-              </ol>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-              <span>
-                {walletConfig.depositWarningText || "N'envoyez l'argent qu'aux numéros officiels affichés dans l'application."}
-              </span>
-            </div>
-
-            <div className="p-3 rounded-xl bg-white/5 light:bg-black/[0.02] border border-[var(--card-border)] text-[11px] text-[var(--text-secondary)] flex items-center gap-2">
-              <Clock className="w-3.5 h-3.5 text-[var(--gold)] shrink-0" />
-              <span>Délai indicatif de validation : <strong className="text-[var(--text-primary)] font-mono">{walletConfig.depositDelayText || "1 à 2 heures ouvrées"}</strong></span>
-            </div>
-
-            <button 
-              type="button"
-              onClick={() => setIsBetaInfoOpen(false)} 
-              className="w-full py-3.5 rounded-2xl bg-[var(--gold)] hover:brightness-110 text-black font-black text-xs active:scale-95 transition-all cursor-pointer shadow-md"
-            >
-              J'ai compris
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* POP-UP 2 : NUMÉROS DE DÉPÔT OFFICIELS (REFONTE PREMIUM - 4 OPÉRATEURS TOUJOURS VISIBLES) */}
       {isDepositNumbersOpen && (
@@ -792,9 +732,6 @@ export const WalletView: React.FC<WalletViewProps> = ({
             </div>
             <h2 className="text-sm font-black text-[var(--text-primary)]">Mon Crédit AfriSOS</h2>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[9px] font-mono font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-            FIRESTORE LIVE
-          </span>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/5 light:bg-black/[0.02] border border-[var(--gold)]/25 light:border-[var(--card-border)] space-y-1">
@@ -1313,6 +1250,20 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
         {activeTab === 'catalog' && (
           <div className="space-y-4">
+            {showMainShop && (
+              <button
+                type="button"
+                data-testid="wallet-open-main-shop"
+                onClick={() => setIsMainShopOpen(true)}
+                className="w-full p-4 rounded-2xl bg-gradient-to-r from-[var(--afrisos-gold)]/20 to-[var(--afrisos-gold)]/5 border border-[var(--afrisos-gold)]/50 flex items-center justify-between gap-3 active:scale-[0.98] transition-all cursor-pointer text-left"
+              >
+                <div className="space-y-0.5">
+                  <div className="text-sm font-black text-[var(--afrisos-gold)]">Boutique cosmétique</div>
+                  <div className="text-[11px] text-gray-400">Avatars, Style, Raphaël : payés avec tes jetons</div>
+                </div>
+                <ShoppingBag className="w-6 h-6 text-[var(--afrisos-gold)] shrink-0" />
+              </button>
+            )}
             {selectedItemForCheckout ? (
               <div className="p-5 rounded-3xl bg-black border border-[var(--afrisos-gold)] space-y-4">
                 <div className="flex justify-between items-center">

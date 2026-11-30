@@ -43,7 +43,7 @@ describe('SEO : pages publiques', () => {
       const html = renderPublicPage(p);
       expect(html.includes(`<link rel="canonical" href="https://afrisos.online${p.path}">`)).toBe(true);
       expect(html.includes('lang="fr"')).toBe(true);
-      expect(html.includes('bêta')).toBe(true);
+      expect(html.includes('bêta')).toBe(false);
       expect(html.includes('ne remplace jamais les secours')).toBe(true);
       expect(html.length > 1500).toBe(true);
       expect(html.includes('Throne')).toBe(false);

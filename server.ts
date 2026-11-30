@@ -1220,7 +1220,7 @@ export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
   {
     id: 'web_grounding',
     name: 'Recoupement Web',
-    description: 'Vérification et recoupement en ligne par Gemini des bulletins météo et communiqués officiels.',
+    description: 'Vérification et recoupement en ligne par l\'IA des bulletins météo et communiqués officiels.',
     branch: 'cognition',
     rank: 3,
     requiredLevel: 3,
@@ -3561,7 +3561,7 @@ export async function handleWalletTopupRequest(req: express.Request, res: expres
   if (!isValidUserProofMediaUrl(cleanProofKey, authUser.uid, "wallet/proofs")) {
     return res.status(400).json({
       success: false,
-      error: "Preuve de paiement invalide : clé de reçu non autorisée. La preuve de transfert doit être une clé R2 valide de votre compte ou une URL https vers le domaine de stockage officiel (data: et URL externes refusés)."
+      error: "Preuve de paiement invalide : clé de reçu non autorisée. La preuve de transfert doit être une clé de stockage valide de votre compte ou une URL https vers le domaine de stockage officiel (data: et URL externes refusés)."
     });
   }
 
@@ -4483,7 +4483,7 @@ async function verifyFounderAuth(req: express.Request): Promise<{ authorized: bo
 async function verifySupremeFounder(req: express.Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser || !authUser.uid) {
-    return { authorized: false, error: "401 Unauthorized : Authentification Firebase requise." };
+    return { authorized: false, error: "401 Unauthorized : Authentification requise." };
   }
 
   if (authUser.supremeFounder !== true) {
@@ -5992,7 +5992,7 @@ app.post("/api/admin/versions/publish", async (req, res) => {
   const founderEmail = auth.email || FOUNDER_EMAIL || "SYSTEM_ADMIN";
 
   if (!adminDb) {
-    return res.status(500).json({ success: false, error: "Base Firestore Admin indisponible sur le serveur." });
+    return res.status(500).json({ success: false, error: "Base de données indisponible sur le serveur." });
   }
 
   try {
@@ -6639,7 +6639,7 @@ async function purgeExpiredVerificationFiles() {
 
     // Si le bucket privé ou le client R2 manque, ne touche à rien, garde purgeAt et journalise une erreur
     if (!s3 || !privateBucket || !privateBucket.trim()) {
-      const configErrMsg = "Client R2 ou bucket privé manquant pour la purge des vérifications.";
+      const configErrMsg = "Client de stockage ou bucket privé manquant pour la purge des vérifications.";
       console.error("[Verification Purge Cron]", configErrMsg);
       try {
         await adminDb.collection("adminAuditLogs").add({
@@ -10786,7 +10786,7 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     if (!s3) {
       console.error("[DEBUG] R2 Client not configured");
       return res.status(503).json({
-        error: "Service de stockage Cloudflare R2 non configuré sur le serveur."
+        error: "Service de stockage non configuré sur le serveur."
       });
     }
 
@@ -10883,7 +10883,7 @@ app.get("/api/admin/identity/signed-url", async (req, res) => {
 
     const s3 = getR2Client();
     if (!s3) {
-      return res.status(503).json({ error: "Stockage R2 indisponible" });
+      return res.status(503).json({ error: "Stockage indisponible" });
     }
 
     const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
@@ -10929,7 +10929,7 @@ app.get("/api/admin/wallet/proof-signed-url", async (req, res) => {
 
     const s3 = getR2Client();
     if (!s3) {
-      return res.status(503).json({ error: "Stockage R2 indisponible" });
+      return res.status(503).json({ error: "Stockage indisponible" });
     }
 
     const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
@@ -11044,7 +11044,7 @@ app.get("/api/wallet/proof-signed-url", async (req, res) => {
 
     const s3 = getR2Client();
     if (!s3) {
-      return res.status(503).json({ error: "Service de stockage R2 indisponible" });
+      return res.status(503).json({ error: "Service de stockage indisponible" });
     }
 
     const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
@@ -11106,7 +11106,7 @@ app.get("/api/storage/verify-object", async (req, res) => {
 
     if (!s3) {
       console.warn(`[DIAGNOSTIC R2] HEAD OBJECT: NOT FOUND (R2 Client not configured)`);
-      res.json({ success: false, exists: false, error: "Client R2 indisponible" });
+      res.json({ success: false, exists: false, error: "Client de stockage indisponible" });
       return;
     }
 
@@ -11160,7 +11160,7 @@ app.get("/api/storage/media", async (req, res) => {
 
     const s3 = getR2Client();
     if (!s3) {
-      res.status(503).send("Stockage Cloudflare R2 indisponible");
+      res.status(503).send("Stockage indisponible");
       return;
     }
 
@@ -20359,7 +20359,7 @@ async function startServer() {
 
       const s3 = getR2Client();
       if (!s3) {
-        return res.status(503).json({ success: false, error: "Client R2 non disponible." });
+        return res.status(503).json({ success: false, error: "Client de stockage non disponible." });
       }
 
       const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME;
@@ -26733,7 +26733,7 @@ async function startServer() {
       }
 
       if (!adminDb) {
-        return res.status(500).json({ success: false, error: "Base de données Firestore non initialisée." });
+        return res.status(500).json({ success: false, error: "Base de données non initialisée." });
       }
 
       const partnersSnap = await adminDb.collection("partners").get();

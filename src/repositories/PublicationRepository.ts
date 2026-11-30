@@ -513,7 +513,7 @@ export class PublicationRepository {
             mediaType: primaryMediaType,
             ...(primaryMediaUrl ? { mediaUrl: primaryMediaUrl } : {}),
             ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {}),
-            deliveryStatus: 'sent', // Confirmé par la base de données Firestore
+            deliveryStatus: 'sent', // Confirmé par la base de données
             likesCount: finalLikesCount,
             likedBy: finalLikedBy,
             dislikesCount: finalDislikesCount,
@@ -642,7 +642,7 @@ export class PublicationRepository {
       this.updateDeliveryStatus(initialPub.id, 'failed');
       return {
         success: false,
-        error: "Connexion à la base de données Firestore indisponible."
+        error: "Connexion à la base de données indisponible."
       };
     }
 
@@ -1262,7 +1262,7 @@ export class PublicationRepository {
         const pubRef = doc(db, 'publications', publicationId);
         const timeoutPromise = new Promise<never>((_, reject) => {
           timeoutId = setTimeout(() => {
-            const timeoutErr: any = new Error('Timeout suppression Firestore (10s)');
+            const timeoutErr: any = new Error('Timeout suppression (10s)');
             timeoutErr.code = 'delete-timeout';
             reject(timeoutErr);
           }, 10000);
