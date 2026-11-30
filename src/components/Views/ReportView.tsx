@@ -868,7 +868,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               </span>
               <span className="text-[10px] text-gray-400 light:text-[#6B6661] block flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />
-                <span>Publication citoyenne • Anonymat garanti</span>
+                <span>Publication citoyenne • Les autres ne voient jamais ton vrai nom</span>
               </span>
             </div>
           </div>

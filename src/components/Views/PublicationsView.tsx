@@ -161,6 +161,13 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   
   // États locaux
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
+  // Le fil n'est montré qu'après la réponse du serveur (sinon une publication supprimée peut clignoter) ; repli après 3 s ou hors ligne.
+  const [feedReady, setFeedReady] = useState<boolean>(() => !PublicationRepository.isAwaitingServerConfirmation?.() || (typeof navigator !== 'undefined' && navigator.onLine === false));
+  useEffect(() => {
+    if (feedReady) return;
+    const t = setTimeout(() => setFeedReady(true), 3000);
+    return () => clearTimeout(t);
+  }, [feedReady]);
   const [isLoadingMoreFeed, setIsLoadingMoreFeed] = useState(false);
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'RESOLVED'>('ALL');
@@ -245,6 +252,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         });
         return reuseUnchangedPublications(prev, mergedPubs);
       });
+      if (!PublicationRepository.isAwaitingServerConfirmation?.()) setFeedReady(true);
       console.log('[PUB_LIFECYCLE] FEED_STATE', { count: merged.length, ids: merged.map(p => p.id) });
 
       // Audit logs requested by the user
@@ -1036,7 +1044,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       {!showFeed && !isSuperFounder ? null : (
         <div className="space-y-4" id="publications-list">
 
-        {filteredFeedItems.length === 0 ? (
+        {!feedReady ? (
+          <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80" data-testid="publications-loading">
+            <span className="text-sm font-bold text-gray-600 dark:text-gray-400 animate-pulse">Chargement du fil…</span>
+          </div>
+        ) : filteredFeedItems.length === 0 ? (
           <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 space-y-3">
             <span className="text-3xl block">📡</span>
             <h3 className="text-sm font-bold text-gray-900 dark:text-white">
