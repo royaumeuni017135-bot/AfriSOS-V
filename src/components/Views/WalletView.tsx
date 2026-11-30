@@ -724,7 +724,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       )}
       
       {/* HERO CARD */}
-      <div className="p-5 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] shadow-lg space-y-4">
+      <div className="w-[93%] mx-auto p-5 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] shadow-lg space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="p-2.5 rounded-2xl bg-[var(--gold)]/10 text-[var(--gold)]">
@@ -887,7 +887,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       {/* TABS */}
       <div className="flex p-1 rounded-2xl bg-black border border-gray-800 text-xs gap-1 mt-4">
         {(['overview', 'recharge', 'catalog', 'history'] as const).map(tab => {
-          if (tab === 'recharge') return null;
+          if (tab === 'recharge' || tab === 'catalog') return null;
           if (tab === 'history' && !historySub.visible) return null;
           return (
             <button
@@ -1249,6 +1249,12 @@ export const WalletView: React.FC<WalletViewProps> = ({
         )}
 
         {activeTab === 'catalog' && (
+          <div data-testid="shop-popup" data-desktop-overlay="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-black/75 backdrop-blur-md" onClick={() => setActiveTab('overview')}>
+          <div className="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-3xl bg-[var(--card)] border border-[var(--afrisos-gold)]/40 shadow-2xl p-4 space-y-4" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-black text-[var(--text-primary)] flex items-center gap-2"><ShoppingCart className="w-4 h-4 text-[var(--afrisos-gold)]" /> Boutique</h3>
+              <button type="button" aria-label="Fermer la boutique" onClick={() => setActiveTab('overview')} className="px-3 py-1.5 rounded-full bg-white/10 light:bg-black/5 text-[var(--text-primary)] text-[11px] font-bold cursor-pointer">Fermer ✕</button>
+            </div>
           <div className="space-y-4">
             {showMainShop && (
               <button
@@ -1332,6 +1338,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 })}
               </div>
             )}
+          </div>
+          </div>
           </div>
         )}
 
