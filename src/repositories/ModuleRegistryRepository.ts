@@ -304,7 +304,7 @@ export class ModuleRegistryRepository {
     }
 
     if (!db) {
-      const err = 'Base Firestore non initialisée côté client.';
+      const err = 'Base de données non initialisée côté client.';
       console.error(`[ModuleRegistry] ${err}`);
       return { success: false, error: err };
     }
@@ -327,9 +327,9 @@ export class ModuleRegistryRepository {
     } catch (err: any) {
       let reason = err?.message || 'Erreur réseau ou inconnue';
       if (err?.code === 'permission-denied') {
-        reason = 'Permission refusée par Firestore (règles de sécurité : réservé au Fondateur Suprême).';
+        reason = 'Permission refusée par la base de données (règles de sécurité : réservé au Fondateur Suprême).';
       } else if (err?.code === 'unavailable') {
-        reason = 'Service Firestore temporairement indisponible (réseau hors ligne).';
+        reason = 'Service de base de données temporairement indisponible (réseau hors ligne).';
       }
       console.error(`[ModuleRegistry] Failed to save module ${moduleId} to Firestore:`, reason, err);
       return { success: false, error: reason };
@@ -365,7 +365,7 @@ export class ModuleRegistryRepository {
     founderEmail: string = 'SUPREME_FOUNDER'
   ): Promise<{ created: number; total: number; errors: string[] }> {
     if (!db) {
-      return { created: 0, total: CANONICAL_DEFAULT_MODULES.length, errors: ['Firestore non disponible'] };
+      return { created: 0, total: CANONICAL_DEFAULT_MODULES.length, errors: ['base de données non disponible'] };
     }
 
     const errors: string[] = [];

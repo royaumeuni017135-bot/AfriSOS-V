@@ -53,7 +53,7 @@ import { UserAvatar } from '../shared/UserAvatar';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { ZoneSelectorModal } from '../modals/ZoneSelectorModal';
 import { CommunicationsService } from '../../services/communityService';
-import { COMMUNICATIONS_SEEN_EVENT } from '../Views/CommunicationsView';
+import { COMMUNICATIONS_SEEN_EVENT } from '../../utils/communicationsEvents';
 
 const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
   if (status === 'ACTIVE') return null;

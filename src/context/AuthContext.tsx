@@ -1151,7 +1151,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (!isFirebaseConfigured || !auth) {
       console.error('[Firebase Auth] Erreur critique : Configuration Firebase non disponible.', configStatus);
-      setAuthError('Configuration Firebase non disponible.');
+      setAuthError('Configuration de connexion non disponible.');
       return;
     }
 
@@ -1343,7 +1343,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return "Connexion réseau indisponible. Vérifiez votre connexion internet.";
     }
     if (code === 'auth/operation-not-allowed') {
-      return "La connexion par e-mail/mot de passe n'est pas encore activée sur le projet Firebase.";
+      return "La connexion par e-mail/mot de passe n'est pas encore activée sur le projet.";
     }
     return err?.message || "Une erreur est survenue lors de l'authentification.";
   };
@@ -1362,7 +1362,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     validatePasswordFormat(rawPassword);
 
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     try {
@@ -1401,7 +1401,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     validatePasswordFormat(rawPassword);
 
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     try {
@@ -1438,7 +1438,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     validatePasswordFormat(rawPassword);
 
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     // Essayer de vérifier les méthodes d'abord si supporté
@@ -1478,7 +1478,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const sendPasswordReset = async (rawEmail: string): Promise<{ success: boolean; message: string }> => {
     const email = validateEmailFormat(rawEmail);
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     // Chemin 1 : e-mail envoyé par AfriSOS (expéditeur « AfriSOS »). Secours : e-mail Firebase.
@@ -1650,7 +1650,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error("La connexion par téléphone est actuellement désactivée par le fondateur.");
     }
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     const normalized = normalizeIvorianPhoneNumber(phoneNumber);
@@ -1982,7 +1982,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const isPermDenied = code.includes('permission-denied') || String(founderSyncErr?.message || '').toLowerCase().includes('permission');
             throw new Error(
               isPermDenied
-                ? "Échec de l'enregistrement de la bio publique du Fondateur (publicConfig/founderProfile) : permission Firestore refusée."
+                ? "Échec de l'enregistrement de la bio publique du Fondateur (publicConfig/founderProfile) : permission refusée."
                 : `Échec de l'enregistrement du profil public Fondateur (publicConfig/founderProfile) : ${founderSyncErr?.message || 'erreur inconnue'}`
             );
           }

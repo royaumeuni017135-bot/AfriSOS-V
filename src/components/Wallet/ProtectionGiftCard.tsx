@@ -67,10 +67,15 @@ export const ProtectionGiftCard: React.FC = () => {
     <div className="my-3 rounded-3xl border border-[#D4AF37]/40 bg-white dark:bg-[#0B1020] text-[#171513] dark:text-white p-4 space-y-3">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="w-full flex items-center justify-between gap-2 min-h-[44px] cursor-pointer">
         <span className="flex items-center gap-2 text-sm font-black"><Gift className="w-5 h-5 text-[#8A6A12] dark:text-[#D4AF37]" /> Cadeau de protection</span>
-        <span className="text-xs text-[#57524D] dark:text-[#CBD5E1]">{open ? 'Fermer' : 'Ouvrir'}</span>
+        <span className="text-xs text-[#57524D] dark:text-[#CBD5E1]">Ouvrir</span>
       </button>
       {open && (
-        <div className="space-y-4">
+        <div data-testid="gift-popup" data-desktop-overlay="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md" onClick={() => setOpen(false)}>
+        <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-3xl border border-[#D4AF37]/40 bg-white dark:bg-[#0B1020] text-[#171513] dark:text-white p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-2 text-sm font-black"><Gift className="w-5 h-5 text-[#8A6A12] dark:text-[#D4AF37]" /> Cadeau de protection</span>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Fermer" className="min-h-[36px] px-3 rounded-full border border-gray-400 text-xs font-bold cursor-pointer">Fermer ✕</button>
+          </div>
           <div className="space-y-2">
             <p className="text-xs font-bold">Offrir des jetons à un proche</p>
             <div className="flex flex-wrap gap-2">
@@ -117,6 +122,7 @@ export const ProtectionGiftCard: React.FC = () => {
             </div>
           )}
           {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-xs font-bold ${msg.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>{msg.text}</p>}
+        </div>
         </div>
       )}
     </div>

@@ -647,7 +647,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                   <span>En attente du paiement…</span>
                 </>
               ) : (
-                <span>Payer {selectedEffectivePrice.toLocaleString('fr-FR')} XOF par Mobile Money (SasPay)</span>
+                <span>Payer {selectedEffectivePrice.toLocaleString('fr-FR')} XOF par Mobile Money</span>
               )}
             </button>
           )}

@@ -1,6 +1,7 @@
 import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
 import { publicErrorMessage } from "./server/security/publicError";
 import { registerSaspayWebhook, registerSaspayRoutes, SASPAY_MODULE_ID } from "./server/saspay";
+import { PUBLIC_PAGES, isPrivatePath, isKnownSpaPath, isWwwHost, isNonProductionHost, buildRobotsTxt, buildSitemapXml, renderPublicPage, renderNotFoundPage } from "./server/seoPages";
 import { anonymousAuthorLabel, AUTHOR_IDENTITY_FIELDS_TO_REMOVE } from "./server/security/anonymizeAuthor";
 import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
 import express from "express";
@@ -386,6 +387,36 @@ app.use(helmet({
   strictTransportSecurity: { maxAge: 15552000, includeSubDomains: false }
 }));
 app.set("trust proxy", 1);
+
+// ==================== RÉFÉRENCEMENT (SEO) ====================
+// Page fondateur : chemin gardé ici uniquement (jamais dans robots.txt ni sitemap.xml, qui sont publics).
+const FOUNDER_PAGE_PATH = "/The_Throne_Of_Sylvester_Founder";
+// www -> sans www (301) pour une seule adresse officielle.
+app.use((req, res, next) => {
+  if ((req.method === "GET" || req.method === "HEAD") && isWwwHost(req.headers.host)) {
+    return res.redirect(301, `https://afrisos.online${req.originalUrl}`);
+  }
+  next();
+});
+// Pages privées ou techniques, et tout le site de test : jamais indexés.
+app.use((req, res, next) => {
+  if (isNonProductionHost(req.headers.host) || isPrivatePath(req.path, FOUNDER_PAGE_PATH)) {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  }
+  next();
+});
+app.get("/robots.txt", (req, res) => {
+  res.type("text/plain; charset=utf-8").send(buildRobotsTxt(isNonProductionHost(req.headers.host)));
+});
+app.get("/sitemap.xml", (req, res) => {
+  if (isNonProductionHost(req.headers.host)) return res.status(404).type("text/plain").send("Not found");
+  res.type("application/xml; charset=utf-8").send(buildSitemapXml(new Date().toISOString().slice(0, 10)));
+});
+for (const seoPage of PUBLIC_PAGES) {
+  app.get([seoPage.path, `${seoPage.path}/`], (_req, res) => {
+    res.type("text/html; charset=utf-8").send(renderPublicPage(seoPage));
+  });
+}
 const PORT = Number(process.env.PORT) || 3000;
 
 // ==================== STRICT CORS CONFIGURATION ====================
@@ -1189,7 +1220,7 @@ export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
   {
     id: 'web_grounding',
     name: 'Recoupement Web',
-    description: 'Vérification et recoupement en ligne par Gemini des bulletins météo et communiqués officiels.',
+    description: 'Vérification et recoupement en ligne par l\'IA des bulletins météo et communiqués officiels.',
     branch: 'cognition',
     rank: 3,
     requiredLevel: 3,
@@ -3530,7 +3561,7 @@ export async function handleWalletTopupRequest(req: express.Request, res: expres
   if (!isValidUserProofMediaUrl(cleanProofKey, authUser.uid, "wallet/proofs")) {
     return res.status(400).json({
       success: false,
-      error: "Preuve de paiement invalide : clé de reçu non autorisée. La preuve de transfert doit être une clé R2 valide de votre compte ou une URL https vers le domaine de stockage officiel (data: et URL externes refusés)."
+      error: "Preuve de paiement invalide : clé de reçu non autorisée. La preuve de transfert doit être une clé de stockage valide de votre compte ou une URL https vers le domaine de stockage officiel (data: et URL externes refusés)."
     });
   }
 
@@ -4452,7 +4483,7 @@ async function verifyFounderAuth(req: express.Request): Promise<{ authorized: bo
 async function verifySupremeFounder(req: express.Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser || !authUser.uid) {
-    return { authorized: false, error: "401 Unauthorized : Authentification Firebase requise." };
+    return { authorized: false, error: "401 Unauthorized : Authentification requise." };
   }
 
   if (authUser.supremeFounder !== true) {
@@ -5961,7 +5992,7 @@ app.post("/api/admin/versions/publish", async (req, res) => {
   const founderEmail = auth.email || FOUNDER_EMAIL || "SYSTEM_ADMIN";
 
   if (!adminDb) {
-    return res.status(500).json({ success: false, error: "Base Firestore Admin indisponible sur le serveur." });
+    return res.status(500).json({ success: false, error: "Base de données indisponible sur le serveur." });
   }
 
   try {
@@ -6608,7 +6639,7 @@ async function purgeExpiredVerificationFiles() {
 
     // Si le bucket privé ou le client R2 manque, ne touche à rien, garde purgeAt et journalise une erreur
     if (!s3 || !privateBucket || !privateBucket.trim()) {
-      const configErrMsg = "Client R2 ou bucket privé manquant pour la purge des vérifications.";
+      const configErrMsg = "Client de stockage ou bucket privé manquant pour la purge des vérifications.";
       console.error("[Verification Purge Cron]", configErrMsg);
       try {
         await adminDb.collection("adminAuditLogs").add({
@@ -10755,7 +10786,7 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     if (!s3) {
       console.error("[DEBUG] R2 Client not configured");
       return res.status(503).json({
-        error: "Service de stockage Cloudflare R2 non configuré sur le serveur."
+        error: "Service de stockage non configuré sur le serveur."
       });
     }
 
@@ -10852,7 +10883,7 @@ app.get("/api/admin/identity/signed-url", async (req, res) => {
 
     const s3 = getR2Client();
     if (!s3) {
-      return res.status(503).json({ error: "Stockage R2 indisponible" });
+      return res.status(503).json({ error: "Stockage indisponible" });
     }
 
     const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
@@ -10898,7 +10929,7 @@ app.get("/api/admin/wallet/proof-signed-url", async (req, res) => {
 
     const s3 = getR2Client();
     if (!s3) {
-      return res.status(503).json({ error: "Stockage R2 indisponible" });
+      return res.status(503).json({ error: "Stockage indisponible" });
     }
 
     const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
@@ -11013,7 +11044,7 @@ app.get("/api/wallet/proof-signed-url", async (req, res) => {
 
     const s3 = getR2Client();
     if (!s3) {
-      return res.status(503).json({ error: "Service de stockage R2 indisponible" });
+      return res.status(503).json({ error: "Service de stockage indisponible" });
     }
 
     const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
@@ -11075,7 +11106,7 @@ app.get("/api/storage/verify-object", async (req, res) => {
 
     if (!s3) {
       console.warn(`[DIAGNOSTIC R2] HEAD OBJECT: NOT FOUND (R2 Client not configured)`);
-      res.json({ success: false, exists: false, error: "Client R2 indisponible" });
+      res.json({ success: false, exists: false, error: "Client de stockage indisponible" });
       return;
     }
 
@@ -11129,7 +11160,7 @@ app.get("/api/storage/media", async (req, res) => {
 
     const s3 = getR2Client();
     if (!s3) {
-      res.status(503).send("Stockage Cloudflare R2 indisponible");
+      res.status(503).send("Stockage indisponible");
       return;
     }
 
@@ -20328,7 +20359,7 @@ async function startServer() {
 
       const s3 = getR2Client();
       if (!s3) {
-        return res.status(503).json({ success: false, error: "Client R2 non disponible." });
+        return res.status(503).json({ success: false, error: "Client de stockage non disponible." });
       }
 
       const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME;
@@ -26702,7 +26733,7 @@ async function startServer() {
       }
 
       if (!adminDb) {
-        return res.status(500).json({ success: false, error: "Base de données Firestore non initialisée." });
+        return res.status(500).json({ success: false, error: "Base de données non initialisée." });
       }
 
       const partnersSnap = await adminDb.collection("partners").get();
@@ -26795,6 +26826,8 @@ async function startServer() {
         } else if (/[\\/]assets[\\/]/.test(filePath)) {
           // Fichiers de l'appli dont le nom change à chaque version : cache long sans risque
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (filePath.includes('/branding/') || filePath.endsWith('.webp') || filePath.endsWith('.jpg') || filePath.endsWith('.woff2')) {
+          res.setHeader('Cache-Control', 'public, max-age=604800'); // 7 jours : logos et images qui changent rarement
         } else if (filePath.includes('/icons/') || filePath.endsWith('.png') || filePath.endsWith('.svg')) {
           res.setHeader('Cache-Control', 'public, max-age=86400'); // 24h cache for icons
         } else if (filePath.endsWith('manifest.json')) {
@@ -26806,6 +26839,10 @@ async function startServer() {
       // Don't capture API or .well-known routes in SPA fallback
       if (_req.path.startsWith('/api/') || _req.path.startsWith('/.well-known/')) {
         return next();
+      }
+      // Adresse inconnue : vrai 404 (et non la page d'accueil) ; les adresses de l'application restent servies.
+      if (!isKnownSpaPath(_req.path, FOUNDER_PAGE_PATH)) {
+        return res.status(404).type('text/html; charset=utf-8').send(renderNotFoundPage());
       }
       res.sendFile(path.join(distPath, 'index.html'));
     });

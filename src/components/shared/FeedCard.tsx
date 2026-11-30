@@ -734,7 +734,7 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
               disabled={isRetrying}
               onClick={() => onRetryPublish(pub.id)}
               className="min-h-[44px] px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white font-black text-xs transition-all flex items-center gap-1.5 shrink-0 shadow-sm disabled:opacity-50 cursor-pointer"
-              title="Relancer l'écriture Firestore sans ré-uploader le média"
+              title="Relancer l'écriture sans ré-uploader le média"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`} />
               <span>{isRetrying ? 'Envoi…' : 'Réessayer'}</span>

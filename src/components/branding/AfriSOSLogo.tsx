@@ -68,15 +68,18 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
 
   // Rendu du symbole officiel d'origine
   const renderOfficialSymbol = (customClasses: string) => (
-    <img
-      src={symbolSrc}
-      alt="Symbole Officiel AfriSOS"
-      className={`${customClasses} object-contain shrink-0 select-none ${animClass}`}
-      style={imageFilterStyle}
-      loading="eager"
-      decoding="async"
-      onError={handleImageError}
-    />
+    <picture>
+      <source srcSet="/branding/afrisos-symbol-dark-384.webp" type="image/webp" />
+      <img
+        src={symbolSrc}
+        alt="Symbole Officiel AfriSOS"
+        className={`${customClasses} object-contain shrink-0 select-none ${animClass}`}
+        style={imageFilterStyle}
+        loading="eager"
+        decoding="async"
+        onError={handleImageError}
+      />
+    </picture>
   );
 
   // Variante 1 : Symbole seul (Header, Marqueurs, Badges, Notifications)
