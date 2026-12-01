@@ -22,9 +22,11 @@ describe('Wallet : montants libres, conteneur Mon crédit fixe, plus de « bêta
     expect(srv.includes('GIFT_MIN_TOKENS = 20')).toBe(true);
     expect(srv.includes('GIFT_MAX_TOKENS = 2000')).toBe(true);
   });
-  it('« Mon crédit » est plus étroit et reste fixe au défilement', () => {
+  it('« Mon crédit » reste fixe, large, avec bord flou au défilement', () => {
     const w = read('src/components/Views/WalletView.tsx');
-    expect(w.includes('data-testid="wallet-hero-card" className="sticky top-[56px] z-30 w-[86%]')).toBe(true);
+    expect(w.includes('data-testid="wallet-hero-sticky" className="sticky top-[56px] z-30 w-full')).toBe(true);
+    expect(w.includes('data-testid="wallet-hero-card" className="w-[97%]')).toBe(true);
+    expect(w.includes('data-testid="wallet-hero-fade"')).toBe(true);
   });
   it('plus de « BÊTA » dans le menu latéral (Chasseur d\'arnaques) ni dans les textes citoyens', () => {
     expect(read('src/components/Navigation/LeftDrawer.tsx').includes('BÊTA')).toBe(false);
