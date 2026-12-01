@@ -2545,7 +2545,7 @@ export const MapView: React.FC<MapViewProps> = ({
               ) : (
                 <p>
                   {isFounderAuthorized
-                    ? <>🔒 <strong>Zone verrouillée :</strong> Le réseau AfriSOS n'est pas encore déployé sur cette zone lors de la phase de bêta fermée (réservée au Grand Abidjan).</>
+                    ? <>🔒 <strong>Zone verrouillée :</strong> Le réseau AfriSOS n'est pas encore déployé sur cette zone pour le moment (ouvert d'abord au Grand Abidjan).</>
                     : <>🌍 {notDeployedMessage(selectedTerritoryNode.displayName)}</>}
                 </p>
               )}

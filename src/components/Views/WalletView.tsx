@@ -724,7 +724,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       )}
       
       {/* HERO CARD */}
-      <div className="w-[93%] mx-auto p-5 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] shadow-lg space-y-4">
+      <div data-testid="wallet-hero-card" className="sticky top-[56px] z-30 w-[86%] mx-auto p-4 mt-1 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] shadow-lg space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="p-2.5 rounded-2xl bg-[var(--gold)]/10 text-[var(--gold)]">
