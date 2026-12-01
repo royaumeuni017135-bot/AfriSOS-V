@@ -5,6 +5,8 @@ import { InfoBubble } from '../ui/InfoBubble';
 import { resetViewScrollPosition } from '../Navigation/ViewScrollContainer';
 import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
+import { AccountPasswordSection } from '../shared/AccountPasswordSection';
+import { getAccountPasswordInfo, linkGoogleToCurrentAccount, translatePasswordError } from '../../services/AccountPasswordService';
 import { 
   Bookmark, 
   ShieldCheck, 
@@ -72,6 +74,7 @@ import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
 import { useHeaderSync } from '../../hooks/useHeaderSync';
 
 import { AvatarShopModal } from '../profile/AvatarShopModal';
+import { GrandeBoutiqueModal } from '../profile/GrandeBoutiqueModal';
 import { StyleShopModal } from '../profile/StyleShopModal';
 import { WheelModal } from '../profile/WheelModal';
 import { ReferralCard } from '../profile/ReferralCard';
@@ -346,6 +349,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // Le parrainage fonctionne seul (module referral_share) ou via la Communauté de confiance
   const showReferralShortcut = !isGuest && Boolean(firebaseUser) && (checkVisible('referral_share') || (checkVisible('community_trust') && checkVisible('referral')));
   const showStyleShopShortcut = checkVisible('style_shop');
+  const showMainShop = !isGuest && checkVisible('main_shop');
   const showWheelShortcut = checkVisible('wheel_fortune');
   const equippedNameColor = getStyleItem((user as any)?.styleNameColor)?.value;
   const equippedBanner = getStyleItem((user as any)?.styleBanner)?.value;
@@ -547,6 +551,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [favAddress, setFavAddress] = useState('');
   const [favorites, setFavorites] = useState<FavoritePlace[]>(FavoriteRepository.getAll());
 
+  // Favoris synchronisés entre téléphones (compte connecté) : fusion en ligne au chargement, sans bloquer l'écran
+  useEffect(() => {
+    if (isGuest || !firebaseUser?.uid) return;
+    let alive = true;
+    FavoriteRepository.syncFromRemote().then((list) => { if (alive) setFavorites(list); }).catch(() => {});
+    return () => { alive = false; };
+  }, [isGuest, firebaseUser?.uid]);
+
   // Edit Profile Form State
   const [editName, setEditName] = useState(user.name || '');
   const [editPseudo, setEditPseudo] = useState(user.pseudo || '');
@@ -588,6 +600,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [avatarTab, setAvatarTab] = useState<'3d' | 'real'>('3d');
   const [showAvatarShopModal, setShowAvatarShopModal] = useState<boolean>(false);
   const [showStyleShopModal, setShowStyleShopModal] = useState<boolean>(false);
+  const [showMainShopModal, setShowMainShopModal] = useState<boolean>(false);
   const [showWheelModal, setShowWheelModal] = useState<boolean>(false);
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(new Set());
   
@@ -2379,7 +2392,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
 
           {/* Minimal Phone Link Block */}
-          {(smsUssdEnabled || isFounder) && (
+          {(smsUssdEnabled || isFounder || (systemConfig as any)?.phoneLinkEnabled === true) && (
             <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/30 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
@@ -2406,7 +2419,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setUnlinkStep(1)}
-                      className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
+                      className="w-full py-2.5 rounded-xl bg-red-700 hover:bg-red-800 !text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
                     >
                       Délier le numéro
                     </button>
@@ -2415,7 +2428,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <div className="space-y-2">
                       <p className="text-xs text-gray-600 dark:text-gray-300">Veux-tu vraiment délier ce numéro ? Il ne pourra plus jamais être utilisé sur un autre compte.</p>
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => setUnlinkStep(2)} className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs min-h-[44px] cursor-pointer">Oui, délier</button>
+                        <button type="button" onClick={() => setUnlinkStep(2)} className="flex-1 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 !text-white font-bold text-xs min-h-[44px] cursor-pointer">Oui, délier</button>
                         <button type="button" onClick={() => setUnlinkStep(0)} className="flex-1 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-100 font-bold text-xs min-h-[44px] cursor-pointer">Annuler</button>
                       </div>
                     </div>
@@ -2443,7 +2456,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             placeholder="Code à 6 chiffres"
                             className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none focus:border-[#D4AF37] text-xs tracking-widest"
                           />
-                          <button type="button" onClick={handleLinkUnlink} disabled={unlinkCode.length !== 6} className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs min-h-[44px] cursor-pointer disabled:opacity-50">Confirmer le déliage</button>
+                          <button type="button" onClick={handleLinkUnlink} disabled={unlinkCode.length !== 6} className="w-full py-2.5 rounded-xl bg-red-700 hover:bg-red-800 !text-white font-bold text-xs min-h-[44px] cursor-pointer disabled:opacity-50">Confirmer le déliage</button>
                         </>
                       )}
                       <button type="button" onClick={() => { setUnlinkStep(0); setUnlinkCodeSent(false); setUnlinkCode(''); }} className="w-full py-2 text-[11px] text-gray-500 underline cursor-pointer">Annuler</button>
@@ -2454,7 +2467,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="space-y-2.5 text-xs">
                   <input
                     type="text"
-                    placeholder="Numéro (ex: 0701020304)"
+                    placeholder="Numéro avec +225 (ex : +2250701020304)"
                     value={linkPhone}
                     onChange={(e) => setLinkPhone(e.target.value)}
                     className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none"
@@ -2485,8 +2498,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               )}
 
               {linkMessage && (
-                <p className="text-[11px] text-amber-500 font-mono mt-1">{linkMessage}</p>
+                <p className="text-xs text-amber-800 dark:text-amber-300 font-bold mt-1">{linkMessage}</p>
               )}
+            </div>
+          )}
+
+          {/* Compte créé avec un numéro : proposer de lier un e-mail / Gmail (autres portes d'entrée) */}
+          {(isFounder || (systemConfig as any)?.phoneLinkEnabled === true) && firebaseUser && !firebaseUser.email && !getAccountPasswordInfo(firebaseUser).hasGoogle && (
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/30 space-y-3">
+              <span className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider">Lier mon e-mail / Gmail</span>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">Ton compte a été créé avec ton numéro. Ajoute un e-mail ou ton Gmail pour avoir plusieurs portes d'entrée.</p>
+              <button
+                type="button"
+                onClick={async () => {
+                  try { await linkGoogleToCurrentAccount(); setLinkMessage('Gmail lié à ton compte.'); }
+                  catch (e: any) { setLinkMessage(translatePasswordError(e)); }
+                }}
+                className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs min-h-[44px] cursor-pointer"
+              >
+                Lier mon Gmail
+              </button>
+              <AccountPasswordSection />
             </div>
           )}
 
@@ -2606,6 +2638,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
               </div>
               <span className="text-gray-400 text-sm shrink-0">›</span>
+            </button>
+          )}
+
+          {/* Grande boutique : une seule porte vers Avatars / Style / Raphaël (visible seulement si le Fondateur l'a activée) */}
+          {showMainShop && (
+            <button
+              type="button"
+              data-testid="open-grande-boutique"
+              onClick={() => setShowMainShopModal(true)}
+              className="w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/50 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 cursor-pointer min-h-[44px]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">🛍️</div>
+                <div className="text-left min-w-0">
+                  <span className="text-xs font-bold text-gray-900 dark:text-white truncate block">Boutique</span>
+                  <p className="text-[10px] text-[#57524D] dark:text-[#CBD5E1] truncate mt-0.5">Avatars, style, Raphaël : tout au même endroit</p>
+                </div>
+              </div>
+              <span className="text-gray-500 text-sm shrink-0">›</span>
             </button>
           )}
 
@@ -3355,7 +3406,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       />
 
       {/* Roue Fondateur : activer / masquer la Boutique de style depuis le profil */}
-      <FounderModuleGear ids={['referral_share', 'style_shop', 'wheel_fortune', 'outage_radar_card', 'report_scam_hint', 'scam_photo_check', 'partner_reputation', 'partner_choice']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨), Roue à jetons (bouton 🎡), Radar des coupures (accueil), Alerte anti-arnaque (signalement), Vérification de capture (10 jetons) et Réputation des prestataires : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
+      <FounderModuleGear ids={['referral_share', 'main_shop', 'style_shop', 'wheel_fortune', 'outage_radar_card', 'report_scam_hint', 'scam_photo_check', 'partner_reputation', 'partner_choice']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨), Roue à jetons (bouton 🎡), Radar des coupures (accueil), Alerte anti-arnaque (signalement), Vérification de capture (10 jetons) et Réputation des prestataires : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
+
+      {/* Grande boutique (onglets Avatars / Style / Raphaël) */}
+      <GrandeBoutiqueModal
+        isOpen={showMainShopModal && showMainShop}
+        onClose={() => setShowMainShopModal(false)}
+        userId={user.id}
+        isFounder={isFounder}
+        showAvatars={showAvatarShop}
+        showStyle={showStyleShopShortcut}
+        avatarProps={{ userAvatarUrl: user.avatar || editAvatar, currentFrameId: user.avatarFrameId, currentAuraId: user.avatarAuraId, currentAccessoryId: user.avatarAccessoryId }}
+        onChanged={() => { if (onUserDataChanged) onUserDataChanged(); }}
+      />
 
       {/* Boutique de style Modal */}
       <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} onChanged={() => { if (onUserDataChanged) onUserDataChanged(); }} />

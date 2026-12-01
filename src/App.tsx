@@ -16,16 +16,12 @@ import { ViewScrollContainer, resetViewScrollPosition, requestScrollRestore } fr
 import { resetPageScrollPosition } from './components/Navigation/PageContainer';
 import { HomeView } from './components/Views/HomeView';
 import { ReportBottomSheet } from './components/Views/ReportBottomSheet';
-import { CommunicationsView } from './components/Views/CommunicationsView';
 
 import { FounderTab } from './components/founder/founderTypes';
 import { SharedPositionView } from './components/Views/SharedPositionView';
-import { SettingsView } from './components/Views/SettingsView';
 import { LegalConsentBanner } from './components/LegalConsentBanner';
 import { AgeGate } from './components/AgeGate';
 import { WelcomeSetupCard } from './components/WelcomeSetupCard';
-import { ExpiredView } from './components/Views/ExpiredView';
-import { AnnouncementDetailView } from './components/Views/AnnouncementDetailView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PrefillReportDraftParams } from './services/copilotActions';
 import { SettingsModal } from './components/SettingsModal';
@@ -116,6 +112,10 @@ import { lazyView } from './utils/lazyView';
 
 // Écrans secondaires chargés à la demande (démarrage plus rapide)
 // Grands écrans (non affichés au premier démarrage) : chargés à la demande
+const CommunicationsView = lazyView(() => import('./components/Views/CommunicationsView').then((m) => ({ default: m.CommunicationsView })));
+const SettingsView = lazyView(() => import('./components/Views/SettingsView').then((m) => ({ default: m.SettingsView })));
+const ExpiredView = lazyView(() => import('./components/Views/ExpiredView').then((m) => ({ default: m.ExpiredView })));
+const AnnouncementDetailView = lazyView(() => import('./components/Views/AnnouncementDetailView').then((m) => ({ default: m.AnnouncementDetailView })));
 const ProfileView = lazyView(() => import('./components/Views/ProfileView').then((m) => ({ default: m.ProfileView })));
 const SentinelView = lazyView(() => import('./components/Views/SentinelView').then((m) => ({ default: m.SentinelView })));
 const CopilotView = lazyView(() => import('./components/Views/CopilotView').then((m) => ({ default: m.CopilotView })));

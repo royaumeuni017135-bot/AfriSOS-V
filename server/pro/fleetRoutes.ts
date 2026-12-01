@@ -1,8 +1,9 @@
 import express from "express";
 import { PLAN_LIMITS } from "../../src/shared/proLimits";
+import { ALL_PRO_SECTORS, isNewProSector, cleanSectorLabel } from "../../src/shared/businessSectors";
 
 export const LIVE_POSITION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours maximum
-const ALLOWED_PRO_SECTORS = ["Transport", "Livraison", "VTC", "Taxi", "Logistique", "Autre"];
+const ALLOWED_PRO_SECTORS = ALL_PRO_SECTORS;
 const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER"];
 const ALLOWED_ALERT_TYPES = ["SOS", "ACCIDENT", "PANNE", "DANGER"];
 const FORBIDDEN_NAME_KEYWORDS = ["afrisos", "police", "gendarmerie", "samu", "pompiers", "ministere"];
@@ -20,6 +21,8 @@ export interface ProFleetRoutesDeps {
   verifyFounderAuth: (req: express.Request) => Promise<{ authorized: boolean; uid?: string; email?: string; error?: string }>;
   /** Limitation anti-abus (optionnelle : absente = pas de limite, utile pour les tests). */
   consumeFirestoreRateLimit?: (options: any, db?: any) => Promise<{ allowed: boolean }>;
+  /** Prévient les responsables quand un membre déclenche une alerte (optionnel, jamais bloquant). */
+  notifyTeam?: (req: express.Request, db: any, businessId: string, payload: { title: string; body: string; excludeUid: string; kind: string }) => Promise<void>;
 }
 
 function cleanText(val: unknown, maxLen: number): string {
@@ -357,7 +360,18 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
         if (!ALLOWED_PRO_SECTORS.includes(sector)) {
           return res.status(400).json({ success: false, error: "Secteur d'activité non valide." });
         }
+        if (isNewProSector(sector)) {
+          const sectorGate = await deps.assertModuleOperationalForCitizen(req, "business_sectors", "Secteurs entreprise", { defaultStatus: "HIDDEN" });
+          if (!sectorGate.allowed) {
+            return res.status(sectorGate.status || 403).json({ success: false, error: sectorGate.error || "Ce secteur n'est pas encore disponible." });
+          }
+        }
         updates.sector = sector;
+        const labelCheck = cleanSectorLabel(sector === "Autre" ? req.body?.sectorLabel : null);
+        if (!labelCheck.ok) {
+          return res.status(400).json({ success: false, error: labelCheck.error });
+        }
+        updates.sectorLabel = labelCheck.value;
       }
 
       if (description !== undefined) {
@@ -988,6 +1002,14 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       };
 
       await alertRef.set(newAlert);
+      if (deps.notifyTeam) {
+        deps.notifyTeam(req, db, businessId, {
+          title: `🚨 Alerte ${alertType} — ${newAlert.triggeredByName}`,
+          body: vehicleName ? `${cleanMessage} (${vehicleName})` : cleanMessage,
+          excludeUid: uid,
+          kind: "sos"
+        }).catch(() => {});
+      }
       return res.status(201).json({ success: true, alert: newAlert });
     } catch (err) {
       console.error("[Pro Trigger Alert Error]:", err);

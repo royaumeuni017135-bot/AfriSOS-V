@@ -51,6 +51,7 @@ import { UserAvatar } from './UserAvatar';
 import { FounderNameBadge } from './FounderNameBadge';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
+import { PREVIEW_POSTERLESS_VIDEOS } from '../../config/mediaPreview';
 
 // Cache en mémoire des ratios médias déjà connus pour éviter tout décalage de mise en page (CLS) dans le Flux
 const KNOWN_MEDIA_RATIOS = new Map<string, number>();
@@ -733,7 +734,7 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
               disabled={isRetrying}
               onClick={() => onRetryPublish(pub.id)}
               className="min-h-[44px] px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white font-black text-xs transition-all flex items-center gap-1.5 shrink-0 shadow-sm disabled:opacity-50 cursor-pointer"
-              title="Relancer l'écriture Firestore sans ré-uploader le média"
+              title="Relancer l'écriture sans ré-uploader le média"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`} />
               <span>{isRetrying ? 'Envoi…' : 'Réessayer'}</span>
@@ -1792,7 +1793,7 @@ const VisibleOnlyVideoThumb: React.FC<{ src: string; onRatio: (ratio: number) =>
   }, []);
   return (
     <div ref={holder} className="w-full h-full" style={{ backgroundColor: '#09090b' }}>
-      {visible && (
+      {visible && PREVIEW_POSTERLESS_VIDEOS && (
         <video
           src={src}
           preload="metadata"

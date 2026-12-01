@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Caveat:wght@600;700&family=Dancing+Script:wght@600;700&family=Inter:wght@400;600;700&family=Marck+Script&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@500;700&family=Roboto:wght@400;500;700&display=swap');
 @import "tailwindcss";
 
 @custom-variant light (&:where(.light, .light *));
@@ -449,6 +448,12 @@
   color: #6D28D9 !important; /* Rich Dark Purple */
 }
 
+/* Boutons en dégradé rouge (ex. DÉCLENCHER LE SOS RÉEL) : texte blanc obligatoire */
+.light button[class*="from-red-"],
+.light button[class*="from-red-"] * {
+  color: #FFFFFF !important;
+}
+
 /* Exception: colored status buttons, badges and pill tags must preserve white text */
 .light [class*="bg-red-"] .text-white,
 .light [class*="bg-red-"].text-white,
@@ -483,6 +488,15 @@
 .light button[class*="bg-orange-900"]:not([class*="bg-orange-900/"]),
 .light [class*="bg-emerald-600"] *,
 .light [class*="bg-red-600"] * {
+  color: #FFFFFF !important;
+}
+
+
+/* Fond rouge plein + texte blanc : toujours blanc en mode clair (sinon texte sombre illisible) */
+.light [class*="bg-[#C62828]"],
+.light [class*="bg-[#C62828]"] *,
+.light [class*="bg-red-600 "] .text-white,
+.light [class*="bg-red-700 "] .text-white {
   color: #FFFFFF !important;
 }
 

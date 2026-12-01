@@ -1,7 +1,7 @@
 importScripts('/push-handlers.js');
 
 const CACHE_NAME = 'afrisos-v1.0.1';
-const SW_VERSION = 'v1.4.10';
+const SW_VERSION = 'v1.4.11';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const OFFLINE_FALLBACK_URL = '/offline.html';
 const ASSETS_TO_CACHE = [
@@ -97,7 +97,8 @@ self.addEventListener('fetch', (event) => {
         let timerId;
         const networkPromise = fetch(event.request)
           .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
+            // Écran de secours : on ne mémorise QUE la page d'accueil (jamais /faq, /s/..., etc.)
+            if (networkResponse && networkResponse.status === 200 && url.pathname === '/') {
               const copy = networkResponse.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
             }

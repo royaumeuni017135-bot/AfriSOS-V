@@ -28,6 +28,8 @@ interface RaphaelSkillShopModalProps {
   skillNodes: RaphaelSkillNode[];
   progress: RaphaelProgress | null;
   onPurchaseSuccess: () => void;
+  /** Affichée dans la Grande boutique (sans fond plein écran). */
+  embedded?: boolean;
 }
 
 export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
@@ -35,7 +37,8 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
   onClose,
   skillNodes,
   progress,
-  onPurchaseSuccess
+  onPurchaseSuccess,
+  embedded = false
 }) => {
   const currentUserId = auth.currentUser?.uid || progress?.userId || '';
   // Les compétences et requêtes s'achètent en JETONS (sacoche), pas avec le portefeuille en francs
@@ -168,8 +171,8 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
   };
 
   return (
-    <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none">
-      <div className="max-w-2xl w-full max-h-[90vh] flex flex-col rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 shadow-2xl overflow-hidden font-sans afrisos-desktop-modal">
+    <div data-desktop-overlay={embedded ? undefined : "true"} className={embedded ? "w-full select-none" : "fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none"}>
+      <div className={embedded ? "w-full max-h-[72vh] flex flex-col rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 overflow-hidden font-sans" : "max-w-2xl w-full max-h-[90vh] flex flex-col rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 shadow-2xl overflow-hidden font-sans afrisos-desktop-modal"}>
         
         {/* EN-TÊTE MODALE */}
         <div className="shrink-0 p-5 sm:p-6 bg-[#141414] light:bg-[#FAF8F5] border-b border-[#2A2A2A] light:border-[#E5DFD5] flex items-center justify-between gap-3">

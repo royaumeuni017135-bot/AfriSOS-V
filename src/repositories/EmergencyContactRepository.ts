@@ -26,6 +26,17 @@ function normalizePhoneDigits(phone: string): string {
   return String(phone || '').replace(/[^0-9]/g, '');
 }
 
+/**
+ * Deux écritures du même numéro (« 0707070707 » vs « +225 07 07 07 07 07 »)
+ * doivent être reconnues comme le même proche : on compare les 8 derniers chiffres.
+ */
+function samePhoneDigits(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length < 8 || b.length < 8) return false;
+  return a.slice(-8) === b.slice(-8);
+}
+
 export class EmergencyContactRepository {
   private static getCurrentUid(): string {
     try {
@@ -144,6 +155,11 @@ export class EmergencyContactRepository {
     if (!assertEmailVerifiedForAction()) {
       return contacts;
     }
+    // Un numéro déjà présent n'est jamais ajouté une 2e fois.
+    const newDigits = normalizePhoneDigits(contact.phone);
+    if (newDigits && contacts.some((c) => samePhoneDigits(normalizePhoneDigits(c.phone), newDigits))) {
+      return contacts;
+    }
     const newContact: EmergencyContact = {
       ...contact,
       id: `cnt_${Date.now()}`,
@@ -222,7 +238,7 @@ export class EmergencyContactRepository {
         if (matchedLocalIndices.has(idx)) return false;
         if (loc.id === srv.id) return true;
         const locDigits = normalizePhoneDigits(loc.phone || '');
-        return Boolean(srvDigits && locDigits && srvDigits === locDigits);
+        return Boolean(srvDigits && locDigits && samePhoneDigits(srvDigits, locDigits));
       });
 
       if (localIdx !== -1) {
@@ -267,7 +283,18 @@ export class EmergencyContactRepository {
       });
     });
 
-    return result;
+    // Sécurité anti-doublon : un même id ou un même numéro n'apparaît qu'une seule fois.
+    const seenIds = new Set<string>();
+    const seenDigits: string[] = [];
+    return result.filter((c) => {
+      const d = normalizePhoneDigits(c.phone || '');
+      const isMasked = String(c.phone || '').includes('*');
+      if (seenIds.has(c.id)) return false;
+      if (d && !isMasked && seenDigits.some((x) => samePhoneDigits(x, d))) return false;
+      seenIds.add(c.id);
+      if (d && !isMasked) seenDigits.push(d);
+      return true;
+    });
   }
 
   static async syncWithServer(tokenOverride?: string): Promise<EmergencyContact[]> {
@@ -415,7 +442,7 @@ export class EmergencyContactRepository {
       const targetDigits = normalizePhoneDigits(contact.phone);
       const updated = currentContacts.map((c) => {
         const cDigits = normalizePhoneDigits(c.phone);
-        if (c.id === contact.id || (targetDigits && cDigits === targetDigits)) {
+        if (c.id === contact.id || (targetDigits && samePhoneDigits(cDigits, targetDigits))) {
           return {
             ...c,
             id: data.contactId || c.id,
@@ -428,7 +455,8 @@ export class EmergencyContactRepository {
         }
         return c;
       });
-      this.saveAll(updated);
+      const seenInviteIds = new Set<string>();
+      this.saveAll(updated.filter((c) => (seenInviteIds.has(c.id) ? false : (seenInviteIds.add(c.id), true))));
 
       return {
         ok: true,

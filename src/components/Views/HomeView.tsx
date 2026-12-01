@@ -99,6 +99,7 @@ import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territory
 import { CopilotService } from '../../services/CopilotService';
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
 import { getStoredPreferences } from '../../utils/storage';
+import { PREVIEW_POSTERLESS_VIDEOS } from '../../config/mediaPreview';
 
 interface HomeViewProps {
   user: SentinelleUser;
@@ -229,6 +230,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // États du fil et des données réelles
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [isLoadingMoreFeed, setIsLoadingMoreFeed] = useState(false);
+  // Nombre de cartes dessinées d'abord sur l'accueil (les autres arrivent avec « Voir plus ») : démarrage plus rapide
+  const HOME_FEED_FIRST_COUNT = 12;
+  const [homeFeedVisibleCount, setHomeFeedVisibleCount] = useState(HOME_FEED_FIRST_COUNT);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [activeFilter, setActiveFilter] = useState<FeedFilter>(initialFilter);
 
@@ -1165,7 +1169,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       const uploadRes = await MediaUploadService.uploadFile(quickMediaFile, folder);
       
       if (!uploadRes.success || !uploadRes.mediaUrl) {
-        throw new Error(uploadRes.error || "Échec du transfert média vers R2.");
+        throw new Error(uploadRes.error || "Échec du transfert média vers le stockage.");
       }
 
       const finalMediaUrl = uploadRes.mediaUrl;
@@ -1212,7 +1216,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         setIsPublishModalOpen(false);
         showToast('✅ Publication citoyenne partagée.');
       } else {
-        throw new Error(result.error || 'Erreur lors de la création Firestore.');
+        throw new Error(result.error || 'Erreur lors de la création.');
       }
     } catch (err: any) {
       console.error("[HomeView] handlePublishSubmit failed:", err);
@@ -1697,6 +1701,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
                           className="w-full h-full object-cover select-none" 
                         />
+                      ) : !PREVIEW_POSTERLESS_VIDEOS ? (
+                        <div className="w-full h-full bg-black" style={{ backgroundColor: '#09090b' }} />
                       ) : (
                         <video 
                           src={card.mediaUrl?.includes('#') ? card.mediaUrl : `${card.mediaUrl}#t=0.1`} 
@@ -1958,7 +1964,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Colonne verticale unique (style Instagram) */}
         <div className="flex flex-col space-y-4">
           {/* Publications et signalements du quartier en colonne verticale (l'annonce officielle épinglée est toujours en tête si active) */}
-          {unifiedFeedItems.map((item) => {
+          {unifiedFeedItems.slice(0, homeFeedVisibleCount).map((item) => {
             const inc = item.incidentData;
             const pubToRender: CitizenPublication = item.publicationData
               ? (Boolean(item.publicationData.isPinned) === Boolean(item.isPinned)
@@ -2054,12 +2060,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
           })}
 
           {/* « Voir plus » : charge 50 publications et signalements plus anciens */}
-          {(PublicationRepository.canLoadMoreFeed?.() || IncidentRepository.canLoadMoreFeed?.()) && (
+          {(unifiedFeedItems.length > homeFeedVisibleCount || PublicationRepository.canLoadMoreFeed?.() || IncidentRepository.canLoadMoreFeed?.()) && (
             <button
               type="button"
               data-testid="feed-load-more"
               disabled={isLoadingMoreFeed}
               onClick={() => {
+                if (unifiedFeedItems.length > homeFeedVisibleCount) {
+                  // D'abord, afficher les cartes déjà chargées ; on ne va chercher plus loin qu'ensuite
+                  setHomeFeedVisibleCount((n) => n + HOME_FEED_FIRST_COUNT);
+                  return;
+                }
                 setIsLoadingMoreFeed(true);
                 PublicationRepository.loadMoreFeed?.();
                 IncidentRepository.loadMoreFeed?.();

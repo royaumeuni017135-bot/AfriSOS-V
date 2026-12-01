@@ -29,6 +29,8 @@ import {
 const PUBLICATIONS_FEED_PAGE = 50;
 let publicationsFeedLimit = 100;
 let lastPublicationsSnapshotSize = 0;
+// Vrai dès que Firebase (serveur, pas la copie du téléphone) a répondu : évite d'afficher une publication supprimée qui n'existe plus.
+let serverFeedConfirmed = false;
 let publicationsFeedUnsubscribe: (() => void) | null = null;
 const PUBLICATIONS_STORAGE_KEY = 'afrisos_publications_v1';
 
@@ -404,6 +406,16 @@ export class PublicationRepository {
    * Initialise la synchronisation temps réel avec la collection Firestore globale /publications.
    * Firestore est l'unique source de vérité absolue.
    */
+  /** Vrai quand le serveur Firebase a confirmé la liste (sinon on n'a que la copie du téléphone, qui peut contenir des éléments supprimés). */
+  static hasServerConfirmedFeed(): boolean {
+    return serverFeedConfirmed;
+  }
+
+  /** Vrai seulement si l'écoute Firebase est active mais n'a pas encore répondu depuis le serveur. */
+  static isAwaitingServerConfirmation(): boolean {
+    return isFirestoreSubscribed && !serverFeedConfirmed;
+  }
+
   /** Vrai s'il y a probablement d'autres publications plus anciennes à charger (« Voir plus »). */
   static canLoadMoreFeed(): boolean {
     return lastPublicationsSnapshotSize >= publicationsFeedLimit;
@@ -431,6 +443,7 @@ export class PublicationRepository {
 
       publicationsFeedUnsubscribe = onSnapshot(pubCol, (snapshot) => {
         lastPublicationsSnapshotSize = snapshot.size;
+        if (!snapshot.metadata.fromCache) serverFeedConfirmed = true;
         
         if (snapshot.empty) {
           // Si Firestore renvoie une collection vide temporairement, ne pas écraser brutalement le cache local existant
@@ -500,7 +513,7 @@ export class PublicationRepository {
             mediaType: primaryMediaType,
             ...(primaryMediaUrl ? { mediaUrl: primaryMediaUrl } : {}),
             ...(normalizedMedia.length > 0 ? { media: normalizedMedia } : {}),
-            deliveryStatus: 'sent', // Confirmé par la base de données Firestore
+            deliveryStatus: 'sent', // Confirmé par la base de données
             likesCount: finalLikesCount,
             likedBy: finalLikedBy,
             dislikesCount: finalDislikesCount,
@@ -552,6 +565,7 @@ export class PublicationRepository {
         localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify(sorted));
         notifyListeners(sorted);
       }, (err) => {
+        serverFeedConfirmed = true; // ne pas bloquer l'affichage si l'écoute échoue
         console.error('[PUB_AUDIT] QUERY_ERROR:', err);
         console.warn('[PublicationRepository] Firestore realtime listener warning (mode cache local actif):', err);
       });
@@ -628,7 +642,7 @@ export class PublicationRepository {
       this.updateDeliveryStatus(initialPub.id, 'failed');
       return {
         success: false,
-        error: "Connexion à la base de données Firestore indisponible."
+        error: "Connexion à la base de données indisponible."
       };
     }
 
@@ -1248,7 +1262,7 @@ export class PublicationRepository {
         const pubRef = doc(db, 'publications', publicationId);
         const timeoutPromise = new Promise<never>((_, reject) => {
           timeoutId = setTimeout(() => {
-            const timeoutErr: any = new Error('Timeout suppression Firestore (10s)');
+            const timeoutErr: any = new Error('Timeout suppression (10s)');
             timeoutErr.code = 'delete-timeout';
             reject(timeoutErr);
           }, 10000);

@@ -1,4 +1,5 @@
 import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel, CitizenPublication } from '../types';
+import { getSosSendMode, setSosSendMode } from '../services/SosSendModeService';
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
 import { PublicationRepository } from '../repositories/PublicationRepository';
 import { UserRepository } from '../repositories/UserRepository';
@@ -133,6 +134,7 @@ export function buildCurrentUserPreferences() {
     navBarStyle: getInitialNavBarStyle(),
     appPrefs: getStoredPreferences(),
     notifPrefs: NotificationService.getPreferences(),
+    sosSendMode: getSosSendMode(),
     updatedAt: new Date().toISOString()
   }));
 }
@@ -206,6 +208,9 @@ if (typeof window !== 'undefined' && !(window as any).__afrisosNotifPrefsListene
   window.addEventListener('afrisos:nav-bar-style-changed', () => {
     scheduleCloudSettingsSync();
   });
+  window.addEventListener('afrisos:sos-send-mode-changed', () => {
+    scheduleCloudSettingsSync();
+  });
 }
 
 export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
@@ -267,6 +272,9 @@ export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('afrisos_preferences_updated', { detail: mergedApp }));
         }
+      }
+      if (effectivePrefs.sosSendMode === 'auto' || effectivePrefs.sosSendMode === 'manual') {
+        setSosSendMode(effectivePrefs.sosSendMode, { silent: true });
       }
       if (effectivePrefs.notifPrefs && typeof effectivePrefs.notifPrefs === 'object') {
         const currentNotif = NotificationService.getPreferences();

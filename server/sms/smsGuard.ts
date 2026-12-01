@@ -11,13 +11,15 @@
 
 export type SmsKind = "OTP" | "SOS" | "INVITE" | "FOUNDER_ALERT" | "TEST";
 export type SmsGuardStatus = "envoyé" | "simulé" | "ignoré" | "plafond" | "pause" | "échec";
-export type SmsGuardReason = "NOT_LIVE" | "TEST_ONLY" | "DAILY_CAP" | "NO_CREDIT" | "FAILED";
+export type SmsGuardReason = "NOT_LIVE" | "TEST_ONLY" | "DAILY_CAP" | "NO_CREDIT" | "RATE" | "BAD_NUMBER" | "FAILED";
 
 export interface SmsGuardResult {
   sent: boolean;
   status: SmsGuardStatus;
   reason?: SmsGuardReason;
   id?: string;
+  /** Code d'erreur du fournisseur (ex. POL1009), jamais de texte ni de numéro. */
+  providerCode?: string;
   /** Phrase honnête à montrer à l'utilisateur (français simple). */
   userMessage: string;
 }
@@ -25,7 +27,8 @@ export interface SmsGuardResult {
 export interface ProviderOutcome {
   id: string;
   status: string; // 'envoyé' | 'livré' | 'échec' | ...
-  reason?: "NO_CREDIT" | "RATE" | "OTHER";
+  reason?: "NO_CREDIT" | "RATE" | "BAD_NUMBER" | "OTHER";
+  code?: string;
 }
 
 export interface SmsGuardDeps {
@@ -41,12 +44,19 @@ export function digitsOf(v: string | undefined | null): string {
   return String(v ?? "").replace(/\D/g, "");
 }
 
+/** Compare deux numéros sur leurs 10 derniers chiffres (avec ou sans indicatif 225). */
+export function sameLocalNumber(a: string | undefined | null, b: string | undefined | null): boolean {
+  const x = digitsOf(a).slice(-10), y = digitsOf(b).slice(-10);
+  return x.length >= 8 && x === y;
+}
+
 export function readSmsMode(env: Record<string, string | undefined> = process.env) {
   const live = String(env.SMS_LIVE || "").trim().toLowerCase() === "true";
   const testOnly = digitsOf(env.SMS_TEST_ONLY_PHONE);
   const capRaw = Number(env.SMS_DAILY_GLOBAL_MAX);
   const dailyMax = Number.isFinite(capRaw) && capRaw >= 0 ? Math.floor(capRaw) : DEFAULT_DAILY_GLOBAL_MAX;
-  return { live, testOnly: testOnly || null, dailyMax };
+  const testOnlyList = String(env.SMS_TEST_ONLY_PHONE || "").split(/[,;]+/).map(digitsOf).filter((n) => n.length >= 8).slice(0, 5);
+  return { live, testOnly: testOnlyList[0] || testOnly || null, testOnlyList, dailyMax };
 }
 
 function dayKey(d: Date): string {
@@ -59,6 +69,8 @@ export function userMessageFor(status: SmsGuardStatus, reason?: SmsGuardReason):
     case "TEST_ONLY": return "Le SMS n'a pas été envoyé (mode test : seul le numéro de test reçoit les SMS).";
     case "DAILY_CAP": return "Le SMS n'a pas été envoyé : la limite quotidienne de SMS du service est atteinte.";
     case "NO_CREDIT": return "Le SMS n'a pas été envoyé : le service SMS est momentanément indisponible.";
+    case "RATE": return "Le SMS n'a pas été envoyé : trop de demandes en même temps. Réessaie dans un instant.";
+    case "BAD_NUMBER": return "Le SMS n'a pas été envoyé : le numéro est refusé par l'opérateur. Vérifie le numéro.";
     case "FAILED": return "Le SMS n'a pas pu être envoyé.";
     default: return status === "envoyé" ? "SMS envoyé." : "Le SMS n'a pas été envoyé.";
   }
@@ -109,7 +121,7 @@ async function releaseSlot(deps: SmsGuardDeps, now: Date): Promise<void> {
   } catch { /* sans gravité */ }
 }
 
-export async function guardedSmsSend(
+async function guardedSmsSendInner(
   deps: SmsGuardDeps,
   input: { kind: SmsKind; to: string; send: () => Promise<ProviderOutcome> }
 ): Promise<SmsGuardResult> {
@@ -129,7 +141,7 @@ export async function guardedSmsSend(
   }
 
   // 2. Mode test : seul le numéro de test reçoit (l'alerte d'intrusion fondateur est exemptée)
-  if (kind !== "FOUNDER_ALERT" && mode.testOnly && digitsOf(input.to) !== mode.testOnly) {
+  if (kind !== "FOUNDER_ALERT" && mode.testOnly && !(mode.testOnlyList.length ? mode.testOnlyList : [mode.testOnly]).some((n) => sameLocalNumber(input.to, n))) {
     console.log(`[SMS] ignoré (${kind}) vers ${masked} : mode test`);
     return mk("ignoré", "TEST_ONLY");
   }
@@ -185,7 +197,34 @@ export async function guardedSmsSend(
         console.error("[SMS] SOLDE ORANGE INSUFFISANT : achète des unités SMS (envois en pause 1 h).");
       }
     } catch { /* sans gravité */ }
-    return mk("échec", "NO_CREDIT");
+    return { ...mk("échec", "NO_CREDIT"), providerCode: out.code };
   }
-  return mk("échec", "FAILED");
+  if (out.reason === "RATE" || out.reason === "BAD_NUMBER") {
+    return { ...mk("échec", out.reason), providerCode: out.code };
+  }
+  return { ...mk("échec", "FAILED"), providerCode: out.code };
+}
+
+/** Journal des envois (Fondateur) : jamais de numéro complet ni de texte. Sans effet si la base est indisponible. */
+export async function recordSmsLog(deps: SmsGuardDeps, entry: { kind: SmsKind; to: string; result: SmsGuardResult; at?: Date }): Promise<void> {
+  try {
+    const masked = String(entry.to).replace(/.(?=.{2})/g, "*");
+    await deps.db.collection("smsLog").add({
+      at: (entry.at ?? new Date()).toISOString(),
+      kind: entry.kind,
+      status: entry.result.status,
+      reason: entry.result.reason ?? null,
+      code: entry.result.providerCode ?? null,
+      to: masked,
+    });
+  } catch { /* sans gravité */ }
+}
+
+export async function guardedSmsSend(
+  deps: SmsGuardDeps,
+  input: { kind: SmsKind; to: string; send: () => Promise<ProviderOutcome> }
+): Promise<SmsGuardResult> {
+  const result = await guardedSmsSendInner(deps, input);
+  await recordSmsLog(deps, { kind: input.kind, to: input.to, result, at: (deps.now ?? (() => new Date()))() });
+  return result;
 }

@@ -252,7 +252,8 @@ export async function createBusinessAccountFirestore(
   sector: SectorType,
   contactEmail: string,
   rccm?: string,
-  isSandbox?: boolean
+  isSandbox?: boolean,
+  sectorLabel?: string
 ): Promise<BusinessAccount> {
   if (ProSimulationService.isActive()) {
     return ProSimulationService.getMockData(ProSimulationService.getSimulationState()!).businessAccount!;
@@ -268,7 +269,7 @@ export async function createBusinessAccountFirestore(
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${token}`
     },
-    body: JSON.stringify({ name: companyName, sector, rccm, contactEmail })
+    body: JSON.stringify({ name: companyName, sector, sectorLabel: sector === 'Autre' ? (sectorLabel || '').trim() || undefined : undefined, rccm, contactEmail })
   });
 
   if (!response.ok) {
@@ -286,6 +287,7 @@ export async function createBusinessAccountFirestore(
     id: businessId,
     companyName: companyName.trim(),
     sector,
+    sectorLabel: sector === 'Autre' ? (sectorLabel || '').trim() || undefined : undefined,
     rccm: rccm?.trim() || undefined,
     fleetSize: 1,
     contactEmail: contactEmail.trim(),
@@ -697,6 +699,7 @@ export async function updateBusinessFirestore(
       businessId,
       companyName: updates.companyName,
       sector: updates.sector,
+      sectorLabel: updates.sector === 'Autre' ? updates.sectorLabel : undefined,
       description: updates.description,
       rccm: updates.rccm
     })
@@ -966,3 +969,32 @@ export function exportProDataToCSV(
 }
 
 
+
+/** Message à l'équipe (propriétaire / administrateur). Renvoie le nombre de membres prévenus. */
+export async function sendTeamMessageFirestore(businessId: string, message: string): Promise<number> {
+  if (!assertEmailVerifiedForAction()) throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+  const token = await getBearerToken();
+  const res = await fetch('/api/pro/team/notify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+    body: JSON.stringify({ businessId, message })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Impossible d'envoyer le message.");
+  return Number(data.sent || 0);
+}
+
+/** Couper / réactiver les messages d'équipe pour soi-même. */
+export async function setTeamMuteFirestore(businessId: string, muted: boolean): Promise<void> {
+  if (!assertEmailVerifiedForAction()) throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+  const token = await getBearerToken();
+  const res = await fetch('/api/pro/team/mute', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+    body: JSON.stringify({ businessId, muted })
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Erreur lors de la mise à jour.');
+  }
+}

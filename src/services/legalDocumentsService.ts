@@ -24,7 +24,7 @@ AfriSOS est une application de sécurité citoyenne en Côte d'Ivoire : elle per
 
 # 2. Les informations que nous utilisons
 ## Votre compte
-- Votre adresse e-mail et votre mot de passe (le mot de passe est géré par Google Firebase : AfriSOS ne peut jamais le lire).
+- Votre adresse e-mail et votre mot de passe (le mot de passe est géré par un service d'authentification sécurisé : AfriSOS ne peut jamais le lire).
 - Si vous vous connectez avec Google : votre nom et votre photo de profil fournis par Google.
 - Votre pseudonyme public, votre avatar, votre ville et votre courte présentation (bio).
 - Votre numéro de téléphone, uniquement si vous choisissez de le lier à votre compte. Il n'est pas gardé en clair : nous conservons seulement une empreinte non réversible et les 3 derniers chiffres.
@@ -38,7 +38,7 @@ AfriSOS est une application de sécurité citoyenne en Côte d'Ivoire : elle per
 - Un lien de partage de position expire automatiquement après quelques heures. Une invitation à un contact de confiance expire au bout de 48 heures.
 - Vous pouvez refuser l'accès à la position dans les réglages de votre téléphone. Certaines fonctions ne marcheront alors plus.
 ## Photos, vidéos et sons
-Les médias que vous ajoutez à un signalement ou une publication sont enregistrés sur un service de stockage sécurisé (Cloudflare R2).
+Les médias que vous ajoutez à un signalement ou une publication sont enregistrés sur un service de stockage sécurisé.
 
 # 3. Pourquoi nous les utilisons
 - Faire fonctionner l'application : connexion, carte, signalements, SOS, notifications.
@@ -52,17 +52,16 @@ Nous ne vendons pas vos données et nous ne faisons pas de publicité ciblée av
 Dans l'espace public (publications, commentaires, signalements), vous apparaissez sous votre pseudonyme et votre avatar. Votre nom réel et votre adresse e-mail ne sont pas montrés aux autres citoyens. Les équipes d'AfriSOS peuvent consulter les informations nécessaires pour modérer, protéger la communauté et répondre à une urgence.
 
 # 5. L'assistant Raphaël (intelligence artificielle)
-Quand vous parlez à Raphaël, vos messages sont envoyés à Google (service Gemini) pour produire une réponse. Si vous êtes connecté, votre conversation est enregistrée pour vous la retrouver sur vos appareils : elle n'est lisible que par vous. N'écrivez pas d'informations très sensibles (mot de passe, numéro de carte). Raphaël peut se tromper : vérifiez toujours ses conseils, surtout en cas d'urgence.
+Quand vous parlez à Raphaël, vos messages sont envoyés à un service d'intelligence artificielle pour produire une réponse. Si vous êtes connecté, votre conversation est enregistrée pour vous la retrouver sur vos appareils : elle n'est lisible que par vous. N'écrivez pas d'informations très sensibles (mot de passe, numéro de carte). Raphaël peut se tromper : vérifiez toujours ses conseils, surtout en cas d'urgence.
 
 # 6. Qui reçoit des informations (services techniques)
 AfriSOS fait appel à des prestataires techniques, uniquement pour faire marcher l'application :
-- Google (Firebase : connexion et base de données ; Gemini : assistant ; Google Fonts).
-- Cloudflare (stockage des photos, vidéos et sons).
-- L'hébergeur du serveur d'AfriSOS (Render).
-- Resend (envoi de certains e-mails de sécurité et d'information).
-- Orange (envoi de SMS, quand cette fonction est activée).
-- OpenStreetMap, ArcGIS, OSRM et Open-Meteo (fonds de carte, adresses, itinéraires, météo) : ils reçoivent les coordonnées nécessaires à la carte demandée.
-- DiceBear (génération des avatars).
+- Des services d'authentification, de base de données et d'hébergement sécurisés.
+- Un service de stockage sécurisé (photos, vidéos et sons).
+- Un service d'intelligence artificielle (assistant Raphaël).
+- Des services d'envoi d'e-mails et de SMS (messages de sécurité et d'information, quand cette fonction est activée).
+- Des services de cartographie, d'adresses, d'itinéraires et de météo : ils reçoivent les coordonnées nécessaires à la carte demandée.
+- Un service de génération d'avatars.
 - Les services de notification de votre navigateur ou de votre téléphone (notifications push).
 Ces prestataires ne reçoivent que ce qui est utile à leur service. Certains sont situés hors de Côte d'Ivoire. Nous ne communiquons vos informations à une autorité que si la loi nous y oblige.
 
@@ -236,7 +235,7 @@ export async function publishLegalDocument(
   authorName: string = 'Fondateur'
 ): Promise<number> {
   if (!isFirestore(db)) {
-    throw new Error("Firestore n'est pas initialisé.");
+    throw new Error("La base de données n'est pas initialisée.");
   }
   const ref = doc(db, 'legalDocuments', docId);
   const snap = await getDoc(ref);

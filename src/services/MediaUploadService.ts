@@ -221,7 +221,7 @@ export class MediaUploadService {
         console.log('[MEDIA] AUTH_NOT_READY');
         return { 
           success: false, 
-          error: 'Authentification requise : Aucun utilisateur Firebase valide.',
+          error: 'Authentification requise : Aucun utilisateur valide.',
           technicalDetail: 'No valid authUser or authUser.uid found'
         };
       }
@@ -239,7 +239,7 @@ export class MediaUploadService {
           console.log('[MEDIA] AUTH_NOT_READY');
           return { 
             success: false, 
-            error: 'Échec de l\'authentification: Token Firebase introuvable ou expiré.',
+            error: 'Échec de l\'authentification: Session introuvable ou expirée.',
             technicalDetail: 'Empty or invalid Firebase ID token'
           };
         }
@@ -247,7 +247,7 @@ export class MediaUploadService {
         console.log('[MEDIA] AUTH_NOT_READY');
         return { 
           success: false, 
-          error: `Impossible de récupérer le token Firebase: ${tokErr?.message || 'Erreur inconnue'}`,
+          error: `Impossible de récupérer la session: ${tokErr?.message || 'Erreur inconnue'}`,
           technicalDetail: `getIdToken exception: ${tokErr?.message}`
         };
       }
@@ -322,7 +322,7 @@ export class MediaUploadService {
         console.error('[MEDIA] PRESIGNED_FAIL:', status, errJson);
 
         let userError = `erreur signature (${status})`;
-        if (status === 403) userError = 'refus de signature R2 (403)';
+        if (status === 403) userError = 'refus de signature (403)';
         else if (status === 401) userError = 'non autorisé (401)';
         else if (status === 400) userError = errJson.error || 'paramètres invalides (400)';
 
@@ -357,7 +357,7 @@ export class MediaUploadService {
             const globalPercent = Math.round(30 + (rawPercent * 0.7)); 
             if (isVideo) {
               console.log(`[VIDEO_PROGRESS] ${rawPercent}% (Global: ${globalPercent}%)`);
-              onProgress?.(`Envoi de la vidéo vers R2 (${rawPercent}%)...`, globalPercent);
+              onProgress?.(`Envoi de la vidéo vers le stockage (${rawPercent}%)...`, globalPercent);
             } else {
               console.log(`[MEDIA_PROGRESS] ${rawPercent}% (Global: ${globalPercent}%)`);
               onProgress?.(`Envoi de la photo (${rawPercent}%)...`, globalPercent);
@@ -431,9 +431,9 @@ export class MediaUploadService {
             });
           } else {
             console.error(`[MEDIA] R2_PUT_FAIL Status: ${xhr.status}`);
-            let statusText = 'refus de signature R2 (403)';
+            let statusText = 'refus de signature (403)';
             if (xhr.status !== 403) {
-              statusText = xhr.status === 429 ? 'limite atteinte, nouvel essai' : `erreur R2 (${xhr.status})`;
+              statusText = xhr.status === 429 ? 'limite atteinte, nouvel essai' : `erreur de stockage (${xhr.status})`;
             }
             resolve({
               success: false,

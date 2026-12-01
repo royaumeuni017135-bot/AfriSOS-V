@@ -19,7 +19,7 @@ import {
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, getDocFromServer, deleteDoc, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 import { PasswordChallengeModal } from '../components/modals/PasswordChallengeModal';
-import { getAccountPasswordInfo, PW_STEP_OK_KEY } from '../services/AccountPasswordService';
+import { fetchPasswordPrefs, getAccountPasswordInfo, PW_STEP_OK_KEY } from '../services/AccountPasswordService';
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore, getFirebaseConfigStatus } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
@@ -47,6 +47,7 @@ export interface SystemConfig {
   appleLoginEnabled: boolean;
   emailLoginEnabled?: boolean;
   phoneLoginEnabled?: boolean;
+  phoneLinkEnabled?: boolean;
   signupEnabled: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
@@ -74,6 +75,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   appleLoginEnabled: true,
   emailLoginEnabled: true,
   phoneLoginEnabled: false,
+  phoneLinkEnabled: false,
   signupEnabled: true,
   maintenanceMode: false,
   maintenanceMessage: "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment.",
@@ -299,7 +301,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let cancelled = false;
     (async () => {
       try {
-        if (!firebaseUser || systemConfig.googleLoginEnabled === false) {
+        if (!firebaseUser) {
+          if (!cancelled) setPendingPasswordChallenge(false);
+          return;
+        }
+        const r = await firebaseUser.getIdTokenResult();
+        if (r.signInProvider === 'custom') {
+          // Connexion par numéro : le SERVEUR dit si le mot de passe est demandé (choix de la personne, désactivé par défaut).
+          let pending = false;
+          try { pending = (await fetchPasswordPrefs()).pending; } catch { pending = false; }
+          if (!cancelled) setPendingPasswordChallenge(pending);
+          return;
+        }
+        if (systemConfig.googleLoginEnabled === false) {
           if (!cancelled) setPendingPasswordChallenge(false);
           return;
         }
@@ -308,12 +322,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!cancelled) setPendingPasswordChallenge(false);
           return;
         }
-        const r = await firebaseUser.getIdTokenResult();
         if (r.signInProvider !== 'google.com') {
           if (!cancelled) setPendingPasswordChallenge(false);
           return;
         }
-        const ok = localStorage.getItem(PW_STEP_OK_KEY) === `${firebaseUser.uid}:${r.claims?.auth_time}`;
+        const ok0 = localStorage.getItem(PW_STEP_OK_KEY) === `${firebaseUser.uid}:${r.claims?.auth_time}`;
+        // Choix de la personne : mot de passe après Google désactivé dans les Réglages ?
+        let googleAsked = true;
+        if (!ok0) { try { googleAsked = (await fetchPasswordPrefs()).google; } catch { googleAsked = true; } }
+        const ok = ok0 || !googleAsked;
         if (!cancelled) setPendingPasswordChallenge(!ok);
       } catch {
         if (!cancelled) setPendingPasswordChallenge(false);
@@ -1134,7 +1151,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (!isFirebaseConfigured || !auth) {
       console.error('[Firebase Auth] Erreur critique : Configuration Firebase non disponible.', configStatus);
-      setAuthError('Configuration Firebase non disponible.');
+      setAuthError('Configuration de connexion non disponible.');
       return;
     }
 
@@ -1326,7 +1343,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return "Connexion réseau indisponible. Vérifiez votre connexion internet.";
     }
     if (code === 'auth/operation-not-allowed') {
-      return "La connexion par e-mail/mot de passe n'est pas encore activée sur le projet Firebase.";
+      return "La connexion par e-mail/mot de passe n'est pas encore activée sur le projet.";
     }
     return err?.message || "Une erreur est survenue lors de l'authentification.";
   };
@@ -1345,7 +1362,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     validatePasswordFormat(rawPassword);
 
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     try {
@@ -1384,7 +1401,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     validatePasswordFormat(rawPassword);
 
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     try {
@@ -1421,7 +1438,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     validatePasswordFormat(rawPassword);
 
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     // Essayer de vérifier les méthodes d'abord si supporté
@@ -1461,7 +1478,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const sendPasswordReset = async (rawEmail: string): Promise<{ success: boolean; message: string }> => {
     const email = validateEmailFormat(rawEmail);
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     // Chemin 1 : e-mail envoyé par AfriSOS (expéditeur « AfriSOS »). Secours : e-mail Firebase.
@@ -1633,7 +1650,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error("La connexion par téléphone est actuellement désactivée par le fondateur.");
     }
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     const normalized = normalizeIvorianPhoneNumber(phoneNumber);
@@ -1965,7 +1982,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const isPermDenied = code.includes('permission-denied') || String(founderSyncErr?.message || '').toLowerCase().includes('permission');
             throw new Error(
               isPermDenied
-                ? "Échec de l'enregistrement de la bio publique du Fondateur (publicConfig/founderProfile) : permission Firestore refusée."
+                ? "Échec de l'enregistrement de la bio publique du Fondateur (publicConfig/founderProfile) : permission refusée."
                 : `Échec de l'enregistrement du profil public Fondateur (publicConfig/founderProfile) : ${founderSyncErr?.message || 'erreur inconnue'}`
             );
           }

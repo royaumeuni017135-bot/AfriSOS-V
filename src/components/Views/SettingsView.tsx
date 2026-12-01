@@ -2143,7 +2143,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <span className="text-xs font-bold text-[#171513] dark:text-white block mt-0.5">
                   {isDemoModeActive 
                     ? 'Activé (14 incidents de test visibles)' 
-                    : 'Désactivé (Données réelles Firestore uniquement)'}
+                    : 'Désactivé (Données réelles uniquement)'}
                 </span>
               </div>
               <button

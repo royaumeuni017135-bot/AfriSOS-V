@@ -91,9 +91,9 @@ service cloud.firestore {
       let newCount = request.resource.data.get(countField, 0);
       let delta = newCount - resource.data.get(countField, 0);
       return (
-        (added == selfSet && removed.size() == 0 && (delta == 1 || newCount == newSet.size())) ||
-        (removed == selfSet && added.size() == 0 && (delta == -1 || newCount == newSet.size())) ||
-        (added.size() == 0 && removed.size() == 0 && (delta == 0 || newCount == newSet.size()))
+        (added == selfSet && removed.size() == 0 && (delta == 1 || (newCount == newSet.size() && delta <= 1))) ||
+        (removed == selfSet && added.size() == 0 && (delta == -1 || (newCount == newSet.size() && delta <= 1))) ||
+        (added.size() == 0 && removed.size() == 0 && (delta == 0 || (newCount == newSet.size() && delta <= 1)))
       );
     }
 
@@ -278,6 +278,11 @@ service cloud.firestore {
         allow read, write: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
       }
 
+      // Subcollection profileFavorites : favoris du Profil synchronisés entre téléphones (propriétaire seulement)
+      match /profileFavorites/{placeId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+
       // Subcollection raphaelData (lecture et écriture propriétaire/fondateur)
       match /raphaelData/{docId} {
         allow read, write: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
@@ -327,6 +332,9 @@ service cloud.firestore {
           request.resource.data.get('confirmationsCount', 0) >= 0 &&
           request.resource.data.get('confirmationsCount', 0) <= 1 &&
           request.resource.data.get('contestationsCount', 0) == 0 &&
+          request.resource.data.get('confirmerIds', []).size() <= 1 &&
+          request.resource.data.get('confirmerIds', []).hasOnly([request.auth.uid]) &&
+          request.resource.data.get('contesterIds', []).size() == 0 &&
           request.resource.data.get('sentinelConfirmerIds', []).size() == 0 &&
           request.resource.data.get('confidenceStatus', 'en_verification') != 'CONFIRMED' &&
           request.resource.data.get('confidenceStatus', 'en_verification') != 'confirme' &&
@@ -387,6 +395,8 @@ service cloud.firestore {
           (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', '')) &&
           request.resource.data.likesCount == 0 &&
           request.resource.data.dislikesCount == 0 &&
+          request.resource.data.get('likedBy', []).size() == 0 &&
+          request.resource.data.get('dislikedBy', []).size() == 0 &&
           request.resource.data.commentsCount == 0 &&
           request.resource.data.get('caption', '').size() <= 5000
         )
@@ -1232,6 +1242,8 @@ service cloud.firestore {
     // Coffre des variables (serveur seulement) : aucun accès depuis l'application
     match /founderVault/{docId} { allow read, write: if false; }
     match /founderVaultAudit/{docId} { allow read, write: if false; }
+    // Codes cadeau (serveur seulement) : aucun accès depuis l'application
+    match /giftCodes/{docId} { allow read, write: if false; }
   }
 }
 

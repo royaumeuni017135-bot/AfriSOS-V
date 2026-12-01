@@ -309,7 +309,7 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_cpt_1',
         question: 'Comment créer ou connecter mon compte Google ?',
-        answer: 'Accédez aux Paramètres ou cliquez sur « Se connecter avec Google ». Votre authentification est assurée instantanément par Google et Firebase Authentication, garantissant la synchronisation de vos points, badges et historique.',
+        answer: 'Accédez aux Paramètres ou cliquez sur « Se connecter avec Google ». Votre authentification est assurée instantanément par Google, garantissant la synchronisation de vos points, badges et historique.',
         keywords: ['connexion google', 'créer compte', 'se connecter', 'authentification', 'login']
       },
       {
@@ -444,7 +444,7 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
  */
 export async function saveFaqSettings(categories: FAQCategoryData[]): Promise<void> {
   if (!isFirestore(db)) {
-    throw new Error("Firestore n'est pas initialisé.");
+    throw new Error("La base de données n'est pas initialisée.");
   }
   const ref = doc(db, 'appSettings', 'faq');
   await setDoc(ref, {

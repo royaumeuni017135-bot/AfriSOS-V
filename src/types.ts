@@ -656,14 +656,16 @@ export interface Transaction {
 }
 
 export type BusinessType = 'INDIVIDUAL_PRO' | 'COMPANY' | 'FLEET';
-export type SectorType = 'Transport' | 'Livraison' | 'VTC' | 'Taxi' | 'Logistique' | 'Autre';
-export type VehicleType = 'Taxi' | 'VTC' | 'Moto' | 'Voiture' | 'Camion' | 'Livraison' | 'Autre';
+export type SectorType = 'Transport' | 'Livraison' | 'VTC' | 'Taxi' | 'Logistique' | 'Autre' | 'Ecole' | 'Sante' | 'Gardiennage' | 'Commerce' | 'Association' | 'BTP' | 'Agriculture';
+export type VehicleType = 'Taxi' | 'VTC' | 'Moto' | 'Voiture' | 'Camion' | 'Livraison' | 'Autre' | 'Bus' | 'Ambulance' | 'Poste' | 'Boutique' | 'Groupe' | 'Engin' | 'Parcelle';
 export type MemberRole = 'OWNER' | 'ADMIN' | 'FIELD_ORGANIZER' | 'MEMBER';
 
 export interface BusinessAccount {
   id: string;
   companyName: string;
   sector: SectorType;
+  /** Nom du secteur écrit par l'utilisateur quand le secteur est « Autre » */
+  sectorLabel?: string;
   rccm?: string;
   taxId?: string;
   fleetSize: number;
