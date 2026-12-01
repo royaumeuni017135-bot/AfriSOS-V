@@ -91,3 +91,39 @@ test("9. les alertes publiées restent lisibles par tous, invités compris", asy
   await assertSucceeds(getDocs(query(collection(alice(), "alerts"), where("createdBy", "==", "alice"))));
   await assertFails(getDocs(collection(anon(), "alerts")));
 });
+
+// ---- Anti fausses confirmations / faux « j'aime » (listes de votes vides à la création) ----
+const carolDb = async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "users/carol"), { displayName: "Carol", role: "USER", email: "c@x.com", publicPseudo: "Carol_1" });
+  });
+  return env.authenticatedContext("carol", { email: "c@x.com", email_verified: true }).firestore();
+};
+const newIncident = (extra = {}) => ({
+  authorId: "carol", authorName: "Carol_1", authorPseudo: "Carol_1",
+  confirmationsCount: 0, contestationsCount: 0, confirmerIds: [], contesterIds: [], sentinelConfirmerIds: [],
+  confidenceStatus: "en_verification", description: "Test", ...extra,
+});
+const newPublication = (extra = {}) => ({
+  authorId: "carol", authorName: "Carol_1", authorPseudo: "Carol_1",
+  likesCount: 0, dislikesCount: 0, commentsCount: 0, likedBy: [], dislikedBy: [], caption: "Test", ...extra,
+});
+
+test("10. contrôle : un citoyen peut créer un incident normal (listes de votes vides)", async () => {
+  await assertSucceeds(setDoc(doc(await carolDb(), "incidents/ok1"), newIncident()));
+});
+test("11. un citoyen ne peut pas créer un incident avec de faux identifiants dans confirmerIds", async () => {
+  const fake = Array.from({ length: 50 }, (_, i) => `faux${i}`);
+  await assertFails(setDoc(doc(await carolDb(), "incidents/bad1"), newIncident({ confirmerIds: fake })));
+});
+test("12. un citoyen ne peut pas créer un incident avec des contestations déjà présentes", async () => {
+  await assertFails(setDoc(doc(await carolDb(), "incidents/bad2"), newIncident({ contesterIds: ["faux1"] })));
+});
+test("13. contrôle : un citoyen peut créer une publication normale (aucun j'aime)", async () => {
+  await assertSucceeds(setDoc(doc(await carolDb(), "publications/ok1"), newPublication()));
+});
+test("14. un citoyen ne peut pas créer une publication avec de faux « j'aime »", async () => {
+  const fake = Array.from({ length: 50 }, (_, i) => `faux${i}`);
+  await assertFails(setDoc(doc(await carolDb(), "publications/bad1"), newPublication({ likedBy: fake })));
+  await assertFails(setDoc(doc(await carolDb(), "publications/bad2"), newPublication({ dislikedBy: fake })));
+});
