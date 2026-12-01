@@ -5,6 +5,8 @@ import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { ProtectionGiftService, giftShareText, type GiftSummary } from '../../services/ProtectionGiftService';
 
 const AMOUNTS = [50, 100, 200, 500];
+export const GIFT_CUSTOM_MIN = 20;
+export const GIFT_CUSTOM_MAX = 2000;
 
 /** Cadeau de protection : offrir des jetons à un proche (code à partager) ou entrer un code reçu. Caché tant que le module est inactif. */
 export const ProtectionGiftCard: React.FC = () => {
@@ -13,6 +15,7 @@ export const ProtectionGiftCard: React.FC = () => {
   const enabled = !isGuest && !!firebaseUser && isModuleVisible('protection_gifts');
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(100);
+  const [customAmount, setCustomAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<{ code: string; tokens: number } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -27,7 +30,15 @@ export const ProtectionGiftCard: React.FC = () => {
 
   if (!enabled) return null;
 
+  const amountOk = Number.isInteger(amount) && amount >= GIFT_CUSTOM_MIN && amount <= GIFT_CUSTOM_MAX;
+  const pickCustom = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 4);
+    setCustomAmount(digits);
+    if (digits) setAmount(Number(digits));
+  };
+
   const create = async () => {
+    if (!amountOk) { setMsg({ ok: false, text: `Choisis entre ${GIFT_CUSTOM_MIN} et ${GIFT_CUSTOM_MAX} jetons.` }); return; }
     setBusy(true); setMsg(null);
     try {
       const r = await ProtectionGiftService.createTokenGift(amount);
@@ -80,12 +91,19 @@ export const ProtectionGiftCard: React.FC = () => {
             <p className="text-xs font-bold">Offrir des jetons à un proche</p>
             <div className="flex flex-wrap gap-2">
               {AMOUNTS.map((a) => (
-                <button key={a} type="button" onClick={() => setAmount(a)} aria-pressed={amount === a}
+                <button key={a} type="button" onClick={() => { setAmount(a); setCustomAmount(''); }} aria-pressed={amount === a}
                   className={`px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${amount === a ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-gray-300 dark:border-gray-700'}`}>{a} jetons</button>
               ))}
             </div>
-            <button type="button" disabled={busy} onClick={create} className="block w-[88%] mx-auto min-h-[44px] rounded-xl bg-[#D4AF37] text-black text-xs font-black cursor-pointer disabled:opacity-40">
-              {busy ? 'Patiente…' : `Créer un cadeau de ${amount} jetons`}
+            <input
+              type="text" inputMode="numeric" data-testid="gift-custom-amount"
+              value={customAmount} onChange={(e) => pickCustom(e.target.value)}
+              placeholder={`Ou écris le nombre de jetons (${GIFT_CUSTOM_MIN} à ${GIFT_CUSTOM_MAX})`}
+              aria-label="Nombre de jetons à offrir"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 text-sm"
+            />
+            <button type="button" disabled={busy || !amountOk} onClick={create} className="block w-[88%] mx-auto min-h-[44px] rounded-xl bg-[#D4AF37] text-black text-xs font-black cursor-pointer disabled:opacity-40">
+              {busy ? 'Patiente…' : amountOk ? `Créer un cadeau de ${amount} jetons` : 'Montant invalide'}
             </button>
             <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">Les jetons sont retirés de ton portefeuille tout de suite. Si personne n'utilise le code, tu peux annuler et les récupérer.</p>
             {created && (

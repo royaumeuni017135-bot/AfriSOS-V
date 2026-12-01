@@ -918,7 +918,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                   </button>
                 )}
 
-                {/* Chasseur d'arnaques (Scam Hunter) - Bêta */}
+                {/* Chasseur d'arnaques (Scam Hunter) */}
                 {isScamHunterActive && onOpenScamReport && (
                   <button
                     onClick={() => {
@@ -935,9 +935,6 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Chasseur d'arnaques
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-600 dark:text-amber-400">
-                            BÊTA
                           </span>
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
