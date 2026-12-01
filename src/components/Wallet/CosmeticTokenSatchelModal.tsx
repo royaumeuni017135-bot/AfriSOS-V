@@ -241,7 +241,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   // Si le module est masqué pour les citoyens et que l'utilisateur n'est pas fondateur
   if ((satchelStatus === 'HIDDEN' || !isCitizenVisible) && !userIsFounder) {
     return (
-      <div data-desktop-overlay="true" className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in select-none">
+      <div data-desktop-overlay="true" className="fixed inset-0 z-[10050] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in select-none">
         <div className="w-full max-w-md bg-white dark:bg-[#141414] text-gray-900 dark:text-white rounded-3xl border-2 border-amber-400 dark:border-[#D4AF37]/50 p-6 shadow-2xl text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-[#D4AF37] border border-amber-500/30 flex items-center justify-center mx-auto">
             <Lock className="w-6 h-6" />
@@ -362,7 +362,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   };
 
   return (
-    <div data-desktop-overlay="true" className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md p-3 sm:p-4 animate-in fade-in select-none">
+    <div data-desktop-overlay="true" className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md p-3 sm:p-4 animate-in fade-in select-none">
       <div className="w-full max-w-lg bg-white dark:bg-[#0E0E0E] text-gray-900 dark:text-white rounded-t-[2.5rem] sm:rounded-3xl border-2 border-amber-400 dark:border-[#D4AF37]/50 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] font-sans afrisos-desktop-modal">
         
         {/* HEADER DE LA SACOCHE */}
