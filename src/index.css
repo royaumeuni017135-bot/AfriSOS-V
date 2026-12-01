@@ -448,6 +448,12 @@
   color: #6D28D9 !important; /* Rich Dark Purple */
 }
 
+/* Boutons en dégradé rouge (ex. DÉCLENCHER LE SOS RÉEL) : texte blanc obligatoire */
+.light button[class*="from-red-"],
+.light button[class*="from-red-"] * {
+  color: #FFFFFF !important;
+}
+
 /* Exception: colored status buttons, badges and pill tags must preserve white text */
 .light [class*="bg-red-"] .text-white,
 .light [class*="bg-red-"].text-white,
