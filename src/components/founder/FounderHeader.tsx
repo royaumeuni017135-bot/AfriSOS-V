@@ -15,8 +15,12 @@ import {
   Wrench, 
   MessageSquare, 
   Briefcase,
-  Crown
+  Crown,
+  ListChecks,
+  X
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { EnvCheckCard } from './EnvCheckCard';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { FounderTab } from './founderTypes';
 import { SmsCounterButton } from './SmsCounter';
@@ -49,6 +53,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   hideBackButton = false
 }) => {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [isEnvOpen, setIsEnvOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const { counts } = useFounderPendingCounts();
 
@@ -223,6 +228,41 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
         <div className="min-w-[40px] min-h-[44px] flex items-center justify-center">
           <SmsCounterButton inline />
         </div>
+
+        {/* État des variables Render (présente / manquante) : accès rapide, protégé par le code du coffre */}
+        <button
+          type="button"
+          onClick={() => setIsEnvOpen(true)}
+          data-testid="founder-env-btn"
+          className="min-w-[40px] min-h-[44px] flex items-center justify-center cursor-pointer text-[#8A6A12] dark:text-[#D4AF37] active:scale-95 transition-all"
+          title="État des variables (présente / manquante)"
+          aria-label="État des variables"
+        >
+          <ListChecks className="w-5 h-5" />
+        </button>
+        {isEnvOpen && typeof document !== 'undefined' && createPortal(
+          <div
+            data-testid="founder-env-modal"
+            className="fixed inset-0 z-[10000] bg-black/70 flex items-center justify-center p-3"
+            onClick={() => setIsEnvOpen(false)}
+          >
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl" onClick={e => e.stopPropagation()}>
+              <div className="flex justify-end mb-1">
+                <button
+                  type="button"
+                  onClick={() => setIsEnvOpen(false)}
+                  aria-label="Fermer"
+                  data-testid="founder-env-close"
+                  className="p-2 rounded-full bg-white/90 text-black cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <EnvCheckCard />
+            </div>
+          </div>,
+          document.body
+        )}
 
         {/* Theme Toggle Button (36px visual box inside 44px touch target) */}
         <button

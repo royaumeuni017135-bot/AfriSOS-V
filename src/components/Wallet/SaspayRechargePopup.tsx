@@ -6,6 +6,27 @@ export const TOPUP_ORDER_KEY = 'afrisos_saspay_pending_topup';
 const QUICK_AMOUNTS = [500, 1000, 2000, 5000];
 const MIN_AMOUNT = 200;
 const MAX_AMOUNT = 200000;
+/** Au-delà de ce délai, une attente de paiement est abandonnée (la page de paiement a été fermée). */
+export const PENDING_MAX_MS = 20 * 60 * 1000;
+
+/** Lit la commande en attente ; efface les attentes périmées ou d'ancien format. */
+export function readPendingOrder(now: number = Date.now()): string | null {
+  try {
+    const raw = localStorage.getItem(TOPUP_ORDER_KEY);
+    if (!raw) return null;
+    let parsed: any = null;
+    try { parsed = JSON.parse(raw); } catch { parsed = null; }
+    if (parsed && typeof parsed.id === 'string' && typeof parsed.at === 'number' && now - parsed.at < PENDING_MAX_MS) {
+      return parsed.id;
+    }
+    localStorage.removeItem(TOPUP_ORDER_KEY);
+  } catch { /* stockage indisponible */ }
+  return null;
+}
+
+function clearPendingOrder() {
+  try { localStorage.removeItem(TOPUP_ORDER_KEY); } catch { /* ignoré */ }
+}
 
 async function authedFetch(path: string, init?: { method?: string; body?: unknown }) {
   const user = getAuth().currentUser;
@@ -50,8 +71,7 @@ export const SaspayRechargePopup: React.FC<Props> = ({ isOpen, onClose, onManual
         const st = await authedFetch('/api/saspay/status');
         if (cancelled) return;
         setEnabled(Boolean(st.data?.enabled));
-        let pending: string | null = null;
-        try { pending = localStorage.getItem(TOPUP_ORDER_KEY); } catch { /* stockage indisponible */ }
+        const pending = readPendingOrder();
         if (pending && st.data?.enabled) setWaiting(true);
       } catch {
         if (!cancelled) setEnabled(false);
@@ -67,22 +87,21 @@ export const SaspayRechargePopup: React.FC<Props> = ({ isOpen, onClose, onManual
     let stopped = false;
     let tries = 0;
     const tick = async () => {
-      let orderId: string | null = null;
-      try { orderId = localStorage.getItem(TOPUP_ORDER_KEY); } catch { /* ignoré */ }
+      const orderId = readPendingOrder();
       if (!orderId) { setWaiting(false); return; }
       tries += 1;
       try {
         const r = await authedFetch('/api/saspay/confirm', { method: 'POST', body: { orderId } });
         if (stopped) return;
         if (r.data?.state === 'PAID') {
-          try { localStorage.removeItem(TOPUP_ORDER_KEY); } catch { /* ignoré */ }
+          clearPendingOrder();
           setWaiting(false);
           setFeedback({ type: 'success', message: r.data.message || 'Paiement reçu : crédit ajouté.' });
           onPaid?.();
           return;
         }
       } catch { /* on réessaie */ }
-      if (tries >= 150) setWaiting(false);
+      if (tries >= 150) { clearPendingOrder(); setWaiting(false); }
     };
     void tick();
     const id = window.setInterval(tick, 4000);
@@ -106,7 +125,7 @@ export const SaspayRechargePopup: React.FC<Props> = ({ isOpen, onClose, onManual
         setFeedback({ type: 'error', message: r.data?.error || r.data?.message || 'Le paiement n\'a pas pu démarrer.' });
         return;
       }
-      try { localStorage.setItem(TOPUP_ORDER_KEY, String(r.data.orderId)); } catch { /* ignoré */ }
+      try { localStorage.setItem(TOPUP_ORDER_KEY, JSON.stringify({ id: String(r.data.orderId), at: Date.now() })); } catch { /* ignoré */ }
       window.open(String(r.data.checkoutUrl), '_blank', 'noopener');
       setWaiting(true);
     } catch (e: any) {
@@ -178,6 +197,16 @@ export const SaspayRechargePopup: React.FC<Props> = ({ isOpen, onClose, onManual
               <div className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" /> En attente de ton paiement… ton crédit s'ajoutera tout seul.
               </div>
+            )}
+            {waiting && (
+              <button
+                type="button"
+                data-testid="saspay-topup-cancel-wait"
+                onClick={() => { clearPendingOrder(); setWaiting(false); setFeedback(null); }}
+                className="w-full text-[11px] font-bold underline text-[var(--text-secondary)] cursor-pointer"
+              >
+                J'ai fermé la page de paiement : annuler et recommencer
+              </button>
             )}
           </div>
         ) : (
