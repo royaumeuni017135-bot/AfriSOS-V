@@ -996,7 +996,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
         {/* Notice Toast */}
         {noticeMessage && (
-          <div className="mb-3 p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C6D14] text-xs font-semibold flex items-center justify-between gap-2 animate-in fade-in">
+          <div className="mb-3 p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#5C4508] text-xs font-bold flex items-center justify-between gap-2 animate-in fade-in">
             <div className="flex items-center gap-2">
               <AlertOctagon className="w-4 h-4 shrink-0 text-[#D4AF37] light:text-[#8C6D14]" />
               <span>{noticeMessage}</span>
@@ -1058,7 +1058,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
               {/* Bouton de synchronisation offline si réseau revenu */}
               {activeSOS.status === 'QUEUED_OFFLINE' && (
-                <div className="flex items-center justify-between p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs">
+                <div className="flex items-center justify-between p-2 rounded-xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/30 light:border-amber-400 text-amber-400 light:text-amber-900 text-xs">
                   <span className="text-[11px]">En attente de connexion pour transmission centrale.</span>
                   <button
                     onClick={handleRetrySync}
@@ -1181,7 +1181,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                         )}
                       </div>
                       {!isOnline && currentContact.whatsappEnabled && (
-                        <p className="text-[9px] font-mono text-amber-500 text-center">
+                        <p className="text-[9px] font-mono text-amber-500 light:text-amber-900 text-center">
                           ℹ️ WhatsApp est désactivé hors ligne (SMS disponible).
                         </p>
                       )}
@@ -1326,7 +1326,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   </div>
                 )}
                 {smsNotice && (
-                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/30 light:border-amber-400 text-xs font-semibold text-amber-200 light:text-amber-950">
                     {smsNotice}
                   </div>
                 )}
@@ -1345,12 +1345,12 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   </div>
                 )}
                 {!auth?.currentUser && (
-                  <p data-testid="sos-guest-warning" className="text-[9px] font-mono text-amber-500 bg-amber-500/10 p-1.5 rounded-xl border border-amber-500/30 text-center font-bold">
+                  <p data-testid="sos-guest-warning" className="text-[9px] font-mono text-amber-500 light:text-amber-900 bg-amber-500/10 light:bg-amber-50 p-1.5 rounded-xl border border-amber-500/30 light:border-amber-400 text-center font-bold">
                     ⚠️ Vous n'êtes pas connecté : l'alerte reste sur ce téléphone et n'est pas transmise au réseau. Utilisez les boutons SMS/WhatsApp et appelez les secours.
                   </p>
                 )}
                 {!hasRealGps && (
-                  <p className="text-[9px] font-mono text-amber-500 bg-amber-500/10 p-1.5 rounded-xl border border-amber-500/30 text-center font-bold">
+                  <p className="text-[9px] font-mono text-amber-500 light:text-amber-900 bg-amber-500/10 light:bg-amber-50 p-1.5 rounded-xl border border-amber-500/30 light:border-amber-400 text-center font-bold">
                     ⚠️ Position GPS indisponible : les messages d'alerte SOS seront envoyés sans lien de cartographie.
                   </p>
                 )}
@@ -2111,7 +2111,7 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
                 className={`p-3 rounded-xl text-xs font-bold border ${
                   status === 'VERIFIED'
                     ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                    : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                    : 'bg-amber-500/15 light:bg-amber-50 border-amber-500/40 light:border-amber-400 text-amber-300 light:text-amber-900'
                 }`}
               >
                 {feedback}
@@ -2121,7 +2121,7 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
             {expired && status === 'PENDING' ? (
               <div
                 data-testid="confirm-contact-expired"
-                className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold"
+                className="p-3.5 rounded-2xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/30 light:border-amber-400 text-amber-300 light:text-amber-900 text-xs font-semibold"
               >
                 Ce lien de confirmation a expiré (validité 48h). Demande à {inviterName} de te renvoyer une invitation.
               </div>
