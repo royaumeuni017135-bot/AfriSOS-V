@@ -518,18 +518,12 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       const dev = deviceStatus || await DeviceStatusService.getDeviceStatus();
 
       let ensuredShareId = activeShareId;
-      if (!ensuredShareId && pos && pos.locationAvailable) {
-        try {
-          const shared = await ShareLocationService.createShare(
-            pos,
-            auth?.currentUser?.uid || user.id,
-            firstNameOnly,
-            60
-          );
-          ensuredShareId = shared.shareId;
-          setActiveShareId(shared.shareId);
-        } catch {}
-      }
+      // Le lien de suivi se crée en même temps que l'enregistrement du SOS (plus de temps perdu à attendre).
+      const sharePromise: Promise<string | null> = (!ensuredShareId && pos && pos.locationAvailable)
+        ? ShareLocationService.createShare(pos, auth?.currentUser?.uid || user.id, firstNameOnly, 60)
+            .then((shared) => shared.shareId as string)
+            .catch(() => null)
+        : Promise.resolve(null);
 
       const created = await SOSRepository.triggerSOS({
         emergencyType: selectedEmergencyType,
@@ -539,6 +533,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
         emergencyContactsNotified: contacts.map(c => c.id)
       });
 
+      const newShareId = await sharePromise;
+      if (newShareId) {
+        ensuredShareId = newShareId;
+        setActiveShareId(newShareId);
+      }
       if (ensuredShareId) {
         created.shareId = ensuredShareId;
         SOSRepository.setActiveSOS(created);
@@ -546,10 +545,15 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
       setActiveSOS(created);
       setContactNotifications({});
+      setNoticeMessage("✅ SOS enregistré. Alerte de tes proches en cours…");
+      setIsLoadingStatus(false);
+      setIsTriggering(false);
 
       let sentCount = 0;
       const isOnlineNow = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
 
+      // L'envoi aux proches (SMS, notification) se fait en arrière-plan : l'écran n'attend plus.
+      void (async () => {
       if (isOnlineNow) {
         let token = '';
         if (auth?.currentUser && typeof auth.currentUser.getIdToken === 'function') {
@@ -655,6 +659,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       } else {
         setNoticeMessage(SOS_NO_AUTO_SMS_MESSAGE);
       }
+      })().catch((bgErr) => console.warn('[SOSModal] Background notify error:', bgErr));
     } catch (e) {
       console.error('[SOSModal] Trigger error:', e);
       setNoticeMessage("Échec du déclenchement SOS. Veuillez réessayer.");
