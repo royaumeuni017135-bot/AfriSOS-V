@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { PUBLIC_SEO_PAGES } from '../../config/publicSeoPages';
 import { 
   X, 
   User, 
@@ -174,6 +176,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const [isZoneMetricsExpanded, setIsZoneMetricsExpanded] = useState(false);
   const [expandedCountry, setExpandedCountry] = useState<string>('CI');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isPublicPagesOpen, setIsPublicPagesOpen] = useState(false);
   const [inactiveNotice, setInactiveNotice] = useState<string | null>(null);
 
   const filteredIvorianCities = useMemo(() => {
@@ -294,6 +297,8 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showSupportChat = showSectionAppSupport && checkDrawerVisible('support_chat');
   const showPwa = showSectionAppSupport && effectiveIsSuperFounder && checkDrawerVisible('pwa_diagnostic');
   const showFounder = effectiveIsSuperFounder && checkDrawerVisible('founder_throne');
+  // Pages publiques (SEO) : raccourcis réservés au Fondateur, sous « Diagnostic PWA »
+  const showPublicPages = showSectionAppSupport && effectiveIsSuperFounder;
 
   // Disable background scrolling when drawer is open
   useEffect(() => {
@@ -322,7 +327,40 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  const publicPagesModal = isPublicPagesOpen && showPublicPages && typeof document !== 'undefined' ? createPortal(
+    <div
+      data-testid="public-pages-modal"
+      data-desktop-overlay="true"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+      onClick={() => setIsPublicPagesOpen(false)}
+    >
+      <div
+        className="w-full max-w-sm rounded-3xl bg-[#0B0B0C] light:bg-white border border-[#D4AF37]/40 p-5 space-y-3 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-black text-white light:text-[#171513]">Pages publiques</h3>
+          <button type="button" onClick={() => setIsPublicPagesOpen(false)} aria-label="Fermer" className="px-3 py-1.5 rounded-full bg-white/10 light:bg-black/5 text-xs font-bold text-white light:text-[#171513] cursor-pointer">Fermer ✕</button>
+        </div>
+        <p className="text-[11px] text-gray-400 light:text-[#6B6661]">Ces pages sont lues par Google. Touche pour les ouvrir dans un nouvel onglet.</p>
+        {PUBLIC_SEO_PAGES.map((pg) => (
+          <button
+            key={pg.path}
+            type="button"
+            data-testid={`public-page-${pg.path.slice(1)}`}
+            onClick={() => { try { window.open(pg.path, '_blank', 'noopener'); } catch { window.location.assign(pg.path); } }}
+            className="w-full min-h-[44px] px-4 rounded-xl bg-[#D4AF37] text-black text-xs font-black text-left flex items-center justify-between cursor-pointer active:scale-95 transition-all"
+          >
+            <span>{pg.label}</span>
+            <span className="font-mono text-[10px] opacity-70">{pg.path}</span>
+          </button>
+        ))}
+      </div>
+    </div>,
+    document.body
+  ) : null;
+
+  if (!isOpen) return publicPagesModal;
 
   return (
     <div className="drawer fixed inset-0 z-[9999] flex animate-in fade-in duration-200">
@@ -1165,6 +1203,27 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                   </button>
                 )}
 
+                {/* Pages publiques (SEO) — Fondateur seulement */}
+                {showPublicPages && (
+                  <button
+                    type="button"
+                    data-testid="drawer-public-pages"
+                    onClick={() => setIsPublicPagesOpen(true)}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-colors shrink-0">
+                        <Globe className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">Pages publiques</span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">À propos, FAQ… (visibles par Google)</span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
               </div>
             </div>
           )}
@@ -1255,6 +1314,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           setShowCityMenu(false);
         }}
       />
+      {publicPagesModal}
     </div>
   );
 };
