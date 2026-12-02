@@ -2063,49 +2063,49 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
   return (
     <div
       data-testid="trusted-contact-confirm-page"
-      className="h-[100vh] h-[100dvh] min-h-[100vh] min-h-[100dvh] afrisos-dvh afrisos-ios-dvh afrisos-min-dvh afrisos-ios-min-dvh overflow-y-auto bg-[#0A0A0A] text-white flex items-center justify-center p-4"
+      className="h-[100vh] h-[100dvh] min-h-[100vh] min-h-[100dvh] afrisos-dvh afrisos-ios-dvh afrisos-min-dvh afrisos-ios-min-dvh overflow-y-auto bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-md rounded-3xl bg-[#141414] border border-white/10 p-6 shadow-2xl space-y-5">
+      <div className="w-full max-w-md rounded-3xl bg-[#141414] light:bg-white border border-white/10 light:border-[#E5E0D5] p-6 shadow-2xl space-y-5">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-6 h-6 text-[#D4AF37]" />
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#D4AF37]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] light:text-[#8A6A12]">
               AfriSOS • Cercle de confiance
             </p>
-            <h1 className="text-base font-black text-white">
+            <h1 className="text-base font-black text-white light:text-[#171513]">
               Confirmation de contact d'urgence
             </h1>
           </div>
         </div>
 
         {loading ? (
-          <div className="py-6 text-center text-xs text-gray-400">
+          <div className="py-6 text-center text-xs text-gray-400 light:text-[#4A4540]">
             Vérification du lien d'invitation...
           </div>
         ) : error ? (
           <div
             data-testid="confirm-contact-error"
-            className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold"
+            className="p-4 rounded-2xl bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-400 text-red-300 light:text-red-900 text-xs font-semibold"
           >
             {error}
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-2">
+            <div className="p-4 rounded-2xl bg-black/40 light:bg-[#F6F1E6] border border-white/10 light:border-[#E5E0D5] space-y-2">
               <p
                 data-testid="confirm-contact-headline"
-                className="text-sm font-bold text-white leading-snug"
+                className="text-sm font-bold text-white light:text-[#171513] leading-snug"
               >
                 {inviterName} souhaite t'ajouter comme contact de confiance AfriSOS
               </p>
               {contactName && (
-                <p className="text-xs text-gray-400">
-                  Contact concerné : <strong className="text-gray-200">{contactName}</strong>
+                <p className="text-xs text-gray-400 light:text-[#4A4540]">
+                  Contact concerné : <strong className="text-gray-200 light:text-[#171513]">{contactName}</strong>
                 </p>
               )}
-              <p className="text-xs text-gray-400 leading-relaxed">
+              <p className="text-xs text-gray-400 light:text-[#4A4540] leading-relaxed">
                 En acceptant, tu pourras être prévenu(e) uniquement si {inviterName} déclenche une alerte SOS d'urgence. Tu peux refuser ou te retirer à tout moment.
               </p>
             </div>
@@ -2115,7 +2115,7 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
                 data-testid="confirm-contact-feedback"
                 className={`p-3 rounded-xl text-xs font-bold border ${
                   status === 'VERIFIED'
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    ? 'bg-emerald-500/15 light:bg-emerald-50 border-emerald-500/40 light:border-emerald-600 text-emerald-300 light:text-emerald-900'
                     : 'bg-amber-500/15 light:bg-amber-50 border-amber-500/40 light:border-amber-400 text-amber-300 light:text-amber-900'
                 }`}
               >
@@ -2146,14 +2146,14 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
                   data-testid="confirm-contact-refuse-btn"
                   disabled={submitting}
                   onClick={() => handleDecision('refuse')}
-                  className="py-3 px-4 rounded-2xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 font-black text-xs transition-all cursor-pointer disabled:opacity-50"
+                  className="py-3 px-4 rounded-2xl bg-red-600/20 light:bg-red-50 hover:bg-red-600/30 border border-red-500/40 light:border-red-500 text-red-300 light:text-red-800 font-black text-xs transition-all cursor-pointer disabled:opacity-50"
                 >
                   Je refuse
                 </button>
               </div>
             ) : status === 'VERIFIED' ? (
               <div className="space-y-3">
-                <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                <div className="p-3.5 rounded-2xl bg-emerald-500/10 light:bg-emerald-50 border border-emerald-500/30 light:border-emerald-600 text-emerald-300 light:text-emerald-900 text-xs font-semibold flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>Statut actuel : Vérifié. Tu fais partie du Cercle de confiance de {inviterName}.</span>
                 </div>
@@ -2162,7 +2162,7 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
                   data-testid="confirm-contact-withdraw-btn"
                   disabled={submitting}
                   onClick={() => handleDecision('withdraw')}
-                  className="w-full py-2.5 px-4 rounded-2xl bg-red-600/15 hover:bg-red-600/25 border border-red-500/30 text-red-300 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
+                  className="w-full py-2.5 px-4 rounded-2xl bg-red-600/15 light:bg-red-50 hover:bg-red-600/25 border border-red-500/30 light:border-red-500 text-red-300 light:text-red-800 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
                 >
                   Me retirer du cercle de confiance
                 </button>
@@ -2170,13 +2170,22 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
             ) : (
               <div
                 data-testid="confirm-contact-opted-out"
-                className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold"
+                className="p-3.5 rounded-2xl bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-400 text-red-300 light:text-red-900 text-xs font-semibold"
               >
                 Statut actuel : Refusé / Retiré. Tu ne recevras aucun SMS d'alerte SOS pour ce contact.
               </div>
             )}
           </div>
         )}
+
+        <button
+          type="button"
+          data-testid="confirm-contact-back-btn"
+          onClick={() => { window.location.assign('/'); }}
+          className="w-full py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#c29f2f] text-black font-black text-xs transition-all cursor-pointer"
+        >
+          ← Retour à AfriSOS
+        </button>
       </div>
     </div>
   );
