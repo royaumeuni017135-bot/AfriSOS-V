@@ -1,3 +1,4 @@
+import { readMaintenanceCache, writeMaintenanceCache } from '../utils/maintenance';
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { setCachedPublicId } from '../services/PublicIdService';
 import { 
@@ -51,6 +52,9 @@ export interface SystemConfig {
   signupEnabled: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
+  /** Maintenance programmée (dates ISO) : réellement active entre les deux. */
+  maintenanceStartAt?: string | null;
+  maintenanceEndAt?: string | null;
   topupEnabled: boolean;
   sovereignSignalEnabled: boolean;
   globalBanner: {
@@ -227,6 +231,8 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   isGuest: boolean;
   systemConfig: SystemConfig;
+  /** Vrai dès que l'état réel de l'application (maintenance…) est connu du serveur. */
+  systemConfigLoaded: boolean;
   raphaelConfig: RaphaelConfig;
   accountNotice: { kind: 'SUSPENDED' | 'TRASHED'; message: string } | null;
   dismissAccountNotice: () => void;
@@ -284,7 +290,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<SentinelleUser>(GUEST_USER);
   const [isGuest, setIsGuest] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(true);
-  const [systemConfig, setSystemConfig] = useState<SystemConfig>(DEFAULT_SYSTEM_CONFIG);
+  // Démarre avec le dernier état connu de la maintenance : l'écran s'affiche tout de suite, sans attendre le réseau.
+  const [systemConfig, setSystemConfig] = useState<SystemConfig>(() => ({ ...DEFAULT_SYSTEM_CONFIG, ...(readMaintenanceCache() || {}) } as SystemConfig));
+  const [systemConfigLoaded, setSystemConfigLoaded] = useState(false);
   const [raphaelConfig, setRaphaelConfig] = useState<RaphaelConfig>(DEFAULT_RAPHAEL_CONFIG);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
@@ -684,13 +692,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (isFirestore(db)) {
       const systemRef = doc(db, 'publicConfig', 'system');
       const unsubSystem = onSnapshot(systemRef, (snap) => {
-        if (snap.exists()) {
-          setSystemConfig({ ...DEFAULT_SYSTEM_CONFIG, ...snap.data() });
-        } else {
-          setSystemConfig(DEFAULT_SYSTEM_CONFIG);
-        }
+        const next = snap.exists() ? { ...DEFAULT_SYSTEM_CONFIG, ...snap.data() } : DEFAULT_SYSTEM_CONFIG;
+        setSystemConfig(next as SystemConfig);
+        writeMaintenanceCache(next as any);
+        // « Chargé » = réponse réelle du serveur (une copie ancienne gardée dans le téléphone ne compte pas).
+        if (!snap.metadata.fromCache) setSystemConfigLoaded(true);
       }, (err) => {
         console.warn('[AuthContext] System config subscription error:', err);
+        setSystemConfigLoaded(true);
       });
 
       const raphaelRef = doc(db, 'publicConfig', 'raphael');
@@ -709,6 +718,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         unsubRaphael();
       };
     }
+    setSystemConfigLoaded(true);
   }, []);
 
   // Reactive Security Guard for disabled providers or blocked signups (real-time eviction)
@@ -2041,6 +2051,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: !isGuest && user.id !== GUEST_USER_ID,
         isGuest,
         systemConfig,
+        systemConfigLoaded,
         raphaelConfig,
         signInWithGoogle,
         signInWithApple,
