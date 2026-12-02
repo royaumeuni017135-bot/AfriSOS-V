@@ -14,7 +14,7 @@ export interface PublicPage {
   body: string; // HTML déjà sûr (écrit ici, aucune donnée utilisateur)
 }
 
-const SAFETY_NOTICE = `<p class="note"><strong>Important :</strong> AfriSOS ne remplace jamais les secours officiels. En cas de danger immédiat, appelez d'abord les services d'urgence (police, pompiers, SAMU).</p>`;
+export const SAFETY_NOTICE = `<p class="note"><strong>Important :</strong> AfriSOS ne remplace jamais les secours officiels. En cas de danger immédiat, appelez d'abord les services d'urgence (police, pompiers, SAMU).</p>`;
 
 export const PUBLIC_PAGES: PublicPage[] = [
   {
