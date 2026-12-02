@@ -1,0 +1,10 @@
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const s = readFileSync('src/components/founder/FounderHeader.tsx','utf8');
+assert.match(s,/founder-header-actions/);
+assert.match(s,/basis-full sm:basis-0/);
+assert.match(s,/data-testid="founder-env-btn"/);
+assert.match(s,/data-testid="founder-switches-btn"/);
+assert.match(s,/founder-header-title/);
+assert.doesNotMatch(s,/min-w-\[44px\] min-h-\[44px\] w-11 h-11/);
+console.log('ok');
