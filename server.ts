@@ -3,7 +3,8 @@ import { publicErrorMessage } from "./server/security/publicError";
 import { registerSaspayWebhook, registerSaspayRoutes, SASPAY_MODULE_ID } from "./server/saspay";
 import { validateSchedule } from "./src/utils/maintenance";
 import { FOUNDER_SWITCHES, configValue, moduleValue, validateSwitchChange } from "./server/founderSwitches";
-import { PUBLIC_PAGES, isPrivatePath, isKnownSpaPath, isWwwHost, isNonProductionHost, buildRobotsTxt, buildSitemapXml, renderPublicPage, renderNotFoundPage } from "./server/seoPages";
+import { PUBLIC_PAGES, SAFETY_NOTICE, isPrivatePath, isKnownSpaPath, isWwwHost, isNonProductionHost, buildRobotsTxt, buildSitemapXml, renderPublicPage, renderNotFoundPage } from "./server/seoPages";
+import { applyOverrides, htmlToText, sanitizeOverride, pathKey, type OverrideMap } from "./server/seoPagesEdit";
 import { anonymousAuthorLabel, AUTHOR_IDENTITY_FIELDS_TO_REMOVE } from "./server/security/anonymizeAuthor";
 import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
 import express from "express";
@@ -414,9 +415,26 @@ app.get("/sitemap.xml", (req, res) => {
   if (isNonProductionHost(req.headers.host)) return res.status(404).type("text/plain").send("Not found");
   res.type("application/xml; charset=utf-8").send(buildSitemapXml(new Date().toISOString().slice(0, 10)));
 });
+// Textes modifiés par le Fondateur (publicConfig/seoPages), relus au plus toutes les 60 s ; en cas de souci on garde les textes d'origine.
+let seoOverridesCache: { at: number; data: OverrideMap } = { at: 0, data: {} };
+async function getSeoOverrides(force = false): Promise<OverrideMap> {
+  if (!force && Date.now() - seoOverridesCache.at < 60_000) return seoOverridesCache.data;
+  try {
+    if (!adminDb) return seoOverridesCache.data;
+    const snap = await adminDb.collection("publicConfig").doc("seoPages").get();
+    const pages = snap.exists ? (snap.data()?.pages || {}) : {};
+    seoOverridesCache = { at: Date.now(), data: pages as OverrideMap };
+  } catch (err) {
+    console.warn("[SEO] lecture des textes modifiés impossible:", (err as any)?.message || err);
+    seoOverridesCache = { ...seoOverridesCache, at: Date.now() };
+  }
+  return seoOverridesCache.data;
+}
 for (const seoPage of PUBLIC_PAGES) {
-  app.get([seoPage.path, `${seoPage.path}/`], (_req, res) => {
-    res.type("text/html; charset=utf-8").send(renderPublicPage(seoPage));
+  app.get([seoPage.path, `${seoPage.path}/`], async (_req, res) => {
+    const overrides = await getSeoOverrides();
+    const page = applyOverrides(PUBLIC_PAGES, overrides, SAFETY_NOTICE).find((p) => p.path === seoPage.path) || seoPage;
+    res.type("text/html; charset=utf-8").send(renderPublicPage(page));
   });
 }
 const PORT = Number(process.env.PORT) || 3000;
@@ -14749,6 +14767,52 @@ app.post("/api/founder/switches", async (req, res) => {
 });
 
 // ── « Tableau rapide » (lecture seule, Fondateur seulement) ──
+// Pages publiques : le Fondateur lit / modifie les textes (vérification serveur, texte simple converti en HTML sûr)
+app.get("/api/founder/seo-pages", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  const overrides = await getSeoOverrides(true);
+  return res.json({
+    success: true,
+    pages: PUBLIC_PAGES.map((p) => {
+      const o = overrides[pathKey(p.path)];
+      const custom = Boolean(o && o.bodyText);
+      return {
+        path: p.path,
+        customized: custom,
+        title: custom ? o!.title : p.title,
+        description: custom ? o!.description : p.description,
+        heading: custom ? o!.heading : p.heading,
+        bodyText: custom ? o!.bodyText : htmlToText(p.body, SAFETY_NOTICE),
+        original: { title: p.title, description: p.description, heading: p.heading, bodyText: htmlToText(p.body, SAFETY_NOTICE) }
+      };
+    })
+  });
+});
+app.post("/api/founder/seo-pages", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const path = String(req.body?.path || "");
+    const page = PUBLIC_PAGES.find((p) => p.path === path);
+    if (!page) return res.status(400).json({ success: false, error: "Page inconnue." });
+    const key = pathKey(page.path);
+    if (req.body?.reset === true) {
+      await adminDb.collection("publicConfig").doc("seoPages").set({ pages: { [key]: FieldValue.delete() } }, { merge: true });
+    } else {
+      const clean = sanitizeOverride(req.body);
+      if (!clean.ok) return res.status(400).json({ success: false, error: clean.error });
+      await adminDb.collection("publicConfig").doc("seoPages").set(
+        { pages: { [key]: { ...clean.value, updatedAt: new Date().toISOString() } } }, { merge: true });
+    }
+    await getSeoOverrides(true);
+    return res.json({ success: true });
+  } catch (err) {
+    console.error("[SEO] enregistrement impossible:", (err as any)?.message || err);
+    return res.status(500).json({ success: false, error: "Enregistrement impossible." });
+  }
+});
+
 app.get("/api/founder/quick-status", async (req, res) => {
   const f = await verifyFounderAuth(req);
   if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
