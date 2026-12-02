@@ -12,6 +12,7 @@ interface SmsStatus {
   sent30d: number;
   byKind: Record<string, number>;
   recent: Array<{ at: string; kind: string; status: string; reason: string | null; code: string | null; to: string }>;
+  smsServerEnabled?: boolean;
   plan: { source: string; units: number | null; expiresAt: string | null; status: string; offerName: string; error?: string };
 }
 
@@ -84,6 +85,7 @@ const SmsCounterModal: React.FC<{ initial: SmsStatus | null; onClose: () => void
   const [units, setUnits] = useState('');
   const [expires, setExpires] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
+  const [switchMsg, setSwitchMsg] = useState('');
 
   const refresh = useCallback(async () => {
     setBusy(true); setError(null);
@@ -101,6 +103,26 @@ const SmsCounterModal: React.FC<{ initial: SmsStatus | null; onClose: () => void
       if (!res.ok || !data?.success) throw new Error(data?.error || 'Erreur');
       setMsg('Forfait enregistré.'); await refresh();
     } catch (e: any) { setMsg(e?.message || 'Erreur'); }
+  };
+
+  const toggleCitizens = async () => {
+    if (!s) return;
+    const next = !s.smsServerEnabled;
+    setBusy(true); setSwitchMsg('');
+    try {
+      const u = auth?.currentUser;
+      if (!u) throw new Error('Non connecté');
+      const token = await u.getIdToken();
+      const res = await fetch('/api/founder/sms-server-enabled', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ enabled: next })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) throw new Error(data?.error || 'Erreur');
+      await refresh();
+      setSwitchMsg(next ? 'SMS activés pour les citoyens.' : 'SMS désactivés pour les citoyens.');
+    } catch (e: any) { setSwitchMsg(e?.message || 'Erreur'); } finally { setBusy(false); }
   };
 
   const d = daysLeft(s?.plan.expiresAt ?? null);
@@ -121,6 +143,25 @@ const SmsCounterModal: React.FC<{ initial: SmsStatus | null; onClose: () => void
 
         {s && (
           <>
+            <div data-testid="sms-citizens-switch" className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${s.smsServerEnabled ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-white/5 border-white/10'}`}>
+              <div className="min-w-0">
+                <p className="text-xs font-black">SMS pour les citoyens</p>
+                <p className="text-[10px] text-gray-400">SOS et invitations des comptes normaux. {s.smsServerEnabled ? 'Activé.' : 'Désactivé : seul le Fondateur envoie.'}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!s.smsServerEnabled}
+                data-testid="sms-citizens-toggle"
+                disabled={busy}
+                onClick={toggleCitizens}
+                className={`shrink-0 min-w-[64px] min-h-[36px] px-3 rounded-full text-[11px] font-black cursor-pointer disabled:opacity-50 ${s.smsServerEnabled ? 'bg-emerald-500 text-black' : 'bg-gray-600 text-white'}`}
+              >
+                {s.smsServerEnabled ? 'ACTIVÉ' : 'COUPÉ'}
+              </button>
+            </div>
+            {switchMsg && <p data-testid="sms-citizens-msg" className="text-[11px] text-emerald-400">{switchMsg}</p>}
+
             <div className={`p-3 rounded-xl border ${lvl === 'bad' ? 'bg-red-500/10 border-red-500/40' : lvl === 'warn' ? 'bg-amber-500/10 border-amber-500/40' : 'bg-white/5 border-white/10'}`}>
               <p className="text-[11px] text-gray-400">Restants ({s.plan.source === 'orange' ? 'lus chez Orange' : s.plan.source === 'manuel' ? 'saisis à la main' : 'inconnus'})</p>
               <p className="text-2xl font-black">{s.plan.units === null ? '—' : s.plan.units} <span className="text-xs font-bold text-gray-400">SMS</span></p>
