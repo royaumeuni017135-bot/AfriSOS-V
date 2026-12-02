@@ -1,6 +1,7 @@
 import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
 import { publicErrorMessage } from "./server/security/publicError";
 import { registerSaspayWebhook, registerSaspayRoutes, SASPAY_MODULE_ID } from "./server/saspay";
+import { validateSchedule } from "./src/utils/maintenance";
 import { FOUNDER_SWITCHES, configValue, moduleValue, validateSwitchChange } from "./server/founderSwitches";
 import { PUBLIC_PAGES, isPrivatePath, isKnownSpaPath, isWwwHost, isNonProductionHost, buildRobotsTxt, buildSitemapXml, renderPublicPage, renderNotFoundPage } from "./server/seoPages";
 import { anonymousAuthorLabel, AUTHOR_IDENTITY_FIELDS_TO_REMOVE } from "./server/security/anonymizeAuthor";
@@ -14685,9 +14686,33 @@ app.get("/api/founder/switches", async (req, res) => {
       }
       switches.push({ key: d.key, label: d.label, help: d.help, value, sensitive: Boolean(d.sensitive) });
     }
-    return res.json({ success: true, switches });
+    const sch = typeof cfg.maintenanceStartAt === "string" && typeof cfg.maintenanceEndAt === "string"
+      ? { startAt: cfg.maintenanceStartAt, endAt: cfg.maintenanceEndAt } : null;
+    return res.json({ success: true, switches, maintenanceSchedule: sch });
   } catch (e: any) {
     console.error("[founder-switches]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+// Maintenance programmée : le Fondateur choisit un début et une fin ; elle s'applique réellement entre les deux.
+app.post("/api/founder/maintenance-schedule", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const now = new Date().toISOString();
+    if (req.body?.clear === true) {
+      await adminDb.collection("publicConfig").doc("system").set(
+        { maintenanceStartAt: null, maintenanceEndAt: null, updatedAt: now }, { merge: true });
+      return res.json({ success: true, maintenanceSchedule: null });
+    }
+    const v = validateSchedule(req.body?.startAt, req.body?.endAt, Date.now());
+    if (v.ok === false) return res.status(400).json({ success: false, error: v.error });
+    await adminDb.collection("publicConfig").doc("system").set(
+      { maintenanceStartAt: v.startAt, maintenanceEndAt: v.endAt, updatedAt: now }, { merge: true });
+    return res.json({ success: true, maintenanceSchedule: { startAt: v.startAt, endAt: v.endAt } });
+  } catch (e: any) {
+    console.error("[maintenance-schedule]", e?.message || e);
     return res.status(500).json({ success: false, error: "Erreur serveur." });
   }
 });

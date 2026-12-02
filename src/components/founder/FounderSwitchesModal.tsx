@@ -5,11 +5,11 @@ import { auth } from '../../config/firebase';
 
 interface SwitchRow { key: string; label: string; help: string; value: boolean; sensitive: boolean }
 
-async function call(method: 'GET' | 'POST', body?: unknown): Promise<any> {
+async function call(method: 'GET' | 'POST', body?: unknown, path = '/api/founder/switches'): Promise<any> {
   const u = auth?.currentUser;
   if (!u) throw new Error('Non connecté');
   const token = await u.getIdToken();
-  const res = await fetch('/api/founder/switches', {
+  const res = await fetch(path, {
     method,
     headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined
@@ -26,10 +26,15 @@ export const FounderSwitchesModal: React.FC<{ onClose: () => void }> = ({ onClos
   const [confirmKey, setConfirmKey] = useState('');
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
+  const [schedule, setSchedule] = useState<{ startAt: string; endAt: string } | null>(null);
+  const [maintOpen, setMaintOpen] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const [startAt, setStartAt] = useState('');
+  const [endAt, setEndAt] = useState('');
 
   const load = useCallback(async () => {
     setError('');
-    try { setRows((await call('GET')).switches as SwitchRow[]); }
+    try { const d = await call('GET'); setRows(d.switches as SwitchRow[]); setSchedule(d.maintenanceSchedule || null); }
     catch (e: any) { setError(e?.message || 'Erreur'); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -44,7 +49,33 @@ export const FounderSwitchesModal: React.FC<{ onClose: () => void }> = ({ onClos
     finally { setBusyKey(''); }
   };
 
+  const saveSchedule = async () => {
+    setBusyKey('maintenanceMode'); setMsg(''); setError('');
+    try {
+      const s = new Date(startAt); const e = new Date(endAt);
+      if (isNaN(s.getTime()) || isNaN(e.getTime())) throw new Error('Choisis un début et une fin.');
+      await call('POST', { startAt: s.toISOString(), endAt: e.toISOString() }, '/api/founder/maintenance-schedule');
+      await load();
+      setMaintOpen(false); setPlanning(false);
+      setMsg('Maintenance programmée.');
+    } catch (err: any) { setError(err?.message || 'Erreur'); }
+    finally { setBusyKey(''); }
+  };
+
+  const clearSchedule = async () => {
+    setBusyKey('maintenanceMode'); setMsg(''); setError('');
+    try {
+      await call('POST', { clear: true }, '/api/founder/maintenance-schedule');
+      await load();
+      setMsg('Programmation annulée.');
+    } catch (err: any) { setError(err?.message || 'Erreur'); }
+    finally { setBusyKey(''); }
+  };
+
+  const fmtDt = (iso: string) => { try { return new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return iso; } };
+
   const onTap = (row: SwitchRow) => {
+    if (row.key === 'maintenanceMode') { setMaintOpen((o) => !o); setPlanning(false); setConfirmKey(''); return; }
     if (row.sensitive && confirmKey !== row.key) { setConfirmKey(row.key); return; }
     void apply(row);
   };
@@ -61,7 +92,7 @@ export const FounderSwitchesModal: React.FC<{ onClose: () => void }> = ({ onClos
         {msg && <p data-testid="founder-switches-msg" className="text-[11px] text-emerald-400">{msg}</p>}
         {!rows && !error && <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin" /></div>}
         {rows?.map((r) => (
-          <div key={r.key} className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${r.value ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-white/5 border-white/10'}`}>
+          <div key={r.key} className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${r.value ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-white/5 border-white/10'}`}>
             <div className="min-w-0">
               <p className="text-xs font-black">{r.label}</p>
               <p className="text-[10px] text-gray-400">{confirmKey === r.key ? 'Appuie encore pour confirmer.' : r.help}</p>
@@ -75,6 +106,37 @@ export const FounderSwitchesModal: React.FC<{ onClose: () => void }> = ({ onClos
             >
               {confirmKey === r.key ? 'CONFIRMER' : r.value ? 'ACTIVÉ' : 'COUPÉ'}
             </button>
+            {r.key === 'maintenanceMode' && (
+              <div className="w-full basis-full">
+                {schedule && (
+                  <p data-testid="maintenance-schedule-info" className="text-[10px] text-amber-300 mt-2">
+                    Programmée : du {fmtDt(schedule.startAt)} au {fmtDt(schedule.endAt)}{' '}
+                    <button type="button" onClick={clearSchedule} data-testid="maintenance-schedule-clear" className="underline cursor-pointer">annuler</button>
+                  </p>
+                )}
+                {maintOpen && !planning && (
+                  <div data-testid="maintenance-choice" className="mt-2 grid grid-cols-3 gap-2">
+                    <button type="button" data-testid="maintenance-now" disabled={busyKey === 'maintenanceMode'} onClick={() => apply(r)} className="min-h-[40px] rounded-lg bg-amber-400 text-black text-[11px] font-black cursor-pointer">{r.value ? 'Couper' : 'Confirmer'}</button>
+                    {!r.value && <button type="button" data-testid="maintenance-plan" onClick={() => setPlanning(true)} className="min-h-[40px] rounded-lg bg-white/10 text-white text-[11px] font-black cursor-pointer">Programmer</button>}
+                    <button type="button" onClick={() => setMaintOpen(false)} className="min-h-[40px] rounded-lg bg-white/10 text-white text-[11px] font-bold cursor-pointer">Annuler</button>
+                  </div>
+                )}
+                {maintOpen && planning && (
+                  <div data-testid="maintenance-plan-form" className="mt-2 space-y-2">
+                    <label className="block text-[10px] text-gray-400">Début
+                      <input type="datetime-local" data-testid="maintenance-start" value={startAt} onChange={(e) => setStartAt(e.target.value)} className="w-full mt-1 min-h-[40px] px-2 rounded-lg bg-white/10 border border-white/10 text-xs text-white" />
+                    </label>
+                    <label className="block text-[10px] text-gray-400">Fin
+                      <input type="datetime-local" data-testid="maintenance-end" value={endAt} onChange={(e) => setEndAt(e.target.value)} className="w-full mt-1 min-h-[40px] px-2 rounded-lg bg-white/10 border border-white/10 text-xs text-white" />
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" data-testid="maintenance-plan-save" disabled={busyKey === 'maintenanceMode'} onClick={saveSchedule} className="min-h-[40px] rounded-lg bg-emerald-500 text-black text-[11px] font-black cursor-pointer">Programmer</button>
+                      <button type="button" onClick={() => setPlanning(false)} className="min-h-[40px] rounded-lg bg-white/10 text-white text-[11px] font-bold cursor-pointer">Retour</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </div>

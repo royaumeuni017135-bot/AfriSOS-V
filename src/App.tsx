@@ -109,6 +109,8 @@ import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
 import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
+import { MaintenanceScreen } from './components/MaintenanceScreen';
+import { isMaintenanceActive, nextBoundary, getSchedule } from './utils/maintenance';
 
 // Écrans secondaires chargés à la demande (démarrage plus rapide)
 // Grands écrans (non affichés au premier démarrage) : chargés à la demande
@@ -154,7 +156,7 @@ const MissingPersonsView = lazyView(() => import('./components/Views/MissingPers
 
 function MainAppContent() {
   useKeyboardInset();
-  const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig, updateSystemConfig, refreshUserProfile } = useAuth();
+  const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig, systemConfigLoaded, updateSystemConfig, refreshUserProfile } = useAuth();
   const { isModuleCitizenVisible, loading: modulesLoading } = useModuleRegistry();
 
   // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage et nettoyer le cache résiduel
@@ -230,7 +232,26 @@ function MainAppContent() {
     return () => window.clearTimeout(timer);
   }, [modulesLoading]);
 
-  const isAppBootReady = !loading && (!modulesLoading || modulesOfflineTimeout);
+  // L'application ne s'affiche qu'une fois l'état réel connu (maintenance comprise) : plus de 1 seconde « d'avant ».
+  const [configOfflineTimeout, setConfigOfflineTimeout] = useState(false);
+  useEffect(() => {
+    if (systemConfigLoaded !== false) return;
+    const timer = window.setTimeout(() => setConfigOfflineTimeout(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [systemConfigLoaded]);
+  const isAppBootReady = !loading && (!modulesLoading || modulesOfflineTimeout) && (systemConfigLoaded !== false || configOfflineTimeout);
+
+  // Maintenance programmée : l'horloge réarme l'écran pile au début et à la fin.
+  const [maintNow, setMaintNow] = useState(() => Date.now());
+  useEffect(() => {
+    const next = nextBoundary(systemConfig, Date.now());
+    const hasWindow = getSchedule(systemConfig) !== null;
+    if (!hasWindow && !systemConfig?.maintenanceMode) return;
+    setMaintNow(Date.now());
+    const delay = next ? Math.max(250, Math.min(next - Date.now() + 100, 1000)) : 1000;
+    const timer = window.setInterval(() => setMaintNow(Date.now()), delay);
+    return () => window.clearInterval(timer);
+  }, [systemConfig?.maintenanceMode, systemConfig?.maintenanceStartAt, systemConfig?.maintenanceEndAt]);
 
   const hasSupremeFounderClaim = useSupremeFounderClaim();
 
@@ -1632,59 +1653,22 @@ function MainAppContent() {
 
   const isHomeDisplayedAndReady = splashDone && isAppBootReady && activeTab === 'home' && secondaryView === 'none';
 
-  // Real-time Maintenance Mode Lock (applies to all users except the Founder)
-  if (systemConfig?.maintenanceMode && !isSuperFounder) {
+  // Maintenance (immédiate ou programmée) : verrouille tous les utilisateurs sauf le Fondateur
+  if (isMaintenanceActive(systemConfig, Math.max(maintNow, Date.now())) && !isSuperFounder) {
     return (
-      <div className="fixed inset-0 z-50 bg-[#0A0A0A] text-white flex flex-col justify-between p-6 select-none font-sans overflow-hidden">
-        {/* Top brand */}
-        <div className="flex flex-col items-center pt-10 space-y-3">
-          <div className="p-4 rounded-2xl bg-[#1A1A1A] border border-gray-800 shadow-md">
-            <AfriSOSLogo variant="full" size="lg" showTagline={false} />
-          </div>
-          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-500 text-[10px] font-mono font-black tracking-widest uppercase">
-            MAINTENANCE CONSTITUTIONNELLE
-          </span>
-        </div>
-
-        {/* Center message */}
-        <div className="max-w-md mx-auto text-center space-y-6 px-4">
-          <h2 className="text-xl sm:text-2xl font-black font-serif uppercase tracking-tight text-white">
-            TRAVAUX DE SOUVERAINETÉ
-          </h2>
-          <p className="text-xs sm:text-sm text-gray-400 leading-relaxed font-medium">
-            {systemConfig.maintenanceMessage || "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment."}
-          </p>
-          <div className="flex justify-center pt-2">
-            <button
-              onClick={() => setIsSOSOpen(true)}
-              className="py-4 px-8 rounded-3xl bg-red-600 hover:bg-red-500 text-white font-black text-sm uppercase tracking-widest shadow-lg shadow-red-600/30 active:scale-95 transition-all animate-pulse flex items-center gap-2"
-            >
-              <span className="w-2.5 h-2.5 rounded-full bg-white inline-block shrink-0" />
-              <span>DÉCLENCHER UN SOS D'URGENCE</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Footer info */}
-        <div className="text-center pb-8 space-y-2">
-          <p className="text-[10px] font-mono text-gray-500">
-            AfriSOS, le réseau de vigilance civique suprême.
-          </p>
-          {!firebaseUser && (
-            <button
-              onClick={() => triggerAuthRequiredModal("Connexion Fondateur")}
-              className="text-[9px] font-mono text-gray-600 hover:text-gray-400 underline transition-colors"
-            >
-              Connexion Souveraine
-            </button>
-          )}
-        </div>
-
-        {/* SOS Modal inside maintenance screen */}
+      <>
+        <MaintenanceScreen
+          message={/maintenance souveraine/i.test(systemConfig.maintenanceMessage || '') ? '' : systemConfig.maintenanceMessage}
+          startAt={systemConfig.maintenanceStartAt}
+          endAt={systemConfig.maintenanceEndAt}
+          now={maintNow}
+          onSOS={() => setIsSOSOpen(true)}
+          onSovereignLogin={!firebaseUser ? () => triggerAuthRequiredModal("Connexion Fondateur") : undefined}
+        />
         {isSOSOpen && (
           <SOSModal isOpen={isSOSOpen} onClose={() => setIsSOSOpen(false)} selectedCity={selectedCity} />
         )}
-      </div>
+      </>
     );
   }
 
