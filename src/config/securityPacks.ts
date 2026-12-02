@@ -110,12 +110,28 @@ export const CUSTOM_SMS_TIER1_XOF = 5000;
 export const CUSTOM_SMS_TIER2_XOF = 10000;
 
 /** Devis d'un pack SMS sur mesure. Prix normal 15 F ; 12 F dès 5 000 F ; 10 F dès 10 000 F (proportionnel si le prix du SMS change). */
-export function quoteCustomSmsPack(smsCount: number, unitPriceXof: number = SMS_REF_UNIT_PRICE_XOF): { unitXof: number; priceXof: number; fullPriceXof: number } {
+export function quoteCustomSmsPack(
+  smsCount: number,
+  unitPriceXof: number = SMS_REF_UNIT_PRICE_XOF,
+  days: number = CUSTOM_SMS_MIN_DAYS
+): { unitXof: number; priceXof: number; fullPriceXof: number; durationFactor: number } {
   const base = Number(unitPriceXof) > 0 ? Number(unitPriceXof) : SMS_REF_UNIT_PRICE_XOF;
   const n = Math.floor(Number(smsCount));
   const fullPriceXof = Math.ceil(n * base);
   const unitXof = fullPriceXof >= CUSTOM_SMS_TIER2_XOF ? Math.round(base * 2 / 3) : fullPriceXof >= CUSTOM_SMS_TIER1_XOF ? Math.round(base * 0.8) : base;
-  return { unitXof, priceXof: Math.ceil(n * unitXof), fullPriceXof };
+  const durationFactor = customSmsDurationFactor(days);
+  // Prix arrondi à 5 F au-dessus. Une durée plus longue coûte plus cher ; raccourcir ne descend jamais sous le prix de base.
+  const priceXof = Math.ceil((n * unitXof * durationFactor) / 5) * 5;
+  return { unitXof, priceXof, fullPriceXof, durationFactor };
+}
+
+/** Majoration selon la durée : 1-7 j = prix de base, 8-30 j +15 %, 31-90 j +30 %, 91-365 j +50 %. */
+export function customSmsDurationFactor(days: number): number {
+  const d = Math.floor(Number(days));
+  if (!Number.isFinite(d) || d <= 7) return 1;
+  if (d <= 30) return 1.15;
+  if (d <= 90) return 1.3;
+  return 1.5;
 }
 
 /** Limite de SOS par jour d'un pack sur mesure (le total de SMS reste le vrai plafond). */

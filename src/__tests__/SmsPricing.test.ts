@@ -10,9 +10,16 @@ import {
 
 describe('Prix du SMS et packs sur mesure', () => {
   it('applique 15 F, 12 F puis 10 F selon le montant', () => {
-    expect(quoteCustomSmsPack(100, 15)).toEqual({ unitXof: 15, priceXof: 1500, fullPriceXof: 1500 });
-    expect(quoteCustomSmsPack(400, 15).priceXof).toBe(4800);
-    expect(quoteCustomSmsPack(700, 15).priceXof).toBe(7000);
+    expect(quoteCustomSmsPack(100, 15, 7)).toMatchObject({ unitXof: 15, priceXof: 1500, fullPriceXof: 1500 });
+    expect(quoteCustomSmsPack(400, 15, 7).priceXof).toBe(4800);
+    expect(quoteCustomSmsPack(700, 15, 7).priceXof).toBe(7000);
+  });
+
+  it('la durée plus longue augmente le prix, la durée plus courte ne descend pas sous la base', () => {
+    expect(quoteCustomSmsPack(100, 15, 1).priceXof).toBe(1500);
+    expect(quoteCustomSmsPack(100, 15, 30).priceXof).toBe(1725);
+    expect(quoteCustomSmsPack(100, 15, 90).priceXof).toBe(1950);
+    expect(quoteCustomSmsPack(100, 15, 365).priceXof).toBe(2250);
   });
 
   it('recalcule les totaux quand le prix du SMS baisse', () => {

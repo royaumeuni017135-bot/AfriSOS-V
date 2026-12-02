@@ -189,7 +189,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
   // Pack SMS sur mesure : le prix s'affiche en direct ; le serveur le recalcule toujours.
   const customCountSafe = Math.min(CUSTOM_SMS_MAX, Math.max(CUSTOM_SMS_MIN, Math.floor(Number(customCount)) || CUSTOM_SMS_MIN));
   const customDaysSafe = Math.min(CUSTOM_SMS_MAX_DAYS, Math.max(CUSTOM_SMS_MIN_DAYS, Math.floor(Number(customDays)) || CUSTOM_SMS_MIN_DAYS));
-  const customQuote = quoteCustomSmsPack(customCountSafe, settings.smsUnitPriceXof);
+  const customQuote = quoteCustomSmsPack(customCountSafe, settings.smsUnitPriceXof, customDaysSafe);
   const customPack: SecurityPackConfig = {
     id: CUSTOM_SMS_PACK_ID,
     label: `Pack SMS sur mesure (${customCountSafe} SMS)`,
@@ -757,7 +757,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
               <div>
                 <h4 className="font-serif font-black text-sm text-gray-900 dark:text-white">Crée ton pack SMS</h4>
                 <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-snug mt-0.5">
-                  Pour toi, ta famille ou ton entreprise : choisis le nombre de SMS et la durée. Plus tu prends de SMS, moins le SMS est cher.
+                  Pour toi, ta famille ou ton entreprise : choisis le nombre de SMS et la durée.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
@@ -791,9 +791,6 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                   <span className="text-base font-mono font-black text-amber-600 dark:text-[#D4AF37] block">
                     {customQuote.priceXof.toLocaleString('fr-FR')} FCFA
                   </span>
-                  <span className="text-[10px] font-mono text-gray-600 dark:text-gray-400 block">
-                    {customQuote.unitXof} F le SMS{customQuote.unitXof < (settings.smsUnitPriceXof || 15) ? ' (tarif dégressif)' : ''}
-                  </span>
                 </div>
                 <button
                   type="button"
@@ -805,9 +802,6 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                   <span>Activer</span>
                 </button>
               </div>
-              <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                Dès {Math.ceil(5000 / (settings.smsUnitPriceXof || 15))} SMS : {Math.round((settings.smsUnitPriceXof || 15) * 0.8)} F le SMS. Dès {Math.ceil(10000 / (settings.smsUnitPriceXof || 15))} SMS : {Math.round(((settings.smsUnitPriceXof || 15) * 2) / 3)} F le SMS.
-              </p>
             </div>
           </div>
 
