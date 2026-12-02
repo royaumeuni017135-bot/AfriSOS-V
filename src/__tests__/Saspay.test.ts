@@ -146,7 +146,7 @@ describe('SasPay — câblage (caché pour tous sauf Fondateur, ancien formulair
   });
   it('le module refuse un webhook non signé et ne fait jamais confiance au client', () => {
     const m = read('server/saspay.ts');
-    expect(m).toMatch(/!cfg\.webhookSecret/);
+    expect(m).toMatch(/!webhookSecret/);
     expect(m).toMatch(/INVALID_SIGNATURE/);
     expect(m).toMatch(/getEffectivePrice\(pack, Date\.now\(\)\)/);
     expect(m).toMatch(/priceXof !== expPrice \|\| tokens !== expTokens/);

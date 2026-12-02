@@ -192,23 +192,28 @@ export async function reconcileSaspayOrder(
 export function registerSaspayWebhook(app: Express, deps: SaspayDeps): void {
   app.post("/api/saspay/webhook", deps.rawBodyParser ? deps.rawBodyParser() : ((_q, _r, n) => n()), async (req, res) => {
     const cfg = readSaspayConfig(deps.env);
-    if (!cfg || !cfg.webhookSecret) {
-      return res.status(503).json({ success: false, error: "SASPAY_WEBHOOK_NOT_CONFIGURED" });
-    }
+    const webhookSecret = String(deps.env?.SASPAY_WEBHOOK_SECRET ?? process.env.SASPAY_WEBHOOK_SECRET ?? "").trim();
     const raw = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
-    const ok = verifyWebhookSignature(
+    let event = "";
+    try { event = String(JSON.parse(raw)?.event || ""); } catch { /* ignoré */ }
+    const isTransaction = event.startsWith("transaction.");
+    const ok = !!webhookSecret && verifyWebhookSignature(
       raw,
       req.headers["x-webhook-signature"] as string | undefined,
       req.headers["x-webhook-timestamp"] as string | undefined,
-      cfg.webhookSecret
+      webhookSecret
     );
+    // Test d'adresse de SasPay (message non signé ou sans événement de paiement) : on répond OK sans rien faire.
+    if (!ok && !isTransaction) return res.status(200).json({ success: true, ignored: true });
+    // Un vrai événement de paiement exige la configuration complète et une signature valide.
+    if (!cfg || !webhookSecret) {
+      return res.status(503).json({ success: false, error: "SASPAY_WEBHOOK_NOT_CONFIGURED" });
+    }
     if (!ok) return res.status(401).json({ success: false, error: "INVALID_SIGNATURE" });
 
-    let event = "";
-    try { event = String(JSON.parse(raw)?.event || ""); } catch { /* ignoré */ }
     // On répond tout de suite (SasPay attend 15 s) ; la vérification se fait ensuite.
     res.status(200).json({ success: true });
-    if (!event.startsWith("transaction.")) return;
+    if (!isTransaction) return;
 
     try {
       const db = deps.getDb();
