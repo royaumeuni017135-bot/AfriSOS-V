@@ -460,7 +460,14 @@ service cloud.firestore {
           request.resource.data.get('authorId', resource.data.authorId) == resource.data.authorId &&
           request.resource.data.get('content', '').size() <= 2000 &&
           (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', '')) &&
-          authorIdentityOk()
+          authorIdentityOk() &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pinned', 'pinnedAt', 'likedBy', 'likesCount'])
+        ) || (
+          // J'aime sur un commentaire : tout membre vérifié, uniquement sa propre voix (likedBy + likesCount)
+          isAuthenticated() && !hasUnverifiedEmail() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likesCount']) &&
+          isSelfOnlySetDiff('likedBy') &&
+          request.resource.data.get('likesCount', 0) == request.resource.data.get('likedBy', []).size()
         );
         allow delete: if isFounder() || (
           isAuthenticated() && !hasUnverifiedEmail() && resource.data.authorId == request.auth.uid
