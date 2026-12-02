@@ -724,7 +724,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       )}
       
       {/* HERO CARD */}
-      <div data-testid="wallet-hero-sticky" className="sticky top-[56px] z-30 w-full pt-1 pb-1 backdrop-blur-xl">
+      <div data-testid="wallet-hero-sticky" className="sticky top-[56px] z-30 w-full pt-1 pb-1 bg-[var(--bg)]">
       <div data-testid="wallet-hero-card" className="w-[97%] mx-auto p-4 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] shadow-lg space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -766,7 +766,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
         </div>
       </div>
       {/* Bord flou : le contenu qui défile sous la carte disparaît en douceur */}
-      <div aria-hidden="true" data-testid="wallet-hero-fade" className="pointer-events-none absolute left-0 right-0 top-full h-8 backdrop-blur-md" style={{ WebkitMaskImage: 'linear-gradient(to bottom, #000, transparent)', maskImage: 'linear-gradient(to bottom, #000, transparent)' }} />
+      <div aria-hidden="true" data-testid="wallet-hero-fade" className="pointer-events-none absolute left-0 right-0 top-full h-10 backdrop-blur-md" style={{ background: 'linear-gradient(to bottom, var(--bg), transparent)', WebkitMaskImage: 'linear-gradient(to bottom, #000 40%, transparent)', maskImage: 'linear-gradient(to bottom, #000 40%, transparent)' }} />
       </div>
 
       <div className="mt-3"><ProtectionGiftCard /></div>
