@@ -21520,7 +21520,7 @@ async function startServer() {
         }
         const unitSnap = await adminDb.collection("securitySettings").doc("main").get().catch(() => null);
         const unitPrice = Number(unitSnap && unitSnap.exists ? unitSnap.data()?.smsUnitPriceXof : 0) || spCfg.SMS_REF_UNIT_PRICE_XOF;
-        const quote = spCfg.quoteCustomSmsPack(smsCount, unitPrice);
+        const quote = spCfg.quoteCustomSmsPack(smsCount, unitPrice, days);
         customPackData = {
           id: spCfg.CUSTOM_SMS_PACK_ID,
           label: `Pack SMS sur mesure (${smsCount} SMS)`,
