@@ -24,7 +24,7 @@ describe('Wallet : montants libres, conteneur Mon crédit fixe, plus de « bêta
   });
   it('« Mon crédit » reste fixe, large, avec bord flou au défilement', () => {
     const w = read('src/components/Views/WalletView.tsx');
-    expect(w.includes('data-testid="wallet-hero-sticky" className="sticky top-[56px] z-30 w-full')).toBe(true);
+    expect(w.includes('data-testid="wallet-hero-sticky" className="sticky top-[56px] z-30 w-full pt-1 pb-1 bg-[var(--bg)]')).toBe(true);
     expect(w.includes('data-testid="wallet-hero-card" className="w-[97%]')).toBe(true);
     expect(w.includes('data-testid="wallet-hero-fade"')).toBe(true);
   });
