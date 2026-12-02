@@ -54,6 +54,7 @@ let pendingPurchaseAttempt: {
   packId: string;
   expectedPriceXof: number;
   idempotencyKey: string;
+  customKey?: string;
 } | null = null;
 
 function generateIdempotencyKey(): string {
@@ -161,7 +162,8 @@ export async function startFreeTrial(): Promise<StartTrialResult> {
 
 export async function purchasePack(
   packId: string,
-  expectedPriceXof: number
+  expectedPriceXof: number,
+  customSms?: { smsCount: number; days: number }
 ): Promise<SecurityPackPurchaseResult> {
   if (!assertEmailVerifiedForAction()) {
     return {
@@ -174,12 +176,14 @@ export async function purchasePack(
   if (
     !pendingPurchaseAttempt ||
     pendingPurchaseAttempt.packId !== packId ||
-    pendingPurchaseAttempt.expectedPriceXof !== expectedPriceXof
+    pendingPurchaseAttempt.expectedPriceXof !== expectedPriceXof ||
+    pendingPurchaseAttempt.customKey !== (customSms ? `${customSms.smsCount}/${customSms.days}` : undefined)
   ) {
     pendingPurchaseAttempt = {
       packId,
       expectedPriceXof,
-      idempotencyKey: generateIdempotencyKey()
+      idempotencyKey: generateIdempotencyKey(),
+      customKey: customSms ? `${customSms.smsCount}/${customSms.days}` : undefined
     };
   }
 
@@ -196,7 +200,8 @@ export async function purchasePack(
       body: JSON.stringify({
         packId,
         expectedPriceXof,
-        idempotencyKey
+        idempotencyKey,
+        ...(customSms ? { customSms } : {})
       })
     });
 
