@@ -2,6 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import { createPortal } from 'react-dom';
 import { PUBLIC_SEO_PAGES } from '../../config/publicSeoPages';
 import { parseAppLink, APP_LINK_ERRORS } from '../../utils/openAppLink';
+import { QuickPanelModal } from '../founder/QuickPanelModal';
 import { 
   X, 
   User, 
@@ -179,6 +180,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isPublicPagesOpen, setIsPublicPagesOpen] = useState(false);
   const [isOpenLinkOpen, setIsOpenLinkOpen] = useState(false);
+  const [isQuickOpen, setIsQuickOpen] = useState(false);
   const [openLinkValue, setOpenLinkValue] = useState('');
   const [openLinkError, setOpenLinkError] = useState('');
   const [inactiveNotice, setInactiveNotice] = useState<string | null>(null);
@@ -409,7 +411,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
     document.body
   ) : null;
 
-  if (!isOpen) return (<>{publicPagesModal}{openLinkModal}</>);
+  const quickModal = isQuickOpen && showPublicPages ? <QuickPanelModal onClose={() => setIsQuickOpen(false)} /> : null;
+
+  if (!isOpen) return (<>{publicPagesModal}{openLinkModal}{quickModal}</>);
 
   return (
     <div className="drawer fixed inset-0 z-[9999] flex animate-in fade-in duration-200">
@@ -1249,6 +1253,27 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                   </button>
                 )}
 
+                {/* Tableau rapide (lecture seule) — Fondateur seulement */}
+                {showPublicPages && (
+                  <button
+                    type="button"
+                    data-testid="drawer-quick-panel"
+                    onClick={() => setIsQuickOpen(true)}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-colors shrink-0">
+                        <Activity className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">Tableau rapide</span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">SMS, paiement, version, état du site</span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
                 {/* Ouvrir un lien (invitation contact proche…) — Fondateur seulement */}
                 {showPublicPages && (
                   <button
@@ -1383,6 +1408,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
       />
       {publicPagesModal}
       {openLinkModal}
+      {quickModal}
     </div>
   );
 };
