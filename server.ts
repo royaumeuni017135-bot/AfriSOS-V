@@ -14638,9 +14638,30 @@ app.get("/api/founder/sms-status", async (req, res) => {
       byKind,
       recent,
       plan,
+      smsServerEnabled: await (async () => {
+        try { const c = await adminDb?.collection("publicConfig").doc("system").get(); return Boolean(c?.exists && c.data()?.smsServerEnabled); } catch { return false; }
+      })(),
     });
   } catch (e: any) {
     console.error("[sms-status]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+// Interrupteur « SMS automatiques pour les citoyens » (SOS, invitations) : le Fondateur l'active/désactive ici.
+// (La connexion par téléphone et le compte Fondateur ne dépendent pas de cet interrupteur.)
+app.post("/api/founder/sms-server-enabled", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ success: false, error: "Valeur invalide." });
+  try {
+    await adminDb.collection("publicConfig").doc("system").set(
+      { smsServerEnabled: req.body.enabled, smsServerEnabledAt: new Date().toISOString() },
+      { merge: true }
+    );
+    return res.json({ success: true, smsServerEnabled: req.body.enabled });
+  } catch (e: any) {
+    console.error("[sms-server-enabled]", e?.message || e);
     return res.status(500).json({ success: false, error: "Erreur serveur." });
   }
 });
