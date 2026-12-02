@@ -9,7 +9,7 @@ import { formatTimeAgo } from '../../utils/storage';
 import { getPublicAuthorName, isFounderAuthor, getSafePublicAvatar } from '../../utils/publicIdentity';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, query, limit, doc, deleteDoc, getDoc, updateDoc } from 'firebase/firestore';
-import { X, Send, MessageSquare, Heart, Trash2, RefreshCw } from 'lucide-react';
+import { X, Send, MessageSquare, Heart, Trash2, RefreshCw, MoreHorizontal, Pin, PinOff } from 'lucide-react';
 import { UserAvatar } from '../shared/UserAvatar';
 import { FounderNameBadge } from '../shared/FounderNameBadge';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
@@ -35,6 +35,10 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const { keyboardInset } = useKeyboardInset();
+  // Réponse en cours (commentaire auquel on répond) et menu d'actions (appui long / ⋯)
+  const [replyTo, setReplyTo] = useState<CitizenPublicationComment | null>(null);
+  const [menuComment, setMenuComment] = useState<CitizenPublicationComment | null>(null);
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Geste de glissement tactile vers le bas pour fermer (Swipe-down to close)
   const [dragStartY, setDragStartY] = useState<number | null>(null);
@@ -48,6 +52,8 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
     if (!isOpen || !publication) {
       setComments([]);
       setSubmitError(null);
+      setReplyTo(null);
+      setMenuComment(null);
       return;
     }
 
@@ -179,10 +185,12 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
           avatarAccessoryId: user.avatarAccessoryId,
           level: user.level
         },
-        trimmed
+        trimmed,
+        replyTo?.id || null
       );
 
       if (res.success && res.comment) {
+        setReplyTo(null);
         setDraftsByPublication(prev => ({ ...prev, [currentPubId]: '' }));
         // Dédoublonnement lors de l'ajout local
         setComments(prev => {
@@ -208,6 +216,9 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
     }
   };
 
+  const isFounderUser = PublicationService.isFounder(firebaseUser?.email, user as any);
+
+  // Supprime un commentaire (et ses réponses si on est fondateur) puis met à jour le compteur
   const handleDeleteComment = async (commentId: string) => {
     if (!publication || !db || !firebaseUser) return;
     if (!assertEmailVerifiedForAction({ user: firebaseUser })) {
@@ -215,9 +226,14 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
       return;
     }
     try {
-      const commentRef = doc(db, 'publications', publication.id, 'comments', commentId);
-      await deleteDoc(commentRef);
-      setComments(prev => prev.filter(c => c.id !== commentId));
+      const ids = [commentId];
+      if (isFounderUser) {
+        comments.forEach(c => { if (c.parentId === commentId) ids.push(c.id); });
+      }
+      for (const id of ids) {
+        await deleteDoc(doc(db, 'publications', publication.id, 'comments', id));
+      }
+      setComments(prev => prev.filter(c => !ids.includes(c.id)));
 
       const pubRef = doc(db, 'publications', publication.id);
       let currentCount = typeof publication.commentsCount === 'number' ? publication.commentsCount : comments.length;
@@ -232,14 +248,68 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
       } catch {
         // Repli sur le compteur local
       }
-      const nextCommentsCount = Math.max(0, currentCount - 1);
+      const nextCommentsCount = Math.max(0, currentCount - ids.length);
       await updateDoc(pubRef, {
         commentsCount: nextCommentsCount,
         updatedAt: new Date().toISOString()
       });
     } catch (err) {
       console.warn('[CommentsBottomSheet] Error deleting comment:', err);
+      setSubmitError("Impossible de supprimer ce commentaire.");
     }
+  };
+
+  // J'aime / retirer son j'aime sur un commentaire
+  const handleLikeComment = async (comm: CitizenPublicationComment) => {
+    if (!publication || !db) return;
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal("Pour aimer un commentaire, connectez-vous avec votre compte Google.");
+      return;
+    }
+    if (!assertEmailVerifiedForAction({ user: firebaseUser })) {
+      setSubmitError(UNVERIFIED_EMAIL_ACTION_MESSAGE);
+      return;
+    }
+    const uid = firebaseUser.uid;
+    const current = Array.isArray(comm.likedBy) ? comm.likedBy : [];
+    const next = current.includes(uid) ? current.filter(x => x !== uid) : [...current, uid];
+    // Affichage immédiat, puis écriture serveur (retour arrière si refus)
+    setComments(prev => prev.map(c => c.id === comm.id ? { ...c, likedBy: next, likesCount: next.length } : c));
+    try {
+      await updateDoc(doc(db, 'publications', publication.id, 'comments', comm.id), { likedBy: next, likesCount: next.length });
+    } catch (err) {
+      console.warn('[CommentsBottomSheet] like comment refused:', err);
+      setComments(prev => prev.map(c => c.id === comm.id ? { ...c, likedBy: current, likesCount: current.length } : c));
+    }
+  };
+
+  // Épingler / désépingler (fondateur uniquement ; une seule épingle à la fois)
+  const handlePinComment = async (comm: CitizenPublicationComment) => {
+    if (!publication || !db || !isFounderUser) return;
+    const willPin = !comm.pinned;
+    try {
+      if (willPin) {
+        for (const other of comments.filter(c => c.pinned && c.id !== comm.id)) {
+          await updateDoc(doc(db, 'publications', publication.id, 'comments', other.id), { pinned: false, pinnedAt: null });
+        }
+      }
+      await updateDoc(doc(db, 'publications', publication.id, 'comments', comm.id), {
+        pinned: willPin,
+        pinnedAt: willPin ? new Date().toISOString() : null
+      });
+      setComments(prev => prev.map(c => c.id === comm.id ? { ...c, pinned: willPin } : (willPin && c.pinned ? { ...c, pinned: false } : c)));
+    } catch (err) {
+      console.warn('[CommentsBottomSheet] pin comment error:', err);
+      setSubmitError("Impossible d'épingler ce commentaire.");
+    }
+  };
+
+  const startLongPress = (comm: CitizenPublicationComment) => {
+    if (longPressTimer.current) clearTimeout(longPressTimer.current);
+    longPressTimer.current = setTimeout(() => setMenuComment(comm), 500);
+  };
+  const cancelLongPress = () => {
+    if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
   };
 
   const isLiked = Boolean(
@@ -258,7 +328,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
     >
       {/* Conteneur Bottom Sheet ancré en bas (Style TikTok - Hauteur 3/4 d'écran figée à 75dvh) */}
       <div 
-        className="w-full max-w-lg bg-white dark:bg-[#121214] border-t sm:border border-gray-200/80 dark:border-gray-800 rounded-t-[28px] sm:rounded-t-[32px] flex flex-col shadow-[0_-12px_45px_rgba(0,0,0,0.5)] overflow-hidden transition-transform duration-200 ease-out"
+        className="relative w-full max-w-lg bg-white dark:bg-[#121214] border-t sm:border border-gray-200/80 dark:border-gray-800 rounded-t-[28px] sm:rounded-t-[32px] flex flex-col shadow-[0_-12px_45px_rgba(0,0,0,0.5)] overflow-hidden transition-transform duration-200 ease-out"
         style={{
           transform: dragOffsetY > 0 ? `translateY(${dragOffsetY}px)` : 'none',
           height: '75dvh',
@@ -354,75 +424,110 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
               </p>
             </div>
           ) : (
-            comments.map((comm) => {
-              const isCurrentUser = Boolean(firebaseUser && comm.authorId === firebaseUser.uid);
-              return (
-                <div 
-                  key={comm.id}
-                  className={`p-2.5 sm:p-3 rounded-2xl border transition-all ${
-                    isCurrentUser 
-                      ? 'bg-amber-500/10 dark:bg-[#D4AF37]/10 border-[#D4AF37]/40 shadow-xs' 
-                      : 'bg-white dark:bg-[#1C1C1E] border-gray-200/80 dark:border-gray-800/90 shadow-xs'
-                  }`}
-                >
-                  <div className="flex items-start gap-2.5">
-                    {/* Avatar rond 32px */}
-                    <UserAvatar 
+            (() => {
+              const ids = new Set(comments.map(c => c.id));
+              // Commentaires principaux : épinglé d'abord, puis ordre d'arrivée (réponses orphelines = principales)
+              const topLevel = comments
+                .filter(c => !c.parentId || !ids.has(c.parentId))
+                .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+              const renderOne = (comm: CitizenPublicationComment, isReply: boolean) => {
+                const isCurrentUser = Boolean(firebaseUser && comm.authorId === firebaseUser.uid);
+                const liked = Boolean(firebaseUser && Array.isArray(comm.likedBy) && comm.likedBy.includes(firebaseUser.uid));
+                const likeN = Array.isArray(comm.likedBy) ? comm.likedBy.length : (comm.likesCount || 0);
+                return (
+                  <div
+                    key={comm.id}
+                    data-testid={isReply ? 'comment-reply' : 'comment-item'}
+                    onTouchStart={() => startLongPress(comm)}
+                    onTouchEnd={cancelLongPress}
+                    onTouchMove={cancelLongPress}
+                    onContextMenu={(e) => { e.preventDefault(); setMenuComment(comm); }}
+                    className={`flex items-start gap-2.5 select-none ${isReply ? 'ml-9 mt-2' : ''}`}
+                  >
+                    <UserAvatar
                       src={getSafePublicAvatar(
                         isCurrentUser || (user && comm.authorId === user.id) ? user : (comm as any),
                         PublicationRepository.getLatestAuthorAvatar(comm.authorId) || comm.authorAvatar
-                      )} 
+                      )}
                       frameId={comm.authorAvatarFrameId}
                       auraId={comm.authorAvatarAuraId}
                       accessoryId={comm.authorAvatarAccessoryId}
-                      size={32}
+                      size={isReply ? 26 : 32}
                     />
-
-                    <div className="flex-1 min-w-0 space-y-0.5">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5 min-w-0 truncate">
-                          {isFounderAuthor(comm) ? (
-                            <FounderNameBadge />
-                          ) : (
-                            <span className="text-xs font-bold text-gray-950 dark:text-white truncate">
-                              {getPublicAuthorName(comm)}
-                            </span>
-                          )}
-                          {isCurrentUser && (
-                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#D4AF37] text-black shrink-0">
-                              Vous
-                            </span>
-                          )}
+                    <div className="flex-1 min-w-0">
+                      {comm.pinned && (
+                        <div data-testid="comment-pinned-badge" className="flex items-center gap-1 text-[9px] font-black text-[#D4AF37] mb-0.5">
+                          <Pin className="w-3 h-3" /> Épinglé par le fondateur
                         </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">
-                            {formatTimeAgo(comm.createdAt)}
-                          </span>
-                          {isCurrentUser && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteComment(comm.id)}
-                              className="text-gray-400 hover:text-red-500 transition-colors p-0.5 cursor-pointer"
-                              title="Supprimer mon commentaire"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
+                      )}
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {isFounderAuthor(comm) ? (
+                          <FounderNameBadge />
+                        ) : (
+                          <span className="text-xs font-bold text-gray-950 dark:text-white truncate">{getPublicAuthorName(comm)}</span>
+                        )}
+                        {isCurrentUser && (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#D4AF37] text-black shrink-0">Vous</span>
+                        )}
+                        <span className="text-[10px] text-gray-500 dark:text-gray-400 shrink-0">{formatTimeAgo(comm.createdAt)}</span>
                       </div>
-
-                      <p className="text-xs text-gray-800 dark:text-gray-200 leading-relaxed whitespace-pre-line font-normal">
-                        {comm.content}
-                      </p>
+                      <p className="text-[13px] text-gray-800 dark:text-gray-200 leading-snug whitespace-pre-line break-words mt-0.5">{comm.content}</p>
+                      <button
+                        type="button"
+                        data-testid="comment-reply-btn"
+                        onClick={() => { setReplyTo(comm.parentId ? (comments.find(c => c.id === comm.parentId) || comm) : comm); inputRef.current?.focus(); }}
+                        className="mt-1 text-[11px] font-bold text-gray-500 dark:text-gray-400 cursor-pointer active:opacity-60"
+                      >
+                        Répondre
+                      </button>
+                    </div>
+                    <div className="flex flex-col items-center shrink-0 gap-0.5 pt-0.5">
+                      <button
+                        type="button"
+                        data-testid="comment-like-btn"
+                        onClick={() => handleLikeComment(comm)}
+                        aria-label="Aimer ce commentaire"
+                        className="p-1 cursor-pointer active:scale-90 transition-transform"
+                      >
+                        <Heart className={`w-4 h-4 ${liked ? 'fill-rose-500 text-rose-500' : 'text-gray-400'}`} />
+                      </button>
+                      {likeN > 0 && <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 -mt-1">{likeN}</span>}
+                      {(isCurrentUser || isFounderUser) && (
+                        <button
+                          type="button"
+                          data-testid="comment-more-btn"
+                          onClick={() => setMenuComment(comm)}
+                          aria-label="Plus d'actions"
+                          className="p-1 text-gray-400 cursor-pointer"
+                        >
+                          <MoreHorizontal className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
+                );
+              };
+              return topLevel.map(comm => (
+                <div key={comm.id} className="py-1.5">
+                  {renderOne(comm, false)}
+                  {comments.filter(c => c.parentId === comm.id).map(r => renderOne(r, true))}
                 </div>
-              );
-            })
+              ));
+            })()
           )}
           <div ref={commentsEndRef} />
         </div>
+
+        {replyTo && (
+          <div data-testid="comment-reply-banner" className="px-3 py-1.5 bg-gray-100 dark:bg-[#1C1C1E] border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2 shrink-0">
+            <span className="text-[11px] text-gray-600 dark:text-gray-300 truncate">
+              Réponse à <b>{isFounderAuthor(replyTo) ? 'le fondateur' : getPublicAuthorName(replyTo)}</b>
+            </span>
+            <button type="button" onClick={() => setReplyTo(null)} aria-label="Annuler la réponse" data-testid="comment-reply-cancel" className="p-1 text-gray-500 cursor-pointer">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Barre de saisie fixée en bas : se place juste au-dessus du clavier sans redimensionner ni soulever le panneau */}
         <form 
@@ -462,6 +567,44 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
             <span className="hidden sm:inline">{isSubmitting ? 'Envoi…' : 'Publier'}</span>
           </button>
         </form>
+        {menuComment && (
+          <div
+            data-testid="comment-action-menu"
+            className="absolute inset-0 z-20 bg-black/50 flex items-end"
+            onClick={() => setMenuComment(null)}
+          >
+            <div className="w-full bg-white dark:bg-[#1C1C1E] rounded-t-2xl p-3 pb-[max(12px,env(safe-area-inset-bottom))] space-y-1" onClick={e => e.stopPropagation()}>
+              {isFounderUser && (
+                <button
+                  type="button"
+                  data-testid="comment-pin-btn"
+                  onClick={() => { const c = menuComment; setMenuComment(null); handlePinComment(c); }}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl text-sm font-bold text-gray-900 dark:text-white active:bg-gray-100 dark:active:bg-white/10 cursor-pointer"
+                >
+                  {menuComment.pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
+                  {menuComment.pinned ? 'Désépingler' : 'Épingler'}
+                </button>
+              )}
+              {(isFounderUser || (firebaseUser && menuComment.authorId === firebaseUser.uid)) && (
+                <button
+                  type="button"
+                  data-testid="comment-delete-btn"
+                  onClick={() => { const c = menuComment; setMenuComment(null); handleDeleteComment(c.id); }}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl text-sm font-bold text-red-600 active:bg-red-50 dark:active:bg-red-500/10 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" /> Supprimer
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setMenuComment(null)}
+                className="w-full p-3 rounded-xl text-sm font-bold text-gray-500 cursor-pointer"
+              >
+                Annuler
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>,
     document.body

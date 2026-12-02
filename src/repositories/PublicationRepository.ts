@@ -1358,26 +1358,9 @@ export class PublicationRepository {
     const list = this.getAll();
     let pub = list.find(p => p.id === publicationId);
 
-    if (!pub) {
-      pub = {
-        id: publicationId,
-        authorId: comment.authorId,
-        authorName: comment.authorName,
-        caption: 'Signalement / Publication',
-        mediaType: 'PHOTO',
-        createdAt: nowIso,
-        status: 'PUBLISHED',
-        deliveryStatus: 'sent',
-        visibility: 'PUBLIC',
-        reportCount: 0,
-        reportedBy: [],
-        likesCount: 0,
-        likedBy: [],
-        commentsCount: 0,
-        comments: []
-      };
-      list.unshift(pub);
-    }
+    // Si la publication n'est pas dans la liste locale, on NE crée PAS de fausse publication :
+    // le commentaire est déjà enregistré dans Firestore (sous-collection comments).
+    if (!pub) return;
 
     const existingComments = pub.comments || [];
     const updatedComments = [...existingComments, comment];

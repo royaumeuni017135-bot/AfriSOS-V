@@ -1477,6 +1477,14 @@ export interface CitizenPublicationComment {
   authorLevel?: string;
   content: string;
   createdAt: string;
+  /** Réponse à un autre commentaire (id du commentaire parent) */
+  parentId?: string | null;
+  /** J'aime sur le commentaire */
+  likedBy?: string[];
+  likesCount?: number;
+  /** Épinglé par le fondateur */
+  pinned?: boolean;
+  pinnedAt?: string | null;
 }
 
 export type PublicationDeliveryStatus = 'sending' | 'sent' | 'failed';

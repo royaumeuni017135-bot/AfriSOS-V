@@ -1,6 +1,8 @@
 import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
 import { publicErrorMessage } from "./server/security/publicError";
 import { registerSaspayWebhook, registerSaspayRoutes, SASPAY_MODULE_ID } from "./server/saspay";
+import { validateSchedule } from "./src/utils/maintenance";
+import { FOUNDER_SWITCHES, configValue, moduleValue, validateSwitchChange } from "./server/founderSwitches";
 import { PUBLIC_PAGES, isPrivatePath, isKnownSpaPath, isWwwHost, isNonProductionHost, buildRobotsTxt, buildSitemapXml, renderPublicPage, renderNotFoundPage } from "./server/seoPages";
 import { anonymousAuthorLabel, AUTHOR_IDENTITY_FIELDS_TO_REMOVE } from "./server/security/anonymizeAuthor";
 import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
@@ -14638,9 +14640,155 @@ app.get("/api/founder/sms-status", async (req, res) => {
       byKind,
       recent,
       plan,
+      smsServerEnabled: await (async () => {
+        try { const c = await adminDb?.collection("publicConfig").doc("system").get(); return Boolean(c?.exists && c.data()?.smsServerEnabled); } catch { return false; }
+      })(),
     });
   } catch (e: any) {
     console.error("[sms-status]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+// Interrupteur « SMS automatiques pour les citoyens » (SOS, invitations) : le Fondateur l'active/désactive ici.
+// (La connexion par téléphone et le compte Fondateur ne dépendent pas de cet interrupteur.)
+app.post("/api/founder/sms-server-enabled", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ success: false, error: "Valeur invalide." });
+  try {
+    await adminDb.collection("publicConfig").doc("system").set(
+      { smsServerEnabled: req.body.enabled, smsServerEnabledAt: new Date().toISOString() },
+      { merge: true }
+    );
+    return res.json({ success: true, smsServerEnabled: req.body.enabled });
+  } catch (e: any) {
+    console.error("[sms-server-enabled]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+// ── « Mes interrupteurs » : liste + changement (Fondateur seulement ; mêmes données que le reste de l'appli) ──
+app.get("/api/founder/switches", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const cfgSnap = await adminDb.collection("publicConfig").doc("system").get();
+    const cfg = cfgSnap.exists ? cfgSnap.data() || {} : {};
+    const switches = [];
+    for (const d of FOUNDER_SWITCHES) {
+      let value: boolean;
+      if (d.store === "module") {
+        const m = await adminDb.collection("systemModules").doc(String(d.moduleId)).get();
+        value = moduleValue(m.exists ? m.data() : null);
+      } else {
+        value = configValue(d, cfg);
+      }
+      switches.push({ key: d.key, label: d.label, help: d.help, value, sensitive: Boolean(d.sensitive) });
+    }
+    const sch = typeof cfg.maintenanceStartAt === "string" && typeof cfg.maintenanceEndAt === "string"
+      ? { startAt: cfg.maintenanceStartAt, endAt: cfg.maintenanceEndAt } : null;
+    return res.json({ success: true, switches, maintenanceSchedule: sch });
+  } catch (e: any) {
+    console.error("[founder-switches]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+// Maintenance programmée : le Fondateur choisit un début et une fin ; elle s'applique réellement entre les deux.
+app.post("/api/founder/maintenance-schedule", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const now = new Date().toISOString();
+    if (req.body?.clear === true) {
+      await adminDb.collection("publicConfig").doc("system").set(
+        { maintenanceStartAt: null, maintenanceEndAt: null, updatedAt: now }, { merge: true });
+      return res.json({ success: true, maintenanceSchedule: null });
+    }
+    const v = validateSchedule(req.body?.startAt, req.body?.endAt, Date.now());
+    if (v.ok === false) return res.status(400).json({ success: false, error: v.error });
+    await adminDb.collection("publicConfig").doc("system").set(
+      { maintenanceStartAt: v.startAt, maintenanceEndAt: v.endAt, updatedAt: now }, { merge: true });
+    return res.json({ success: true, maintenanceSchedule: { startAt: v.startAt, endAt: v.endAt } });
+  } catch (e: any) {
+    console.error("[maintenance-schedule]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+app.post("/api/founder/switches", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const cfgSnap = await adminDb.collection("publicConfig").doc("system").get();
+    const cfg = cfgSnap.exists ? cfgSnap.data() || {} : {};
+    const v = validateSwitchChange(req.body?.key, req.body?.value, cfg);
+    if (v.ok === false) return res.status(400).json({ success: false, error: v.error });
+    const value = req.body.value as boolean;
+    const now = new Date().toISOString();
+    if (v.def.store === "module") {
+      await adminDb.collection("systemModules").doc(String(v.def.moduleId)).set(
+        { status: value ? "ACTIVE" : "HIDDEN", isCitizenVisible: value, updatedAt: now },
+        { merge: true }
+      );
+    } else {
+      await adminDb.collection("publicConfig").doc("system").set({ [v.def.key]: value, updatedAt: now }, { merge: true });
+      if (v.def.key === "topupEnabled") {
+        await adminDb.collection("systemModules").doc("wallet_recharge").set(
+          { status: value ? "ACTIVE" : "MAINTENANCE", updatedAt: now },
+          { merge: true }
+        ).catch(() => undefined);
+      }
+    }
+    return res.json({ success: true, key: v.def.key, value });
+  } catch (e: any) {
+    console.error("[founder-switches]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+// ── « Tableau rapide » (lecture seule, Fondateur seulement) ──
+app.get("/api/founder/quick-status", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const now = new Date();
+    let firestoreOk = true;
+    let citizensSms = false;
+    try {
+      const c = await adminDb.collection("publicConfig").doc("system").get();
+      citizensSms = Boolean(c.exists && c.data()?.smsServerEnabled);
+    } catch { firestoreOk = false; }
+    const mode = readSmsMode();
+    let sentToday = 0;
+    let lastIssue: { at: string; kind: string; status: string; reason: string | null } | null = null;
+    try {
+      const log = await readSmsLogSince(new Date(now.getTime() - 7 * 86400000).toISOString());
+      const day = now.toISOString().slice(0, 10);
+      sentToday = log.filter((e) => e.status === "envoyé" && String(e.at).startsWith(day)).length;
+      const bad = log.filter((e) => e.status !== "envoyé").sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+      if (bad) lastIssue = { at: bad.at, kind: bad.kind, status: bad.status, reason: (bad as any).reason ?? null };
+    } catch { /* sans gravité */ }
+    let plan: { units: number | null; expiresAt: string | null; status: string } = { units: null, expiresAt: null, status: "" };
+    try {
+      const p: any = await getSmsPlan(false);
+      plan = { units: p?.units ?? null, expiresAt: p?.expiresAt ?? null, status: String(p?.status || "") };
+    } catch { /* sans gravité */ }
+    const key = String(process.env.SASPAY_SECRET_KEY || "");
+    const saspayMode = !key ? "éteint" : key.startsWith("sk_test_") ? "test" : "réel";
+    return res.json({
+      success: true,
+      version: String(process.env.RENDER_GIT_COMMIT || "").slice(0, 7) || null,
+      startedAt: new Date(now.getTime() - process.uptime() * 1000).toISOString(),
+      site: true,
+      firestore: firestoreOk,
+      saspay: saspayMode,
+      sms: { live: mode.live, testOnly: mode.testOnlyList.length > 0, dailyMax: mode.dailyMax, sentToday, citizens: citizensSms, plan },
+      lastSmsIssue: lastIssue,
+    });
+  } catch (e: any) {
+    console.error("[quick-status]", e?.message || e);
     return res.status(500).json({ success: false, error: "Erreur serveur." });
   }
 });
