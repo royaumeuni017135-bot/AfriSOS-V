@@ -17,10 +17,12 @@ import {
   Briefcase,
   Crown,
   ListChecks,
+  ToggleRight,
   X
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { EnvCheckCard } from './EnvCheckCard';
+import { FounderSwitchesModal } from './FounderSwitchesModal';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { FounderTab } from './founderTypes';
 import { SmsCounterButton } from './SmsCounter';
@@ -54,6 +56,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
 }) => {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isEnvOpen, setIsEnvOpen] = useState(false);
+  const [isSwitchesOpen, setIsSwitchesOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const { counts } = useFounderPendingCounts();
 
@@ -240,6 +243,17 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
         >
           <ListChecks className="w-5 h-5" />
         </button>
+        <button
+          type="button"
+          onClick={() => setIsSwitchesOpen(true)}
+          data-testid="founder-switches-btn"
+          className="min-w-[40px] min-h-[44px] flex items-center justify-center cursor-pointer text-[#8A6A12] dark:text-[#D4AF37] active:scale-95 transition-all"
+          title="Mes interrupteurs"
+          aria-label="Mes interrupteurs"
+        >
+          <ToggleRight className="w-5 h-5" />
+        </button>
+        {isSwitchesOpen && <FounderSwitchesModal onClose={() => setIsSwitchesOpen(false)} />}
         {isEnvOpen && typeof document !== 'undefined' && createPortal(
           <div
             data-testid="founder-env-modal"
