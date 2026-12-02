@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useId } from 'react';
 import { ProtectionGiftCard } from '../Wallet/ProtectionGiftCard';
 import { SaspayRechargePopup } from '../Wallet/SaspayRechargePopup';
 import { GrandeBoutiqueModal } from '../profile/GrandeBoutiqueModal';
@@ -194,6 +194,19 @@ export const WalletView: React.FC<WalletViewProps> = ({
   onBack 
 }) => {
   const { systemConfig, user: authUser, isGuest } = useAuth();
+
+  // Hauteur réelle de l'en-tête : la carte « Mon crédit » se fige exactement dessous (aucun décalage, aucun trou).
+  const [headerH, setHeaderH] = useState(66);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const h = document.querySelector('#page-container-wallet > header') as HTMLElement | null;
+      if (h && h.offsetHeight) setHeaderH(h.offsetHeight);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
   const isFounder = isSupremeFounder(authUser) ||
     authUser?.role === 'FOUNDER' ||
     (authUser as any)?.displayRole === 'COFOUNDER' ||
@@ -724,7 +737,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
       )}
       
       {/* HERO CARD */}
-      <div className="w-[93%] mx-auto p-5 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] shadow-lg space-y-4">
+      <div data-testid="wallet-hero-sticky" className="sticky z-30 w-full pt-[24px] pb-1 -mt-[24px] bg-[var(--bg)]" style={{ top: `calc(${headerH - 1}px - var(--page-pad, 0px))` }}>
+      <div data-testid="wallet-hero-card" className="w-[97%] mx-auto p-4 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] shadow-lg space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="p-2.5 rounded-2xl bg-[var(--gold)]/10 text-[var(--gold)]">
@@ -763,6 +777,9 @@ export const WalletView: React.FC<WalletViewProps> = ({
             <ShoppingCart className="w-4 h-4 text-[var(--afrisos-gold)]" /> <span>Boutique</span>
           </button>
         </div>
+      </div>
+      {/* Bord flou : le contenu qui défile sous la carte disparaît en douceur */}
+      <div aria-hidden="true" data-testid="wallet-hero-fade" className="pointer-events-none absolute left-0 right-0 top-full h-10 backdrop-blur-md" style={{ background: 'linear-gradient(to bottom, var(--bg), transparent)', WebkitMaskImage: 'linear-gradient(to bottom, #000 40%, transparent)', maskImage: 'linear-gradient(to bottom, #000 40%, transparent)' }} />
       </div>
 
       <div className="mt-3"><ProtectionGiftCard /></div>

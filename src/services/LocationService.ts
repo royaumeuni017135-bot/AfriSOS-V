@@ -78,7 +78,7 @@ export class LocationService {
         },
         {
           enableHighAccuracy: true,
-          timeout: 6000,
+          timeout: 4000,
           maximumAge: 10000
         }
       );

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { PUBLIC_SEO_PAGES } from '../../config/publicSeoPages';
+import { parseAppLink, APP_LINK_ERRORS } from '../../utils/openAppLink';
 import { 
   X, 
   User, 
@@ -177,6 +178,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const [expandedCountry, setExpandedCountry] = useState<string>('CI');
   const [searchQuery, setSearchQuery] = useState('');
   const [isPublicPagesOpen, setIsPublicPagesOpen] = useState(false);
+  const [isOpenLinkOpen, setIsOpenLinkOpen] = useState(false);
+  const [openLinkValue, setOpenLinkValue] = useState('');
+  const [openLinkError, setOpenLinkError] = useState('');
   const [inactiveNotice, setInactiveNotice] = useState<string | null>(null);
 
   const filteredIvorianCities = useMemo(() => {
@@ -360,7 +364,52 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
     document.body
   ) : null;
 
-  if (!isOpen) return publicPagesModal;
+  const openLinkModal = isOpenLinkOpen && showPublicPages && typeof document !== 'undefined' ? createPortal(
+    <div
+      data-testid="open-link-modal"
+      data-desktop-overlay="true"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+      onClick={() => setIsOpenLinkOpen(false)}
+    >
+      <div
+        className="w-full max-w-sm rounded-3xl bg-[#0B0B0C] light:bg-white border border-[#D4AF37]/40 p-5 space-y-3 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-black text-white light:text-[#171513]">Ouvrir un lien</h3>
+          <button type="button" onClick={() => setIsOpenLinkOpen(false)} aria-label="Fermer" className="px-3 py-1.5 rounded-full bg-white/10 light:bg-black/5 text-xs font-bold text-white light:text-[#171513] cursor-pointer">Fermer</button>
+        </div>
+        <p className="text-[11px] text-gray-400 light:text-[#6B6661]">Colle un lien AfriSOS (par exemple une invitation « contact proche ») puis valide : la page s'ouvre ici.</p>
+        <input
+          type="text"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          data-testid="open-link-input"
+          value={openLinkValue}
+          onChange={(e) => { setOpenLinkValue(e.target.value); setOpenLinkError(''); }}
+          placeholder="https://afrisos.online/c/…"
+          className="w-full min-h-[44px] px-3 rounded-xl bg-white/10 light:bg-black/5 border border-white/10 light:border-black/10 text-xs text-white light:text-[#171513]"
+        />
+        {openLinkError && <p data-testid="open-link-error" className="text-[11px] font-bold text-red-400">{openLinkError}</p>}
+        <button
+          type="button"
+          data-testid="open-link-submit"
+          onClick={() => {
+            const r = parseAppLink(openLinkValue, window.location.hostname);
+            if (r.ok === false) { setOpenLinkError(APP_LINK_ERRORS[r.reason]); return; }
+            window.location.assign(r.target);
+          }}
+          className="w-full min-h-[44px] px-4 rounded-xl bg-[#D4AF37] text-black text-xs font-black cursor-pointer active:scale-95 transition-all"
+        >
+          Ouvrir
+        </button>
+      </div>
+    </div>,
+    document.body
+  ) : null;
+
+  if (!isOpen) return (<>{publicPagesModal}{openLinkModal}</>);
 
   return (
     <div className="drawer fixed inset-0 z-[9999] flex animate-in fade-in duration-200">
@@ -918,7 +967,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                   </button>
                 )}
 
-                {/* Chasseur d'arnaques (Scam Hunter) - Bêta */}
+                {/* Chasseur d'arnaques (Scam Hunter) */}
                 {isScamHunterActive && onOpenScamReport && (
                   <button
                     onClick={() => {
@@ -935,9 +984,6 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Chasseur d'arnaques
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-600 dark:text-amber-400">
-                            BÊTA
                           </span>
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
@@ -1203,6 +1249,27 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                   </button>
                 )}
 
+                {/* Ouvrir un lien (invitation contact proche…) — Fondateur seulement */}
+                {showPublicPages && (
+                  <button
+                    type="button"
+                    data-testid="drawer-open-link"
+                    onClick={() => { setOpenLinkValue(''); setOpenLinkError(''); setIsOpenLinkOpen(true); }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-sky-500/10 text-sky-400 group-hover:bg-sky-500 group-hover:text-black transition-colors shrink-0">
+                        <Globe className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">Ouvrir un lien</span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">Coller une invitation ou un lien AfriSOS</span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
                 {/* Pages publiques (SEO) — Fondateur seulement */}
                 {showPublicPages && (
                   <button
@@ -1315,6 +1382,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
         }}
       />
       {publicPagesModal}
+      {openLinkModal}
     </div>
   );
 };

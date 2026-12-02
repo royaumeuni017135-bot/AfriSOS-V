@@ -27,6 +27,8 @@ export interface SecurityPackConfig {
 export interface SecuritySettingsConfig {
   freeDailySosSmsLimit: number;
   freeMaxAutoContacts: number;
+  /** Prix de vente d'un SMS en F (réglable par le Fondateur ; les totaux des packs suivent). */
+  smsUnitPriceXof?: number;
   // Essai gratuit (piloté par le Fondateur ; désactivé tant que trialEnabled n'est pas vrai)
   trialEnabled?: boolean;
   trialDays?: number;
@@ -59,19 +61,95 @@ export const DEFAULT_TRIAL_DAYS = 7;
 
 export const DEFAULT_SECURITY_SETTINGS: SecuritySettingsConfig = {
   freeDailySosSmsLimit: 2,
-  freeMaxAutoContacts: 3
+  freeMaxAutoContacts: 3,
+  smsUnitPriceXof: 15
 };
+
+// ── Prix du SMS et totaux des packs ──────────────────────────────────────────
+/** Prix de référence : les totaux de SMS ci-dessous sont calculés à ce prix. */
+export const SMS_REF_UNIT_PRICE_XOF = 15;
+/** Totaux de SMS (plafond sur la durée) à 15 F le SMS ; ils sont recalculés si le prix du SMS change. */
+export const PACK_REF_SMS_TOTALS: Record<string, number> = {
+  sec_starter: 30,
+  sec_monthly: 60,
+  sec_quarterly: 160,
+  sec_yearly: 560
+};
+/** Limites par jour (SOS) des packs par défaut : gratuit 2, puis +3 / +6 / +8 / +10. */
+export const PACK_DEFAULT_DAILY_LIMITS: Record<string, number> = {
+  sec_starter: 5,
+  sec_monthly: 8,
+  sec_quarterly: 10,
+  sec_yearly: 12
+};
+
+/** Recalcule un total de SMS quand le prix du SMS change (plus cher = moins de SMS, moins cher = plus). Arrondi à la dizaine inférieure. */
+export function scaleSmsTotal(refTotal: number, unitPriceXof: number): number {
+  const unit = Number(unitPriceXof);
+  if (!Number.isFinite(unit) || unit <= 0) return refTotal;
+  return Math.max(10, Math.floor((refTotal * SMS_REF_UNIT_PRICE_XOF) / unit / 10) * 10);
+}
+
+/** Total de SMS d'un pack : référence connue si le pack est un pack par défaut, sinon 90 % du prix divisé par le prix du SMS. */
+export function smsTotalForPack(packId: string, priceXof: number, unitPriceXof: number): number {
+  const ref = PACK_REF_SMS_TOTALS[packId];
+  if (ref) return scaleSmsTotal(ref, unitPriceXof);
+  const unit = Number(unitPriceXof) > 0 ? Number(unitPriceXof) : SMS_REF_UNIT_PRICE_XOF;
+  return Math.max(10, Math.floor((priceXof * 0.9) / unit / 10) * 10);
+}
+
+// ── Pack SMS sur mesure (tout le monde, entreprises comprises) ───────────────
+export const CUSTOM_SMS_PACK_ID = 'custom_sms';
+export const CUSTOM_SMS_MIN = 10;
+export const CUSTOM_SMS_MAX = 10000;
+export const CUSTOM_SMS_MIN_DAYS = 1;
+export const CUSTOM_SMS_MAX_DAYS = 365;
+/** À partir de ce montant (au prix normal) : -20 %. */
+export const CUSTOM_SMS_TIER1_XOF = 5000;
+/** À partir de ce montant (au prix normal) : -33 %. */
+export const CUSTOM_SMS_TIER2_XOF = 10000;
+
+/** Devis d'un pack SMS sur mesure. Prix normal 15 F ; 12 F dès 5 000 F ; 10 F dès 10 000 F (proportionnel si le prix du SMS change). */
+export function quoteCustomSmsPack(
+  smsCount: number,
+  unitPriceXof: number = SMS_REF_UNIT_PRICE_XOF,
+  days: number = CUSTOM_SMS_MIN_DAYS
+): { unitXof: number; priceXof: number; fullPriceXof: number; durationFactor: number } {
+  const base = Number(unitPriceXof) > 0 ? Number(unitPriceXof) : SMS_REF_UNIT_PRICE_XOF;
+  const n = Math.floor(Number(smsCount));
+  const fullPriceXof = Math.ceil(n * base);
+  const unitXof = fullPriceXof >= CUSTOM_SMS_TIER2_XOF ? Math.round(base * 2 / 3) : fullPriceXof >= CUSTOM_SMS_TIER1_XOF ? Math.round(base * 0.8) : base;
+  const durationFactor = customSmsDurationFactor(days);
+  // Prix arrondi à 5 F au-dessus. Une durée plus longue coûte plus cher ; raccourcir ne descend jamais sous le prix de base.
+  const priceXof = Math.ceil((n * unitXof * durationFactor) / 5) * 5;
+  return { unitXof, priceXof, fullPriceXof, durationFactor };
+}
+
+/** Majoration selon la durée : 1-7 j = prix de base, 8-30 j +15 %, 31-90 j +30 %, 91-365 j +50 %. */
+export function customSmsDurationFactor(days: number): number {
+  const d = Math.floor(Number(days));
+  if (!Number.isFinite(d) || d <= 7) return 1;
+  if (d <= 30) return 1.15;
+  if (d <= 90) return 1.3;
+  return 1.5;
+}
+
+/** Limite de SOS par jour d'un pack sur mesure (le total de SMS reste le vrai plafond). */
+export function customSmsDailyLimit(smsCount: number, days: number): number {
+  return Math.min(50, Math.max(5, Math.ceil(smsCount / 5 / Math.max(1, days)) + 2));
+}
 
 export const DEFAULT_SECURITY_PACKS: SecurityPackConfig[] = [
   {
     // Pack d'entrée : 7 jours, 500 F. Inactif par défaut : le Fondateur l'active dans « Packs de sécurité ».
     id: 'sec_starter',
     label: 'Pack Essentiel',
-    description: 'Jusqu\'à 3 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 7 jours.',
+    description: 'Jusqu\'à 5 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 7 jours.',
     priceXof: 500,
     originalPriceXof: null,
     durationDays: 7,
-    dailySosSmsLimit: 3,
+    dailySosSmsLimit: 5,
+    totalSmsCap: 30,
     maxAutoContacts: 5,
     badge: 'Pour démarrer',
     popular: false,
@@ -84,11 +162,12 @@ export const DEFAULT_SECURITY_PACKS: SecurityPackConfig[] = [
   {
     id: 'sec_monthly',
     label: 'Pack Sécurité Mensuel',
-    description: 'Jusqu\'à 6 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 30 jours.',
+    description: 'Jusqu\'à 8 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 30 jours.',
     priceXof: 1000,
     originalPriceXof: null,
     durationDays: 30,
-    dailySosSmsLimit: 6,
+    dailySosSmsLimit: 8,
+    totalSmsCap: 60,
     maxAutoContacts: 5,
     badge: null,
     popular: false,
@@ -101,11 +180,12 @@ export const DEFAULT_SECURITY_PACKS: SecurityPackConfig[] = [
   {
     id: 'sec_quarterly',
     label: 'Pack Sécurité Trimestriel',
-    description: 'Jusqu\'à 6 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 90 jours.',
+    description: 'Jusqu\'à 10 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 90 jours.',
     priceXof: 2500,
     originalPriceXof: 3000,
     durationDays: 90,
-    dailySosSmsLimit: 6,
+    dailySosSmsLimit: 10,
+    totalSmsCap: 160,
     maxAutoContacts: 5,
     badge: '-17%',
     popular: false,
@@ -118,11 +198,12 @@ export const DEFAULT_SECURITY_PACKS: SecurityPackConfig[] = [
   {
     id: 'sec_yearly',
     label: 'Pack Sécurité Annuel',
-    description: 'Jusqu\'à 6 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 365 jours.',
+    description: 'Jusqu\'à 12 SOS par jour avec SMS automatiques à 5 contacts de confiance pendant 365 jours.',
     priceXof: 9000,
     originalPriceXof: 12000,
     durationDays: 365,
-    dailySosSmsLimit: 6,
+    dailySosSmsLimit: 12,
+    totalSmsCap: 560,
     maxAutoContacts: 5,
     badge: null,
     popular: true,

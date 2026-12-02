@@ -16766,6 +16766,42 @@ async function reserveSosRecipientNotificationSlot(
   }
 }
 
+/** E-mail d'alerte SOS à un proche (compte AfriSOS avec e-mail vérifié : Gmail, Yahoo, Outlook…). Non bloquant, une seule fois par SOS et par proche. */
+async function sendSosAlertEmailToTrustedUser(
+  targetUid: string,
+  sosId: string,
+  ownerFirstName: string,
+  zoneName: string,
+  shareUrl: string
+): Promise<void> {
+  try {
+    if (!adminDb || !adminAuth) return;
+    const resendApiKey = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
+    if (!resendApiKey) return;
+    const mailRef = adminDb.collection("users").doc(targetUid).collection("sosEmails").doc(sosId);
+    if ((await mailRef.get()).exists) return;
+    const u = await adminAuth.getUser(targetUid);
+    const email = u?.email && u.emailVerified ? String(u.email).trim() : "";
+    if (!email) return;
+    await mailRef.set({ sosId, sentAt: new Date().toISOString() });
+    const esc = (v: string) => String(v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] as string));
+    const safeUrl = /^https?:\/\//i.test(shareUrl) ? shareUrl : "";
+    const subject = `🚨 ${ownerFirstName} a déclenché une alerte SOS`;
+    const text = `${ownerFirstName} a déclenché une alerte SOS AfriSOS (${zoneName}). Vous êtes dans son Cercle de confiance.${safeUrl ? ` Suivre sa position : ${safeUrl}` : ""} Appelez-le tout de suite. En cas de danger grave, contactez les secours.`;
+    const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:20px"><h2 style="color:#C62828">🚨 Alerte SOS AfriSOS</h2><p><b>${esc(ownerFirstName)}</b> a déclenché une alerte SOS (${esc(zoneName)}). Vous êtes dans son Cercle de confiance.</p>${safeUrl ? `<p><a href="${esc(safeUrl)}" style="background:#C62828;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none;display:inline-block">Suivre sa position</a></p>` : ""}<p>Appelez-le tout de suite. En cas de danger grave, contactez les secours.</p><p style="color:#888;font-size:12px">AfriSOS — Veille • Alerte • Protège</p></div>`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      signal: controller.signal,
+      headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: "AfriSOS <noreply@afrisos.online>", reply_to: "afrisos.app@gmail.com", to: email, subject, html, text })
+    }).finally(() => clearTimeout(timer));
+  } catch (mailErr) {
+    console.warn("[SOS Email Warning]:", mailErr);
+  }
+}
+
 async function notifyVerifiedAfriSosContactsInAppAndPush(
   ownerUid: string,
   sosId: string,
@@ -16834,6 +16870,9 @@ async function notifyVerifiedAfriSosContactsInAppAndPush(
         .set(notifDoc, { merge: true });
 
       notifiedUserIds.push(targetUid);
+
+      // E-mail en arrière-plan (sans attendre).
+      void sendSosAlertEmailToTrustedUser(targetUid, sosId, firstName, zoneName, shareUrl);
 
       if (vapidKeys && vapidKeys.publicKey && vapidKeys.privateKey && !isBackgroundJobsDisabled) {
         try {
@@ -20874,6 +20913,7 @@ async function startServer() {
           freeMaxAutoContacts: Number.isInteger(Number(rawSettings.freeMaxAutoContacts))
             ? Number(rawSettings.freeMaxAutoContacts)
             : DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts,
+          smsUnitPriceXof: Number(rawSettings.smsUnitPriceXof) > 0 ? Number(rawSettings.smsUnitPriceXof) : (DEFAULT_SECURITY_SETTINGS.smsUnitPriceXof || 15),
           trialEnabled: rawSettings.trialEnabled === true,
           trialDays: Number.isInteger(Number(rawSettings.trialDays)) ? Number(rawSettings.trialDays) : 7,
           trialCampaignId: typeof rawSettings.trialCampaignId === "string" ? rawSettings.trialCampaignId : "",
@@ -20905,6 +20945,38 @@ async function startServer() {
         });
       }
 
+      // Mise à jour unique (V2) : limites par jour des packs par défaut (5 / 8 / 10 / 12), totaux de SMS calculés au prix du SMS, offre gratuite à 2 par jour.
+      let freshSnap: any = null;
+      try {
+        const rawForMigration = settingsSnap.exists ? (settingsSnap.data() || {}) : {};
+        if (rawForMigration.smsPricingV2 !== true) {
+          const { PACK_DEFAULT_DAILY_LIMITS, smsTotalForPack } = await import("./src/config/securityPacks");
+          const unit = Number(settingsData.smsUnitPriceXof) > 0 ? Number(settingsData.smsUnitPriceXof) : 15;
+          const migBatch = adminDb.batch();
+          snap.docs.forEach((d: any) => {
+            if (PACK_DEFAULT_DAILY_LIMITS[d.id]) {
+              migBatch.set(d.ref, {
+                dailySosSmsLimit: PACK_DEFAULT_DAILY_LIMITS[d.id],
+                totalSmsCap: smsTotalForPack(d.id, Number(d.data()?.priceXof) || 0, unit),
+                updatedAt: nowIso,
+                updatedBy: "SYSTEM_SMS_PRICING_V2"
+              }, { merge: true });
+            }
+          });
+          migBatch.set(adminDb.collection("securitySettings").doc("main"), {
+            smsPricingV2: true,
+            smsUnitPriceXof: unit,
+            freeDailySosSmsLimit: 2,
+            updatedAt: nowIso
+          }, { merge: true });
+          await migBatch.commit();
+          settingsData.freeDailySosSmsLimit = 2;
+          freshSnap = await adminDb.collection("securityPacks").get();
+        }
+      } catch (migErr) {
+        console.warn("[Security Packs] Migration SMS V2 impossible :", migErr);
+      }
+
       // Ajout unique du « Pack Essentiel » (500 F, inactif) dans une base déjà remplie.
       // Le marqueur évite de le recréer si le Fondateur le supprime plus tard.
       try {
@@ -20924,7 +20996,7 @@ async function startServer() {
       }
 
       const packs: any[] = [];
-      snap.forEach((docSnap) => {
+      (freshSnap || snap).forEach((docSnap: any) => {
         const data = docSnap.data();
         if (data.active !== false) {
           packs.push({ id: docSnap.id, ...data });
@@ -21113,7 +21185,12 @@ async function startServer() {
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
-      const { freeDailySosSmsLimit, freeMaxAutoContacts } = req.body || {};
+      const { freeDailySosSmsLimit, freeMaxAutoContacts, smsUnitPriceXof } = req.body || {};
+      const hasUnitPrice = smsUnitPriceXof !== undefined && smsUnitPriceXof !== null && smsUnitPriceXof !== "";
+      const numUnitPrice = Number(smsUnitPriceXof);
+      if (hasUnitPrice && (!Number.isInteger(numUnitPrice) || numUnitPrice < 5 || numUnitPrice > 200)) {
+        return res.status(400).json({ success: false, error: "Le prix d'un SMS doit être un entier compris entre 5 et 200 F." });
+      }
       const numDaily = Number(freeDailySosSmsLimit);
       const numContacts = Number(freeMaxAutoContacts);
 
@@ -21131,12 +21208,29 @@ async function startServer() {
       }
 
       const nowIso = new Date().toISOString();
-      const settingsData = {
+      const settingsData: Record<string, any> = {
         freeDailySosSmsLimit: numDaily,
         freeMaxAutoContacts: numContacts,
         updatedAt: nowIso,
         updatedBy: auth.uid || "SUPREME_FOUNDER"
       };
+      let recalculatedPacks = 0;
+      if (hasUnitPrice) {
+        const prevSnap = await adminDb.collection("securitySettings").doc("main").get();
+        const prevUnit = Number(prevSnap.exists ? prevSnap.data()?.smsUnitPriceXof : 0) || 15;
+        settingsData.smsUnitPriceXof = numUnitPrice;
+        // Le prix du SMS change : les totaux de SMS de tous les packs sont recalculés (jamais au-dessus de ce qui a été payé).
+        if (numUnitPrice !== prevUnit) {
+          const { smsTotalForPack } = await import("./src/config/securityPacks");
+          const packsSnap = await adminDb.collection("securityPacks").get();
+          const recalcBatch = adminDb.batch();
+          packsSnap.docs.forEach((d: any) => {
+            recalcBatch.set(d.ref, { totalSmsCap: smsTotalForPack(d.id, Number(d.data()?.priceXof) || 0, numUnitPrice), updatedAt: nowIso, updatedBy: auth.uid || "SUPREME_FOUNDER" }, { merge: true });
+            recalculatedPacks += 1;
+          });
+          await recalcBatch.commit();
+        }
+      }
 
       await adminDb.collection("securitySettings").doc("main").set(settingsData, { merge: true });
 
@@ -21154,7 +21248,10 @@ async function startServer() {
       return res.json({
         success: true,
         settings: settingsData,
-        message: "Paramètres de l'offre gratuite enregistrés avec succès."
+        recalculatedPacks,
+        message: recalculatedPacks > 0
+          ? `Paramètres enregistrés. Les totaux de SMS de ${recalculatedPacks} pack(s) ont été recalculés au prix de ${numUnitPrice} F le SMS.`
+          : "Paramètres de l'offre gratuite enregistrés avec succès."
       });
     } catch (err: any) {
       console.error("[Admin Security Settings Update Error]:", err);
@@ -21404,10 +21501,38 @@ async function startServer() {
         });
       }
 
-      const { evaluateSecurityPackPurchaseTx } = await import("./src/config/securityPacks");
+      const spCfg = await import("./src/config/securityPacks");
+      const { evaluateSecurityPackPurchaseTx } = spCfg;
       const uid = authUser.uid;
       const nowDate = new Date();
       const nowIso = nowDate.toISOString();
+
+      // Pack SMS sur mesure : le prix est toujours recalculé côté serveur (jamais celui du client).
+      let customPackData: any = null;
+      if (cleanPackId === spCfg.CUSTOM_SMS_PACK_ID) {
+        const smsCount = Math.floor(Number(req.body?.customSms?.smsCount));
+        const days = Math.floor(Number(req.body?.customSms?.days));
+        if (!Number.isInteger(smsCount) || smsCount < spCfg.CUSTOM_SMS_MIN || smsCount > spCfg.CUSTOM_SMS_MAX) {
+          return res.status(400).json({ success: false, error: `Nombre de SMS : entre ${spCfg.CUSTOM_SMS_MIN} et ${spCfg.CUSTOM_SMS_MAX}.` });
+        }
+        if (!Number.isInteger(days) || days < spCfg.CUSTOM_SMS_MIN_DAYS || days > spCfg.CUSTOM_SMS_MAX_DAYS) {
+          return res.status(400).json({ success: false, error: `Durée : entre ${spCfg.CUSTOM_SMS_MIN_DAYS} et ${spCfg.CUSTOM_SMS_MAX_DAYS} jours.` });
+        }
+        const unitSnap = await adminDb.collection("securitySettings").doc("main").get().catch(() => null);
+        const unitPrice = Number(unitSnap && unitSnap.exists ? unitSnap.data()?.smsUnitPriceXof : 0) || spCfg.SMS_REF_UNIT_PRICE_XOF;
+        const quote = spCfg.quoteCustomSmsPack(smsCount, unitPrice, days);
+        customPackData = {
+          id: spCfg.CUSTOM_SMS_PACK_ID,
+          label: `Pack SMS sur mesure (${smsCount} SMS)`,
+          priceXof: quote.priceXof,
+          durationDays: days,
+          dailySosSmsLimit: spCfg.customSmsDailyLimit(smsCount, days),
+          maxAutoContacts: 5,
+          totalSmsCap: smsCount,
+          active: true,
+          sortOrder: 99
+        };
+      }
 
       const packRef = adminDb.collection("securityPacks").doc(cleanPackId);
       const idempotencyRef = adminDb.collection("idempotencyKeys").doc(`secpack_buy_${uid}_${cleanIdempotencyKey}`);
@@ -21441,7 +21566,7 @@ async function startServer() {
           expectedPriceXof: clientExpectedPrice,
           idempotencyKey: cleanIdempotencyKey,
           existingIdempotencyData: idempSnap.exists ? (idempSnap.data() as any) : null,
-          packData: packSnap.exists ? { id: packSnap.id, ...(packSnap.data() as any) } : null,
+          packData: customPackData || (packSnap.exists ? { id: packSnap.id, ...(packSnap.data() as any) } : null),
           currentXofBalance: currentXof,
           existingEntitlement: entitlementSnap.exists ? (entitlementSnap.data() as any) : null,
           now: nowDate

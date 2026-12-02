@@ -54,6 +54,9 @@ export const KNOWN_VARS: KnownVar[] = [
   { name: "SOS_NOTIFY_DAILY_LIMIT", group: "Facultatives", level: "facultative", clear: true },
   { name: "USSD_SHARED_SECRET", group: "Facultatives", level: "facultative" },
   { name: "SMS_SHARED_SECRET", group: "Facultatives", level: "facultative" },
+  { name: "SASPAY_SECRET_KEY", group: "Paiement SasPay", level: "facultative", note: "sk_test_… sur le site de test seulement ; absente = paiement éteint" },
+  { name: "SASPAY_WEBHOOK_SECRET", group: "Paiement SasPay", level: "facultative" },
+  { name: "APP_PUBLIC_URL", group: "Paiement SasPay", level: "facultative", note: "site de test : https://afrisos-test.onrender.com", clear: true },
   { name: "FOUNDER_GATE_DISABLED", group: "Interrupteurs dangereux", level: "interdite", note: "ne doit PAS exister en Production", clear: true },
   { name: "FOUNDER_GATE_SETUP_OPEN", group: "Interrupteurs dangereux", level: "interdite", note: "ne doit PAS exister en Production", clear: true },
 ];

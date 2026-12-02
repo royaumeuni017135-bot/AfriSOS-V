@@ -418,7 +418,11 @@ export class SOSRepository {
           status: 'RECEIVED' as SOSStatus, 
           updatedAt: new Date().toISOString() 
         };
-        await setDoc(docRef, cloudData);
+        // Plafond de 4 s : au-delà, l'alerte est gardée sur le téléphone et renvoyée automatiquement (file hors ligne).
+        await Promise.race([
+          setDoc(docRef, cloudData),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('SOS_WRITE_TIMEOUT')), 4000))
+        ]);
 
         cloudData.status = 'RECEIVED';
         cloudData.syncedToCloud = true;

@@ -22,7 +22,14 @@ import {
   SecurityPackConfig,
   SecuritySettingsConfig,
   DEFAULT_SECURITY_PACKS,
-  DEFAULT_SECURITY_SETTINGS
+  DEFAULT_SECURITY_SETTINGS,
+  CUSTOM_SMS_PACK_ID,
+  CUSTOM_SMS_MIN,
+  CUSTOM_SMS_MAX,
+  CUSTOM_SMS_MIN_DAYS,
+  CUSTOM_SMS_MAX_DAYS,
+  quoteCustomSmsPack,
+  customSmsDailyLimit
 } from '../config/securityPacks';
 import {
   getPacks,
@@ -73,6 +80,8 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [insufficientBalanceState, setInsufficientBalanceState] = useState<boolean>(false);
   const [startingTrial, setStartingTrial] = useState<boolean>(false);
+  const [customCount, setCustomCount] = useState<number>(100);
+  const [customDays, setCustomDays] = useState<number>(30);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error' | 'warning';
     message: string;
@@ -177,6 +186,24 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
       ? myPlan.effective.maxAutoContacts
       : settings.freeMaxAutoContacts ?? myPlan.effective.maxAutoContacts;
 
+  // Pack SMS sur mesure : le prix s'affiche en direct ; le serveur le recalcule toujours.
+  const customCountSafe = Math.min(CUSTOM_SMS_MAX, Math.max(CUSTOM_SMS_MIN, Math.floor(Number(customCount)) || CUSTOM_SMS_MIN));
+  const customDaysSafe = Math.min(CUSTOM_SMS_MAX_DAYS, Math.max(CUSTOM_SMS_MIN_DAYS, Math.floor(Number(customDays)) || CUSTOM_SMS_MIN_DAYS));
+  const customQuote = quoteCustomSmsPack(customCountSafe, settings.smsUnitPriceXof, customDaysSafe);
+  const customPack: SecurityPackConfig = {
+    id: CUSTOM_SMS_PACK_ID,
+    label: `Pack SMS sur mesure (${customCountSafe} SMS)`,
+    description: null,
+    priceXof: customQuote.priceXof,
+    originalPriceXof: null,
+    durationDays: customDaysSafe,
+    dailySosSmsLimit: customSmsDailyLimit(customCountSafe, customDaysSafe),
+    maxAutoContacts: 5,
+    totalSmsCap: customCountSafe,
+    active: true,
+    sortOrder: 99
+  };
+
   const handleClickActivate = (pack: SecurityPackConfig) => {
     setFeedback(null);
     const effectivePrice = getSecurityPackEffectivePriceXof(pack);
@@ -209,7 +236,11 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
     setSubmitting(true);
     setFeedback(null);
     try {
-      const result = await purchasePack(confirmingPack.id, expectedPrice);
+      const result = await purchasePack(
+        confirmingPack.id,
+        expectedPrice,
+        confirmingPack.id === CUSTOM_SMS_PACK_ID ? { smsCount: customCountSafe, days: customDaysSafe } : undefined
+      );
 
       if (result.status === 'SUCCESS') {
         setConfirmingPack(null);
@@ -719,6 +750,58 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                   </div>
                 );
               })}
+            </div>
+
+            {/* PACK SMS SUR MESURE */}
+            <div className="p-4 rounded-2xl border-2 border-dashed border-amber-400/70 dark:border-[#D4AF37]/50 bg-amber-50/40 dark:bg-black/30 space-y-3" data-testid="custom-sms-pack">
+              <div>
+                <h4 className="font-serif font-black text-sm text-gray-900 dark:text-white">Crée ton pack SMS</h4>
+                <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-snug mt-0.5">
+                  Pour toi, ta famille ou ton entreprise : choisis le nombre de SMS et la durée.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="text-[10px] font-mono font-bold text-gray-700 dark:text-gray-300">
+                  Nombre de SMS ({CUSTOM_SMS_MIN} à {CUSTOM_SMS_MAX})
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={CUSTOM_SMS_MIN}
+                    max={CUSTOM_SMS_MAX}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(Number(e.target.value))}
+                    className="mt-1 w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white font-mono font-black text-sm"
+                  />
+                </label>
+                <label className="text-[10px] font-mono font-bold text-gray-700 dark:text-gray-300">
+                  Durée en jours ({CUSTOM_SMS_MIN_DAYS} à {CUSTOM_SMS_MAX_DAYS})
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={CUSTOM_SMS_MIN_DAYS}
+                    max={CUSTOM_SMS_MAX_DAYS}
+                    value={customDays}
+                    onChange={(e) => setCustomDays(Number(e.target.value))}
+                    className="mt-1 w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white font-mono font-black text-sm"
+                  />
+                </label>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-base font-mono font-black text-amber-600 dark:text-[#D4AF37] block">
+                    {customQuote.priceXof.toLocaleString('fr-FR')} FCFA
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleClickActivate(customPack)}
+                  disabled={submitting}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Activer</span>
+                </button>
+              </div>
             </div>
           </div>
 
