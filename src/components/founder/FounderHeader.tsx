@@ -161,13 +161,13 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
         isDark
           ? 'bg-gradient-to-r from-[#06080E] via-[#0B101B] to-[#06080E] text-white shadow-[0_4px_20px_rgba(0,0,0,0.5)]'
           : 'bg-white dark:bg-gradient-to-r dark:from-[#06080E] dark:via-[#0B101B] dark:to-[#06080E] text-[#171513] dark:text-white shadow-xs'
-      } border-b border-[#D4AF37]/45 px-3 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-2 shrink-0 relative z-30 transition-colors`}
+      } border-b border-[#D4AF37]/45 px-3 sm:px-5 py-2 sm:py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5 shrink-0 relative z-30 transition-colors`}
     >
       {/* Fine gold Wakanda accent line along the bottom edge */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[#D4AF37]/80 to-transparent" />
 
       {/* Brand & Identity — Net logo, full non-truncated title, discreet aligned Vérifié badge */}
-      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 basis-full sm:basis-0 sm:flex-1">
         <div
           className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#D4AF37]/45 flex items-center justify-center shrink-0 relative ${
             isDark
@@ -211,7 +211,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
       </div>
 
       {/* Action Controls — Visual 36px (w-9 h-9), Touch Target 44px (min-w-[44px] min-h-[44px]), right-aligned */}
-      <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0 ml-auto">
+      <div data-testid="founder-header-actions" className="flex items-center justify-between sm:justify-end gap-0.5 sm:gap-1.5 w-full sm:w-auto shrink-0 sm:ml-auto rounded-xl bg-[#D4AF37]/[0.07] sm:bg-transparent px-1 sm:px-0">
 
         {/* Global Crisis (Code Rouge) - Large screens */}
         <button
@@ -228,7 +228,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
         </button>
 
         {/* Compteur de SMS : dans l'espace libre de la barre de boutons, un peu plus petit */}
-        <div className="min-w-[40px] min-h-[44px] flex items-center justify-center">
+        <div className="min-w-[34px] min-h-[40px] flex items-center justify-center">
           <SmsCounterButton inline />
         </div>
 
@@ -237,21 +237,21 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           type="button"
           onClick={() => setIsEnvOpen(true)}
           data-testid="founder-env-btn"
-          className="min-w-[40px] min-h-[44px] flex items-center justify-center cursor-pointer text-[#8A6A12] dark:text-[#D4AF37] active:scale-95 transition-all"
+          className="min-w-[34px] min-h-[40px] flex items-center justify-center cursor-pointer text-[#8A6A12] dark:text-[#D4AF37] active:scale-95 transition-all"
           title="État des variables (présente / manquante)"
           aria-label="État des variables"
         >
-          <ListChecks className="w-5 h-5" />
+          <ListChecks className="w-4 h-4" />
         </button>
         <button
           type="button"
           onClick={() => setIsSwitchesOpen(true)}
           data-testid="founder-switches-btn"
-          className="min-w-[40px] min-h-[44px] flex items-center justify-center cursor-pointer text-[#8A6A12] dark:text-[#D4AF37] active:scale-95 transition-all"
+          className="min-w-[34px] min-h-[40px] flex items-center justify-center cursor-pointer text-[#8A6A12] dark:text-[#D4AF37] active:scale-95 transition-all"
           title="Mes interrupteurs"
           aria-label="Mes interrupteurs"
         >
-          <ToggleRight className="w-5 h-5" />
+          <ToggleRight className="w-4 h-4" />
         </button>
         {isSwitchesOpen && <FounderSwitchesModal onClose={() => setIsSwitchesOpen(false)} />}
         {isEnvOpen && typeof document !== 'undefined' && createPortal(
@@ -283,13 +283,13 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           type="button"
           onClick={toggleFounderTheme}
           data-testid="founder-theme-btn"
-          className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center cursor-pointer group focus:outline-none"
+          className="min-w-[36px] min-h-[40px] w-9 h-10 flex items-center justify-center cursor-pointer group focus:outline-none"
           title={founderTheme === 'light' ? 'Passer au thème sombre' : 'Passer au thème clair (officiel)'}
           aria-label="Basculer le thème"
         >
           <span
             data-testid="founder-theme-btn-box"
-            className={`w-9 h-9 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
+            className={`w-8 h-8 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
               isDark
                 ? 'bg-[#101624] text-[#D4AF37] shadow-inner'
                 : 'bg-[#FAF7F0] dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs'
@@ -309,13 +309,13 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
             type="button"
             onClick={onOpenSecurity}
             data-testid="founder-security-btn"
-            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center cursor-pointer group focus:outline-none"
+            className="min-w-[36px] min-h-[40px] w-9 h-10 flex items-center justify-center cursor-pointer group focus:outline-none"
             title="Sécurité & Code d'Accès Fondateur (2FA / Face ID)"
             aria-label="Sécurité et Code d'Accès"
           >
             <span
               data-testid="founder-security-btn-box"
-              className={`w-9 h-9 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
+              className={`w-8 h-8 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
                 isDark
                   ? 'bg-[#101624] text-[#D4AF37] shadow-inner'
                   : 'bg-[#FAF7F0] dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs'
@@ -332,7 +332,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
             type="button"
             onClick={() => setIsPanelOpen(prev => !prev)}
             data-testid="founder-notifications-btn"
-            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center cursor-pointer group relative focus:outline-none"
+            className="min-w-[36px] min-h-[40px] w-9 h-10 flex items-center justify-center cursor-pointer group relative focus:outline-none"
             title="Alertes & Notifications Fondateur"
             aria-label="Alertes et notifications en attente"
             aria-expanded={isPanelOpen}
