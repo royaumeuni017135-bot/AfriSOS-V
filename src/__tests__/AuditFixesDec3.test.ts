@@ -51,3 +51,11 @@ describe('Filtres du fil communautaire', () => {
     expect(v).toMatch(/case 'ONGOING':\s+items = allFeedItems\.filter\(isOngoingItem\)/);
   });
 });
+
+describe('Boutons J\'aime en mode sombre', () => {
+  it('icône et chiffre utilisent le même vert clair quand la vidéo est aimée', () => {
+    const v = fs.readFileSync('src/components/VoteButtons.tsx', 'utf8');
+    expect(v).not.toMatch(/dark:text-emerald-400' : ''/);
+    expect((v.match(/dark:text-emerald-300/g) || []).length).toBeGreaterThanOrEqual(3);
+  });
+});
