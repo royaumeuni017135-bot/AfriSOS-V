@@ -183,6 +183,9 @@ service cloud.firestore {
         && isSelfOnlyVoteAndCounterValid('confirmerIds', 'confirmationsCount')
         && isSelfOnlyVoteAndCounterValid('contesterIds', 'contestationsCount')
         && isValidSentinelConfirmerDiff()
+        // Un incident « rejeté » ou « résolu » ne peut pas être rouvert par un vote de citoyen.
+        && (!(resource.data.get('confidenceStatus', 'en_verification') in ['rejete', 'resolu'])
+            || request.resource.data.get('confidenceStatus', 'en_verification') == resource.data.get('confidenceStatus', 'en_verification'))
         && incidentStatusAllowed(
              request.resource.data.get('confidenceStatus', 'en_verification'),
              resource.data.get('confidenceStatus', 'en_verification'),
