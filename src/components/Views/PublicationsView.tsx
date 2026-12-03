@@ -1096,6 +1096,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 ? 'Les alertes et incidents résolus ou ayant dépassé leur durée de vie apparaissent ici.'
                 : 'Partagez la première photo ou vidéo pour tenir votre quartier informé des conditions réelles.'}
             </p>
+            {filter === 'EXPIRED' && (
+              <p data-testid="expired-diagnostic" className="text-[10px] font-mono text-gray-500 dark:text-gray-500">
+                Diagnostic : {publications.length} publication(s) chargée(s), {publications.filter(p => p.isIndefinite).length} sans durée, {allFeedItems.length} élément(s) dans le fil, {counts.expired} expiré(s).
+              </p>
+            )}
           </div>
         ) : (
           groupedFeedItems.map((group) => (
