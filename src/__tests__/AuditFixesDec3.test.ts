@@ -27,3 +27,14 @@ describe('Audit du 3 décembre : corrections', () => {
     expect(modal).not.toMatch(/900 SMS au maximum/);
   });
 });
+
+describe('Fil communautaire et votes', () => {
+  it('le fil communautaire garde les publications expirées visibles', () => {
+    const v = fs.readFileSync('src/components/Views/PublicationsView.tsx', 'utf8');
+    expect(v).toMatch(/includeExpired: true/);
+  });
+  it('un vote de citoyen ne rouvre pas un incident rejeté ou résolu', () => {
+    const r = fs.readFileSync('firestore.rules', 'utf8');
+    expect(r).toMatch(/in \['rejete', 'resolu'\]\)/);
+  });
+});

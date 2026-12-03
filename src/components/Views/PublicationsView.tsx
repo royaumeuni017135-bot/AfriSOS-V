@@ -180,7 +180,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     return IncidentRepository.isDemoMode() ? raw : raw.filter(inc => !isMockIncident(inc));
   }, [incidents, selectedCity]);
 
-  // 2. Flux unifié (exactement le même hook que HomeView.tsx)
+  // 2. Flux unifié (même hook que HomeView.tsx). Dans le fil communautaire, les publications expirées restent visibles (marquées « terminé ») ; l'accueil, lui, ne montre que l'actif.
   const currentUid = firebaseUser?.uid || user.id;
   const { feedItems: allFeedItems } = useUnifiedFeed(
     alerts, 
@@ -188,7 +188,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     publications, 
     selectedCity, 
     currentUid, 
-    { excludeMine: false, includeHidden: isSuperFounder, includeExpired: filter === 'EXPIRED' || statusFilter === 'RESOLVED' || Boolean(focusedPublicationId) }
+    { excludeMine: false, includeHidden: isSuperFounder, includeExpired: true }
   );
 
   // État de la Bottom-Sheet dédiée aux commentaires (Android First)
