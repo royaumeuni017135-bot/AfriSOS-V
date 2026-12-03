@@ -38,3 +38,16 @@ describe('Fil communautaire et votes', () => {
     expect(r).toMatch(/in \['rejete', 'resolu'\]\)/);
   });
 });
+
+describe('Filtres du fil communautaire', () => {
+  const v = fs.readFileSync('src/components/Views/PublicationsView.tsx', 'utf8');
+  it('« En cours » est le premier filtre et le filtre par défaut', () => {
+    expect(v).toMatch(/initialFilter === 'ALL' \? 'ONGOING' : initialFilter/);
+    expect(v.indexOf('data-testid="filter-ongoing"')).toBeGreaterThan(0);
+    expect(v.indexOf('data-testid="filter-ongoing"')).toBeLessThan(v.indexOf("onClick={() => setFilter('ALL')}"));
+  });
+  it('« Tous » et « Expiré » reçoivent aussi les éléments expirés', () => {
+    expect(v).toMatch(/includeExpired: true/);
+    expect(v).toMatch(/case 'ONGOING':\s+items = allFeedItems\.filter\(isOngoingItem\)/);
+  });
+});
