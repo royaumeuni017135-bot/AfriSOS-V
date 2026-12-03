@@ -401,9 +401,11 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                       <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
                     </div>
                     <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
-                      <span>• SMS sur toute la durée :</span>
-                      <span className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
-                        jusqu'à {effectiveDailyLimit * effectiveMaxContacts * activePackDurationDays} (plafond, pas une obligation)
+                      <span>{Number(myPlan.entitlement.smsCapTotal) > 0 ? '• SMS restants dans ton pack :' : '• SMS sur toute la durée :'}</span>
+                      <span data-testid="active-pack-sms-left" className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
+                        {Number(myPlan.entitlement.smsCapTotal) > 0
+                          ? `${Math.max(0, Number(myPlan.entitlement.smsCapTotal) - Math.max(0, Number(myPlan.entitlement.smsUsed) || 0))} sur ${myPlan.entitlement.smsCapTotal}`
+                          : `jusqu'à ${effectiveDailyLimit * effectiveMaxContacts * activePackDurationDays} (plafond, pas une obligation)`}
                       </span>
                     </div>
                     <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1 pt-1 border-t border-emerald-500/20">
@@ -430,9 +432,9 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                     <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
                   </div>
                   <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
-                    <span>• SMS sur toute la durée :</span>
+                    <span>• Durée :</span>
                     <span className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
-                      jusqu'à {effectiveDailyLimit * effectiveMaxContacts} / jour (plafond, pas une obligation)
+                      sans limite (gratuit)
                     </span>
                   </div>
                 </div>
@@ -613,10 +615,19 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
             <div className="flex">
               <InfoBubble label="Comment ça marche ?" title="Pack Sécurité" testId="pack-help">
                 <p>
-                  Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance, jusqu'au nombre indiqué. Exemple : 1 alerte avec 5 contacts = 5 SMS. La limite par jour protège votre compte, le Pack l'augmente.
+                  <b>1 alerte SOS = 1 alerte comptée, quel que soit le nombre de contacts.</b> Chaque alerte envoie un SMS à chacun de tes contacts de confiance <b>vérifiés</b>, jusqu'au nombre de « contacts prévenus par alerte ». Un contact « en attente » ne reçoit rien.
+                </p>
+                <p>
+                  Exemple : 1 alerte avec 3 contacts vérifiés = <b>3 SMS</b> et <b>1 alerte</b> de moins pour aujourd'hui.
+                </p>
+                <p>
+                  <b>Alertes par jour :</b> chaque tentative compte, même si le SMS n'est finalement pas parti. Elles reviennent le lendemain.
+                </p>
+                <p>
+                  <b>SMS inclus :</b> c'est le total de SMS de ton pack sur toute sa durée. Quand il est épuisé ou que le pack expire, tu reviens à l'offre gratuite ({settings.freeDailySosSmsLimit} alertes par jour, {settings.freeMaxAutoContacts} contacts).
                 </p>
                 <p className="font-semibold text-[var(--gold)] p-2 rounded-lg bg-[var(--gold)]/10">
-                  Pack Mensuel : 6 alertes × 5 contacts = 30 SMS par jour ; sur 30 jours, 900 SMS au maximum.
+                  Dans tous les cas, l'alerte arrive aussi dans l'application des contacts qui l'ont, et tu peux toujours envoyer toi-même un SMS ou un message WhatsApp, gratuitement.
                 </p>
               </InfoBubble>
             </div>

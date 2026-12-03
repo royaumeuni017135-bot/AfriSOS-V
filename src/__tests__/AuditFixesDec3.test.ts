@@ -1,0 +1,29 @@
+import { describe, it, expect } from 'vitest';
+import * as fs from 'node:fs';
+
+describe('Audit du 3 décembre : corrections', () => {
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const modal = fs.readFileSync('src/components/SecurityPackModal.tsx', 'utf8');
+
+  it('un commentaire ne peut pas être créé déjà épinglé ou déjà aimé (hors fondateur)', () => {
+    expect(rules).toMatch(/!\('pinned' in request\.resource\.data\) && !\('pinnedAt' in request\.resource\.data\)/);
+    expect(rules).toMatch(/!\('likedBy' in request\.resource\.data\) && !\('likesCount' in request\.resource\.data\)/);
+  });
+  it('un cercle familial ne peut contenir que son créateur à la création', () => {
+    expect(rules).toMatch(/memberIds', \[request\.auth\.uid\]\)\.hasOnly\(\[request\.auth\.uid\]\)/);
+  });
+  it('l\'abonnement push n\'accepte que les vrais services de notification', () => {
+    expect(srv).toMatch(/isAllowedPushEndpoint\(String\(subscription\.endpoint\)\)/);
+    expect(srv).toMatch(/fcm\.googleapis\.com/);
+    expect(srv).toMatch(/\.push\.services\.mozilla\.com/);
+  });
+  it('le mode test (VITEST) ne désactive jamais la protection en production', () => {
+    expect(srv).toMatch(/Boolean\(process\.env\.VITEST\) && process\.env\.NODE_ENV !== "production"/);
+  });
+  it('l\'aide du Pack Sécurité est exacte : 1 alerte, contacts vérifiés, SMS inclus restants', () => {
+    expect(modal).toMatch(/1 alerte SOS = 1 alerte comptée/);
+    expect(modal).toMatch(/active-pack-sms-left/);
+    expect(modal).not.toMatch(/900 SMS au maximum/);
+  });
+});

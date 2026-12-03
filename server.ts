@@ -15063,6 +15063,18 @@ app.get("/api/notifications/vapid-public-key", (_req, res) => {
 });
 
 // 2. Register / Subscribe Push Notification Endpoint
+/** Services Web Push connus (Chrome/Android, Firefox, Safari, Edge). */
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) return false;
+    const h = u.hostname.toLowerCase();
+    const okExact = ["fcm.googleapis.com", "android.googleapis.com", "web.push.apple.com"];
+    const okSuffix = [".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com"];
+    return okExact.includes(h) || okSuffix.some((suf) => h.endsWith(suf));
+  } catch { return false; }
+}
+
 app.post("/api/notifications/subscribe", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
@@ -15073,6 +15085,12 @@ app.post("/api/notifications/subscribe", async (req, res) => {
   const { subscription, userAgent } = req.body || {};
   if (!subscription || !subscription.endpoint || !subscription.keys || !subscription.keys.p256dh || !subscription.keys.auth) {
     res.status(400).json({ error: "Format de subscription Web Push invalide." });
+    return;
+  }
+
+  // Sécurité : seuls les vrais services de notification des navigateurs sont acceptés (évite d'envoyer des requêtes vers une adresse choisie par l'utilisateur).
+  if (!isAllowedPushEndpoint(String(subscription.endpoint))) {
+    res.status(400).json({ error: "Adresse d'abonnement push non reconnue." });
     return;
   }
 
@@ -18602,7 +18620,7 @@ export const badgesCheckRateLimiter = rateLimit({
 
 export async function handleCheckBadges(req: express.Request, res: express.Response): Promise<void> {
   try {
-    const isVitest = Boolean(process.env.VITEST);
+    const isVitest = Boolean(process.env.VITEST) && process.env.NODE_ENV !== "production";
     const authUser = isVitest && (req as any).badgeTestAuthUser !== undefined
       ? (req as any).badgeTestAuthUser
       : await authenticateFirebaseRequest(req);

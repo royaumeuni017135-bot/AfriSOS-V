@@ -150,16 +150,8 @@ describe('securityPackService & SecurityPackModal', () => {
       expect(screen.getByText(/Comment ça marche \?/i)).toBeTruthy();
       // L'explication sort maintenant dans une bulle : on touche le bouton pour la lire.
       fireEvent.click(screen.getByText(/Comment ça marche \?/i));
-      expect(
-        screen.getByText(
-          /Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance/i
-        )
-      ).toBeTruthy();
-      expect(
-        screen.getByText(
-          /Pack Mensuel : 6 alertes × 5 contacts = 30 SMS par jour ; sur 30 jours, 900 SMS au maximum\./i
-        )
-      ).toBeTruthy();
+      expect(screen.getByText(/1 alerte SOS = 1 alerte comptée/i)).toBeTruthy();
+      expect(screen.getByText(/Exemple : 1 alerte avec 3 contacts vérifiés/i)).toBeTruthy();
 
       expect(screen.getByText('Pack Sécurité Mensuel')).toBeTruthy();
       expect(screen.getByText('Pack Sécurité Trimestriel')).toBeTruthy();
