@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Crown, Car, Shield, Store, Check, Sparkles, ShieldCheck, User, Users, Building2, Route, HeartPulse, GraduationCap, Gift, Home } from 'lucide-react';
-import { SubscriptionPlansModal } from './SubscriptionPlansModal';
+import { Crown, Car, Shield, Store, Check, Sparkles, ShieldCheck, Users } from 'lucide-react';
+import { OffersPage, RAYONS, UPCOMING, UpcomingCard } from './OffersPage';
+import type { RayonId } from './OffersPage';
 import { SecurityPackModal } from './SecurityPackModal';
 import { PopupHeader } from './Navigation/PopupHeader';
 import { ModuleStatusGuard } from './ModuleStatusGuard';
@@ -11,48 +12,8 @@ interface MonetizationDrawerProps {
   onClose: () => void;
 }
 
-type RayonId = 'me' | 'family' | 'biz';
-
-const RAYONS: { id: RayonId; label: string; Icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'me', label: 'Pour moi', Icon: User },
-  { id: 'family', label: 'Ma famille', Icon: Users },
-  { id: 'biz', label: 'Mon entreprise', Icon: Building2 },
-];
-
-interface UpcomingOffer { id: string; title: string; text: string; Icon: React.ComponentType<{ className?: string }> }
-
-// Offres annoncées « bientôt » : affichées pour recueillir l'intérêt, sans achat possible pour l'instant.
-const UPCOMING: Record<RayonId, UpcomingOffer[]> = {
-  me: [
-    { id: 'pass_trajet', title: 'Pass Trajet / Taxi', text: '1 à 7 jours : lien de suivi prolongé et alerte si tu n\'arrives pas à l\'heure.', Icon: Route },
-    { id: 'pack_etudiant', title: 'Pack Étudiant', text: 'Prix réduit, par trimestre, pour les étudiants.', Icon: GraduationCap },
-    { id: 'offrir_pack', title: 'Offrir un pack', text: 'Offre un Pack Sécurité à un proche, il le reçoit directement.', Icon: Gift },
-  ],
-  family: [
-    { id: 'pack_famille_securite', title: 'Pack Famille Sécurité', text: 'Un seul paiement couvre toi et 3 à 5 proches.', Icon: Home },
-    { id: 'pack_aines', title: 'Pack Aînés / Parents', text: 'Alerte si un parent ne donne plus signe de vie.', Icon: HeartPulse },
-  ],
-  biz: [
-    { id: 'pack_communaute', title: 'Pack Quartier / École / Association', text: 'Une alerte pour tout un groupe : habitants, élèves ou membres.', Icon: Users },
-  ],
-};
-
-const UpcomingCard: React.FC<{ offer: UpcomingOffer }> = ({ offer }) => (
-  <div className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-dashed border-[#D4AF37]/40 light:border-[#D4AF37]/50">
-    <div className="flex items-center justify-between gap-2 mb-1.5">
-      <span className="text-xs font-bold text-[#E6C75A] light:text-[#A98720] flex items-center gap-1.5">
-        <offer.Icon className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> {offer.title}
-      </span>
-      <span className="text-[9px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 light:text-amber-800 font-mono font-bold border border-amber-500/30 shrink-0">
-        🚀 Bientôt
-      </span>
-    </div>
-    <p className="text-xs text-gray-300 light:text-[#171513]">{offer.text}</p>
-  </div>
-);
-
 export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, onClose }) => {
-  const [showSubModal, setShowSubModal] = useState(false);
+  const [showOffersPage, setShowOffersPage] = useState(false);
   const [showSecurityPackModal, setShowSecurityPackModal] = useState(false);
   const [rayon, setRayon] = useState<RayonId>('me');
 
@@ -215,11 +176,11 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
 
           <div className="space-y-2">
             <button
-              onClick={() => setShowSubModal(true)}
+              onClick={() => setShowOffersPage(true)}
               className="w-full min-h-[48px] py-3 rounded-xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] font-black text-xs flex items-center justify-center gap-2 shadow-md hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Voir tous les abonnements & tarifs</span>
+              <span>Voir toutes les offres</span>
             </button>
             <button
               onClick={onClose}
@@ -234,10 +195,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
         </div>
       </div>
 
-      <SubscriptionPlansModal 
-        isOpen={showSubModal}
-        onClose={() => { setShowSubModal(false); onClose(); }}
-      />
+      <OffersPage isOpen={showOffersPage} onClose={() => setShowOffersPage(false)} />
 
       <SecurityPackModal
         isOpen={showSecurityPackModal}
