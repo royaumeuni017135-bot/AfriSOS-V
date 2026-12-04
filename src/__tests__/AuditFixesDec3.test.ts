@@ -80,3 +80,26 @@ describe('Diagnostic PWA, lieux surveillés, protection de trajet', () => {
     expect((t.match(/px-2\.5 sm:px-4 py-3 space-y-5 w-full/g) || []).length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('Protection de Trajet : corrections', () => {
+  const dec = fs.readFileSync('src/services/TripDecisionService.ts', 'utf8');
+  const view = fs.readFileSync('src/components/Views/TripProtectionView.tsx', 'utf8');
+  const repo = fs.readFileSync('src/repositories/ProtectedTripRepository.ts', 'utf8');
+  it('plus de faux « Itinéraire B » avec un indice de sécurité inventé', () => {
+    expect(dec).not.toMatch(/Voie de Contournement/);
+    expect(dec).not.toMatch(/alt_bypass_1/);
+  });
+  it('le suivi reprend après un retour sur la page et s\'arrête si le GPS est refusé', () => {
+    expect(view).toMatch(/useState<boolean>\(\(\) => \{\s+const t = ProtectedTripRepository\.getActiveTrip\(\)/);
+    expect(view).toMatch(/err\.code === 1/);
+  });
+  it('un échec au démarrage du trajet est annoncé', () => {
+    expect(view).toMatch(/Impossible de démarrer le suivi du trajet/);
+  });
+  it('le compteur de trajets n\'est plus gonflé toutes les 15 secondes', () => {
+    expect(repo).toMatch(/if \(isNewTrip\) this\.incrementMobilityAnalytics\(trip\)/);
+  });
+  it('le type de lieu « Autre » est proposé', () => {
+    expect(view).toMatch(/id: 'OTHER', label: 'Autre'/);
+  });
+});
