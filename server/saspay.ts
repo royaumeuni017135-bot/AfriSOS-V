@@ -100,10 +100,33 @@ export async function creditSaspayOrder(db: any, orderId: string, nowIso: string
     const orderSnap = await tx.get(orderRef);
     if (!orderSnap.exists) return { credited: false, already: false, tokens: 0 };
     const order = orderSnap.data() || {};
-    const kind = order.kind === "WALLET_TOPUP" ? "WALLET_TOPUP" : "TOKEN_PACK";
+    const kind = order.kind === "WALLET_TOPUP" ? "WALLET_TOPUP" : order.kind === "SECURITY_PACK" ? "SECURITY_PACK" : "TOKEN_PACK";
     if (order.status === "CREDITED") return { credited: false, already: true, tokens: Number(order.tokens) || 0, uid: order.uid, priceXof: Number(order.priceXof) || 0, kind };
     const uid = String(order.uid || "");
     if (!uid) return { credited: false, already: false, tokens: 0 };
+
+    if (kind === "SECURITY_PACK") {
+      const paid = Number(order.priceXof);
+      const snapshot = order.packData;
+      if (!Number.isInteger(paid) || paid <= 0 || !snapshot) return { credited: false, already: false, tokens: 0 };
+      const { evaluateSecurityPackPurchaseTx } = await import("../src/config/securityPacks");
+      const entRef = db.collection("users").doc(uid).collection("entitlements").doc("securityPack");
+      const entSnap = await tx.get(entRef);
+      const evaluated = evaluateSecurityPackPurchaseTx({
+        uid,
+        packId: String(order.packId || snapshot.id || ""),
+        expectedPriceXof: paid,
+        idempotencyKey: orderId,
+        packData: { ...snapshot, priceXof: paid, offerEndsAt: null },
+        currentXofBalance: paid,
+        existingEntitlement: entSnap.exists ? entSnap.data() : null,
+        now: new Date(nowIso)
+      });
+      if (!evaluated.writes) return { credited: false, already: false, tokens: 0 };
+      tx.set(entRef, evaluated.writes.entitlement);
+      tx.set(orderRef, { status: "CREDITED", creditedAt: nowIso, updatedAt: nowIso }, { merge: true });
+      return { credited: true, already: false, tokens: 0, uid, priceXof: paid, kind };
+    }
 
     if (kind === "WALLET_TOPUP") {
       const amount = Number(order.priceXof);
@@ -399,6 +422,115 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
     }
   });
 
+  /** Achat direct d'un Pack Sécurité par Mobile Money (SasPay) : le prix est recalculé ici, jamais pris du téléphone. */
+  app.post("/api/saspay/pack-checkout", async (req, res) => {
+    try {
+      const authUser = await deps.authenticate(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (authUser.email && authUser.email_verified === false && !authUser.supremeFounder) {
+        return res.status(403).json({ success: false, error: "EMAIL_NOT_VERIFIED", message: "Veuillez confirmer votre adresse e-mail pour payer." });
+      }
+      const mod = await deps.assertModule(req);
+      if (!mod.allowed) return res.status(mod.status || 403).json({ success: false, error: mod.error });
+      const cfg = readSaspayConfig(deps.env);
+      if (!cfg) return res.status(503).json({ success: false, error: "Le paiement SasPay n'est pas encore configuré." });
+      const db = deps.getDb();
+      if (!db) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      if (!authUser.email) return res.status(400).json({ success: false, error: "Une adresse e-mail est nécessaire pour payer." });
+
+      const sp = await import("../src/config/securityPacks");
+      const packId = typeof req.body?.packId === "string" ? req.body.packId.trim() : "";
+      if (!packId) return res.status(400).json({ success: false, error: "Pack manquant." });
+
+      let packData: any = null;
+      if (packId === sp.CUSTOM_SMS_PACK_ID) {
+        const smsCount = Math.floor(Number(req.body?.customSms?.smsCount));
+        const days = Math.floor(Number(req.body?.customSms?.days));
+        if (!Number.isInteger(smsCount) || smsCount < sp.CUSTOM_SMS_MIN || smsCount > sp.CUSTOM_SMS_MAX) {
+          return res.status(400).json({ success: false, error: `Nombre de SMS : entre ${sp.CUSTOM_SMS_MIN} et ${sp.CUSTOM_SMS_MAX}.` });
+        }
+        if (!Number.isInteger(days) || days < sp.CUSTOM_SMS_MIN_DAYS || days > sp.CUSTOM_SMS_MAX_DAYS) {
+          return res.status(400).json({ success: false, error: `Durée : entre ${sp.CUSTOM_SMS_MIN_DAYS} et ${sp.CUSTOM_SMS_MAX_DAYS} jours.` });
+        }
+        const unitSnap = await db.collection("securitySettings").doc("main").get().catch(() => null);
+        const unitPrice = Number(unitSnap && unitSnap.exists ? unitSnap.data()?.smsUnitPriceXof : 0) || sp.SMS_REF_UNIT_PRICE_XOF;
+        const quote = sp.quoteCustomSmsPack(smsCount, unitPrice, days);
+        packData = {
+          id: sp.CUSTOM_SMS_PACK_ID,
+          label: `Pack SMS sur mesure (${smsCount} SMS)`,
+          priceXof: quote.priceXof,
+          durationDays: days,
+          dailySosSmsLimit: sp.customSmsDailyLimit(smsCount, days),
+          maxAutoContacts: 5,
+          totalSmsCap: smsCount,
+          active: true,
+          sortOrder: 99
+        };
+      } else {
+        const packSnap = await db.collection("securityPacks").doc(packId).get();
+        if (!packSnap.exists) return res.status(404).json({ success: false, error: "Pack Sécurité introuvable." });
+        packData = { id: packSnap.id, ...(packSnap.data() as any) };
+        if (packData.active === false) return res.status(404).json({ success: false, error: "Pack Sécurité inactif." });
+      }
+
+      const net = sp.getSecurityPackEffectivePriceXof(packData);
+      const payable = sp.priceWithFees(net);
+      if (!Number.isInteger(payable) || payable < 200) {
+        return res.status(400).json({ success: false, error: "Prix du pack invalide." });
+      }
+      const expected = Number(req.body?.expectedPriceXof);
+      if (Number.isInteger(expected) && expected > 0 && expected !== payable) {
+        return res.status(409).json({ success: false, error: "Le prix a changé, vérifie le nouveau prix.", currentPriceXof: payable });
+      }
+
+      const recent = await db.collection("saspayOrders").where("uid", "==", authUser.uid).limit(40).get();
+      const hourAgo = Date.now() - 3600 * 1000;
+      const lastHour = recent.docs.filter((d: any) => Date.parse(String(d.data()?.createdAt || "")) >= hourAgo).length;
+      if (lastHour >= 10) return res.status(429).json({ success: false, error: "Trop de tentatives. Réessaie dans un moment." });
+
+      const orderId = crypto.randomUUID();
+      const f = deps.fetchImpl || fetch;
+      const created = await saspayFetch(cfg, f, "/checkout-sessions/", {
+        method: "POST",
+        body: {
+          amount: `${payable}.00`,
+          currency: "XOF",
+          country: "CI",
+          description: `AfriSOS - ${String(packData.label || "Pack Sécurité").slice(0, 80)}`,
+          customer_email: authUser.email,
+          customer_name: "Client AfriSOS",
+          return_url: `${cfg.publicBaseUrl}/?saspay_order=${orderId}`,
+          metadata: { orderId, uid: authUser.uid, kind: "SECURITY_PACK", packId }
+        }
+      });
+      const session = unwrapSaspay(created.json) || {};
+      if (!created.ok || !session.id || !session.checkout_url) {
+        console.error("[SasPay] création de session (pack) refusée, code", created.status);
+        return res.status(502).json({ success: false, error: "Le paiement n'a pas pu démarrer. Réessaie dans un instant." });
+      }
+      const nowIso = new Date().toISOString();
+      await db.collection("saspayOrders").doc(orderId).set({
+        orderId,
+        uid: authUser.uid,
+        kind: "SECURITY_PACK",
+        packId,
+        packData,
+        netPriceXof: net,
+        tokens: 0,
+        priceXof: payable,
+        sessionId: String(session.id),
+        status: "PENDING",
+        sandbox: cfg.secretKey.startsWith("sk_test_"),
+        createdAt: nowIso,
+        updatedAt: nowIso
+      });
+      return res.json({ success: true, orderId, checkoutUrl: String(session.checkout_url), amountXof: payable });
+    } catch (err: any) {
+      console.error("[SasPay pack-checkout]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur lors du démarrage du paiement." });
+    }
+  });
+
   app.post("/api/saspay/confirm", async (req, res) => {
     try {
       const authUser = await deps.authenticate(req);
@@ -418,6 +550,9 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
         deps.onCredited({ uid: authUser.uid, tokens: r.tokens || 0, priceXof: r.priceXof || 0, orderId, kind: r.kind });
       }
       if (r.state === "CREDITED" || r.state === "ALREADY") {
+        if (order.kind === "SECURITY_PACK") {
+          return res.json({ success: true, state: "PAID", kind: "SECURITY_PACK", amountXof: Number(order.priceXof) || 0, message: "Paiement reçu : ton Pack Sécurité est activé." });
+        }
         if (order.kind === "WALLET_TOPUP") {
           return res.json({ success: true, state: "PAID", kind: "WALLET_TOPUP", amountXof: Number(order.priceXof) || 0, message: `Paiement reçu : ${(Number(order.priceXof) || 0).toLocaleString("fr-FR")} FCFA ajoutés à ton crédit.` });
         }

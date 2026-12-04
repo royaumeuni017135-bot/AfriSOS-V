@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Crown, Car, Shield, Store, Check, Sparkles, ShieldCheck, Users } from 'lucide-react';
-import { OffersPage, RAYONS, UPCOMING, UpcomingCard } from './OffersPage';
+import { OffersPage, UPCOMING, UpcomingCard, useRayonAccess, RayonNotice } from './OffersPage';
 import type { RayonId } from './OffersPage';
 import { SecurityPackModal } from './SecurityPackModal';
 import { PopupHeader } from './Navigation/PopupHeader';
@@ -18,6 +18,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
   const [rayon, setRayon] = useState<RayonId>('me');
 
   const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
+  const { visibleRayons, stateOf } = useRayonAccess();
   const securityPackStatus = getModuleStatus('security_pack') || 'COMING_SOON';
   const isSecurityPackCitizenVisible = isModuleCitizenVisible('security_pack');
   const shouldShowSecurityPackCard =
@@ -25,6 +26,9 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
     ((securityPackStatus !== 'HIDDEN' && isSecurityPackCitizenVisible) || isSuperFounder);
 
   if (!isOpen) return null;
+
+  const activeRayon: RayonId = visibleRayons.some(r => r.id === rayon) ? rayon : (visibleRayons[0]?.id ?? rayon);
+  const rayonState = visibleRayons.length ? stateOf(activeRayon) : 'maintenance';
 
   return (
     <>
@@ -42,22 +46,23 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
 
           {/* Rayons : Pour moi / Ma famille / Mon entreprise */}
           <div role="tablist" aria-label="Rayons d'offres" className="grid grid-cols-3 gap-1.5 mb-4 p-1 rounded-2xl bg-white/5 light:bg-[#F2ECE0] border border-white/10 light:border-[#E5E0D5]">
-            {RAYONS.map(({ id, label, Icon }) => (
+            {visibleRayons.map(({ id, label, Icon }) => (
               <button
                 key={id}
                 type="button"
                 role="tab"
-                aria-selected={rayon === id}
+                aria-selected={activeRayon === id}
                 onClick={() => setRayon(id)}
-                className={`min-h-[44px] px-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer ${rayon === id ? 'bg-[#D4AF37] text-[#050505] shadow' : 'text-gray-300 light:text-[#57524D] hover:bg-white/10'}`}
+                className={`min-h-[44px] px-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer ${activeRayon === id ? 'bg-[#D4AF37] text-[#050505] shadow' : 'text-gray-300 light:text-[#57524D] hover:bg-white/10'}`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{label}</span>
               </button>
             ))}
           </div>
 
+          {rayonState !== 'open' && <div className="mb-4"><RayonNotice state={rayonState} /></div>}
           <div className="space-y-3 mb-4">
-            {rayon === 'me' && (
+            {rayonState === 'open' && activeRayon === 'me' && (
               <>
             {/* 4. Pack Sécurité (visible selon le registre de modules) */}
             {shouldShowSecurityPackCard && (
@@ -73,7 +78,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
                       </span>
                     )}
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] font-bold border border-[#D4AF37]/30 font-mono">
-                      Dès 1 000 FCFA
+                      Dès 1 100 FCFA
                     </span>
                   </div>
                 </div>
@@ -96,7 +101,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
               </>
             )}
 
-            {rayon === 'family' && (
+            {rayonState === 'open' && activeRayon === 'family' && (
               <>
             {/* Family : plans existants */}
             <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] light:from-[#FFFDF8] light:to-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/40 space-y-2">
@@ -117,7 +122,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
               </>
             )}
 
-            {rayon === 'biz' && (
+            {rayonState === 'open' && activeRayon === 'biz' && (
               <>
             {/* 1. AfriSOS Chauffeur Premium */}
             <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] light:from-[#FFFDF8] light:to-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/40 relative">

@@ -8,7 +8,6 @@ import {
   CheckCircle,
   AlertTriangle,
   Wallet,
-  Plus,
   Tag,
   MessageSquare,
   Users,
@@ -16,7 +15,6 @@ import {
   Info
 } from 'lucide-react';
 import { auth } from '../config/firebase';
-import { useWalletBalance } from '../hooks/useWalletBalance';
 import { ModuleStatusGuard } from './ModuleStatusGuard';
 import {
   SecurityPackConfig,
@@ -29,15 +27,16 @@ import {
   CUSTOM_SMS_MIN_DAYS,
   CUSTOM_SMS_MAX_DAYS,
   quoteCustomSmsPack,
-  customSmsDailyLimit
+  customSmsDailyLimit,
+  priceWithFees
 } from '../config/securityPacks';
 import {
   getPacks,
   getMyPlan,
-  purchasePack,
+  startPackCheckout,
+  confirmPackPayment,
   startFreeTrial,
   getSecurityPackEffectivePriceXof,
-  resetSecurityPackPurchaseAttempt,
   MySecurityPlanResponse
 } from '../services/securityPackService';
 
@@ -52,16 +51,9 @@ export interface SecurityPackModalProps {
 export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
   isOpen,
   onClose,
-  currentUserId,
-  availableXofBalance,
-  onOpenRecharge
+  currentUserId
 }) => {
   const resolvedUserId = currentUserId || auth?.currentUser?.uid || '';
-  const { creditAccount } = useWalletBalance(resolvedUserId || undefined);
-  const walletBalanceXof =
-    typeof availableXofBalance === 'number'
-      ? availableXofBalance
-      : creditAccount?.availableCredits ?? 0;
 
   const [packs, setPacks] = useState<SecurityPackConfig[]>(DEFAULT_SECURITY_PACKS.filter((p) => p.active !== false));
   const [settings, setSettings] = useState<SecuritySettingsConfig>(DEFAULT_SECURITY_SETTINGS);
@@ -206,107 +198,68 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
 
   const handleClickActivate = (pack: SecurityPackConfig) => {
     setFeedback(null);
-    const effectivePrice = getSecurityPackEffectivePriceXof(pack);
-    if (walletBalanceXof < effectivePrice) {
-      setInsufficientBalanceState(true);
-      setConfirmingPack(pack);
-      setFeedback({
-        type: 'error',
-        message: `Solde insuffisant (${walletBalanceXof.toLocaleString('fr-FR')} FCFA disponibles pour ${effectivePrice.toLocaleString('fr-FR')} FCFA requis).`
-      });
-      return;
-    }
     setInsufficientBalanceState(false);
     setConfirmingPack(pack);
   };
 
+  // Paiement direct Mobile Money (SasPay) : on attend la confirmation du serveur, puis le pack s'active tout seul.
+  const [waitingOrderId, setWaitingOrderId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!waitingOrderId) return;
+    let stopped = false;
+    let tries = 0;
+    const tick = async () => {
+      tries += 1;
+      const state = await confirmPackPayment(waitingOrderId);
+      if (stopped) return;
+      if (state === 'PAID') {
+        setWaitingOrderId(null);
+        setFeedback({ type: 'success', message: 'Paiement reçu : ton Pack Sécurité est activé !' });
+        try {
+          setMyPlan(await getMyPlan());
+        } catch {
+          /* la bannière sera rafraîchie à la prochaine ouverture */
+        }
+        return;
+      }
+      if (tries >= 150) setWaitingOrderId(null);
+    };
+    void tick();
+    const id = window.setInterval(tick, 4000);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+    };
+  }, [waitingOrderId]);
+
   const handleConfirmPurchase = async () => {
     if (!confirmingPack || submitting) return;
-    const expectedPrice = getSecurityPackEffectivePriceXof(confirmingPack);
-
-    if (walletBalanceXof < expectedPrice) {
-      setInsufficientBalanceState(true);
-      setFeedback({
-        type: 'error',
-        message: `Solde insuffisant (${walletBalanceXof.toLocaleString('fr-FR')} FCFA disponibles).`
-      });
-      return;
-    }
+    const expectedPrice = priceWithFees(getSecurityPackEffectivePriceXof(confirmingPack));
 
     setSubmitting(true);
     setFeedback(null);
     try {
-      const result = await purchasePack(
+      const result = await startPackCheckout(
         confirmingPack.id,
         expectedPrice,
         confirmingPack.id === CUSTOM_SMS_PACK_ID ? { smsCount: customCountSafe, days: customDaysSafe } : undefined
       );
-
-      if (result.status === 'SUCCESS') {
+      if (result.ok && result.checkoutUrl && result.orderId) {
+        window.open(result.checkoutUrl, '_blank', 'noopener');
         setConfirmingPack(null);
-        setInsufficientBalanceState(false);
-        setFeedback({
-          type: 'success',
-          message:
-            result.message ||
-            `Pack Sécurité « ${confirmingPack.label} » activé avec succès !`
-        });
-        try {
-          const updatedPlan = await getMyPlan();
-          setMyPlan(updatedPlan);
-        } catch {
-          if (result.entitlement) {
-            setMyPlan((prev) => ({
-              ...prev,
-              entitlement: result.entitlement!,
-              effective: {
-                plan: 'pack',
-                dailySosSmsLimit: result.entitlement!.dailySosSmsLimit,
-                maxAutoContacts: result.entitlement!.maxAutoContacts
-              }
-            }));
-          }
-        }
+        setWaitingOrderId(result.orderId);
         return;
       }
-
-      if (result.status === 'PRICE_CHANGED') {
+      if (result.priceChanged) {
         setConfirmingPack(null);
         await loadPacksAndPlan();
-        setFeedback({
-          type: 'warning',
-          message:
-            result.error ||
-            'Le tarif de ce pack a été mis à jour. La liste des packs a été actualisée, veuillez vérifier le nouveau prix.'
-        });
+        setFeedback({ type: 'warning', message: result.error || 'Le tarif a changé. La liste a été actualisée.' });
         return;
       }
-
-      if (result.status === 'INSUFFICIENT_BALANCE') {
-        setInsufficientBalanceState(true);
-        setFeedback({
-          type: 'error',
-          message:
-            result.error ||
-            'Solde insuffisant dans votre portefeuille AfriSOS.'
-        });
-        return;
-      }
-
-      setFeedback({
-        type: 'error',
-        message: result.error || 'Une erreur est survenue lors de l\'activation.'
-      });
+      setFeedback({ type: 'error', message: result.error || "Le paiement n'a pas pu démarrer." });
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleOpenRechargeWallet = () => {
-    resetSecurityPackPurchaseAttempt();
-    onClose();
-    if (onOpenRecharge) {
-      onOpenRecharge();
     }
   };
 
@@ -445,14 +398,14 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
             <div className="grid grid-cols-2 gap-2.5">
               <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
                 <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
-                  <Wallet className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Mon solde Wallet
+                  <Wallet className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Paiement
                 </span>
                 <div className="flex items-baseline gap-1 mt-1">
-                  <span className="text-xl font-serif font-black text-gray-900 dark:text-white">
-                    {walletBalanceXof.toLocaleString('fr-FR')}
+                  <span className="text-xs sm:text-sm font-serif font-black text-gray-900 dark:text-white">
+                    Mobile Money
                   </span>
                   <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">
-                    FCFA
+                    direct
                   </span>
                 </div>
               </div>
@@ -514,16 +467,13 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                 </div>
               </div>
 
-              {insufficientBalanceState && (
-                <button
-                  type="button"
-                  onClick={handleOpenRechargeWallet}
-                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Recharger mon portefeuille</span>
-                </button>
-              )}
+            </div>
+          )}
+
+          {waitingOrderId && (
+            <div className="mx-4 mt-3 p-3 rounded-2xl bg-amber-50 dark:bg-[#18150E] border border-amber-300 dark:border-[#D4AF37]/50 flex items-center gap-2 text-[11px] font-semibold text-amber-900 dark:text-[#D4AF37]">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>En attente de ton paiement… ton pack s'activera tout seul.</span>
             </div>
           )}
 
@@ -545,41 +495,14 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                   <span className="font-bold text-gray-900 dark:text-white">{confirmingPack.label}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-600 dark:text-gray-400">Montant à débiter :</span>
+                  <span className="text-gray-600 dark:text-gray-400">Montant à payer (frais inclus) :</span>
                   <span className="font-mono font-black text-amber-700 dark:text-[#D4AF37]">
-                    {getSecurityPackEffectivePriceXof(confirmingPack).toLocaleString('fr-FR')} FCFA
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-gray-600 dark:text-gray-400">Votre solde actuel :</span>
-                  <span className="font-mono font-bold text-gray-900 dark:text-white">
-                    {walletBalanceXof.toLocaleString('fr-FR')} FCFA
+                    {priceWithFees(getSecurityPackEffectivePriceXof(confirmingPack)).toLocaleString('fr-FR')} FCFA
                   </span>
                 </div>
               </div>
 
-              {walletBalanceXof < getSecurityPackEffectivePriceXof(confirmingPack) ? (
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <button
-                    type="button"
-                    onClick={handleOpenRechargeWallet}
-                    className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Recharger mon portefeuille</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmingPack(null);
-                      setInsufficientBalanceState(false);
-                    }}
-                    className="min-h-[44px] py-2.5 px-4 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-bold text-xs cursor-pointer"
-                  >
-                    Annuler
-                  </button>
-                </div>
-              ) : (
+              {(
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -593,7 +516,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                       <ShieldCheck className="w-4 h-4" />
                     )}
                     <span>
-                      {submitting ? 'Activation en cours...' : 'Confirmer l\'activation'}
+                      {submitting ? 'Ouverture du paiement...' : 'Payer par Mobile Money'}
                     </span>
                   </button>
                   <button
@@ -643,17 +566,17 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
 
             <div className="space-y-3">
               {activePacks.map((pack) => {
-                const effectivePrice = getSecurityPackEffectivePriceXof(pack);
+                const effectivePrice = priceWithFees(getSecurityPackEffectivePriceXof(pack));
                 const isOfferNotExpired =
                   !pack.offerEndsAt || new Date(pack.offerEndsAt).getTime() > Date.now();
                 const hasCrossedPrice = Boolean(
                   isOfferNotExpired &&
                     pack.originalPriceXof &&
-                    pack.originalPriceXof > effectivePrice
+                    priceWithFees(pack.originalPriceXof) > effectivePrice
                 );
                 const discountPct =
                   hasCrossedPrice && pack.originalPriceXof
-                    ? Math.round((1 - effectivePrice / pack.originalPriceXof) * 100)
+                    ? Math.round((1 - effectivePrice / priceWithFees(pack.originalPriceXof)) * 100)
                     : null;
 
                 const maxDailySms = pack.dailySosSmsLimit * pack.maxAutoContacts;
@@ -740,7 +663,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                       <div>
                         {hasCrossedPrice && pack.originalPriceXof && (
                           <span className="text-xs font-mono font-bold line-through text-rose-500 dark:text-rose-400 block">
-                            {pack.originalPriceXof.toLocaleString('fr-FR')} FCFA
+                            {priceWithFees(pack.originalPriceXof).toLocaleString('fr-FR')} FCFA
                           </span>
                         )}
                         <span className="text-base font-mono font-black text-amber-600 dark:text-[#D4AF37] block">
@@ -800,7 +723,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <span className="text-base font-mono font-black text-amber-600 dark:text-[#D4AF37] block">
-                    {customQuote.priceXof.toLocaleString('fr-FR')} FCFA
+                    {priceWithFees(customQuote.priceXof).toLocaleString('fr-FR')} FCFA
                   </span>
                 </div>
                 <button

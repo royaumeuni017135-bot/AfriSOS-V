@@ -61,7 +61,7 @@ interface Offer {
 
 const OFFERS: Record<RayonId, Offer[]> = {
   me: [
-    { id: 'security_pack', title: 'Pack Sécurité', price: 'Dès 1 000 FCFA', Icon: ShieldCheck, text: 'Plus de SOS par jour, SMS automatiques et plus de contacts de confiance prévenus. Tu peux aussi créer ton pack SMS sur mesure.', cta: { label: 'Voir les packs', action: 'packs' } },
+    { id: 'security_pack', title: 'Pack Sécurité', price: 'Dès 1 100 FCFA', Icon: ShieldCheck, text: 'Plus de SOS par jour, SMS automatiques et plus de contacts de confiance prévenus. Tu peux aussi créer ton pack SMS sur mesure.', cta: { label: 'Voir les packs', action: 'packs' } },
     { id: 'sentinel_pass', title: 'Pass Sentinelle & Privilèges', price: '3 000 FCFA / 30 jours', Icon: Shield, text: 'Les avantages Sentinelle pendant 30 jours.', cta: { label: 'Voir le pass', action: 'plans' } },
   ],
   family: [
@@ -74,17 +74,50 @@ const OFFERS: Record<RayonId, Offer[]> = {
   ],
 };
 
+export const RAYON_MODULE_IDS: Record<RayonId, string> = {
+  me: 'offers_rayon_me',
+  family: 'offers_rayon_family',
+  biz: 'offers_rayon_biz'
+};
+
+/** Accès à chaque rayon selon le registre de modules (actif / bientôt / maintenance / masqué). */
+export function useRayonAccess() {
+  const { getModuleStatus, isSuperFounder } = useModuleRegistry();
+  const statusOf = (id: RayonId): string => getModuleStatus(RAYON_MODULE_IDS[id]) || 'ACTIVE';
+  const isShown = (id: RayonId): boolean => {
+    const st = statusOf(id);
+    return isSuperFounder || (st !== 'HIDDEN' && st !== 'INACTIVE');
+  };
+  /** 'open' = contenu réel ; sinon message à afficher à la place. */
+  const stateOf = (id: RayonId): 'open' | 'soon' | 'maintenance' => {
+    if (isSuperFounder) return 'open';
+    const st = statusOf(id);
+    return st === 'COMING_SOON' ? 'soon' : st === 'MAINTENANCE' ? 'maintenance' : 'open';
+  };
+  const visibleRayons = RAYONS.filter(r => isShown(r.id));
+  return { visibleRayons, stateOf };
+}
+
+export const RayonNotice: React.FC<{ state: 'soon' | 'maintenance' }> = ({ state }) => (
+  <div className="p-4 rounded-2xl bg-white/5 light:bg-[#F7F4EC] border border-[#D4AF37]/30 text-center text-xs text-gray-300 light:text-[#171513]">
+    {state === 'soon' ? '🚀 Ce rayon arrive bientôt.' : '🛠️ Ce rayon est en maintenance. Reviens dans un instant.'}
+  </div>
+);
+
 export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose }) => {
   const [rayon, setRayon] = useState<RayonId>('me');
   const [showPlans, setShowPlans] = useState(false);
   const [showPacks, setShowPacks] = useState(false);
   const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
+  const { visibleRayons, stateOf } = useRayonAccess();
   const packStatus = getModuleStatus('security_pack') || 'COMING_SOON';
   const packVisible = packStatus !== 'INACTIVE' && ((packStatus !== 'HIDDEN' && isModuleCitizenVisible('security_pack')) || isSuperFounder);
 
   if (!isOpen) return null;
 
-  const offers = OFFERS[rayon].filter(o => o.id !== 'security_pack' || packVisible);
+  const activeRayon: RayonId = visibleRayons.some(r => r.id === rayon) ? rayon : (visibleRayons[0]?.id ?? rayon);
+  const rayonState = visibleRayons.length ? stateOf(activeRayon) : 'maintenance';
+  const offers = OFFERS[activeRayon].filter(o => o.id !== 'security_pack' || packVisible);
 
   return (
     <>
@@ -106,20 +139,21 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose }) => {
 
         <main className="max-w-lg mx-auto p-4 pb-10 space-y-4">
           <div role="tablist" aria-label="Rayons d'offres" className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white/5 light:bg-[#F2ECE0] border border-white/10 light:border-[#E5E0D5]">
-            {RAYONS.map(({ id, label, Icon }) => (
+            {visibleRayons.map(({ id, label, Icon }) => (
               <button
                 key={id}
                 type="button"
                 role="tab"
-                aria-selected={rayon === id}
+                aria-selected={activeRayon === id}
                 onClick={() => setRayon(id)}
-                className={`min-h-[44px] px-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer ${rayon === id ? 'bg-[#D4AF37] text-[#050505] shadow' : 'text-gray-300 light:text-[#57524D] hover:bg-white/10'}`}
+                className={`min-h-[44px] px-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer ${activeRayon === id ? 'bg-[#D4AF37] text-[#050505] shadow' : 'text-gray-300 light:text-[#57524D] hover:bg-white/10'}`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{label}</span>
               </button>
             ))}
           </div>
 
+          {rayonState !== 'open' ? <RayonNotice state={rayonState} /> : (
           <div className="space-y-3">
             {offers.map(o => (
               <div key={o.id} className="p-4 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] light:from-[#FFFDF8] light:to-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/40 space-y-2.5">
@@ -141,8 +175,9 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose }) => {
                 )}
               </div>
             ))}
-            {UPCOMING[rayon].map(o => <UpcomingCard key={o.id} offer={o} />)}
+            {UPCOMING[activeRayon].map(o => <UpcomingCard key={o.id} offer={o} />)}
           </div>
+          )}
         </main>
       </div>
 
