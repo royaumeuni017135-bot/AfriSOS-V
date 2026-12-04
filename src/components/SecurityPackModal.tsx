@@ -46,12 +46,15 @@ export interface SecurityPackModalProps {
   currentUserId?: string;
   availableXofBalance?: number;
   onOpenRecharge?: () => void;
+  /** Ouvre directement en mode « Offrir à un proche ». */
+  startAsGift?: boolean;
 }
 
 export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
   isOpen,
   onClose,
-  currentUserId
+  currentUserId,
+  startAsGift
 }) => {
   const resolvedUserId = currentUserId || auth?.currentUser?.uid || '';
 
@@ -203,6 +206,8 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
   };
 
   // Paiement direct Mobile Money (SasPay) : on attend la confirmation du serveur, puis le pack s'active tout seul.
+  const [giftMode, setGiftMode] = useState<boolean>(Boolean(startAsGift));
+  const [giftEmail, setGiftEmail] = useState('');
   const [waitingOrderId, setWaitingOrderId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -236,6 +241,10 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
   const handleConfirmPurchase = async () => {
     if (!confirmingPack || submitting) return;
     const expectedPrice = priceWithFees(getSecurityPackEffectivePriceXof(confirmingPack));
+    if (giftMode && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(giftEmail.trim())) {
+      setFeedback({ type: 'error', message: "Écris l'adresse e-mail de ton proche." });
+      return;
+    }
 
     setSubmitting(true);
     setFeedback(null);
@@ -243,7 +252,8 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
       const result = await startPackCheckout(
         confirmingPack.id,
         expectedPrice,
-        confirmingPack.id === CUSTOM_SMS_PACK_ID ? { smsCount: customCountSafe, days: customDaysSafe } : undefined
+        confirmingPack.id === CUSTOM_SMS_PACK_ID ? { smsCount: customCountSafe, days: customDaysSafe } : undefined,
+        giftMode ? giftEmail.trim() : undefined
       );
       if (result.ok && result.checkoutUrl && result.orderId) {
         window.open(result.checkoutUrl, '_blank', 'noopener');
@@ -502,6 +512,20 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                 </div>
               </div>
 
+              <label className="flex items-center gap-2 text-xs font-bold text-gray-800 dark:text-gray-200 cursor-pointer">
+                <input type="checkbox" checked={giftMode} onChange={(e) => setGiftMode(e.target.checked)} className="w-4 h-4" />
+                🎁 Offrir ce pack à un proche
+              </label>
+              {giftMode && (
+                <input
+                  type="email"
+                  value={giftEmail}
+                  onChange={(e) => setGiftEmail(e.target.value)}
+                  placeholder="E-mail du proche (il doit avoir un compte)"
+                  className="w-full p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm"
+                />
+              )}
+
               {(
                 <div className="flex gap-2">
                   <button
@@ -516,7 +540,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                       <ShieldCheck className="w-4 h-4" />
                     )}
                     <span>
-                      {submitting ? 'Ouverture du paiement...' : 'Payer par Mobile Money'}
+                      {submitting ? 'Ouverture du paiement...' : giftMode ? 'Offrir' : 'Acheter'}
                     </span>
                   </button>
                   <button
@@ -678,7 +702,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                         className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                       >
                         <Sparkles className="w-4 h-4" />
-                        <span>Activer</span>
+                        <span>Acheter</span>
                       </button>
                     </div>
                   </div>
@@ -733,7 +757,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                   className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>Activer</span>
+                  <span>Acheter</span>
                 </button>
               </div>
             </div>

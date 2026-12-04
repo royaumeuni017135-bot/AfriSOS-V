@@ -51,6 +51,8 @@ import { FOUNDER_EMAIL } from '../../config/founder';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
+import { payOfferWithSaspay } from '../../services/offerCheckout';
+import { priceWithFees } from '../../config/securityPacks';
 
 
 interface FamilyDashboardViewProps {
@@ -610,15 +612,17 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         await updatePlan(planId);
         setSuccessMessage(`Votre abonnement a bien été mis à niveau vers : ${targetPlanInfo.name} !`);
       } else {
-        const price = billingCycle === 'monthly' ? targetPlanInfo.priceMonthlyXof : targetPlanInfo.priceYearlyXof;
-        if (walletBalance < price) {
-          throw new Error(`Solde Wallet insuffisant. Votre solde actuel est de ${walletBalance.toLocaleString('fr-FR')} FCFA mais ${price.toLocaleString('fr-FR')} FCFA sont requis.`);
-        }
-
-        const idempotencyKey = `idem_fam_${circle.id}_${planId}_${billingCycle}_${Date.now()}`;
-        await purchasePlanWithWallet(planId, billingCycle, idempotencyKey);
-
-        setSuccessMessage(`Abonnement ${targetPlanInfo.name} activé et réglé avec succès depuis votre Wallet ! Un reçu vous a été envoyé.`);
+        const net = billingCycle === 'monthly' ? targetPlanInfo.priceMonthlyXof : targetPlanInfo.priceYearlyXof;
+        // Paiement direct Mobile Money : la page de paiement s'ouvre, le plan s'active tout seul après paiement.
+        await payOfferWithSaspay(
+          { type: 'FAMILY_PLAN', itemId: planId, billingPeriod: billingCycle, targetId: circle.id },
+          priceWithFees(net),
+          {
+            onWaiting: () => setSuccessMessage('Page de paiement ouverte. Ton abonnement s\'activera tout seul après le paiement.'),
+            onPaid: () => setSuccessMessage(`Abonnement ${targetPlanInfo.name} activé ! Un reçu t'a été envoyé.`),
+            onError: (m) => setPanelErrorMessage(m)
+          }
+        );
       }
       setTimeout(() => setSuccessMessage(null), 5000);
     } catch (err: any) {
@@ -1763,8 +1767,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   {(Object.keys(familyPlansMap) as Array<'FREE' | 'PLUS' | 'PRO' | 'MAX'>).map((planKey) => {
                     const planInfo = familyPlansMap[planKey] || FAMILY_PLANS[planKey];
                     const isCurrent = circle.plan === planKey;
-                    const price = billingCycle === 'monthly' ? planInfo.priceMonthlyXof : planInfo.priceYearlyXof;
-                    const isSufficient = planKey === 'FREE' || walletBalance >= price;
+                    const price = planKey === 'FREE' ? 0 : priceWithFees(billingCycle === 'monthly' ? planInfo.priceMonthlyXof : planInfo.priceYearlyXof);
+                    const isSufficient = true;
 
                     return (
                       <div
@@ -1832,7 +1836,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                                 ? 'Solde insuffisant'
                                 : planKey === 'FREE'
                                 ? 'Revenir au plan Gratuit'
-                                : `Payer ${price.toLocaleString()} FCFA`}
+                                : `Acheter · ${price.toLocaleString()} FCFA`}
                             </button>
                           )}
                         </div>
