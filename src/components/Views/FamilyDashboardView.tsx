@@ -51,6 +51,7 @@ import { FOUNDER_EMAIL } from '../../config/founder';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
+import { OfferConfirmModal } from '../OfferConfirmModal';
 import { payOfferWithSaspay } from '../../services/offerCheckout';
 import { priceWithFees } from '../../config/securityPacks';
 
@@ -130,6 +131,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   // Billing cycle toggle: 'monthly' | 'yearly'
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
+  const [pendingPlan, setPendingPlan] = useState<'PLUS' | 'PRO' | 'MAX' | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [panelErrorMessage, setPanelErrorMessage] = useState<string | null>(null);
 
@@ -1762,6 +1764,23 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   </div>
                 )}
 
+                {pendingPlan && (() => {
+                  const info = familyPlansMap[pendingPlan] || FAMILY_PLANS[pendingPlan];
+                  const net = billingCycle === 'monthly' ? info.priceMonthlyXof : info.priceYearlyXof;
+                  return (
+                    <OfferConfirmModal
+                      isOpen
+                      title={`Family ${info.name}`}
+                      priceLabel={`${priceWithFees(net).toLocaleString('fr-FR')} FCFA`}
+                      periodLabel={billingCycle === 'monthly' ? 'par mois' : 'par an'}
+                      features={[`Jusqu'à ${info.maxMembers} membres dans ton cercle`, ...info.features]}
+                      busy={updatingPlan !== null}
+                      onConfirm={async () => { await handleUpgrade(pendingPlan); setPendingPlan(null); }}
+                      onClose={() => setPendingPlan(null)}
+                    />
+                  );
+                })()}
+
                 {/* Plans List Stack (No Horizontal Scroll) */}
                 <div className="space-y-4">
                   {(Object.keys(familyPlansMap) as Array<'FREE' | 'PLUS' | 'PRO' | 'MAX'>).map((planKey) => {
@@ -1820,7 +1839,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                             </button>
                           ) : (
                             <button
-                              onClick={() => handleUpgrade(planKey)}
+                              onClick={() => (planKey === 'FREE' ? handleUpgrade(planKey) : setPendingPlan(planKey as 'PLUS' | 'PRO' | 'MAX'))}
                               disabled={!isOwner || updatingPlan !== null || !isSufficient}
                               className={`w-full py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
                                 !isOwner
